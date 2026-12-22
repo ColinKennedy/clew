@@ -729,7 +729,9 @@ class Planner:
                 group[0].text,
                 tuple(map(candidate, group)),
                 tuple(
-                    m.text if m.choice else " then ".join(p.phrase for p in phrase_components(m))
+                    m.text if m.choice or m.qualifier else " then ".join(
+                        p.phrase for p in phrase_components(m)
+                    )
                     for m in group
                 ),
             )
@@ -947,6 +949,36 @@ class Planner:
         annotate(clew_intent_count=len(intents), clew_intents=" | ".join(intents))
         if preferences:
             annotate(clew_ui_preferences=" | ".join(preferences))
+        index = self._phrases
+        if isinstance(index, CommandIndex) and not locks:
+            # Check the original text first. A caller's split may have already
+            # lost the restriction, leaving a perfectly good but wrong match.
+            source = split_clauses(request) if request else ()
+            original_scoped = any(map(index.qualified, source))
+            if original_scoped or any(map(index.qualified, intents)):
+                parts = source if original_scoped else intents
+                original = request or " then ".join(parts)
+                scoped = index.match(
+                    " then ".join(parts), state=state,
+                    rank=lambda text: self._rank_steps(text, state),
+                )
+                blocked = set(ran) | {ban.ref for ban in rejections}
+                if (
+                    not scoped or len(scoped) != len(parts) or not any(m.qualifier for m in scoped)
+                    or any(p.ref in blocked for m in scoped for p in phrase_components(m))
+                ):
+                    result = self._local((), state, original, trace, parts)
+                elif matching == "classic":
+                    result = self._local(scoped, state, original, trace, parts)
+                else:
+                    result = self._batch_phrases(
+                        original, state, trace, matching, scoped, preferences,
+                        intents=parts, feedback=feedback,
+                    )
+                return replace(
+                    result, rejections=tuple(rejections), ui_preferences=preferences,
+                    matching=matching,
+                )
         config = self.config
         timing: dict[str, float] = {"query_embedding_ms": 0.0}
         meaning_note = None
@@ -1060,6 +1092,10 @@ class Planner:
             matching == "classic" and (note or described) and plan.request
             and isinstance(self.itemizer, GuidedItemizer)
             and not any(map(has_named_owner, plan.intents))
+            and not (
+                isinstance(self._phrases, CommandIndex)
+                and any(map(self._phrases.qualified, plan.intents))
+            )
         ):
             try:
                 with outside("clew.plugin.itemizer_guided", clew_request=plan.request):
@@ -1094,7 +1130,9 @@ class Planner:
         phrase_plan = any("phrase" in s.scores for s in plan.steps)
         retry_gap = matching != "classic" and all(s.step is None for s in plan.steps)
         # A presentation preference is never permission to discard the owner.
-        owned = any(map(has_named_owner, intents))
+        owned = any(map(has_named_owner, intents)) or (
+            isinstance(self._phrases, CommandIndex) and any(map(self._phrases.qualified, intents))
+        )
         if owned or (
             self._phrases is not None and (phrase_plan or retry_gap)
             and (not preferences_changed or matching != "classic")
@@ -1509,7 +1547,7 @@ class _PhraseRoute:
                 # The next action must select a child of the preceding record
                 # or inspect it. A delegated selection never authorizes a write.
                 if (
-                    match.choice or match.values or match._names_record()
+                    match.choice or match.values or match.qualifier or match._names_record()
                     or not selection_only(step) or slots_of(step)
                     or step.requires != {Fact.of("selected", **{subject: WILDCARD})}
                 ):
@@ -1554,10 +1592,30 @@ class _PhraseRoute:
             with outside("clew.plugin.resolve_phrase", clew_step=match.ref):
                 checked = resolve(match, self.state)
                 annotate(clew_resolved=checked is not None)
-        if checked is None or any(checked.bindings.get(k) != v for k, v in match.values.items()):
+        if (
+            checked is None or checked.qualifier != match.qualifier
+            or any(checked.bindings.get(k) != v for k, v in match.values.items())
+        ):
             return False
         if checked.answer is not None and not final:
             return False
+        if match.qualifier:
+            # A row is also a binding. Replace any stale value the caller
+            # supplied as context, even when the template has no slot for it.
+            scenario, _, name = match.ref.rpartition("/")
+            template = self.planner.lib.steps[scenario, name]
+            kind = selection_kind(template.results_in)
+            if not kind or not template.blue or not selection_only(template):
+                return False
+            element, relative = template.blue.element_address
+            row = checked.selections.get(kind)
+            if (
+                not element or not relative or not row or row in {relative, WILDCARD}
+                or row.strip() != row or any(c in row for c in "[]<>/\r\n")
+                or checked.bindings.get(kind, row) != row
+            ):
+                return False
+            checked = replace(checked, bindings={**checked.bindings, kind: row})
         if len(checked.before) > self.planner.config.max_fill_depth:
             return False
         conflicts = {
@@ -1661,6 +1719,17 @@ class _PhraseRoute:
             slots=unbound,
         )
         primary = ref == match.ref
+        if primary and match.qualifier:
+            # Never leave the generic relative key on a scoped selection.
+            # Match the actual row in both the action and the observed result.
+            kind = selection_kind(step.results_in)
+            assert kind and step.blue
+            element, _ = step.blue.element_address
+            target = replace(step.blue, element=f"{element}[{checked.selections[kind]}]")
+            step = replace(
+                step, blue=target, action=match.text, blue_tip=None,
+                orange=target if step.orange == step.blue else step.orange,
+            )
         answer = checked.answer if primary else None
         if answer is not None and (not step.look or step.action or step.blue or step.user_input):
             return False

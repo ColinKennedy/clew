@@ -6,7 +6,6 @@ against live data. No example row, inferred spelling or user history supplies ID
 
 from __future__ import annotations
 
-import re
 from collections import defaultdict
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -52,6 +51,9 @@ class PhraseMatch:
     approximate: bool = False
     """An AI may suggest this wording for review. It cannot authorize automatic execution."""
 
+    qualifier: str | None = field(default=None, kw_only=True)
+    """A literal restriction on an ordered selection. The host must confirm it and the row."""
+
     def _names_record(self) -> bool:
         """An authored literal ID is still a named record, even without a slot."""
         return bool(_literals(self.phrase.split()))
@@ -96,6 +98,8 @@ class PhraseResolution:
     """Slots the host has permission to choose by the first step that needs them."""
     preserve_selections: frozenset[str] = frozenset()
     """Selection kinds the matched action leaves intact for subsequent phrases."""
+    qualifier: str | None = field(default=None, kw_only=True)
+    """Confirm a recognized selection qualifier and supply its exact row ID in selections."""
 
 
 PhraseResolver = Callable[[PhraseMatch, ObservedState], PhraseResolution | None]
@@ -148,6 +152,8 @@ _READ = (
     "fetch up",
 )
 _PLAY = ("play", "play back", "start playing", "put on", "roll")
+_ORDER_WORDS = frozenset({"latest", "newest", "oldest", "earliest", "first", "last"})
+_RELATIVE_KEYS = _ORDER_WORDS | {"most_recent", "most-recent"}
 _PARTICLES = frozenset(
     ["me", "up", "to", "into", "at", "on", "off", "over", "out", "back", "through"]
 )
@@ -600,20 +606,21 @@ def _owner_index(words: Sequence[str]) -> int | None:
 
 
 def _compact_owner_index(words: list[str]) -> int | None:
-    """Recognize a record ID followed by a latest-version request in chat shorthand."""
+    """Recognize an ID followed by an ordered selection, with or without a restriction."""
     without_suffix = _trim(words, _ENDINGS, start=False)
     plain = _trim(without_suffix, _PREFIXES, start=True)
     if len(plain) < 4:
         return None
-    head = plain[:-3]
-    record, qualifier, noun = plain[-3:]
-    if (
-        " ".join(head).casefold() in _OPEN + _READ
-        and qualifier.casefold() in {"latest", "newest"}
-        and noun.casefold() == "version"
-        and re.fullmatch(r"[a-z][a-z0-9_-]*[0-9][a-z0-9_-]*", record, re.IGNORECASE)
-    ):
-        return len(without_suffix) - 3
+    for size in (3, 4):
+        if len(plain) <= size or plain[1 - size].casefold() not in _ORDER_WORDS:
+            continue
+        record = plain[-size]
+        if (
+            " ".join(plain[:-size]).casefold() in _OPEN + _READ
+            and record.isascii() and record[:1].isalpha() and any(map(str.isdigit, record))
+            and all(c.isalnum() or c in "_-" for c in record)
+        ):
+            return len(without_suffix) - size
     return None
 
 
@@ -1018,7 +1025,49 @@ class PhraseIndex:
         if stripped != tokens and (plain := self._find(stripped)):
             return plain
         shortened = _trim(stripped, _ENDINGS, start=False)
-        return self._find(shortened) if shortened != stripped else ()
+        if shortened != stripped and (plain := self._find(shortened)):
+            return plain
+        return self._qualified(" ".join(tokens), shortened)
+
+    def _qualified(self, text: str, words: list[str]) -> tuple[PhraseMatch, ...]:
+        """In 'open the newest signed draft' only the host can interpret 'signed'."""
+        if len(words) < 4 or (
+            words[-3].casefold() not in _ORDER_WORDS
+            and " ".join(words[-4:-2]).casefold() != "most recent"
+        ):
+            return ()
+        qualifier = words[-2]
+        if (
+            not qualifier.isalpha() or qualifier.casefold() in _PROTECTED
+            or qualifier.casefold() == words[-1].casefold()
+        ):
+            return ()
+        base = [*words[:-2], words[-1]]
+        candidates = self._find(base)
+        if not candidates and base[0].casefold() == "select":
+            # Only a verified wildcard selection may use the navigation verb.
+            base[0] = "open"
+            candidates = self._find(base)
+        if not candidates and base[1].casefold() in _ORDER_WORDS | {"most"}:
+            candidates = self._find([base[0], "the", *base[1:]])
+        matches = []
+        for hit in candidates:
+            step = self._steps[hit.ref]
+            if (
+                not hit.values and not hit.choice and not hit._names_record()
+                and step.blue and step.blue.element_address[1] in _RELATIVE_KEYS
+                and selection_only(step) and selection_kind(step.results_in)
+            ):
+                matches.append(replace(hit, text=text, qualifier=qualifier))
+        return tuple(matches)
+
+    def qualified(self, intent: str) -> bool:
+        """Pre-split planning and revisions must preserve any restriction on a row."""
+        words = _tokens(intent.strip().rstrip(".?!").rstrip())
+        if not words:
+            return False
+        words = _trim(_trim(words, _PREFIXES, start=True), _ENDINGS, start=False)
+        return bool(self._qualified(intent, words))
 
     def _list_head(self, match: PhraseMatch) -> PhraseMatch | None:
         """An exact example like 'open sh0040' can hide 'open <shot>' for a list."""
@@ -1087,7 +1136,7 @@ class PhraseIndex:
         for verb in dict.fromkeys((" ".join(head).casefold(), "show")):
             words = [*verb.split(), "its", *field]
             for variant in (words, *_references(words, subject)):
-                for hit in self._find(variant):
+                for hit in self._find(variant) or self._qualified(" ".join(variant), variant):
                     step = self._steps[hit.ref]
                     if (
                         not hit.values and not hit.choice and not hit._names_record()
@@ -1142,7 +1191,9 @@ class PhraseIndex:
                 for target in self._owned_targets(head, field, kind, read_only=child is not None):
                     found.setdefault(target.ref, target)
                 choices.extend(
-                    Inspection(t.ref, text, t.phrase, {}, record=owner, child=child)
+                    Inspection(
+                        t.ref, text, t.phrase, {}, record=owner, child=child, qualifier=t.qualifier,
+                    )
                     for t in found.values()
                 )
         return (choices[0],) if len(choices) == 1 else ()

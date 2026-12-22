@@ -115,3 +115,30 @@ workflow reached 211/232 original requests and 38/56 rewrites automatically.
 Another two rewrites needed review. Newsroom and dispatch reached 42/48.
 All 201 original and 48 development refusals stopped. The offscreen
 run of the frozen code reproduced the 200/232 and 18/56 starting point.
+
+The first run of candidate `026e523` on the reserved projects completed
+19/24 helpdesk and 19/24 mixer requests. All 48 near misses stopped.
+That is 38/48, up from 11/48. These results preceded the chat report below.
+
+## “Select the latest anim version”
+
+Reproduced the user's five rows with ClewKit `d3920d5` and QML-test
+`bdc1810`. The initial version was `ORBIT_sh0060_comp_v002`. A test
+splitter returning exactly the recorded “Select the latest version”
+caused the ranker to offer both steps in the notes scenario. It used
+`version_list/row[latest]`, retained the comp binding, and added an
+unrequested read. The local outcome checks prevent that substitution
+but cannot determine which row an unfamiliar qualifier refers to.
+
+Keep the qualifier on the original request. The host knows how to
+restrict its rows, and must explicitly confirm both the qualifier and
+an exact selection ID. Without both, leave the request uncovered.
+
+The offscreen QML test now selects `ORBIT_sh0060_anim_v001` in one
+action through the in-process and MCP drivers. It preserves the original
+command, does not read notes, and never calls the splitter. A separate
+folder and draft test exposed a stale proposal binding even with the
+right click target. ClewKit now uses the confirmed ID for the target,
+the selection it expects to observe, and the proposal binding. A change
+of folder before approval prevents the click. The host still owns the
+meaning of “signed” or “anim” and the ordering of its records.

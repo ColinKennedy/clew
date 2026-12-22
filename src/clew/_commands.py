@@ -609,7 +609,10 @@ class CommandIndex(PhraseIndex):
         """
         words = _tokens(text.strip().rstrip(".?!").rstrip())
         hits = self._one(words) or self._second(words, lambda _: ranked)
-        if len(hits) != 1 or hits[0].values or hits[0].choice or hits[0].approximate:
+        if (
+            len(hits) != 1 or hits[0].values or hits[0].choice or hits[0].approximate
+            or hits[0].qualifier
+        ):
             return None
         hit = hits[0]
         step = self._steps[hit.ref]
