@@ -32,6 +32,7 @@ from request_suite import (
     REQUESTS,
     SUCCESSES,
     SUPPORTED,
+    WITHDRAWALS,
     Choice,
     UnexpectedAI,
     initial,
@@ -432,6 +433,9 @@ def test_unsupported_requests_cannot_run_even_if_judge_always_accepts(frozen):
         before = len(judge.batches)
         result = planner.plan_request(text, initial(case), matching="batched")
         assert len(judge.batches) - before == int(result.batch_called), text
+        if text in WITHDRAWALS:
+            assert result.cancelled and not result.steps and not result.batch_called, text
+            continue
         assert result.requires_review or result.path == ["GAP"], text
 
 

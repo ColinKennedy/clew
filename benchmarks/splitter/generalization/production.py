@@ -115,8 +115,15 @@ def trial(
             )
         # Hold every unsupported proposal in the AI comparison. Score it as an incorrect
         # suggestion even if it is partial. Never use the expected answer for planning.
-        if plan.gaps or (session is not None and not case.expected):
-            assert not executed and (session is not None or plan.path == ["GAP"])
+        # Earlier planners represented explicit withdrawals as gaps. Both
+        # representations must leave the host untouched.
+        cancelled = getattr(plan, "cancelled", False)
+        if cancelled or plan.gaps or (session is not None and not case.expected):
+            assert not executed
+            if cancelled:
+                assert not plan.steps and not plan.bindings
+            elif session is None:
+                assert plan.path == ["GAP"]
             assert before == snapshot(ui, driver) and notes == accuracy.note_snapshot(ui)
             assert tasks == {t.id: str(t.status) for t in ui.data.tasks()}
             return dict(
