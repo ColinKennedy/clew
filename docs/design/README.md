@@ -1,5 +1,8 @@
 # ClewKit design decisions
 
+The [outcome matching study](outcome-matching.md) tests local matching
+on new apps and asks when an explicit result can settle a close choice.
+
 [Shipped behavior](#what-ships-today) · [Experiments](#which-changes-improved-matching) ·
 [AI calls](#ai-calls-and-automatic-completion) · [Rejected approaches](#what-we-set-aside-and-why) ·
 [Open problems](#what-still-fails) · [Plans and UI](#other-design-decisions)

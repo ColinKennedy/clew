@@ -1,0 +1,13 @@
+version: 1
+feature: newsroom.feature
+scenario: Manage the selected story
+start: [list, details]
+steps:
+  select:
+    blue: list/row[<story>]
+  route:
+    blue: details/stage[copy_edit]
+  clear:
+    blue: details/stage[ready_for_print]
+  deadline:
+    orange: details/deadline

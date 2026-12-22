@@ -1,0 +1,13 @@
+version: 1
+feature: mixer.feature
+scenario: Manage the selected channel
+start: [list, details]
+steps:
+  select:
+    blue: list/row[<channel>]
+  silence:
+    blue: details/mode[muted]
+  isolate:
+    blue: details/mode[solo]
+  meter:
+    orange: details/meter

@@ -1,0 +1,13 @@
+version: 1
+feature: dispatch.feature
+scenario: Manage the selected parcel
+start: [list, details]
+steps:
+  select:
+    blue: list/row[<parcel>]
+  hold:
+    blue: details/status[on_hold]
+  release:
+    blue: details/status[ready_for_pickup]
+  locker:
+    orange: details/locker

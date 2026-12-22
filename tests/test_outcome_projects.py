@@ -1,0 +1,180 @@
+"""Exercise four small host projects without Qt, a model or any other repository."""
+
+from __future__ import annotations
+
+import csv
+from dataclasses import dataclass
+from functools import cached_property
+from pathlib import Path
+
+import pytest
+
+from clew import (
+    Fact,
+    ObservedState,
+    PhraseMatch,
+    PhraseResolution,
+    Planner,
+    PlanStatus,
+    PlanTracker,
+    RankingConfig,
+    Step,
+)
+from clew.session import Session
+from clew.vocabulary import default_vocabulary
+
+ROOT = Path(__file__).parent / "fixtures" / "outcomes"
+
+
+@dataclass(frozen=True)
+class Project:
+    name: str
+    kind: str
+    field: str
+    display: str
+    records: tuple[str, str]
+
+    @cached_property
+    def planner(self) -> Planner:
+        vocabulary = default_vocabulary()
+        vocabulary.define(
+            'the {field} of {kind} "{ref}" is "{value}"',
+            "{field}({kind}={ref}, {field}={value})",
+        )
+        return Planner.from_paths(
+            ROOT / self.name,
+            vocabulary=vocabulary,
+            config=RankingConfig(use_meaning=False),
+            resolve_phrase=self.resolve,
+        )
+
+    def resolve(self, match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:
+        selected = state.selection.get(self.kind)
+        record = match.values.get(self.kind, selected)
+        if record not in self.records:
+            return None
+        select = f"{self.name}/select"
+        return PhraseResolution(
+            bindings={self.kind: record},
+            before=(select,) if record != selected and match.ref != select else (),
+            answer=self.display if match.ref == f"{self.name}/{self.display}" else None,
+        )
+
+
+PROJECTS = (
+    Project("newsroom", "story", "stage", "deadline", ("S31", "S32")),
+    Project("dispatch", "parcel", "status", "locker", ("P40", "P41")),
+    Project("helpdesk", "ticket", "status", "assignee", ("T19", "T20")),
+    Project("mixer", "channel", "mode", "meter", ("C7", "C8")),
+)
+
+
+class Driver:
+    """Operate the targets in the layouts, independently of the planner's predicted facts."""
+
+    def __init__(self, project: Project, start: str):
+        self.project = project
+        self.selected = start
+        self.data = dict.fromkeys(project.records, "initial")
+        self.actions = []
+
+    def observe(self) -> ObservedState:
+        kind, field = self.project.kind, self.project.field
+        return ObservedState(
+            visible=frozenset({"list", "details"}),
+            selection={kind: self.selected} if self.selected != "-" else {},
+            facts=frozenset(
+                Fact.of(field, **{kind: record, field: value})
+                for record, value in self.data.items()
+            ),
+        )
+
+    def execute(self, step: Step) -> None:
+        if step.blue:
+            target, value = step.blue.element_address
+            assert value is not None
+            if target == "row":
+                assert step.blue.widget == "list" and value in self.data
+                self.selected = value
+                self.actions.append((value, "select"))
+            else:
+                assert step.blue.widget == "details" and target == self.project.field
+                assert self.selected in self.data
+                self.data[self.selected] = value
+                self.actions.append((self.selected, value))
+        else:
+            assert step.orange and step.orange.widget == "details"
+            assert step.orange.element_address == (self.project.display, None)
+            assert self.selected in self.data
+            self.actions.append((self.selected, "read"))
+
+
+@dataclass(frozen=True)
+class Case:
+    project: Project
+    case: str
+    start: str
+    target: str
+    result: str
+    request: str
+
+    def run(self) -> bool:
+        """Return whether an automatic plan worked. An incorrect proposal always fails."""
+        driver = Driver(self.project, self.start)
+        planner = self.project.planner
+        session = Session(planner, PlanTracker(driver, library=planner.lib), filler=None)
+        expected = driver.data.copy()
+        proposal = session.propose(self.request)
+        plan = proposal.plan
+        assert not driver.actions and driver.data == expected
+        if plan.gaps:
+            assert plan.path == ["GAP"]
+            return False
+        assert self.result != "-", plan.path
+        assert not proposal.defaults and not proposal.unbound and not plan.pending_values
+        assert not plan.requires_review
+        answers = [s.answer for s in plan.steps if s.answer]
+        assert answers == ([self.project.display] if self.result == "read" else [])
+        actions = []
+        if self.start != self.target:
+            actions.append((self.target, "select"))
+        if self.result != "select":
+            actions.append((self.target, self.result))
+        if self.result not in {"select", "read"}:
+            expected[self.target] = self.result
+        session.approve()
+        assert session.state.status is PlanStatus.DONE, session.state
+        assert driver.actions == actions
+        assert driver.selected == self.target and driver.data == expected
+        return True
+
+
+def load_cases():
+    for project in PROJECTS:
+        with (ROOT / project.name / "requests.tsv").open(encoding="utf-8", newline="") as f:
+            for row in csv.DictReader(f, delimiter="\t"):
+                yield Case(project, **row)
+
+
+CASES = tuple(load_cases())
+AUTOMATIC = frozenset((ROOT / "automatic.txt").read_text(encoding="utf-8").split())
+
+
+def test_case_inventory():
+    assert len({c.case for c in CASES}) == len({c.request for c in CASES}) == 192
+    assert AUTOMATIC <= {c.case for c in CASES if c.result != "-"}
+    for project in PROJECTS:
+        rows = [c for c in CASES if c.project == project]
+        assert len(rows) == 48
+        assert sum(c.result == "-" for c in rows) == 24
+        for c in rows:
+            assert c.start in (*project.records, "-")
+            assert c.target in (*project.records, "-")
+            assert (c.result == "-") == (c.target == "-")
+
+
+@pytest.mark.parametrize("case", CASES, ids=lambda case: case.case)
+def test_outcome_project(case):
+    success = case.run()
+    if case.case in AUTOMATIC:
+        assert success, case.request

@@ -1,0 +1,27 @@
+# Four small example hosts
+
+Each directory contains a normal scenario and a corresponding layout.
+The projects share a two-record driver in [test_outcome_projects.py](../../test_outcome_projects.py).
+Use `uv run pytest tests/test_outcome_projects.py`. No model or sibling project is needed.
+
+The requests were written for this experiment before the scenarios and
+matcher changes. They are synthetic. Newsroom and dispatch are development
+projects. Helpdesk and mixer are reserved for the first evaluation after
+development. Each project has 24 supported requests and 24 that must stop.
+The latter include changes to the wrong record, negation, conditions, unknown
+values, read versus write, and instructions containing an extra action.
+These hosts only support working on one record at a time.
+
+Each row gives a case ID, the initial selection, the intended record,
+the required result, and the user's words. A dash in the start column
+means there is no selection. Dashes in the target and result columns
+mean the entire request must stop. The only acceptable refusal is a
+single gap for the host. Proposing a partial action fails the test.
+
+The test runs each successful proposal through the tracker. It checks
+the targets in order, the answer key, the final selection and the value
+of **both** records. The driver never reads the expected result.
+`automatic.txt` lists the requests that must keep working. The rest
+may stop or succeed, but every new success must pass the same checks.
+Add successful IDs to the list after verifying a gain. Keep requests,
+scenario wording and expected outcomes frozen during an experiment.
