@@ -1165,6 +1165,16 @@ class Planner:
         ]
         feedback = Feedback(note, tuple(described), tuple(map(_describe, accepted)))
         annotate(clew_rejected=len(bad), clew_note=note)
+        if (
+            plan.requires_review and bad and matching == "classic" and not fresh
+            and not note.strip() and revised_intents is None and not preferences_changed
+        ):
+            # A tick rejects one proposed step. Splitting the original text
+            # again can merge its intents and lose an accepted prerequisite.
+            return self._revise_phrases(
+                plan, state, plan.intents, unlocked, tuple(bans), trace, completed,
+                matching, feedback, preferences,
+            )
         intents = plan.intents
         if revised_intents is not None:
             if isinstance(revised_intents, str) or any(

@@ -230,6 +230,11 @@ writing the paired report.
   abbreviate a more specific field. The planner can show the intended
   step but leaves it for approval. We did not promote a guess based on
   the first suggestion alone.
+- **Keep approved parts during review.** Rejecting just the final version
+  step sent the original sentence back through the splitter. It merged two
+  instructions, losing the accepted project selection. A rejection with
+  no new wording now keeps the accepted steps and leaves the rejected
+  one open. A written correction can still change the interpretation.
 - **Unfamiliar domains.** On the 2,974 English MASSIVE test messages
   the display could perform 1,050 requests. Local matching chose the
   right action for 16, up from 13. It declined all 1,924 unsupported
