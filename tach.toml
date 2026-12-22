@@ -69,9 +69,15 @@ expose = [
     "write_json",
 ]
 
+# Compare agents, prompts, ranking settings and guidance across the same cases.
 [[interfaces]]
 from = ["clew.matrix"]
 expose = ["Condition", "conditions", "run_matrix"]
+
+# Discover agent attempts in Python and collect each as a selectable pytest case.
+[[interfaces]]
+from = ["clew.pytest_plugin"]
+expose = ["AgentTest", "discover_agent_tests", "pytest_configure", "pytest_generate_tests"]
 
 # Stops planning from re-entering itself while a plugin or driver runs.
 [[interfaces]]
@@ -102,6 +108,7 @@ expose = ["Reference", "SchemeDiagnostic", "check_target", "handler", "parse_ref
 from = ["clew.pyscheme"]
 expose = ["PythonScheme"]
 
+# Resolve QML widget targets and report diagnostics with the qtpy extra.
 [[interfaces]]
 from = ["clew.qml"]
 expose = ["QmlDiagnostic", "QmlScheme"]  # needs the qtpy extra

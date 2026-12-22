@@ -399,6 +399,9 @@ otel = [
     { name = "opentelemetry-exporter-otlp-proto-http" },
     { name = "opentelemetry-sdk" },
 ]
+pytest = [
+    { name = "pytest" },
+]
 qt = [
     { name = "pyside6" },
 ]
@@ -438,12 +441,13 @@ requires-dist = [
     { name = "opentelemetry-sdk", marker = "extra == 'otel'", specifier = ">=1.30" },
     { name = "py-rust-stemmers", specifier = ">=0.1.8" },
     { name = "pyside6", marker = "extra == 'qt'", specifier = ">=6.8" },
+    { name = "pytest", marker = "extra == 'pytest'", specifier = ">=8" },
     { name = "pyyaml", specifier = ">=6.0.5" },
     { name = "qtpy", marker = "extra == 'qtpy'", specifier = ">=2.4.3" },
     { name = "tree-sitter", marker = "extra == 'qtpy'", specifier = ">=0.25" },
     { name = "tree-sitter-qmljs", marker = "extra == 'qtpy'", specifier = ">=0.3.1" },
 ]
-provides-extras = ["ci", "qt", "qtpy", "mcp", "otel", "local-llm"]
+provides-extras = ["pytest", "ci", "qt", "qtpy", "mcp", "otel", "local-llm"]
 
 [package.metadata.requires-dev]
 dev = [
