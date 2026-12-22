@@ -133,5 +133,12 @@ def check_steps(steps, expected):
 
 def check_refusal(planner, text, state):
     plan = planner.plan_request(text, state)
-    assert plan.path == ["GAP"], f"Proposed {plan.path} for {text!r}"
+    withdrawn = text in {
+        "Play this version. Actually, never mind.",
+        "Play this version, actually stop.",
+        'Leave a review note: "Wait, then play." Then never mind.',
+        "never mind that",
+    }
+    assert plan.cancelled == withdrawn, text
+    assert plan.path == ([] if withdrawn else ["GAP"]), f"Proposed {plan.path} for {text!r}"
     assert not plan.bindings, f"Bound {plan.bindings} for {text!r}"

@@ -388,12 +388,39 @@ applied. Call `approve` to run the correction. The ban also applies when the
 tracker looks for an automatic repair step. `session.discard()` drops the
 revision and keeps the original plan's completed or paused status.
 
-A request that no scenario covers is not an error. `PlanTools.propose_plan`
-returns `covered: false`, the `uncovered_intents` and a `guidance` text. The
-text tells the calling agent that this is not a dead end: do that part another
-way, rephrase, or ask the user a follow-up question. `approve_plan` on a plan
-with nothing covered fails with the same text. A partly covered plan can still
-run, and the guidance names only the uncovered part.
+### Let the host interpret an uncertain request
+
+Try the original words locally first. “Please open channel C8 and mute
+it” can run directly. “Mute C7 or C8, whichever is feeding back” needs
+information the mixer example cannot verify. Selecting C7 first would
+already change the screen.
+
+Check the result of `PlanTools.propose_plan` in this order.
+
+1. If `cancelled` is true, stop. A final “Actually, never mind” leaves
+   no steps, no gap and no request for an agent. Quoted words in a
+   note remain part of the note.
+2. If `handoff` is present, nothing ran. It contains the original
+   `request`, a `reason`, a short `detail` and the active `pins`.
+   Read the whole message in context, including any corrections near
+   the end. Have the host check the app's data or use its AI. Ask the
+   person only if there is still a choice they need to make.
+3. If the meaning is clear, the host can call `propose_plan` once more
+   with equivalent wording. Preserve every condition, ID, owner, quoted
+   value and requested action in order. The new proposal goes through
+   the same record, requirement and pin checks and can auto-run. Never
+   retry by stripping a condition or a pin. A blocked control needs
+   the user's intervention.
+4. For a covered request, check `auto_started` before showing a review.
+   A partly covered plan can still run. Its `uncovered_intents` and
+   `guidance` describe only the missing parts. A known step missing a
+   value can still use the normal gap filler.
+
+For Python callers the same fields are `plan.cancelled` and
+`plan.handoff`. Check them before calling `Session.start_plan`.
+An entirely uncovered proposal has `covered: false` and cannot be
+approved through `approve_plan`. See the
+[conversation tests](design/conversational-handoff.md) for examples.
 
 Plan steps with `needs_host_help: true` are gaps. The host chooses how to
 handle them, such as using app logic, asking the user, or using an AI model.

@@ -39,6 +39,7 @@ import numpy as np
 import numpy.typing as npt
 
 from clew._commands import CommandIndex
+from clew._phrase_text import withdrawn
 from clew.binding import bind_step, slots_of
 from clew.config import EXPERIMENTAL_CATEGORIES, Matching, RankingConfig, RankingConfigData
 from clew.handoff import outside
@@ -308,6 +309,15 @@ class RevisionNeedsGuidance(ValueError):
     """The host needs to clarify the replacement intents before a revision can be proposed."""
 
 
+_HANDOFF_REASONS = {
+    "unverified_request": "ClewKit could not match the complete wording to one safe plan.",
+    "unverified_target": "The app could not confirm the exact record or restriction.",
+    "unverified_route": "ClewKit could not verify all the steps against the current screen.",
+    "blocked_by_pin": "A step would change a pinned control. Respect the pin.",
+    "no_match": "No complete guided plan was found.",
+}
+
+
 @dataclass(frozen=True)
 class Plan:
     intents: tuple[str, ...]
@@ -336,6 +346,24 @@ class Plan:
     """Whether this planning call asked the batch judge, including a declined answer."""
     requires_review: bool = field(default=False, kw_only=True)
     """An approximate interpretation must be approved before it can run."""
+    cancelled: bool = field(default=False, kw_only=True)
+    """An explicit withdrawal has no steps to run or send to the host."""
+    handoff_reason: str | None = field(default=None, kw_only=True)
+    """Why the complete local request failed verification, when known."""
+
+    @property
+    def handoff(self) -> dict[str, object] | None:
+        """Return the whole request for the host only when no guided intent matched."""
+        if self.cancelled or any(s.step is not None for s in self.steps):
+            return None
+        reason = self.handoff_reason or "no_match"
+        pins = {(str(p.target), p.scope.value) for s in self.steps for p in s.pins}
+        return {
+            "request": self.request or " then ".join(self.intents),
+            "reason": reason,
+            "detail": _HANDOFF_REASONS[reason],
+            "pins": [{"target": t, "scope": scope} for t, scope in sorted(pins)],
+        }
 
     @property
     def path(self) -> list[str]:
@@ -571,6 +599,7 @@ class Planner:
             self._phrase_index
             if any(step.phrases for step in self.lib.steps.values()) else None
         )
+        self._all_have_phrases = all(step.phrases for step in self.lib.steps.values())
         if problems := index.verify(library):
             warnings.warn(
                 "clew: index is out of sync with the library: " + "; ".join(problems),
@@ -809,6 +838,13 @@ class Planner:
         """
         self.check_matching(matching)
         annotate(clew_request=request, clew_matching=matching)
+        if withdrawn(request):
+            annotate(clew_cancelled=True)
+            return Plan(
+                (), (), 0.0, request=request, cancelled=True, matching=matching,
+                ui_preferences=_preferences(ui_preferences),
+                trace=self._empty_trace(()) if trace else None,
+            )
         # A similarity score or an itemizer can lose the named owner. Only
         # complete phrases with checked records can authorize that request.
         owned = has_named_owner(request)
@@ -852,10 +888,12 @@ class Planner:
                         )
             if (
                 checked and matches is None and self.itemizer is not None
-                and checked.overlaps(request)
+                and (self._all_have_phrases or checked.overlaps(request))
             ):
                 # An itemizer can drop a condition, scope or negation. A nearby
                 # step must still explain the user's complete original words.
+                # If every step requires this check, splitting can never add
+                # an eligible step, even for completely unfamiliar wording.
                 annotate(clew_unverified_request=True)
                 return replace(
                     self._local((), state, request, trace),
@@ -1570,6 +1608,9 @@ class Planner:
             bindings=route.bindings if complete else {},
             deferred_slots=frozenset(route.deferred_slots) if complete else frozenset(),
             requires_review=complete and any(m.approximate for m in matches),
+            handoff_reason=None if complete else (
+                route.failure if matches else "unverified_request"
+            ),
         )
 
     def _empty_trace(self, intents: tuple[str, ...]) -> RankingTrace:
@@ -1592,6 +1633,7 @@ class _PhraseRoute:
         self._current_bindings: dict[str, str] = {}
         self._varying_slots: set[str] = set()
         self.deferred_slots: set[str] = set()
+        self.failure = "unverified_route"
 
     def delegate(self, matches: Sequence[PhraseMatch]) -> bool:
         """Propose one selection and its read-only consequences without guessing a value."""
@@ -1657,6 +1699,7 @@ class _PhraseRoute:
                 step, changes, self.state.pins, lib.content_widgets,
                 self.planner.config.pin_content_facts,
             ):
+                self.failure = "blocked_by_pin"
                 return False
             self.steps.append(
                 PlannedStep(
@@ -1682,6 +1725,7 @@ class _PhraseRoute:
                     literal = resolve(match.literal, self.state)
                     annotate(clew_resolved=literal is not None)
                 if literal is not None:
+                    self.failure = "unverified_target"
                     return False
             with outside("clew.plugin.resolve_phrase", clew_step=match.ref):
                 checked = resolve(match, self.state)
@@ -1690,6 +1734,7 @@ class _PhraseRoute:
             checked is None or checked.qualifier != match.qualifier
             or any(checked.bindings.get(k) != v for k, v in match.values.items())
         ):
+            self.failure = "unverified_target"
             return False
         if checked.answer is not None and not final:
             return False
@@ -1866,6 +1911,7 @@ class _PhraseRoute:
         if pin_violations(
             step, changes, state.pins, lib.content_widgets, self.planner.config.pin_content_facts
         ):
+            self.failure = "blocked_by_pin"
             return False
         self.steps.append(
             PlannedStep(

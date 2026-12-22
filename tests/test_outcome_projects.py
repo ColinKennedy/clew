@@ -131,14 +131,23 @@ class Case:
         proposal = session.propose(self.request)
         plan = proposal.plan
         assert not driver.actions and driver.data == expected
-        if plan.gaps:
-            assert plan.path == ["GAP"]
+        if self.result == "-":
+            self.check_refusal(plan)
             return False
-        assert self.result != "-", plan.path
+        if plan.gaps:
+            assert plan.path == ["GAP"] and not plan.cancelled
+            return False
         assert not proposal.defaults and not proposal.unbound and not plan.pending_values
         assert not plan.requires_review
         answers = [s.answer for s in plan.steps if s.answer]
         assert answers == ([self.project.display] if self.result == "read" else [])
+        session.approve()
+        assert session.state.status is PlanStatus.DONE, session.state
+        self.check_result(driver)
+        return True
+
+    def check_result(self, driver: Driver) -> None:
+        expected = dict.fromkeys(self.project.records, "initial")
         actions = []
         if self.start != self.target:
             actions.append((self.target, "select"))
@@ -146,11 +155,14 @@ class Case:
             actions.append((self.target, self.result))
         if self.result not in {"select", "read"}:
             expected[self.target] = self.result
-        session.approve()
-        assert session.state.status is PlanStatus.DONE, session.state
         assert driver.actions == actions
         assert driver.selected == self.target and driver.data == expected
-        return True
+
+    def check_refusal(self, plan) -> None:
+        withdrawn = self.case == "mixer-46"
+        assert plan.cancelled == withdrawn, self.request
+        assert plan.path == ([] if withdrawn else ["GAP"]), self.request
+        assert not plan.bindings
 
 
 def load_cases():
@@ -206,7 +218,7 @@ def test_unverified_action_cannot_be_authorized_by_a_splitter_alone(case):
     planner.itemizer = planner.judge = Echo()
     planner.resolve_phrase = None
     driver = Driver(case.project, case.start)
-    assert planner.plan_request(case.request, driver.observe()).path == ["GAP"]
+    case.check_refusal(planner.plan_request(case.request, driver.observe()))
 
 
 @pytest.mark.parametrize("case", [c for c in CASES if c.result == "-"], ids=lambda c: c.case)
@@ -220,4 +232,5 @@ def test_reject_conflicting_changes_before_judging(case):
     state = Driver(case.project, case.start).observe()
     for mode in ("batched", "ai"):
         plan = planner.plan_request(case.request, state, matching=mode)
-        assert plan.path == ["GAP"] and not plan.batch_called, case.request
+        case.check_refusal(plan)
+        assert not plan.batch_called, case.request

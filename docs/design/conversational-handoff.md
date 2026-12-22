@@ -10,15 +10,15 @@ to an AI would also make easy requests slower.
 - [x] Freeze paired requests across the four [example apps](outcome-matching.md).
   Use existing records, scenarios and expected results. Vary the wording,
   length and position of the important detail.
-- [ ] Check the plain and conversational controls through execution. Give
+- [x] Check the plain and conversational controls through execution. Give
   the host a chance only after the local checks fail. Count correct
   automatic completions as well as mistakes.
-- [ ] For a genuinely uncertain request, require the original text and
+- [x] For a genuinely uncertain request, require the original text and
   a reason at the host boundary. Even a correct-looking prefix must
   leave the screen unchanged. Check short and paragraph-length versions.
-- [ ] Check clear retractions separately. A cancellation ends the request.
+- [x] Check clear retractions separately. A cancellation ends the request.
   A quoted instruction or a correction can still require interpretation.
-- [ ] Exercise a host retry with a scripted interpretation, recheck the
+- [x] Exercise a host retry with a scripted interpretation, recheck the
   resulting action against live records and pins, and test QML-test chat.
 - [ ] Run the model-free tests in CI and record wall time and limitations.
 
@@ -28,7 +28,7 @@ the requests. A successful handoff counts separately from a completed task.
 
 ## First observations
 
-At `62a9551`, local matching finished 24 of 24 plain controls and 24
+Before the handoff change, local matching finished 24 of 24 plain controls and 24
 of 24 conversational variants. It declined all 24 rambling variants,
 even though each still had one clear task. Only two exceeded the
 splitter's clause limit. The rest were split but did not match in full.
@@ -38,3 +38,32 @@ All 24 short and 24 long uncertain requests stopped. The original
 message was available, but the generic guidance treated every miss as
 an absent scenario. The host needs to know when the scenario exists
 and the problem is the wording or verification of a particular record.
+
+## How the host gets involved
+
+- Local matching, lookup and pin checks go first. A failed match stays
+  together. When every action requires a verified phrase, splitting an
+  unrelated message cannot make a usable action. Skipping that call
+  removed two redundant splits in 56 uncertain cases. A mixed library
+  may still need a splitter to reach a step without examples.
+- `Plan.handoff` and `propose_plan` provide the original words, a reason
+  and active pins. `unverified_request` means the words did not establish
+  one complete action sequence. `unverified_target` means a lookup did
+  not confirm the requested record. `unverified_route` means the steps
+  did not fit together on the current screen. A pin conflict reports
+  `blocked_by_pin`. An uncovered ranked plan uses `no_match`.
+- The host receives the handoff after local planning returns. It can use
+  conversation history or a read-only lookup before deciding whether a
+  rewrite is justified. A retry is a new request. ClewKit checks its
+  records and pins, but only the host can verify that its interpretation
+  preserved a condition in the original words.
+- A terminal retraction produces an empty, cancelled plan. A quotation
+  stays literal. There is no general test for sarcasm, implication or a
+  mid-sentence correction. Those need interpretation when the complete
+  request cannot be verified.
+
+QML-test exercises a long message with two shot IDs in both chat modes.
+It also retries a scripted cleanup in the same chat turn, opens the exact
+shot and checks that a withdrawal reaches neither the splitter nor the
+agent. The app owns that interaction. ClewKit makes no separate AI request
+for the handoff itself.

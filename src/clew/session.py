@@ -642,6 +642,8 @@ class Session:
         proposal = self.proposal
         if proposal is None:
             raise ValueError("there is no proposed plan to approve")
+        if proposal.plan.cancelled:
+            raise ValueError("The request was cancelled. There is nothing to approve.")
         state_change("session.proposal", proposal.revision, "approved")
         if proposal.plan.requires_review:
             proposal = replace(proposal, plan=replace(proposal.plan, requires_review=False))
@@ -760,6 +762,8 @@ class Session:
 
         ``bindings`` may come from the plan. One that needs review becomes ``proposal`` instead.
         """
+        if plan.cancelled:
+            return []
         missing = plan.unsafe_samples.difference(
             plan.typed_values, plan.bindings, bindings or {}, plan.deferred_slots
         )

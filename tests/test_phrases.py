@@ -210,7 +210,11 @@ def test_live_lookup_can_decline_without_asking_the_itemizer_to_guess() -> None:
     p = planner(PICK, PLAY, check=resolve)
     p.itemizer = Split()
     assert p.plan_request("open song Ab4", SCREEN).path == ["GAP"]
-    p.plan_request("something unrelated", SCREEN)
+    assert p.plan_request("something unrelated", SCREEN).path == ["GAP"]
+    assert not calls  # every step would still require a verified phrase
+    mixed = planner(PICK, replace(PLAY, phrases=()), check=resolve)
+    mixed.itemizer = Split()
+    mixed.plan_request("something unrelated", SCREEN)
     assert calls == ["something unrelated"]
     ranked = p.plan(["Play the selected song"], SCREEN, trace=True)
     assert ranked.trace and ranked.trace["intents"]

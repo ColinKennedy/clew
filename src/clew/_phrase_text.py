@@ -180,6 +180,33 @@ def tokens(text: str) -> list[str]:
     return tokens
 
 
+def withdrawn(request: str) -> bool:
+    """A standalone stop or a final retraction, outside quoted data.
+
+    A verb with an object can be an app command. An earlier retraction
+    followed by new words may be a correction. Leave both for matching.
+    """
+    text = request.strip().rstrip(".!").casefold()
+    if text in {"cancel", "stop"}:
+        return True
+    if not text.endswith(("mind", "that", "stop", "cancel")):
+        return False
+    words = tokens(text)
+    # Keep punctuation inside literal values. A final "then never mind"
+    # can follow a quoted value, even after the normal clause limit.
+    tail: list[str] = []
+    for word in reversed(words):
+        if word.endswith((",", ".", ";", "!", "?")) or word == "then":
+            break
+        tail.append(word)
+        if len(tail) > 5:
+            return False
+    clause = " ".join(reversed(tail)).replace("\u2019", "'")
+    return clause in {"actually stop", "actually cancel"} or clause.removeprefix("actually ") in {
+        "never mind", "never mind that", "cancel that", "don't do that", "do not do that",
+    }
+
+
 def literals(words: list[str]) -> tuple[str, ...]:
     """Approximate wording may never introduce, drop, or correct a typed identifier."""
     return tuple(

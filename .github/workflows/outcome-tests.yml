@@ -29,7 +29,10 @@ jobs:
       - name: Install ClewKit and pytest
         run: uv sync --locked --no-default-groups --group test --python ${{ matrix.python }}
       - name: Test newsroom, dispatch, helpdesk and mixer
-        run: uv run --no-sync pytest -q tests/test_outcome_projects.py
+        run: >-
+          uv run --no-sync pytest -q
+          tests/test_outcome_projects.py
+          tests/test_conversation_handoff.py
       - name: Check matching, selection and refusal regressions
         run: >-
           uv run --no-sync pytest -q
