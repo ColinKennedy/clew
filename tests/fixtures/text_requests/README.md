@@ -34,7 +34,7 @@ planner and workflow tests and any related checks of changed wording.
   ClewKit alone. Both suites replay this fixed vocabulary. A separate
   test also uses the sibling app's current scenarios. `versions.json`
   maps shot codes in each project to their latest version. The optional
-  workflow tests look up actual records in host instead.
+  workflow tests look up actual records in the test app instead.
 
 ## Extending the checks
 

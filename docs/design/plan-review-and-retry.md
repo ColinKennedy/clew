@@ -29,7 +29,7 @@ The owner's notes, kept close to their own words. Prose only: `tests/test_docs.p
 - The plan is only useful if the user can give feedback on its steps and clewkit gets another
   chance at a better run.
 
-## Typing values straight into the plan (minor, host only)
+## Typing values straight into the plan (minor, the host only)
 
 - If a step requires a value such as a shot name, the first step that needs it should show a field.
   The user types "shot blah" there and does not have to use the AI chat.
@@ -82,7 +82,7 @@ different things.
 7. Also required: revising a plan that is already running, and bans that also stop a rejected step
    from coming back as an automatic repair step during a run.
 8. Work order: finish clewkit with regression tests, then build the host UI, then verify it live
-   in host.
+   in the host.
 
 ## Where it lives
 
@@ -177,7 +177,7 @@ already applied actions should remain in place.
 Both desktop regressions failed before the fix. A fresh denial left a
 visible “Plan closed” shell. After a quiet completion, returning to the
 hidden earlier plan suppressed the update, so the proposal still looked
-active. host now publishes the closure in both cases, hides the closed
+active. The host now publishes the closure in both cases, hides the closed
 card, and retains its snapshot for conversation export. Deny uses the
 existing discard operation, so it leaves the workspace unchanged.
 

@@ -307,7 +307,7 @@ uv run --isolated --no-default-groups --with pytest pytest "tests/test_host_scen
 
 Run the file by itself to test the whole host library, or add `--collect-only -q` to list
 the selectors. This integration test delegates to the host's own `scenario_tests/` suite,
-which also supports running directly from host with built-in unittest.
+which also supports running directly from the host with built-in unittest.
 
 ## Agentic CI (local only)
 
@@ -411,7 +411,7 @@ When unsure, add the span; an unused span costs nothing without an SDK.
 
 ## Changing `tach.toml`
 
-`tach.toml` lists clewkit's public API for its consumer, host. Whenever you change it, run both checks
+`tach.toml` lists clewkit's public API for its consumer, the host. Whenever you change it, run both checks
 from the clewkit root before finishing:
 
 ```powershell

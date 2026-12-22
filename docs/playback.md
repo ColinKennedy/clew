@@ -50,7 +50,7 @@ if __name__ == "__main__":
     assert host.driver.selected is None
 ```
 
-This example starts with a fresh, unpinned list. A real host should restore
+This example starts with a fresh, unpinned list. A real the host should restore
 data, jobs, selections and layout together, respecting the user's current
 pins.
 Use `player.state()` to redraw controls and `player.jump(index)` to navigate.

@@ -15,6 +15,7 @@ def test_root_help_map_lists_all_commands(capsys: pytest.CaptureFixture[str]) ->
     assert [line.split()[1] for line in children] == [
         "audit-duplicates",
         "bench",
+        "compare",
         "evaluate",
         "grade",
         "index",

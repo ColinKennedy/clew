@@ -3,7 +3,7 @@
 This is the execution follow-up to [Plan review and retry](plan-review-and-retry.md).
 That work covers proposals, rejection, corrections and the MCP retry loop. This document
 covers what happens once a person accepts a plan, including one assembled from several
-scenarios. The chat card is the control surface in host. ClewKit owns progress and
+scenarios. The chat card is the control surface in the host. ClewKit owns progress and
 verification. The host owns widgets, input and saved views.
 
 The target AI integration uses MCP alone. The host's mix of direct Python
@@ -94,7 +94,7 @@ an MCP client must be able to follow the walkthrough without it.
 - [x] Verify the same progression via the chat card and MCP. Run focused ClewKit
   and host suites, plus documentation checks. Record exact results below.
 
-## Walk through it in host
+## Walk through it in the host
 
 - Launch host with a built ClewKit index, an ACP agent and plan review enabled.
   Use the normal chat card. The separate scenario player has its own controls.
@@ -169,7 +169,7 @@ Verification on 2026-12-20
   controls with the scripted ACP agent, including the MCP-to-card handoff.
   The job case uses a fake clock to finish a job while the user is away.
 - Also run `uv run pytest tests/test_q7.py tests/test_integration.py tests/test_detours.py`
-  in host to check the standalone player, chat integrations and detours.
+  in the host to check the standalone player, chat integrations and detours.
 - The binding cases are strict expected failures. Remove their marks when the
   binding work lands. A passing case with its mark still present fails the suite
   so the TODO cannot silently become stale.

@@ -177,3 +177,16 @@ app, show the problem to the user and let them decide whether to unpin.
 
 You can stop here for a fixed workflow. No search index, agent or UI toolkit
 is required. The [glossary](../GLOSSARY.md) explains the terms used below.
+
+## Check a scenario edit
+
+Run `clew compare original/scenarios edited/scenarios` with two directories.
+Use `--vocabulary MODULE:ATTR` if both versions need a custom fact vocabulary.
+The JSON report lists added and removed scenarios and shows old and new
+values for changed fields. For example, changing the play button can affect
+the action target even if the words people search for stay the same.
+
+Exit code 0 means the loaded inputs match, 1 means they differ and 2 means
+the comparison failed. Ordinary comments are ignored. The command reads
+the files without running the app or calling a model. Replay changed steps
+to check what happens on screen.

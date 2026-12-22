@@ -357,7 +357,8 @@ class TrackerState:
     @classmethod
     def from_plan(cls, plan: Plan, bindings: Mapping[str, object] | None = None) -> TrackerState:
         steps = [TrackedStep(p, key=i) for i, p in enumerate(plan.steps)]
-        bound = {k: str(v) for k, v in (bindings or {}).items()}
+        bound = dict(plan.typed_values)
+        bound.update({k: str(v) for k, v in (bindings or {}).items()})
         bound.update(plan.bindings)
         return cls(
             tuple(plan.intents),

@@ -351,6 +351,12 @@ step. Without those methods, the rejected steps are still banned.
 that are only example values, so your chat can show a field for the real
 value. Type into that field, or let the AI fill it, then call `session.bind`.
 
+Names in the request win over sample values. If the user asks for `sh0060`,
+ClewKit won't use a step written for `sh0040`, and it fills `<shot>` with
+`sh0060` even if the host passed no value. If the request names two shots at once, or the
+slot is free text (`text_slots`), the slot stays unbound so your chat can ask.
+Samples are used only when the user named nothing of that kind.
+
 `revise` also works on running and completed plans. A running plan pauses
 during review. Accepted completed steps keep their progress. Reject a completed
 step to plan a correction from the current screen. Actions already taken stay

@@ -146,6 +146,12 @@ def test_threshold_run_traces_observations_and_replies(
     assert any(s.attributes and s.attributes["clew.setup"] == "start" for s in scored)
 
 
+def test_compare_cli_has_a_span(tmp_path: Path) -> None:
+    _EXPORTER.clear()
+    assert main(["compare", str(tmp_path), str(tmp_path)]) == 0
+    assert "clew.cli.compare" in names()
+
+
 def test_audit_duplicates_cli_has_a_span(tmp_path: Path) -> None:
     _EXPORTER.clear()
     assert main(["audit-duplicates", str(tmp_path)]) == 0

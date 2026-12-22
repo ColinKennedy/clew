@@ -42,7 +42,7 @@ agent-side subclass or separate snapshot server is required. A host may
 use RPC internally if its UI lives elsewhere. The stock authoring-only
 stdio command has no live session.
 
-The AI uses MCP for every planning operation. host predates this
+The AI uses MCP for every planning operation. The host predates this
 interface and mixes Python and MCP in its chat. It exercises the host
 adapter, but an adopter does not need to reproduce that chat architecture.
 

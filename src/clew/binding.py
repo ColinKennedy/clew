@@ -28,6 +28,7 @@ __all__ = [
     "bind_text",
     "resolve_bindings",
     "slots_of",
+    "step_texts",
 ]
 
 _SLOT = re.compile(r"<([^<>\s]+)>")
@@ -54,7 +55,8 @@ class SlotResolver(Protocol):
     def __call__(self, slots: frozenset[str], scenario: Scenario) -> Mapping[str, str]: ...
 
 
-def _strings(step: Step) -> Iterable[str]:
+def step_texts(step: Step) -> Iterable[str]:
+    """Every piece of text in a step that can hold a slot or a name."""
     for fact in (*step.requires, *step.results_in):
         yield fact.name
         for key, value in fact.args:
@@ -78,7 +80,7 @@ def slots_of(steps: Step | Iterable[Step]) -> frozenset[str]:
     found: set[str] = set()
     for step in steps:
         found |= step.slots
-        for text in _strings(step):
+        for text in step_texts(step):
             found.update(_SLOT.findall(text))
     return frozenset(found)
 

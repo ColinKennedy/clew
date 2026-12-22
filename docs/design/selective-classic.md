@@ -33,7 +33,7 @@ suggestion as a mistake too. The hybrid can still propose playing just
 one version when asked to play every version, or sending a task for
 review when asked to mark it done. Batched marked all its unsupported
 suggestions for review. The hybrid inherits classic's automatic behavior.
-An automatic host should take this risk seriously.
+An automatic the host should take this risk seriously.
 
 See the individual requests in the [classic and batched results](../../benchmarks/splitter/generalization/batch-audit.tsv)
 and [three experimental runs](../../benchmarks/splitter/generalization/selective-audit.tsv).

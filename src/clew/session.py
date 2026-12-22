@@ -561,6 +561,9 @@ class Session:
         rejected_indexes = set(rejected)
         accepted = {i: progress for i, progress in carry.items() if i not in rejected_indexes}
         self._carry = _carry_over(accepted, base, plan)
+        for slot, value in plan.typed_values.items():
+            if base.typed_values.get(slot) != value:
+                self._typed.pop(slot, None)  # the correction names a newer record
         return self._propose(plan, revision)
 
     @property
@@ -714,7 +717,7 @@ class Session:
         return None
 
     def _propose(self, plan: Plan, revision: int) -> Proposal:
-        values = dict(self._typed)
+        values = {**plan.typed_values, **self._typed}
         values.update(plan.bindings)
         defaults: set[str] = set()
         needed: dict[str, int] = {}
@@ -732,7 +735,7 @@ class Session:
                     self._use_example_defaults
                     and not planned.pending
                     and slot in example
-                    and slot not in plan.deferred_slots
+                    and slot not in plan.deferred_slots | plan.unsafe_samples
                 ):
                     values[slot] = example[slot]
                     defaults.add(slot)
@@ -757,20 +760,28 @@ class Session:
 
         ``bindings`` may come from the plan. One that needs review becomes ``proposal`` instead.
         """
-        if plan.requires_review:
-            # A similar phrase is a suggestion. Do not execute even its recognized prefix.
+        missing = plan.unsafe_samples.difference(
+            plan.typed_values, plan.bindings, bindings or {}, plan.deferred_slots
+        )
+        if plan.requires_review or (missing and any(
+            item.step is not None and missing.intersection(slots_of(item.step))
+            for item in plan.steps
+        )):
+            # Resolve suggestions and ambiguous names before executing even the first step.
             self._new_proposal(plan, bindings)
             return []
         if any(s.pending for s in plan.steps):
             bindings = {**plan.pending_values, **plan.bindings}
         elif self._use_example_defaults:
-            values = dict(bindings or {})
+            values = {**plan.typed_values, **(bindings or {})}
             for planned in plan.steps:
                 if planned.step is None or planned.scenario is None:
                     continue
                 scenario = self.planner.lib.scenarios[planned.scenario]
                 if scenario.examples:
-                    defaultable = slots_of(planned.step) - plan.deferred_slots
+                    defaultable = (
+                        slots_of(planned.step) - plan.deferred_slots - plan.unsafe_samples
+                    )
                     for slot in defaultable & scenario.examples[0].keys():
                         values.setdefault(slot, scenario.examples[0][slot])
             bindings = values

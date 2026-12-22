@@ -31,7 +31,7 @@ All tests used the existing Gherkin examples unchanged.
 The same 232 supported and 201 unsupported requests ran in both modes.
 The [paired results](../../benchmarks/splitter/generalization/batch-audit.tsv)
 use the case names from the [frozen request set](../../tests/fixtures/text_requests/requests.tsv).
-A completion required the requested result in host, including the
+A completion required the requested result in the host, including the
 selected records, any data changes and requested answer. We also kept
 the earlier test's score for the exact sequence of actions.
 

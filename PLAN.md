@@ -1,7 +1,6 @@
 # clewkit build plan
 
-Concepts and decisions are in [AGENTS.md](AGENTS.md). The companion app plan is
-host PLAN.md. Milestones are in order. Each one ends with a "done when" check.
+Concepts and decisions are in [AGENTS.md](AGENTS.md). Milestones are in order. Each one ends with a "done when" check.
 
 The core plans and verifies guided paths using host-supplied scenarios, target IDs and observations. The
 the host owns the entry point, rendering and layout, including where generated surfaces appear and how users
@@ -52,7 +51,7 @@ A host that omits the provider keeps its existing tool list and responses.
 | C7 | offline ACP matched all three cases at all five information levels. Claude quota blocked live verification. |
 | C8 | done. Player, Qt overlay (drives host Q7) and browser bridge + demo on the real Player. |
 | C9 | `weight_grid`, `clew sweep --grid`, opt-in plots, and agent/model labels on results and cached traces with a per-model sweep. The host runs two codex models live and writes the model × weights report. |
-| R0–R4 | built, uncommitted: recorder, drafts and preview, writer, text loading, `load_libraries`, authoring tools, `clew.mcp_server`. host side (R3) is in `host`. |
+| R0–R4 | built, uncommitted: recorder, drafts and preview, writer, text loading, `load_libraries`, authoring tools, `clew.mcp_server`. The host supplies R3. |
 | F1–F4 | implemented, see [FOLLOWUP-PLAN.md](FOLLOWUP-PLAN.md): `Step.placements` (hints are host information, never tracker decisions), `NoRoom` + `QuestionKind.NO_ROOM` + `Step.allow_moves`, `ObservedState.kept_open`, `PlanTracker.pin_conflicts` (delayed actions recheck pins), and a forward jump now runs every step during animation. |
 
 ---
@@ -161,7 +160,7 @@ guided steps, changes what they're looking at, and resumes the plan.
 - **Seamlessness measures** (fed into C7): widgets changed on resume, number of "ask" prompts, steps redone,
   pin violations (must be 0), and snap-backs without asking (must be 0).
 
-**Done when:** scripted detour simulations (Gherkin) for every detour kind above run against host through both
+**Done when:** scripted detour simulations (Gherkin) for every detour kind above run against the host through both
 drivers, each reaching the plan's final facts with zero pin violations and zero unasked snap-backs.
 
 ## C7. Agentic CI harness (local only)
@@ -177,7 +176,7 @@ drivers, each reaching the plan's final facts with zero pin violations and zero 
 - promptfoo provider wrapper for system-prompt variants.
 - End-to-end runs (real agent through host) for the best few weight sets only.
 
-**Done when:** one command runs the suite against host, writes JSON results, and produces the charts. A weight
+**Done when:** one command runs the suite against the host, writes JSON results, and produces the charts. A weight
 sweep over cached traces finishes in seconds.
 
 From the host checkout, run `uv run --extra ci host-check --output .local/checks`.
@@ -189,7 +188,7 @@ top-ranked weights. Use `--repeats` to sample variation across agent runs.
 index. `clew sweep` consumes its JSON cache and ranking config files. `clew plot` converts either JSON
 report to a chart. The optional `--agent` and `--gap-judge` hooks take `MODULE:ATTR` values. The
 `promptfoo/provider.mjs` provider takes `cwd`, `cases`, `scenarios`, `index`, `agent` and an optional
-`level`. Run it from host with `host.integration.evaluation:run_case` as the agent hook.
+`level`. Run it from the host with `host.integration.evaluation:run_case` as the agent hook.
 
 ## C8. Interactive scenario playback and optional overlays (with host Q7)
 
@@ -247,7 +246,7 @@ produces a model × weights report (JSON always, plots with the extra) without c
 | R0 | `Recorder`: the host reports action + state after; `describe()`, `draft(ids)`, `edit`/`drop`/`rename`/`generalize`, `preview()` | built |
 | R1 | Writer: `render_feature`/`render_layout` (text, no files), `write_scenario` (convenience), `Vocabulary.render`; round-trips every fixture scenario | built |
 | R2 | `load_libraries(*paths)`: scenario folders and index folders mixed; in-memory index when none; clash rename; `SearchIndex.combine`. To add: load from text (`parse_scenario(feature, layout)`) so a host with no files can build a library | built |
-| R3 | ClewKit: `Planner.from_paths`, `Session.use_planner`, typing records collapse, chosen records are kept. host (`integration/authoring.py`): every action forwarded to the recorder, the agent saves through the registered tools, a user folder (`--user-scenarios`, default `~/.host/scenarios`), the Scenarios box and chat planner read it, titles badged "· mine", the planner reloads after a save | built |
+| R3 | ClewKit: `Planner.from_paths`, `Session.use_planner`, typing records collapse, chosen records are kept. The host (`integration/authoring.py`): every action forwarded to the recorder, the agent saves through the registered tools, a user folder (`--user-scenarios`, default `~/.host/scenarios`), the Scenarios box and chat planner read it, titles badged "· mine", the planner reloads after a save | built |
 | R4 | `AuthoringTools` (`clew.authoring`): recording, drafts, preview and save as JSON tools; `definitions()` for any host's own MCP server or agent; `clew.mcp_server` (`register`, `build_server`, `python -m clew.mcp_server`) as the ready-made server (optional `mcp` package). Recording works the same from Python, host-forwarded or chatbot-reported (`source`), and via the `record_action` tool. Save goes through a host sink. To do: the host's "describe what is open" request | built (`describe_ui`; `catalog=` makes unknown widgets or elements a preview problem) |
 
 Decided: the host forwarding every action is the best integration, and the chatbot reporting its own is also supported; both use the same `Recorder.record`, and a repeat report of one action is marked `duplicate`.

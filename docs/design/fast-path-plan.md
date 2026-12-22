@@ -148,7 +148,7 @@ The [final 12 cases](../../benchmarks/splitter/fast_path/final.feature) were add
 
 - [x] Search declared results and look targets. Try optional authored outcome descriptions where those are insufficient.
 - [x] Distinguish viewing notes from adding a note. Require evidence for the requested action before allowing any edit.
-- [x] Resolve “latest version of sh0040” against host observations. Test another shot, an older version of the right shot and missing or ambiguous data.
+- [x] Resolve “latest version of sh0040” against the host observations. Test another shot, an older version of the right shot and missing or ambiguous data.
 - [x] Compare outcomes alone, alternative wording alone and both together against the same baseline.
 
 ## 5. Work backwards from a candidate outcome

@@ -1,6 +1,6 @@
 # Reviewing shots without losing your place
 
-Two people ask host to open a shot and review its latest version.
+Two people ask the host to open a shot and review its latest version.
 One expects the familiar arrangement from the walkthrough. The other has
 carefully arranged a workspace and expects the walkthrough to fit into it.
 Both want to follow the review without losing track of what they’re looking at.
@@ -27,7 +27,7 @@ you can follow the same sequence every time you review a shot. When you
 pick a shot, you expect its details beside the list and its versions beside
 the details. That’s how the walkthrough taught you to find them.
 
-host should be able to reproduce that arrangement, even if the panels
+The host should be able to reproduce that arrangement, even if the panels
 happen to be open elsewhere. Once they’re in place, picking the next shot
 should just update the contents. There’s no reason to rebuild the layout
 or make your eyes follow the same movement twice.
@@ -39,7 +39,7 @@ preview. You also move your notes to the bottom, even though the review
 doesn’t mention notes. You still want the walkthrough to open the versions
 and guide you through them.
 
-host should leave the details on the right and your notes at the bottom.
+The host should leave the details on the right and your notes at the bottom.
 It can place the versions near the details if there’s room. If that would
 push your notes somewhere else, it should find another spot for the versions.
 You can follow the very same steps with a different arrangement.
@@ -49,7 +49,7 @@ You can follow the very same steps with a different arrangement.
 We propose making the choice **one panel at a time**. You can be happy with
 the walkthrough’s layout for most panels and particular about just one.
 
-| What you’ve done | What host should do |
+| What you’ve done | What the host should do |
 |---|---|
 | Left placement to the app | Follow the scenario’s arrangement. Skip moves that would change nothing. |
 | Moved a panel by hand or asked chat to put it somewhere | Remember that spot, including when you close and reopen the panel. Fit later steps around it. |
@@ -71,7 +71,7 @@ still select shots. If you also want to keep the same shot and scroll
 position while you compare versions, choose the full pin. You can still
 use the list by hand in either case.
 
-When you unpin the list, host should remember that you put it on the
+When you unpin the list, the host should remember that you put it on the
 left. If you never chose a position, unpinning lets the walkthrough arrange
 it again. Pinning and unpinning alone express no preference about where
 the panel should go next.
@@ -177,7 +177,7 @@ identify where to make each change and what to cover in automated tests.
 - **API compatibility** — Keep ClewKit’s `Pin`, `PinScope` and `ObservedState.pins`,
   the host’s pin controls and the MCP `pin` and `unpin` tools. Preserve existing
   saved pins, target addresses, scopes and the default `all`. Store placement
-  preferences separately in host. Existing hosts need no new pin scope.
+  preferences separately in the host. Existing hosts need no new pin scope.
 
 #### F1 regression tests
 

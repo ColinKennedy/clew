@@ -235,7 +235,7 @@ the twelve-step request. The earlier build without notes support
 | Run all 12 with instant scrolling | 534 ms | 530 ms |
 
 We used the installed planner and ran each request six times per version
-in host. The clock started when ClewKit received the request and
+in the host. The clock started when ClewKit received the request and
 stopped when the steps finished. We approved immediately and excluded
 app startup, index construction and checks after execution. The
 twelve-step runs took 2.411–2.489 s before and 2.381–2.537 s after.
@@ -375,6 +375,6 @@ single actions with the host. We repeated the five affected original
 cases in QML and kept the full-run timings. All five still passed.
 The 56-request comparison includes the final check.
 
-The numbered-shot test uses the later host host with project
+The numbered-shot test uses the updated host with project
 preservation, available since `8b1bf75`. It is separate from the
 433 original requests, as are the checks of delegated choices.

@@ -17,11 +17,15 @@ the results. Its data, chat commands and animation timings belong to that app.
 
 ## What ships today
 
-[Optional host integration](optional-host.md) explains local and CI setup.
+- [Names in ranked search](ranked-names.md) keep a requested record from
+  being replaced by the example. Ambiguous choices pause for review.
+- [Compare two scenario directories](../README.md#check-a-scenario-edit)
+  to see which search text, example values and actions changed.
+- [Optional host integration](optional-host.md) explains local and CI setup.
 
 - [Short plans can start automatically](short-plan-auto-run.md) when a strong
   scenario phrase covers the request. The default limit is one step.
-  the host uses a four-step limit and omits the card for immediate completion.
+  The host uses a four-step limit and omits the card for immediate completion.
   Hosts can also opt into running through after approval.
   [Follow-up requests after quiet completion](named-latest-version-chat.md) start fresh.
 
@@ -108,6 +112,9 @@ On the separate short requests it went from 18/56 to 37/56, even with
 the extra English alternatives disabled. This remains an experiment.
 
 ## What we set aside and why
+
+- [Extra operation labels](scenario-edits.md) still allowed unsupported actions.
+  We kept the idea of comparing scenario edits independently of those labels.
 
 - **An AI split on almost every request.** [Full Codex](intent-splitter-results.md#qml-evaluation)
   completed 73/75 with an estimated median of 13.29 seconds. An early

@@ -80,6 +80,7 @@ from clew.ranking import (
 )
 from clew.telemetry import annotate, traced
 from clew.telemetry import span as otel_span
+from clew.typed import contradicts, fixed_names, typed_names
 from clew.vocabulary import Vocabulary
 
 __all__ = [
@@ -316,6 +317,10 @@ class Plan:
     """Slot values already verified and bound by the local phrase resolver."""
     deferred_slots: frozenset[str] = field(default=frozenset(), kw_only=True)
     """Slots to resolve at runtime, unless the caller supplies concrete values."""
+    typed_values: Mapping[str, str] = field(default_factory=dict, kw_only=True, hash=False)
+    """Slot values read from the user's words by ranked search. They can change in review."""
+    unsafe_samples: frozenset[str] = field(default=frozenset(), kw_only=True)
+    """Slots whose sample value would go against a name the user typed. Ask instead."""
     trace: RankingTrace | None = None
     """Ranking trace (JSON-serializable) when planned with ``trace=True``."""
     request: str = ""
@@ -1130,7 +1135,9 @@ class Planner:
             result,
             request=plan.request,
             rejections=tuple(bans),
-            bindings=plan.bindings,
+            bindings={
+                k: v for k, v in plan.bindings.items() if result.typed_values.get(k, v) == v
+            },
             deferred_slots=plan.deferred_slots,
         )
 
@@ -1759,6 +1766,7 @@ class _Run:
         self.surface_scores = _surface_scores(ui_preferences)
         self.intents = intents
         self.authored: dict[int, PhraseMatch] = {}
+        self._other_records: dict[tuple[StepKey, int], bool] = {}
         if keep_authored_intents and planner._phrases is not None:
             # A revised clause can match one authored command even when the whole
             # route needs ranked search to fill missing prerequisites.
@@ -2054,7 +2062,7 @@ class _Run:
                 ],
             }
             self.trace["judge_calls"] = self.judge_calls
-            return Plan(plan.intents, plan.steps, plan.score, self.trace)
+            return replace(plan, trace=self.trace)
         return plan
 
     def _prune(self, beams: list[_Beam]) -> list[_Beam]:
@@ -2280,6 +2288,10 @@ class _Run:
                     return e
                 dropped += 1  # a step that only came along: drop it, keep the rest of the unit
                 continue
+            # A supporting step belongs to the whole match, including the names later in it.
+            if self._other_record(key, intent if single else spec.start + spec.span - 1):
+                e.pinned = [f"{step_id}: written for a different record than the user named"]
+                return e
             again = bool(self.authored) and single and key in done and self._for_another(
                 beam, key, intent
             )
@@ -2348,6 +2360,65 @@ class _Run:
             return e
         e.items, e.facts, e.screen, e.prev = tuple(items), facts, screen, prev
         return e
+
+    def _samples(self, key: StepKey) -> dict[str, str]:
+        """The sample value of each slot in the step that has one."""
+        examples = self.lib.scenarios[key[0]].examples
+        row = examples[0] if examples else {}
+        return {slot: row[slot] for slot in sorted(slots_of(self.lib.steps[key])) if slot in row}
+
+    def _other_record(self, key: StepKey, intent: int) -> bool:
+        """The step acts on a fixed record, or needs one now, that is not the one the user named."""
+        if (known := self._other_records.get((key, intent))) is not None:
+            return known
+        before, after = self.intents[: intent + 1], self.intents[intent + 1 :]
+        result = any(
+            contradicts(name, kind, before, after)
+            for name, kind in fixed_names(self.lib.steps[key])
+        ) or any(
+            not typed_names(before, sample, slot) and typed_names(after, sample, slot)
+            for slot, sample in self._samples(key).items() if slot not in self.p.text_slots
+        )
+        self._other_records[key, intent] = result
+        return result
+
+    def _use_typed_names(self, plan: Plan) -> Plan:
+        """Fill slots from the user's words. The plan holds one shared value per slot, so a slot
+        that changes along the route is filled inside each step."""
+        found: list[dict[str, tuple[str, ...]]] = []
+        unsafe: set[str] = set()
+        for planned in plan.steps:
+            names: dict[str, tuple[str, ...]] = {}
+            if planned.step is not None and planned.scenario is not None:
+                before = self.intents[: max(planned.intent_indices) + 1]
+                open_slots = slots_of(planned.step)
+                for slot, sample in self._samples((planned.scenario, planned.step.id)).items():
+                    if slot not in open_slots:
+                        continue
+                    if slot in self.p.text_slots:
+                        unsafe.add(slot)  # never write sample text on the user's behalf
+                        continue
+                    names[slot] = typed_names(before, sample, slot)
+                    if len(names[slot]) > 1 or contradicts(sample, slot, before):
+                        unsafe.add(slot)
+            found.append(names)
+        values: dict[str, set[str]] = {}
+        for names in found:
+            for slot, typed in names.items():
+                values.setdefault(slot, set()).update(typed)
+        steps = []
+        for planned, names in zip(plan.steps, found, strict=True):
+            own = {s: t[0] for s, t in names.items() if len(values[s]) > 1 and len(t) == 1}
+            if own and planned.step is not None:
+                slots = slots_of(planned.step)
+                step = bind_step(planned.step, {**{s: f"<{s}>" for s in slots}, **own})
+                step = replace(step, slots=slots - own.keys())
+                planned = replace(planned, step=step, facts=step.results_in)
+            steps.append(planned)
+        return replace(
+            plan, steps=tuple(steps), unsafe_samples=frozenset(unsafe),
+            typed_values={slot: next(iter(v)) for slot, v in values.items() if len(v) == 1},
+        )
 
     def _for_another(self, beam: _Beam, key: StepKey, intent: int) -> bool:
         """The user named another record since this step last ran, so it is not a duplicate."""
@@ -2423,7 +2494,9 @@ class _Run:
             self.pins,
             depth=depth,
             content_facts=self.cfg.pin_content_facts,
-            exclude=banned_keys(self.rejections, self.intents[intent]),
+            exclude=banned_keys(self.rejections, self.intents[intent]) | frozenset(
+                key for key in self.lib.steps if self._other_record(key, intent)
+            ),
         )
 
     # ------------------------------------------------------------------ output
@@ -2481,7 +2554,9 @@ class _Run:
                         )
                     )
         n = len(self.intents)
-        return Plan(self.intents, tuple(steps), beam.score / n if n else 0.0)
+        return self._use_typed_names(
+            Plan(self.intents, tuple(steps), beam.score / n if n else 0.0)
+        )
 
     def _trace_expansion(self, beam: _Beam, position: int, evaluations: list[_Evaluation]) -> None:
         assert self.trace is not None

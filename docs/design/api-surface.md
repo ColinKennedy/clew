@@ -74,7 +74,7 @@ docs tell readers to call counts as used, even without an import line.
 | `config.DEFAULT_CATEGORIES`, `config.EXPERIMENTAL_CATEGORIES` | Used only inside clewkit and its tests |
 | `run_scoring.grade_run` | Only the CLI (`clew grade`) uses it |
 | `schemes.check_target`, `schemes.handler`, `schemes.parse_reference`, `pyscheme.PythonScheme`, `qml.QmlDiagnostic` | Used by lint and tests. Keep `schemes.Reference` and `schemes.SchemeDiagnostic`, because outside scheme plugins need them |
-| All of `telemetry.*` | Helpers for clewkit's own code. AGENTS.md says the host owns OpenTelemetry. host imports `span` in `acp/chat.py` and `acp/prompt.py`; the owner decided to remove those imports |
+| All of `telemetry.*` | Helpers for clewkit's own code. AGENTS.md says the host owns OpenTelemetry. The host imports `span` in `acp/chat.py` and `acp/prompt.py`; the owner decided to remove those imports |
 | `planning.plan` (the module-level function) | A one-line wrapper around `Planner(...).plan(...)`, used by one test |
 | `ranking.curated_fill`, `binding.resolve_bindings`, `model.WILDCARD`, `loader.check_scenario`, `libraries.load_libraries`, `libraries.Libraries` | In `__all__`, but nobody outside clewkit imports them, and no public signature needs them |
 | `loader.load_scenario` | Only tests use it. Remove, or keep only if it is meant as an authoring tool and gets documented |
@@ -106,7 +106,7 @@ Today there are six judge and itemizer contracts plus two data classes: `Itemize
   - Having a batch judge is also what allows `batched` and `ai` matching, so merging them would change which modes a
     the host supports.
 - **Fold `GuidedJudge` into `Judge`** as `judge(intent, candidates, feedback=None)`. Existing judges need the new
-  argument, so host and `clew.local_llm.LocalLLM` must change at the same time.
+  argument, so the host and `clew.local_llm.LocalLLM` must change at the same time.
 - **Merge `GuidedItemizer` into `Itemizer` only with another way to signal support for feedback.** clewkit checks for
   `itemize_guided` to decide whether a correction can produce new intents. Without it, a retry keeps the same intents.
   A plain `feedback=None` argument would hide whether the plugin uses it.
@@ -116,7 +116,7 @@ Today there are six judge and itemizer contracts plus two data classes: `Itemize
   `choose(slot, intent, state)` method, `Session` calls it to pick a value instead of calling `fill`. The host's
   `AcpGapFiller` relies on this. `docs/planning.md` describes the method, but not the protocol behind it, and the
   protocol is in neither API list. Either move it to `clew.plugins` under a public name, or remove the hook. Making it
-  public is the smaller change, because removing it breaks host and the documented example.
+  public is the smaller change, because removing it breaks the host and the documented example.
 
 ## 4. Fix signatures
 
@@ -160,7 +160,7 @@ the name, **D** says whether the docs import it, and **T** is the number of clew
 Verdicts:
 
 - **Keep:** a host or the docs use it.
-- **Contract:** a host implements it. host doesn't import it because Python checks protocols by shape, but it
+- **Contract:** a host implements it. The host doesn't import it because Python checks protocols by shape, but it
   is the interface.
 - **Signature type:** it appears in a public signature or a public attribute, so hosts may need it for type
   annotations.
@@ -255,7 +255,7 @@ Verdicts:
 | `Judge`, `BatchJudge`, `JudgeBatch`, `JudgeQuestion` | 0–1 | no | 0–1 | Contract. Keep `Judge` and `BatchJudge` separate |
 | `GuidedJudge` | 0 | no | 0–1 | Merge into `Judge` |
 | `Reasoner` | 0 | no | 1 | Drop (applied) |
-| `session._Chooser` | 0 | no | 0 | Hidden contract, in neither list. host and the docs implement `choose` by shape. Make public or remove |
+| `session._Chooser` | 0 | no | 0 | Hidden contract, in neither list. The host and the docs implement `choose` by shape. Make public or remove |
 
 ### Players, overlays and other extras (`clew.playback`, `clew.overlay.qt`, `clew.qt`, `clew.bridge`, `clew.replay`, `clew.testing`, `clew.local_llm`, `clew.telemetry`)
 

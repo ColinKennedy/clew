@@ -8,8 +8,6 @@ from benchmarks.host_fixture import HOST_ROOT, package_name
 from clew.testing import discover_scenario_tests
 
 SCENARIOS = HOST_ROOT / "scenarios"
-
-
 SUITE = HOST_ROOT / "scenario_tests"
 CASES = discover_scenario_tests(SCENARIOS) if SUITE.is_dir() else ()
 

@@ -17,7 +17,7 @@ step. Adding “then delete it” leaves the whole request unhandled locally.
 
 A host checks real IDs and owns any data it displays. The
 [tutorial](../planning.md#write-alternative-phrases) shows the complete
-lookup for a shot. host also checks the parent project or shot, resolves
+lookup for a shot. The host also checks the parent project or shot, resolves
 the newest version, and reads replies from the selected row. A note keeps
 the text inside quotation marks, including words such as “and” or “then”.
 The tracker pauses if the user switches the record before an action runs.

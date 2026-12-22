@@ -44,6 +44,6 @@ including agent startup on first use, and excluded app setup and shutdown.
 Windows reported a disconnect during ACP shutdown after the measured result.
 
 Run `uv run python checks/compare_chat_commands.py --output .local/three-chat-commands-a2ui.json`
-from host. The report includes per-turn times, selected IDs, replies and
+from the host. The report includes per-turn times, selected IDs, replies and
 generated surfaces. The test suite uses the fake agent to check the named
 request and the three consecutive commands without a model.

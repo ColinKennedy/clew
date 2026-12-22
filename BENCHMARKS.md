@@ -61,7 +61,7 @@ Raw data: `host/benchmarks/results/live.json`, `local.json`.
 ### 1b. clewkit with the local model doing the splitting and tie-break
 
 Same three requests, 5 repeats, Qwen3.5-2B (llama.cpp `llama-server`) as both splitter and judge, run through
-host with `CLEW_LLM_URL` set. No Claude call happens on a guided request, so Claude tokens are 0. The "first
+The host with `CLEW_LLM_URL` set. No Claude call happens on a guided request, so Claude tokens are 0. The "first
 request" rows are repeat 0 (the first request after the server started); "steady state" is repeats 1-4.
 
 | Setup | n | median s | mean s | sd | min | p95 | max | plan median s | end state |
@@ -82,7 +82,7 @@ request" rows are repeat 0 (the first request after the server started); "steady
   real prompts is not built yet.
 - Caveats: n is small (3 for first request, 12 for steady state). The run used `--jobs 3`, so three requests
   shared the one model server and the one machine at a time; single-request latency may be a little lower.
-  The local model is only used when `CLEW_LLM_URL` is set; it is not the default in host yet.
+  The local model is only used when `CLEW_LLM_URL` is set; it is not the default in the test app yet.
 - Per-call numbers for every model are in section 2. Detour classification and gap filling have no local-model
   numbers yet.
 

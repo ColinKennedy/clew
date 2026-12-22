@@ -29,12 +29,12 @@ host declares the original wording as a phrase for its curated ORBIT
 selection. Both routes produce a completed plan card without an approval click.
 
 Run `uv run pytest tests/test_short_plan_auto_run.py tests/test_deferred_slots.py`
-from ClewKit and `uv run pytest tests/test_plan_review.py` from host.
+from ClewKit and `uv run pytest tests/test_plan_review.py` from the host.
 
 ## host presentation
 
 The completed card and generic notice added chat clutter for a one-step
-selection. host now handles an immediately completed auto-run by
+selection. The host now handles an immediately completed auto-run by
 keeping the selected project and omitting the card and the proposal tool
 row. An auto-run that needs input and a plan that needs review still
 get a card. The plan stays accessible through the planning tools.

@@ -99,6 +99,13 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"clew {__version__}")
     sub = parser.add_subparsers(dest="command")
 
+    compare = sub.add_parser(
+        "compare", add_help=False, help="show changes in loaded scenarios and search text"
+    )
+    compare.add_argument("before", type=Path, help="original scenario directory")
+    compare.add_argument("after", type=Path, help="edited scenario directory")
+    compare.add_argument("--vocabulary", help="fact vocabulary for both directories (MODULE:ATTR)")
+
     lint_parser = sub.add_parser("lint", add_help=False, help="check a directory of scenarios")
     lint_parser.add_argument("directory", help="directory holding *.feature + *.layout.yaml")
     lint_parser.add_argument("--catalog", help="widget catalog file (JSON or YAML)")
@@ -505,6 +512,24 @@ def _lint(args: argparse.Namespace) -> int:
     return 0 if report.ok else 1
 
 
+def _compare(args: argparse.Namespace) -> int:
+    from clew.comparison import changes
+    from clew.loader import ScenarioError, load_library
+
+    vocabulary = _load_vocabulary(args.vocabulary) if args.vocabulary else None
+    for directory in (args.before, args.after):
+        if not directory.is_dir():
+            raise ValueError(f"expected a scenario directory: {directory}")
+    try:
+        before = load_library(args.before, vocabulary=vocabulary)
+        after = load_library(args.after, vocabulary=vocabulary)
+    except ScenarioError as exc:
+        raise ValueError(str(exc)) from exc
+    report = changes(before, after)
+    print(json.dumps(report, indent=2, sort_keys=True))
+    return int(bool(report))
+
+
 def _audit_duplicates(args: argparse.Namespace) -> int:
     paths: list[Path] = args.paths
     scopes: dict[Path, str] = {}
@@ -557,6 +582,7 @@ def _dispatch(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
         return _index(args)
     local_commands: dict[str, Callable[[argparse.Namespace], int]] = {
         "audit-duplicates": _audit_duplicates,
+        "compare": _compare,
         "evaluate": _evaluate,
         "bench": _bench,
         "grade": _grade,

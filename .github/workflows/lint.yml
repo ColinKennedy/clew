@@ -1,6 +1,10 @@
 name: Lint
 
-on: [push, pull_request]
+on:
+  pull_request:
+  push:
+    tags:
+      - 'v*'
 
 permissions:
   contents: read
@@ -15,7 +19,7 @@ jobs:
         run: uv run --locked ruff check .
       - name: Type checking
         run: uv run --locked --extra mcp mypy
-      - name: Public API
+      - name: Public API (privata)
         run: uv run --locked privata
-      - name: Unused code
+      - name: Unused code (deadcode)
         run: uv run --locked deadcode src --tach-config tach.toml
