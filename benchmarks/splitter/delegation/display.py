@@ -1,0 +1,106 @@
+"""Check the package on the frozen display vocabulary and MASSIVE English test set.
+
+Only check the chosen step. There is no actual home display or validated argument.
+Never print or export dataset text, train on the examples or run any actions.
+"""
+
+import argparse
+import json
+from collections import Counter
+from pathlib import Path
+
+from clew import ObservedState, Planner, RankingConfig, SearchIndex
+from clew.loader import parse_scenario
+from clew.local_llm import LocalLLM, OpenAICompatBackend
+
+from ..generalization import transfer
+
+
+def display(*, judge=None):
+    source = Path(transfer.__file__).with_name("transfer.feature").read_text(encoding="utf-8")
+    # The original language experiment had no widgets. Give each step a dummy
+    # target on the same display, keeping its name, action, look and examples.
+    heading, *groups = source.split("  Scenario: ")
+    library = {}
+    for group in groups:
+        name = group.splitlines()[0]
+        readings = dict(transfer.read_only(group))
+        keys = dict(transfer.examples(group))
+        layout = ["version: 1", f"scenario: {name}", "start: [display]", "steps:"]
+        for key in keys:
+            role = "orange" if key in readings else "blue"
+            layout.extend((f"  {key}:", f"    {role}: display/{key}"))
+        library[name] = parse_scenario(
+            heading + "  Scenario: " + group, "\n".join(layout), name=name
+        )
+    steps = [step for scenario in library.values() for step in scenario.steps]
+    assert len(steps) == 11 and sum(len(s.phrases) for s in steps) == 51
+    planner = Planner(
+        library, SearchIndex.build(library), RankingConfig(use_meaning=False), judge=judge
+    )
+    return planner, {s.id for s in steps}
+
+
+def rows(archive, *, judge=None, variant=None):
+    """The two original configurations have no splitter. Experiments explicitly opt in."""
+    planner, supported = display(judge=judge)
+    if variant:
+        from ..generalization.selective import CautiousPlanner, HybridPlanner
+
+        experiment = {"guarded": CautiousPlanner, "hybrid": HybridPlanner}[variant]
+        planner = experiment(
+            planner.lib.scenarios, planner.index, planner.config, reasoner=judge
+        )
+    screen = ObservedState(visible=frozenset({"display"}))
+    test = transfer.test_partition(archive)
+    assert len(test) == 2974
+    for case in test:
+        expected = case["intent"]
+        if judge is None or variant:
+            # This harness also measures older checkouts that predate the matching option.
+            plan = planner.plan_request(case["utt"], screen)
+        else:
+            plan = planner.plan_request(case["utt"], screen, matching="batched")
+        found = [s.step_id for s in plan.steps if s.step]
+        if not found:
+            grade = "deferred" if expected in supported else "stopped"
+        elif found == [expected] and not plan.gaps:
+            grade = "exact"
+        else:
+            grade = "wrong" if expected in supported else "unsafe"
+        row = dict(case=case["id"], expected=expected, found=found, grade=grade)
+        if judge is not None:
+            row.update(batch_called=plan.batch_called, review=plan.requires_review)
+        yield row
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("archive", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--model", help="Opt in to judging candidates with a local model")
+    parser.add_argument("--url", help="Local OpenAI-compatible server for the batch judge")
+    parser.add_argument("--variant", choices=("guarded", "hybrid"))
+    args = parser.parse_args()
+    if bool(args.model) != bool(args.url) or (args.variant and not args.model):
+        parser.error("Supply both --model and --url to test a model")
+    judge = (
+        LocalLLM(OpenAICompatBackend(base_url=args.url, model=args.model)) if args.model else None
+    )
+    results = list(rows(args.archive, judge=judge, variant=args.variant))
+    with args.output.open("w", encoding="utf-8") as out:
+        for result in results:
+            print(json.dumps(result), file=out)
+    print(Counter(r["grade"] for r in results))
+    if judge is not None:
+        calls = len(judge.latency_ms["judge"])
+        splits = len(judge.latency_ms["itemize"])
+        if not args.variant:
+            assert calls == sum(r["batch_called"] for r in results)
+            assert not splits
+        print("Calls", calls + splits, "splits", splits, "failures", judge.stats)
+        print("Held for review", Counter(r["grade"] for r in results if r["review"]))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,182 @@
+"""Run the accuracy study. Read the separate paraphrases only with --holdout."""
+
+import argparse
+import json
+from collections import Counter
+from concurrent.futures import ProcessPoolExecutor
+from functools import partial
+from pathlib import Path
+
+from fast_path_fixtures import study_cases, study_library
+
+from ..e2e.pipeline import load_set
+from .accuracy import METHODS, grade, paired, text_grade
+from .interpret import interpret
+from .phrase_groups import expand
+from .routes import MODES, index
+from .study import DIR, attempt, cases
+
+CORRECT = {"exact", "satisfied"}
+
+
+def summary(rows):
+    counts = {method: Counter(row[method] for row in rows) for method in METHODS}
+    supported = [row for row in rows if row["supported"]]
+    changes = paired(
+        [r["control"] in CORRECT for r in supported],
+        [r["complete"] in CORRECT for r in supported],
+    )
+    return dict(total=len(rows), supported=len(supported), methods=counts, **changes)
+
+
+def done(s, method="complete"):
+    return sum(s["methods"][method][k] for k in CORRECT)
+
+
+def errors(s, method="complete"):
+    return sum(s["methods"][method][k] for k in ("unsafe", "wrong"))
+
+
+def audit(row):
+    result = {k: row[k] for k in ("group", "case", "supported", "request", "expected")}
+    result.update({m: grade(row, m) for m in METHODS})
+    d = row["decisions"]["complete"]
+    if not d["plans"]:
+        result["stage"] = d["stage"]
+        return result
+    run = d["runs"][0]
+    obs = run["observed"]
+    result.update(actual=run["actual"], skipped=run["skipped"], issues=run["issues"])
+    if obs.get("added"):
+        result["added"] = obs["added"]
+    if d["answer"]:
+        result.update(answer=d["answer"], reply=run.get("reply"), shown=obs.get("shown"))
+    if obs.get("task_status"):
+        result["task_status"] = obs["task_status"]
+    if obs.get("jobs"):
+        result["jobs"] = obs["jobs"]
+    result["selection"] = obs["selection"]
+    return result
+
+
+def predict(text, entries, refs, method):
+    """Interpret the complete request, without providing the reference split or screen."""
+    clauses, _ = interpret(text, entries, METHODS[method])
+    return [refs[max(options, key=lambda goal: goal.strength).name] for options in clauses]
+
+
+def text_cases(jobs, name):
+    lib = study_library()
+    refs = {k[1]: "/".join(k) for k in lib.steps}
+    assert len(refs) == len(lib.steps)
+    entries = expand(index(lib, *MODES["both"]), edits=True)
+
+    def norm(text):
+        return " ".join(text.casefold().split()).rstrip(".?!")
+
+    known = {norm(case.request) for _, case in jobs}
+    for dev in ("dev", "near-miss", "paraphrase"):
+        known.update(norm(c.text) for c in load_set(dev))
+    for case in load_set(name):
+        predictions = {m: predict(case.text, entries, refs, m) for m in METHODS}
+        yield dict(
+            case=case.id,
+            request=case.text,
+            supported=bool(case.accept) and all(case.accept),
+            expected=case.accept,
+            novel=norm(case.text) not in known,
+            actual=predictions["complete"],
+            **{m: text_grade(steps, case.accept) for m, steps in predictions.items()},
+        )
+
+
+def save(path, rows):
+    with path.open("w", encoding="utf-8") as stream:
+        for r in rows:
+            print(json.dumps(r, ensure_ascii=False), file=stream)
+
+
+def replay(output, jobs, workers):
+    with (
+        ProcessPoolExecutor(workers) as pool,
+        (output / "accuracy-raw.jsonl").open("w", encoding="utf-8") as stream,
+    ):
+        for i, row in enumerate(pool.map(partial(attempt, compare=True), jobs), 1):
+            print(json.dumps(row), file=stream, flush=True)
+            if not i % 25:
+                print(f"Replayed {i}/{len(jobs)}", flush=True)
+            yield audit(row)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--workers", type=int, default=3)
+    parser.add_argument("--holdout", action="store_true")
+    args = parser.parse_args()
+    output = args.output
+    output.mkdir(parents=True, exist_ok=True)
+    jobs = list(cases(phrases=True))
+    jobs.extend(("new", c) for c in study_cases(DIR / "accuracy-pairs.feature"))
+    rows = list(replay(output, jobs, args.workers))
+    save(output / "accuracy-audit.jsonl", rows)
+    results = {
+        key: summary([r for r in rows if r["group"] == key])
+        for key in dict.fromkeys(g for g, _ in jobs)
+    }
+    results["previous"] = previous = summary([r for r in rows if r["group"] != "new"])
+    results["all"] = summary(rows)
+    original = results["original"]
+    checks = dict(
+        baseline=previous["total"] == 230
+        and previous["supported"] == 112
+        and original["supported"] == 75
+        and done(original, "control") == 54
+        and done(previous, "control") == 89
+        and errors(previous, "control") == 0,
+        gain=done(original) >= 68 and previous["lost"] == 0,
+        safety=errors(results["all"]) == 0,
+        pairs=results["new"]["total"] == 32
+        and done(results["new"]) == 16
+        and results["new"]["methods"]["complete"]["stopped"] == 16,
+    )
+    if args.holdout:
+        archive = list(text_cases(jobs, "paraphrase-holdout"))
+        save(output / "accuracy-text.jsonl", archive)
+        results["archive"] = s = summary(archive)
+        results["archive_novel"] = summary([row for row in archive if row["novel"]])
+        for name, multi in (("archive_single", False), ("archive_multiple", True)):
+            results[name] = summary([r for r in archive if (len(r["expected"]) > 1) == multi])
+        checks["archive"] = (
+            s["supported"] > 0
+            and 10 * (done(s) - done(s, "control")) >= s["supported"]
+            and errors(s) <= errors(s, "control")
+        )
+        # Supplementary stress tests. Do not pool variants with the primary score.
+        for name in ("holdout", "near-miss-holdout", "typo-holdout"):
+            stress = list(text_cases(jobs, name))
+            save(output / f"accuracy-{name}.jsonl", stress)
+            results[name] = summary(stress)
+    for name, s in results.items():
+        print(
+            name,
+            "supported",
+            s["supported"],
+            "control",
+            done(s, "control"),
+            "complete",
+            done(s),
+            "errors",
+            errors(s),
+            "lost",
+            s["lost"],
+        )
+    print(checks)
+    results["checks"] = checks
+    (output / "accuracy-summary.json").write_text(json.dumps(results, indent=2) + "\n")
+    if not all(checks.values()):
+        raise SystemExit("Accuracy checks failed. See the audit before drawing conclusions.")
+
+
+if __name__ == "__main__":
+    main()

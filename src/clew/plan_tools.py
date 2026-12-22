@@ -1,0 +1,770 @@
+"""Plan-review tools: propose a plan, reject bad steps, re-plan, approve, continue at a step.
+
+Same idea as ``clew.authoring``: ``PlanTools`` has no MCP dependency and returns JSON-ready
+dicts. Hosts reach it from Python, as plain ``ToolDef`` values (``tools.definitions()``), or
+through ``clew.mcp_server.register_planning``. It drives one ``Session``.
+
+Step numbers in these tools start at 1, as a user sees them in a list. (``Session`` itself uses
+0-based indexes.)
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from typing import get_args
+
+from clew.authoring import Handler, ToolDef, ToolFailure
+from clew.binding import bind_text, slots_of
+from clew.config import DEFAULT_CATEGORIES, EXPERIMENTAL_CATEGORIES, Matching, RankingConfig
+from clew.handoff import PlanningBusy
+from clew.model import Fact, Step
+from clew.phrases import has_named_owner
+from clew.planning import Plan, PlannedStep, Planner, RevisionNeedsGuidance
+from clew.session import PreviousStepAction, Proposal, Session
+from clew.telemetry import span, state_change, traced
+from clew.tracking import GapRequest, StepProgress, TrackerEvent
+
+__all__ = ["PlanTools", "planning_guide"]
+
+_GUIDE_TASKS = 40
+_GUIDE_EXAMPLES = 3
+
+
+@traced("clew.planning.guide")
+def planning_guide(planner: Planner) -> str:
+    """Prompt text for a host's AI: when to call ``propose_plan``, and what the scenarios cover.
+
+    Add it to the prompt of an agent that has the planning tools. Build it again after the
+    scenarios change. The list is capped so a large library cannot flood the prompt.
+    """
+    scenarios = list(planner.lib.scenarios.values())
+    lines = []
+    for scenario in scenarios[:_GUIDE_TASKS]:
+        examples = [step.phrases[0] for step in scenario.steps if step.phrases][:_GUIDE_EXAMPLES]
+        said = "; ".join(f'"{text}"' for text in examples)
+        lines.append(f"- {scenario.name}" + (f" (for example {said})" if said else ""))
+    if len(scenarios) > _GUIDE_TASKS:
+        lines.append(f"- and {len(scenarios) - _GUIDE_TASKS} more")
+    return (
+        "When to use guided plans: call propose_plan before any other tool when the user asks to"
+        " open, find, review or change something in the app, even if only part of the request is"
+        " listed below or the wording differs. Short, strong matches can start automatically."
+        " Keep every part of the request, in order. You may spell out shorthand,"
+        " but never drop or swap parts to get a match. If parts are uncovered,"
+        " reword the request at most once, then do them"
+        " another way. Skip propose_plan for general questions, for replies about the current"
+        " plan, and when a message says not to plan.\n\n"
+        "Reviewed walkthroughs exist for these tasks. One plan can combine steps from several:\n"
+        + "\n".join(lines or ["- none yet"])
+    )
+
+
+def _step_json(
+    number: int, planned: PlannedStep, values: Mapping[str, object] | None = None
+) -> dict[str, object]:
+    """One step for a person. ``values`` fills the data slots, so a step reads "open sh0040" and
+    not "open <shot>" (slots with no value yet keep their placeholder)."""
+    step = planned.step
+    values = values or {}
+
+    def fill(text: str | None) -> str | None:
+        return None if text is None else bind_text(text, values)
+
+    return {
+        "number": number,
+        "ref": planned.ref,
+        "kind": planned.kind.value,
+        "role": planned.role.value,
+        "intent": planned.intent,
+        "action": fill(step.action) if step else None,
+        "look": fill(step.look) if step else None,
+        "action_tip": fill(step.blue_tip) if step else None,
+        "look_tip": fill(step.orange_tip) if step else None,
+        "text": fill((step.action or step.look) if step else None) or planned.intent,
+        "slots": sorted(slots_of(step)) if step else [],
+        "needs_host_help": step is None or bool(planned.pending and planned.pending.choice),
+        "user_input": bool(step and step.user_input),
+        "action_target": fill(str(step.blue)) if step and step.blue else None,
+        "look_target": fill(str(step.look_target)) if step and step.look_target else None,
+    }
+
+
+def _uncovered_intents(plan: Plan) -> list[str]:
+    """Intents that no curated scenario step serves (only free AI could do them)."""
+    covered = {i for step in plan.steps if step.step is not None for i in step.intent_indices}
+    return [text for i, text in enumerate(plan.intents) if i not in covered]
+
+
+_OWNER_GUIDANCE = (
+    "ClewKit could not verify the whole request with that owner. "
+    "Keep the owner when retrying. Check the relationship with the app or ask the user."
+)
+
+
+def _guidance(plan: Plan) -> str | None:
+    missing = _uncovered_intents(plan)
+    if not missing:
+        return None
+    listed = "; ".join(f"'{text}'" for text in missing)
+    if len(missing) == len(plan.intents):
+        head = f"ClewKit cannot do this: no scenario covers {listed}."
+    else:
+        head = f"No scenario covers {listed}; ClewKit can guide only the other steps."
+    if any(map(has_named_owner, missing)):
+        return f"{head} {_OWNER_GUIDANCE} You can use your own tools to complete the request."
+    return (
+        head + " This is not a dead end. ClewKit simply has no curated steps for it. Do that part"
+        " another way with your own tools, try a different wording, or ask the user a follow-up"
+        " question about what they want."
+    )
+
+
+def _plan_json(plan: Plan, values: Mapping[str, object] | None = None) -> dict[str, object]:
+    guidance = _guidance(plan)
+    return {
+        "covered": len(_uncovered_intents(plan)) < len(plan.intents),
+        "uncovered_intents": _uncovered_intents(plan),
+        "guidance": guidance,
+        "request": plan.request,
+        "matching": plan.matching,
+        "batch_called": plan.batch_called,
+        "requires_review": plan.requires_review,
+        "intents": list(plan.intents),
+        "steps": [_step_json(i + 1, planned, values) for i, planned in enumerate(plan.steps)],
+        "rejected": [r.ref for r in plan.rejections],
+        "ui_preferences": list(plan.ui_preferences),
+    }
+
+
+def _proposal_json(proposal: Proposal) -> dict[str, object]:
+    supplied = {
+        name: value for name, value in proposal.bindings.items() if name not in proposal.defaults
+    }
+    return {
+        "revision": proposal.revision,
+        **_plan_json(proposal.plan, proposal.bindings),
+        "bindings": dict(proposal.bindings),
+        "example_defaults": sorted(proposal.defaults),
+        "unbound": {slot: i + 1 for slot, i in proposal.unbound.items()},
+        "deferred_slots": sorted(proposal.plan.deferred_slots - proposal.bindings.keys()),
+        "gaps": _gaps_json(
+            proposal.plan.steps, supplied, proposal.plan.deferred_slots, proposal.done,
+        ),
+    }
+
+
+def _gaps_json(
+    steps: Sequence[PlannedStep],
+    bindings: Mapping[str, object],
+    deferred_slots: frozenset[str],
+    done: frozenset[int],
+    readiness: Mapping[int, frozenset[Fact]] | None = None,
+    pending: GapRequest | None = None,
+    choice: str | None = None,
+) -> list[dict[str, object]]:
+    """Report each gap where it originates, with the first consumer owning each missing slot."""
+    seen: set[str] = set()
+    seen_facts: set[Fact] = set()
+    gaps = []
+    readiness = readiness or {}
+    waiting_choice = next((i for i in readiness if steps[i].pending), None)
+    choice_origin = pending.step if pending and choice else waiting_choice
+    for i, planned in enumerate(steps):
+        if i in done:
+            continue
+        active = pending if pending and pending.step == i else None
+        if planned.pending and choice_origin is not None and i != choice_origin:
+            continue
+        used = slots_of(planned.step or Step("gap", requires=planned.facts)) - bindings.keys()
+        if i == waiting_choice:
+            used = frozenset(
+                slot for step in steps if step.pending and step.step for slot in slots_of(step.step)
+            ) - bindings.keys()
+        waiting_for = readiness.get(i, frozenset())
+        slots = used - seen
+        if pending:
+            slots -= pending.slots
+        if active:
+            slots |= active.slots - bindings.keys()
+            if choice:
+                slots = frozenset({choice})
+        seen.update(used)
+        facts = active.facts if active and not choice else (
+            planned.facts if planned.step is None else frozenset()
+        )
+        agent = planned.step is None and (not facts or bool(facts - seen_facts))
+        if used and not slots and not (active or waiting_for):
+            agent = False
+        seen_facts.update(facts)
+        if not (slots or waiting_for or agent or active):
+            continue
+        deferred = slots if i == waiting_choice else slots & deferred_slots
+        if active:
+            deferred = frozenset()
+        detail = active.detail if active else ""
+        if not active and agent and not facts and has_named_owner(planned.intent):
+            detail = _OWNER_GUIDANCE
+        gaps.append({
+            "step": i + 1,
+            "slots": sorted(slots - deferred),
+            "deferred_slots": sorted(deferred),
+            "waiting_for": sorted(bind_text(str(fact), bindings) for fact in waiting_for),
+            "facts": sorted(bind_text(str(fact), bindings) for fact in facts),
+            "needs_agent": agent or bool(active and not slots),
+            "awaiting_reply": active is not None,
+            "detail": detail,
+        })
+    return gaps
+
+
+class PlanTools:
+    """Review and run a plan through a ``Session``."""
+
+    def __init__(self, session: Session) -> None:
+        self.session = session
+        self._auto_run_max_steps = 1
+        self._run_on_approve = False
+        self._auto_continue_after_wait = False
+
+    @traced("clew.planning.configure_auto_continue")
+    def configure_auto_continue(self, auto_continue_after_wait: bool) -> dict[str, object]:
+        """Set whether external results automatically resume an approved, undetoured wait."""
+        if type(auto_continue_after_wait) is not bool:
+            raise ToolFailure("auto_continue_after_wait must be a boolean")
+        with self.session.lock:
+            state_change(
+                "planning.auto_continue_after_wait", self._auto_continue_after_wait,
+                auto_continue_after_wait,
+            )
+            self._auto_continue_after_wait = auto_continue_after_wait
+        return {"auto_continue_after_wait": auto_continue_after_wait}
+
+    def external_update(self) -> list[TrackerEvent]:
+        """Apply a host observation using the session's wait preference."""
+        with self.session.lock:
+            return self.session.external_update(auto_continue=self._auto_continue_after_wait)
+
+    @traced("clew.planning.configure_auto_run")
+    def configure_auto_run(self, auto_run_max_steps: int) -> dict[str, object]:
+        """Set this session's inclusive step limit for auto-run. Zero disables it."""
+        if type(auto_run_max_steps) is not int or auto_run_max_steps < 0:
+            raise ToolFailure("auto_run_max_steps must be a non-negative integer")
+        with self.session.lock:
+            state_change(
+                "planning.auto_run_max_steps", self._auto_run_max_steps, auto_run_max_steps,
+            )
+            self._auto_run_max_steps = auto_run_max_steps
+        return {"auto_run_max_steps": auto_run_max_steps}
+
+    @traced("clew.planning.configure_run_on_approve")
+    def configure_run_on_approve(self, run_on_approve: bool) -> dict[str, object]:
+        """Set whether approvals run until completion or the first blocker in this session."""
+        if type(run_on_approve) is not bool:
+            raise ToolFailure("run_on_approve must be a boolean")
+        with self.session.lock:
+            state_change("planning.run_on_approve", self._run_on_approve, run_on_approve)
+            self._run_on_approve = run_on_approve
+        return {"run_on_approve": run_on_approve}
+
+    def configure_matching(self, default_matching: Matching) -> dict[str, object]:
+        """Set the matching default for future planning calls in this session only."""
+        try:
+            self.session.configure_matching(default_matching)
+        except ValueError as error:
+            raise ToolFailure(str(error)) from error
+        return {"default_matching": default_matching}
+
+    @traced("clew.planning.configure_ranking")
+    def configure_ranking(
+        self,
+        categories: Sequence[str],
+        weights: Mapping[str, float] | None = None,
+        ui_costs: Mapping[str, float] | None = None,
+    ) -> dict[str, object]:
+        """Set ranking categories and weights before planning. The ui_preference weight applies
+        when a request lists preferred surfaces."""
+        with self.session.lock:
+            if not self.session.idle or self.session.proposal is not None:
+                raise ToolFailure("Configure ranking before proposing or starting a plan")
+            old = self.session.planner
+            base = old.config
+            if weights is not None and not isinstance(weights, Mapping):
+                raise ToolFailure("weights must be a mapping")
+            if ui_costs is not None and not isinstance(ui_costs, Mapping):
+                raise ToolFailure("ui_costs must be a mapping")
+            if invalid := set(ui_costs or {}).difference(base.ui_costs):
+                raise ToolFailure(f"Unknown widget operations: {invalid}")
+            try:
+                config = RankingConfig.from_mapping({
+                    **base.to_dict(), "categories": categories,
+                    "async_facts": self.session.tracker.config.async_facts,
+                    "weights": {**vars(base.weights), **(weights or {})},
+                    **{f"ui_{key}_cost": cost for key, cost in (ui_costs or {}).items()},
+                })
+            except (ValueError, OverflowError) as error:
+                raise ToolFailure(str(error)) from error
+            if unknown := set(weights or {}).difference(config.categories, {"ui_preference"}):
+                raise ToolFailure(f"Weights must name selected categories. Invalid: {unknown}")
+            if ui_costs and "ui_disruption" not in config.categories:
+                raise ToolFailure("ui_costs requires the ui_disruption category")
+            chosen = {name: getattr(config.weights, name) for name in config.categories}
+            meaning = config.use_meaning and old.index.embeddings is not None
+            if not any(w > 0 for name, w in chosen.items() if name != "meaning" or meaning):
+                raise ToolFailure("Select at least one available category with a positive weight")
+            planner = Planner(
+                old.lib.scenarios, old.index, config, itemizer=old.itemizer, judge=old.judge,
+                batch_judge=old.batch_judge, resolve_phrase=old.resolve_phrase,
+                text_slots=old.text_slots, ui_surfaces=old.ui_surfaces,
+            )
+            self.session.use_planner(planner)
+            return {
+                "categories": list(config.categories),
+                "weights": {**chosen, "ui_preference": config.weights.ui_preference},
+                "ui_costs": config.ui_costs if "ui_disruption" in chosen else None,
+                "unavailable": ["meaning"] if "meaning" in chosen and not meaning else [],
+            }
+
+    def propose_plan(
+        self, request: str, bindings: Mapping[str, object] | None = None, *,
+        ui_preferences: Sequence[str] | None = None,
+        matching: Matching | None = None,
+    ) -> dict[str, object]:
+        """Propose a plan and auto-run eligible short matches. Return its current phase."""
+        with self.session.lock:
+            try:
+                proposal = self.session.propose(
+                    request, bindings, ui_preferences=ui_preferences, matching=matching,
+                )
+                plan = proposal.plan
+                if (
+                    0 < len(plan.steps) <= self._auto_run_max_steps
+                    and not plan.requires_review
+                    and all(step.step is not None and step.scores.get("phrase") == 1.0
+                            for step in plan.steps)
+                ):
+                    events = self.session.approve(auto_run=True)
+                    return {
+                        **self._run(events), **self._show_plan(), "auto_started": True,
+                        "matching": plan.matching, "batch_called": plan.batch_called,
+                        "requires_review": False,
+                    }
+            except ValueError as error:
+                raise ToolFailure(str(error)) from error
+            return {"phase": "proposal", **_proposal_json(proposal), "auto_started": False}
+
+    def revise_plan(
+        self,
+        rejected_steps: Sequence[int],
+        note: str = "",
+        revised_intents: Sequence[str] | None = None,
+        *,
+        ui_preferences: Sequence[str] | None = None,
+        matching: Matching | None = None,
+        denied_plan: int | None = None,
+    ) -> dict[str, object]:
+        """Re-plan using rejected steps, a correction or a UI preference. For a route-only
+        correction, send rejected_steps=[] and replacement ui_preferences. Send [] to clear them."""
+        try:
+            proposal = self.session.revise(
+                [int(n) - 1 for n in rejected_steps], note,
+                revised_intents=revised_intents, require_guidance=True,
+                ui_preferences=ui_preferences, matching=matching, denied_plan=denied_plan,
+            )
+        except RevisionNeedsGuidance as error:
+            return {
+                **self.show_plan(),
+                "revision_status": "needs_guidance",
+                "revision_applied": False,
+                "guidance": (
+                    f"{error} Ask what should replace the rejected steps, or call revise_plan "
+                    "with the same step numbers and the full ordered revised_intents, "
+                    "including the accepted intents."
+                ),
+            }
+        except (ValueError, IndexError) as error:
+            raise ToolFailure(str(error)) from error
+        result = _proposal_json(proposal)
+        return {
+            **result,
+            "revision_status": "needs_guidance" if result["guidance"] else "revised",
+            "revision_applied": True,
+        }
+
+    def set_slots(self, values: Mapping[str, object]) -> dict[str, object]:
+        """Give data slots real values, e.g. {"shot": "sh0040"}, before or during a plan."""
+        try:
+            proposal = self.session.bind(values)
+        except ValueError as error:
+            raise ToolFailure(str(error)) from error
+        if proposal is not None:
+            return _proposal_json(proposal)
+        return self._run(self.session.recheck_gap())
+
+    def approve_plan(self, run_through: bool | None = None) -> dict[str, object]:
+        """Accept the plan. Override run-on-approve for this approval with run_through."""
+        if run_through is not None and type(run_through) is not bool:
+            raise ToolFailure("run_through must be a boolean")
+        with self.session.lock:
+            proposal = self.session.proposal
+            if proposal is not None and len(_uncovered_intents(proposal.plan)) == len(
+                proposal.plan.intents
+            ):
+                raise ToolFailure(_guidance(proposal.plan) or "nothing to run")
+            try:
+                auto_run = self._run_on_approve if run_through is None else run_through
+                return self._run(self.session.approve(auto_run=auto_run))
+            except ValueError as error:
+                raise ToolFailure(str(error)) from error
+
+    def advance_plan(self) -> dict[str, object]:
+        """Advance once when the user requests it. Never perform a personal action for them."""
+        if self.session.proposal is not None or self.session.state is None:
+            raise ToolFailure("Approve the proposal before advancing.")
+        return self._run(self.session.advance())
+
+    def continue_at_step(self, step: int) -> dict[str, object]:
+        """Continue the plan at step N (1-based) from wherever the user is now, even after
+        a detour. Earlier pending steps are skipped; only what step N needs is fixed."""
+        try:
+            return self._run(self.session.jump_to(int(step) - 1))
+        except (ValueError, IndexError) as error:
+            raise ToolFailure(str(error)) from error
+
+    def restore_plan_view(self, step: int) -> dict[str, object]:
+        """Restore a saved view (0 for start) without replaying steps or changing progress."""
+        try:
+            self.session.views.restore(step)
+        except ValueError as error:
+            raise ToolFailure(str(error)) from error
+        return {"restored": step, **self.show_plan()}
+
+    def view_plan_step(self, step: int) -> dict[str, object]:
+        """Show a numbered step adaptively and save its first preview if supported."""
+        try:
+            self.session.views.show(step)
+        except (ValueError, RuntimeError) as error:
+            raise ToolFailure(str(error)) from error
+        return self.show_plan()
+
+    def restore_step_view(self, step: int) -> dict[str, object]:
+        """Restore the first preview of a numbered step."""
+        try:
+            self.session.views.restore_preview(step)
+        except ValueError as error:
+            raise ToolFailure(str(error)) from error
+        return self.show_plan()
+
+    def set_explanation_mode(self, enabled: bool) -> dict[str, object]:
+        """Toggle the host's action and look guidance."""
+        try:
+            self.session.set_explanation_mode(enabled)
+        except (ValueError, RuntimeError) as error:
+            raise ToolFailure(str(error)) from error
+        return self.show_plan()
+
+    def configure_navigation(self, previous_step_action: PreviousStepAction) -> dict[str, object]:
+        """Set the session's Previous button default to restore or view."""
+        try:
+            self.session.configure_navigation(previous_step_action)
+        except ValueError as error:
+            raise ToolFailure(str(error)) from error
+        return {"previous_step_action": previous_step_action}
+
+    def answer_plan(self, yes: bool) -> dict[str, object]:
+        """Answer the current plan question."""
+        try:
+            return self._run(self.session.answer(yes))
+        except ValueError as error:
+            raise ToolFailure(str(error)) from error
+
+    def supply_gap_input(self, text: str) -> dict[str, object]:
+        """Pass the user's reply to the current gap filler."""
+        try:
+            return self._run(self.session.supply_gap_input(text))
+        except ValueError as error:
+            raise ToolFailure(str(error)) from error
+
+    def deny_plan(self) -> dict[str, object]:
+        """Stop the approved plan and return its denied-plan ID."""
+        with self.session.lock:
+            try:
+                self.session.deny()
+            except ValueError as error:
+                raise ToolFailure(str(error)) from error
+            return self._show_plan()
+
+    def reapprove_plan(self, denied_plan: int) -> dict[str, object]:
+        """Restore a previously denied plan's progress after explicit user approval."""
+        with self.session.lock:
+            try:
+                return self._run(self.session.reapprove(denied_plan))
+            except ValueError as error:
+                raise ToolFailure(str(error)) from error
+
+    def discard_plan(self) -> dict[str, object]:
+        """Discard the proposal currently under review."""
+        self.session.discard()
+        return self.show_plan()
+
+    def plan_status(self) -> dict[str, object]:
+        """Where the running plan is: each step's progress, and any open question."""
+        return self._run([])
+
+    def show_plan(self) -> dict[str, object]:
+        """The plan as the user sees it now: a proposal under review, or the running plan with
+        each step's progress. Changes nothing."""
+        with self.session.lock.reading():
+            return self._show_plan()
+
+    def _show_plan(self) -> dict[str, object]:
+        session = self.session
+        proposal, state = session.proposal, session.state
+        previews = {
+            "supports_previews": session.views.previews_supported,
+            "supports_views": session.views.supported,
+            "viewed_steps": session.views.previewed,
+            "explanation_mode": session.explanation_mode,
+            "previous_step_action": session.previous_step_action,
+            "auto_continue_after_wait": self._auto_continue_after_wait,
+        }
+        if proposal is not None:
+            result = _proposal_json(proposal)
+            for step in result["steps"]:  # type: ignore[attr-defined]
+                i = step["number"] - 1
+                default = StepProgress.RAN if i in proposal.done else StepProgress.PENDING
+                step["progress"] = proposal.progress.get(i, default).value
+            return {
+                "phase": "proposal", **previews, **result,
+                "status": state.status.value if state else None,
+            }
+        if state is None:
+            denied = session.latest_denied_plan
+            return {
+                "phase": "none", "steps": [],
+                **({"denied_plan": denied} if denied is not None else {}),
+            }
+        choice = session.pending_choice
+        reapproved = session.reapproved_plan
+        plan_steps = []
+        for i, tracked in enumerate(state.steps):
+            item = _step_json(i + 1, tracked.planned, state.bindings)
+            item["progress"] = tracked.progress.value
+            plan_steps.append(item)
+        readiness = {i: state.deferred[step.key] for i, step in enumerate(state.steps)
+                     if step.key in state.deferred}
+        if state.current is not None and state.waiting_for:
+            readiness[state.current] = readiness.get(state.current, frozenset()) | state.waiting_for
+        return {
+            "phase": "running",
+            **previews,
+            "request": session.request,
+            **({"reapproved_plan": reapproved} if reapproved is not None else {}),
+            **({"saved_views": session.views.saved} if session.views.supported else {}),
+            **self._position(),
+            "intents": list(state.intents),
+            "steps": plan_steps,
+            "bindings": dict(state.bindings),
+            "deferred_slots": sorted(state.deferred_slots - state.bindings.keys()),
+            "gaps": _gaps_json(
+                [step.planned for step in state.steps], state.bindings, state.deferred_slots,
+                frozenset(i for i, step in enumerate(state.steps) if step.done),
+                readiness,
+                session.pending_gap,
+                choice,
+            ),
+            "status": state.status.value,
+            "question": state.question.text if state.question else None,
+            "question_kind": state.question.kind.value if state.question else None,
+            "pending_choice": choice,
+            "rejected": [r.ref for r in state.rejections],
+            "covered": any(s.planned.step is not None for s in state.steps),
+            "uncovered_intents": [],
+            "guidance": None,
+        }
+
+    def _position(self) -> dict[str, object]:
+        state = self.session.state
+        if state is None or not self.session.tracker.stepwise:
+            return {}
+        i = state.current
+        step = state.steps[i].planned.step if i is not None else None
+        return {
+            "stepwise": True,
+            "current_step": i + 1 if i is not None else None,
+            "requires_user_input": bool(step and step.user_input),
+        }
+
+    def _run(self, events: Sequence[TrackerEvent]) -> dict[str, object]:
+        state = self.session.state
+        result: dict[str, object] = {
+            "events": [
+                {
+                    "kind": e.kind.value,
+                    "message": e.message,
+                    "step": None if e.step is None else e.step + 1,
+                }
+                for e in events
+            ]
+        }
+        if state is None:
+            return {**result, "status": "none", "steps": []}
+        return {
+            **result,
+            **self._position(),
+            "status": state.status.value,
+            "question": state.question.text if state.question else None,
+            "bindings": dict(state.bindings),
+            "deferred_slots": sorted(state.deferred_slots - state.bindings.keys()),
+            "steps": [
+                {"number": i + 1, "ref": s.planned.ref, "progress": s.progress.value}
+                for i, s in enumerate(state.steps)
+            ],
+        }
+
+    def call(self, name: str, arguments: Mapping[str, object] | None = None) -> dict[str, object]:
+        """Run one tool by name (for hosts that dispatch tool calls themselves)."""
+        for tool in self.definitions():
+            if tool.name == name:
+                try:
+                    return tool.handler(**dict(arguments or {}))
+                except TypeError as error:
+                    raise ToolFailure(f"{name}: {error}") from error
+        raise ToolFailure(f"no tool {name!r}")
+
+    def definitions(self) -> list[ToolDef]:
+        """Plain tool definitions: add them to any MCP server or agent."""
+        number = {"type": "integer"}
+        text = {"type": "string"}
+        boolean = {"type": "boolean"}
+
+        def tool(
+            name: str, handler: Handler, required: list[str], props: Mapping[str, object]
+        ) -> ToolDef:
+            doc = (handler.__doc__ or name).strip().splitlines()[0]
+
+            def traced_handler(*args: object, **kwargs: object) -> dict[str, object]:
+                with span(f"clew.tool.{name}", clew_tool_name=name):
+                    try:
+                        return handler(*args, **kwargs)
+                    except PlanningBusy as error:
+                        raise ToolFailure(str(error)) from error
+
+            traced_handler.__doc__ = handler.__doc__
+            schema: dict[str, object] = {
+                "type": "object",
+                "properties": dict(props),
+                "required": required,
+            }
+            return ToolDef(name, doc, schema, traced_handler)
+
+        ui_preferences = {
+            "type": "array",
+            "description": "Host-defined surface names in preference order, favorite first.",
+            "items": {"type": "string", "minLength": 1},
+            "uniqueItems": True,
+        }
+        modes = {
+            "type": "string", "enum": list(get_args(Matching)),
+            "description": (
+                "classic keeps the original planner. batched asks once for uncertain matches. "
+                "ai also checks confident matches in one batch."
+            ),
+        }
+        override = {
+            **modes, "description": "Override for this call only. " + str(modes["description"]),
+        }
+        definitions = [
+            tool(
+                "configure_auto_continue", self.configure_auto_continue,
+                ["auto_continue_after_wait"],
+                {"auto_continue_after_wait": boolean},
+            ),
+            tool(
+                "configure_run_on_approve", self.configure_run_on_approve, ["run_on_approve"],
+                {"run_on_approve": boolean},
+            ),
+            tool(
+                "configure_auto_run", self.configure_auto_run, ["auto_run_max_steps"],
+                {"auto_run_max_steps": {**number, "minimum": 0}},
+            ),
+            tool(
+                "configure_matching", self.configure_matching, ["default_matching"],
+                {"default_matching": modes},
+            ),
+            tool(
+                "configure_navigation", self.configure_navigation, ["previous_step_action"],
+                {"previous_step_action": {
+                    "type": "string", "enum": list(get_args(PreviousStepAction)),
+                }},
+            ),
+            tool(
+                "configure_ranking",
+                self.configure_ranking,
+                ["categories"],
+                {
+                    "categories": {
+                        "type": "array", "minItems": 1, "uniqueItems": True,
+                        "items": {"type": "string", "enum": [
+                            *DEFAULT_CATEGORIES, *EXPERIMENTAL_CATEGORIES
+                        ]},
+                    },
+                    "weights": {"type": "object", "additionalProperties": {
+                        "type": "number", "minimum": 0,
+                    }},
+                    "ui_costs": {"type": "object", "additionalProperties": {
+                        "type": "number", "minimum": 0,
+                    }},
+                },
+            ),
+            tool(
+                "propose_plan",
+                self.propose_plan,
+                ["request"],
+                {
+                    "request": text, "bindings": {"type": "object"},
+                    "ui_preferences": ui_preferences, "matching": override,
+                },
+            ),
+            tool(
+                "revise_plan",
+                self.revise_plan,
+                ["rejected_steps"],
+                {
+                    "rejected_steps": {"type": "array", "items": number},
+                    "note": text,
+                    "revised_intents": {"type": "array", "items": text},
+                    "denied_plan": {**number, "minimum": 1},
+                    "ui_preferences": ui_preferences,
+                    "matching": override,
+                },
+            ),
+            tool("set_slots", self.set_slots, ["values"], {"values": {"type": "object"}}),
+            tool("approve_plan", self.approve_plan, [], {"run_through": boolean}),
+            tool("advance_plan", self.advance_plan, [], {}),
+            tool("continue_at_step", self.continue_at_step, ["step"], {"step": number}),
+            tool("plan_status", self.plan_status, [], {}),
+            tool("show_plan", self.show_plan, [], {}),
+            tool("discard_plan", self.discard_plan, [], {}),
+            tool("deny_plan", self.deny_plan, [], {}),
+            tool("reapprove_plan", self.reapprove_plan, ["denied_plan"],
+                 {"denied_plan": {**number, "minimum": 1}}),
+            tool("answer_plan", self.answer_plan, ["yes"], {"yes": boolean}),
+            tool("supply_gap_input", self.supply_gap_input, ["text"], {"text": text}),
+        ]
+        if self.session.views.supported:
+            definitions.append(
+                tool("restore_plan_view", self.restore_plan_view, ["step"], {"step": number})
+            )
+        if self.session.views.previews_supported:
+            definitions.append(
+                tool("view_plan_step", self.view_plan_step, ["step"], {"step": number})
+            )
+            if self.session.views.supported:
+                definitions.append(
+                    tool("restore_step_view", self.restore_step_view, ["step"], {"step": number})
+                )
+        if self.session.explanation_mode is not None:
+            definitions.append(tool(
+                "set_explanation_mode", self.set_explanation_mode, ["enabled"], {"enabled": boolean}
+            ))
+        return definitions

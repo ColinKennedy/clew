@@ -1,0 +1,123 @@
+"""Replay a scenario on plain Qt Widgets, with a layout only the host defines."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+pytest.importorskip("PySide6")
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QComboBox, QDockWidget, QLabel, QListWidget, QMainWindow, QWidget
+
+from clew.loader import load_library
+from clew.model import Fact, ObservedState, Step, WidgetChangeKind
+from clew.replay import replay
+
+SCENARIOS = Path(__file__).parent / "fixtures" / "text_requests" / "scenarios"
+# project -> shot -> versions, newest first, with their statuses
+RECORDS = {
+    "EMBER": {"sh0010": {"v001": "approved"}},
+    "ORBIT": {
+        "sh0030": {"v001": "approved"},
+        "sh0040": {"v002": "pending_review", "v001": "approved"},
+    },
+}
+
+
+class NativeQtDriver:
+    def __init__(self, window: QMainWindow) -> None:
+        self.projects = QComboBox()
+        self.shots = QListWidget()
+        self.detail = QLabel()
+        self.versions = QListWidget()
+        self.status = QLabel()
+        self.docks: dict[str, QDockWidget] = {}
+        area = Qt.DockWidgetArea
+        controls: dict[str, tuple[QWidget, Qt.DockWidgetArea]] = {
+            "project_picker": (self.projects, area.LeftDockWidgetArea),
+            "shot_list": (self.shots, area.RightDockWidgetArea),
+            "shot_detail": (self.detail, area.LeftDockWidgetArea),
+            "version_list": (self.versions, area.BottomDockWidgetArea),
+            "version_preview": (self.status, area.TopDockWidgetArea),
+        }
+        for name, (control, side) in controls.items():
+            dock = QDockWidget(name, window)
+            dock.setWidget(control)
+            window.addDockWidget(side, dock)
+            dock.setVisible(name == "project_picker")
+            self.docks[name] = dock
+        self.projects.addItems(list(RECORDS))
+        self.projects.setCurrentIndex(-1)
+        self.projects.currentTextChanged.connect(self._show_shots)
+        self.shots.currentTextChanged.connect(self._show_versions)
+        self.versions.currentTextChanged.connect(self._show_status)
+
+    def _versions(self) -> dict[str, str]:
+        shot = self.shots.currentItem()
+        return RECORDS[self.projects.currentText()][shot.text()] if shot else {}
+
+    def _show_shots(self, project: str) -> None:
+        self.shots.clear()
+        self.shots.addItems(list(RECORDS[project]))
+
+    def _show_versions(self, shot: str) -> None:
+        self.versions.clear()
+        self.detail.setText(shot)
+        self.versions.addItems(list(self._versions()))
+
+    def _show_status(self, version: str) -> None:
+        self.status.setText(self._versions().get(version, ""))
+
+    def execute(self, step: Step) -> None:
+        if step.blue is not None:
+            element, _, key = (step.blue.element or "").rstrip("]").partition("[")
+            if (step.blue.widget, element) == ("project_picker", "item"):
+                self.projects.setCurrentText(key)
+            elif step.blue.widget == "shot_list":
+                self.shots.setCurrentItem(self.shots.findItems(key, Qt.MatchFlag.MatchExactly)[0])
+            elif step.blue.widget == "version_list" and key == "latest":
+                self.versions.setCurrentRow(0)
+        for change in step.changes:
+            dock = self.docks[change.widget]
+            dock.setVisible(change.kind is not WidgetChangeKind.HIDE)
+            if control := dock.widget():
+                control.setVisible(change.kind is not WidgetChangeKind.COLLAPSE)
+        if target := step.look_target:
+            dock = self.docks[target.widget]
+            dock.raise_()
+            dock.setToolTip(step.orange_tip or step.blue_tip or "")
+
+    def observe(self) -> ObservedState:
+        facts = {Fact.of("logged_in")}
+        if project := self.projects.currentText():
+            facts.add(Fact.of("selected", project=project))
+        if shot := self.shots.currentItem():
+            facts.add(Fact.of("selected", shot=shot.text()))
+        if version := self.versions.currentItem():
+            facts.add(Fact.of("selected", version=version.text()))
+        visible = {name for name, dock in self.docks.items() if not dock.isHidden()}
+        collapsed = {
+            name for name in visible
+            if (control := self.docks[name].widget()) is not None and control.isHidden()
+        }
+        return ObservedState(frozenset(visible), frozenset(collapsed), facts=frozenset(facts))
+
+
+def test_scenario_replays_on_native_qt_controls_without_moving_them(qtbot) -> None:
+    window = QMainWindow()
+    qtbot.addWidget(window)
+    driver = NativeQtDriver(window)
+    window.show()
+    report = replay(load_library(SCENARIOS)["open_shot"], driver, example=0)
+    assert report.ok, str(report)
+    area = Qt.DockWidgetArea
+    assert window.dockWidgetArea(driver.docks["shot_list"]) == area.RightDockWidgetArea
+    assert window.dockWidgetArea(driver.docks["version_list"]) == area.BottomDockWidgetArea
+    assert driver.shots.currentItem().text() == "sh0040"
+    assert driver.versions.currentItem().text() == "v002"
+    assert driver.status.isVisible() and driver.status.text() == "pending_review"
+    assert "pending review" in driver.docks["version_preview"].toolTip()

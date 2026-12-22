@@ -1,0 +1,281 @@
+"""Plan against live data and follow logical references into SQLite-generated rows."""
+
+import sqlite3
+from contextlib import closing
+from dataclasses import replace
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from clew import (
+    DriverError,
+    Fact,
+    ObservedState,
+    PhraseMatch,
+    PhraseResolution,
+    Planner,
+    PlanStatus,
+    PlanTracker,
+    RankingConfig,
+    Step,
+)
+from clew.planning import PlannedStep, StepKind, StepRole
+from clew.plugins import GapFillResult
+from clew.session import Session, Turn
+from clew.tracking import EventKind
+from clew.vocabulary import default_vocabulary
+
+FIXTURES = Path(__file__).parent / "fixtures" / "runtime_data"
+
+
+class AssetStore:
+    def __init__(self, db, parent, future_version, fault):
+        self.db = db
+        self.parent = parent
+        self.future_version = future_version
+        self.fault = fault
+        self.actions = []
+        self.visible = frozenset({"assets"})
+        db.execute("""
+            CREATE TABLE assets (
+                id INTEGER PRIMARY KEY,
+                ref TEXT NOT NULL UNIQUE,
+                parent INTEGER REFERENCES assets(id),
+                inspected INTEGER NOT NULL DEFAULT 0,
+                approved INTEGER NOT NULL DEFAULT 0
+            )
+        """)
+        db.execute("PRAGMA foreign_keys = ON")
+
+    def insert(self, ref, parent_id=None):
+        return self.db.execute(
+            "INSERT INTO assets (ref, parent) VALUES (?, ?)", (ref, parent_id)
+        ).lastrowid
+
+    def row(self, ref):
+        return self.db.execute(
+            "SELECT id, parent, inspected, approved FROM assets WHERE ref = ?", (ref,)
+        ).fetchone()
+
+    def observe(self):
+        facts = set()
+        for ref, parent, inspected, approved in self.db.execute("""
+            SELECT item.ref, parent.ref, item.inspected, item.approved
+            FROM assets AS item LEFT JOIN assets AS parent ON item.parent = parent.id
+        """):
+            facts.add(Fact.of("exists", ref=ref))
+            if parent:
+                facts.add(Fact.of("version_of", ref=ref, parent=parent))
+            if inspected:
+                facts.add(Fact.of("inspected", ref=ref))
+            if approved:
+                facts.add(Fact.of("approved", ref=ref))
+        return ObservedState(visible=self.visible, facts=frozenset(facts))
+
+    def resolve(self, match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:
+        values = dict(match.values)
+        step = match.ref.rsplit("/", 1)[-1]
+        if step == "create-version":
+            if self.row(values["parent"]) is None or self.row(self.future_version):
+                return None
+            values["ref"] = self.future_version
+        elif step == "approve-version":
+            values = {"ref": self.future_version, "parent": self.parent}
+        else:
+            exists = Fact.of("exists", ref=values["ref"]) in state.facts
+            if exists == (step == "create"):
+                return None
+        return PhraseResolution(values)
+
+    def execute(self, step: Step) -> None:
+        assert step.blue is not None
+        operation, ref = step.blue.element_address
+        assert ref is not None and "<" not in ref
+        if operation == "create":
+            row_id = self.insert(ref)
+        elif operation == "create_version":
+            parent = self.row(ref)
+            assert parent is not None
+            new_ref = "unexpected-version" if self.fault else self.future_version
+            row_id = self.insert(new_ref, parent[0])
+        else:
+            row = self.row(ref)
+            if row is None:
+                raise DriverError(f"No row for {ref}")
+            row_id = row[0]
+            if operation == "inspect":
+                self.db.execute("UPDATE assets SET inspected = 1 WHERE id = ?", (row_id,))
+            elif operation == "approve":
+                self.db.execute("UPDATE assets SET approved = 1 WHERE id = ?", (row_id,))
+            else:
+                raise DriverError(f"Unknown operation {operation}")
+        self.actions.append((operation, row_id))
+
+    def detour(self, *_args):
+        parent = self.row(self.parent)
+        assert parent is not None
+        self.insert("version-added-during-detour", parent[0])
+        self.visible |= {"dashboard"}
+        return GapFillResult(True)
+
+
+def make_session(store):
+    vocab = default_vocabulary()
+    vocab.define('asset "{ref}" exists', "exists(ref={ref})")
+    vocab.define('asset "{ref}" was inspected', "inspected(ref={ref})")
+    vocab.define('asset "{ref}" is approved', "approved(ref={ref})")
+    vocab.define(
+        'version "{ref}" belongs to asset "{parent}"', "version_of(ref={ref}, parent={parent})"
+    )
+    planner = Planner.from_paths(
+        FIXTURES,
+        vocabulary=vocab,
+        config=RankingConfig(use_meaning=False),
+        resolve_phrase=store.resolve,
+        text_slots=("ref", "parent"),
+    )
+    return Session(
+        planner,
+        PlanTracker(store, stepwise=True),
+        SimpleNamespace(fill=store.detour),
+    )
+
+
+@pytest.mark.parametrize(
+    "mode", ["existing", "create", "version", "version-detour", "version-wrong-result"]
+)
+@pytest.mark.parametrize("suffix", ["41", "82"])
+def test_plan_binds_runtime_data(mode, suffix, record_property):
+    parent = f"asset-{suffix}"
+    is_version = mode.startswith("version")
+    fault = mode == "version-wrong-result"
+    ref = f"pending-{suffix}" if is_version else parent
+    with closing(sqlite3.connect(":memory:")) as db:
+        store = AssetStore(db, parent, ref, fault)
+        sibling_id = store.insert("unrelated")
+        if is_version:
+            parent_id = store.insert(parent)
+            sibling_id = store.insert("older-version", parent_id)
+            request = f"create a new version of asset {parent} then approve the new version"
+            expected_path = ["version/create-version", "version/approve-version"]
+            first_op = "create_version"
+        else:
+            first_op = "inspect" if mode == "existing" else "create"
+            if mode == "existing":
+                store.insert(ref)
+            subject = "inspected" if mode == "existing" else "new"
+            request = f"{first_op} asset {ref} then approve the {subject} asset {ref}"
+            expected_path = [f"{mode}/{first_op}", f"{mode}/approve"]
+            parent_id = None
+        db.execute("UPDATE assets SET approved = 1 WHERE id = ?", (sibling_id,))
+        before = store.row(ref)
+        assert (before is not None) == (mode == "existing")
+        session = make_session(store)
+
+        proposal = session.propose(request)
+        assert proposal.plan.path == expected_path
+        assert not proposal.plan.gaps
+        assert not proposal.defaults and not proposal.unbound
+        assert proposal.bindings == ({"ref": ref, "parent": parent} if is_version else {"ref": ref})
+        assert store.row(ref) == before and not store.actions
+        session.approve()
+        events = session.advance()
+
+        if fault:
+            assert session.state.status is PlanStatus.ERROR
+            assert any(event.kind is EventKind.ERROR for event in events)
+            assert store.row(ref) is None
+            wrong = store.row("unexpected-version")
+            assert wrong is not None and wrong[1:] == (parent_id, 0, 0)
+            assert store.actions == [(first_op, wrong[0])]
+        else:
+            created = store.row(ref)
+            assert created is not None and created[1:] == (parent_id, int(mode == "existing"), 0)
+            if before is not None:
+                assert created[0] == before[0]
+            if mode == "version-detour":
+                session.turn(Turn.DETOUR, "show dashboard")
+                assert session.state.status is PlanStatus.PAUSED
+                newer = store.row("version-added-during-detour")
+                assert newer is not None and newer[0] > created[0]
+                events += session.turn(Turn.RESUME)
+            if len(store.actions) == 1:
+                events += session.advance()
+            assert session.state.status is PlanStatus.DONE
+            assert store.row(ref) == (*created[:3], 1)
+            if mode == "version-detour":
+                assert store.row("version-added-during-detour") == newer
+            assert store.actions == [(first_op, created[0]), ("approve", created[0])]
+            assert len([event for event in events if event.kind is EventKind.RAN]) == 2
+        assert db.execute(
+            "SELECT inspected, approved FROM assets WHERE id = ?", (sibling_id,)
+        ).fetchone() == (0, 1)
+        record_property("guided_steps_planned", len(proposal.plan.path))
+        record_property("database_actions", len(store.actions))
+        record_property("plans_completed", int(session.state.status is PlanStatus.DONE))
+        record_property("wrong_results_blocked", int(session.state.status is PlanStatus.ERROR))
+
+
+def test_gap_waits_for_a_generated_version_id():
+    parent, ref = "live-asset", "pending-version"
+    with closing(sqlite3.connect(":memory:")) as db:
+        store = AssetStore(db, parent, ref, fault=False)
+        parent_id = store.insert(parent)
+        older_id = store.insert("older-version", parent_id)
+        db.execute("CREATE TABLE indexed_versions (id INTEGER PRIMARY KEY REFERENCES assets(id))")
+        db.execute("INSERT INTO indexed_versions VALUES (?)", (older_id,))
+        readiness = Fact.of("version_of", ref=ref, parent=parent)
+        indexed = Fact.of("indexed", ref=ref)
+        attempts = []
+
+        def observe():
+            state = store.observe()
+            indexed_refs = db.execute("""
+                SELECT assets.ref FROM indexed_versions JOIN assets USING (id)
+            """)
+            facts = state.facts | {Fact.of("indexed", ref=value) for (value,) in indexed_refs}
+            return replace(state, facts=facts)
+
+        def fill(wanted, _intent, _pins):
+            assert wanted == {indexed}
+            version = store.row(ref)
+            attempts.append(version[0] if version else None)
+            if version is None:
+                return GapFillResult(False, defer_until=frozenset({readiness}))
+            db.execute("INSERT INTO indexed_versions VALUES (?)", (version[0],))
+            return GapFillResult(True)
+
+        planner = make_session(store).planner
+        driver = SimpleNamespace(execute=store.execute, observe=observe)
+        session = Session(planner, PlanTracker(driver), SimpleNamespace(fill=fill))
+        proposed = session.propose(
+            f"create a new version of asset {parent} then approve the new version"
+        ).plan
+        assert proposed.path == ["version/create-version", "version/approve-version"]
+        gap = PlannedStep(
+            StepKind.GAP,
+            StepRole.REQUIREMENT,
+            "index the new version",
+            (),
+            facts=frozenset({indexed}),
+        )
+
+        assert store.row(ref) is None
+        events = session.start_plan(replace(proposed, steps=(gap, *proposed.steps)))
+
+        assert session.state.status is PlanStatus.DONE
+        version = store.row(ref)
+        assert version is not None
+        assert attempts == [None, version[0]]
+        assert store.actions == [("create_version", version[0]), ("approve", version[0])]
+        assert [
+            (event.kind, event.step)
+            for event in events
+            if event.kind in {EventKind.GAP_DEFERRED, EventKind.GAP_FILLED, EventKind.RAN}
+        ] == [
+            (EventKind.GAP_DEFERRED, 0),
+            (EventKind.RAN, 1),
+            (EventKind.GAP_FILLED, 0),
+            (EventKind.RAN, 2),
+        ]

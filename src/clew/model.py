@@ -1,0 +1,371 @@
+"""Core data model: scenarios, chunks, steps, facts, targets, pins and observed UI state.
+
+Everything here is plain data. Loading (C1), slot binding (C2), planning (C3) and ranking (C4)
+build on these types but live elsewhere.
+"""
+
+from __future__ import annotations
+
+import enum
+import re
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field, replace
+
+from clew.schemes import parse_reference
+
+__all__ = [
+    "WILDCARD",
+    "Chunk",
+    "Fact",
+    "ObservedState",
+    "Pin",
+    "PinScope",
+    "Placement",
+    "Scenario",
+    "Screen",
+    "Step",
+    "Target",
+    "WidgetChange",
+    "WidgetChangeKind",
+]
+
+
+WILDCARD = "*"
+"""Fact argument value meaning "any value": "a version is selected" -> ``selected(version=*)``."""
+
+
+@dataclass(frozen=True, order=True)
+class Fact:
+    """A structured statement that is true or not, e.g. ``selected(shot=<shot>)``.
+
+    Used for a step's *requires* and *results in*, and for the facts a driver observes.
+    Argument values may hold data-slot placeholders such as ``<shot>`` until bound.
+    Arguments are stored sorted by name so equal facts compare and hash equal.
+
+    An argument value of ``*`` (``WILDCARD``) is a pattern: ``selected(version=*)`` is
+    satisfied by ``selected(version=v003)``. Matching is one way: a wildcard requirement is met
+    by any concrete value, but a concrete requirement is not met by a wildcard fact (knowing
+    "some version is selected" doesn't tell you *which*). See ``matches``.
+    """
+
+    name: str
+    args: tuple[tuple[str, str], ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "args", tuple(sorted(self.args)))
+
+    @classmethod
+    def of(cls, name: str, **args: str) -> Fact:
+        """Build a fact from keyword arguments: ``Fact.of("selected", shot="sh0040")``."""
+        return cls(name, tuple(args.items()))
+
+    @classmethod
+    def parse(cls, text: str) -> Fact:
+        """Parse the ``str()`` form back: ``"selected(shot=<shot>)"`` or ``"logged_in()"``.
+
+        Values can't contain ``,`` ``(`` ``)`` or ``=``; build such facts with ``Fact.of``.
+        """
+        text = text.strip()
+        name, sep, rest = text.partition("(")
+        name = name.strip()
+        if not name or (sep and not rest.endswith(")")) or "=" in name or ")" in name:
+            raise ValueError(f"Not a fact: {text!r} (expected name(key=value, ...))")
+        inner = rest[:-1].strip() if sep else ""
+        args: list[tuple[str, str]] = []
+        if inner:
+            for part in inner.split(","):
+                key, eq, value = part.partition("=")
+                key, value = key.strip(), value.strip()
+                if not eq or not key or not value or "(" in part or ")" in part:
+                    raise ValueError(f"Not a fact: {text!r} (bad argument {part.strip()!r})")
+                args.append((key, value))
+        if len({key for key, _ in args}) != len(args):
+            raise ValueError(f"Not a fact: {text!r} (repeated argument)")
+        return cls(name, tuple(args))
+
+    @property
+    def kwargs(self) -> dict[str, str]:
+        return dict(self.args)
+
+    def matches(self, other: Fact) -> bool:
+        """True if ``other`` satisfies this fact used as a pattern.
+
+        Same name and argument names; each value equal, or ``*`` in this fact.
+        """
+        if self.name != other.name or len(self.args) != len(other.args):
+            return False
+        return all(
+            mine_key == their_key and mine in (WILDCARD, theirs)
+            for (mine_key, mine), (their_key, theirs) in zip(self.args, other.args, strict=True)
+        )
+
+    def __str__(self) -> str:
+        inner = ", ".join(f"{key}={value}" for key, value in self.args)
+        return f"{self.name}({inner})"
+
+
+_TARGET_ADDRESS = re.compile(r"(\w+)(?:/(\w+)(?:\[([^\[\]]+)\])?)?")
+
+
+@dataclass(frozen=True)
+class Target:
+    """A blue (action) or orange (look) target: a widget id plus an optional element path.
+
+    Written as ``widget`` or ``widget/element``, e.g. ``shot_list/row[<shot>]``.
+    """
+
+    widget: str
+    element: str | None = None
+    source: str | None = field(default=None, compare=False)
+    """Where the widget is defined when written with a scheme (``qml:...#w``) or as a dotted
+    Python class path; ``widget`` is then the short id. Not part of a target's identity."""
+
+    @classmethod
+    def parse(cls, text: str) -> Target:
+        if not text or text.startswith(("/", "#")):
+            raise ValueError(f"Target has no widget id: {text!r}")
+        ref = parse_reference(text)
+        if not ref.widget:
+            raise ValueError(f"Target has no widget id: {text!r}")
+        return cls(ref.widget, ref.element, ref.source)
+
+    @property
+    def reference(self) -> str | None:
+        """The scheme-qualified text ``clew lint`` checks, or ``None`` for a catalog id."""
+        if self.source is None:
+            return None
+        return self.source if self.element is None else f"{self.source}/{self.element}"
+
+    @classmethod
+    def parse_address(cls, text: str) -> Target:  # noqa: DC04 - called by the host
+        """Parse a widget, a named element, or a keyed row address from a host."""
+        if not isinstance(text, str) or not _TARGET_ADDRESS.fullmatch(text.strip()):
+            raise ValueError(
+                f"bad target {text!r}: use 'widget', 'widget/element' or 'widget/element[key]'"
+            )
+        return cls.parse(text.strip())
+
+    @property
+    def element_address(self) -> tuple[str | None, str | None]:
+        """Return the top-level element name and optional row key."""
+        if self.element is None:
+            return None, None
+        name, bracket, key = self.element.partition("[")
+        top_level = name.split("/", 1)[0]
+        return top_level, key[:-1] if name == top_level and bracket and key.endswith("]") else None
+
+    def __str__(self) -> str:
+        return self.widget if self.element is None else f"{self.widget}/{self.element}"
+
+
+class WidgetChangeKind(enum.StrEnum):
+    SHOW = "show"
+    HIDE = "hide"
+    COLLAPSE = "collapse"
+    EXPAND = "expand"
+
+
+@dataclass(frozen=True)
+class WidgetChange:
+    """One widget change a step causes once it is done.
+
+    ``next_to`` is an optional placement hint for ``show``; without it the app uses the
+    widget's default spot.
+    """
+
+    kind: WidgetChangeKind
+    widget: str
+    next_to: str | None = None
+
+
+@dataclass(frozen=True)
+class Placement:
+    """Optional host-only hint: where ``widget`` would fit best when it is shown.
+
+    ClewKit never decides placement. The tracker passes these to the driver beside the counted
+    ``changes`` (even for a widget that is already open); the host may use, adjust or ignore them.
+    """
+
+    widget: str
+    next_to: str
+
+
+@dataclass(frozen=True)
+class Screen:
+    """Which widgets are visible (collapsed ones included) and which of them are collapsed."""
+
+    visible: frozenset[str] = frozenset()
+    collapsed: frozenset[str] = frozenset()
+
+    def apply(self, changes: Iterable[WidgetChange]) -> Screen:
+        """The screen after the given widget changes."""
+        visible, collapsed = set(self.visible), set(self.collapsed)
+        for change in changes:
+            match change.kind:
+                case WidgetChangeKind.SHOW | WidgetChangeKind.EXPAND:
+                    visible.add(change.widget)
+                    collapsed.discard(change.widget)
+                case WidgetChangeKind.HIDE:
+                    visible.discard(change.widget)
+                    collapsed.discard(change.widget)
+                case WidgetChangeKind.COLLAPSE:
+                    visible.add(change.widget)
+                    collapsed.add(change.widget)
+        return Screen(frozenset(visible), frozenset(collapsed))
+
+
+@dataclass(frozen=True)
+class Step:
+    """One move in a scenario. Every part except ``id`` is optional.
+
+    - ``action`` / ``look``: the Gherkin ``When`` and "looks at" text (indexed for search).
+    - ``blue`` / ``orange``: action and look targets. No orange means "look at the blue target".
+    - ``blue_tip`` / ``orange_tip``: explanatory text for each.
+    - ``slots``: data-slot placeholder names (without angle brackets) used by this step.
+    """
+
+    id: str
+    requires: frozenset[Fact] = frozenset()
+    results_in: frozenset[Fact] = frozenset()
+    action: str | None = None
+    look: str | None = None
+    blue: Target | None = None
+    orange: Target | None = None
+    blue_tip: str | None = None
+    orange_tip: str | None = None
+    changes: tuple[WidgetChange, ...] = ()
+    slots: frozenset[str] = frozenset()
+    allow_moves: bool = False  # noqa: DC06 - read by the host driver
+    """Set by the tracker after the user agreed to a temporary move of panels they placed."""
+    placements: tuple[Placement, ...] = ()
+    """Set by the tracker on the step it hands the driver; never authored, indexed or ranked."""
+    user_input: bool = False
+    """In a walkthrough, only observed results can complete this personal action."""
+    phrases: tuple[str, ...] = ()
+    """Plain requests written as # example: comments under this step's anchor."""
+    wait_for_result: bool = False
+    """Complete by observing external results without calling the driver to execute."""
+
+    def with_placements(self) -> Step:
+        """A copy for a driver: the changes without ``next_to``, the hints as ``placements``.
+
+        For hosts that run authored steps directly (``replay``); the tracker does the same, using
+        the library's hints too.
+        """
+        hints = tuple(
+            Placement(c.widget, c.next_to)
+            for c in self.changes
+            if c.kind is WidgetChangeKind.SHOW and c.next_to
+        )
+        plain = tuple(WidgetChange(c.kind, c.widget) for c in self.changes)
+        return replace(self, changes=plain, placements=self.placements or hints)
+
+    @property
+    def look_target(self) -> Target | None:  # noqa: DC08 - read by the host (drivers.py)
+        """Where the user should look: orange if given, else blue."""
+        return self.orange if self.orange is not None else self.blue
+
+
+@dataclass(frozen=True)
+class Chunk:
+    """A named run of consecutive step ids forming one unit of work."""
+
+    name: str
+    step_ids: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Scenario:
+    """A human-written walkthrough of a task.
+
+    ``start`` is the set of widgets visible before the first step. ``examples`` holds the
+    rows of the Gherkin ``Examples`` table (slot name -> sample value).
+    """
+
+    name: str
+    steps: tuple[Step, ...]
+    chunks: tuple[Chunk, ...] = ()
+    start: frozenset[str] = frozenset()
+    examples: tuple[Mapping[str, str], ...] = ()
+    feature: str | None = None
+
+    def step(self, step_id: str) -> Step:
+        for step in self.steps:
+            if step.id == step_id:
+                return step
+        raise KeyError(step_id)
+
+    def screens(self) -> tuple[Screen, ...]:
+        """Replay ``start`` + each step's changes.
+
+        Returns ``len(steps) + 1`` screens: ``screens()[i]`` is the screen before step ``i``
+        (and after step ``i - 1``); the last one is the screen after the final step.
+        """
+        screen = Screen(self.start)
+        out = [screen]
+        for step in self.steps:
+            screen = screen.apply(step.changes)
+            out.append(screen)
+        return tuple(out)
+
+
+class PinScope(enum.StrEnum):
+    """``layout``: can't be moved, resized, closed, collapsed, tabbed into or split from.
+    ``all``: also no content changes (selection, filters, scrolling)."""
+
+    LAYOUT = "layout"  # noqa: DC06 - enum value, looked up by value (PinScope("layout"))
+    ALL = "all"
+
+
+@dataclass(frozen=True)
+class Pin:
+    """A runtime user lock on a widget or part of one. Never part of scenarios."""
+
+    target: Target
+    scope: PinScope = PinScope.ALL
+
+    def blocks_content(self, target: Target) -> bool:
+        """Whether a content change could touch the pinned widget, element, or row."""
+        if self.scope is not PinScope.ALL or self.target.widget != target.widget:
+            return False
+        pinned_element, pinned_key = self.target.element_address
+        element, key = target.element_address
+        if pinned_element is None or element is None:
+            return True
+        if pinned_element != element:
+            return False
+        # An unbound row could still resolve to the pinned row.
+        return pinned_key is None or key is None or key == pinned_key or ("<" in key and ">" in key)
+
+    def to_json(self) -> dict[str, str]:
+        return {"target": str(self.target), "scope": self.scope.value}
+
+
+@dataclass(frozen=True)
+class ObservedState:
+    """What a driver reports about the live UI.
+
+    ``visible`` holds every open widget, collapsed ones included; ``collapsed`` is the
+    subset that is collapsed. ``selection`` maps a kind (e.g. ``shot``) to the selected value.
+    """
+
+    visible: frozenset[str] = frozenset()
+    collapsed: frozenset[str] = frozenset()
+    pins: frozenset[Pin] = frozenset()
+    selection: Mapping[str, str] = field(default_factory=dict)
+    facts: frozenset[Fact] = frozenset()
+    kept_open: frozenset[str] = frozenset()
+    """Widgets the user deliberately opened or expanded by hand. A step's *optional* ``hide`` or
+    ``collapse`` of one of them is declined before it is counted or asked about. Required targets
+    always stay visible regardless."""
+
+    def has(self, fact: Fact) -> bool:
+        """True if some observed fact satisfies ``fact`` (wildcards in ``fact`` match anything)."""
+        return fact in self.facts or any(fact.matches(known) for known in self.facts)
+
+    def missing(self, facts: Iterable[Fact]) -> frozenset[Fact]:
+        """The given facts that are not currently true (honouring wildcards, see ``has``)."""
+        return frozenset(fact for fact in facts if not self.has(fact))
+
+    def is_pinned(self, widget: str) -> bool:  # noqa: DC04 - used by the host tests
+        return any(pin.target.widget == widget for pin in self.pins)

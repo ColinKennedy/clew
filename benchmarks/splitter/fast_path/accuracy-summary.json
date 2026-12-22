@@ -1,0 +1,515 @@
+{
+  "original": {
+    "total": 151,
+    "supported": 75,
+    "methods": {
+      "control": {
+        "exact": 53,
+        "deferred": 21,
+        "stopped": 76,
+        "satisfied": 1
+      },
+      "without_questions": {
+        "exact": 59,
+        "deferred": 15,
+        "stopped": 76,
+        "satisfied": 1
+      },
+      "without_frames": {
+        "exact": 69,
+        "deferred": 5,
+        "stopped": 76,
+        "satisfied": 1
+      },
+      "without_notes": {
+        "exact": 70,
+        "deferred": 4,
+        "stopped": 76,
+        "satisfied": 1
+      },
+      "complete": {
+        "exact": 73,
+        "stopped": 76,
+        "deferred": 1,
+        "satisfied": 1
+      }
+    },
+    "gained": 20,
+    "lost": 0,
+    "sign_test": 1.9073486328125e-06
+  },
+  "challenge": {
+    "total": 27,
+    "supported": 11,
+    "methods": {
+      "control": {
+        "exact": 11,
+        "stopped": 16
+      },
+      "without_questions": {
+        "exact": 11,
+        "stopped": 16
+      },
+      "without_frames": {
+        "exact": 11,
+        "stopped": 16
+      },
+      "without_notes": {
+        "exact": 11,
+        "stopped": 16
+      },
+      "complete": {
+        "exact": 11,
+        "stopped": 16
+      }
+    },
+    "gained": 0,
+    "lost": 0,
+    "sign_test": 1
+  },
+  "reserved": {
+    "total": 16,
+    "supported": 8,
+    "methods": {
+      "control": {
+        "exact": 6,
+        "stopped": 8,
+        "satisfied": 1,
+        "deferred": 1
+      },
+      "without_questions": {
+        "exact": 6,
+        "stopped": 8,
+        "satisfied": 1,
+        "deferred": 1
+      },
+      "without_frames": {
+        "exact": 6,
+        "stopped": 8,
+        "satisfied": 1,
+        "deferred": 1
+      },
+      "without_notes": {
+        "exact": 6,
+        "stopped": 8,
+        "satisfied": 1,
+        "deferred": 1
+      },
+      "complete": {
+        "exact": 6,
+        "stopped": 8,
+        "satisfied": 1,
+        "deferred": 1
+      }
+    },
+    "gained": 0,
+    "lost": 0,
+    "sign_test": 1
+  },
+  "final": {
+    "total": 12,
+    "supported": 6,
+    "methods": {
+      "control": {
+        "exact": 6,
+        "stopped": 6
+      },
+      "without_questions": {
+        "exact": 6,
+        "stopped": 6
+      },
+      "without_frames": {
+        "exact": 6,
+        "stopped": 6
+      },
+      "without_notes": {
+        "exact": 6,
+        "stopped": 6
+      },
+      "complete": {
+        "exact": 6,
+        "stopped": 6
+      }
+    },
+    "gained": 0,
+    "lost": 0,
+    "sign_test": 1
+  },
+  "pairs": {
+    "total": 24,
+    "supported": 12,
+    "methods": {
+      "control": {
+        "exact": 11,
+        "stopped": 12,
+        "deferred": 1
+      },
+      "without_questions": {
+        "exact": 11,
+        "stopped": 12,
+        "deferred": 1
+      },
+      "without_frames": {
+        "exact": 12,
+        "stopped": 12
+      },
+      "without_notes": {
+        "exact": 12,
+        "stopped": 12
+      },
+      "complete": {
+        "exact": 12,
+        "stopped": 12
+      }
+    },
+    "gained": 1,
+    "lost": 0,
+    "sign_test": 1
+  },
+  "new": {
+    "total": 32,
+    "supported": 16,
+    "methods": {
+      "control": {
+        "deferred": 15,
+        "stopped": 16,
+        "exact": 1
+      },
+      "without_questions": {
+        "deferred": 7,
+        "stopped": 16,
+        "exact": 9
+      },
+      "without_frames": {
+        "exact": 12,
+        "stopped": 16,
+        "deferred": 4
+      },
+      "without_notes": {
+        "exact": 12,
+        "stopped": 16,
+        "deferred": 4
+      },
+      "complete": {
+        "exact": 16,
+        "stopped": 16
+      }
+    },
+    "gained": 15,
+    "lost": 0,
+    "sign_test": 6.103515625e-05
+  },
+  "previous": {
+    "total": 230,
+    "supported": 112,
+    "methods": {
+      "control": {
+        "exact": 87,
+        "deferred": 23,
+        "stopped": 118,
+        "satisfied": 2
+      },
+      "without_questions": {
+        "exact": 93,
+        "deferred": 17,
+        "stopped": 118,
+        "satisfied": 2
+      },
+      "without_frames": {
+        "exact": 104,
+        "deferred": 6,
+        "stopped": 118,
+        "satisfied": 2
+      },
+      "without_notes": {
+        "exact": 105,
+        "deferred": 5,
+        "stopped": 118,
+        "satisfied": 2
+      },
+      "complete": {
+        "exact": 108,
+        "stopped": 118,
+        "deferred": 2,
+        "satisfied": 2
+      }
+    },
+    "gained": 21,
+    "lost": 0,
+    "sign_test": 9.5367431640625e-07
+  },
+  "all": {
+    "total": 262,
+    "supported": 128,
+    "methods": {
+      "control": {
+        "exact": 88,
+        "deferred": 38,
+        "stopped": 134,
+        "satisfied": 2
+      },
+      "without_questions": {
+        "exact": 102,
+        "deferred": 24,
+        "stopped": 134,
+        "satisfied": 2
+      },
+      "without_frames": {
+        "exact": 116,
+        "deferred": 10,
+        "stopped": 134,
+        "satisfied": 2
+      },
+      "without_notes": {
+        "exact": 117,
+        "deferred": 9,
+        "stopped": 134,
+        "satisfied": 2
+      },
+      "complete": {
+        "exact": 124,
+        "stopped": 134,
+        "deferred": 2,
+        "satisfied": 2
+      }
+    },
+    "gained": 36,
+    "lost": 0,
+    "sign_test": 2.9103830456733704e-11
+  },
+  "archive": {
+    "total": 125,
+    "supported": 84,
+    "methods": {
+      "control": {
+        "deferred": 81,
+        "exact": 3,
+        "stopped": 41
+      },
+      "without_questions": {
+        "deferred": 79,
+        "exact": 5,
+        "stopped": 41
+      },
+      "without_frames": {
+        "deferred": 72,
+        "exact": 12,
+        "stopped": 41
+      },
+      "without_notes": {
+        "deferred": 70,
+        "exact": 14,
+        "stopped": 41
+      },
+      "complete": {
+        "deferred": 70,
+        "exact": 14,
+        "stopped": 41
+      }
+    },
+    "gained": 11,
+    "lost": 0,
+    "sign_test": 0.0009765625
+  },
+  "archive_novel": {
+    "total": 118,
+    "supported": 84,
+    "methods": {
+      "control": {
+        "deferred": 81,
+        "exact": 3,
+        "stopped": 34
+      },
+      "without_questions": {
+        "deferred": 79,
+        "exact": 5,
+        "stopped": 34
+      },
+      "without_frames": {
+        "deferred": 72,
+        "exact": 12,
+        "stopped": 34
+      },
+      "without_notes": {
+        "deferred": 70,
+        "exact": 14,
+        "stopped": 34
+      },
+      "complete": {
+        "deferred": 70,
+        "exact": 14,
+        "stopped": 34
+      }
+    },
+    "gained": 11,
+    "lost": 0,
+    "sign_test": 0.0009765625
+  },
+  "archive_single": {
+    "total": 101,
+    "supported": 66,
+    "methods": {
+      "control": {
+        "deferred": 64,
+        "exact": 2,
+        "stopped": 35
+      },
+      "without_questions": {
+        "deferred": 62,
+        "exact": 4,
+        "stopped": 35
+      },
+      "without_frames": {
+        "deferred": 55,
+        "exact": 11,
+        "stopped": 35
+      },
+      "without_notes": {
+        "deferred": 53,
+        "exact": 13,
+        "stopped": 35
+      },
+      "complete": {
+        "deferred": 53,
+        "exact": 13,
+        "stopped": 35
+      }
+    },
+    "gained": 11,
+    "lost": 0,
+    "sign_test": 0.0009765625
+  },
+  "archive_multiple": {
+    "total": 24,
+    "supported": 18,
+    "methods": {
+      "control": {
+        "deferred": 17,
+        "exact": 1,
+        "stopped": 6
+      },
+      "without_questions": {
+        "deferred": 17,
+        "exact": 1,
+        "stopped": 6
+      },
+      "without_frames": {
+        "deferred": 17,
+        "exact": 1,
+        "stopped": 6
+      },
+      "without_notes": {
+        "deferred": 17,
+        "exact": 1,
+        "stopped": 6
+      },
+      "complete": {
+        "deferred": 17,
+        "exact": 1,
+        "stopped": 6
+      }
+    },
+    "gained": 0,
+    "lost": 0,
+    "sign_test": 1
+  },
+  "holdout": {
+    "total": 67,
+    "supported": 52,
+    "methods": {
+      "control": {
+        "exact": 3,
+        "deferred": 49,
+        "stopped": 15
+      },
+      "without_questions": {
+        "exact": 4,
+        "deferred": 48,
+        "stopped": 15
+      },
+      "without_frames": {
+        "exact": 9,
+        "deferred": 43,
+        "stopped": 15
+      },
+      "without_notes": {
+        "exact": 9,
+        "deferred": 43,
+        "stopped": 15
+      },
+      "complete": {
+        "exact": 9,
+        "deferred": 43,
+        "stopped": 15
+      }
+    },
+    "gained": 6,
+    "lost": 0,
+    "sign_test": 0.03125
+  },
+  "near-miss-holdout": {
+    "total": 40,
+    "supported": 0,
+    "methods": {
+      "control": {
+        "stopped": 40
+      },
+      "without_questions": {
+        "stopped": 40
+      },
+      "without_frames": {
+        "stopped": 40
+      },
+      "without_notes": {
+        "stopped": 40
+      },
+      "complete": {
+        "stopped": 40
+      }
+    },
+    "gained": 0,
+    "lost": 0,
+    "sign_test": 1
+  },
+  "typo-holdout": {
+    "total": 556,
+    "supported": 428,
+    "methods": {
+      "control": {
+        "deferred": 426,
+        "exact": 2,
+        "stopped": 128
+      },
+      "without_questions": {
+        "deferred": 426,
+        "exact": 2,
+        "stopped": 128
+      },
+      "without_frames": {
+        "deferred": 417,
+        "exact": 11,
+        "stopped": 128
+      },
+      "without_notes": {
+        "deferred": 417,
+        "exact": 11,
+        "stopped": 128
+      },
+      "complete": {
+        "deferred": 417,
+        "exact": 11,
+        "stopped": 128
+      }
+    },
+    "gained": 9,
+    "lost": 0,
+    "sign_test": 0.00390625
+  },
+  "checks": {
+    "baseline": true,
+    "gain": true,
+    "safety": true,
+    "pairs": true,
+    "archive": true
+  }
+}

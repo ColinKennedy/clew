@@ -1,0 +1,19 @@
+version: 1
+feature: render_shot.feature
+scenario: Render a shot on the farm
+chunks:
+  submit-and-wait: [submit-render, wait-render]
+start: [shot_list, shot_detail, chat]
+steps:
+  open-render:
+    blue: shot_detail/tabs
+    show:
+      render_panel: {next_to: shot_detail}
+  set-frames:
+    blue: render_panel/frame_range
+  submit-render:
+    blue: render_panel/submit_button
+    orange: job_monitor
+    show: [job_monitor]
+  wait-render:
+    orange: job_monitor/row

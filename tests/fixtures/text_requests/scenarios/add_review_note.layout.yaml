@@ -1,0 +1,8 @@
+version: 1
+feature: add_review_note.feature
+scenario: Add a review note
+start: [notes]
+steps:
+  write-note:
+    blue: notes/input[<body>]
+    orange: notes

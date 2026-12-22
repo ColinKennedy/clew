@@ -1,0 +1,11 @@
+version: 1
+feature: inspect_failed_job.feature
+scenario: Inspect a failed review job
+start: [job_monitor]
+chunks:
+  workflow: [simulate-review-failure, inspect-failed-review]
+steps:
+  simulate-review-failure:
+    blue: job_monitor/submit[fail]
+  inspect-failed-review:
+    orange: job_monitor

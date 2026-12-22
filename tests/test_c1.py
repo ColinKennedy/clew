@@ -1,0 +1,292 @@
+"""C1: scenario loading, fact vocabulary, visible-set replay and ``clew lint``."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from benchmarks.host_fixture import HOST_ROOT, package_name
+
+from clew import (
+    Catalog,
+    Fact,
+    ObservedState,
+    ScenarioError,
+    Target,
+    UnknownPhrase,
+    Vocabulary,
+    WidgetChange,
+    WidgetChangeKind,
+    check_scenario,
+    default_vocabulary,
+    load_library,
+    load_scenario,
+)
+from clew.cli import main
+from clew.lint import lint
+
+FIXTURES = Path(__file__).parent / "fixtures"
+GOOD, BROKEN = FIXTURES / "good", FIXTURES / "broken"
+CATALOG = FIXTURES / "catalog.yaml"
+HOST_SCENARIOS = HOST_ROOT / "scenarios"
+
+
+# --------------------------------------------------------------------------- facts and vocabulary
+
+
+def test_fact_parse_round_trip() -> None:
+    for text in ("logged_in()", "selected(shot=<shot>)", "status(shot=sh1, status=WIP)"):
+        assert str(Fact.parse(text)) == text
+    assert Fact.parse("logged_in") == Fact.of("logged_in")
+    for bad in ("", "x(a)", "x(a=1", "x(a=1, a=2)", "(a=1)"):
+        with pytest.raises(ValueError):
+            Fact.parse(bad)
+
+
+def test_wildcard_matching_is_one_way() -> None:
+    any_version = Fact.of("selected", version="*")
+    v3 = Fact.of("selected", version="v003")
+    assert any_version.matches(v3) and any_version.matches(any_version)
+    assert not v3.matches(any_version)
+    assert not any_version.matches(Fact.of("selected", shot="sh1"))
+    assert not any_version.matches(Fact.of("selected", version="v1", shot="sh1"))
+
+    state = ObservedState(facts=frozenset({v3}))
+    assert state.has(any_version) and state.has(v3)
+    assert state.missing([any_version, v3]) == frozenset()
+    assert ObservedState(facts=frozenset({any_version})).missing([v3]) == {v3}
+
+
+def test_default_vocabulary() -> None:
+    vocab = default_vocabulary()
+    assert vocab.parse("the user is logged in") == Fact.of("logged_in")
+    assert vocab.parse('shot "<shot>" is selected') == Fact.of("selected", shot="<shot>")
+    assert vocab.parse('project  "ORBIT"   is selected') == Fact.of("selected", project="ORBIT")
+    assert vocab.parse("a version is selected") == Fact.of("selected", version="*")
+    assert vocab.parse("an asset is selected") == Fact.of("selected", asset="*")
+    assert vocab.parse('the status of task "t1" is "WIP"') == Fact.of(
+        "status", task="t1", status="WIP"
+    )
+    with pytest.raises(UnknownPhrase):
+        vocab.parse("the moon is full")
+    with pytest.raises(UnknownPhrase):
+        vocab.parse("the user is logged in now")
+
+
+def test_app_vocabulary_extends_and_overrides() -> None:
+    vocab = default_vocabulary()
+    vocab.define('the node "{node}" is cooked', "cooked(node={node})")
+    vocab.define("the user is logged in", "session(state=active)")  # later wins
+    vocab.define("the {thing} is open", lambda c: Fact.of("open", widget=c["thing"]))
+    assert vocab.parse('the node "<node>" is cooked') == Fact.of("cooked", node="<node>")
+    assert vocab.parse("the user is logged in") == Fact.of("session", state="active")
+    assert vocab.parse("the chat is open") == Fact.of("open", widget="chat")
+    assert default_vocabulary().parse("the user is logged in") == Fact.of("logged_in")
+    with pytest.raises(ValueError, match="not captured"):
+        Vocabulary().define("x is on", "on(x={x})")
+    with pytest.raises(ValueError):
+        Vocabulary().define("{x} and {x}", "both(a={x})")
+
+
+# --------------------------------------------------------------------------- loading
+
+
+def test_personal_action_needs_a_result_and_round_trips() -> None:
+    from clew.loader import parse_scenario
+    from clew.writer import render_layout
+
+    feature = (GOOD / "review_version.feature").read_text(encoding="utf8")
+    layout = (GOOD / "review_version.layout.yaml").read_text(encoding="utf8")
+    marked = layout.replace("  pick-version:", "  pick-version:\n    perform: user")
+    scenario = parse_scenario(feature, marked, name="review_version")
+    assert [s.id for s in scenario.steps if s.user_input] == ["pick-version"]
+    written = render_layout(scenario, "review_version.feature")
+    assert parse_scenario(feature, written, name="review_version").steps == scenario.steps
+    invalid = layout.replace("  filter-shots:", "  filter-shots:\n    perform: user")
+    with pytest.raises(ScenarioError, match="observable result"):
+        parse_scenario(feature, invalid, name="review_version")
+
+
+def test_load_good_scenario() -> None:
+    scenario = load_scenario(GOOD / "review_version.feature")
+    assert scenario.name == "Play a version of a shot"
+    assert scenario.feature == "review_version.feature"
+    assert [s.id for s in scenario.steps] == ["filter-shots", "pick-version", "read-status", "play"]
+    assert scenario.examples == (
+        {"project": "ORBIT", "shot": "sh0040", "version": "v003"},
+        {"project": "ORBIT", "shot": "sh0050", "version": "v001"},
+    )
+
+    blue_only = scenario.step("filter-shots")
+    assert blue_only.requires == {Fact.of("logged_in"), Fact.of("selected", project="<project>")}
+    assert blue_only.action == 'the user types "<shot>" in the shot list filter'
+    assert blue_only.blue_tip == "Narrow the list down to one shot."
+    assert blue_only.orange is None and blue_only.look is None
+    assert blue_only.look_target == Target("shot_list", "filter")
+    assert blue_only.slots == {"project", "shot"}
+
+    pick = scenario.step("pick-version")
+    assert pick.results_in == {Fact.of("selected", version="<version>")}
+    assert pick.look == "the user looks at the version preview"
+    assert pick.orange_tip == "The preview opens next to the list."
+    assert pick.blue == Target("version_list", "row[<version>]")
+    assert pick.changes == (
+        WidgetChange(WidgetChangeKind.SHOW, "version_preview", next_to="version_list"),
+        WidgetChange(WidgetChangeKind.SHOW, "shot_detail"),
+        WidgetChange(WidgetChangeKind.HIDE, "chat"),
+    )
+
+    orange_only = scenario.step("read-status")
+    assert orange_only.action is None and orange_only.blue is None
+    assert orange_only.requires == {Fact.of("selected", version="*")}
+    assert orange_only.orange == Target("version_preview", "status_badge")
+
+    play = scenario.step("play")
+    assert play.results_in == {Fact.of("finished", job="playback")}
+
+
+def test_visible_set_replay() -> None:
+    scenario = load_scenario(GOOD / "review_version.feature")
+    screens = scenario.screens()
+    assert len(screens) == len(scenario.steps) + 1
+    assert screens[0].visible == {"shot_list", "project_picker", "chat"}
+    assert screens[1].collapsed == {"project_picker"}
+    assert screens[2].visible == {"shot_list", "project_picker", "version_preview", "shot_detail"}
+    assert screens[3] == screens[2]
+    assert screens[4].collapsed == frozenset()
+
+
+def test_wildcard_requirement_met_by_bound_result() -> None:
+    scenario = load_scenario(GOOD / "review_version.feature")
+    after_pick = ObservedState(facts=frozenset({Fact.of("selected", version="v003")}))
+    assert not after_pick.missing(scenario.step("read-status").requires)
+
+
+def test_load_library_and_plain_scenario() -> None:
+    library = load_library(GOOD)
+    assert sorted(library) == ["plain", "review_version"]
+    plain = library["plain"]
+    assert plain.examples == () and plain.start == frozenset()
+    assert plain.step("open-chat").changes == (WidgetChange(WidgetChangeKind.SHOW, "chat"),)
+
+
+def test_load_errors_raise_with_all_diagnostics() -> None:
+    with pytest.raises(ScenarioError) as info:
+        load_scenario(BROKEN / "targets.feature")
+    assert len(info.value.diagnostics) == 6
+    with pytest.raises(ScenarioError):
+        load_library(BROKEN)
+
+
+def test_slot_in_plain_scenario_is_an_error(tmp_path: Path) -> None:
+    (tmp_path / "x.feature").write_text(
+        'Feature: f\n  Scenario: s\n    # step: a\n    Given shot "<shot>" is selected\n'
+    )
+    (tmp_path / "x.layout.yaml").write_text("steps:\n  a: {}\n")
+    messages = [str(d) for d in check_scenario(tmp_path / "x.feature").diagnostics]
+    assert len(messages) == 1 and "slot <shot> is not in Examples" in messages[0]
+    assert messages[0].startswith(f"{tmp_path / 'x.feature'}:3:")
+
+
+# --------------------------------------------------------------------------- lint
+
+
+EXPECTED_BROKEN = [
+    ("anchors.feature", 7, "duplicate step anchor 'one'"),
+    ("anchors.feature", 4, "Gherkin step before the first '# step:' anchor"),
+    ("anchors.layout.yaml", 4, "step 'ghost' has no '# step: ghost' anchor"),
+    ("anchors.feature", 8, "step 'two' has no entry under 'steps:'"),
+    ("chunks.layout.yaml", 2, "chunk 'gappy' steps ['a', 'c'] are not consecutive"),
+    ("chunks.layout.yaml", 3, "chunk 'backwards' steps ['b', 'a'] are not consecutive"),
+    ("chunks.layout.yaml", 4, "chunk 'unknown' names unknown step(s) ['nope']"),
+    ("facts.feature", 5, "unknown fact phrasing: 'the moon is full'"),
+    ("facts.feature", 7, "unknown fact phrasing: 'everything is great'"),
+    ("facts.feature", 10, "doc strings (tips) belong on When"),
+    ("no_sidecar.feature", None, "missing layout sidecar no_sidecar.layout.yaml"),
+    ("slots.layout.yaml", 3, "slot <take> is not in the Examples columns"),
+    ("slots.feature", 9, "Examples column 'unused' is not used"),
+    ("syntax.feature", 6, "Gherkin syntax error"),
+    ("targets.feature", 18, "step 'two-whens' has more than one When line"),
+    ("targets.feature", 5, "step 'when-no-blue' has a When but no 'blue' target"),
+    ("targets.layout.yaml", 3, "step 'when-no-blue' has 'orange' but no 'looks at' line"),
+    ("targets.layout.yaml", 5, "step 'blue-no-when' has 'blue' but no When line"),
+    ("targets.feature", 11, "step 'look-no-orange' has a 'looks at' line but no 'orange'"),
+    ("targets.layout.yaml", 9, "step 'orange-no-look' has 'orange' but no 'looks at' line"),
+    ("widgets.layout.yaml", 7, "unknown key 'sideways' in step 'only'"),
+    ("widgets.layout.yaml", 1, "unknown widget 'gizmo_panel'"),
+    ("widgets.layout.yaml", 4, "widget 'shot_list' has no element 'cell'"),
+    ("widgets.layout.yaml", 6, "unknown widget 'nowhere'"),
+    ("orphan.layout.yaml", None, "layout sidecar has no matching orphan.feature"),
+]
+
+
+def test_lint_broken_fixtures_report_each_error() -> None:
+    report = lint(BROKEN, Catalog.load(CATALOG))
+    found = [(d.path.name, d.line, d.message) for d in report.diagnostics]
+    for name, line, text in EXPECTED_BROKEN:
+        assert any(n == name and ln == line and text in m for n, ln, m in found), (
+            f"missing {name}:{line}: {text}\nfound:\n" + "\n".join(map(str, report.diagnostics))
+        )
+    assert len(found) == len(EXPECTED_BROKEN) + 1  # + 'two' has a looks-at line but no orange
+    assert not report.ok and report.scenario_count == 8
+
+
+def test_lint_good_fixtures_clean() -> None:
+    report = lint(GOOD, Catalog.load(CATALOG))
+    assert report.ok, "\n".join(map(str, report.diagnostics))
+    assert report.scenario_count == 2
+
+
+def test_catalog_formats(tmp_path: Path) -> None:
+    listed = Catalog.load(FIXTURES / "catalog.json")
+    assert listed.widgets == {"project_picker": frozenset(), "shot_list": frozenset()}
+    assert Catalog.load(CATALOG).widgets["shot_list"] == {"row", "filter"}
+    bad = tmp_path / "bad.yaml"
+    bad.write_text("widgets:\n  a: [1, 2]\n")
+    with pytest.raises(ValueError, match=r"bad\.yaml"):
+        Catalog.load(bad)
+
+
+def test_cli_lint(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["lint", str(GOOD), "--catalog", str(CATALOG)]) == 0
+    assert "2 scenario(s), 0 error(s)" in capsys.readouterr().err
+    assert main(["lint", str(BROKEN), "--catalog", str(CATALOG)]) == 1
+    out = capsys.readouterr().out
+    assert f"{BROKEN / 'facts.feature'}:5: unknown fact phrasing" in out
+    assert main(["lint", str(GOOD), "--catalog", str(FIXTURES / "nope.yaml")]) == 2
+    assert main(["lint", str(FIXTURES / "nope")]) == 1
+
+
+def test_cli_lint_custom_vocabulary(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["lint", str(GOOD), "--vocabulary", "clew.vocabulary:Vocabulary"]) == 1
+    assert "unknown fact phrasing: 'the user is logged in'" in capsys.readouterr().out
+    assert main(["lint", str(GOOD), "--vocabulary", "clew.vocabulary:default_vocabulary"]) == 0
+
+
+# --------------------------------------------------------------------------- host
+
+
+@pytest.mark.skipif(not HOST_SCENARIOS.is_dir(), reason="host/scenarios not checked out")
+def test_host_scenarios_load_and_lint_clean() -> None:
+    app_catalog = HOST_ROOT / "src" / package_name() / "widgets/catalog.json"
+    # Current host sidecars point directly at the QML widget definitions.
+    catalog = Catalog.load(app_catalog) if app_catalog.is_file() else None
+    report = lint(HOST_SCENARIOS, catalog)
+    assert report.ok, "\n".join(map(str, report.diagnostics))
+
+    library = load_library(HOST_SCENARIOS)
+    open_shot = library["open_shot"]
+    assert [s.id for s in open_shot.steps] == [
+        "pick-project",
+        "pick-shot",
+        "pick-version",
+        "check-status",
+    ]
+    assert open_shot.step("check-status").requires == {Fact.of("selected", version="*")}
+    assert open_shot.screens()[-1].visible == {
+        "project_picker",
+        "shot_list",
+        "shot_detail",
+        "version_list",
+        "version_preview",
+    }

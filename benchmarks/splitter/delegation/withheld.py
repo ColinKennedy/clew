@@ -1,0 +1,105 @@
+"""Hide each authored phrase before asking for it. No UI effects or model calls."""
+
+import argparse
+import json
+from collections import Counter
+from dataclasses import replace
+from pathlib import Path
+
+from benchmarks.host_fixture import host_module
+from fast_path_fixtures import SCENARIOS
+
+from clew import Fact, SearchIndex, load_library
+
+from .check import make_planner, screen
+
+DataService = host_module("data").DataService
+
+
+def without(library, phrase):
+    def keep(step):
+        return replace(step, phrases=tuple(p for p in step.phrases if p != phrase))
+
+    return {k: replace(s, steps=tuple(keep(step) for step in s.steps)) for k, s in library.items()}
+
+
+def label(plan):
+    return [
+        (s.ref, s.answer, dict(s.guard), sorted(map(str, s.facts)), str(s.step.blue))
+        for s in plan.steps
+        if s.step
+    ], dict(plan.bindings)
+
+
+def run():
+    data = DataService()
+    library = load_library(SCENARIOS)
+    # Index documents do not include examples. Check this again for each hidden phrase.
+    index = SearchIndex.build(library)
+    full = make_planner(library, index, data)
+    current = screen("version")
+    state = replace(
+        current,
+        selection={**current.selection, "job": "finished-job", "task": "ORBIT_sh0040_anim"},
+        facts=current.facts | {Fact.of("finished", job="current")},
+    )
+    for name, scenario in library.items():
+        for step in scenario.steps:
+            for phrase in step.phrases:
+                text = (
+                    phrase.replace("<body>", '"Light and shade"')
+                    .replace("<task>", "ORBIT_sh0040_anim")
+                    .replace("<shot>", "sh0020")
+                    .replace("<project>", "EMBER")
+                )
+                initial = (
+                    screen("shot")
+                    if step.id in ("submit-review", "simulate-review-failure")
+                    else state
+                )
+                known = full.plan_request(text, initial)
+                if known.gaps:
+                    yield dict(request=text, grade="unknown", example=phrase)
+                    continue
+                reduced = without(library, phrase)
+                assert not index.verify(reduced)
+                p = make_planner(reduced, index, data)
+                found = p.plan_request(text, initial)
+                correct = label(found) == label(known)
+                same_target = (
+                    len(found.steps) == len(known.steps) == 1
+                    and not found.gaps
+                    and found.steps[0].step.blue is not None
+                    and label(found)[0][0][1:] == label(known)[0][0][1:]
+                )
+                yield dict(
+                    ref=f"{name}/{step.id}",
+                    request=text,
+                    expected=label(known),
+                    actual=label(found),
+                    grade=(
+                        "same"
+                        if correct
+                        else "missed"
+                        if found.gaps
+                        else "alternate"
+                        if same_target
+                        else "wrong"
+                    ),
+                )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    args = parser.parse_args()
+    with args.output.open("w", encoding="utf-8") as out:
+        counts = Counter()
+        for row in run():
+            print(json.dumps(row, ensure_ascii=False), file=out)
+            counts[row["grade"]] += 1
+    print(counts)
+
+
+if __name__ == "__main__":
+    main()

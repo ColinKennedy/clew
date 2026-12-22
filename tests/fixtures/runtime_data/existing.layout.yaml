@@ -1,0 +1,9 @@
+version: 1
+feature: existing.feature
+scenario: Inspect and approve an existing asset
+start: [assets]
+steps:
+  inspect:
+    blue: assets/inspect[<ref>]
+  approve:
+    blue: assets/approve[<ref>]

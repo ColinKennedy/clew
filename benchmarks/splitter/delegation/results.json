@@ -1,0 +1,608 @@
+{
+  "replay": {
+    "before": {
+      "exact": 193,
+      "stopped": 201,
+      "deferred": 37,
+      "satisfied": 2
+    },
+    "after": {
+      "exact": 198,
+      "stopped": 201,
+      "deferred": 32,
+      "satisfied": 2
+    },
+    "changes": [
+      {
+        "case": "ph0_013",
+        "from": "deferred",
+        "to": "exact"
+      },
+      {
+        "case": "ph0_057",
+        "from": "deferred",
+        "to": "exact"
+      },
+      {
+        "case": "ph0_058",
+        "from": "deferred",
+        "to": "exact"
+      },
+      {
+        "case": "ph0_073",
+        "from": "deferred",
+        "to": "exact"
+      },
+      {
+        "case": "ph0_083",
+        "from": "deferred",
+        "to": "exact"
+      }
+    ]
+  },
+  "timing": {
+    "before": {
+      "planning": {
+        "prior_success": {
+          "count": 195,
+          "median_ms": 0.29355,
+          "p90_ms": 0.50489
+        },
+        "prior_miss": {
+          "count": 37,
+          "median_ms": 0.1525,
+          "p90_ms": 0.32853
+        },
+        "still_missed": {
+          "count": 32,
+          "median_ms": 0.13605,
+          "p90_ms": 0.33732
+        },
+        "unsupported": {
+          "count": 201,
+          "median_ms": 0.12085,
+          "p90_ms": 0.20085
+        }
+      },
+      "observe_and_plan": {
+        "count": 195,
+        "median_ms": 0.949,
+        "p90_ms": 1.2274
+      },
+      "through_ui": {
+        "count": 195,
+        "median_ms": 27.54,
+        "p90_ms": 72.0558
+      },
+      "misses": {
+        "no complete match": 34,
+        "host declined add_review_note/write-note": 1,
+        "host declined inspect_shot/read-shot-frames": 1,
+        "host declined check_job/submit-review": 1
+      },
+      "unguarded_proposals": 112,
+      "planner_setup": {
+        "count": 433,
+        "median_ms": 13.166,
+        "p90_ms": 18.9028
+      }
+    },
+    "now": {
+      "planning": {
+        "prior_success": {
+          "count": 195,
+          "median_ms": 0.306,
+          "p90_ms": 0.54058
+        },
+        "prior_miss": {
+          "count": 37,
+          "median_ms": 0.19415,
+          "p90_ms": 1.05821
+        },
+        "still_missed": {
+          "count": 32,
+          "median_ms": 0.18313,
+          "p90_ms": 0.53556
+        },
+        "unsupported": {
+          "count": 201,
+          "median_ms": 0.1473,
+          "p90_ms": 0.23525
+        }
+      },
+      "observe_and_plan": {
+        "count": 195,
+        "median_ms": 0.93,
+        "p90_ms": 1.403
+      },
+      "through_ui": {
+        "count": 195,
+        "median_ms": 28.014,
+        "p90_ms": 68.5108
+      },
+      "misses": {
+        "no complete match": 28,
+        "host declined check_job/submit-review": 2,
+        "host declined add_review_note/write-note": 1,
+        "host declined inspect_shot/read-shot-frames": 1
+      },
+      "unguarded_proposals": 112,
+      "planner_setup": {
+        "count": 433,
+        "median_ms": 19.321,
+        "p90_ms": 26.352
+      }
+    },
+    "flagged_increases": []
+  },
+  "targeted": {
+    "before": {
+      "missed": 33,
+      "completed": 12,
+      "stopped": 40
+    },
+    "after": {
+      "completed": 45,
+      "stopped": 40
+    },
+    "changes": [
+      {
+        "case": "Pick a shot",
+        "from": "missed",
+        "to": "completed"
+      },
+      {
+        "case": "Choose any shot",
+        "from": "missed",
+        "to": "completed"
+      },
+      {
+        "case": "Open one of the shots",
+        "from": "missed",
+        "to": "completed"
+      },
+      {
+        "case": "Select some shot",
+        "from": "missed",
+        "to": "completed"
+      },
+      {
+        "case": "I want you to pick a shot, any shot",
+        "from": "missed",
+        "to": "completed"
+      },
+      {
+        "case": "Open a shot, you choose",
+        "from": "missed",
+        "to": "completed"
+      },
+      {
+        "case": "Pick any shot and open the latest version",
+        "from": "missed",
+        "to": "completed"
+      },
+      {
+        "case": "Choose a shot then open the newest version",
+        "from": "missed",
+        "to": "completed"
+      },
+      {
+        "case": "Select a shot and open the latest version",
+        "from": "missed",
+        "to": "completed"
+      },
+      {
+        "case": "Choose one of the shots and open the latest take",
+        "from": "missed",
+        "to": "completed"
+      },
+      {
+        "case": "I want you to pick a shot, any shot, and open its latest version",
+        "from": "missed",
+        "to": "completed"
+      },
+      {
+        "case": "Pick a shot, any shot, and open its latest version",
+        "from": "missed",
+        "to": "completed"
+      },
+      {
+        "case": "Open shot sh0020 and open its latest version",
+        "from": "missed",
+        "to": "completed"
+      },
+      {
+        "case": "Take me to sh0050, then bring up its newest take",
+        "from": "missed",
+        "to": "completed"
+      },
+      {
+        "case": "Select shot sh0010 and show its latest version",
+        "from": "missed",
+        "to": "completed"
+      },
+      {
+        "case": "Play the selected version and any feedback on it?",
+        "from": "missed",
+        "to": "completed"
+      },
+      {
+        "case": "Open the latest version and read the comments on it",
+        "from": "missed",
+        "to": "completed"
+      },
+      {
+        "case": "Open the newest take, then read its notes",
+        "from": "missed",
+        "to": "completed"
+      },
+      {
+        "case": "Open sh0030 and open its latest version and read its comments",
+        "from": "missed",
+        "to": "completed"
+      },
+      {
+        "case": "Open the newest take, play it, and show its notes",
+        "from": "missed",
+        "to": "completed"
+      },
+      {
+        "case": "Kick off a review for this shot",
+        "from": "missed",
+        "to": "completed"
+      },
+      {
+        "case": "Read the comments on the selected version",
+        "from": "missed",
+        "to": "completed"
+      },
+      {
+        "case": "Any feedback on the selected version?",
+        "from": "missed",
+        "to": "completed"
+      },
+      {
+        "case": "Click shot sh0020 in the shot list",
+        "from": "missed",
+        "to": "completed"
+      },
+      {
+        "case": "Click shot sh0030",
+        "from": "missed",
+        "to": "completed"
+      },
+      {
+        "case": "Click on shot sh0050 in the shot list",
+        "from": "missed",
+        "to": "completed"
+      },
+      {
+        "case": "Pick EMBER in the project picker",
+        "from": "missed",
+        "to": "completed"
+      },
+      {
+        "case": "Choose ORBIT in the project picker",
+        "from": "missed",
+        "to": "completed"
+      },
+      {
+        "case": "Click shot sh0060 in the shot list and open the latest version",
+        "from": "missed",
+        "to": "completed"
+      },
+      {
+        "case": "Show the notes for the selected version",
+        "from": "missed",
+        "to": "completed"
+      },
+      {
+        "case": "Check the notes for the selected version",
+        "from": "missed",
+        "to": "completed"
+      },
+      {
+        "case": "Submit a review job",
+        "from": "missed",
+        "to": "completed"
+      },
+      {
+        "case": "Click task ORBIT_sh0040_anim",
+        "from": "missed",
+        "to": "completed"
+      }
+    ]
+  },
+  "hidden": {
+    "before": {
+      "same": 13,
+      "missed": 164,
+      "alternate": 5
+    },
+    "after": {
+      "same": 35,
+      "missed": 142,
+      "alternate": 5
+    },
+    "changes": [
+      {
+        "case": "show the list of shots",
+        "from": "missed",
+        "to": "same"
+      },
+      {
+        "case": "open project EMBER",
+        "from": "missed",
+        "to": "same"
+      },
+      {
+        "case": "select project EMBER",
+        "from": "missed",
+        "to": "same"
+      },
+      {
+        "case": "open shot sh0020",
+        "from": "missed",
+        "to": "same"
+      },
+      {
+        "case": "select shot sh0020",
+        "from": "missed",
+        "to": "same"
+      },
+      {
+        "case": "play the selected version",
+        "from": "missed",
+        "to": "same"
+      },
+      {
+        "case": "read the notes on the selected version",
+        "from": "missed",
+        "to": "same"
+      },
+      {
+        "case": "read the notes on this version",
+        "from": "missed",
+        "to": "same"
+      },
+      {
+        "case": "read this version's comments",
+        "from": "missed",
+        "to": "same"
+      },
+      {
+        "case": "read the latest version's notes",
+        "from": "missed",
+        "to": "same"
+      },
+      {
+        "case": "read the notes for the latest version",
+        "from": "missed",
+        "to": "same"
+      },
+      {
+        "case": "read the notes for the newest version",
+        "from": "missed",
+        "to": "same"
+      },
+      {
+        "case": "open the latest version",
+        "from": "missed",
+        "to": "same"
+      },
+      {
+        "case": "open the newest version",
+        "from": "missed",
+        "to": "same"
+      },
+      {
+        "case": "open the most recent version",
+        "from": "missed",
+        "to": "same"
+      },
+      {
+        "case": "open the latest take",
+        "from": "missed",
+        "to": "same"
+      },
+      {
+        "case": "open the newest take",
+        "from": "missed",
+        "to": "same"
+      },
+      {
+        "case": "open the most recent take",
+        "from": "missed",
+        "to": "same"
+      },
+      {
+        "case": "let me see the newest version",
+        "from": "missed",
+        "to": "same"
+      },
+      {
+        "case": "let me see the newest take",
+        "from": "missed",
+        "to": "same"
+      },
+      {
+        "case": "select task ORBIT_sh0040_anim",
+        "from": "missed",
+        "to": "same"
+      },
+      {
+        "case": "pick task ORBIT_sh0040_anim",
+        "from": "missed",
+        "to": "same"
+      }
+    ]
+  },
+  "rewrites": {
+    "before": {
+      "deferred": 49,
+      "exact": 7,
+      "stopped": 145
+    },
+    "after": {
+      "exact": 17,
+      "deferred": 39,
+      "stopped": 145
+    },
+    "changes": [
+      {
+        "case": "rewrite-001",
+        "from": "deferred",
+        "to": "exact"
+      },
+      {
+        "case": "rewrite-003",
+        "from": "deferred",
+        "to": "exact"
+      },
+      {
+        "case": "rewrite-004",
+        "from": "deferred",
+        "to": "exact"
+      },
+      {
+        "case": "rewrite-009",
+        "from": "deferred",
+        "to": "exact"
+      },
+      {
+        "case": "rewrite-010",
+        "from": "deferred",
+        "to": "exact"
+      },
+      {
+        "case": "rewrite-015",
+        "from": "deferred",
+        "to": "exact"
+      },
+      {
+        "case": "rewrite-019",
+        "from": "deferred",
+        "to": "exact"
+      },
+      {
+        "case": "rewrite-022",
+        "from": "deferred",
+        "to": "exact"
+      },
+      {
+        "case": "rewrite-102",
+        "from": "deferred",
+        "to": "exact"
+      },
+      {
+        "case": "rewrite-191",
+        "from": "deferred",
+        "to": "exact"
+      }
+    ]
+  },
+  "modified": {
+    "before": {
+      "stopped": 1108
+    },
+    "after": {
+      "stopped": 1108
+    },
+    "changes": []
+  },
+  "display": {
+    "before": {
+      "stopped": 1924,
+      "deferred": 1038,
+      "exact": 12
+    },
+    "after": {
+      "stopped": 1924,
+      "deferred": 1037,
+      "exact": 13
+    },
+    "changes": [
+      {
+        "case": "5321",
+        "from": "deferred",
+        "to": "exact"
+      }
+    ]
+  },
+  "splitting": {
+    "replay": {
+      "supported": {
+        "before": {
+          "local": 195,
+          "itemizer": 28,
+          "gap": 9
+        },
+        "after": {
+          "local": 200,
+          "itemizer": 24,
+          "gap": 8
+        }
+      },
+      "unsupported": {
+        "before": {
+          "itemizer": 164,
+          "gap": 37
+        },
+        "after": {
+          "itemizer": 164,
+          "gap": 37
+        }
+      }
+    },
+    "targeted": {
+      "supported": {
+        "before": {
+          "itemizer": 25,
+          "gap": 8,
+          "local": 12
+        },
+        "after": {
+          "local": 45
+        }
+      },
+      "unsupported": {
+        "before": {
+          "itemizer": 32,
+          "gap": 8
+        },
+        "after": {
+          "itemizer": 20,
+          "gap": 20
+        }
+      }
+    }
+  },
+  "chat": {
+    "direct": {
+      "wall": {
+        "count": 11,
+        "median_ms": 137.321,
+        "p90_ms": 142.818
+      },
+      "plan": {
+        "count": 11,
+        "median_ms": 1.603,
+        "p90_ms": 1.911
+      },
+      "model_calls": 0
+    },
+    "mcp": {
+      "wall": {
+        "count": 11,
+        "median_ms": 770.681,
+        "p90_ms": 849.227
+      },
+      "plan": {
+        "count": 11,
+        "median_ms": 0.803,
+        "p90_ms": 1.132
+      },
+      "model_calls": 0
+    }
+  }
+}

@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clewkit | Scenario comparisons</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;max-width:1500px;padding:4vw;background:#f4f6fa;color:#18273e;font:15px system-ui}
+h1{letter-spacing:-.04em;font-size:32px;margin:6px 0}small{color:#126757;font-weight:700;letter-spacing:.12em}
+section,details{background:white;border:1px solid #d8e0e8;padding:20px;border-radius:12px;margin:16px 0}
+.controls{display:flex;flex-wrap:wrap;gap:14px}label{display:grid;gap:6px;font-weight:600;font-size:13px}
+select,button{font:inherit;color:inherit;border:1px solid #b4c2ce;padding:9px;border-radius:6px;background:white;max-width:240px}
+button,summary{cursor:pointer}table{border-collapse:separate;border-spacing:4px;width:100%;font-size:14px}
+th{text-align:left;padding:8px}td{min-width:110px;padding:0;text-align:center}td button{width:100%;max-width:none;border:0;background:transparent;font-size:17px;font-weight:700}
+td button:hover,td button:focus{outline:3px solid #e89f44}span{font-size:12px;font-weight:400;display:block}
+pre{white-space:pre-wrap;overflow-wrap:anywhere}p{color:#47586c}#table{overflow:auto}
+</style>
+<small>CLEWKIT / EVALUATION</small>
+<h1>Scenario comparisons</h1>
+<p>Choose the two axes to compare. Each cell averages the matching attempts. Select a score to inspect routes and grading.</p>
+<section><div id="axes" class="controls"></div><hr style="border:0;border-top:1px solid #eee;margin:18px 0">
+<div id="filters" class="controls"></div></section>
+<section><strong id="summary"></strong><p id="note"></p><div id="table"></div></section>
+<section id="drill" hidden><h2 id="title"></h2><pre id="routes"></pre></section>
+<details><summary>Resolved settings and system prompt variants</summary><pre id="plan"></pre></details>
+<script type="application/json" id="data">__MATRIX_DATA__</script>
+<script>
+"use strict";
+const by=id=>document.getElementById(id);
+const {rows,plan}=JSON.parse(by("data").textContent);
+by("plan").textContent=JSON.stringify(plan,null,2);
+const names=["Scenario","Occlusion","Weights","Thresholds","Model","System prompt","Split"];
+const entries=rows.map(r=>({row:r,d:[r.case,r.guidance,r.label.weights,r.label.thresholds,
+  r.label.agent+" / "+r.label.model,r.label.prompt,r.holdout?"Holdout":"Tuning"]}));
+const unique=a=>[...new Set(a)];
+function add(parent,tag,text){const el=document.createElement(tag);parent.append(el);if(text!=null)el.textContent=text;return el}
+function choice(parent,title,values,selected){
+ const select=add(add(by(parent),"label",title),"select");
+ values.forEach((v,i)=>select.add(new Option(v,String(i))));select.selectedIndex=selected;
+ select.onchange=()=>render(select);return select;
+}
+const varying=names.map((_,i)=>i).filter(i=>unique(entries.map(e=>e.d[i])).length>1);
+const a=varying.includes(3)?3:(varying.find(i=>i!==1)??0);
+const b=varying.includes(1)?1:(varying.find(i=>i!==a)??1);
+const y=choice("axes","Rows",names,a),x=choice("axes","Columns",names,b);
+const metric=choice("axes","Metric",["Route score","Pass rate","Exact route","End state met","Error rate","Duration"],0);
+const filters=names.map((n,i)=>choice("filters",n,["All",...unique(entries.map(e=>e.d[i]))],0));
+function score(r,k){
+ if(k===5)return r.duration_seconds;
+ if(k===4)return Number("error" in r);
+ if(k===3)return r.grade?.end_state_ok==null?null:Number(r.grade.end_state_ok);
+ if("error" in r)return 0;
+ return [r.grade.route_score,Number(r.grade.passed),Number(r.distance===0)][k];
+}
+function render(changed){
+ if(x.value===y.value)(changed===x?y:x).selectedIndex=(x.selectedIndex+1)%names.length;
+ const data=entries.filter(e=>filters.every((f,i)=>!f.selectedIndex||f.selectedOptions[0].text===e.d[i]));
+ const k=metric.selectedIndex,cols=unique(data.map(e=>e.d[x.value])),groups=new Map();
+ for(const e of data){
+  const key=e.d[y.value],col=e.d[x.value];
+  if(!groups.has(key))groups.set(key,new Map());
+  const group=groups.get(key);if(!group.has(col))group.set(col,[]);group.get(col).push(e.row);
+ }
+ by("summary").textContent=data.length+" attempts | "+data.filter(e=>"error" in e.row).length+" errors | "+metric.selectedOptions[0].text;
+ by("note").textContent=k===3?"Only attempts with a checked end state are included.":k>=4?"Lower is better.":"Higher is better. Errors count as zero.";
+ by("drill").hidden=true;by("table").replaceChildren();
+ const table=add(by("table"),"table"),header=add(table,"tr");add(header,"th",names[y.value]+" / "+names[x.value]);
+ for(const col of cols)add(header,"th",col);
+ for(const [key,group] of groups){
+  const tr=add(table,"tr");add(tr,"th",key);
+  for(const col of cols){
+   const runs=group.get(col)||[],scores=runs.map(r=>score(r,k)).filter(v=>v!=null),td=add(tr,"td");
+   if(!runs.length){td.textContent="-";continue}
+   const avg=scores.reduce((a,b)=>a+b,0)/scores.length,good=k===4?1-avg:k===5?0:avg;
+   if(scores.length){td.style.background="hsl(170 54% "+(96-good*68)+"%)";td.style.color=good>.58?"white":"#143342"}
+   const btn=add(td,"button",scores.length?(k===5?avg.toFixed(2)+" s":(avg*100).toFixed(1)+"%"):"N/A");add(btn,"span","n = "+scores.length);
+   btn.onclick=()=>{by("title").textContent=key+" / "+col;by("drill").hidden=false;
+    by("routes").textContent=JSON.stringify(runs,null,2);by("drill").scrollIntoView({block:"start"})};
+  }
+ }
+}
+render();
+</script></html>

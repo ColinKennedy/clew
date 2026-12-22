@@ -1,0 +1,26 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>clewkit host demo</title>
+<style>
+  body { font: 14px system-ui, sans-serif; margin: 0; padding: 24px 24px 24px 380px; }
+  .widget { border: 2px solid #c9ced8; border-radius: 8px; padding: 12px; margin: 12px 0; max-width: 420px; transition: border-color .2s, background .2s; }
+  .widget.look { border-color: #f59e0b; background: #fff7e0; }
+  .widget.hidden { display: none; }
+</style>
+<h1>Host app (fake)</h1>
+<div class="widget" id="shot_list" data-steps="pick">Shot list: <select><option>sh010</option><option>sh020</option></select></div>
+<div class="widget" id="shot_detail" data-steps="open">Shot detail <button>Versions</button></div>
+<div class="widget" id="notes" data-steps="note,approve">Notes: <input placeholder="type here"> <button>Approve</button></div>
+<script type="module">
+  import { ClewClient } from "../src/client.js";
+  import { mountOverlay } from "../src/overlay.js";
+  const client = ClewClient.fromLocation();
+  mountOverlay(client);
+  // The host reacts to the current step: highlight whichever widget the step belongs to.
+  client.subscribe((s) => {
+    const id = s.steps?.[s.index]?.id;
+    const active = s.status === "idle" || s.status === "ready" ? null : id;
+    for (const w of document.querySelectorAll(".widget"))
+      w.classList.toggle("look", !!active && w.dataset.steps.split(",").includes(active));
+  });
+</script>

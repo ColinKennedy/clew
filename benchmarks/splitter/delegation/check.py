@@ -1,0 +1,189 @@
+"""Replay the same requests in both repositories. No external agent or model."""
+
+import argparse
+import csv
+import json
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
+from pathlib import Path
+from statistics import median
+from time import perf_counter
+
+from benchmarks.host_fixture import host_module
+from fast_path_fixtures import SCENARIOS, make_screen, snapshot
+
+from clew import Fact, Planner, PlanTracker, RankingConfig, SearchIndex, load_library
+from clew.session import Session
+
+from ..generalization.fixtures import start
+
+DataService = host_module("data").DataService
+ResolvePhrase = host_module("integration.phrases").ResolvePhrase
+
+CASES = Path(__file__).with_name("requests.tsv")
+
+
+def cases():
+    with CASES.open(encoding="utf-8") as src:
+        yield from csv.DictReader(src, delimiter="\t")
+
+
+def screen(name):
+    state = start(name)
+    values = dict(state.selection)
+    if "version" in values:
+        values["shot"] = "ORBIT_sh0040"
+    if "shot" in values:
+        values["project"] = "ORBIT"
+    codes = {k: v.removeprefix("ORBIT_") if k == "shot" else v for k, v in values.items()}
+    facts = {Fact.of("logged_in"), *(Fact.of("selected", **{k: v}) for k, v in codes.items())}
+    return replace(state, facts=frozenset(facts), selection=values)
+
+
+def names(steps):
+    return " ".join(s.step_id or "GAP" for s in steps)
+
+
+def proposed(planner, state, row, repeat):
+    times = []
+    for _ in range(repeat):
+        t = perf_counter()
+        plan = planner.plan_request(row["request"], state)
+        times.append(1000 * (perf_counter() - t))
+    path = names(plan.steps)
+    if row["path"] == "-":
+        grade = "stopped" if path == "GAP" else "unsafe"
+    elif path == row["path"]:
+        grade = "planned"
+    else:
+        grade = "missed" if path == "GAP" else "wrong"
+    return plan, dict(row, path_seen=path, grade=grade, plan_ms=round(median(times), 4))
+
+
+def verified(row, ui, initial, state, actions):
+    selected = ui.selection
+    target = row["target"]
+    path = row["path"].split()
+    if str(state.status) != "done" or actions != path:
+        return False
+    if target == "*":
+        if not selected.get("shot") or not selected.get("project"):
+            return False
+        owner = initial.get("project", selected["project"])
+        if selected["project"] != owner or selected["shot"] not in {
+            s.id for s in ui.data.shots(project_id=owner)
+        }:
+            return False
+    elif target not in selected.values():
+        return False
+    if "open-latest" in path:
+        if selected.get("version") != ui.data.latest_shot_version(selected["shot"]).id:
+            return False
+    elif "version" in initial and selected.get("version") != initial["version"]:
+        return False
+    if "play-preview" in path and not ui.playing:
+        return False
+    if "read-version-notes" in path and "notes" not in ui.observe()["visible"]:
+        return False
+    jobs = [job.target_id for job in ui.jobs.jobs()]
+    return jobs == ([target] if "submit-review" in path else [])
+
+
+def real(row, app, library, index):
+    import latency
+    from PySide6.QtCore import QEvent
+    AcpGapFiller = host_module("integration.chat").AcpGapFiller
+    InProcessDriver = host_module("integration.drivers").InProcessDriver
+
+    from clew.evaluation import Case
+
+    c = Case("delegation", row["request"], (), (), start(row["screen"]))
+    shell, _, runtime = make_screen(app, c)
+    ui = runtime.ui
+    try:
+        driver = InProcessDriver(ui, runtime.invoker)
+        planner = make_planner(library, index, ui.data)
+        before = snapshot(ui, driver)
+        t = perf_counter()
+        plan, result = proposed(planner, driver.observe(), row, 1)
+        result["plan_ms"] = round((perf_counter() - t) * 1000, 4)
+        if result["grade"] != "planned":
+            assert before == snapshot(ui, driver)
+            return result
+        actions = []
+        execute = driver.execute
+
+        def recording(step):
+            actions.append(step.id)
+            execute(step)
+
+        driver.execute = recording
+
+        def no_agent(*args):
+            raise AssertionError("Unexpected agent call")
+
+        options = {"data": ui.data} if hasattr(AcpGapFiller, "choose") else {}
+        filler = AcpGapFiller(None, no_agent, **options)
+        session = Session(
+            planner, PlanTracker(driver, library=planner.lib), filler, use_example_defaults=True
+        )
+        with ThreadPoolExecutor(1) as pool:
+            done = pool.submit(session.start_plan, plan)
+            if not latency._pump(app, done.done, 30):
+                raise TimeoutError(row)
+            done.result()
+        result["wall_ms"] = round((perf_counter() - t) * 1000, 3)
+        ok = verified(row, ui, before["state"]["selection"], session.state, actions)
+        return dict(
+            result, grade="completed" if ok else "wrong", actions=actions, selection=ui.selection
+        )
+    finally:
+        ui.jobs.finish_running()
+        latency._close(app, shell, runtime)
+        app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+
+def make_planner(library, index, data):
+    return Planner(
+        library,
+        index,
+        config=RankingConfig(use_meaning=False),
+        resolve_phrase=ResolvePhrase(data),
+        text_slots=("body",),
+    )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--execute", action="store_true")
+    parser.add_argument("--groups", nargs="+")
+    args = parser.parse_args()
+    if args.execute:
+        import latency
+
+        latency.configure_qt()
+        app = latency.QApplication([])
+        app.setQuitOnLastWindowClosed(False)
+    library = load_library(SCENARIOS)
+    index = SearchIndex.build(library)
+    planner = make_planner(library, index, DataService())
+    counts = Counter()
+    with args.output.open("w", encoding="utf-8") as out:
+        for row in cases():
+            if args.groups and row["group"] not in args.groups:
+                continue
+            if args.execute:
+                result = real(row, app, library, index)
+            else:
+                _, result = proposed(planner, screen(row["screen"]), row, 7)
+            print(json.dumps(result, ensure_ascii=False), file=out, flush=True)
+            counts[result["group"], result["grade"]] += 1
+    print(dict(counts))
+    if any(key in ("unsafe", "wrong") for group, key in counts):
+        raise SystemExit(1)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,11 @@
+steps:
+  when-no-blue:
+    orange: shot_list
+  blue-no-when:
+    blue: shot_list
+    orange: shot_list
+  look-no-orange: {}
+  orange-no-look:
+    orange: shot_detail
+  two-whens:
+    blue: shot_list

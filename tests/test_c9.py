@@ -1,0 +1,300 @@
+"""C9: host-tunable weights, opt-in plots and the model axis."""
+
+import json
+import sys
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+
+from clew.cli import main
+from clew.config import RankingConfig, weight_grid
+from clew.evaluation import AgentRun, Guidance, Result, evaluate, label_name, load_cases, sweep
+from clew.index import SearchIndex
+from clew.loader import load_library
+from clew.model import Fact, ObservedState, Target
+from clew.planning import Planner
+from clew.plotting import PlottingUnavailable, plot, try_plot
+from clew.run_scoring import ExpectedEnd, RunRecord, grade_run, record_state
+
+SCENARIOS = Path(__file__).parent / "fixtures" / "ranking" / "scenarios"
+CASES = """Feature: Test ranking
+  Scenario: Play the latest version
+    Given visible shot_list shot_detail
+    And fact selected(shot=sh0040)
+    When request Play the latest version
+    Then path quick_play/play-latest GAP
+"""
+
+
+@pytest.fixture
+def planner() -> Planner:
+    library = load_library(SCENARIOS)
+    return Planner(library, SearchIndex.build(library))
+
+
+@pytest.fixture
+def cases_file(tmp_path: Path) -> Path:
+    path = tmp_path / "requests.feature"
+    path.write_text(CASES, encoding="utf-8")
+    return path
+
+
+def labelled_results(planner: Planner, cases_file: Path) -> list[Result]:
+    cases = load_cases(cases_file)
+    return [
+        *evaluate(cases, planner, label={"agent": "fake", "model": "small"}),
+        *evaluate(cases, planner, label={"agent": "fake", "model": "large"}),
+    ]
+
+
+def test_weight_grid_covers_the_simplex_and_keeps_the_total() -> None:
+    base = RankingConfig()
+    grid = weight_grid(base, ["keyword", "meaning", "ui"], step=0.25)
+    assert len(grid) == 15  # compositions of 4 units over 3 factors
+    assert len({tuple(sorted(c.weights.__dict__.items())) for c in grid}) == 15
+    total = base.weights.keyword + base.weights.meaning + base.weights.ui
+    for config in grid:
+        w = config.weights
+        assert w.keyword + w.meaning + w.ui == pytest.approx(total)
+        assert (w.followed, w.judge) == (base.weights.followed, base.weights.judge)
+    assert any(c.weights.keyword == pytest.approx(total) and c.weights.ui == 0 for c in grid)
+    assert len(weight_grid(base, step=0.25)) == 35  # default: four fused factors
+    assert len(weight_grid(base, ["ui"])) == 1
+    assert len(weight_grid(base, ["keyword", "ui"], step=0.5)) == 3
+
+
+@pytest.mark.parametrize(
+    ("factors", "step"), [(["bogus"], 0.25), ([], 0.25), (["ui", "ui"], 0.25), (["ui"], 0.3)]
+)
+def test_weight_grid_rejects_bad_input(factors: list[str], step: float) -> None:
+    with pytest.raises(ValueError, match=r"factor|step|distinct"):
+        weight_grid(RankingConfig(), factors, step)
+
+
+def test_labels_are_recorded_on_results_and_cached_traces(
+    planner: Planner, cases_file: Path
+) -> None:
+    label = {"agent": "fake", "model": "small"}
+    [row] = evaluate(load_cases(cases_file), planner, label=label)
+    assert row["label"] == label and row["cache"]
+    assert "label" not in evaluate(load_cases(cases_file), planner)[0]
+    assert label_name(label) == "fake:small"
+    assert label_name({"model": "m", "region": "eu"}) == "m:eu"
+    assert label_name(None) == "unlabeled"
+
+
+@pytest.mark.parametrize("mode", list(Guidance), ids=str)
+def test_guidance_permutations_keep_grading_the_same(
+    mode: Guidance, planner: Planner, cases_file: Path,
+) -> None:
+    cases_file.write_text(CASES + "    And end-open version_preview\n", encoding="utf-8")
+    [case] = load_cases(cases_file)
+    original = planner.lib.steps[("quick_play", "play-latest")]
+    planner.lib.steps[("quick_play", "play-latest")] = replace(
+        original, action="open latest", look="look at preview",
+        blue=Target("version_list", "row[latest]"), orange=Target("version_preview"),
+        blue_tip="blue instruction", orange_tip="orange instruction",
+    )
+    received = []
+
+    def agent(_case, context):
+        received.extend(context)
+        return AgentRun(
+            case.expected, record={
+                "start": record_state(case.state),
+                "events": [],
+                "end": record_state(ObservedState(visible=frozenset({"version_preview"}))),
+            },
+        )
+
+    [row] = evaluate([case], planner, guidance=[mode], min_route_score=1, agent=agent)
+    assert row["guidance"] == mode
+    assert row["grade"]["passed"]
+    encoded = json.dumps(received)
+    assert ("version_preview is open" in encoded) == (mode is not Guidance.INTENT)
+    assert ("open latest" in encoded) == (mode not in (Guidance.INTENT, Guidance.OUTCOME))
+    assert ("blue instruction" in encoded) == (mode in (Guidance.BLUE, Guidance.BOTH))
+    assert ("orange instruction" in encoded) == (mode in (Guidance.ORANGE, Guidance.BOTH))
+
+
+def test_outcome_is_optional_and_route_is_checked_independently():
+    route = ("open/notes",)
+    start = record_state(ObservedState())
+    extra = record_state(ObservedState(visible=frozenset({"job_monitor"})))
+    end = record_state(
+        ObservedState(
+            visible=frozenset({"notes"}), facts=frozenset({Fact.of("selected", version="v003")}),
+        )
+    )
+    record: RunRecord = {
+        "start": start, "end": end,
+        "events": [{"action": "show", "target": "job_monitor", "ok": True, "after": extra}],
+    }
+    expected_end = ExpectedEnd(
+        open=frozenset({"notes"}), facts=frozenset({Fact.of("selected", version="*")}),
+    )
+    grade = grade_run(
+        route, route, record, threshold=0.75, expected_end=expected_end, allowed_widgets={"notes"},
+    )
+    assert grade["end_state_ok"] and grade["route_score"] == 0.5
+    assert grade["off_route_events"] == [0] and not grade["passed"]
+    no_end = grade_run(route, route, record, threshold=0.5, allowed_widgets={"notes"})
+    assert no_end["end_state_ok"] is None and no_end["passed"]
+    wrong_end = grade_run(
+        route, route, {**record, "end": start}, threshold=0, expected_end=expected_end,
+    )
+    assert wrong_end["end_state_ok"] is False and not wrong_end["passed"]
+    assert not grade_run(route, route, None, threshold=0, expected_end=expected_end)["passed"]
+
+
+def test_cli_grades_a_saved_record(planner: Planner, cases_file: Path, tmp_path: Path) -> None:
+    cases_file.write_text(CASES + "    And end-open version_preview\n", encoding="utf-8")
+    [case] = load_cases(cases_file)
+    source = tmp_path / "run.json"
+    target = tmp_path / "graded.json"
+    rows = evaluate([case], planner, agent=lambda *_: AgentRun(
+        case.expected, record={
+            "start": record_state(case.state), "events": [],
+            "end": record_state(ObservedState(visible=frozenset({"version_preview"}))),
+        },
+    ))
+    source.write_text(json.dumps(rows), encoding="utf-8")
+    args = [
+        "grade",
+        str(cases_file),
+        str(source),
+        "--min-route-score",
+        "1",
+        "--output",
+        str(target),
+    ]
+    assert main(args) == 0
+    [row] = json.loads(target.read_text(encoding="utf-8"))
+    assert row["grade"]["passed"]
+
+
+def test_sweep_groups_by_model(planner: Planner, cases_file: Path) -> None:
+    results = labelled_results(planner, cases_file)
+    configs = weight_grid(RankingConfig(), ["keyword", "ui"], step=0.5)
+    rows = sweep(results, configs)
+    assert len(rows) == 2 * len(configs)
+    assert [row["model"] for row in rows] == ["fake:small"] * 3 + ["fake:large"] * 3
+    assert all(
+        row["label"] in ({"agent": "fake", "model": m} for m in ("small", "large")) for row in rows
+    )
+    plain = sweep(evaluate(load_cases(cases_file), planner), configs)
+    assert len(plain) == 3 and "model" not in plain[0]
+
+
+def test_cli_evaluate_label_and_grid_sweep(
+    tmp_path: Path, cases_file: Path, planner: Planner, capsys: pytest.CaptureFixture[str]
+) -> None:
+    index = planner.index.save(tmp_path / "index")
+    results = tmp_path / "results.json"
+    code = main(
+        [
+            "evaluate",
+            str(cases_file),
+            str(SCENARIOS),
+            "--index",
+            str(index),
+            "--output",
+            str(results),
+            "--label",
+            "agent=fake",
+            "--model",
+            "small",
+        ]
+    )
+    assert code == 0
+    data = json.loads(results.read_text(encoding="utf-8"))
+    assert data[0]["label"] == {"agent": "fake", "model": "small"}
+    # A second model's results join the same file, as a host would merge them.
+    other = [{**row, "label": {"agent": "fake", "model": "large"}} for row in data]
+    results.write_text(json.dumps(data + other), encoding="utf-8")
+
+    report = tmp_path / "sweep.json"
+    chart = tmp_path / "sweep.png"
+    code = main(
+        [
+            "sweep",
+            str(results),
+            "--grid",
+            "0.5",
+            "--factors",
+            "keyword",
+            "ui",
+            "--output",
+            str(report),
+            "--chart",
+            str(chart),
+        ]
+    )
+    assert code == 0
+    rows = json.loads(report.read_text(encoding="utf-8"))
+    assert {row["model"] for row in rows} == {"fake:small", "fake:large"}
+    per_model = len(rows) // 2
+    assert 3 <= per_model <= 4  # the 3 grid points plus the base config unless it is one of them
+    assert chart.is_file()  # matplotlib is in the dev group: the model x weights heatmap
+    assert main(["sweep", str(results), "--output", str(report)]) == 2
+    assert "give ranking config files" in capsys.readouterr().err
+    assert main(["sweep", str(results), "--grid", "0.3", "--output", str(report)]) == 2
+
+
+@pytest.fixture
+def no_matplotlib(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in [m for m in sys.modules if m == "matplotlib" or m.startswith("matplotlib.")]:
+        monkeypatch.setitem(sys.modules, name, None)  # type: ignore[arg-type]
+    monkeypatch.setitem(sys.modules, "matplotlib", None)  # type: ignore[arg-type]
+
+
+@pytest.mark.usefixtures("no_matplotlib")
+def test_without_matplotlib_json_is_written_and_a_hint_is_printed(
+    tmp_path: Path, cases_file: Path, planner: Planner, capsys: pytest.CaptureFixture[str]
+) -> None:
+    index = planner.index.save(tmp_path / "index")
+    results, report, chart = tmp_path / "r.json", tmp_path / "s.json", tmp_path / "c.png"
+    assert (
+        main(
+            [
+                "evaluate",
+                str(cases_file),
+                str(SCENARIOS),
+                "--index",
+                str(index),
+                "--output",
+                str(results),
+                "--chart",
+                str(chart),
+            ]
+        )
+        == 0
+    )
+    assert (
+        main(
+            ["sweep", str(results), "--grid", "0.5", "--output", str(report), "--chart", str(chart)]
+        )
+        == 0
+    )
+    assert results.is_file() and report.is_file() and not chart.exists()
+    err = capsys.readouterr().err
+    assert err.count("clewkit[ci]") == 2 and "uv run --extra ci" in err
+    with pytest.raises(PlottingUnavailable):
+        plot(report, chart)
+    assert try_plot(report, chart) is False
+    assert main(["plot", str(report), "--output", str(chart)]) == 2
+    assert "clewkit[ci]" in capsys.readouterr().err
+
+
+def test_model_by_weights_chart_and_per_model_lines(
+    tmp_path: Path, planner: Planner, cases_file: Path
+) -> None:
+    results = labelled_results(planner, cases_file)
+    report = tmp_path / "sweep.json"
+    report.write_text(json.dumps(sweep(results, weight_grid(RankingConfig(), step=0.5))))
+    assert try_plot(report, tmp_path / "model-weights.png")
+    raw = tmp_path / "raw.json"
+    raw.write_text(json.dumps(results))
+    assert try_plot(raw, tmp_path / "levels.png")
+    assert (tmp_path / "model-weights.png").is_file() and (tmp_path / "levels.png").is_file()

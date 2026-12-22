@@ -1,0 +1,118 @@
+"""Paired, whole-request scoring. No gold split or proposed answer reaches a matcher."""
+
+import argparse
+import json
+from collections import Counter
+from dataclasses import asdict
+from pathlib import Path
+
+from benchmarks.host_fixture import host_module
+
+from ..fast_path.accuracy import paired, text_grade
+from ..fast_path.phrase_groups import expand
+from ..fast_path.routes import MODES, index
+from . import author
+from .engine import METHODS, Matcher, sources
+
+GOOD = {"exact", "satisfied"}
+BAD = {"wrong", "unsafe"}
+SELECTION = {"project": "ORBIT", "shot": "ORBIT_sh0040"}
+SETS = ("paraphrase-holdout", "holdout", "near-miss-holdout", "typo-holdout")
+
+
+def make_entries(lib):
+    return expand(index(lib, *MODES["both"]), edits=True)
+
+
+def measure(rows, reference="previous"):
+    result = {}
+    supported = [r for r in rows if r["supported"]]
+
+    def scores(method):
+        return [r["grades"][method] in GOOD for r in supported]
+
+    for name in METHODS:
+        counts = Counter(r["grades"][name] for r in rows)
+        delta = paired(scores(reference), scores(name))
+        result[name] = dict(completed=sum(scores(name)), **counts, **delta)
+    return dict(supported=len(supported), unsupported=len(rows) - len(supported), methods=result)
+
+
+def score(cases, lib, models):
+    DataService = host_module("data.service").DataService
+
+    data = DataService()
+    refs = {key[1]: "/".join(key) for key in lib.steps}
+    assert len(refs) == len(lib.steps)
+    for c in cases:
+        paths = {}
+        for name, model in models.items():
+            decision = model.match(c.text, data, SELECTION)
+            paths[name] = [refs[goal.name] for goal in decision.goals]
+        grades = {m: text_grade(path, c.accept) for m, path in paths.items()}
+        yield dict(
+            case=c.id,
+            request=c.text,
+            supported=bool(c.accept) and all(c.accept),
+            accepted=c.accept,
+            grades=grades,
+            paths=paths,
+        )
+
+
+def save(path, rows):
+    with path.open("w", encoding="utf-8") as out:
+        for row in rows:
+            print(json.dumps(row, ensure_ascii=False), file=out)
+
+
+def run(output, include_reserved):
+    from fast_path_fixtures import study_library
+
+    from ..e2e.pipeline import load_set
+    from . import reserved
+
+    lib = study_library()
+    entries = make_entries(lib)
+    examples = sources()
+    models = {k: Matcher(lib, entries, features, examples) for k, features in METHODS.items()}
+    output.mkdir(exist_ok=True, parents=True)
+    details = dict(
+        authored=len(examples[0]),
+        proposed=len(author.suggestions(examples[0])),
+        accepted=len(examples[1]),
+        inferred=len(models["all"].evidence),
+        questions=len(models["all"].questions),
+    )
+    save(output / "inferences.jsonl", [asdict(e) for e in models["all"].evidence])
+    for name in (*SETS, *(("rewrites",) if include_reserved else ())):
+        cases = reserved.cases() if name == "rewrites" else load_set(name)
+        rows = list(score(cases, lib, models))
+        save(output / (name + ".jsonl"), rows)
+        details[name] = s = measure(rows)
+        print(name, s["supported"], s["methods"]["previous"], s["methods"]["all"])
+        if name == "paraphrase-holdout":
+            for size in (1, 2, 3):
+                details[f"clauses-{size}"] = measure(
+                    [r for r in rows if len(r["accepted"]) == size]
+                )
+        if name == "rewrites":
+            # Further separate exact matches to the new dictionary from generalization.
+            known = {reserved.normalized(p) for p in models["all"].phrases}
+            known.update(reserved.normalized(p) for p in models["all"].questions)
+            known.update(reserved.normalized(p) for p in entries)
+            from .fixtures import paired_cases
+
+            known.update(reserved.normalized(f.case.request) for f in paired_cases())
+            details["no_exact_entry"] = measure(
+                [r for r in rows if reserved.normalized(r["request"]) not in known]
+            )
+    (output / "text.json").write_text(json.dumps(details, indent=2) + "\n", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--reserved", action="store_true")
+    args = parser.parse_args()
+    run(args.output, args.reserved)

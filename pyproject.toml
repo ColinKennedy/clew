@@ -1,0 +1,94 @@
+[project]
+name = "clewkit"
+version = "0.1.0"
+description = "Stitch human-written UI scenarios into guided paths for AI-driven UIs."
+requires-python = ">=3.11"
+dependencies = [
+    "bm25s>=0.3.17",
+    "fastembed>=0.10.0",
+    "gherkin-official>=43.1.2",
+    "opentelemetry-api>=1.30",
+    "py-rust-stemmers>=0.1.8",
+    "pyyaml>=6.0.5",
+]
+
+[project.scripts]
+clew = "clew.cli:main"
+
+[project.entry-points."clewkit.schemes"]
+python = "clew.pyscheme:PythonScheme"
+qml = "clew.qml:QmlScheme"
+
+[project.optional-dependencies]
+ci = [
+    "matplotlib>=3.11.2",
+]
+qt = [
+    "PySide6>=6.8",
+]
+qtpy = [
+    "qtpy>=2.4.3",
+    "tree-sitter>=0.25",
+    "tree-sitter-qmljs>=0.3.1",
+]
+mcp = [
+    "mcp>=2.4.0",
+]
+otel = [
+    "opentelemetry-sdk>=1.30",
+    "opentelemetry-exporter-otlp-proto-http>=1.30",
+]
+local-llm = [
+    "llama-cpp-python>=0.3",
+]
+
+[build-system]
+requires = ["uv_build>=0.12.5,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "clew"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+
+# Lapsed (`deadcode`) codes used in inline `# noqa: DC..` comments; ruff must not flag them.
+external = ["DC"]
+
+# The mypy comment on the first line of the MCP module cannot be wrapped or take a noqa.
+[tool.ruff.lint.per-file-ignores]
+"src/clew/mcp_server.py" = ["E501"]
+
+[tool.mypy]
+files = ["src"]
+python_version = "3.11"
+strict = true
+disallow_any_explicit = true
+disallow_any_unimported = true
+
+[dependency-groups]
+dev = [
+    "lapsed>=3.4.0",
+    "matplotlib>=3.11.2",
+    "mypy>=2.5.0",
+    "opentelemetry-sdk>=1.30",
+    "privata>=0.11.1",
+    "pyside6>=6.12.1",
+    "pytest>=9.2.0",
+    "pytest-qt>=4.5.0",
+    "qtpy>=2.4.3",
+    "ruff>=0.17.8",
+    "tree-sitter>=0.25",
+    "tree-sitter-qmljs>=0.3.1",
+    "types-pyyaml>=6.0.12.20261217",
+]

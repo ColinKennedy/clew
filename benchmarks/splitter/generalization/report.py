@@ -1,0 +1,332 @@
+"""Publish counts and per-case evidence. Fail on incomplete, mixed or unstable runs."""
+
+import argparse
+import json
+from collections import Counter
+from pathlib import Path
+
+from .engine import IDEAS, METHODS
+from .text import GOOD, measure, save
+from .timing import paired_timing, slowdowns
+
+HERE = Path(__file__).parent
+
+
+def read_rows(path):
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+
+def key(row):
+    return row["group"], row["suite"], row["case"]
+
+
+def outcome(result):
+    return {k: v for k, v in result.items() if k not in ("ms", "match_ms")}
+
+
+def check_prior(rows):
+    old = read_rows(HERE.parent / "fast_path" / "accuracy-audit.jsonl")
+    audit = {(r["group"], r["case"]): r for r in old}
+    assert len(audit) == len(rows) == 262
+    for row in rows:
+        reference = audit[row["suite"], row["case"]]
+        for field in ("request", "supported"):
+            assert row[field] == reference[field], key(row)
+        previous = row["methods"]["previous"]
+        assert previous["grade"] == reference["complete"], key(row)
+        for field in ("actual", "skipped", "selection", "issues", "reply"):
+            assert previous.get(field) == reference.get(field), (key(row), field)
+    return sum(
+        any(
+            row["methods"]["all"].get(k) != row["methods"]["previous"].get(k)
+            for k in ("grade", "actual", "skipped", "selection", "issues")
+        )
+        for row in rows
+    )
+
+
+def compare_replay(rows, second):
+    # Compare every recorded observation, including replies and note contents.
+    def results(data):
+        return {key(r): {k: outcome(v) for k, v in r["methods"].items()} for r in data}
+
+    assert len(rows) == len(second) == len(results(second))
+    first, repeated = results(rows), results(second)
+    for k, expected in first.items():
+        if repeated.get(k) != expected:
+            raise ValueError(f"Replay changed for {k}")
+
+
+def check_wall(rows, wall, baseline):
+    expected = {
+        key(r): r
+        for r in rows
+        if r["supported"] and (r["suite"] == "original" or r["group"] == "archive")
+    }
+    assert len(expected) == 159
+    seen = set()
+    orders = {}
+    for row in wall:
+        k = key(row)
+        name = k, row["repeat"]
+        if name in seen or k not in expected or row["repeat"] not in (0, 1):
+            raise ValueError(f"Unexpected timing row {name}")
+        seen.add(name)
+        assert row["request"] == expected[k]["request"]
+        order = tuple(row["methods"])
+        assert set(order) == {baseline, "all"}
+        if k in orders and order != orders[k][::-1]:
+            raise ValueError(f"Timing order was not reversed for {k}")
+        orders[k] = order
+        for method, observed in row["methods"].items():
+            if outcome(observed) != outcome(expected[k]["methods"][method]):
+                raise ValueError(f"Changed timing outcome {name} {method}")
+    if len(seen) != 2 * len(expected):
+        raise ValueError("Incomplete timing run")
+
+
+def ui_measure(rows, reference="previous"):
+    return measure(
+        [
+            dict(supported=r["supported"], grades={k: v["grade"] for k, v in r["methods"].items()})
+            for r in rows
+        ],
+        reference,
+    )
+
+
+def compact(table):
+    return {**table, "methods": {m: table["methods"][m] for m in ("previous", "all")}}
+
+
+def no_errors(result):
+    return not any(result.get(k) for k in ("unsafe", "wrong", "lost"))
+
+
+def ten_points(table):
+    row = table["methods"]["all"]
+    return no_errors(row) and 10 * (row["gained"] - row["lost"]) >= table["supported"] > 0
+
+
+def rewrite_evidence(rows):
+    # Count "open shot sh0050" and "open shot sh0100" as one wording.
+    # Only group an exact shNNNN token. Never merge cases with different grades.
+    def form(r):
+        parts = r["request"].casefold().split()
+        return tuple(
+            "<shot>" if len(p) == 6 and p.startswith("sh") and p[2:].isdecimal() else p
+            for p in parts
+        )
+
+    done = set()
+    collapsed = []
+    for row in rows:
+        if not row["supported"]:
+            continue
+        k = form(row), row["grades"]["previous"], row["grades"]["all"]
+        if k not in done:
+            done.add(k)
+            collapsed.append(row)
+    return dict(
+        previous_successes=[r["case"] for r in rows if r["grades"]["previous"] in GOOD],
+        full_successes=[r["case"] for r in rows if r["grades"]["all"] in GOOD],
+        gains={
+            r["case"]: r["request"]
+            for r in rows
+            if r["grades"]["previous"] not in GOOD and r["grades"]["all"] in GOOD
+        },
+        grouped_supported=compact(measure(collapsed)),
+    )
+
+
+def audit(row, text):
+    result = {k: v for k, v in row.items() if k != "methods"}
+    by_grade = {}
+    for method, detail in row["methods"].items():
+        by_grade.setdefault(detail["grade"], []).append(method)
+    result["grades"] = by_grade
+    run = row["methods"]["all"]
+    for field in ("actual", "skipped", "selection", "added", "reply", "expected_reply", "issues"):
+        if run.get(field) is not None and run[field] != []:
+            result[field] = run[field]
+    if row["group"] == "archive":
+        source = text[row["case"]]
+        assert source["request"] == row["request"] and source["supported"] == row["supported"]
+        result["text_steps"] = source["paths"]["all"]
+    if row["methods"]["previous"]["grade"] in ("wrong", "unsafe"):
+        result["previous_failure"] = outcome(row["methods"]["previous"])
+    return result
+
+
+def write_times(path, wall, baseline):
+    with path.open("w", encoding="utf-8") as file:
+        print(
+            "group",
+            "case",
+            "pass",
+            "first",
+            baseline,
+            "all",
+            baseline + "_ms",
+            "all_ms",
+            sep="\t",
+            file=file,
+        )
+        for r in wall:
+            a, b = r["methods"][baseline], r["methods"]["all"]
+            print(
+                r["group"],
+                r["case"],
+                r["repeat"],
+                next(iter(r["methods"])),
+                a["grade"],
+                b["grade"],
+                round(a["ms"], 5),
+                round(b["ms"], 5),
+                sep="\t",
+                file=file,
+            )
+
+
+def run(directory, transfer, repeat):
+    def load(file):
+        return json.loads((directory / file).read_text(encoding="utf-8"))
+
+    rows = read_rows(directory / "check.jsonl")
+    wall = read_rows(directory / "wall.jsonl")
+    overall = read_rows(directory / "overall.jsonl")
+    assert len(set(map(key, rows))) == len(rows) == 433
+    assert Counter(r["group"] for r in rows) == dict(prior=262, archive=125, pairs=40, stops=6)
+    assert all(set(r["methods"]) == set(METHODS) for r in rows)
+    if repeat:
+        compare_replay(rows, read_rows(repeat))
+    check_wall(rows, wall, "without_questions")
+    check_wall(rows, overall, "previous")
+    local = load("local-time.json")
+    times = paired_timing(wall)
+    before_after = paired_timing(overall, "previous")
+    flags = slowdowns(local, times)
+    archive = [r for r in rows if r["group"] == "archive"]
+    prior = [r for r in rows if r["group"] == "prior"]
+    targeted = [r for r in rows if r["group"] in ("pairs", "stops")]
+    changed = check_prior(prior)
+    ui = dict(
+        original=compact(ui_measure([r for r in prior if r["suite"] == "original"])),
+        prior=compact(ui_measure(prior)),
+        archive=ui_measure(archive),
+        targeted=ui_measure(targeted),
+        overall=ui_measure(rows),
+    )
+    text = load("text.json")
+    generated = read_rows(directory / "generated.jsonl")
+    assert len(set(map(key, generated))) == len(generated)
+    assert Counter((r["group"], r["supported"]) for r in generated) == {
+        (group, ok): count
+        for group, count in (("combine", text["inferred"]), ("suggestions", text["accepted"]))
+        for ok in (True, False)
+    }
+    diagnostics = {}
+    for group in ("combine", "suggestions"):
+        comparison = ui_measure(
+            [row for row in generated if row["group"] == group], "without_" + group
+        )
+        comparison["methods"] = {
+            k: v
+            for k, v in comparison["methods"].items()
+            if k in ("literal", group, "without_" + group, "all")
+        }
+        diagnostics[group] = comparison
+    rewrites = read_rows(directory / "rewrites.jsonl")
+    assert len(rewrites) == 201 and measure(rewrites) == text["rewrites"]
+    corpus = read_rows(directory / "paraphrase-holdout.jsonl")
+    assert len(corpus) == 125 and measure(corpus) == text["paraphrase-holdout"]
+    archive_text = {r["case"]: r for r in corpus}
+    for count in (1, 2, 3):
+        ui[f"clauses-{count}"] = compact(
+            ui_measure([r for r in archive if len(archive_text[r["case"]]["accepted"]) == count])
+        )
+    # Group by the first accepted scenario in the archived label, never by
+    # the matcher's choice. Some steps have more than one valid walkthrough.
+    by_task = {}
+    for row in archive:
+        actions = archive_text[row["case"]]["accepted"]
+        if row["supported"] and len(actions) == 1:
+            task = actions[0][0].split("/")[0]
+            by_task.setdefault(task, []).append(row)
+    ui["single_action_by_scenario"] = {
+        task: dict(
+            supported=len(group),
+            **{
+                m: sum(r["methods"][m]["grade"] in GOOD for r in group) for m in ("previous", "all")
+            },
+        )
+        for task, group in by_task.items()
+    }
+    literal = ui_measure(archive, "literal")["methods"]
+    controls = ui_measure(rows, "literal")["methods"]
+    checks = dict(
+        past_outcomes_changed=changed,
+        original_retained=ui["original"]["methods"]["all"]["completed"] == 74,
+        archive_at_least_35=ui["archive"]["methods"]["all"]["completed"] >= 35,
+        all_ui_no_errors_or_losses=no_errors(ui["overall"]["methods"]["all"]),
+        at_least_five_vs_literal=[
+            m for m in IDEAS if literal[m]["gained"] >= 5 and no_errors(literal[m])
+        ],
+        also_safe_on_all_ui=[
+            m for m in IDEAS if literal[m]["gained"] >= 5 and no_errors(controls[m])
+        ],
+        rewrites_ten_points_no_errors=ten_points(text["rewrites"]),
+        slowdown_flags=flags,
+        overall_slowdown_flags=slowdowns(local, before_after, "previous"),
+    )
+    data = dict(
+        checks=checks,
+        ui=ui,
+        generated_phrases=diagnostics,
+        text={
+            k: compact(v)
+            if isinstance(v, dict) and k not in ("paraphrase-holdout", "rewrites")
+            else v
+            for k, v in text.items()
+        },
+        rewrite_evidence=rewrite_evidence(rewrites),
+        timing=dict(
+            local=local, wall_ms=times, overall_ms=before_after, pairs_per_comparison=len(wall)
+        ),
+    )
+    if transfer:
+        from .transfer import results
+
+        extra = load("transfer.json")
+        public_rows = read_rows(directory / "transfer-audit.jsonl")
+        assert len(public_rows) == 2974 and results(public_rows) == extra["total"]
+        assert results([r for r in public_rows if not r["named"]]) == extra["without_slots"]
+        checks["public_ten_points_no_errors"] = ten_points(extra["total"])
+        data["public"] = {k: v for k, v in extra.items() if k != "per_action"}
+        data["public"]["selected"] = [
+            {k: r[k] for k in ("id", "expected", "named")} | {"grade": r["grades"]["all"]}
+            for r in public_rows
+            if r["grades"]["all"] not in ("deferred", "stopped")
+        ]
+        data["public"]["per_action"] = {
+            k: dict(supported=v["supported"], **v["methods"]["all"])
+            for k, v in extra["per_action"].items()
+        }
+    save(directory / "audit.jsonl", [audit(r, archive_text) for r in rows])
+    save(directory / "generated-audit.jsonl", [audit(r, {}) for r in generated])
+    write_times(directory / "wall.tsv", wall, "without_questions")
+    write_times(directory / "overall.tsv", overall, "previous")
+    (directory / "results.json").write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    print(checks)
+    print("Reference app", ui["archive"]["methods"]["all"])
+    print("Common successes", times["common"])
+    print("Earlier vs all six", before_after["common"])
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("directory", type=Path)
+    parser.add_argument("--transfer", action="store_true")
+    parser.add_argument("--repeat", type=Path)
+    args = parser.parse_args()
+    run(args.directory, args.transfer, args.repeat)

@@ -1,0 +1,160 @@
+"""Deterministic development checks. No Qt, cached model replies or held-out labels."""
+
+from types import SimpleNamespace as NS
+
+import pytest
+
+from . import author
+from .catalog import question_index, resolve
+from .engine import ALL, ASK, COMBINE, IDS, REVIEW, TRIM, VOCAB, Matcher, sources
+from .phrases import examples, infer, pad_trim
+
+
+def test_three_examples_are_enough_without_annotations():
+    pairs = list(
+        examples("""
+    # step: play
+    # example: play the selected version
+    # example: watch the selected version
+    # example: play the latest take
+    When the user plays something
+    """)
+    )
+    assert not infer([pairs[0], pairs[2]], {"play"})
+    (evidence,) = infer(pairs, {"play"})
+    assert evidence.result == "watch the latest take"
+    assert {evidence.source, evidence.first, evidence.second} == {text for _, text in pairs}
+
+
+def test_the_same_process_works_without_any_demo_vocabulary():
+    pairs = [
+        ("read", "read the current chapter"),
+        ("read", "narrate the current chapter"),
+        ("read", "read chapter <number>"),
+    ]
+    (result,) = infer(pairs, {"read"})
+    assert result.result == "narrate chapter <number>"
+    assert not infer([*pairs, ("export", result.result)], {"read"})
+    assert not infer([*pairs, ("export", pairs[1][1])], {"read"})
+    assert not infer(pairs, {"export"})
+
+
+@pytest.mark.parametrize(
+    "a,b",
+    [
+        ("open the current item", "open the previous item"),
+        ("selected account details", "latest account details"),
+        ("show the current item", "do not show the current item"),
+        ("see <owner> and the image", "see <guest> and the image"),
+        ("show my book", "show every book"),
+        ("show", "play"),
+    ],
+)
+def test_never_learn_a_change_of_scope(a, b):
+    pairs = [("one", p) for p in (a, b, a.split()[0] + " the first entry")]
+    assert not infer(pairs, {"one"})
+
+
+def catalog():
+    return NS(
+        projects=lambda: [NS(id="A"), NS(id="B")],
+        shots=lambda project_id: [
+            NS(code="sh0080", id=project_id + "_sh0080", project_id=project_id)
+        ],
+        tasks=lambda shot_id: [NS(id=shot_id + "_sound", shot_id=shot_id)],
+    )
+
+
+def fake_library():
+    reads = NS(
+        id="read-status", look="status badge", action=None, orange=NS(element="status_badge")
+    )
+    return NS(steps={"read": reads})
+
+
+def match(text, flags=ALL, selected=None):
+    engine = Matcher(fake_library(), {}, flags, sources())
+    return engine.match(text, catalog(), selected or {"project": "A"})
+
+
+def test_lookup_reads_the_current_project_every_time():
+    app = catalog()
+    for project in ("A", "B", "A"):
+        found = resolve(app, {"project": project}, "shot", "sh0080")
+        assert found.identifier == project + "_sh0080"
+    assert resolve(app, {}, "shot", "sh0080") is None
+    assert resolve(app, {"project": "A"}, "shot", "B_sh0080") is None
+    assert resolve(app, {"project": "A"}, "project", "C") is None
+    assert resolve(app, {"project": "A", "shot": "A_sh0080"}, "task", "B_sh0080_sound") is None
+    previous = app.shots
+    app.shots = lambda project_id: previous(project_id) * 2
+    assert resolve(app, {"project": "A"}, "shot", "sh0080") is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Roll back the selected version",
+        "Roll over the selected version",
+        "Please roll the selected version then delete it",
+        "Do not roll the preview",
+        "Launch a review job at noon",
+        "Schedule a review job",
+        "Log a note on this version",
+        'Log a note "Keep this" and send it',
+        'Log a note "Keep this" then never mind',
+        "Open project X",
+        "Open shot sh0070",
+        "Select task A_sh0080_sound",
+        "Open both shots",
+        "Can you approve this take?",
+        "Why did the job fail?",
+        "Has the review failed? Then start over.",
+        "Navigate to sh0080 then share it",
+        "Go to sh0080 unless it is locked",
+        "Fetch the shot list and then turn it into a spreadsheet",
+    ],
+)
+def test_changed_action_or_destination_stops(text):
+    assert not match(text).goals
+
+
+def test_dont_use_generated_examples_as_training_data():
+    original, review = sources()
+    assert set(review) <= set(author.suggestions(original))
+    assert ("submit-review", "schedule a review job") not in review
+    assert not match("Log a review note about red", frozenset()).goals
+    assert match("Log a review note about red", {REVIEW}).goals[0].body == "red"
+    assert match('Log a note "Do NOT trim this, then move real quick"').goals[0].body == (
+        "Do NOT trim this, then move real quick"
+    )
+    assert match("Log a note about the sky real quick").goals[0].body == "the sky real quick"
+
+
+def test_question_needs_a_readable_result_and_the_correct_value():
+    library = fake_library()
+    assert question_index(library)["is this take approved"] == ("read-status", "approved")
+    library.steps["read"].action = "approve"
+    assert not question_index(library)
+    assert match("Is this take approved?", {ASK}).question == "approved"
+    assert match("Is this take approved?", set()).question == ""
+    assert match("Is this version approved?", {ASK}).question == "approved"
+
+
+def test_a_record_is_not_an_extra_demo_prerequisite():
+    a = match("Jump into sh0080 real quick", {IDS, VOCAB, TRIM})
+    assert a.records[0].identifier == "A_sh0080"
+    assert len(a.goals) == 1 and not a.goals[0].specific
+    assert not match("Jump into sh0080 real quick", {VOCAB, TRIM}).goals
+
+
+def test_separate_changes_really_are_optional():
+    assert not match("Show the review result", set()).goals
+    assert match("Show the review result", {COMBINE}).goals[0].name == "check-review"
+    assert not match("Roll the selected version", set()).goals
+    assert match("Roll the selected version", {VOCAB}).goals[0].name == "play-preview"
+    assert not match("Play this version real quick", set()).goals
+    assert match("Play this version real quick", {TRIM}).goals[0].name == "play-preview"
+    assert pad_trim("Play this version at noon") == "Play this version at noon"
+    assert pad_trim("Play the selected version, thanks") == "Play the selected version"
+    assert pad_trim("When you have a moment, Play It") == "Play It"

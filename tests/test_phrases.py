@@ -1,0 +1,325 @@
+"""Real planner, session and tracker tests for local request examples."""
+
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+
+from clew import (
+    Fact,
+    ObservedState,
+    PhraseMatch,
+    PhraseResolution,
+    PhraseResolver,
+    Pin,
+    Planner,
+    PlanStatus,
+    PlanTracker,
+    RankingConfig,
+    Scenario,
+    SearchIndex,
+    Step,
+    Target,
+    suggest_phrases,
+)
+from clew.loader import ScenarioError, parse_library
+from clew.planning import RevisionNeedsGuidance
+from clew.session import Session
+from clew.tracking import TrackerState
+from clew.writer import render_feature, write_scenario
+from fakes import FakeDriver, FakeGapFiller
+
+CONFIG = RankingConfig(use_meaning=False)
+SCREEN = ObservedState(visible=frozenset({"music"}), selection={"album": "collection-A"})
+PLAY = Step(
+    "play",
+    action="Play the selected song",
+    blue=Target("music", "play"),
+    phrases=("play the selected song", "watch the selected song", "play the preview"),
+)
+PICK = Step(
+    "pick",
+    action="Open song <song>",
+    blue=Target("music", "song[<song>]"),
+    requires=frozenset({Fact.of("selected", album="*")}),
+    results_in=frozenset({Fact.of("selected", song="<song>")}),
+    phrases=("open song <song>",),
+)
+READ = Step(
+    "read",
+    look="the title",
+    orange=Target("music", "title"),
+    requires=frozenset({Fact.of("selected", song="*")}),
+    phrases=("read the title", "show the title", "read the track name"),
+)
+
+
+def resolve(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:
+    if match.ref == "music/pick" and (
+        state.selection.get("album") != "collection-A" or match.values != {"song": "Ab3"}
+    ):
+        return None
+    if match.ref == "music/read":
+        return PhraseResolution(answer="title")
+    return PhraseResolution(match.values)
+
+
+def planner(
+    *steps: Step, check: PhraseResolver | None = None, text: tuple[str, ...] = ()
+) -> Planner:
+    lib = {"music": Scenario("Songs", steps, start=SCREEN.visible)}
+    return Planner(lib, SearchIndex.build(lib), CONFIG, resolve_phrase=check, text_slots=text)
+
+
+def test_examples_load_from_saved_files_and_indexes(tmp_path: Path) -> None:
+    folder, index = tmp_path / "songs", tmp_path / "index"
+    scenario = Scenario("Songs", (PICK, PLAY), start=SCREEN.visible, examples=({"song": "ZZ"},))
+    write_scenario(scenario, folder, name="music")
+    first = Planner.from_paths(folder, config=CONFIG, resolve_phrase=resolve)
+    assert first.lib.steps["music", "play"].phrases == PLAY.phrases
+    first.index.save(index)
+    second = Planner.from_paths(folder, index, config=CONFIG, resolve_phrase=resolve)
+    for p in (first, second):
+        plan = p.plan_request("Could you navigate to song Ab3 please?", SCREEN)
+        assert plan.path == ["music/pick"] and plan.bindings == {"song": "Ab3"}
+        assert plan.steps[0].step and str(plan.steps[0].step.blue) == "music/song[Ab3]"
+        assert p.plan_request("open song ZZ", SCREEN).path == ["GAP"]
+
+
+@pytest.mark.parametrize(
+    ("comment", "error"),
+    [
+        ("", "empty request example"),
+        ("open <bad>", "unknown slot"),
+        ("open x<bad>", "separate <slot>"),
+        ("open <song", "separate <slot>"),
+    ],
+)
+def test_invalid_example_in_feature(comment: str, error: str) -> None:
+    feature = f"""Feature: Listen
+  Scenario: Songs
+    # step: play
+    # example: {comment}
+    When the user plays
+"""
+    layout = "version: 1\nscenario: Songs\nsteps:\n  play:\n    blue: music/play\n"
+    with pytest.raises(ScenarioError, match=error):
+        parse_library({"music": (feature, layout)})
+
+
+def test_writing_cannot_inject_another_step() -> None:
+    bad = replace(PLAY, phrases=("play it\n    # step: other",))
+    with pytest.raises(ValueError, match="one non-empty line"):
+        render_feature(Scenario("Songs", (bad,)))
+
+
+def test_three_examples_transfer_only_within_the_same_step() -> None:
+    p = planner(PLAY)
+    assert p.plan_request("WATCH the preview, thanks!", SCREEN).path == ["music/play"]
+    assert p.plan_request("roll the selected song", SCREEN).path == ["music/play"]
+    assert p.plan_request("roll back the selected song", SCREEN).path == ["GAP"]
+    assert p.plan_request("watch the newest song", SCREEN).path == ["GAP"]
+    lone = replace(PLAY, phrases=("play the preview",))
+    assert "watch the preview" in suggest_phrases(lone)
+    assert planner(lone).plan_request("watch the preview", SCREEN).path == ["GAP"]
+    other = replace(lone, id="other", phrases=("watch the preview",))
+    assert planner(PLAY, other).plan_request("watch the preview", SCREEN).path == ["music/other"]
+    assert planner(PLAY, replace(PLAY, id="other")).plan_request(
+        "play the preview", SCREEN
+    ).path == ["GAP"]
+
+
+def test_do_not_infer_an_unscoped_action() -> None:
+    step = replace(PLAY, phrases=("send a copy to me", "mail a copy to me", "send a copy"))
+    assert planner(step).plan_request("mail a copy", SCREEN).path == ["GAP"]
+    named = replace(PICK, phrases=("open song <song>", "select song <song>", "open <song>"))
+    assert planner(named, check=resolve).plan_request("select Ab3", SCREEN).path == ["GAP"]
+
+
+def test_same_operation_with_different_examples_does_not_duplicate_the_ranking() -> None:
+    alias = replace(PLAY, id="alias", phrases=("start the music",))
+    p = planner(PLAY, alias)
+    assert p.lib.template("music", ("play",)) is p.lib.template("music", ("alias",))
+    assert p.plan_request("start the music", SCREEN).path == ["music/alias"]
+
+
+def test_unrelated_prerequisite_is_never_executed() -> None:
+    def unrelated(match: PhraseMatch, state: ObservedState) -> PhraseResolution:
+        return PhraseResolution(before=("music/play",))
+
+    p = planner(PLAY, READ, check=unrelated)
+    selected = replace(SCREEN, selection={"song": "Ab3"})
+    assert p.plan_request("read the title", selected).path == ["GAP"]
+
+
+def test_facts_only_driver_cannot_change_the_owner_after_planning() -> None:
+    def selected(song: str) -> ObservedState:
+        return ObservedState(facts=frozenset({Fact.of("selected", song=song)}))
+
+    p = planner(READ, check=resolve)
+    plan = p.plan_request("what is the title", selected("A"))
+    assert plan.steps[0].guard == {"song": "A"}
+    driver = FakeDriver(selected("B"))
+    tracker = PlanTracker(driver, library=p.lib)
+    state = TrackerState.from_dict(tracker.start(plan).to_dict())
+    tracker.run(state)
+    assert state.status is PlanStatus.PAUSED and not driver.executed
+    assert state.steps[0].planned.answer == "title"
+
+
+@pytest.mark.parametrize("join", [" then ", " and then ", ", and then ", ". Then ", "\n"])
+def test_whole_compound_bypasses_itemizer_and_judge(join: str) -> None:
+    class NoCalls:
+        def itemize(self, request: str) -> list[str]:
+            raise AssertionError("unexpected model call")
+
+        def judge(self, intent: str, candidates: object) -> list[int]:
+            raise AssertionError("unexpected judge call")
+
+    p = planner(PICK, READ, PLAY, check=resolve)
+    p.itemizer = p.judge = NoCalls()
+    result = p.plan_request("Open song Ab3" + join + "what is the title?", SCREEN, trace=True)
+    assert result.path == ["music/pick", "music/read"]
+    assert result.steps[1].answer == "title"
+    assert result.steps[1].guard == {"song": "Ab3"}
+    assert result.trace and result.trace["judge_calls"] == 0
+    assert p.plan_request("Play the preview" + join + "delete it", SCREEN).path == ["GAP"]
+
+
+def test_no_slot_guessing_name_changes_or_reading_via_writes() -> None:
+    assert planner(PICK).plan_request("open song Ab3", SCREEN).path == ["GAP"]
+    p = planner(PICK, check=resolve)
+    assert p.plan_request("open song ab3", SCREEN).path == ["GAP"]
+    assert p.plan_request("open song Ab3", ObservedState()).path == ["GAP"]
+    wrong = planner(PICK, check=lambda *_: PhraseResolution({"song": "ab3"}))
+    assert wrong.plan_request("open song Ab3", SCREEN).path == ["GAP"]
+    action = replace(PLAY, look="the title", phrases=("show the title",))
+    assert planner(action).plan_request("what is the title?", SCREEN).path == ["GAP"]
+    writing = planner(PLAY, check=lambda *_: PhraseResolution(answer="title"))
+    assert writing.plan_request("play the preview", SCREEN).path == ["GAP"]
+
+
+def test_live_lookup_can_decline_without_asking_the_itemizer_to_guess() -> None:
+    calls = []
+
+    class Split:
+        def itemize(self, request: str) -> list[str]:
+            calls.append(request)
+            return ["Play the selected song"]
+
+    p = planner(PICK, PLAY, check=resolve)
+    p.itemizer = Split()
+    assert p.plan_request("open song Ab4", SCREEN).path == ["GAP"]
+    p.plan_request("something unrelated", SCREEN)
+    assert calls == ["something unrelated"]
+    ranked = p.plan(["Play the selected song"], SCREEN, trace=True)
+    assert ranked.trace and ranked.trace["intents"]
+
+
+def test_duplicate_id_and_pins_stop_the_entire_request() -> None:
+    p = planner(PICK, PLAY, check=resolve)
+    pinned = replace(SCREEN, pins=frozenset({Pin(Target("music", "play"))}))
+    result = p.plan_request("Open song Ab3 then play the preview", pinned)
+    assert result.path == ["GAP"] and not result.bindings
+    assert p.plan_request("Open song Ab3 then open song Ab3", SCREEN).path == ["GAP"]
+
+
+def test_explicit_reselections_bind_each_step_to_its_own_record() -> None:
+    def resolve_song(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:
+        if state.selection.get("album") != "collection-A":
+            return None
+        if match.values.get("song") not in {"Ab3", "Cd4"}:
+            return None
+        return PhraseResolution(match.values, selections=match.values)
+
+    p = planner(PICK, check=resolve_song)
+    driver = FakeDriver(SCREEN)
+    session = Session(p, PlanTracker(driver, library=p.lib), FakeGapFiller(driver))
+    request = "open song Ab3 then open song Cd4 then open song Ab3"
+    proposed = session.propose(request)
+    assert proposed.plan.path == ["music/pick"] * 3
+    assert "song" not in proposed.bindings
+    assert [str(planned.step.blue) for planned in proposed.plan.steps if planned.step] == [
+        "music/song[Ab3]", "music/song[Cd4]", "music/song[Ab3]",
+    ]
+    assert p.plan_request("open song Ab3 then open song unknown", SCREEN).path == ["GAP"]
+
+
+def test_keep_quoted_text_exactly_and_require_explicit_free_text_slots() -> None:
+    write = Step(
+        "note",
+        action="Save <text>",
+        blue=Target("music", "note[<text>]"),
+        phrases=("save <text>",),
+    )
+    p = planner(write, PLAY, check=resolve)
+    body = "Keep   THIS, then play the preview please!"
+    result = p.plan_request(f'Please save "{body}". Then play the preview.', SCREEN)
+    assert result.path == ["music/note", "music/play"] and result.bindings["text"] == body
+    assert p.plan_request("save two words", SCREEN).path == ["GAP"]
+    free = planner(write, PLAY, text=("text",), check=resolve)
+    assert free.plan_request("save Two Words", SCREEN).bindings["text"] == "Two Words"
+    for unsafe in (
+        'save "unterminated',
+        'save "text" then erase it',
+        "save this and erase it",
+        "save <text>",
+        "save *",
+        "save this then",
+    ):
+        assert free.plan_request(unsafe, SCREEN).path == ["GAP"]
+
+
+def test_specific_prerequisite_and_owner_guard_survive_detour_and_restore() -> None:
+    latest = replace(
+        PICK,
+        blue=Target("music", "newest"),
+        action="Choose newest song",
+        results_in=frozenset({Fact.of("selected", song="*")}),
+        phrases=(),
+    )
+    play = replace(PLAY, requires=READ.requires, phrases=("play the newest song",))
+
+    def lookup(match: PhraseMatch, state: ObservedState) -> PhraseResolution:
+        return PhraseResolution(before=("music/pick",), selections={"song": "Ab3"})
+
+    p = planner(latest, play, check=lookup)
+    result = p.plan_request(
+        "play the newest song",
+        replace(SCREEN, selection={"album": "collection-A", "song": "OTHER"}),
+    )
+    assert result.path == ["music/pick", "music/play"]
+    assert result.steps[0].step and result.steps[0].step.results_in == {
+        Fact.of("selected", song="Ab3")
+    }
+    driver = FakeDriver(SCREEN)
+    tracker = PlanTracker(driver, library=p.lib)
+    state = tracker.start(result)
+    tracker.pause(state, "detour")
+    state = TrackerState.from_dict(state.to_dict())
+    driver.state = replace(SCREEN, selection={"song": "OTHER"})
+    tracker.jump(state, 1)
+    assert state.status.value == "paused" and not driver.executed
+    driver.state = replace(SCREEN, selection={"song": "Ab3"})
+    tracker.resume(state)
+    tracker.run(state)
+    assert state.status is PlanStatus.DONE and [s.id for s in driver.executed] == ["play"]
+
+
+def test_review_cannot_change_a_verified_id_or_replay_a_rejected_step() -> None:
+    p = planner(PICK, READ, PLAY, check=resolve)
+    driver = FakeDriver(SCREEN)
+    session = Session(p, PlanTracker(driver, library=p.lib), FakeGapFiller(driver))
+    proposal = session.propose("open song Ab3 then read the title", {"song": "OTHER"})
+    assert proposal.bindings == {"song": "Ab3"} and not proposal.unbound
+    with pytest.raises(ValueError, match="new request"):
+        session.bind({"song": "OTHER"})
+    revised = session.revise([1])
+    assert revised.plan.path == ["music/pick", "GAP"]
+    assert revised.plan.steps[0] == proposal.plan.steps[0]
+    assert revised.plan.rejections[0].ref == "music/read"
+    with pytest.raises(RevisionNeedsGuidance):
+        session.revise([], revised_intents=["open song Ab3", "show the title"])
+    changed = session.revise([], revised_intents=["open song Ab3", "play the preview"])
+    assert changed.plan.path == ["music/pick", "music/play"]
+    assert not driver.executed

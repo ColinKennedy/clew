@@ -1,0 +1,12 @@
+version: 1
+feature: browse_project.feature
+scenario: Browse a project's shots
+start: [project_picker]
+chunks:
+  workflow: [choose-project, inspect-shot-list]
+steps:
+  choose-project:
+    blue: project_picker/item[ORBIT]
+    show: [shot_list]
+  inspect-shot-list:
+    orange: shot_list

@@ -1,0 +1,205 @@
+"""Recorder, draft review and writer (R0/R1): host-reported actions become a reviewable scenario."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from clew import Fact, ObservedState
+from clew.loader import load_library, load_scenario
+from clew.recording import Recorder
+from clew.vocabulary import default_vocabulary
+from clew.writer import WriteError, write_scenario
+
+FIXTURES = Path(__file__).parent / "fixtures" / "ranking" / "scenarios"
+
+
+def _state(visible: set[str], facts: set[Fact] | None = None) -> ObservedState:
+    return ObservedState(visible=frozenset(visible), facts=frozenset(facts or ()))
+
+
+S0 = _state({"project_picker", "chat"}, {Fact.of("logged_in")})
+S1 = _state(
+    {"project_picker", "chat", "shot_list"}, S0.facts | {Fact.of("selected", project="ORBIT")}
+)
+S2 = _state(set(S1.visible) | {"shot_detail"}, S1.facts | {Fact.of("selected", shot="sh0040")})
+
+
+def _recorded() -> Recorder:
+    recorder = Recorder()
+    recorder.record("project_picker/item[ORBIT]", S1, before=S0)
+    recorder.record("shot_list/filter", S1, value="s")
+    recorder.record("shot_list/row[sh0040]", S2)
+    return recorder
+
+
+def test_writer_round_trips_every_fixture_scenario(tmp_path: Path) -> None:
+    for key, scenario in load_library(FIXTURES).items():
+        feature, _ = write_scenario(scenario, tmp_path, name=key.replace("/", "_"))
+        assert load_scenario(feature) == scenario
+
+
+def test_writer_refuses_to_overwrite_and_unknown_facts(tmp_path: Path) -> None:
+    scenario = next(iter(load_library(FIXTURES).values()))
+    write_scenario(scenario, tmp_path, name="one")
+    with pytest.raises(WriteError, match="already exists"):
+        write_scenario(scenario, tmp_path, name="one")
+    write_scenario(scenario, tmp_path, name="one", overwrite=True)
+
+
+def test_render_is_the_inverse_of_parse() -> None:
+    vocab = default_vocabulary()
+    for fact in (
+        Fact.of("selected", shot="sh0040"),
+        Fact.of("selected", version="*"),
+        Fact.of("logged_in"),
+        Fact.of("status", task="t1", status="approved"),
+    ):
+        text = vocab.render(fact)
+        assert text is not None
+        assert vocab.parse(text) == fact
+    assert vocab.render(Fact.of("weird", a="b")) is None
+
+
+def test_records_are_kept_raw_and_flag_noise() -> None:
+    rows = _recorded().describe()
+    assert [r["id"] for r in rows] == [1, 2, 3]
+    assert rows[1]["noise"] == ["no_change"]
+    assert rows[0]["facts_added"] == ["selected(project=ORBIT)"]
+    assert rows[2]["widgets"] == ["show shot_detail"]
+
+
+def test_first_record_needs_before_and_bad_address_fails() -> None:
+    with pytest.raises(ValueError, match="before"):
+        Recorder().record("shot_list", S1)
+    with pytest.raises(ValueError, match="bad target"):
+        Recorder().record("not an address!", S1, before=S0)
+
+
+def test_window_is_rolling() -> None:
+    recorder = Recorder(max_records=2)
+    recorder.record("a/x", S1, before=S0)
+    recorder.record("b/y", S2)
+    recorder.record("c/z", S0)
+    assert [r.target for r in recorder.records()] == ["b/y", "c/z"]
+
+
+def test_draft_drops_noise_and_says_so() -> None:
+    draft = _recorded().draft(name="Open a shot")
+    assert [s.records for s in draft.steps] == [(1,), (3,)]
+    assert draft.dropped == ((2, "changed nothing"),)
+    assert draft.start == S0.visible
+
+
+def test_repeated_target_collapses_to_one_step() -> None:
+    recorder = Recorder()
+    typed = [_state({"shot_list"}, {Fact.of("selected", shot=c)}) for c in "ab"]
+    recorder.record("shot_list/filter", typed[0], value="a", before=_state({"shot_list"}))
+    recorder.record("shot_list/filter", typed[1], value="ab")
+    draft = recorder.draft()
+    assert len(draft.steps) == 1
+    assert draft.steps[0].value == "ab"
+    assert draft.dropped[0][0] == 1
+
+
+def test_preview_is_loadable_and_writes_nothing(tmp_path: Path) -> None:
+    preview = _recorded().draft(name="Open a shot").preview()
+    assert preview.ok and preview.scenario is not None
+    assert 'project "ORBIT" is selected' in preview.feature
+    assert "show: [shot_detail]" in preview.layout
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_edit_and_drop_return_new_drafts() -> None:
+    draft = _recorded().draft(name="Open a shot")
+    step = draft.steps[1].id
+    edited = draft.edit(
+        step, action="the user opens the shot", look="the user looks at the shot detail"
+    )
+    assert draft.steps[1].action != edited.steps[1].action
+    assert "opens the shot" in edited.preview().feature
+    assert len(edited.drop(step).steps) == 1
+    assert (3, "removed by the user") in edited.drop(step).dropped
+    with pytest.raises(ValueError, match="can't edit"):
+        draft.edit(step, nonsense=1)
+
+
+def test_generalize_makes_slots_and_examples(tmp_path: Path) -> None:
+    draft = _recorded().draft(name="Open a shot").generalize({"shot": "sh0040"})
+    feature, _ = draft.write(tmp_path)
+    loaded = load_scenario(feature)
+    assert loaded.examples == ({"shot": "sh0040"},)
+    assert "<shot>" in feature.read_text(encoding="utf-8")
+
+
+def test_inexpressible_fact_is_reported_not_written() -> None:
+    odd = _state({"a"}, {Fact.of("weird", a="b")})
+    recorder = Recorder()
+    recorder.record("a/x", odd, before=_state({"a"}))
+    preview = recorder.draft().preview()
+    assert preview.ok
+    assert preview.skipped_facts == ("weird(a=b)",)
+
+
+def test_write_refuses_a_draft_with_problems(tmp_path: Path) -> None:
+    draft = _recorded().draft(name="Open a shot").edit("shot-list-row-sh0040", id="bad id")
+    assert not draft.preview().ok
+    with pytest.raises(WriteError):
+        draft.write(tmp_path)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_chatbot_report_after_host_forward_is_a_duplicate() -> None:
+    recorder = Recorder(observe=lambda: S1)
+    recorder.record("project_picker/item[ORBIT]", S1, before=S0, source="host")
+    again = recorder.record("project_picker/item[ORBIT]", source="chatbot")  # state asked of host
+    assert again.source == "chatbot"
+    assert again.noise == ("no_change", "repeated", "duplicate")
+    assert len(recorder.draft().steps) == 1
+
+
+def test_chatbot_only_reporting_uses_start_and_observe() -> None:
+    states = iter([S1, S2])
+    recorder = Recorder(observe=lambda: next(states))
+    recorder.start(S0)
+    recorder.record("project_picker/item[ORBIT]", source="chatbot")
+    recorder.record("shot_list/row[sh0040]", source="chatbot")
+    assert [r["source"] for r in recorder.describe()] == ["chatbot", "chatbot"]
+    assert len(recorder.draft().steps) == 2
+
+
+def test_missing_state_without_observe_fails() -> None:
+    recorder = Recorder()
+    with pytest.raises(ValueError, match="observe"):
+        recorder.record("a/x", before=S0)
+    with pytest.raises(ValueError, match="observe"):
+        recorder.start()
+
+
+def test_scenarios_load_from_text_without_files() -> None:
+    from clew.loader import ScenarioError, parse_library, parse_scenario
+    from clew.writer import render_feature, render_layout
+
+    for key, scenario in load_library(FIXTURES).items():
+        feature, layout = render_feature(scenario), render_layout(scenario, f"{key}.feature")
+        assert parse_scenario(feature, layout, name=key) == scenario
+    texts = {
+        key: (render_feature(s), render_layout(s, f"{key}.feature"))
+        for key, s in load_library(FIXTURES).items()
+    }
+    assert parse_library(texts) == load_library(FIXTURES)
+    feature, layout = texts["open_shot"]
+    with pytest.raises(ScenarioError, match="unknown fact phrasing"):
+        parse_scenario(feature.replace("is selected", "is glowing"), layout, name="open_shot")
+
+
+def test_typing_collapses_and_a_chosen_no_change_record_is_kept() -> None:
+    recorder = Recorder()
+    recorder.start(S0)
+    for text in ("s", "sh", "sh00"):
+        recorder.record(f"shot_list/filter[{text}]", S0, typing=True)
+    assert [r["target"] for r in recorder.describe()] == ["shot_list/filter[sh00]"]
+    assert recorder.draft().steps == ()  # automatic: changed nothing
+    kept = recorder.draft([recorder.records()[0].id])
+    assert [s.blue.element for s in kept.steps] == ["filter[sh00]"]

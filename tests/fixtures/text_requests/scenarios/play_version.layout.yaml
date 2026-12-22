@@ -1,0 +1,7 @@
+version: 1
+feature: play_version.feature
+scenario: Play the selected version
+start: [version_preview]
+steps:
+  play-preview:
+    blue: version_preview/play_button

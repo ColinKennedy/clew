@@ -1,0 +1,70 @@
+import argparse
+
+import pytest
+
+from clew.cli import _add_help_options, main
+
+
+def test_root_help_map_lists_all_commands(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as exc:
+        main(["--help-map"])
+    assert exc.value.code == 0
+    root, *children = capsys.readouterr().out.splitlines()
+    assert root == "- clew [--version]  {clewkit command line tools.}"
+    assert all(line.startswith("    - ") for line in children)
+    assert [line.split()[1] for line in children] == [
+        "audit-duplicates",
+        "bench",
+        "compare",
+        "evaluate",
+        "grade",
+        "index",
+        "lint",
+        "plot",
+        "sweep",
+        "thresholds",
+    ]
+
+
+def test_help_map_shows_only_the_selected_subtree(capsys: pytest.CaptureFixture[str]) -> None:
+    parser = argparse.ArgumentParser(prog="clew", add_help=False)
+    commands = parser.add_subparsers()
+    group = commands.add_parser("group", help="group commands", add_help=False)
+    commands.add_parser("sibling", add_help=False)
+    children = group.add_subparsers(required=True)
+    child = children.add_parser("child", help="a child command", add_help=False)
+    child.add_argument("path")
+    _add_help_options(parser)
+
+    with pytest.raises(SystemExit) as exc:
+        parser.parse_args(["group", "--help-map"])
+    assert exc.value.code == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "- clew group  {group commands}",
+        "    - child path  {a child command}",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("args", "flag"),
+    [
+        (["-h"], "-h"),
+        (["lint", "scenarios", "-h"], "-h"),
+        (["index", "scenarios", "--output", "index", "-o", "other"], "-o"),
+    ],
+)
+def test_short_flags_are_rejected(
+    args: list[str], flag: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as exc:
+        main(args)
+    assert exc.value.code == 2
+    assert f"unrecognized arguments: {flag}" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("command", [[], ["index"]])
+def test_long_help_flag(command: list[str], capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as exc:
+        main([*command, "--help"])
+    assert exc.value.code == 0
+    assert "--help-map" in capsys.readouterr().out

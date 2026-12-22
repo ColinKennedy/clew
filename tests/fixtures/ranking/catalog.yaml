@@ -1,0 +1,27 @@
+# Widget catalog for the C4 ranking fixture library (scenarios/). Format: see clew.lint.Catalog.
+widgets:
+  project_picker:
+    elements: [item]
+  shot_list:
+    elements: [row, filter]
+  shot_detail:
+    elements: [tabs]
+  version_list:
+    elements: [row]
+  version_preview:
+    elements: [status_badge, play_button]
+  compare_view: {}
+  player:
+    elements: [controls]
+  notes_panel:
+    elements: [editor, send_button, list]
+  task_list:
+    elements: [row]
+  task_detail:
+    elements: [status_menu]
+  render_panel:
+    elements: [frame_range, submit_button]
+  job_monitor:
+    elements: [row]
+  chat:
+    elements: [input]

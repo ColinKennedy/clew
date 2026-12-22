@@ -1,0 +1,16 @@
+version: 1
+feature: add_note.feature
+scenario: Add a review note to a version
+chunks:
+  write-and-send: [write-note, send-note]
+start: [version_list, version_preview]
+steps:
+  open-notes:
+    blue: version_preview
+    show:
+      notes_panel: {next_to: version_preview}
+  write-note:
+    blue: notes_panel/editor
+  send-note:
+    blue: notes_panel/send_button
+    orange: notes_panel/list

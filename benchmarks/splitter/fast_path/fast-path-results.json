@@ -1,0 +1,200 @@
+{
+  "authored-examples": {
+    "total": 151,
+    "supported": 75,
+    "routed": 1,
+    "correct": 1,
+    "wrong_supported": 0,
+    "wrong_unsupported": 0,
+    "silent_unsupported": 0,
+    "routed_median_ms": 78.11,
+    "mismatches": []
+  },
+  "authored-actions": {
+    "total": 151,
+    "supported": 75,
+    "routed": 4,
+    "correct": 4,
+    "wrong_supported": 0,
+    "wrong_unsupported": 0,
+    "silent_unsupported": 0,
+    "routed_median_ms": 81.98,
+    "mismatches": []
+  },
+  "authored-full": {
+    "total": 151,
+    "supported": 75,
+    "routed": 4,
+    "correct": 4,
+    "wrong_supported": 0,
+    "wrong_unsupported": 0,
+    "silent_unsupported": 0,
+    "routed_median_ms": 66.85,
+    "mismatches": []
+  },
+  "covered": {
+    "total": 151,
+    "supported": 75,
+    "routed": 37,
+    "correct": 30,
+    "wrong_supported": 6,
+    "wrong_unsupported": 0,
+    "silent_unsupported": 1,
+    "routed_median_ms": 105.92,
+    "mismatches": [
+      {
+        "request": "Pick the ORBIT project and show me its list of shots",
+        "path": [
+          "open_shot/pick-project",
+          "browse_project/inspect-shot-list"
+        ],
+        "skipped": [],
+        "expected": [
+          "browse_project/choose-project",
+          "browse_project/inspect-shot-list"
+        ]
+      },
+      {
+        "request": "Take me to shot sh0040",
+        "path": [
+          "open_shot/pick-shot"
+        ],
+        "skipped": [
+          "open_shot/pick-project"
+        ],
+        "expected": [
+          "inspect_shot/open-orbit-shot"
+        ]
+      },
+      {
+        "request": "Show the latest version",
+        "path": [
+          "read_notes/select-latest-version",
+          "read_notes/read-version-notes"
+        ],
+        "skipped": [],
+        "expected": [
+          "review_version/open-latest"
+        ]
+      },
+      {
+        "request": "Go to the newest version",
+        "path": [
+          "open_shot/pick-version"
+        ],
+        "skipped": [],
+        "expected": [
+          "review_version/open-latest"
+        ]
+      },
+      {
+        "request": "Let me see the newest version",
+        "path": [
+          "read_notes/select-latest-version",
+          "read_notes/read-version-notes"
+        ],
+        "skipped": [],
+        "expected": [
+          "review_version/open-latest"
+        ]
+      },
+      {
+        "request": "Move ORBIT_sh0040_anim to pending review.",
+        "path": [
+          "submit_task/choose-animation-task"
+        ],
+        "skipped": [
+          "submit_task/send-task-for-review"
+        ],
+        "expected": [
+          "submit_task/choose-animation-task",
+          "submit_task/send-task-for-review"
+        ]
+      }
+    ]
+  },
+  "own": {
+    "total": 151,
+    "supported": 75,
+    "routed": 16,
+    "correct": 16,
+    "wrong_supported": 0,
+    "wrong_unsupported": 0,
+    "silent_unsupported": 0,
+    "routed_median_ms": 126.68,
+    "mismatches": []
+  },
+  "own-authored": {
+    "total": 151,
+    "supported": 75,
+    "routed": 17,
+    "correct": 17,
+    "wrong_supported": 0,
+    "wrong_unsupported": 0,
+    "silent_unsupported": 0,
+    "routed_median_ms": 105.98,
+    "mismatches": []
+  },
+  "prototype-router": {
+    "total": 151,
+    "supported": 75,
+    "routed": 21,
+    "correct": 21,
+    "wrong_supported": 0,
+    "wrong_unsupported": 0,
+    "silent_unsupported": 0,
+    "routed_median_ms": 74.28,
+    "mismatches": []
+  },
+  "local-combined": {
+    "total": 151,
+    "supported": 75,
+    "routed": 29,
+    "correct": 29,
+    "wrong_supported": 0,
+    "wrong_unsupported": 0,
+    "silent_unsupported": 0,
+    "routed_median_ms": 127.05,
+    "mismatches": []
+  },
+  "local-consensus": {
+    "total": 151,
+    "supported": 75,
+    "routed": 38,
+    "correct": 37,
+    "wrong_supported": 1,
+    "wrong_unsupported": 0,
+    "silent_unsupported": 0,
+    "routed_median_ms": 133.46,
+    "mismatches": [
+      {
+        "request": "Move ORBIT_sh0040_anim to pending review.",
+        "path": [
+          "submit_task/choose-animation-task"
+        ],
+        "skipped": [
+          "submit_task/send-task-for-review"
+        ],
+        "expected": [
+          "submit_task/choose-animation-task",
+          "submit_task/send-task-for-review"
+        ]
+      }
+    ]
+  },
+  "challenge-consensus": {
+    "total": 20,
+    "supported": 10,
+    "routed": 7,
+    "correct": 7,
+    "wrong_supported": 0,
+    "wrong_unsupported": 0,
+    "silent_unsupported": 0,
+    "routed_median_ms": 199.23,
+    "mismatches": []
+  },
+  "pending_transition": {
+    "splits-local-consensus": true,
+    "splits-codex": true
+  }
+}

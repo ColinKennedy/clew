@@ -1,0 +1,25 @@
+name: Lint
+
+on:
+  pull_request:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Ruff
+        run: uv run --locked ruff check .
+      - name: Type checking
+        run: uv run --locked --extra mcp mypy
+      - name: Public API (privata)
+        run: uv run --locked privata
+      - name: Unused code (deadcode)
+        run: uv run --locked deadcode src --tach-config tach.toml

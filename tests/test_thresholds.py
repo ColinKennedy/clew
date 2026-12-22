@@ -1,0 +1,260 @@
+"""The threshold test runs from one file, replays saved AI answers and works without a model."""
+
+import json
+from contextlib import contextmanager
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+import yaml
+
+from clew.cli import main
+from clew.config import RankingConfig
+from clew.evaluation import AgentRun, evaluate, load_cases
+from clew.index import SearchIndex
+from clew.loader import load_library
+from clew.matrix import conditions
+from clew.planning import PlannedStep, Planner, StepKind, StepRole
+from clew.thresholds import MissingReplies, ThresholdHost, ThresholdTest, run_thresholds
+
+FEATURE = """\
+Feature: Notes
+  Scenario: Notes
+    # step: open-notes
+    When the user opens the notes panel
+    # step: save-note
+    When the user saves the note
+"""
+CASES = """\
+Feature: Requests
+  Scenario: Open
+    When request open the notes panel
+    Then path notes/open-notes
+  @holdout
+  Scenario: Weather
+    When request show the weather
+    Then reject request
+"""
+
+calls: list[tuple[str, str, str]] = []
+
+
+class Splitter:
+    def __init__(self, model: str, prompt: str) -> None:
+        self.who = model, prompt
+
+    def itemize(self, request: str) -> list[str]:
+        calls.append((*self.who, request))
+        if self.who[0] == "broken":
+            raise ValueError("not JSON")
+        if self.who[0] == "offline":
+            raise ConnectionError("no network")
+        return ["open the notes panel"] if self.who[0] == "eager" else [request]
+
+
+@contextmanager
+def connect(model, prompt):
+    yield Splitter(model, prompt)
+
+
+def host() -> ThresholdHost:
+    return ThresholdHost(connect=connect, judges=False)
+
+
+class Reasoner(Splitter):
+    def judge(self, intent, candidates):
+        calls.append((*self.who, intent))
+        return [1, 0]
+
+
+@contextmanager
+def connect_reasoner(model, prompt):
+    yield Reasoner(model, prompt)
+
+
+def judging_host() -> ThresholdHost:
+    return ThresholdHost(connect=connect_reasoner)
+
+
+@pytest.fixture
+def project(tmp_path: Path):
+    calls.clear()
+    (tmp_path / "scenarios").mkdir()
+    (tmp_path / "scenarios/notes.feature").write_text(FEATURE, encoding="utf-8")
+    (tmp_path / "scenarios/notes.layout.yaml").write_text(
+        "start: [notes]\nsteps:\n  open-notes: {blue: notes}\n  save-note: {blue: notes}\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "cases.feature").write_text(CASES, encoding="utf-8")
+
+    def write(**changes: object) -> Path:
+        data = {
+            "scenarios": "scenarios", "cases": ["cases.feature"], "embeddings": False,
+            "settings": {"min_keyword": 0}, **changes,
+        }
+        path = tmp_path / "thresholds.yaml"
+        path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+        return path
+
+    return write
+
+
+def test_command_needs_no_ai_and_checks_limits(project, tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary.md"))
+    test = project(
+        sweeps={"min_coverage": [0.5, 1]},
+        candidates={"never": {"min_keyword": 1000, "weights.meaning": 0}},
+        limits={"min_right": 1, "max_wrong": 0},
+    )
+    out = tmp_path / "out"
+    assert main(["thresholds", str(test), "--output", str(out)]) == 0
+    rows = json.loads((out / "thresholds.json").read_text(encoding="utf-8"))
+    assert [row["kind"] for row in rows] == ["start", "compare", "candidate", "sweep", "sweep"]
+    assert rows[2]["changes"] == {"min_keyword": 1000, "weights.meaning": 0}
+    assert rows[0]["tuning"]["right"] == rows[0]["holdout"]["right"] == 1
+    assert [row["shipped"] for row in rows[3:]] == [True, False]
+    # A setting that accepts nothing refuses correctly but misses the real request.
+    assert rows[2]["tuning"]["missed"] == rows[2]["holdout"]["right"] == 1
+    assert "**Passed**" in (tmp_path / "summary.md").read_text(encoding="utf-8")
+    assert "__THRESHOLD_DATA__" not in (out / "thresholds.html").read_text(encoding="utf-8")
+    assert (out / "thresholds.png").is_file()
+
+    strict = project(settings={"min_keyword": 1000}, limits={"min_right": 1})
+    assert main(["thresholds", str(strict), "--output", str(out)]) == 1
+    assert "below min_right" in capsys.readouterr().out
+
+
+def test_replies_are_asked_once_then_replayed(project, tmp_path, capsys):
+    fields = dict(host="test_thresholds:host", replies="replies.jsonl", models=["plain", "eager"])
+    path = project(**fields)
+    out = tmp_path / "out"
+    assert main(["thresholds", str(path), "--output", str(out)]) == 2
+    assert "--live" in capsys.readouterr().err and not calls
+    incomplete = json.loads((out / "thresholds.json").read_text(encoding="utf-8"))
+    assert incomplete[0]["tuning"]["unanswered"] == incomplete[0]["holdout"]["unanswered"] == 1
+    assert all(case["actual"] == [] for case in incomplete[0]["cases"])
+    assert "**Incomplete**" in (out / "thresholds.md").read_text(encoding="utf-8")
+    with pytest.raises(MissingReplies, match="too low"):
+        run_thresholds(ThresholdTest.load(path), out, live=True, max_calls=3)
+    report = run_thresholds(ThresholdTest.load(path), out, live=True)
+    assert len(calls) == 4
+    outcomes = {row["model"]: row["holdout"] for row in report.rows}
+    assert outcomes["plain"]["right"] == 1 and outcomes["eager"]["wrong"] == 1
+
+    replayed = run_thresholds(ThresholdTest.load(path), out)
+    assert replayed.rows == report.rows and len(calls) == 4
+    changed = project(**fields, prompts={"base": "Be brief"})
+    with pytest.raises(MissingReplies):
+        run_thresholds(ThresholdTest.load(changed), out)
+
+
+def observing_host() -> ThresholdHost:
+    return ThresholdHost(observe=lambda case: replace(case.state, visible=frozenset({case.name})))
+
+
+def test_host_supplies_the_state_its_app_reports(project, tmp_path, monkeypatch):
+    seen = []
+    plan_request = Planner.plan_request
+
+    def record(self, request, state, **options):
+        seen.append(state.visible)
+        return plan_request(self, request, state, **options)
+
+    monkeypatch.setattr(Planner, "plan_request", record)
+    path = project(host="test_thresholds:observing_host")
+    run_thresholds(ThresholdTest.load(path), tmp_path / "out", jobs=1)
+    assert set(seen) == {frozenset({"cases: Open"}), frozenset({"cases: Weather"})}
+
+
+def test_judge_replies_are_replayed_too(project, tmp_path):
+    path = project(host="test_thresholds:judging_host", replies="replies.jsonl",
+                   settings={"min_keyword": 0, "judge_margin": 1})
+    live = run_thresholds(ThresholdTest.load(path), tmp_path / "out", live=True)
+    saved = [json.loads(line) for line in (tmp_path / "replies.jsonl").read_text().splitlines()]
+    assert {row["job"] for row in saved} == {"itemize", "judge"}
+    asked = len(calls)
+    assert run_thresholds(ThresholdTest.load(path), tmp_path / "out").rows == live.rows
+    assert len(calls) == asked
+
+
+def test_bad_answers_are_saved_but_outages_are_not(project, tmp_path):
+    fields = dict(host="test_thresholds:host", replies="replies.jsonl")
+    broken = ThresholdTest.load(project(**fields, models=["broken"]))
+    report = run_thresholds(broken, tmp_path / "out", live=True)
+    assert report.rows[0]["tuning"]["error"] == 1 and report.problems
+    saved = (tmp_path / "replies.jsonl").read_text(encoding="utf-8")
+    offline = ThresholdTest.load(project(**fields, models=["offline"]))
+    with pytest.raises(ConnectionError):
+        run_thresholds(offline, tmp_path / "out", live=True)
+    assert (tmp_path / "replies.jsonl").read_text(encoding="utf-8") == saved
+
+
+def test_worker_processes_give_the_same_rows(project, tmp_path):
+    sweeps = {"min_coverage": [0, 0.3, 0.5, 0.8, 1], "beam_width": [1, 2, 4]}
+    test = ThresholdTest.load(project(sweeps=sweeps))
+    serial = run_thresholds(test, tmp_path / "one", jobs=1)
+    parallel = run_thresholds(test, tmp_path / "two", jobs=2)
+    assert serial.rows == parallel.rows
+    assert len(run_thresholds(test, tmp_path / "three", only=["beam_width"]).rows) == 4
+    output = tmp_path / "selected"
+    assert main([
+        "thresholds", str(project(sweeps=sweeps)), "--output", str(output),
+        "--only", "min_coverage", "--only", "beam_width",
+    ]) == 0
+    rows = json.loads((output / "thresholds.json").read_text(encoding="utf-8"))
+    assert {row["setting"] for row in rows if row["kind"] == "sweep"} == set(sweeps)
+
+
+@pytest.mark.parametrize("changes", [
+    {"typo": 1}, {"sweeps": {"nope": [1]}}, {"sweeps": {"beam_width": [1.5]}},
+    {"sweeps": {"weights.keyword": [-1]}}, {"limits": {"min_right": 2}},
+    {"matching": ["psychic"]}, {"cases": []},
+])
+def test_bad_files_fail_before_any_work(project, tmp_path, changes):
+    with pytest.raises(ValueError):
+        run_thresholds(ThresholdTest.load(project(**changes)), tmp_path / "out")
+    assert not (tmp_path / "out").exists()
+
+
+def test_rejected_request_is_graded_by_evaluate(project, tmp_path):
+    path = project()
+    library = load_library(path.parent / "scenarios")
+    planner = Planner(library, SearchIndex.build(library))
+    case = load_cases(path.parent / "cases.feature")[1]
+    assert case.reject and case.expected == ()
+    for route, passed in ((("GAP", "GAP"), True), (("GAP", "notes/open-notes"), False)):
+        [row] = evaluate([case], planner, min_route_score=1,
+                         agent=lambda *_, route=route: AgentRun(route))
+        assert row["grade"]["passed"] is passed
+        assert row["distance"] == int(not passed)
+
+
+@pytest.mark.parametrize(("extra", "outcome"), [("action", "wrong"), ("gap", "missed")])
+def test_route_grading_checks_extra_actions_and_gaps(
+    project, tmp_path, monkeypatch, extra, outcome,
+):
+    plan_request = Planner.plan_request
+
+    def add_extra(self, request, state, **options):
+        plan = plan_request(self, request, state, **options)
+        if request != "open the notes panel":
+            return plan
+        extra_step = (
+            plan.steps[0] if extra == "action" else
+            PlannedStep(StepKind.GAP, StepRole.REQUIREMENT, request, (0,))
+        )
+        return replace(plan, steps=(*plan.steps, extra_step))
+
+    monkeypatch.setattr(Planner, "plan_request", add_extra)
+    report = run_thresholds(ThresholdTest.load(project()), tmp_path / "out", jobs=1)
+    assert report.rows[0]["cases"][0]["outcome"] == outcome
+
+
+def test_settings_by_name_reach_config_and_matrix():
+    config = RankingConfig().with_settings({"weights.ui": 0.5, "beam_width": 2, "fusion": "rrf"})
+    assert (config.weights.ui, config.beam_width, config.fusion) == (0.5, 2, "rrf")
+    assert RankingConfig().with_settings({}) == RankingConfig()
+    [cell] = conditions({"thresholds": {"narrow": {"beam_width": 1, "fill_penalty": 0.3}}},
+                        RankingConfig(), [("a", "b")])
+    assert cell.config.beam_width == 1 and type(cell.config.beam_width) is int
+    assert cell.config.fill_penalty == 0.3

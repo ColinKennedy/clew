@@ -1,0 +1,11 @@
+version: 1
+feature: check_job.feature
+scenario: Submit a review job and check its result
+start: [job_monitor]
+chunks:
+  review-job: [submit-review, check-review]
+steps:
+  submit-review:
+    blue: job_monitor/submit[pass]
+  check-review:
+    orange: job_monitor

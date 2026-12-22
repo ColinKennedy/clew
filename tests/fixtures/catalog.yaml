@@ -1,0 +1,14 @@
+# Widget catalog covering the widgets host's scenarios/ and the good fixtures use.
+# Format: see clew.lint.Catalog.
+widgets:
+  project_picker:
+    elements: [item]
+  shot_list:
+    elements: [row, filter]
+  shot_detail: {}
+  version_list:
+    elements: [row]
+  version_preview:
+    elements: [status_badge, play_button]
+  chat:
+    elements: [input]

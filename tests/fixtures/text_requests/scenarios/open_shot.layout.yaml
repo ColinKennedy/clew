@@ -1,0 +1,25 @@
+version: 1
+feature: open_shot.feature
+scenario: Open a shot and review its latest version
+chunks:
+  find-shot: [pick-project, pick-shot]
+  review-version: [pick-version, check-status]
+start: [project_picker]
+steps:
+  pick-project:
+    blue: project_picker/item[<project>]
+    orange: shot_list
+    show: [shot_list]
+  pick-shot:
+    blue: shot_list/row[<shot>]
+    orange: shot_detail
+    show:
+      shot_detail: {next_to: shot_list}
+      version_list: {next_to: shot_detail}
+    collapse: [project_picker]
+  pick-version:
+    blue: version_list/row[latest]
+    orange: version_preview
+    show: [version_preview]
+  check-status:          # orange only
+    orange: version_preview/status_badge

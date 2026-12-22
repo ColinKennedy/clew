@@ -1,0 +1,9 @@
+version: 1
+feature: create.feature
+scenario: Create and approve an asset
+start: [assets]
+steps:
+  create:
+    blue: assets/create[<ref>]
+  approve:
+    blue: assets/approve[<ref>]

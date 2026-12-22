@@ -1,0 +1,125 @@
+"""Exercise the experimental grammar without a UI, an index or a model."""
+
+import pytest
+
+from .interpret import frame_answer, interpret
+from .routes import FRAMES, NOTES
+
+
+def one(text):
+    choices, stage = interpret(text, {})
+    assert stage == "matched" and len(choices) == 1
+    return choices[0][0]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Can I read the most recent version's comments?",
+        "What have the reviewers said about the newest take?",
+        "Show me feedback left on this shot's latest version.",
+        "What feedback does the latest version have?",
+    ],
+)
+def test_notes_with_an_owner(text):
+    goal = one(text)
+    assert goal.name == NOTES and goal.latest and not goal.body
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Please leave a note on this version saying “Keep A AND B, then fade.”",
+        'Write a comment "Keep A AND B, then fade." for the selected take.',
+        "Post a review note: 'Keep A AND B, then fade.'",
+    ],
+)
+def test_note_payload(text):
+    goal = one(text)
+    assert goal.name == "write-note" and not goal.latest
+    assert goal.body == "Keep A AND B, then fade."
+
+
+def test_quoted_text_does_not_choose_the_target_or_cancel_the_action():
+    goal = one('Add a comment to the selected take saying "No, use latest sh0040."')
+    assert goal.body == "No, use latest sh0040."
+    assert not goal.specific and not goal.latest
+
+
+@pytest.mark.parametrize(
+    "request_text,kind",
+    [
+        ("What is the frame range for the selected shot?", "range"),
+        ("How many frames are in this shot?", "count"),
+        ("Which frame does this shot begin on?", "first"),
+        ("What's the final frame of this shot?", "last"),
+        ("Show me the first and last frames of this shot.", "range"),
+    ],
+)
+def test_frame_kind(request_text, kind):
+    goal = one(request_text)
+    assert goal.name == FRAMES and goal.answer == kind
+
+
+def test_frame_numbering():
+    assert frame_answer("first", 1001, 1008) == 1001
+    assert frame_answer("last", 1001, 1008) == 1008
+    assert frame_answer("count", 1001, 1008) == 8
+    assert frame_answer("count", 1001, 1001) == 1
+    assert frame_answer("range", 1001, 1008) == [1001, 1008]
+    with pytest.raises(ValueError):
+        frame_answer("count", 1001, 1000)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Do not post a comment about timing",
+        "Leave a note on the selected take",
+        "Write a note about the shadows on the other version",
+        "Write a comment about lighting for Alex",
+        'Post a comment "hello" then archive the project',
+        'Post "a" and "b" as comments',
+        "Look at the latest take's soundtrack",
+        "Show the frame rate of the shot",
+        "What's the last frame on sh9999?",
+        "Open the latest version of sh9999",
+        "Read both versions' notes",
+        "Move task ORBIT_sh0090_anim to in progress",
+        "Delete feedback on this version",
+        "Add a comment to each version",
+        'Write a note saying "unclosed',
+        "Show the notes then do not play this version",
+        "Read the newest version's notes; send them to me",
+        "Open the latest version and put it into pending review",
+        "Play this version then change its status to in progress",
+        'Write a note on the current latest version saying "Keep it."',
+    ],
+)
+def test_no_partial_requests(text):
+    assert not interpret(text, {})[0]
+
+
+def test_newlines_preserve_order():
+    choices, _ = interpret("Open the latest version\nPlay it. Then check its status.", {})
+    assert [options[0].name for options in choices] == [
+        "open-latest",
+        "play-preview",
+        "read-status",
+    ]
+
+
+def test_answer_depends_only_on_the_shown_values():
+    from .accuracy import respond
+
+    run = {"done": True, "observed": {"shown": [9, 17], "source": {"count": 0}}}
+    assert respond(run, "count")["reply"] == 9
+    assert "reply" not in respond(dict(run, done=False), "count")
+    assert "reply" not in respond({"done": True, "observed": {}}, "count")
+
+
+def test_both_gains_and_losses_count():
+    from .accuracy import paired
+
+    assert paired([True, False], [False, True]) == {"gained": 1, "lost": 1, "sign_test": 1}
+    assert paired([False] * 6, [True] * 6)["sign_test"] == 2 / 64
