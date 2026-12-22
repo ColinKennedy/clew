@@ -29,3 +29,10 @@ test_pytest_plugin.py. The first tutorial check caught import formatting
 and showed why running a test file as a script was insufficient. The
 [docs check](../../tests/test_docs.py) now invokes both test runners.
 These checks use stand-ins and do not measure a live agent's performance.
+
+The first [Windows matrix run](https://github.com/ColinKennedy/clewkit/actions/runs/50967361977)
+selected Python 3.15.3 for stable. ONNX Runtime 1.32.0 had no compatible
+distribution, so installation stopped before pytest. Check syntax on the
+latest stable interpreter and fall back to 3.14 for tests only on that
+specific install error. A compatible lock automatically restores the full
+stable run. Keep 3.11 and 3.12 strict.

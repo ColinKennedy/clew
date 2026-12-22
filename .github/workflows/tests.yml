@@ -58,15 +58,28 @@ jobs:
           python-version: ${{ matrix.python == 'stable' && '3.x' || matrix.python }}
           check-latest: true
           allow-prereleases: false
+      - name: Check syntax and select the test interpreter
+        working-directory: clewkit
+        shell: bash
+        run: |
+          python -m compileall -q src tests
+          version="${{ steps.python.outputs.python-version }}"
+          if ! uv sync --locked --extra mcp --extra pytest --python "$version" 2>sync.log; then
+            cat sync.log
+            if [[ "${{ matrix.python }}" != stable ]] ||
+               ! grep -q 'Distribution .*onnxruntime==.*source distribution or wheel' sync.log; then
+              exit 1
+            fi
+            echo "::warning::ONNX Runtime has no wheel for $version. Running tests on Python 3.14."
+            version=3.14
+          fi
+          echo "UV_PYTHON=$version" >> "$GITHUB_ENV"
+          echo "Syntax checked on Python ${{ steps.python.outputs.python-version }}. Tests on Python $version." >> "$GITHUB_STEP_SUMMARY"
       - name: Run and lint documentation examples
         working-directory: clewkit
-        env:
-          UV_PYTHON: ${{ steps.python.outputs.python-path }}
         run: uv run --locked --extra mcp --extra pytest pytest -q tests/test_docs.py
       - name: ClewKit tests
         working-directory: clewkit
-        env:
-          UV_PYTHON: ${{ steps.python.outputs.python-path }}
         run: uv run --locked --extra mcp --extra pytest pytest -q --ignore=tests/test_docs.py
       - name: Host integration
         if: vars.CLEW_HOST_REPOSITORY != '' && matrix.python == 'stable'
