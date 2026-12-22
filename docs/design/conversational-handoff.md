@@ -77,6 +77,15 @@ interpret. At the outset all 16 clear requests and all 16 uncertain
 requests went to the host. A greeting, timing courtesy or closing thanks
 could occupy a separate clause. The individual actions already matched.
 
-Test recognizing an existing courtesy only at an outside boundary.
-Preserve anything the app already recognizes as an action. Never delete a
-clause just because the surrounding instructions match well.
+The first attempt ignored separate greetings and thanks at an outside
+boundary. It recovered 15 of 16. “For me when you get a chance” still
+failed. The second attempt gives a whole sequence the same courtesy
+handling as a single step. After the original match fails at an edge,
+try the existing prefix or ending there. Require at least two complete,
+unique commands in the remainder. Decline this shortcut for free text.
+The local run completed 16 of 16 and deferred all 16 uncertain versions.
+No scenario wording or list of courtesy phrases changed.
+
+The tests also keep an explicitly authored “thank you” action, preserve
+quoted text, and check eight requests over 1,024 characters. A length
+limit must never turn the beginning of a paragraph into permission.

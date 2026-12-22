@@ -1119,7 +1119,20 @@ class PhraseIndex:
                 choices[i] = self._second(parts[i], rank)
             if not choices[i] and _owner_index(parts[i]) is not None:
                 return ()
-        annotate(clew_parts=len(parts), clew_matched=sum(bool(c) for c in choices))
+        # One courtesy may surround the entire sequence as well as each
+        # individual command. Only reconsider unmatched edges, after
+        # checking for literal actions and references on the original text.
+        outer = tokens if choices[0] else _trim(tokens, _PREFIXES, start=True)
+        if not choices[-1]:
+            outer = _trim(outer, _ENDINGS, start=False)
+        if outer is not tokens:
+            inner = [*outer[:-1], outer[-1].rstrip(".?!")]
+            groups = [self._one(part) if part else () for part in _parts(inner)]
+            if len(groups) >= 2 and all(
+                len(g) == 1 and not self._free.intersection(g[0].values) for g in groups
+            ):
+                choices = groups
+        annotate(clew_parts=len(choices), clew_matched=sum(bool(c) for c in choices))
         # When only the second search recognized a fragment, leave the whole
         # request to the existing planner, just as before this search.
         if not direct and not all(choices):

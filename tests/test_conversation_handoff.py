@@ -21,6 +21,8 @@ from test_phrases import PICK, PLAY, SCREEN, planner, resolve
 BY_ID = {c.case: c for c in CASES}
 with (ROOT / "conversation.tsv").open(encoding="utf-8", newline="") as f:
     PAIRS = list(csv.DictReader(f, delimiter="\t"))
+with (ROOT / "compound.tsv").open(encoding="utf-8", newline="") as f:
+    SEQUENCES = list(csv.DictReader(f, delimiter="\t"))
 PARAGRAPHS = json.loads((ROOT / "paragraphs.json").read_text(encoding="utf-8"))
 
 UNCERTAIN = [
@@ -52,6 +54,8 @@ def test_inventory():
     assert all(len(row["verbose"].split()) >= 50 for row in PAIRS)
     assert len(PARAGRAPHS) == 8
     assert all(len(t.split()) >= 120 and "\n\n" in t for t in PARAGRAPHS.values())
+    assert len(SEQUENCES) == len({row["case"] for row in SEQUENCES}) == 16
+    assert all(row["case"] in AUTOMATIC for row in SEQUENCES)
 
 
 def assert_handoff(tools, driver, text, mode="classic"):
@@ -65,6 +69,7 @@ def assert_handoff(tools, driver, text, mode="classic"):
     assert gap["needs_agent"] and not gap["awaiting_reply"]
     assert not result["bindings"] and not result["unbound"] and not result["example_defaults"]
     packet = result["handoff"]
+    assert tools.session.proposal.plan.handoff == packet
     assert packet["request"] == text and packet["reason"] and packet["detail"]
     assert packet["detail"] in result["guidance"]
     assert tools.show_plan()["handoff"] == packet
@@ -94,6 +99,35 @@ def test_use_the_local_route_first(row, mode, style):
     assert result["auto_started"] and result["status"] == PlanStatus.DONE
     assert not result["handoff"] and not result["cancelled"] and not result["batch_called"]
     case.check_result(driver)
+
+
+@pytest.mark.parametrize("mode", ["classic", "batched"])
+@pytest.mark.parametrize("row", SEQUENCES, ids=lambda r: r["case"])
+def test_a_courtesy_can_surround_two_actions_but_a_condition_still_matters(row, mode):
+    case = BY_ID[row["case"]]
+    tools, driver = host_for(case)
+    assert_handoff(tools, driver, row["uncertain"], mode)
+    tools.discard_plan()
+    result = tools.propose_plan(row["clear"], matching=mode)
+    assert result["auto_started"] and not result["handoff"] and not result["batch_called"]
+    assert result["status"] == PlanStatus.DONE
+    case.check_result(driver)
+
+
+@pytest.mark.parametrize("key,text", PARAGRAPHS.items(), ids=PARAGRAPHS)
+def test_never_clip_a_long_request_to_a_recognized_first_sentence(key, text):
+    case = BY_ID[key]
+    tools, driver = host_for(case)
+    request = (
+        f"{case.request}.\n\n{text}\n\n"
+        "I know that's a lot of context for what sounded like a very simple thing when I "
+        "started talking. I'm reading these messages off two screens and the dates don't "
+        "line up, so the instruction at the beginning might refer to a different record. "
+        "Please check the dates in both conversations before you touch anything, and leave "
+        "everything as it is until you can tell which one is current."
+    )
+    assert len(request) > 1024
+    assert_handoff(tools, driver, request)
 
 
 @pytest.mark.parametrize("row", PAIRS, ids=lambda r: r["case"])
@@ -141,6 +175,9 @@ def test_long_text_inside_a_quoted_value_stays_local(row):
         "Cancel.",
         "Never mind.",
         "Mute C8. Actually, never mind.",
+        "Mute C8. Actually, stop.",
+        "Open channel C8. Stop.",
+        "Mute C8. Cancel.",
         "Please open channel C8 and mute it. Actually stop.",
         "Open channel C8, no, never mind.",
         "Mute the channel. Don't do that.",
@@ -186,6 +223,38 @@ def test_mentioning_a_stop_is_not_itself_a_cancellation(text):
     p.itemizer = None
     result = tools.propose_plan(text)
     assert not result["cancelled"] and result["handoff"] and not driver.actions
+
+
+def test_authored_action_or_quoted_content_takes_priority_over_politeness():
+    thanks = Step(
+        "thank", action="Send a thank you", blue=Target("music", "thank"),
+        phrases=("thank you",),
+    )
+    p = planner(PICK, PLAY, thanks, check=resolve)
+    command = "Open song Ab3 and play the preview. Thank you."
+    assert p.plan_request(command, SCREEN).path == ["music/pick", "music/play", "music/thank"]
+    for extra in ("only when ready", "please delete the original", "unless I cancel"):
+        text = f"Hey there, open song Ab3, {extra}, then play the preview."
+        assert p.plan_request(text, SCREEN).path == ["GAP"]
+    write = Step(
+        "note", action="Save <text>", blue=Target("music", "note[<text>]"),
+        phrases=("save <text>",),
+    )
+    p = planner(PICK, write, check=resolve, text=("text",))
+    text = 'Open song Ab3 and save "Thanks, and never mind."'
+    plan = p.plan_request(text, SCREEN)
+    assert plan.path == ["music/pick", "music/note"]
+    assert plan.bindings["text"] == "Thanks, and never mind."
+
+
+@pytest.mark.parametrize("command", ["Stop playback", "Cancel the recording"])
+def test_named_stop_actions_are_ordinary_commands(command):
+    step = Step(
+        "transport", action=command, blue=Target("music", "button"),
+        phrases=(command,),
+    )
+    plan = planner(step).plan_request(command, SCREEN)
+    assert not plan.cancelled and plan.path == ["music/transport"]
 
 
 def test_host_retry_still_has_to_resolve_the_exact_record_and_respect_a_pin():

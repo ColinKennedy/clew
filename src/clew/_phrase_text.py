@@ -197,6 +197,10 @@ def withdrawn(request: str) -> bool:
     tail: list[str] = []
     for word in reversed(words):
         if word.endswith((",", ".", ";", "!", "?")) or word == "then":
+            if tail in (["stop"], ["cancel"]) and (
+                word.endswith((".", ";", "!", "?")) or word == "actually,"
+            ):
+                return True
             break
         tail.append(word)
         if len(tail) > 5:

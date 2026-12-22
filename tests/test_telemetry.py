@@ -630,6 +630,18 @@ def test_phrase_matching_and_host_lookup_are_traced() -> None:
         assert spans[child].parent == spans[parent].context
     assert "clew.plugin.itemizer" not in spans
 
+    _EXPORTER.clear()
+    planner.plan_request("play a clip if the room is empty", ObservedState())
+    spans = {s.name: s for s in finished()}
+    recorded = spans["clew.planner.phrases"].attributes
+    assert recorded and recorded["clew.verification.failure"] == "unverified_request"
+    _EXPORTER.clear()
+    planner.plan_request("play a clip. Actually, never mind.", ObservedState())
+    spans = {s.name: s for s in finished()}
+    recorded = spans["clew.planner.request"].attributes
+    assert recorded and recorded["clew.cancelled"] is True
+    assert "clew.plugin.resolve_phrase" not in spans
+
 
 def test_filler_and_verification_of_a_choice_have_separate_spans() -> None:
     from clew import (

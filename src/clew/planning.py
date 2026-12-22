@@ -1598,6 +1598,10 @@ class Planner:
                     for s in steps
                 ],
             }
+        reason = None
+        if not complete:
+            reason = route.failure if matches else "unverified_request"
+            annotate(clew_verification_failure=reason)
         annotate(clew_plan_steps=len(steps), clew_complete=complete)
         return Plan(
             intents,
@@ -1608,9 +1612,7 @@ class Planner:
             bindings=route.bindings if complete else {},
             deferred_slots=frozenset(route.deferred_slots) if complete else frozenset(),
             requires_review=complete and any(m.approximate for m in matches),
-            handoff_reason=None if complete else (
-                route.failure if matches else "unverified_request"
-            ),
+            handoff_reason=reason,
         )
 
     def _empty_trace(self, intents: tuple[str, ...]) -> RankingTrace:
