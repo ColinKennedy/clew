@@ -3,6 +3,9 @@
 Each directory contains a normal scenario and a corresponding layout.
 The projects share a two-record driver in [test_outcome_projects.py](../../test_outcome_projects.py).
 Use `uv run pytest tests/test_outcome_projects.py`. No model or sibling project is needed.
+The [GitHub Actions workflow](../../../.github/workflows/outcome-tests.yml) runs all four
+on pushes and pull requests with Python 3.11 and 3.14. To use the same minimal
+environment, run `uv run --locked --no-default-groups --group test pytest -q tests/test_outcome_projects.py`.
 
 The requests were written for this experiment before the scenarios and
 matcher changes. They are synthetic. Newsroom and dispatch are development

@@ -166,6 +166,7 @@ AUTOMATIC = frozenset((ROOT / "automatic.txt").read_text(encoding="utf-8").split
 
 def test_case_inventory():
     assert len({c.case for c in CASES}) == len({c.request for c in CASES}) == 192
+    assert len(AUTOMATIC) >= 80
     assert AUTOMATIC.issubset(c.case for c in CASES if c.result != "-")
     for project in PROJECTS:
         rows = [c for c in CASES if c.project == project]
