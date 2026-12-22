@@ -35,6 +35,42 @@ def names() -> list[str]:
     return [s.name for s in finished()]
 
 
+def test_compiling_field_names_is_nested_in_matching() -> None:
+    from clew import ObservedState, Planner, Scenario, SearchIndex, Step, Target
+
+    step = Step(
+        "look", look="the user looks at pressure", orange=Target("meter"),
+        phrases=("check the ambient pressure",),
+    )
+    library = {"gauge": Scenario("Telemetry gauge", (step,))}
+    planner = Planner(library, SearchIndex.build(library))
+    _EXPORTER.clear()
+    for _ in range(2):
+        assert planner.plan_request("read ambient pressure right now", ObservedState()).path == [
+            "gauge/look"
+        ]
+    [compiled] = [s for s in finished() if s.name == "clew.phrases.compile_commands"]
+    assert any(
+        s.name == "clew.phrases.match" and compiled.parent == s.context for s in finished()
+    )
+
+
+def test_outcome_report_records_creation(tmp_path, monkeypatch) -> None:
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "benchmarks"))
+    from splitter.generalization.outcome_run import save_trials
+
+    def trial(case, **kwargs):
+        return dict(case=case, grade="stopped", ms=0)
+
+    _EXPORTER.clear()
+    output = tmp_path / "report.jsonl"
+    save_trials(output, {"example": ["one"]}, trial)
+    [written] = [s for s in finished() if s.name == "clew.bench.outcomes"]
+    assert written.attributes["clew.path"] == str(output)
+    assert any(e.name == "clew.state.change" for e in written.events)
+    assert output.is_file()
+
+
 def test_span_records_attributes_and_errors() -> None:
     _EXPORTER.clear()
     with pytest.raises(ValueError), span("clew.test.work", clew_item_count=3, clew_skip=None):

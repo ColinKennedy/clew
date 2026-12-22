@@ -38,6 +38,7 @@ from typing import NotRequired, TypedDict, cast, get_args
 import numpy as np
 import numpy.typing as npt
 
+from clew._commands import CommandIndex
 from clew.binding import bind_step, slots_of
 from clew.config import EXPERIMENTAL_CATEGORIES, Matching, RankingConfig, RankingConfigData
 from clew.handoff import outside
@@ -595,7 +596,7 @@ class Planner:
     @cached_property
     def _phrase_index(self) -> PhraseIndex:
         """A lone authored action can name its owner even without alternate phrases."""
-        return PhraseIndex(self.lib.steps, self.text_slots)
+        return CommandIndex(self.lib.steps, self.text_slots)
 
     @classmethod
     def from_paths(
@@ -799,8 +800,8 @@ class Planner:
         """Try an entire authored request locally before calling an optional itemizer.
 
         An ambiguous match or a failed lookup in the current selection becomes
-        one gap. When no applicable step has a selected parent, the host's
-        optional itemizer can still plan the entire request from scratch.
+        one gap. An unrelated request can still go to the optional itemizer.
+        A splitter cannot supply permission for an unverified host action.
         In classic mode, UI preferences use ranked search to compare alternative surfaces.
         Batch matching keeps the host's phrase and record checks with any UI preference.
         """
@@ -810,7 +811,10 @@ class Planner:
         # complete phrases with checked records can authorize that request.
         owned = has_named_owner(request)
         phrases = self._phrase_index if owned else self._phrases
-        if phrases is not None and (owned or matching != "classic" or not ui_preferences):
+        checked = phrases if isinstance(phrases, CommandIndex) else None
+        if phrases is not None and (
+            owned or checked or matching != "classic" or not ui_preferences
+        ):
             matches = phrases.match(
                 request, state=state, rank=lambda text: self._rank_steps(text, state)
             )
@@ -825,12 +829,30 @@ class Planner:
                 if preferences and result.trace is not None:
                     result.trace["ui_preferences"] = list(preferences)
                 return replace(result, ui_preferences=preferences) if preferences else result
+            if checked and ui_preferences and matches == ():
+                options = self._phrase_options(
+                    split_clauses(request), state, _preferences(ui_preferences),
+                )
+                if all(len(g) == 1 and not g[0].approximate for g in options):
+                    matches = tuple(g[0] for g in options)
+            if (
+                checked and matches is None and self.itemizer is not None
+                and checked.overlaps(request)
+            ):
+                # An itemizer can drop a condition, scope or negation. A nearby
+                # step must still explain the user's complete original words.
+                annotate(clew_unverified_request=True)
+                return replace(
+                    self._local((), state, request, trace),
+                    ui_preferences=_preferences(ui_preferences),
+                )
             if matches is not None or self.itemizer is None:
                 local = self._local(matches or (), state, request, trace)
                 if (
                     not local.gaps
                     or not matches
                     or owned
+                    or checked
                     or any(m.choice or isinstance(m, ShortSelection) for m in matches)
                     or self.itemizer is None
                     or phrases.in_scope(matches[0], state)
@@ -855,13 +877,16 @@ class Planner:
             with outside("clew.plugin.itemizer", clew_request=request):
                 intents = self.itemizer.itemize(request)
                 annotate(clew_intent_count=len(intents))
-        return replace(
-            self.plan(
-                intents, state, trace=trace,
-                ui_preferences=ui_preferences, matching=matching, request=request,
-            ),
-            request=request,
+        result = self.plan(
+            intents, state, trace=trace,
+            ui_preferences=ui_preferences, matching=matching, request=request,
         )
+        if checked and any(s.step and s.step.phrases for s in result.steps):
+            annotate(clew_unverified_request=True)
+            return replace(
+                self._local((), state, request, trace), ui_preferences=_preferences(ui_preferences),
+            )
+        return replace(result, request=request)
 
     def plan(
         self,
@@ -1892,6 +1917,16 @@ class _Run:
                     add(self._spec(start, span, d, aligned, used))
         for spec in sorted(seen.values(), key=lambda s: (-s.strength, s.doc, s.span)):
             specs[spec.start].append(spec)
+        if isinstance(self.p._phrases, CommandIndex) and not self.authored:
+            # A complete field, selection or change rules out competing actions
+            # at every level. A whole scenario can otherwise add a contradictory
+            # write to the preceding selection, even before reaching the judge.
+            for i, intent in enumerate(self.intents):
+                refs = {f"{s.scenario}/{s.step_ids[0]}" for s in specs[i] if len(s.step_ids) == 1}
+                if match := self.p._phrases.outcome(intent, refs):
+                    scenario, _, step = match.ref.rpartition("/")
+                    if (scenario, step) in self.p._step_doc:
+                        self.authored[i] = match
         if self.authored:
             for i, choices in enumerate(specs):
                 if i in self.authored:

@@ -40,7 +40,10 @@ def execute(plan, driver, library):
     return state
 
 
-def trial(f, *, include_start=False, reasoner=None, matching="classic", planner_class=Planner):
+def trial(
+    f, *, include_start=False, reasoner=None, matching="classic", planner_class=Planner,
+    with_session=False,
+):
     import latency
     from PySide6.QtCore import QEvent
     InProcessDriver = host_module("integration.drivers").InProcessDriver
@@ -86,7 +89,7 @@ def trial(f, *, include_start=False, reasoner=None, matching="classic", planner_
 
         driver.execute = record
         session = None
-        if reasoner is not None:
+        if reasoner is not None or with_session:
             AcpGapFiller = host_module("integration.chat").AcpGapFiller
 
             from clew.session import Session

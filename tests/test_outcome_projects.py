@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+from copy import copy
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
@@ -118,10 +119,13 @@ class Case:
     result: str
     request: str
 
-    def run(self) -> bool:
+    def run(self, *, splitter=None) -> bool:
         """Return whether an automatic plan worked. An incorrect proposal always fails."""
         driver = Driver(self.project, self.start)
         planner = self.project.planner
+        if splitter:
+            planner = copy(planner)
+            planner.itemizer = planner.judge = splitter
         session = Session(planner, PlanTracker(driver, library=planner.lib), filler=None)
         expected = driver.data.copy()
         proposal = session.propose(self.request)
@@ -162,7 +166,7 @@ AUTOMATIC = frozenset((ROOT / "automatic.txt").read_text(encoding="utf-8").split
 
 def test_case_inventory():
     assert len({c.case for c in CASES}) == len({c.request for c in CASES}) == 192
-    assert AUTOMATIC <= {c.case for c in CASES if c.result != "-"}
+    assert AUTOMATIC.issubset(c.case for c in CASES if c.result != "-")
     for project in PROJECTS:
         rows = [c for c in CASES if c.project == project]
         assert len(rows) == 48
@@ -178,3 +182,41 @@ def test_outcome_project(case):
     success = case.run()
     if case.case in AUTOMATIC:
         assert success, case.request
+
+
+class Echo:
+    """Reproduce the accidental authorization that a literal split used to allow."""
+
+    def itemize(self, text):
+        return [text]
+
+    def judge(self, text, candidates):
+        return [0]
+
+
+@pytest.mark.parametrize("case", CASES, ids=lambda case: case.case)
+def test_installing_a_splitter_never_weakens_record_or_action_checks(case):
+    assert case.run(splitter=Echo()) == case.run()
+
+
+@pytest.mark.parametrize("case", [c for c in CASES if c.result == "-"], ids=lambda c: c.case)
+def test_unverified_action_cannot_be_authorized_by_a_splitter_alone(case):
+    planner = copy(case.project.planner)
+    planner.itemizer = planner.judge = Echo()
+    planner.resolve_phrase = None
+    driver = Driver(case.project, case.start)
+    assert planner.plan_request(case.request, driver.observe()).path == ["GAP"]
+
+
+@pytest.mark.parametrize("case", [c for c in CASES if c.result == "-"], ids=lambda c: c.case)
+def test_reject_conflicting_changes_before_judging(case):
+    class AcceptEverything:
+        def judge_batch(self, batch):
+            return [0] * len(batch.questions)
+
+    planner = copy(case.project.planner)
+    planner.batch_judge = AcceptEverything()
+    state = Driver(case.project, case.start).observe()
+    for mode in ("batched", "ai"):
+        plan = planner.plan_request(case.request, state, matching=mode)
+        assert plan.path == ["GAP"] and not plan.batch_called, case.request
