@@ -22,7 +22,7 @@ scores were 0.80918 and 0.78044. A difference of 0.02874 is within the
 - [x] Recognize different ways to request the same change using the
   existing examples, requirements and results. No extra author syntax.
 
-Start from ClewKit `eed200e` and QML-test `3f08536`. The local planner
+Start from ClewKit `eed200e` and test host `3f08536`. The local planner
 completed 200/232 and 18/56 separate rewrites. Keep every known success,
 stop all known refusals and reject any new wrong action. Aim for the
 prototype's 37/56 on the short requests and at least ten percentage
@@ -122,7 +122,7 @@ That is 38/48, up from 11/48. These results preceded the chat report below.
 
 ## “Select the latest anim version”
 
-Reproduced the user's five rows with ClewKit `d3920d5` and QML-test
+Reproduced the user's five rows with ClewKit `d3920d5` and test host
 `bdc1810`. The initial version was `ORBIT_sh0060_comp_v002`. A test
 splitter returning exactly the recorded “Select the latest version”
 caused the ranker to offer both steps in the notes scenario. It used
@@ -147,7 +147,7 @@ meaning of “signed” or “anim” and the ordering of its records.
 
 Each fraction counts correct automatic completions out of supported
 requests. The earlier and later runs used the same 189 examples in
-QML-test at `3f08536`, with AI disabled. The [paired results](../../benchmarks/splitter/generalization/outcome-audit.tsv)
+the test host at `3f08536`, with AI disabled. The [paired results](../../benchmarks/splitter/generalization/outcome-audit.tsv)
 include all requests and both timings. They compare ClewKit `eed200e`
 with the combined matcher including the ordered selection check.
 The `anim` conversation above uses newer host code and is a separate test.
@@ -166,7 +166,7 @@ run to require each individual success in future tests.
 
 | Requests | Before | After | What did not complete automatically |
 | --- | ---: | ---: | --- |
-| Original QML-test | 200/232 | 211/232 | 21 uncovered |
+| Original test host | 200/232 | 211/232 | 21 uncovered |
 | Short rewrites | 18/56 | 38/56 | 16 uncovered, 2 for review |
 | Newsroom | 6/24 | 20/24 | 4 uncovered |
 | Dispatch | 7/24 | 22/24 | 2 uncovered |
@@ -198,8 +198,8 @@ went from 14.28 to 16.07 seconds. More requests now execute actions.
 The first candidate run gave 42.06 ms and 46.75 ms on the two sets of
 shared successes. The rerun was slower. The clear gain is accuracy.
 
-To reproduce the comparison, run from this checkout with QML-test's
-Python environment and Qt offscreen. Put the ClewKit revision's `src`
+To reproduce the comparison, set up the [optional host](optional-host.md)
+and use its Python environment with Qt offscreen. Put the ClewKit revision's `src`
 first on `PYTHONPATH`, followed by the frozen host's `src` and `benchmarks`.
 Run `python -m benchmarks.splitter.generalization.outcome_run before.jsonl`
 and repeat with the other ClewKit revision and a fresh `after.jsonl`.
@@ -260,4 +260,4 @@ runs all four hosts and the local regression suite on Python 3.11 and
 3.14 without a sibling checkout or a model. It protects individual
 successes, both reviewed rewrites, 386 refusals, 1,108 changed commands
 and 560 changed rewrites. The optional integration tests replay the
-same requests against QML-test and check the resulting data.
+same requests against the host and check the resulting data.

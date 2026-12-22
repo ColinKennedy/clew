@@ -19,7 +19,7 @@ to an AI would also make easy requests slower.
 - [x] Check clear retractions separately. A cancellation ends the request.
   A quoted instruction or a correction can still require interpretation.
 - [x] Exercise a host retry with a scripted interpretation, recheck the
-  resulting action against live records and pins, and test QML-test chat.
+  resulting action against live records and pins, and test the host's chat.
 - [ ] Run the model-free tests in CI and record wall time and limitations.
 
 The fixtures are synthetic regression cases. They cannot establish how
@@ -62,8 +62,21 @@ and the problem is the wording or verification of a particular record.
   mid-sentence correction. Those need interpretation when the complete
   request cannot be verified.
 
-QML-test exercises a long message with two shot IDs in both chat modes.
+The reference app exercises a long message with two shot IDs in both chat modes.
 It also retries a scripted cleanup in the same chat turn, opens the exact
 shot and checks that a withdrawal reaches neither the splitter nor the
 agent. The app owns that interaction. ClewKit makes no separate AI request
 for the handoff itself.
+
+## Can a longer, clear sequence stay local?
+
+The [compound pairs](../../tests/fixtures/outcomes/compound.tsv) hold
+the app and starting screen fixed. One message asks for two known actions.
+The second adds a condition, a correction or another detail the host must
+interpret. At the outset all 16 clear requests and all 16 uncertain
+requests went to the host. A greeting, timing courtesy or closing thanks
+could occupy a separate clause. The individual actions already matched.
+
+Test recognizing an existing courtesy only at an outside boundary.
+Preserve anything the app already recognizes as an action. Never delete a
+clause just because the surrounding instructions match well.
