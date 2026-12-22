@@ -78,9 +78,16 @@ an MCP client must be able to follow the walkthrough without it.
 - [x] Reproduce “Open shot 30” and “Open shot 40”. Both should supply explicit
   values. An example that happens to match the request is insufficient.
 - [x] Request sh0030 and its frame range. Check the binding, card and final selection.
-  Today a scenario with a literal sh0040 can override a correct binding.
+  A scenario with a literal sh0040 used to override a correct binding.
 - [x] TODO(binding) Keep the known failures visible while binding is being developed
   separately. Do not change extraction, scenario matching or defaults in this work.
+
+The [later matching work](outcome-matching.md#what-still-fails) fixed
+the full-ID inspection. The reference app now requires
+`test_inspection_keeps_the_requested_shot_through_execution` to pass.
+The two number-only requests in
+`test_spoken_shot_number_is_an_explicit_binding` still have strict
+expected failures.
 
 ## 5. Acceptance checks
 

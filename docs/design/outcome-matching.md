@@ -243,6 +243,15 @@ writing the paired report.
   HALO or NOVA, which do not exist in this data. A request for duration
   needs a frame rate. A failed job's status does not give its cause.
   A host that can supply those facts should handle the gap.
+- **A number without the record prefix.** “Open shot 30” and “Open
+  shot 40” still fail the [binding tests](interactive-plan-walkthrough.md#4-binding-regression-tests-only)
+  in the reference app. With ORBIT selected, the host receives
+  `unverified_target`. Without a selected project, review shows
+  the literal number with an example project. Neither ran automatically.
+  The host needs a unique lookup within a confirmed project before
+  substituting `sh0030` or `sh0040`. Other apps may use those numbers
+  as distinct IDs. Test ambiguous numbers and missing records before
+  accepting a shorter form.
 - **There is no matching read for that record.** A step written for
   `sh0040` cannot report the frame range for `sh0010`. Author a reusable
   read if the host supports one. Keep the caller's ID during any handoff.

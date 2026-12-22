@@ -163,6 +163,10 @@ and 16 short rewrites uncovered. Two more rewrites required review.
 Requests for missing projects or a specific job failure reason need
 host data. Some short or indirect requests still lack a unique match.
 
+The test host now keeps a full shot ID during inspection. It still
+cannot confirm that [“shot 30” means `sh0030`](outcome-matching.md#what-still-fails).
+The host needs to verify the short form within the intended project.
+
 The [final experiment's 16 misses](matching-trials.md#where-the-16-misses-remain)
 need different fixes. Nine lack a project, a failure reason or a duration.
 Four need a clearer target or note body. Three concern starting a job or
