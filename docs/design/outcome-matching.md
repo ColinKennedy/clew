@@ -198,6 +198,36 @@ went from 14.28 to 16.07 seconds. More requests now execute actions.
 The first candidate run gave 42.06 ms and 46.75 ms on the two sets of
 shared successes. The rerun was slower. The clear gain is accuracy.
 
+### Recheck against the squashed release
+
+After rebasing we ran the same 489 cases against `763fdb4` and the
+updated matcher in `7f39ad4`. The [release comparison](../../benchmarks/splitter/generalization/release-audit.tsv)
+records each request, decision and time. Both runs used the same test
+host at `3f08536` and the same timing boundaries as above. All 218
+previous successes produced the same actions and observed results.
+We again got **200 to 211 of 232** original completions and **18 to
+38 of 56** rewrites. No unsupported action was proposed or run in 201
+checks. Two further rewrites still required approval.
+
+| Same requests on both revisions | Planning before | Planning after | Elapsed before | Elapsed after |
+| --- | ---: | ---: | ---: | ---: |
+| 200 original successes | 1.28 ms | 1.34 ms | 29.39 ms | 30.38 ms |
+| 18 short successes | 2.63 ms | 1.44 ms | 42.07 ms | 38.76 ms |
+| 201 refusals | 1.07 ms | 1.30 ms | 1.07 ms | 1.30 ms |
+
+The newly completed requests took 24.34 ms for the 11 originals and
+23.79 ms for the 20 rewrites at the median. Summed request time went
+from 11.29 to 12.45 seconds, including 31 more successful executions.
+Qt times varied across runs and other tests ran on the same machine.
+The repeatable gain is in how many requests finished.
+
+On the same release comparison the four apps again rose from 24 to 80
+of 96, with all 96 refusals intact. MASSIVE still improved by only
+three supported actions. See the [separate conversation test](conversational-handoff.md)
+for what happens to unclear wording, including the cost of a handoff.
+
+### Reproducing the comparison
+
 To reproduce the comparison, set up the [optional host](optional-host.md)
 and use its Python environment with Qt offscreen. Put the ClewKit revision's `src`
 first on `PYTHONPATH`, followed by the frozen host's `src` and `benchmarks`.

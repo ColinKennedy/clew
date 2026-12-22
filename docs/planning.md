@@ -428,9 +428,13 @@ For Python callers the same fields are `plan.cancelled` and
 If the host accepts replies during a review, check
 `clew.is_withdrawal(message)` before treating a reply as a slot value
 or a correction. Call `session.discard()` to close that review.
-`Session.classify` recognizes an explicit stop before consulting a
-classifier. Passing a cancellation to `propose_plan` leaves no proposal
-to approve.
+Use the same check when a running plan is waiting for input. For
+example, treat “Cancel” as a withdrawal before accepting it as a name.
+`session.classify(message)` returns `Turn.ABANDON` for an explicit stop
+before consulting a classifier. Pass that turn to `session.turn` to
+clear a running plan and its open question. Passing a cancellation to
+`propose_plan` leaves no proposal to approve.
+
 An entirely uncovered proposal has `covered: false` and cannot be
 approved through `approve_plan`. See the
 [conversation tests](design/conversational-handoff.md) for examples.

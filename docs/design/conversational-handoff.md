@@ -20,7 +20,8 @@ to an AI would also make easy requests slower.
   A quoted instruction or a correction can still require interpretation.
 - [x] Exercise a host retry with a scripted interpretation, recheck the
   resulting action against live records and pins, and test the host's chat.
-- [ ] Run the model-free tests in CI and record wall time and limitations.
+- [x] Add the model-free tests to CI, run its commands locally and
+  record wall time and limitations.
 
 The fixtures are synthetic regression cases. They cannot establish how
 often people speak this way or how well a particular AI will understand
@@ -28,8 +29,9 @@ the requests. A successful handoff counts separately from a completed task.
 
 ## First observations
 
-Before the handoff change, local matching finished 24 of 24 plain controls and 24
-of 24 conversational variants. It declined all 24 rambling variants,
+After the [matching changes](outcome-matching.md) and before changing
+the handoff, local matching finished 24 of 24 plain controls and 24 of
+24 conversational variants. It declined all 24 rambling variants,
 even though each still had one clear task. Only two exceeded the
 splitter's clause limit. The rest were split but did not match in full.
 Raising the size limit alone cannot solve this problem.
@@ -73,7 +75,10 @@ host had to clear it. ClewKit now closes the pending review itself and
 returns a cancellation with no active proposal. During review the host
 can check `is_withdrawal` before treating a chat reply as a correction or
 value. A direct agent call can retry a handoff without presenting an
-empty approval card to the user.
+empty approval card to the user. The same check matters while a running
+plan is waiting for input. In the reference app “Cancel” could be taken
+as a project name and “Actually, never mind” went to the agent for help
+choosing a project. Both now abandon the plan and clear the question.
 
 ## Can a longer, clear sequence stay local?
 
@@ -96,3 +101,73 @@ No scenario wording or list of courtesy phrases changed.
 The tests also keep an explicitly authored “thank you” action, preserve
 quoted text, and check eight requests over 1,024 characters. A length
 limit must never turn the beginning of a paragraph into permission.
+
+## Does the position of a restriction matter?
+
+Some longer requests exceed the splitter's length or clause limit.
+To rule out an accidental pass, keep a complete two-action instruction
+and a two-sentence restriction within those limits. Place the restriction
+before, between and after the actions in each of the four apps. Require
+the original actions to work on their own. Both the release and the
+branch declined all [12 restricted messages](../../tests/fixtures/outcomes/positions.tsv)
+in all three modes. Each message contained 76 to 85 words and split
+into four clauses. The branch delivered every message intact, with
+no action, splitter or judge call. Removing the condition let both
+actions run. These variations are outside the timed set below.
+
+The matcher also distinguished a request from the contents of a note.
+All 24 verbose variants and eight single-line copies of the paragraphs
+matched locally as quoted values. The eight original multiline values
+went to the host unchanged because these text slots reject line breaks.
+Each test compares inputs of equal length. Length alone cannot tell
+ClewKit when to seek help.
+
+## Comparison with the release
+
+We compared the release `763fdb4` with `a21c10b`, including the earlier
+matching work. Each of the **184** messages used the same
+scenario, starting records and expected result on both revisions.
+There were 88 requests with a clear goal, 72 that needed interpretation
+and 24 explicit cancellations. Counts are per pass. We repeated the
+run nine times and got the same decisions each time.
+
+| Clear goal | Finished locally before | Finished locally after | Median before | Median after |
+| --- | ---: | ---: | ---: | ---: |
+| Plain | 18/24 | 24/24 | 1.18 ms | 1.22 ms |
+| Conversational | 18/24 | 24/24 | 1.22 ms | 1.27 ms |
+| Two actions with a greeting or thanks | 0/16 | 16/16 | 1.02 ms | 2.43 ms |
+| Long background story and a single goal | 0/24 | 0/24 | 1.46 ms | 2.00 ms |
+| **All clear goals** | **36/88** | **64/88** | | |
+
+The 12 gains in plain and conversational wording came from matching
+the requested result. The remaining 16 came from recognizing a courtesy
+around a complete sequence. The old sequence time ends at a refusal.
+The new time includes both actions and checking their effects.
+
+| Other messages | Before | After | Median before | Median after |
+| --- | --- | --- | ---: | ---: |
+| Short and uncertain | 24/24 stopped | 24/24 handed back | 0.73 ms | 0.98 ms |
+| 50 or more words | 24/24 stopped | 24/24 handed back | 1.79 ms | 1.97 ms |
+| Multiple paragraphs, 120 or more words | 8/8 stopped | 8/8 handed back | 2.68 ms | 2.84 ms |
+| Two actions and an unresolved condition or change | 16/16 stopped | 16/16 handed back | 1.19 ms | 1.61 ms |
+| Explicit withdrawal | 24/24 left a gap | 24/24 cancelled | 0.83 ms | 0.20 ms |
+
+Both versions avoided acting on the 72 uncertain requests. The new
+response tells the host what failed and preserves the complete message
+and any pins. A cancellation no longer asks anyone to finish the work.
+
+For the 24 long requests with a clear goal, the test host supplied the
+known plain version on a second attempt. **18/24** then finished on the
+release and **24/24** on the branch. This tests the retry, with the
+answer provided. It leaves open how often a real host can recover the
+intent and how long that takes. Discarding the opening sentences would
+lose restrictions and changes of mind in other examples.
+
+Wall time covers `PlanTools.propose_plan` through automatic execution or
+return to the host, using in-memory drivers. It excludes setup, Qt and
+any time a host takes to interpret a message. Reproduce it with
+`uv run --no-default-groups --group test python -m benchmarks.splitter.generalization.conversation_run --repeat 9`.
+To compare revisions, put each revision's `src` first on `PYTHONPATH`
+and keep the benchmark and tests fixed. The [example app workflow](../../.github/workflows/outcome-tests.yml)
+runs on pull requests and version tags. Its two pytest commands passed
+locally on Python 3.11 and 3.14 with 2,438 tests on each version.

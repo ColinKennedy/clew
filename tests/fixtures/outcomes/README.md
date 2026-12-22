@@ -44,3 +44,8 @@ when returning any of these to the host.
 In `compound.tsv` the first message has a complete two-step instruction.
 The second can start the same way, but a real condition, change of target
 or additional action requires the host's attention.
+
+In `positions.tsv` each pair of actions works on its own. The same
+two-sentence condition appears before, between and after those actions.
+All 12 messages fit the ordinary splitter limits. The app lacks the
+information needed to check the condition, so no action may run.

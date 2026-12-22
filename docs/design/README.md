@@ -9,7 +9,7 @@ scenario examples, then verify the result against the app's data.** A plan
 can find the right button and still play the wrong version, post the wrong
 text or start a job the user only asked about.
 
-The [installed planner](outcome-matching.md) completed **211 of 232
+The [installed planner](outcome-matching.md#recheck-against-the-squashed-release) completed **211 of 232
 supported requests without AI**, up from 200. On the 56 short rewrites
 it went from 18 to 38. Earlier runs with AI used a different version of
 the planner. We used a test app to check the results. Its data, chat
@@ -24,9 +24,12 @@ commands and animation timings belong to that app.
 - [Compare two scenario directories](../README.md#check-a-scenario-edit)
   to see which search text, example values and actions changed.
 - [Optional host integration](optional-host.md) explains local and CI setup.
-- [Conversational requests](conversational-handoff.md) need the full
-  wording when a host interprets an uncertain instruction. See the paired
-  tests for local completions, handoffs and cancellations.
+- [Conversational requests](conversational-handoff.md) finished locally
+  in 64 of 88 clear cases, up from 36. All 72 uncertain messages went
+  back to the host intact. Explicit cancellations stop without a retry.
+  All 24 long requests with a clear goal still needed help. The
+  [additional checks](conversational-handoff.md#does-the-position-of-a-restriction-matter)
+  move a restriction before, between and after two valid actions.
 - [Short plans can start automatically](short-plan-auto-run.md) when a strong
   scenario phrase covers the request. The default limit is one step.
   The host uses a four-step limit and omits the card for immediate completion.

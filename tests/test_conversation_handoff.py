@@ -12,6 +12,7 @@ import pytest
 
 from clew import Pin, PlanStatus, PlanTools, PlanTracker, Step, Target
 from clew.authoring import ToolFailure
+from clew.phrases import split_clauses
 from clew.session import Session, Turn
 from fakes import FakeDriver
 from request_suite import UnexpectedAI
@@ -23,6 +24,8 @@ with (ROOT / "conversation.tsv").open(encoding="utf-8", newline="") as f:
     PAIRS = list(csv.DictReader(f, delimiter="\t"))
 with (ROOT / "compound.tsv").open(encoding="utf-8", newline="") as f:
     SEQUENCES = list(csv.DictReader(f, delimiter="\t"))
+with (ROOT / "positions.tsv").open(encoding="utf-8", newline="") as f:
+    POSITIONS = list(csv.DictReader(f, delimiter="\t"))
 PARAGRAPHS = json.loads((ROOT / "paragraphs.json").read_text(encoding="utf-8"))
 
 UNCERTAIN = [
@@ -56,6 +59,7 @@ def test_inventory():
     assert all(len(t.split()) >= 120 and "\n\n" in t for t in PARAGRAPHS.values())
     assert len(SEQUENCES) == len({row["case"] for row in SEQUENCES}) == 16
     assert all(row["case"] in AUTOMATIC for row in SEQUENCES)
+    assert len(POSITIONS) == len({BY_ID[r["case"]].project.name for r in POSITIONS}) == 4
 
 
 def assert_handoff(tools, driver, text, mode="classic"):
@@ -114,6 +118,25 @@ def test_a_courtesy_can_surround_two_actions_but_a_condition_still_matters(row, 
     case.check_result(driver)
 
 
+@pytest.mark.parametrize("mode", ["classic", "batched", "ai"])
+@pytest.mark.parametrize("row", POSITIONS, ids=lambda r: r["case"])
+@pytest.mark.parametrize("position", [0, 1, 2], ids=["before", "between", "after"])
+def test_keep_a_restriction_even_when_every_sentence_fits(row, position, mode):
+    case = BY_ID[row["case"]]
+    tools, driver = host_for(case)
+    actions = [row["first"], row["second"]]
+    parts = actions.copy()
+    parts.insert(position, row["condition"])
+    text = " ".join(parts)
+    assert len(text.split()) >= 75 and len(split_clauses(text)) == 4
+    assert_handoff(tools, driver, text, mode)
+    tools.discard_plan()
+    # A positive control catches a matcher that declines every paragraph.
+    result = tools.propose_plan(" ".join(actions))
+    assert result["auto_started"] and result["status"] == PlanStatus.DONE
+    case.check_result(driver)
+
+
 @pytest.mark.parametrize("key,text", PARAGRAPHS.items(), ids=PARAGRAPHS)
 def test_never_clip_a_long_request_to_a_recognized_first_sentence(key, text):
     case = BY_ID[key]
@@ -152,16 +175,26 @@ def test_host_can_clarify_a_ramble_and_retry_once(row):
     assert not result["handoff"]
     case.check_result(driver)
 
-@pytest.mark.parametrize("row", PAIRS, ids=lambda r: r["case"])
-def test_long_text_inside_a_quoted_value_stays_local(row):
-    """The same uncertain paragraph is harmless as data for a literal note."""
+
+@pytest.mark.parametrize(
+    "text",
+    [pytest.param(r["verbose"], id=r["case"]) for r in PAIRS]
+    + [pytest.param(t, id=f"{key}-paragraph") for key, t in PARAGRAPHS.items()],
+)
+def test_long_text_inside_a_quoted_value_stays_local(text):
+    """A quoted line is data. Line breaks must survive a handoff unchanged."""
     write = Step(
         "note", action="Save <text>", blue=Target("music", "note[<text>]"),
         phrases=("save <text>",),
     )
     p = planner(write, PLAY, check=resolve, text=("text",))
     p.itemizer = p.judge = NoModel()
-    text = row["verbose"]
+    if "\n" in text:
+        request = f'Please save "{text}"'
+        declined = p.plan_request(request, SCREEN)
+        assert declined.path == ["GAP"] and declined.handoff["request"] == request
+        # A separate one-line input of exactly the same length.
+        text = text.replace("\n", " ")
     plan = p.plan_request(f'Please save "{text}"', SCREEN)
     assert plan.path == ["music/note"] and plan.bindings["text"] == text
     assert not plan.requires_review and not plan.cancelled
