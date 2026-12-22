@@ -221,6 +221,11 @@ writing the paired report.
   still fail. A note about “lighting and framing” can look like two
   commands. Quoting a note preserves its exact contents. Future work
   should evaluate the boundary separately from the choice of action.
+- **Missing context needs a real way forward.** A song ID without an
+  album used to produce a gap followed by a selection that could not be
+  checked. Only offer the selection for review when a scenario can
+  actually supply its parent. Otherwise leave the whole request to the
+  host. The music example in `tests/test_phrases.py` guards this case.
 - **Review still matters.** “Read job result” and “read failed job”
   abbreviate a more specific field. The planner can show the intended
   step but leaves it for approval. We did not promote a guess based on

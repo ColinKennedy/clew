@@ -958,7 +958,12 @@ class Planner:
             tuple(m.text for m in matches), state, trace=trace, request=request,
             ui_preferences=ui_preferences, requested=matches,
         )
-        if [s.ref for s in plan.steps if s.role == StepRole.MATCH] != [m.ref for m in matches]:
+        # A review cannot stand in for the missing parent. Require an actual
+        # curated prerequisite before offering to select one of its records.
+        if (
+            not plan.steps or plan.steps[0].kind == StepKind.GAP
+            or [s.ref for s in plan.steps if s.role == StepRole.MATCH] != [m.ref for m in matches]
+        ):
             return self._local((), state, request, trace)
         bindings: dict[str, str] = {}
         for match in matches:
