@@ -3,7 +3,7 @@
 Start with the first section to connect a host. The full glossary includes that
 section and all entries below it. Optional public APIs are grouped by task.
 Maintainers and agents should also read the internal terms. This describes the
-current code. Proposed behavior lives in the [follow-up plan](FOLLOWUP-PLAN.md).
+current code. See the [layout and playback checklist](docs/design/layout-regressions.md) for regression cases.
 
 ## Minimum for a downstream host
 

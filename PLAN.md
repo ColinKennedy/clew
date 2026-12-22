@@ -3,12 +3,11 @@
 Concepts and decisions are in [AGENTS.md](AGENTS.md). Milestones are in order. Each one ends with a "done when" check.
 
 The core plans and verifies guided paths using host-supplied scenarios, target IDs and observations. The
-the host owns the entry point, rendering and layout, including where generated surfaces appear and how users
+host owns the entry point, rendering and layout, including where generated surfaces appear and how users
 answer questions. The host is a reference consumer and integration testbed. The package and its public
 interfaces work independently of that checkout.
 
-Follow-up work on respecting user layouts and animated, minimal scrolling is in
-[FOLLOWUP-PLAN.md](FOLLOWUP-PLAN.md). See [GLOSSARY.md](GLOSSARY.md) for consumer and maintainer terms.
+For panel and scrolling changes, use the [regression checklist](docs/design/layout-regressions.md). See [GLOSSARY.md](GLOSSARY.md) for consumer and maintainer terms.
 
 **Defaults:** Python 3.11 or newer, `uv`, package import name `clew` (distribution `clewkit`), the official `gherkin` parser,
 `bm25s` for keyword search, `fastembed` (small model) for meaning search, `pytest`, matplotlib, promptfoo (Node) for
@@ -52,7 +51,7 @@ A host that omits the provider keeps its existing tool list and responses.
 | C8 | done. Player, Qt overlay (drives host Q7) and browser bridge + demo on the real Player. |
 | C9 | `weight_grid`, `clew sweep --grid`, opt-in plots, and agent/model labels on results and cached traces with a per-model sweep. The host runs two codex models live and writes the model × weights report. |
 | R0–R4 | built, uncommitted: recorder, drafts and preview, writer, text loading, `load_libraries`, authoring tools, `clew.mcp_server`. The host supplies R3. |
-| F1–F4 | implemented, see [FOLLOWUP-PLAN.md](FOLLOWUP-PLAN.md): `Step.placements` (hints are host information, never tracker decisions), `NoRoom` + `QuestionKind.NO_ROOM` + `Step.allow_moves`, `ObservedState.kept_open`, `PlanTracker.pin_conflicts` (delayed actions recheck pins), and a forward jump now runs every step during animation. |
+| F1–F4 | implemented, see [layout and playback checks](docs/design/layout-regressions.md): `Step.placements` (hints are host information, never tracker decisions), `NoRoom` + `QuestionKind.NO_ROOM` + `Step.allow_moves`, `ObservedState.kept_open`, `PlanTracker.pin_conflicts` (delayed actions recheck pins), and a forward jump now runs every step during animation. |
 
 ---
 
