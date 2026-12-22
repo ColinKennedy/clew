@@ -294,3 +294,70 @@ The promptfoo provider accepts a `matrixCommand` array to use the host's scenari
 `agent` and `model` per provider and supply prompt variants through promptfoo.
 The provider also accepts `guidance`, `weights`, and `thresholds`. Use the matrix
 API or host command directly to collect all selected prompts in one report.
+
+## Collect agent attempts in pytest
+
+Install `pip install "clewkit[pytest]"`. Save **`test_agents.py`** next to
+`shots.py` and build the index with `python build_index.py`. Enable the
+plugin with `pytest_plugins = ["clew.pytest_plugin"]` in the test module
+or the root `conftest.py`. Only marked tests expand.
+
+This deterministic adapter gets the shot code as task input because the
+tutorial scenario title is just “Open a shot”. It ignores hints. Use a fresh
+agent session in its place for a real comparison. Pass the request and hints
+to the agent and keep the expected steps and reference observations private.
+
+```python test_agents.py
+from collections.abc import Sequence
+from pathlib import Path
+
+import pytest
+from clew import Planner, Step, Target
+from clew.evaluation import AgentRun, Case
+from clew.pytest_plugin import AgentTest
+from clew.run_scoring import record_state
+from shots import ShotList
+
+pytest_plugins = ["clew.pytest_plugin"]
+root = Path(__file__).parent
+
+
+@pytest.mark.clew_agentic(root / "scenarios", pattern="open_shot")
+def test_agent(clew_attempt: AgentTest) -> None:
+    scenario = clew_attempt.scenario
+    reference = scenario.replay(ShotList())
+    planner = Planner.from_paths(root / "scenarios", root / "shot-index")
+
+    def agent(case: Case, hints: Sequence[object]) -> AgentRun:
+        app = ShotList()
+        start = record_state(app.observe())
+        shot = scenario.example_bindings["shot"]
+        target = Target.parse(f"shot_list/row[{shot}]")
+        app.execute(Step("click", blue=target))
+        end = record_state(app.observe())
+        path = ("open_shot/pick-shot",) if app.selected == shot else ()
+        return AgentRun(path, record={
+            "start": start,
+            "events": [{"action": "select", "target": str(target), "ok": True, "after": end}],
+            "end": end,
+        })
+
+    clew_attempt.run(planner, reference, agent)
+```
+
+Run `pytest --collect-only -q test_agents.py` to see 12 attempts without
+starting a session. Run `pytest test_agents.py` for all of them or
+`pytest "test_agents.py::test_agent[open_shot-example-1-orange-run-1]"`
+for one. A failed replay, route score below `min_route_score` (default 1.0)
+or missing expected end state fails that test. A passing `run` returns the
+evaluation result.
+
+For Python discovery, import `discover_agent_tests` from `clew.pytest_plugin`.
+Calling `discover_agent_tests("scenarios")` returns the same attempts as the
+marker with that directory. Both accept `pattern` (default `"*"`), `vocabulary`,
+`repeats` (default 1) and `guidance` (default all six modes, in order
+`intent`, `intent-outcome`, `intent-steps-outcome`, `blue`, `orange`, `blue-orange`).
+For example, `guidance=["blue", "orange"], repeats=3` gives six attempts per row.
+Alternatively pass `cells=` from [conditions](#compare-selected-axes), which
+already includes guidance. Use `clew_attempt.condition` in your host to configure
+the agent, model, prompt and ranking settings for that attempt.

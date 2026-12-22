@@ -17,6 +17,8 @@ the results. Its data, chat commands and animation timings belong to that app.
 
 ## What ships today
 
+- [Agent attempts in pytest](pytest-agentic.md) covers discovery and selection.
+
 - [Names in ranked search](ranked-names.md) keep a requested record from
   being replaced by the example. Ambiguous choices pause for review.
 - [Compare two scenario directories](../README.md#check-a-scenario-edit)

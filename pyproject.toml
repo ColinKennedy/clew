@@ -20,6 +20,7 @@ python = "clew.pyscheme:PythonScheme"
 qml = "clew.qml:QmlScheme"
 
 [project.optional-dependencies]
+pytest = ["pytest>=8"]
 ci = [
     "matplotlib>=3.11.2",
 ]

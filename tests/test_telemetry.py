@@ -657,3 +657,39 @@ def test_deny_and_reapprove_have_mcp_and_session_spans() -> None:
         e.attributes.get("clew.state.what") == "session.denied_plan.1"
         for s in finished() for e in s.events
     ) == 2
+
+
+def test_agent_attempt_spans_and_grading() -> None:
+    from unittest.mock import Mock
+
+    from clew import Planner, SearchIndex
+    from clew.evaluation import AgentRun
+    from clew.pytest_plugin import pytest_generate_tests
+    from clew.run_scoring import record_state
+    from fakes import FakeDriver
+
+    _EXPORTER.clear()
+    function = Mock()
+    function.fixturenames = ["clew_attempt"]
+    marker = function.definition.get_closest_marker.return_value
+    marker.args = (Path(__file__).parent / "fixtures" / "good",)
+    marker.kwargs = dict(pattern="plain", guidance=["blue"], repeats=2)
+    pytest_generate_tests(function)
+    _, attempt = function.parametrize.call_args.args[1]
+    library = {"plain": attempt.scenario.scenario}
+    planner = Planner(library, SearchIndex.build(library))
+    driver = FakeDriver()
+    start = record_state(driver.observe())
+    report = attempt.scenario.replay(driver)
+    end = record_state(driver.observe())
+    agent = Mock(return_value=AgentRun(
+        ("plain/open-chat",), record={"start": start, "events": [], "end": end}
+    ))
+    result = attempt.run(planner, report, agent)
+    assert result["repeat"] == 2 and result["guidance"] == "blue"
+    assert agent.call_args.args[1][-1]["steps"][0]["blue"] == "chat"
+    assert {
+        "clew.pytest.collect", "clew.pytest.discover", "clew.pytest.run", "clew.pytest.agent",
+    } <= set(names())
+    with pytest.raises(AssertionError, match="No end state was recorded"):
+        attempt.run(planner, report, lambda *_: ["plain/open-chat"])

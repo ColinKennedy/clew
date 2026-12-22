@@ -51,3 +51,46 @@ loading, linting and planning when your features use custom phrases.
 
 For a host with jobs, supply a clock you can advance in tests. Use the
 `on_missing` replay callback to advance it when a required result is due.
+
+## Collect headless replays in pytest or unittest
+
+Install with `pip install "clewkit[pytest]"` for pytest. The base package
+already includes `clew.testing` and works with Python's built-in unittest.
+Save **`test_replay.py`** beside `shots.py`. Both runners below use the same
+cases. Choose one runner per invocation.
+
+```python test_replay.py
+import unittest
+from pathlib import Path
+
+from clew.testing import ScenarioTest, discover_scenario_tests, unittest_suite
+from shots import ShotList
+
+cases = discover_scenario_tests(Path(__file__).parent / "scenarios", pattern="open_*")
+
+
+def load_tests(
+    loader: unittest.TestLoader, tests: unittest.TestSuite, pattern: str | None
+) -> unittest.TestSuite:
+    tests.addTests(unittest_suite(cases, lambda case: case.replay(ShotList())))
+    return tests
+
+
+try:
+    import pytest
+except ImportError:
+    pass
+else:
+    @pytest.mark.parametrize("case", cases, ids=[case.id for case in cases])
+    def test_replay(case: ScenarioTest) -> None:
+        report = case.replay(ShotList())
+        assert report.ok, str(report)
+```
+
+Run `python -m unittest test_replay` or `pytest test_replay.py`.
+Use `pytest --collect-only -q test_replay.py` to list IDs or
+`pytest "test_replay.py::test_replay[open_shot-example-1]"` for the second row.
+Discovery matches relative file stems against the glob, loads the feature and
+layout sidecar and returns a case for each plain scenario or Examples row.
+Each replay gets a fresh app. To compare agent guidance on those rows, see
+[Collect agent attempts in pytest](evaluation.md#collect-agent-attempts-in-pytest).

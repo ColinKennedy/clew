@@ -411,6 +411,9 @@ When unsure, add the span; an unused span costs nothing without an SDK.
 
 ## Changing `tach.toml`
 
+Put a comment immediately above each `[[interfaces]]` section explaining what
+the module provides to consumers. Keep it current when changing the section.
+
 `tach.toml` lists clewkit's public API for its consumer, the host. Whenever you change it, run both checks
 from the clewkit root before finishing:
 
