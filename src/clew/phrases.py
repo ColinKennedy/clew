@@ -26,6 +26,7 @@ from clew._phrase_text import read_only as _read_only
 from clew._phrase_text import slot as _slot
 from clew._phrase_text import tokens as _tokens
 from clew._phrase_text import trim as _trim
+from clew._phrase_text import withdrawn as _withdrawn
 from clew.model import WILDCARD, Fact, ObservedState, Step
 from clew.ranking import StepKey
 from clew.telemetry import annotate, traced
@@ -38,6 +39,7 @@ __all__ = [
     "PhraseResolver",
     "ShortSelection",
     "has_named_owner",
+    "is_withdrawal",
     "phrase_components",
     "selected_ids",
     "selection_kind",
@@ -382,6 +384,14 @@ def _parts(tokens: list[str]) -> Iterator[list[str]]:
             part.append(token)
             previous = ""
     yield part
+
+
+@traced("clew.phrases.withdrawal")
+def is_withdrawal(message: str) -> bool:
+    """Check a chat reply for an explicit stop before interpreting it as a slot or correction."""
+    cancelled = _withdrawn(message)
+    annotate(clew_cancelled=cancelled)
+    return cancelled
 
 
 def split_clauses(request: str) -> tuple[str, ...]:

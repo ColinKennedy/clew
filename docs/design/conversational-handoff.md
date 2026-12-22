@@ -68,6 +68,13 @@ shot and checks that a withdrawal reaches neither the splitter nor the
 agent. The app owns that interaction. ClewKit makes no separate AI request
 for the handoff itself.
 
+A cancelled request originally left an empty proposal in Python. The
+host had to clear it. ClewKit now closes the pending review itself and
+returns a cancellation with no active proposal. During review the host
+can check `is_withdrawal` before treating a chat reply as a correction or
+value. A direct agent call can retry a handoff without presenting an
+empty approval card to the user.
+
 ## Can a longer, clear sequence stay local?
 
 The [compound pairs](../../tests/fixtures/outcomes/compound.tsv) hold

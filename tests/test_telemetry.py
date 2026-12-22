@@ -55,6 +55,26 @@ def test_compiling_field_names_is_nested_in_matching() -> None:
     )
 
 
+def test_conversation_benchmark_checks_the_original_data_and_retries(capsys) -> None:
+    import csv
+
+    from benchmarks.splitter.generalization.conversation_run import measure
+
+    _EXPORTER.clear()
+    measure(1)
+    rows = csv.DictReader(capsys.readouterr().out.splitlines(), delimiter="\t")
+    results = {row["group"]: row for row in rows}
+    assert sum(int(r["requests"]) for r in results.values()) == 184
+    assert results["sequence"]["local"] == "16"
+    assert results["uncertain sequence"]["host"] == "16"
+    assert results["withdrawn"]["cancelled"] == "24"
+    assert int(results["rambling"]["local"]) + int(results["rambling"]["recovered"]) == 24
+    [run] = [s for s in finished() if s.name == "clew.bench.conversation"]
+    [data] = [s for s in finished() if s.name == "clew.bench.conversation_samples"]
+    assert run.attributes and run.attributes["clew.repeat"] == 1
+    assert data.parent == run.context
+
+
 def test_outcome_report_records_creation(tmp_path, monkeypatch) -> None:
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "benchmarks"))
     from splitter.generalization.outcome_run import save_trials
@@ -609,6 +629,7 @@ def test_phrase_matching_and_host_lookup_are_traced() -> None:
         Scenario,
         SearchIndex,
         Step,
+        is_withdrawal,
         suggest_phrases,
     )
 
@@ -641,6 +662,12 @@ def test_phrase_matching_and_host_lookup_are_traced() -> None:
     recorded = spans["clew.planner.request"].attributes
     assert recorded and recorded["clew.cancelled"] is True
     assert "clew.plugin.resolve_phrase" not in spans
+    assert is_withdrawal("Actually, never mind.")
+    assert not is_withdrawal('Write "never mind"')
+    assert [
+        s.attributes["clew.cancelled"]
+        for s in finished() if s.name == "clew.phrases.withdrawal" and s.attributes
+    ] == [True, False]
 
 
 def test_filler_and_verification_of_a_choice_have_separate_spans() -> None:

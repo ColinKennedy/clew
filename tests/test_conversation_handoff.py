@@ -12,7 +12,7 @@ import pytest
 
 from clew import Pin, PlanStatus, PlanTools, PlanTracker, Step, Target
 from clew.authoring import ToolFailure
-from clew.session import Session
+from clew.session import Session, Turn
 from fakes import FakeDriver
 from request_suite import UnexpectedAI
 from test_outcome_projects import AUTOMATIC, CASES, ROOT, Driver
@@ -193,13 +193,31 @@ def test_explicit_withdrawal_has_no_work_for_anyone(mode, request_text):
     assert out["cancelled"] and not out["covered"] and not out["handoff"]
     assert not out["steps"] and not out["gaps"] and not out["uncovered_intents"]
     assert not out["auto_started"] and not out["batch_called"]
-    assert tools.session.proposal.plan.cancelled
-    with pytest.raises(ToolFailure, match="cancelled"):
+    assert out["phase"] == "none" and tools.session.proposal is None
+    with pytest.raises(ToolFailure, match="no proposed plan"):
         tools.approve_plan()
-    with pytest.raises(ValueError, match="cancelled"):
+    with pytest.raises(ValueError, match="no proposed plan"):
         tools.session.approve()
-    assert not tools.session.start_plan(tools.session.proposal.plan)
+    plan = tools.session.planner.plan_request(request_text, driver.observe(), matching=mode)
+    assert plan.cancelled and not tools.session.start_plan(plan)
     assert not driver.actions and tools.session.state is None
+
+
+def test_withdrawal_clears_a_pending_review_without_asking_the_classifier():
+    tools, driver = host_for(BY_ID["mixer-01"])
+    tools.configure_auto_run(0)
+    pending = tools.propose_plan("Mute the channel")
+    assert pending["covered"] and tools.session.proposal
+    classifier = Mock()
+    tools.session.classifier = classifier
+    assert tools.session.classify("Actually, never mind.") is Turn.ABANDON
+    classifier.classify.assert_not_called()
+    withdrawn = tools.propose_plan("Actually, never mind.", bindings={"channel": "C8"})
+    assert withdrawn["cancelled"] and not withdrawn["bindings"]
+    assert tools.show_plan()["phase"] == "none" and tools.session.proposal is None
+    with pytest.raises(ToolFailure):
+        tools.approve_plan()
+    assert not driver.actions
 
 
 @pytest.mark.parametrize(

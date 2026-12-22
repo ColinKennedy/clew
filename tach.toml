@@ -171,7 +171,7 @@ expose = ["QML_IMPORT_DIR"]
 # Plain Gherkin requests and host verification of their values and destinations.
 [[interfaces]]
 from = ["clew.phrases"]
-expose = ["PhraseMatch", "PhraseResolution", "PhraseResolver", "suggest_phrases"]
+expose = ["PhraseMatch", "PhraseResolution", "PhraseResolver", "is_withdrawal", "suggest_phrases"]
 
 # Turns a request into a plan: curated steps plus gaps to fill.
 [[interfaces]]

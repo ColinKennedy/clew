@@ -360,7 +360,8 @@ class PlanTools:
                     }
             except ValueError as error:
                 raise ToolFailure(str(error)) from error
-            return {"phase": "proposal", **_proposal_json(proposal), "auto_started": False}
+            phase = "none" if plan.cancelled else "proposal"
+            return {"phase": phase, **_proposal_json(proposal), "auto_started": False}
 
     def revise_plan(
         self,

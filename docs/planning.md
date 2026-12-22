@@ -158,7 +158,10 @@ session = Session(planner, PlanTracker(app, library=planner.lib), Help())
 
 def handle(request: str) -> bool:
     plan = planner.plan_request(request, app.observe())
-    if plan.gaps and request != "help":
+    if plan.cancelled:
+        return True
+    if plan.handoff is not None and request != "help":
+        print(plan.handoff["detail"], plan.handoff["request"])
         return False
     events = session.start_plan(plan)
     assert session.state is not None and session.state.status == PlanStatus.DONE, events
@@ -170,6 +173,7 @@ for text, expected in (
     ("Open shot sh0040", "sh0040"),
     ("pull up sh0050", "sh0050"),
     ("go to shot sh0040", "sh0040"),
+    ("open sh0050. Actually, never mind.", "sh0040"),
     ("help", "sh0040"),
 ):
     assert handle(text)
@@ -204,9 +208,12 @@ itemizer. A planner with examples can do this without AI. If the screen
 supports only part of a request, two actions still tie or a lookup
 fails, classic matching returns one gap with the original words.
 This keeps a splitter from losing a condition or changing the target.
-Your host can ask a question, show help or handle the gap. An unrelated
-request can still reach the itemizer. The example above handles “help”
-and choosing a shot. Leave `resolve_phrase` out for simple steps with no slots.
+Your host can check the request against live data or use its AI to
+[interpret the missing part](#let-the-host-interpret-an-uncertain-request).
+Ask a question if the meaning is still unclear. In a mixed library an
+unrelated request can still reach the itemizer for steps without examples.
+The example above handles “help” and choosing a shot. Leave `resolve_phrase`
+out for simple steps with no slots.
 
 For larger apps, check the current parent in `state.selection` and require
 one exact record. For instance, the same shot code might exist in two
@@ -418,6 +425,12 @@ Check the result of `PlanTools.propose_plan` in this order.
 
 For Python callers the same fields are `plan.cancelled` and
 `plan.handoff`. Check them before calling `Session.start_plan`.
+If the host accepts replies during a review, check
+`clew.is_withdrawal(message)` before treating a reply as a slot value
+or a correction. Call `session.discard()` to close that review.
+`Session.classify` recognizes an explicit stop before consulting a
+classifier. Passing a cancellation to `propose_plan` leaves no proposal
+to approve.
 An entirely uncovered proposal has `covered: false` and cannot be
 approved through `approve_plan`. See the
 [conversation tests](design/conversational-handoff.md) for examples.

@@ -18,8 +18,9 @@ These hosts only support working on one record at a time.
 Each row gives a case ID, the initial selection, the intended record,
 the required result, and the user's words. A dash in the start column
 means there is no selection. Dashes in the target and result columns
-mean the entire request must stop. The only acceptable refusal is a
-single gap for the host. Proposing a partial action fails the test.
+mean the entire request must stop. A refusal leaves a single gap for
+the host. The explicit withdrawal in mixer-46 leaves no work at all.
+Proposing a partial action fails the test.
 
 The test runs each successful proposal through the tracker. It checks
 the targets in order, the answer key, the final selection and the value
