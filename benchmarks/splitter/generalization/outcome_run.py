@@ -1,6 +1,7 @@
 """Time local matching on 433 original screens and 56 rewrites without a model."""
 
 import argparse
+import csv
 import json
 from collections import Counter
 from pathlib import Path
@@ -11,19 +12,81 @@ from clew.telemetry import span, state_change
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    parser.add_argument(
+        "--compare", nargs=2, metavar=("BEFORE", "AFTER"), type=Path,
+        help="Verify two JSONL runs and write a paired TSV without starting QML.",
+    )
+    args = parser.parse_args()
+    if args.compare:
+        compare_runs(*args.compare, args.output)
+        return
+
     from .fixtures import archive_cases, paired_cases, reference_cases
     from .production import trial
     from .wording_checks import wording_checks
 
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("output", type=Path)
-    args = parser.parse_args()
     sets = {
         "original": [*reference_cases(), *archive_cases(), *paired_cases()],
         "short": list(wording_checks()),
     }
     print("Testing", clew.__file__, flush=True)
     save_trials(args.output, sets, trial)
+
+
+def compare_runs(before, after, output):
+    """Compare the same screens and actions. Report any loss, even with a net gain."""
+    def load(path):
+        with span("clew.bench.read_outcomes", clew_path=str(path)):
+            return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+    with span("clew.bench.compare_outcomes", clew_path=str(output)):
+        pairs = list(zip(load(before), load(after), strict=True))
+        identity = ("dataset", "group", "suite", "case")
+        effects = ("planned", "executed", "skipped", "selection", "reply", "added")
+        seen = set()
+        for old, new in pairs:
+            key = tuple(old[k] for k in identity)
+            if key in seen or any(
+                old[k] != new[k] for k in (*identity, "request", "supported", "initial")
+            ):
+                raise ValueError(f"Repeated case or different request or screen {key}")
+            seen.add(key)
+            for row in (old, new):
+                if row["supported"]:
+                    if row["result"] not in {"automatic", "review", "deferred"}:
+                        raise ValueError(f"Incorrect result {key}")
+                elif row["result"] != "stopped" or row["suggested"] or row["executed"]:
+                    raise ValueError(f"Unsupported suggestion or action {key}")
+            if old["result"] == "automatic" and (
+                new["result"] != "automatic" or any(old.get(k) != new.get(k) for k in effects)
+            ):
+                raise ValueError(f"Lost or changed success {key}")
+
+        with output.open("x", encoding="utf-8", newline="") as stream:
+            state_change("outcome comparison", None, str(output))
+            writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
+            writer.writerow([
+                *identity, "request", "before", "after", "plan_before_ms", "plan_after_ms",
+                "total_before_ms", "total_after_ms",
+            ])
+            for old, new in pairs:
+                writer.writerow([
+                    *(old[k] for k in (*identity, "request")), old["result"], new["result"],
+                    *(round(row[m], 4) for m in ("match_ms", "ms") for row in (old, new)),
+                ])
+
+        for name in dict.fromkeys(old["dataset"] for old, _ in pairs):
+            rows = [(a, b) for a, b in pairs if a["dataset"] == name]
+            shared = [(a, b) for a, b in rows if a["result"] == "automatic"]
+            for i, label in enumerate(("before", "after")):
+                print(name, label, dict(Counter(pair[i]["result"] for pair in rows)))
+                if shared:
+                    print("same successes", len(shared), "median planning and total ms", *(
+                        round(median(pair[i][m] for pair in shared), 3)
+                        for m in ("match_ms", "ms")
+                    ))
 
 
 def save_trials(output, sets, trial):

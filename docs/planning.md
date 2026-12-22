@@ -93,6 +93,16 @@ try “open the latest version” and “open the latest take”, then “open
 the newest version” and “open the newest take”. If you also write “show
 the newest version”, ClewKit can reuse “take” there. Keep the examples
 on the same step. “Latest” and “selected” can point to different records.
+
+For a change, include both the operation and its result. For instance,
+put “start the task”, “begin work on the task” and “set the task to in
+progress” beside a step that requires the selected task and sets its
+status to `in_progress`. This gives ClewKit evidence for “move the task
+into work” and “mark the task as started”. A step that sends the task
+for review cannot satisfy “set it to in progress”, even if people often
+send a task for review just after selecting it. The [four small example
+apps](../tests/fixtures/outcomes/README.md) show how to test similar
+commands and near misses with pytest, without a model.
 Test with an older record selected so you can tell the difference.
 
 ## Optional · Accept free text and handle uncovered requests
@@ -190,12 +200,13 @@ after changing comments. Rebuild the search index when you change action
 text or tips.
 
 `plan_request` checks the entire request before calling your optional
-itemizer. An unrelated request or a request missing its starting selection
-can still go through normal planning with an itemizer. If the current screen
-supports only part of a request, two steps tie or a lookup fails within
-the current selection, you get one gap. You can ask a question, show help
-or let your host handle that gap. The example above handles “help” and
-choosing a shot. Leave `resolve_phrase` out for simple steps with no slots.
+itemizer. A planner with examples can do this without AI. If the screen
+supports only part of a request, two actions still tie or a lookup
+fails, classic matching returns one gap with the original words.
+This keeps a splitter from losing a condition or changing the target.
+Your host can ask a question, show help or handle the gap. An unrelated
+request can still reach the itemizer. The example above handles “help”
+and choosing a shot. Leave `resolve_phrase` out for simple steps with no slots.
 
 For larger apps, check the current parent in `state.selection` and require
 one exact record. For instance, the same shot code might exist in two
@@ -209,6 +220,19 @@ If an action leaves an enclosing selection intact, list its kind in
 keep `project` available while resolving the next shot in the request.
 ClewKit checks each step's requirements and pins. When the user changes
 the selected record before an action, the tracker pauses.
+
+For “select the latest anim version”, the first row of the whole list
+may be a compositing version. When the existing example selects the
+latest version using a target such as `version_list/row[latest]`,
+ClewKit can pass the extra word `anim` in `match.qualifier`. Filter the
+current shot's records first, then find the newest version in that
+group. If the group is clear and the row exists, return
+`PhraseResolution(qualifier=match.qualifier, selections={"version": row.id})`.
+ClewKit puts that exact ID in the target, expected result and proposal.
+Return `None` for an unknown group, multiple possible groups or no row.
+If the host does not confirm the extra word, the request stays uncovered.
+This works for a single word between the ordering and the record type,
+such as “newest signed draft”. It needs no example per group.
 
 For a step that only selects one record, a user can write “open sh0150
 then 0130 and 0010”. ClewKit carries the letters from the last ID across
@@ -324,7 +348,7 @@ assert retry.revision == 1 and retry.plan.path == ["GAP"]
 
 # 3. Values can be typed by the user (or filled in by your AI) at any time.
 session.bind({"shot": "sh0040"})
-session.propose("open shot in the shot list then help")
+session.propose("open shot in the shot list")
 session.bind({"shot": "sh0050"})
 events = session.approve()
 assert session.state is not None and session.state.status == PlanStatus.DONE, events
@@ -596,7 +620,7 @@ The setting lasts until you change it or the session ends.
 
 | Value | How ClewKit handles a request |
 |---|---|
-| `classic` | The original behavior and the default. Try local phrases first. When needed, the configured Itemizer can split the request and the Judge can break ties separately. |
+| `classic` | The default. Check the full phrase and its declared result locally. An optional Itemizer can split unrelated requests and a Judge can break ties in ranked search. |
 | `batched` | Keep confident phrase matches local. Split other requests locally and send all uncertain matches in one call to the batch judge. |
 | `ai` | Also ask the batch judge to check confident matches, even if there is only one candidate. |
 
@@ -606,7 +630,7 @@ host can call `propose_plan` with
 The next call uses the session default again. To retry an uncovered
 one-step request with AI, call `revise_plan` with
 `{"rejected_steps":[1],"matching":"ai"}`.
-Use `"matching":"classic"` to select the original algorithm for one call.
+Use `"matching":"classic"` to select the default algorithm for one call.
 Omit `matching` to use the session default. Only set a persistent preference
 when the user requests it.
 

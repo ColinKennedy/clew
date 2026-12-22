@@ -142,3 +142,100 @@ right click target. ClewKit now uses the confirmed ID for the target,
 the selection it expects to observe, and the proposal binding. A change
 of folder before approval prevents the click. The host still owns the
 meaning of “signed” or “anim” and the ordering of its records.
+
+## Measured results
+
+Each fraction counts correct automatic completions out of supported
+requests. The earlier and later runs used the same 189 examples in
+QML-test at `3f08536`, with AI disabled. The [paired results](../../benchmarks/splitter/generalization/outcome-audit.tsv)
+include all requests and both timings. They compare ClewKit `eed200e`
+with the combined matcher including the ordered selection check.
+The `anim` conversation above uses newer host code and is a separate test.
+
+| Requests | Before | After | What did not complete automatically |
+| --- | ---: | ---: | --- |
+| Original QML-test | 200/232 | 211/232 | 21 uncovered |
+| Short rewrites | 18/56 | 38/56 | 16 uncovered, 2 for review |
+| Newsroom | 6/24 | 20/24 | 4 uncovered |
+| Dispatch | 7/24 | 22/24 | 2 uncovered |
+| Helpdesk, reserved | 6/24 | 19/24 | 5 uncovered |
+| Mixer, reserved | 5/24 | 19/24 | 5 uncovered |
+
+All 218 previous automatic QML successes kept the same planned steps,
+actions, skips, replies, selections and added notes. All 201 unsupported
+requests produced no suggested action. The four synthetic apps kept all
+24 previous successes and stopped all 96 unsupported requests. Those apps
+use simple two-record screens. Their 80/96 result does not predict the
+success rate on general English.
+
+The median wall times below compare the **same** requests. Timing starts
+at the session proposal and includes observing the screen, immediate
+approval, Qt execution and reading the answer. It excludes creating the
+test window, building the planner and human reading time. A rejection
+ends at the proposal. Tests requiring review never count as automatic.
+
+| Matched requests | Planning before | Planning after | Elapsed before | Elapsed after |
+| --- | ---: | ---: | ---: | ---: |
+| Same 200 original successes | 1.26 ms | 1.29 ms | 42.62 ms | 43.88 ms |
+| Same 18 short successes | 2.59 ms | 1.50 ms | 49.74 ms | 54.03 ms |
+| Same 201 refusals | 1.02 ms | 1.29 ms | 1.02 ms | 1.29 ms |
+
+The 11 new original successes took a median 33.62 ms. The 20 new short
+successes took 36.12 ms. The sum of request times across all 489 cases
+went from 14.28 to 16.07 seconds. More requests now execute actions.
+The first candidate run gave 42.06 ms and 46.75 ms on the two sets of
+shared successes. The rerun was slower. The clear gain is accuracy.
+
+To reproduce the comparison, run from this checkout with QML-test's
+Python environment and Qt offscreen. Put the ClewKit revision's `src`
+first on `PYTHONPATH`, followed by the frozen host's `src` and `benchmarks`.
+Run `python -m benchmarks.splitter.generalization.outcome_run before.jsonl`
+and repeat with the other ClewKit revision and a fresh `after.jsonl`.
+Use `python -m benchmarks.splitter.generalization.outcome_run audit.tsv --compare before.jsonl after.jsonl`
+to reject a changed starting screen, lost success or wrong action before
+writing the paired report.
+
+## What still fails
+
+- **A missing record or missing data.** Five original requests name
+  HALO or NOVA, which do not exist in this data. A request for duration
+  needs a frame rate. A failed job's status does not give its cause.
+  A host that can supply those facts should handle the gap.
+- **There is no matching read for that record.** A step written for
+  `sh0040` cannot report the frame range for `sh0010`. Author a reusable
+  read if the host supports one. Keep the caller's ID during any handoff.
+- **An indirect request or an uncertain boundary.** “Clear the story for
+  press”, “Who's got this ticket?” and “Let me hear this channel alone”
+  still fail. A note about “lighting and framing” can look like two
+  commands. Quoting a note preserves its exact contents. Future work
+  should evaluate the boundary separately from the choice of action.
+- **Review still matters.** “Read job result” and “read failed job”
+  abbreviate a more specific field. The planner can show the intended
+  step but leaves it for approval. We did not promote a guess based on
+  the first suggestion alone.
+- **Unfamiliar domains.** On the 2,974 English MASSIVE test messages
+  the display could perform 1,050 requests. Local matching chose the
+  right action for 16, up from 13. It declined all 1,924 unsupported
+  messages. Accepting the first review suggestion raises the correct
+  count from 62 to 65 but still suggests one wrong action and 13
+  unsupported ones. This replay has no model and no execution. It
+  measures action labels only. Declining work is not a completion.
+
+## Wider regression checks
+
+An early guard blocked too much. It correctly stopped a splitter from
+dropping an important word, but also refused requests missing a parent
+selection, personal input or a result that would only exist after a job.
+The reviewed route keeps the matched steps fixed while planning the
+missing prerequisites. Where a known read requires a different record,
+the host gets the read as a gap. Unknown groups and rejected lookups in
+an already selected parent still stop. A separate change keeps tentative
+standalone display topics eligible for review while requiring a field
+match for reads tied to a record.
+
+The [example app workflow](../../.github/workflows/outcome-tests.yml)
+runs all four hosts and the local regression suite on Python 3.11 and
+3.14 without a sibling checkout or a model. It protects individual
+successes, both reviewed rewrites, 386 refusals, 1,108 changed commands
+and 560 changed rewrites. The optional integration tests replay the
+same requests against QML-test and check the resulting data.

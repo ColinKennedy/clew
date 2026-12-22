@@ -10,6 +10,7 @@ import pytest
 from clew import PhraseResolution, PlanTracker, SearchIndex, load_library
 from clew.session import Session
 from fakes import FakeDriver
+from local_outcomes import EXPECTED, MEASURED, REWRITES
 from request_suite import (
     EXAMPLES,
     FIXTURES,
@@ -238,6 +239,35 @@ def check_answer(planner, case):
 @pytest.mark.parametrize("case", SUCCESSES, ids=itemgetter("case"))
 def test_known_success(local, case):
     check_answer(local.success, case)
+
+
+def test_local_improvement_inventory():
+    assert len(REWRITES) == 56
+    assert Counter(
+        (c["case"].startswith("rewrite-"), c["review"]) for c in MEASURED
+    ) == {(False, False): 11, (True, False): 38, (True, True): 2}
+    assert {c["case"] for c in MEASURED if c["review"]} == {"rewrite-017", "rewrite-024"}
+
+
+@pytest.mark.parametrize("case", MEASURED, ids=itemgetter("case"))
+def test_automatic_results_without_a_sibling_or_model(local, case):
+    expected = EXPECTED[case["outcome"]]
+    for planner in (local.success, local.refusal):
+        plan = planner.plan_request(case["request"], initial(case))
+        assert plan.requires_review is case["review"]
+        assert plan.bindings == expected.get("bindings", {})
+        check_steps(plan.steps, expected)
+
+
+@pytest.mark.parametrize("case", REWRITES, ids=itemgetter("case"))
+def test_preserve_changed_instructions_in_short_requests(local, case):
+    text = case["request"].rstrip(".!?")
+    for changed in (
+        *modifiers(text),
+        f"{text} actually stop", f"{text} next week", f"{text} instead delete it",
+        f"Don't {text}", f"{text} only if I say yes", f"{text} but wait until Friday",
+    ):
+        check_refusal(local.refusal, changed, initial(case))
 
 
 @pytest.mark.parametrize("case", CHOICES, ids=itemgetter("case"))

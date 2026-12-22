@@ -71,6 +71,32 @@ def test_outcome_report_records_creation(tmp_path, monkeypatch) -> None:
     assert output.is_file()
 
 
+def test_compare_identical_screens_and_actions(tmp_path, monkeypatch) -> None:
+    import json
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "benchmarks"))
+    from splitter.generalization.outcome_run import compare_runs
+
+    row = dict(
+        group="group", suite="", case="demo", dataset="original", request="open",
+        supported=True, initial={}, result="automatic", executed=["open"], ms=2, match_ms=1,
+    )
+    before, after = tmp_path / "before", tmp_path / "after"
+    before.write_text(json.dumps(row), encoding="utf-8")
+    after.write_text(json.dumps(dict(row, ms=3)), encoding="utf-8")
+    _EXPORTER.clear()
+    compare_runs(before, after, tmp_path / "audit.tsv")
+    [report] = [s for s in finished() if s.name == "clew.bench.compare_outcomes"]
+    reads = [s for s in finished() if s.name == "clew.bench.read_outcomes"]
+    assert len(reads) == 2 and all(s.parent == report.context for s in reads)
+    assert any(e.name == "clew.state.change" for e in report.events)
+    for change in (dict(initial={"folder": "F2"}), dict(executed=[]), dict(result="review")):
+        after.write_text(json.dumps({**row, **change}), encoding="utf-8")
+        with pytest.raises(ValueError):
+            compare_runs(before, after, tmp_path / "invalid.tsv")
+    assert not (tmp_path / "invalid.tsv").exists()
+
+
 def test_span_records_attributes_and_errors() -> None:
     _EXPORTER.clear()
     with pytest.raises(ValueError), span("clew.test.work", clew_item_count=3, clew_skip=None):

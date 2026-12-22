@@ -21,6 +21,7 @@ from clew.phrases import (
     _READ,
     PhraseIndex,
     PhraseMatch,
+    _instructions,
     _literals,
     _normal,
     _RankSteps,
@@ -28,6 +29,7 @@ from clew.phrases import (
     _tokens,
     _trim,
     selection_kind,
+    split_clauses,
 )
 from clew.telemetry import traced
 
@@ -445,6 +447,23 @@ class CommandIndex(PhraseIndex):
                         qualifiers[owner, word] += 1
         for ref, step in catalog:
             read = _read_only(step) and not step.results_in
+            if read and selection_kind(step.requires) and not step.slots:
+                for line in _instructions(step):
+                    index["look", line][ref] = PhraseMatch(ref, "", line, {})
+            # A selection instruction with its one ID left blank can be
+            # offered for review. Never remove a condition or other argument.
+            kind = selection_kind(step.results_in)
+            if (
+                kind and step.blue and step.action and step.phrases
+                and step.results_in == {Fact.of("selected", **{kind: f"<{kind}>"})}
+            ):
+                for line in _instructions(step):
+                    words = line.split()
+                    if words.count(f"<{kind}>") == 1 and kind in words:
+                        words.remove(f"<{kind}>")
+                        form = " ".join(words)
+                        if "<" not in form:
+                            index["unbound", form][ref] = PhraseMatch(ref, "", line, {})
             for source in step.phrases:
                 phrase = _normal(source)
                 hit = PhraseMatch(ref, "", phrase, {})
@@ -463,8 +482,8 @@ class CommandIndex(PhraseIndex):
         return index
 
     def _one(self, tokens: list[str]) -> tuple[PhraseMatch, ...]:
-        if hits := super()._one(tokens):
-            return hits
+        if direct := super()._one(tokens):
+            return direct
         if not tokens or not all(tokens):
             return ()
         words = _trim(_trim(tokens, _PREFIXES, start=True), _ENDINGS, start=False)
@@ -497,7 +516,7 @@ class CommandIndex(PhraseIndex):
 
     def _navigate(self, text: str, tail: list[str]) -> tuple[PhraseMatch, ...]:
         """Preserve the whole object of a named navigation command."""
-        hits = {}
+        hits: dict[tuple[str, tuple[tuple[str, str], ...]], PhraseMatch] = {}
         for head in ("open", "select"):
             for hit in self._find([head, *tail]):
                 step = self._steps[hit.ref]
@@ -576,6 +595,63 @@ class CommandIndex(PhraseIndex):
         """An incomplete request for a known action cannot authorize its nearest neighbour."""
         return not self._vocabulary.isdisjoint(tokenize(request))
 
+    def missing_selection(self, request: str) -> tuple[PhraseMatch, ...]:
+        """Allow a person to supply one missing ID, preserving all following actions."""
+        parts = split_clauses(request)
+        if not parts:
+            return ()
+        entries = self._commands.get(("unbound", _normal(parts[0])), {})
+        if len(entries) != 1:
+            return ()
+        first = next(iter(entries.values()))
+        step = self._steps[first.ref]
+        kind = selection_kind(step.results_in)
+        if not kind or kind in self._free or (len(parts) > 1 and not step.user_input):
+            return ()
+        matches = [replace(first, text=parts[0])]
+        for part in parts[1:]:
+            hits = self._one(_tokens(part))
+            if len(hits) != 1 or hits[0].values:
+                return ()
+            following = self._steps[hits[0].ref]
+            if not step.results_in.issubset(following.requires):
+                return ()
+            matches.append(hits[0])
+        return tuple(matches)
+
+    def named_read(self, request: str) -> tuple[PhraseMatch, str] | None:
+        """An exact inspection written for a different ID can only be handed to the host."""
+        parts = split_clauses(request)
+        if len(parts) < 2:
+            return None
+        picks = self._one(_tokens(parts[0]))
+        if len(picks) != 1 or len(picks[0].values) != 1:
+            return None
+        pick = picks[0]
+        kind, value = next(iter(pick.values.items()))
+        step = self._steps[pick.ref]
+        if (
+            kind in self._free or not step.blue or step.user_input
+            or step.results_in != {Fact.of("selected", **{kind: f"<{kind}>"})}
+        ):
+            return None
+        # Match the whole tail, including conjunctions within the read target.
+        words = _tokens(request.strip().rstrip(".?!").rstrip())
+        tail = words[len(_tokens(parts[0])):]
+        if not tail or tail[0].casefold() not in {"and", "then"}:
+            return None
+        text = " ".join(tail[1:])
+        options = self._commands.get(("look", _normal(text)), {})
+        if len(options) != 1:
+            return None
+        read = self._steps[next(iter(options))]
+        if len(read.requires) != 1 or selection_kind(read.requires) != kind:
+            return None
+        fixed = next(iter(read.requires)).kwargs[kind]
+        if fixed in {"*", value} or "<" in fixed:
+            return None
+        return pick, text
+
     def _nearby(
         self, text: str, tokens: list[str], limit: int, banned: frozenset[str],
     ) -> tuple[PhraseMatch, ...]:
@@ -591,7 +667,9 @@ class CommandIndex(PhraseIndex):
             if any(f.name != "selected" for f in step.results_in):
                 # A literal command or a complete outcome has already had its turn.
                 continue
-            if _read_only(step):
+            if _read_only(step) and (step.requires or step.results_in or step.slots):
+                # A read on a specific record must keep the requested field.
+                # A standalone display can still suggest a topic for review.
                 field = _field(query)
                 if not field and query.split()[:1] != hit.phrase.split()[:1]:
                     continue

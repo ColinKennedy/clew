@@ -837,6 +837,19 @@ class Planner:
                 )
                 if all(len(g) == 1 and not g[0].approximate for g in options):
                     matches = tuple(g[0] for g in options)
+            if checked and matches is None and (unbound := checked.missing_selection(request)):
+                return self._review_route(unbound, state, request, trace, ui_preferences)
+            if checked and matches is None and (inspection := checked.named_read(request)):
+                selection, read = inspection
+                if self._needs_context((selection,), state):
+                    start = self._review_route((selection,), state, request, trace, ui_preferences)
+                    if not start.gaps:
+                        gap = PlannedStep(
+                            StepKind.GAP, StepRole.INTENT, read, (1,), pins=state.pins,
+                        )
+                        return replace(
+                            start, intents=(selection.text, read), steps=(*start.steps, gap),
+                        )
             if (
                 checked and matches is None and self.itemizer is not None
                 and checked.overlaps(request)
@@ -850,6 +863,11 @@ class Planner:
                 )
             if matches is not None or self.itemizer is None:
                 local = self._local(matches or (), state, request, trace)
+                if (
+                    checked and matches and local.gaps and not owned
+                    and self._needs_context(matches, state)
+                ):
+                    return self._review_route(matches, state, request, trace, ui_preferences)
                 if (
                     not local.gaps
                     or not matches
@@ -889,6 +907,65 @@ class Planner:
                 self._local((), state, request, trace), ui_preferences=_preferences(ui_preferences),
             )
         return replace(result, request=request)
+
+    def _needs_context(self, matches: tuple[PhraseMatch, ...], state: ObservedState) -> bool:
+        """Distinguish a missing prerequisite from a failed lookup in a known parent."""
+        if any(
+            m.qualifier or m.choice or isinstance(m, (Inspection, ShortSelection)) for m in matches
+        ):
+            return False
+        keys: list[StepKey] = []
+        for match in matches:
+            owner, _, name = match.ref.rpartition("/")
+            keys.append((owner, name))
+        steps = [self.lib.steps[key] for key in keys]
+        first = steps[0]
+        parent = selection_kind(first.requires)
+        if parent and not selected_ids(state, parent):
+            # Until a parent is selected, offer only a chain of selections.
+            # In particular, never change data on an unverified record.
+            return all(
+                not match.approximate and not step.user_input and step.blue is not None
+                and len(step.results_in) == 1 and selection_kind(step.results_in) is not None
+                and (not match.values or set(match.values) == {selection_kind(step.results_in)})
+                for match, step in zip(matches, steps, strict=True)
+            )
+        if len(steps) != 2 or self.lib.followed(keys[0], keys[1]) != 1:
+            return False
+        last = steps[-1]
+        # A result such as a completed job cannot yet be observed when
+        # approving its submission. Keep the read behind the declared wait.
+        return bool(
+            not matches[0].approximate and not any(m.values for m in matches)
+            and first.action and not first.results_in and not first.user_input
+            and last.look and not last.action and not last.results_in
+            and last.requires and not selection_kind(last.requires)
+            and missing_facts(last.requires, observed_facts(state))
+            and self._local(matches[:1], state, matches[0].text, False).path == [matches[0].ref]
+        )
+
+    def _review_route(
+        self, matches: tuple[PhraseMatch, ...], state: ObservedState, request: str,
+        trace: bool, ui_preferences: Sequence[str] | None,
+    ) -> Plan:
+        """Fill requirements for these exact steps. Never substitute a nearby scenario."""
+        if any(
+            m.choice or m.qualifier or isinstance(m, (Inspection, ShortSelection))
+            or tuple(m.ref.rsplit("/", 1)) not in self._step_doc for m in matches
+        ):
+            return self._local((), state, request, trace)
+        plan = self._plan(
+            tuple(m.text for m in matches), state, trace=trace, request=request,
+            ui_preferences=ui_preferences, requested=matches,
+        )
+        if [s.ref for s in plan.steps if s.role == StepRole.MATCH] != [m.ref for m in matches]:
+            return self._local((), state, request, trace)
+        bindings: dict[str, str] = {}
+        for match in matches:
+            for key, value in match.values.items():
+                if bindings.setdefault(key, value) != value:
+                    return self._local((), state, request, trace)
+        return replace(plan, request=request, requires_review=True, bindings=bindings)
 
     def plan(
         self,
@@ -936,6 +1013,7 @@ class Planner:
         matching: Matching = "classic",
         request: str = "",
         keep_authored_intents: bool = False,
+        requested: tuple[PhraseMatch, ...] = (),
     ) -> Plan:
         """``plan`` plus what only clewkit supplies.
 
@@ -1008,6 +1086,7 @@ class Planner:
         run = _Run(
             self, intents, state, query_vectors, trace, rejections, feedback, locks, ran,
             ui_preferences=preferences, keep_authored_intents=keep_authored_intents,
+            requested=requested,
         )
         if matching == "classic":
             result = run.search(previous)
@@ -1842,6 +1921,7 @@ class _Run:
         ran: Iterable[str] = (),
         ui_preferences: tuple[str, ...] = (),
         keep_authored_intents: bool = False,
+        requested: tuple[PhraseMatch, ...] = (),
     ) -> None:
         self.ran = frozenset((s, k) for s, _, k in (ref.partition("/") for ref in ran))
         # ref -> intents it may not serve; None means every intent.
@@ -1859,7 +1939,7 @@ class _Run:
         self.lib = planner.lib
         self.surface_scores = _surface_scores(ui_preferences)
         self.intents = intents
-        self.authored: dict[int, PhraseMatch] = {}
+        self.authored: dict[int, PhraseMatch] = dict(enumerate(requested))
         self._other_records: dict[tuple[StepKey, int], bool] = {}
         if keep_authored_intents and planner._phrases is not None:
             # A revised clause can match one authored command even when the whole
