@@ -11,23 +11,23 @@ from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from functools import cached_property, lru_cache
 
+from clew._phrase_text import ENDINGS as _ENDINGS
+from clew._phrase_text import PREFIXES as _PREFIXES
+from clew._phrase_text import PROTECTED as _PROTECTED
+from clew._phrase_text import QUOTES as _QUOTES
+from clew._phrase_text import READ as _READ
+from clew._phrase_text import RankSteps as _RankSteps
+from clew._phrase_text import instructions as _instructions
+from clew._phrase_text import literals as _literals
+from clew._phrase_text import normal as _normal
+from clew._phrase_text import read_only as _read_only
+from clew._phrase_text import tokens as _tokens
+from clew._phrase_text import trim as _trim
 from clew.index import tokenize
 from clew.model import Fact, Step
 from clew.phrases import (
-    _ENDINGS,
-    _PREFIXES,
-    _PROTECTED,
-    _QUOTES,
-    _READ,
     PhraseIndex,
     PhraseMatch,
-    _instructions,
-    _literals,
-    _normal,
-    _RankSteps,
-    _read_only,
-    _tokens,
-    _trim,
     selection_kind,
     split_clauses,
 )

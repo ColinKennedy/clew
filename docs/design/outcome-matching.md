@@ -152,6 +152,18 @@ include all requests and both timings. They compare ClewKit `eed200e`
 with the combined matcher including the ordered selection check.
 The `anim` conversation above uses newer host code and is a separate test.
 
+The 56 short rewrites are [saved outputs of an earlier Gemma run](../../benchmarks/splitter/generalization/reserved.py).
+They include “set in progress” and “play version latest”. They test how
+the planner handles terse text. They are not independent samples of
+what people type. No model ran during this comparison.
+
+The four small apps used identical Gherkin, layouts, request text,
+starting records and answers in both runs. Only the shared planner
+changed. For example, the dispatch step already said it sets the
+parcel's status to `on_hold`. “Put it on hold” started working without
+adding those words. The list in `automatic.txt` was expanded after the
+run to require each individual success in future tests.
+
 | Requests | Before | After | What did not complete automatically |
 | --- | ---: | ---: | --- |
 | Original QML-test | 200/232 | 211/232 | 21 uncovered |

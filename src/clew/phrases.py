@@ -7,11 +7,25 @@ against live data. No example row, inferred spelling or user history supplies ID
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cached_property
 from itertools import combinations
 
+from clew._phrase_text import ENDINGS as _ENDINGS
+from clew._phrase_text import OPEN as _OPEN
+from clew._phrase_text import PREFIXES as _PREFIXES
+from clew._phrase_text import PROTECTED as _PROTECTED
+from clew._phrase_text import QUOTES as _QUOTES
+from clew._phrase_text import READ as _READ
+from clew._phrase_text import RankSteps as _RankSteps
+from clew._phrase_text import instructions as _instructions
+from clew._phrase_text import literals as _literals
+from clew._phrase_text import normal as _normal
+from clew._phrase_text import read_only as _read_only
+from clew._phrase_text import slot as _slot
+from clew._phrase_text import tokens as _tokens
+from clew._phrase_text import trim as _trim
 from clew.model import WILDCARD, Fact, ObservedState, Step
 from clew.ranking import StepKey
 from clew.telemetry import annotate, traced
@@ -113,158 +127,18 @@ def selected_ids(state: ObservedState, kind: str) -> set[str]:
     return {v for f in state.facts if f.name == "selected" for k, v in f.args if k == kind}
 
 
-# Substitute a leading verb only in the presence of an entire matching example.
-# A reading verb can never enable a write. Do not exchange nouns or modifiers.
-_OPEN = (
-    "open",
-    "go to",
-    "take me to",
-    "bring up",
-    "pull up",
-    "navigate to",
-    "load",
-    "load up",
-    "jump to",
-    "jump into",
-    "dive into",
-    "open up",
-    "grab",
-    "fetch",
-)
-_READ = (
-    "read",
-    "display",
-    "show",
-    "show me",
-    "check",
-    "view",
-    "let me see",
-    "can i see",
-    "tell me",
-    "read me",
-    "look at",
-    "peek at",
-    "scan",
-    "inspect",
-    "bring up",
-    "pull up",
-    "gimme",
-    "fetch up",
-)
 _PLAY = ("play", "play back", "start playing", "put on", "roll")
 _ORDER_WORDS = frozenset({"latest", "newest", "oldest", "earliest", "first", "last"})
 _RELATIVE_KEYS = _ORDER_WORDS | {"most_recent", "most-recent"}
 _PARTICLES = frozenset(
     ["me", "up", "to", "into", "at", "on", "off", "over", "out", "back", "through"]
 )
-_PROTECTED = frozenset(
-    [
-        "a",
-        "an",
-        "the",
-        "my",
-        "our",
-        "this",
-        "that",
-        "their",
-        "its",
-        "all",
-        "each",
-        "both",
-        "any",
-        "other",
-        "new",
-        "latest",
-        "newest",
-        "last",
-        "first",
-        "current",
-        "selected",
-        "previous",
-        "next",
-        "every",
-        "only",
-        "either",
-        "also",
-        "always",
-        "no",
-        "never",
-        "not",
-        "do",
-        "dont",
-        "stop",
-        "cancel",
-        "without",
-        "except",
-        "after",
-        "before",
-        "then",
-        "and",
-        "or",
-        "if",
-        "unless",
-        "please",
-        "now",
-        "immediately",
-        "temporarily",
-    ]
-)
-_PREFIXES = (
-    "please",
-    "could you",
-    "can you",
-    "would you",
-    "will you",
-    "let's",
-    "i'd like to",
-    "i want to",
-    "i want you to",
-    "i need to",
-    "if you have a moment",
-    "when you get a chance",
-    "when you get a sec",
-    "when you have a moment",
-    "real quick",
-    "quick question",
-    "hey there",
-)
-_ENDINGS = (
-    "when you get a sec",
-    "when you get a second",
-    "when you have a sec",
-    "when you get a chance",
-    "when you have a chance",
-    "when you have a moment",
-    "if you have a moment",
-    "if you have time",
-    "if you can",
-    "real quick",
-    "for me please",
-    "please and thank you",
-    "thank you",
-    "thanks",
-    "please",
-    "for me",
-)
-_QUOTES = {'"': '"', "'": "'", "“": "”", "\u2018": "\u2019"}
 _JOIN = {"and", "then", "also", "next"}
 _MAX_LENGTH = 1024
 _MAX_PARTS = 6
 # Minimum cosine similarity of character trigrams for suggesting a phrase to the
 # judge. This filters weak lookalikes only. It never authorizes a step.
 _MIN_SIMILARITY = 0.6
-
-_RankSteps = Callable[[str], Collection[str]]
-
-
-def _normal(text: str) -> str:
-    words = text.strip().rstrip(".?!").split()
-    return " ".join(word if _slot(word) else word.casefold() for word in words)
-
-
-def _read_only(step: Step) -> bool:
-    return bool(step.look and not step.action and not step.blue and not step.user_input)
-
 
 def _record_names(step: Step, phrases: Sequence[str]) -> Iterator[tuple[str, str]]:
     """Reuse a record name only after two independent pairs in this same step.
@@ -487,36 +361,6 @@ def suggest_phrases(step: Step) -> list[str]:
     return result
 
 
-def _tokens(text: str) -> list[str]:
-    """Keep quoted text, including its original spaces and conjunctions, in one token."""
-    tokens: list[str] = []
-    i = 0
-    while i < len(text):
-        c = text[i]
-        if c in "\r\n":
-            if tokens and tokens[-1] != ";":
-                tokens.append(";")
-            i += 1
-        elif c.isspace():
-            i += 1
-        elif c in _QUOTES:
-            end = text.find(_QUOTES[c], i + 1)
-            if end < 0:
-                return []
-            tokens.append(text[i : end + 1])
-            i = end + 1
-            if i < len(text) and not text[i].isspace() and text[i] not in ",.;?!":
-                return []
-        else:
-            start = i
-            while i < len(text) and not text[i].isspace():
-                if text[i] in '"“”\u2018':
-                    return []
-                i += 1
-            tokens.append(text[start:i])
-    return tokens
-
-
 def _parts(tokens: list[str]) -> Iterator[list[str]]:
     part: list[str] = []
     previous = ""
@@ -555,14 +399,6 @@ def _trigrams(text: str) -> set[str]:
     return {value[i : i + 3] for i in range(len(value) - 2)}
 
 
-def _literals(words: list[str]) -> tuple[str, ...]:
-    """Approximate wording may never introduce, drop, or correct a typed identifier."""
-    return tuple(
-        w.casefold() for w in words
-        if any(c.isdigit() for c in w) or "_" in w or (len(w) > 1 and w.isupper())
-    )
-
-
 def _only_added_words(left: list[str], right: list[str]) -> bool:
     """Does one wording merely add words to the other without replacing any?"""
     if len(left) == len(right):
@@ -570,23 +406,6 @@ def _only_added_words(left: list[str], right: list[str]) -> bool:
     short, long = (left, right) if len(left) < len(right) else (right, left)
     remaining = iter(long)
     return all(word in remaining for word in short)
-
-
-def _trim(tokens: list[str], phrases: tuple[str, ...], *, start: bool) -> list[str]:
-    for phrase in phrases:
-        size = len(phrase.split())
-        if len(tokens) <= size:
-            continue
-        edge = tokens[:size] if start else tokens[-size:]
-        if " ".join(edge).casefold().rstrip(",") == phrase:
-            if start:
-                return tokens[size:]
-            return [*tokens[: -size - 1], tokens[-size - 1].rstrip(",")]
-    return tokens
-
-
-def _slot(token: str) -> str | None:
-    return token[1:-1] if token.startswith("<") and token.endswith(">") else None
 
 
 def _owner_index(words: Sequence[str]) -> int | None:
@@ -754,46 +573,6 @@ class _Pattern:
     phrase: str
     words: tuple[str, ...]
     priority: int
-
-
-def _instructions(step: Step) -> Iterator[str]:
-    """Read only the explicit action or look target. Tips and titles are not commands."""
-    if _read_only(step):
-        target = _normal(step.look or "").removeprefix("the user looks at ")
-        if target:
-            for verb in _READ:
-                yield f"{verb} {target}"
-        return
-    action = _normal(step.action or "").removeprefix("the user ")
-    verb, _, tail = action.partition(" ")
-    if not tail:
-        return
-    # Convert only an evidenced verb, never stem arbitrary request words.
-    heads = {p.casefold().split()[0] for p in step.phrases if p.strip()} or set(_OPEN + _READ)
-    if verb.endswith("s") and verb[:-1] in (heads | {"click", "select", "pick", "choose"}):
-        verb = verb[:-1]
-    tail = " ".join(t[1:-1] if t.startswith('"') and t.endswith('"') else t for t in tail.split())
-    if verb in heads:
-        yield f"{verb} {tail}"
-    if verb not in {"click", "pick", "select", "choose", "open"}:
-        return
-    if len(step.results_in) != 1:
-        return
-    result = next(iter(step.results_in))
-    if result.name != "selected" or len(result.args) != 1:
-        return
-    kind, value = result.args[0]
-    if value != f"<{kind}>" or value not in tail.split():
-        return
-    # A selection needs an explicit noun or the entire authored location.
-    # Do not turn an unqualified name into an action.
-    target = f"{kind} {value}"
-    if tail != target and not tail.startswith((target + " in ", value + " in ")):
-        return
-    for head in ("click", "click on", "choose", "select", "pick", "go to", "grab"):
-        yield f"{head} {tail}"
-        if tail.startswith(target + " in "):
-            yield f"{head} {target}"
 
 
 def _brief(step: Step, phrase: str) -> Iterator[str]:
