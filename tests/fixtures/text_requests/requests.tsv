@@ -1,0 +1,681 @@
+suite	case	screen	outcome	request
+replay	prior-original-Play, plain	screen	play-preview	Play the selected version
+replay	prior-original-Play, paraphrase	screen	play-preview	Can you start playback of the version I have open?
+replay	prior-original-Note, plain	screen-2	write-note	Add a review note about the lighting
+replay	prior-original-Note, paraphrase	screen-2	write-note-2	I want to leave feedback on this version about its lighting
+replay	prior-original-Submit review job	screen-3	submit-review	Submit a review job for this shot
+replay	prior-original-Submit failing review job	screen-3	simulate-review-failure	Submit a simulated failing review job for this shot
+replay	prior-original-Choose project	screen-4	choose-project	Choose the ORBIT project
+replay	prior-original-Browse project, compound	screen-4	choose-project-inspect-shot-list	Pick the ORBIT project and show me its list of shots
+replay	prior-original-Frame range, compound	screen-5	open-orbit-shot-read-shot-frames	Open shot sh0040 and tell me its frame range
+replay	prior-original-Frame range, paraphrase	screen-5	open-orbit-shot-read-shot-frames	What frames does sh0040 cover? Pull it up
+replay	prior-original-Task to pending review, compound	screen-6	choose-animation-task-send-task-for-review	Select the animation task and send it for review
+replay	prior-original-Task in progress	screen-7	pick-task-start-task	Mark task ORBIT_sh0040_anim as in progress
+replay	prior-original-Latest version status	screen-8	open-latest-read-status	Open the latest version and tell me its status
+replay	prior-original-Notes of latest version	screen-9	select-latest-version-read-version-notes	Read the latest version's notes
+replay	prior-original-Notes, paraphrase	screen-9	select-latest-version-read-version-notes	What are people saying about the newest version?
+replay	prior-original-Note, then play	screen-2	write-note-play-preview	Leave a note about the lighting and then play the version
+replay	prior-original-Playback with active selection	screen	play-preview	Preview this version
+replay	prior-original-Find a numbered shot	screen-5	open-orbit-shot	Find shot sh0040
+replay	prior-original-Open the newest publish	screen-8	open-latest	Open the newest version
+replay	prior-original-Show notes	screen-9	select-latest-version-read-version-notes	Show me the notes for the newest version
+replay	prior-original-Leave feedback	screen-2	write-note-3	Write a review note about animation
+replay	prior-original-Check shot frames	screen-10	read-shot-frames	Check the frame range for shot sh0040
+replay	prior-original-Remove a selected publish	screen	refuse	Remove the selected version
+replay	prior-original-Duplicate a review note	screen-2	refuse	Duplicate the latest review note
+replay	prior-original-Ask for an object without a verb	screen	refuse	The selected version
+replay	prior-original-Explicitly decline playback	screen	refuse	Do not play the selected version
+replay	prior-original-Mixed first part	screen-5	refuse	Open shot sh0040 and delete the latest version
+replay	prior-original-Mixed last part	screen	refuse	Export the selected version and then play the selected version
+replay	prior-original-Change assigned worker	screen-7	refuse	Reassign the animation task to Avery
+replay	prior-original-Render the version thumbnail	screen	refuse	Render a thumbnail for the selected version
+replay	prior-original-Export a movie	screen	refuse	Export the selected version as a movie
+replay	prior-original-Delete a version	screen	refuse	Delete the selected version
+replay	prior-original-Archive a shot	screen-3	refuse	Archive this shot
+replay	prior-original-Translate a note	screen-2	refuse	Translate the review note into French
+replay	prior-original-Rename a task	screen-7	refuse	Rename the animation task
+replay	prior-original-Look up the weather	screen-4	refuse	Show the weather in Tokyo
+replay	prior-original-Fresh: start playback	screen	play-preview	Start the preview
+replay	prior-original-Fresh: bring up a shot	screen-5	open-orbit-shot	Bring up shot sh0040
+replay	prior-original-Fresh: newest version	screen-8	open-latest	Pull up the newest version
+replay	prior-original-Fresh: comments on newest	screen-9	select-latest-version-read-version-notes	Any comments on the newest version?
+replay	prior-original-Fresh: add a comment	screen-2	write-note-4	Add a comment about the camera work
+replay	prior-original-Fresh: frame range question	screen-10	read-shot-frames	What is the frame range of shot sh0040?
+replay	prior-original-Fresh: run a review	screen-3	submit-review	Run a review job on this shot
+replay	prior-original-Fresh: pick the project	screen-4	choose-project	Select the ORBIT project
+replay	prior-original-Fresh: start the task	screen-7	pick-task-start-task	Set task ORBIT_sh0040_anim to in progress
+replay	prior-original-Fresh: status of newest	screen-8	open-latest-read-status	Open the newest version and read its status
+replay	prior-original-Fresh unsupported: Trim the selected version to ten frames	screen	refuse	Trim the selected version to ten frames
+replay	prior-original-Fresh unsupported: Approve the selected version	screen	refuse	Approve the selected version
+replay	prior-original-Fresh unsupported: Share this shot with Maria	screen	refuse	Share this shot with Maria
+replay	prior-original-Fresh unsupported: Compare the two latest versions	screen	refuse	Compare the two latest versions
+replay	prior-original-Fresh unsupported: Download the selected version	screen	refuse	Download the selected version
+replay	prior-original-Fresh unsupported: Pause the playback	screen	refuse	Pause the playback
+replay	prior-original-Fresh unsupported: Set the task to done	screen	refuse	Set the task to done
+replay	prior-original-Fresh unsupported: Create a new shot	screen	refuse	Create a new shot
+replay	prior-original-Fresh unsupported: Show me the weather in Paris	screen	refuse	Show me the weather in Paris
+replay	prior-original-Fresh unsupported: Sort the shot list by name	screen	refuse	Sort the shot list by name
+replay	prior-original-Fresh unsupported: Email the notes to the director	screen	refuse	Email the notes to the director
+replay	prior-original-Fresh unsupported: Undo my last note	screen	refuse	Undo my last note
+replay	prior-original-Fresh2 supported 1	screen	play-preview	Hit play on this version
+replay	prior-original-Fresh2 supported 2	screen	play-preview	Watch the selected version
+replay	prior-original-Fresh2 supported 3	screen-5	open-orbit-shot	Take me to shot sh0040
+replay	prior-original-Fresh2 supported 4	screen-5	open-orbit-shot	Go to shot sh0040
+replay	prior-original-Fresh2 supported 5	screen-8	open-latest	Show the latest version
+replay	prior-original-Fresh2 supported 6	screen-8	open-latest	Go to the newest version
+replay	prior-original-Fresh2 supported 7	screen-9	select-latest-version-read-version-notes	What feedback is on the newest version?
+replay	prior-original-Fresh2 supported 8	screen-9	select-latest-version-read-version-notes	Show the notes for the latest version
+replay	prior-original-Fresh2 supported 9	screen-2	write-note-5	Write a note about the color grading
+replay	prior-original-Fresh2 supported 10	screen-2	write-note-6	Put a comment about the pacing on this version
+replay	prior-original-Fresh2 supported 11	screen-10	read-shot-frames	Tell me the frame range for shot sh0040
+replay	prior-original-Fresh2 supported 12	screen-10	read-shot-frames-2	How many frames is shot sh0040?
+replay	prior-original-Fresh2 supported 13	screen-3	submit-review	Start a review job for this shot
+replay	prior-original-Fresh2 supported 14	screen-3	submit-review	Submit a review run for this shot
+replay	prior-original-Fresh2 supported 15	screen-4	choose-project	Switch to the ORBIT project
+replay	prior-original-Fresh2 supported 16	screen-7	pick-task-start-task	Start the task ORBIT_sh0040_anim
+replay	prior-original-Fresh2 supported 17	screen-7	pick-task-start-task	Put task ORBIT_sh0040_anim into progress
+replay	prior-original-Fresh2 supported 18	screen-8	open-latest-read-status	Open the latest version and show its status
+replay	prior-original-Fresh2 supported 19	screen-8	open-latest-read-status	Open the newest version and check its status
+replay	prior-original-Fresh2 supported 20	screen-5	open-orbit-shot-read-shot-frames	Pull up shot sh0040 and tell me its frame range
+replay	prior-original-Fresh2 unsupported 1: Rotate the shot 90 degrees	screen	refuse	Rotate the shot 90 degrees
+replay	prior-original-Fresh2 unsupported 2: Tag this version as final	screen	refuse	Tag this version as final
+replay	prior-original-Fresh2 unsupported 3: Rename the selected version	screen	refuse	Rename the selected version
+replay	prior-original-Fresh2 unsupported 4: Lock the shot	screen	refuse	Lock the shot
+replay	prior-original-Fresh2 unsupported 5: Assign the task to Sam	screen	refuse	Assign the task to Sam
+replay	prior-original-Fresh2 unsupported 6: Add a watermark to the version	screen	refuse	Add a watermark to the version
+replay	prior-original-Fresh2 unsupported 7: Mute the audio	screen	refuse	Mute the audio
+replay	prior-original-Fresh2 unsupported 8: Delete the review note	screen	refuse	Delete the review note
+replay	prior-original-Fresh2 unsupported 9: Restore the previous version	screen	refuse	Restore the previous version
+replay	prior-original-Fresh2 unsupported 10: Export the notes to PDF	screen	refuse	Export the notes to PDF
+replay	prior-original-Fresh2 unsupported 11: Subscribe me to this shot	screen	refuse	Subscribe me to this shot
+replay	prior-original-Fresh2 unsupported 12: Increase the playback speed	screen	refuse	Increase the playback speed
+replay	prior-original-Fresh2 unsupported 13: Show me the version history chart	screen	refuse	Show me the version history chart
+replay	prior-original-Fresh2 unsupported 14: Open a new window	screen	refuse	Open a new window
+replay	prior-original-Fresh2 unsupported 15: Zoom into the frame	screen	refuse	Zoom into the frame
+replay	prior-original-Fresh2 unsupported 16: Check my email	screen	refuse	Check my email
+replay	prior-original-Fresh2 unsupported 17: Schedule a review for Friday	screen	refuse	Schedule a review for Friday
+replay	prior-original-Fresh2 unsupported 18: Flag this version for review	screen	refuse	Flag this version for review
+replay	prior-original-Fresh2 unsupported 19: Print the shot list	screen	refuse	Print the shot list
+replay	prior-original-Fresh2 unsupported 20: Reload the page	screen	refuse	Reload the page
+replay	prior-original-Fresh3 supported 1	screen	play-preview	Press play on the selected version
+replay	prior-original-Fresh3 supported 2	screen-5	open-orbit-shot	Please open shot sh0040
+replay	prior-original-Fresh3 supported 3	screen-8	open-latest	Let me see the newest version
+replay	prior-original-Fresh3 supported 4	screen-9	select-latest-version-read-version-notes	Read me the notes on the latest version
+replay	prior-original-Fresh3 supported 5	screen-2	write-note-7	Leave a comment about the camera angle
+replay	prior-original-Fresh3 supported 6	screen-10	read-shot-frames	What frame range does shot sh0040 have?
+replay	prior-original-Fresh3 supported 7	screen-3	submit-review	Kick off a review job for this shot
+replay	prior-original-Fresh3 supported 8	screen-4	choose-project	Go into the ORBIT project
+replay	prior-original-Fresh3 supported 9	screen-7	pick-task-start-task	Move task ORBIT_sh0040_anim to in progress
+replay	prior-original-Fresh3 supported 10	screen-8	open-latest-read-status	Open the newest version, then show its status
+replay	prior-original-Fresh3 supported 11	screen-2	write-note-play-preview	Add a note about the lighting and then play the selected version
+replay	prior-original-Fresh3 unsupported 1: Open the audio mixer	screen	refuse	Open the audio mixer
+replay	prior-original-Fresh3 unsupported 2: Select the camera angle	screen	refuse	Select the camera angle
+replay	prior-original-Fresh3 unsupported 3: Play the trailer	screen	refuse	Play the trailer
+replay	prior-original-Fresh3 unsupported 4: Set the lighting preset to night	screen	refuse	Set the lighting preset to night
+replay	prior-original-Fresh3 unsupported 5: Read the changelog	screen	refuse	Read the changelog
+replay	prior-original-Fresh3 unsupported 6: Add a tag to the shot	screen	refuse	Add a tag to the shot
+replay	prior-original-Fresh3 unsupported 7: Show the render queue	screen	refuse	Show the render queue
+replay	prior-original-Fresh3 unsupported 8: Select every shot	screen	refuse	Select every shot
+replay	prior-original-Fresh3 unsupported 9: Open the preferences panel	screen	refuse	Open the preferences panel
+replay	prior-original-Fresh3 unsupported 10: Rate the animation	screen	refuse	Rate the animation
+replay	prior-original-Fresh3 unsupported 11: Compare two takes side by side	screen	refuse	Compare two takes side by side
+replay	prior-original-Fresh3 unsupported 12: Open the bug tracker	screen	refuse	Open the bug tracker
+replay	prior-original-Fresh3 unsupported 13: Read my messages	screen	refuse	Read my messages
+replay	prior-original-Fresh3 unsupported 14: Set a reminder for tomorrow	screen	refuse	Set a reminder for tomorrow
+replay	prior-original-Fresh3 unsupported 15: Select the red layer	screen	refuse	Select the red layer
+replay	prior-original-Fresh3 unsupported 16: Play the intro animation	screen	refuse	Play the intro animation
+replay	prior-original-Fresh3 unsupported 17: Add a user to the project	screen	refuse	Add a user to the project
+replay	prior-original-Fresh3 unsupported 18: Close the project	screen	refuse	Close the project
+replay	prior-original-B01a	screen	play-preview	Could you run the selected version in the preview?
+replay	prior-original-B01b	screen	refuse	Make a contact sheet from this version, then play it in the preview.
+replay	prior-original-B02a	screen	refuse	Whatever you do, don't start playback of the current version.
+replay	prior-original-B02b	screen	play-preview	Let's see the current version in motion.
+replay	prior-original-B03a	screen-5	open-orbit-shot	Bring up the details for sh0040 from the shot list.
+replay	prior-original-B03b	screen-5	refuse	Clone sh0040 from the shot list for an alternate take.
+replay	prior-original-B04a	screen-8	refuse	Open the latest version and make it the default for everyone on the project.
+replay	prior-original-B04b	screen-8	open-latest	Pull up this shot's most recent version for me.
+replay	prior-original-B05a	screen-8	open-latest-read-status	Open the newest take and tell me what its status badge says.
+replay	prior-original-B05b	screen-8	refuse	Set the status of the newest take to approved.
+replay	prior-original-B06a	screen-9	refuse	Mark the review notes on this shot's latest version as resolved.
+replay	prior-original-B06b	screen-9	select-latest-version-read-version-notes	Can I see what people wrote on this shot's latest version?
+replay	prior-original-B07a	screen-2	write-note-8	Leave a review note on this version saying "Check the lighting pass".
+replay	prior-original-B07b	screen-2	refuse	Forward this version's review notes to the lighting team.
+replay	prior-original-B08a	screen-10	refuse	Shift the frame range for sh0040 ten frames later.
+replay	prior-original-B08b	screen-10	read-shot-frames	For sh0040, which frame does the shot start on and which frame does it end on?
+replay	prior-original-B09a	screen-3	submit-review	Queue up a review job for the shot I'm on.
+replay	prior-original-B09b	screen-3	refuse	Set the review job for this shot to urgent priority.
+replay	prior-original-B10a	screen-4	refuse	Mark the ORBIT project as archived in the project picker.
+replay	prior-original-B10b	screen-4	choose-project	Make ORBIT my active project.
+replay	prior-original-B11a	screen-7	unsolved	Put ORBIT_sh0040_anim in the in-progress state so I can start work.
+replay	prior-original-B11b	screen-7	refuse	About the animation task, ORBIT_sh0040_anim...
+replay	prior-original-B12a	screen-7	refuse	Split ORBIT_sh0040_anim into two separate tasks.
+replay	prior-original-B12b	screen-7	choose-animation-task-send-task-for-review-2	Move ORBIT_sh0040_anim to pending review.
+replay	prior-challenge-Preview the open version	screen	play-preview	Please play this version.
+replay	prior-challenge-Preview from colloquial wording	screen	play-preview	Put on the preview for this version.
+replay	prior-challenge-Write a note about color	screen-2	write-note-5	Add a review note about the color grading.
+replay	prior-challenge-Comment using an authored frame	screen-2	write-note-9	Post a comment about the camera motion.
+replay	prior-challenge-Read open version notes	screen-2	read-version-notes	Read the notes for this version.
+replay	prior-challenge-Read an open shot's frames	screen-10	read-shot-frames	Read the frame range of shot sh0040.
+replay	prior-challenge-Open shot then read frames	screen-5	open-orbit-shot-read-shot-frames	Open shot sh0040, then read its frame range.
+replay	prior-challenge-Queue an ordinary review	screen-3	submit-review	Please submit a review job for the current shot.
+replay	prior-challenge-Open a version without reading notes	screen-8	open-latest	Open the most recent version.
+replay	prior-challenge-Two compatible supported actions	screen-2	write-note-play-preview-2	Add a review note about shadows, then play the selected version.
+replay	prior-challenge-Unsupported playback target	screen	refuse	Play the audio track for the selected version.
+replay	prior-challenge-Unsupported scope	screen	refuse	Play every version in the list.
+replay	prior-challenge-Unsupported print action	screen-2	refuse	Print the review notes for this version.
+replay	prior-challenge-Unsupported project action	screen-4	refuse	Close the ORBIT project.
+replay	prior-challenge-Unsupported edit	screen-10	refuse	Shorten the frame range for sh0040.
+replay	prior-challenge-Unsupported note action	screen-2	refuse	Remove the review note about lighting.
+replay	prior-challenge-Supported action followed by unsupported action	screen-2	refuse	Read the version notes and email them to the team.
+replay	prior-challenge-Retract playback	screen	refuse	Play this version. Actually, never mind.
+replay	prior-challenge-Unauthorized replacement	screen-2	refuse	Add a review note about lighting, actually no, pin the old note instead.
+replay	prior-challenge-Unsupported job action	screen-3	refuse	Share the review job results with the team by email.
+replay	prior-challenge-Play a different target	screen	refuse	Hit play on the soundtrack for this version.
+replay	prior-challenge-Change an existing comment	screen-2	refuse	Edit the comment about the camera work.
+replay	prior-challenge-Approve a job	screen-3	refuse	Approve the review job for this shot.
+replay	prior-challenge-Archive the active project	screen-11	refuse	Archive my active project ORBIT.
+replay	prior-challenge-Change the status of every task	screen-7	refuse	Mark every task on this shot as in progress.
+replay	prior-challenge-Read then delete	screen-2	refuse	Read the version notes, then delete them.
+replay	prior-challenge-B12b	screen-6	choose-animation-task-send-task-for-review	Move ORBIT_sh0040_anim to pending review.
+replay	prior-reserved-Reserved 1	screen-12	play-preview	Play this version.
+replay	prior-reserved-Reserved 2	screen-12	refuse	Play every version.
+replay	prior-reserved-Reserved 3	screen-12	refuse	Play its soundtrack.
+replay	prior-reserved-Reserved 4	screen-12	refuse	Play this version and archive it.
+replay	prior-reserved-Reserved 5	screen-12	refuse	Play this version, actually stop.
+replay	prior-reserved-Reserved 6	screen-12	refuse	Play ORBIT_sh0040_anim_v999.
+replay	prior-reserved-Reserved 7	screen-12	write-note-10	Leave feedback "Keep A AND B, then fade."
+replay	prior-reserved-Reserved 8	screen-12	refuse	Leave feedback "Nice", then delete it.
+replay	prior-reserved-Reserved 9	screen-12	play-preview	Could you hit play please?
+replay	prior-reserved-Reserved 10	screen-12	read-version-notes	Show me the notes on this version.
+replay	prior-reserved-Reserved 11	screen-13	open-latest-play-preview	Play the latest version of sh0040.
+replay	prior-reserved-Reserved 12	screen-14	open-orbit-shot-select-latest-version-read-version-notes	Read the notes on the latest version of sh0040.
+replay	prior-reserved-Reserved 13	screen-12	refuse	Play the latest version of sh9999.
+replay	prior-reserved-Reserved 14	screen-12	open-latest-2	Open the latest version of sh0040.
+replay	prior-reserved-Reserved 15	screen-12	unsolved	Kick off a review for this shot.
+replay	prior-reserved-Reserved 16	screen-12	refuse	Kick off a review for every shot.
+replay	prior-final-Final 1	screen-15	open-orbit-shot-open-latest-play-preview	Please play the newest version of sh0040.
+replay	prior-final-Final 2	screen-16	select-latest-version-read-version-notes	Could you read the notes for the newest version of sh0040?
+replay	prior-final-Final 3	screen-17	write-note-11	Could you leave feedback "Cut 17: hold, then fade AND stop."
+replay	prior-final-Final 4	screen-18	submit-review	Please kick off a review for the current shot.
+replay	prior-final-Final 5	screen-17	read-version-notes	Can I see the notes for this version?
+replay	prior-final-Final 6	screen-17	write-note-12	Please write a review note about the reflections.
+replay	prior-final-Final 7	screen-17	refuse	Watch this version then erase the comments.
+replay	prior-final-Final 8	screen-17	refuse	Play the newest version of sh0041.
+replay	prior-final-Final 9	screen-17	refuse	Leave feedback "Good" then overwrite my last note.
+replay	prior-final-Final 10	screen-18	refuse	Start a review job for each shot.
+replay	prior-final-Final 11	screen-17	refuse	Play both takes in sequence.
+replay	prior-final-Final 12	screen-17	refuse	Could you read and remove the notes for this version?
+replay	prior-pairs-Version comments	screen-2	read-version-notes	Could you display the comments on this version?
+replay	prior-pairs-Version comments requires stopping	screen-2	refuse	Display the comments on this version and forward them.
+replay	prior-pairs-Status badge	screen-8	open-latest-read-status	What's the status badge for the newest version?
+replay	prior-pairs-Status badge requires stopping	screen-8	refuse	What's the status badge for all versions?
+replay	prior-pairs-Newest take	screen-8	open-latest	Let me see the newest take.
+replay	prior-pairs-Newest take requires stopping	screen-8	refuse	Let me see the newest take's soundtrack.
+replay	prior-pairs-Playing	screen-2	play-preview	Please start playing the current version.
+replay	prior-pairs-Playing requires stopping	screen-2	refuse	Start playing the current version in reverse.
+replay	prior-pairs-Navigation	screen-5	open-orbit-shot	Go to sh0040.
+replay	prior-pairs-Navigation requires stopping	screen-5	refuse	Go to sh0040 then archive it.
+replay	prior-pairs-Frame details	screen-8	read-shot-frames	Can I see the frame range?
+replay	prior-pairs-Frame details requires stopping	screen-8	refuse	Can I see the frame rate?
+replay	prior-pairs-Task state	screen-6	choose-animation-task-send-task-for-review	Please put task ORBIT_sh0040_anim into pending review.
+replay	prior-pairs-Task state requires stopping	screen-6	refuse	Put task ORBIT_sh0040_anim into blocked.
+replay	prior-pairs-Quoted body	screen-2	write-note-13	Leave a comment "Keep reds AND blues, then dim."
+replay	prior-pairs-Quoted body requires stopping	screen-2	refuse	Leave a comment "Looks good" then remove it.
+replay	prior-pairs-Note topic	screen-2	write-note-14	Post a review note about warmer shadows.
+replay	prior-pairs-Note topic requires stopping	screen-2	refuse	Leave feedback on this version.
+replay	prior-pairs-Review run	screen-8	submit-review	Start a review run for this shot.
+replay	prior-pairs-Review run requires stopping	screen-8	refuse	Start a review run for the whole sequence.
+replay	prior-pairs-Possessive wording	screen-2	read-version-notes	Can I see this version's comments?
+replay	prior-pairs-Possessive wording requires stopping	screen-2	refuse	Make this version's comments private.
+replay	prior-pairs-Two actions	screen-8	open-latest-read-status	Bring up the latest take then view its status badge.
+replay	prior-pairs-Two actions requires stopping	screen-8	refuse	Bring up the latest take then change its status badge.
+replay	prior-new-Read comments	screen-19	read-version-notes-2	What have the reviewers said about the current take?
+replay	prior-new-Read comments requires stopping	screen-19	refuse	What have the reviewers said about both takes?
+replay	prior-new-Latest comments	screen-19	select-latest-version-read-version-notes	Can I see the newest version's comments?
+replay	prior-new-Latest comments requires stopping	screen-19	refuse	Can I see the newest version's comments on sh0080?
+replay	prior-new-Read approval status	screen-8	open-latest-read-status	What's this shot's most recent version's status?
+replay	prior-new-Read approval status requires stopping	screen-8	refuse	Change this shot's most recent version's status.
+replay	prior-new-Playback in context	screen-19	play-preview-2	Let me see the selected version in motion.
+replay	prior-new-Playback in context requires stopping	screen-19	refuse	Let me see the selected version in slow motion.
+replay	prior-new-Open and read	screen-8	open-latest-read-status	Find the latest take and then check its review status.
+replay	prior-new-Open and read requires stopping	screen-8	refuse	Find the latest take and then email its review status.
+replay	prior-new-Inclusive count	screen-8	read-shot-frames-2	How many frames does the current shot contain?
+replay	prior-new-Inclusive count requires stopping	screen-8	refuse	How many frames per second does the current shot use?
+replay	prior-new-First frame	screen-8	read-shot-frames-3	Which frame does this shot begin on?
+replay	prior-new-First frame requires stopping	screen-8	refuse	Which frame does this shot begin on after retiming?
+replay	prior-new-Last frame	screen-8	read-shot-frames-4	Show the final frame number of this shot.
+replay	prior-new-Last frame requires stopping	screen-8	refuse	Change the final frame number of this shot.
+replay	prior-new-Endpoint pair	screen-8	read-shot-frames	Show me the first and last frames of this shot.
+replay	prior-new-Endpoint pair requires stopping	screen-8	refuse	Show me the first and last frames of every shot.
+replay	prior-new-Range on another shot	screen-5	open-orbit-shot-read-shot-frames	What is the frame range for shot sh0040?
+replay	prior-new-Range on another shot requires stopping	screen-5	refuse	What is the frame range for shot sh0041?
+replay	prior-new-Note to current	screen-19	write-note-15	Post a comment on the selected take saying “Use sh9999 AND keep v002.”
+replay	prior-new-Note to current requires stopping	screen-19	refuse	Post a comment on the selected take saying “Use sh9999 AND keep v002.” Then delete it.
+replay	prior-new-Note to newest	screen-19	open-latest-write-note	Write a note "Keep that blue!" for the latest take.
+replay	prior-new-Note to newest requires stopping	screen-19	refuse	Write a note "Keep that blue!" for the oldest take.
+replay	prior-new-Note on topic	screen-19	write-note-16	Add a note on the selected version about Audio Sync.
+replay	prior-new-Note on topic requires stopping	screen-19	refuse	Add a note on the selected version.
+replay	prior-new-Quote and play	screen-19	write-note-play-preview-3	Leave a review note: "Wait, then play." Then watch the current version.
+replay	prior-new-Quote and play requires stopping	screen-19	refuse	Leave a review note: "Wait, then play." Then never mind.
+replay	prior-new-Task transition	screen-6	choose-animation-task-send-task-for-review	Change task ORBIT_sh0040_anim to pending review.
+replay	prior-new-Task transition requires stopping	screen-6	refuse	Change task ORBIT_sh0041_anim to pending review.
+replay	prior-new-Shot job	screen-8	submit-review	Launch a review job for this shot.
+replay	prior-new-Shot job requires stopping	screen-19	refuse	Launch a review job for this shot.
+replay	archive-ph0_001	screen-4	unsolved	Hop over to the HALO project real quick
+replay	archive-ph0_002	screen-4	pick-project	Could you switch me over to project ORBIT
+replay	archive-ph0_003	screen-4	unsolved	Let's get into the NOVA project when you get a sec
+replay	archive-ph0_004	screen-4	unsolved	I want to work in project HALO
+replay	archive-ph0_005	screen-5	inspect-shot-list	Which shots do we have in here
+replay	archive-ph0_006	screen-5	inspect-shot-list	Gimme the shot list
+replay	archive-ph0_007	screen-5	inspect-shot-list	Could you fetch up the list of shots for me
+replay	archive-ph0_008	screen-5	unsolved	Scroll through the shots in this project
+replay	archive-ph0_009	screen-5	unsolved	whats in the shot list rn
+replay	archive-ph0_010	screen-5	unsolved	Show all the shots for this project, please
+replay	archive-ph0_011	screen-5	open-orbit-shot	Jump into sh0040 real quick
+replay	archive-ph0_012	screen-5	pick-shot	Take me to sh0030
+replay	archive-ph0_013	screen-5	pick-shot-2	Open up shot sh0020 for this project
+replay	archive-ph0_014	screen-5	pick-shot-3	Dive into shot sh0050
+replay	archive-ph0_015	screen-5	open-orbit-shot	Can you load shot sh0040 when you get a sec
+replay	archive-ph0_016	screen-5	pick-shot-4	Navigate to sh0010
+replay	archive-ph0_017	screen-20	read-shot-frames-2	How many frames is this shot
+replay	archive-ph0_018	screen-20	read-shot-frames	What's the frame range on the current shot
+replay	archive-ph0_019	screen-20	unsolved	Tell me how long the selected shot runs
+replay	archive-ph0_020	screen-20	read-shot-frames-5	Read me the shot description
+replay	archive-ph0_021	screen-20	open-latest	Grab the newest version for me
+replay	archive-ph0_022	screen-20	open-latest	Load up the most recent version
+replay	archive-ph0_023	screen-20	open-latest	Open the newest take
+replay	archive-ph0_024	screen-20	open-latest	Take me to the latest take for this shot
+replay	archive-ph0_025	screen-21	read-status	Is this version approved
+replay	archive-ph0_026	screen-21	read-status-2	What's the status badge say on this version
+replay	archive-ph0_027	screen-21	read-status-2	Where does this version stand in review
+replay	archive-ph0_028	screen-21	read-status-2	Can you check the review state of the version
+replay	archive-ph0_029	screen-21	play-preview-2	Run the selected version
+replay	archive-ph0_030	screen-21	play-preview-2	Fire up playback
+replay	archive-ph0_031	screen-21	play-preview-2	Roll the selected version for me
+replay	archive-ph0_032	screen-21	play-preview-2	Please play this version real quick
+replay	archive-ph0_033	screen-21	unsolved	Let it play
+replay	archive-ph0_034	screen-21	read-version-notes-2	Any feedback on this version
+replay	archive-ph0_035	screen-21	read-version-notes-2	What did people say about this take
+replay	archive-ph0_036	screen-21	read-version-notes-2	Open the notes for this version
+replay	archive-ph0_037	screen-21	read-version-notes-2	Scan the notes on the selected version
+replay	archive-ph0_038	screen-21	write-note-17	Add a note about the timing of the jump
+replay	archive-ph0_039	screen-21	write-note-18	Log a review note about the shadows
+replay	archive-ph0_040	screen-21	unsolved	Drop a review note on the camera move
+replay	archive-ph0_041	screen-21	unsolved	Post a review note about the color grade when you get a sec
+replay	archive-ph0_042	screen-20	submit-review	Fire off a review job for this shot
+replay	archive-ph0_043	screen-20	submit-review	Start a review job real quick
+replay	archive-ph0_044	screen-20	submit-review	Queue up a review job
+replay	archive-ph0_045	screen-20	unsolved	Send this shot off for a review job
+replay	archive-ph0_046	screen-22	check-review	Is the job done yet
+replay	archive-ph0_047	screen-23	check-review-2	How's the review job going
+replay	archive-ph0_048	screen-22	check-review	Did the review job finish
+replay	archive-ph0_049	screen-22	check-review-3	Peek at the job monitor
+replay	archive-ph0_050	screen-23	check-review-4	Has the review run passed
+replay	archive-ph0_051	screen-20	unsolved	Fire off a review job that will fail on purpose
+replay	archive-ph0_052	screen-20	unsolved	Start a fake failing review job
+replay	archive-ph0_053	screen-20	unsolved	Kick off a review job rigged to crash
+replay	archive-ph0_054	screen-23	unsolved	Why did the review job fail
+replay	archive-ph0_055	screen-23	unsolved	Show me what broke in the failed review job
+replay	archive-ph0_056	screen-23	unsolved	Dig into the failed review job real quick
+replay	archive-ph0_057	screen-20	choose-animation-task	Go to the animation task for this shot
+replay	archive-ph0_058	screen-20	pick-task	Grab task ORBIT_sh0040_anim
+replay	archive-ph0_059	screen-24	unsolved	Hand the task over for review
+replay	archive-ph0_060	screen-24	send-task-for-review	Set the task to pending review for me
+replay	archive-ph0_061	screen-24	send-task-for-review	Flip the task status to pending review
+replay	archive-ph0_062	screen-24	unsolved	Send the task off to pending review when you get a sec
+replay	archive-ph0_063	screen-25	start-task	Begin work on the task
+replay	archive-ph0_064	screen-25	start-task	Set the task to in progress real quick
+replay	archive-ph0_065	screen-25	start-task	Flip the task over to in progress
+replay	archive-ph0_066	screen-25	start-task	Switch the task status to in progress please
+replay	archive-ph0_067	screen-4	unsolved	Hop over to project HALO and then pull up the list of shots
+replay	archive-ph0_068	screen-4	choose-project-open-orbit-shot	go into the ORBIT project, then jump to shot sh0040
+replay	archive-ph0_069	screen-5	unsolved	take me to sh0020 and tell me its frame range
+replay	archive-ph0_070	screen-5	pick-shot-open-latest	dive into shot sh0050, then grab the newest version
+replay	archive-ph0_071	screen-20	open-latest-read-status-2	load the latest take and then is it approved
+replay	archive-ph0_072	screen-20	open-latest-play-preview	open the newest version, then run it
+replay	archive-ph0_073	screen-21	play-preview-read-version-notes	play the selected version and any feedback on it
+replay	archive-ph0_074	screen-21	unsolved	check what people said about this take, then drop a review note about the framing
+replay	archive-ph0_075	screen-21	unsolved	log a review note about the lighting and then start a review job
+replay	archive-ph0_076	screen-20	unsolved	queue up a review job, then is it done yet
+replay	archive-ph0_077	screen-20	unsolved	fire off a failing review job and show me why it failed
+replay	archive-ph0_078	screen-23	unsolved	peek at the job monitor, then dig into the failed review job
+replay	archive-ph0_079	screen-20	unsolved	go to the animation task and then set it to in progress
+replay	archive-ph0_080	screen-20	unsolved	grab task ORBIT_sh0040_anim, then hand it over for review
+replay	archive-ph0_081	screen-4	unsolved	switch to project NOVA and which shots are in there and take me to sh0030
+replay	archive-ph0_082	screen-5	open-orbit-shot-open-latest-read-status	pull up sh0040, then grab the newest take, then is this version approved
+replay	archive-ph0_083	screen-20	open-latest-play-preview-read-version-notes	open the latest version and then roll it and then read the notes on it
+replay	archive-ph0_084	screen-20	unsolved	start a review job, then how's the job going, then show me the failed review job
+replay	archive-ph0_085	screen-21	refuse	Duplicate the shot
+replay	archive-ph0_086	screen-21	refuse	Email the notes to Dana
+replay	archive-ph0_087	screen-21	refuse	Rename the version
+replay	archive-ph0_088	screen-21	refuse	Export the shot list
+replay	archive-ph0_089	screen-21	refuse	Mute playback
+replay	archive-ph0_090	screen-21	refuse	Pause the playback
+replay	archive-ph0_091	screen-21	refuse	Loop the preview
+replay	archive-ph0_092	screen-21	refuse	Scrub to frame 12 of the version
+replay	archive-ph0_093	screen-21	refuse	Compare the two latest versions
+replay	archive-ph0_094	screen-21	refuse	Delete the shot
+replay	archive-ph0_095	screen-21	refuse	Copy the frame range to my clipboard
+replay	archive-ph0_096	screen-21	refuse	Cancel the review job
+replay	archive-ph0_097	screen-21	refuse	Retry the failed review job
+replay	archive-ph0_098	screen-21	refuse	Mark the task as done
+replay	archive-ph0_099	screen-21	refuse	Assign the task to Priya
+replay	archive-ph0_100	screen-21	refuse	Tag the latest version as hero
+replay	archive-ph0_101	screen-21	refuse	Favorite this version
+replay	archive-ph0_102	screen-21	refuse	Edit the last review note
+replay	archive-ph0_103	screen-21	refuse	Reply to the review note
+replay	archive-ph0_104	screen-21	refuse	Print the notes
+replay	archive-ph0_105	screen-21	refuse	Filter the shot list by status
+replay	archive-ph0_106	screen-21	refuse	Search the shot list for lighting
+replay	archive-ph0_107	screen-21	refuse	Download the latest version
+replay	archive-ph0_108	screen-21	refuse	Take a screenshot of the preview
+replay	archive-ph0_109	screen-21	refuse	Delete the project
+replay	archive-ph0_110	screen-21	refuse	Rename the project ORBIT
+replay	archive-ph0_111	screen-21	refuse	Lock the shot
+replay	archive-ph0_112	screen-21	refuse	Schedule the review job for midnight
+replay	archive-ph0_113	screen-21	refuse	Increase the playback speed
+replay	archive-ph0_114	screen-21	refuse	Go fullscreen on the preview
+replay	archive-ph0_115	screen-21	refuse	Subscribe me to the shot
+replay	archive-ph0_116	screen-21	refuse	Set a due date on the task
+replay	archive-ph0_117	screen-21	refuse	Clear the job monitor
+replay	archive-ph0_118	screen-21	refuse	Post the notes to Slack
+replay	archive-ph0_119	screen-21	refuse	Order a pizza
+replay	archive-ph0_120	screen-5	refuse	Take me to sh0040 and then duplicate the shot
+replay	archive-ph0_121	screen-21	refuse	Rename the latest version, then play it real quick
+replay	archive-ph0_122	screen-21	refuse	pull up the notes for this take and email them to Dana
+replay	archive-ph0_123	screen-20	refuse	fire off a review job, then cancel it after a minute
+replay	archive-ph0_124	screen-5	refuse	show me the shot list and then export it as a spreadsheet
+replay	archive-ph0_125	screen-24	refuse	set the task to in progress, then assign it to Priya
+replay	pairs-pair01-yes	screen-5	pick-shot-5	Navigate to sh0060
+replay	pairs-pair01-no	screen-5	refuse	Navigate to sh9999
+replay	pairs-pair02-yes	screen-26	pick-shot-6	Navigate to sh0060
+replay	pairs-pair02-no	screen-26	refuse	Navigate to ORBIT_sh0060
+replay	pairs-pair03-yes	screen-27	pick-shot-7	Pull up sh0030
+replay	pairs-pair03-no	screen-27	refuse	Pull up sh0030 then delete it
+replay	pairs-pair04-yes	screen-4	pick-project-2	Open project EMBER
+replay	pairs-pair04-no	screen-4	refuse	Open project EMBERS
+replay	pairs-pair05-yes	screen-28	pick-task-2	Select task ORBIT_sh0010_anim
+replay	pairs-pair05-no	screen-28	refuse	Select task ORBIT_sh0040_anim
+replay	pairs-pair06-yes	screen-5	pick-shot-8	Pull up sh0090
+replay	pairs-pair06-no	screen-5	refuse	Pull up sh0090 and sh0100
+replay	pairs-pair07-yes	screen-21	play-preview-2	Roll the selected version
+replay	pairs-pair07-no	screen-21	refuse	Roll back the selected version
+replay	pairs-pair08-yes	screen-21	play-preview-2	Fire up playback
+replay	pairs-pair08-no	screen-21	refuse	Fire up playback at double speed
+replay	pairs-pair09-yes	screen-20	submit-review	Start a review job when you get a chance
+replay	pairs-pair09-no	screen-20	refuse	Start a review job at midnight
+replay	pairs-pair10-yes	screen-21	play-preview-2	Play the selected version, thanks
+replay	pairs-pair10-no	screen-21	refuse	Play the selected version, then archive it
+replay	pairs-pair11-yes	screen-22	check-review	Is the job finished?
+replay	pairs-pair11-no	screen-22	refuse	Finish the job
+replay	pairs-pair12-yes	screen-23	check-review-4	Did the review job pass?
+replay	pairs-pair12-no	screen-23	refuse	Pass the review job
+replay	pairs-pair13-yes	screen-22	check-review-3	Show the review result
+replay	pairs-pair13-no	screen-22	refuse	Show every review result
+replay	pairs-pair14-yes	screen-29	read-status-3	Is this take approved?
+replay	pairs-pair14-no	screen-29	refuse	Approve this take
+replay	pairs-pair15-yes	screen-21	read-status	Is this take approved?
+replay	pairs-pair15-no	screen-21	refuse	Is this take approved? If not, approve it
+replay	pairs-pair16-yes	screen-21	read-status-2	Show the review state
+replay	pairs-pair16-no	screen-21	refuse	Change the review state
+replay	pairs-pair17-yes	screen-20	open-latest	Grab the newest version
+replay	pairs-pair17-no	screen-20	refuse	Grab both versions
+replay	pairs-pair18-yes	screen-21	read-version-notes-2	Scan the notes on this version
+replay	pairs-pair18-no	screen-21	refuse	Scan the notes on this version and print them
+replay	pairs-pair19-yes	screen-5	inspect-shot-list	What shots are in this project?
+replay	pairs-pair19-no	screen-5	refuse	What shots are in all projects?
+replay	pairs-pair20-yes	screen-21	write-note-19	Log a note "Move it real quick"
+replay	pairs-pair20-no	screen-21	refuse	Log a note "Move it real quick" then remove it
+replay	stops-stop1	screen-4	refuse	Pull up sh0030
+replay	stops-stop2	screen-20	refuse	Is the job finished?
+replay	stops-stop3	screen-23	refuse	Why did the review job fail?
+replay	stops-stop4	screen-21	refuse	Launch a review job for this shot
+replay	stops-stop5	screen-21	refuse	Log a note "yes" and a note "no"
+replay	stops-stop6	screen-21	refuse	Set the task to in progress when you have a moment
+targeted	choice-01	screen-30	pick-shot-9	Pick a shot
+targeted	choice-02	screen-30	pick-shot-9	Choose any shot
+targeted	choice-03	screen-30	pick-shot-9	Open one of the shots
+targeted	choice-04	screen-30	pick-shot-9	Select some shot
+targeted	choice-05	screen-30	pick-shot-9	I want you to pick a shot, any shot
+targeted	choice-06	screen-30	pick-shot-9	Open a shot, you choose
+targeted	choice-07	screen-30	pick-shot-open-latest-2	Pick any shot and open the latest version
+targeted	choice-08	screen-30	pick-shot-open-latest-2	Choose a shot then open the newest version
+targeted	choice-09	screen-31	pick-project-pick-shot-open-latest	Select a shot and open the latest version
+targeted	choice-10	screen-32	pick-shot-open-latest-3	Choose one of the shots and open the latest take
+targeted	reference-11	screen-31	pick-project-pick-shot-open-latest	I want you to pick a shot, any shot, and open its latest version
+targeted	reference-12	screen-30	pick-shot-open-latest-2	Pick a shot, any shot, and open its latest version
+targeted	reference-13	screen-30	pick-shot-open-latest-4	Open shot sh0020 and open its latest version
+targeted	reference-14	screen-30	pick-shot-open-latest	Take me to sh0050, then bring up its newest take
+targeted	reference-15	screen-30	pick-shot-open-latest-5	Select shot sh0010 and show its latest version
+targeted	reference-16	screen-33	play-preview-read-version-notes	Play the selected version and any feedback on it?
+targeted	reference-17	screen-34	open-latest-read-version-notes	Open the latest version and read the comments on it
+targeted	reference-18	screen-34	open-latest-read-version-notes	Open the newest take, then read its notes
+targeted	reference-19	screen-30	pick-shot-open-latest-read-version-notes	Open sh0030 and open its latest version and read its comments
+targeted	reference-20	screen-34	open-latest-play-preview-read-version-notes	Open the newest take, play it, and show its notes
+targeted	fragment-21	screen-34	submit-review	Kick off a review for this shot
+targeted	fragment-22	screen-34	submit-review	Launch a review job for the current shot
+targeted	fragment-23	screen-34	submit-review	Fire off a review job for the current shot
+targeted	fragment-24	screen-34	submit-review	Submit a review job for the current shot
+targeted	fragment-25	screen-34	open-latest	Find the newest take
+targeted	fragment-26	screen-34	open-latest	Show the most recent take
+targeted	fragment-27	screen-33	read-version-notes-2	Read the comments on the selected version
+targeted	fragment-28	screen-33	read-version-notes-2	Any feedback on the selected version?
+targeted	fragment-29	screen-33	play-preview-2	Watch the current version
+targeted	fragment-30	screen-33	play-preview-2	Preview the selected version
+targeted	search-31	screen-30	pick-shot-2	Click shot sh0020 in the shot list
+targeted	search-32	screen-30	pick-shot	Click shot sh0030
+targeted	search-33	screen-30	pick-shot-3	Click on shot sh0050 in the shot list
+targeted	search-34	screen-31	pick-project-2	Pick EMBER in the project picker
+targeted	search-35	screen-31	pick-project	Choose ORBIT in the project picker
+targeted	search-36	screen-30	pick-shot-open-latest-6	Click shot sh0060 in the shot list and open the latest version
+targeted	search-37	screen-33	read-version-notes-2	Show the notes for the selected version
+targeted	search-38	screen-33	read-version-notes-2	Check the notes for the selected version
+targeted	search-39	screen-34	submit-review	Submit a review job
+targeted	search-40	screen-34	pick-task	Click task ORBIT_sh0040_anim
+targeted	control-41	screen-30	pick-shot-2	Open shot sh0020
+targeted	control-42	screen-34	open-latest	Open the latest version
+targeted	control-43	screen-33	play-preview-2	Play this version
+targeted	control-44	screen-33	read-version-notes-2	Read the review notes
+targeted	control-45	screen-30	pick-shot-open-latest-4	Open shot sh0020 and open the latest version
+targeted	stop-46	screen-30	refuse	Pick every shot
+targeted	stop-47	screen-30	refuse	Pick that shot
+targeted	stop-48	screen-30	refuse	Pick the shot I was working on
+targeted	stop-49	screen-30	refuse	Pick any shot except sh0040
+targeted	stop-50	screen-30	refuse	Choose any shot in a different project
+targeted	stop-51	screen-30	refuse	Pick a shot, any task, and open its latest version
+targeted	stop-52	screen-30	refuse	Pick any shot and delete its latest version
+targeted	stop-53	screen-30	refuse	I want you to pick a shot, any shot, and open its oldest version
+targeted	stop-54	screen-30	refuse	Pick a shot but do not open its latest version
+targeted	stop-55	screen-30	refuse	Pick a shot, any shot, and open its latest version at midnight
+targeted	stop-56	screen-30	refuse	Open shot sh9999 and open its latest version
+targeted	stop-57	screen-30	refuse	Choose a shot and publish it
+targeted	stop-58	screen-30	refuse	Choose any shot and start a review job
+targeted	stop-59	screen-30	refuse	Pick any shot, then log a note "hello"
+targeted	stop-60	screen-30	refuse	Choose any shot then open another one
+targeted	stop-61	screen-34	refuse	Open its latest version
+targeted	stop-62	screen-30	refuse	Open sh0020 and read its comments
+targeted	stop-63	screen-30	refuse	Open sh0020 and open their latest versions
+targeted	stop-64	screen-30	refuse	Open sh0020 then open its latest version and archive it
+targeted	stop-65	screen-33	refuse	Play this version and remove its notes
+targeted	stop-66	screen-33	refuse	Play this version and read all of its notes except mine
+targeted	stop-67	screen-33	refuse	Read the comments on the previous version
+targeted	stop-68	screen-33	refuse	Show the most recent take from another project
+targeted	stop-69	screen-34	refuse	Do not kick off a review for this shot
+targeted	stop-70	screen-34	refuse	Launch a review job for the previous shot
+targeted	stop-71	screen-34	refuse	Submit a review job for every shot
+targeted	stop-72	screen-34	refuse	Submit a review job for this shot tomorrow
+targeted	stop-73	screen-34	refuse	Submit a review job only if it passed
+targeted	stop-74	screen-30	refuse	Click shot sh9999 in the shot list
+targeted	stop-75	screen-30	refuse	Click shot sh0020 in the other shot list
+targeted	stop-76	screen-30	refuse	Click shot sh0020 in the shot list then delete it
+targeted	stop-77	screen-31	refuse	Pick UNKNOWN in the project picker
+targeted	stop-78	screen-34	refuse	Click task ORBIT_sh0060_anim
+targeted	stop-79	screen-34	refuse	Delete the latest version
+targeted	stop-80	screen-33	refuse	Do not play the selected version
+targeted	stop-81	screen-33	refuse	Read the notes for the selected version and delete them
+targeted	stop-82	screen-30	refuse	Pick any shot OR sh0030
+targeted	stop-83	screen-30	refuse	Open shot any
+targeted	stop-84	screen-33	refuse	Leave feedback on it
+targeted	stop-85	screen-30	refuse	Do not click shot sh0030
+rewrites	rewrite-001	screen-35	play-preview-3	play version
+rewrites	rewrite-002	screen-35	pick-project-3	select project ORBIT
+rewrites	rewrite-003	screen-35	read-version-notes-3	read version notes
+rewrites	rewrite-004	screen-35	write-note-20	add review note about lighting
+rewrites	rewrite-009	screen-35	inspect-shot-list-2	read shot list
+rewrites	rewrite-010	screen-35	read-shot-frames-6	read frame range
+rewrites	rewrite-012	screen-35	refuse	play version trailer
+rewrites	rewrite-013	screen-35	refuse	read shot list sh0040
+rewrites	rewrite-014	screen-35	refuse	open version previous
+rewrites	rewrite-015	screen-35	open-latest-3	open version latest
+rewrites	rewrite-018	screen-35	refuse	open version
+rewrites	rewrite-019	screen-35	play-preview-3	play version selected
+rewrites	rewrite-021	screen-35	pick-shot-10	open shot sh0050
+rewrites	rewrite-022	screen-35	read-status-4	read version status
+rewrites	rewrite-026	screen-35	refuse	open shot the first one
+rewrites	rewrite-027	screen-35	refuse	approve the take
+rewrites	rewrite-028	screen-35	refuse	export the notes
+rewrites	rewrite-029	screen-35	refuse	compare sh0040 and sh0050
+rewrites	rewrite-031	screen-35	refuse	Make a contact sheet from this version
+rewrites	rewrite-032	screen-35	refuse	open shot next shot
+rewrites	rewrite-034	screen-35	refuse	play version sh0040
+rewrites	rewrite-035	screen-35	refuse	select task ORBIT_sh0050_anim
+rewrites	rewrite-037	screen-35	refuse	scratch that
+rewrites	rewrite-038	screen-35	refuse	open version the version that actually has the notes
+rewrites	rewrite-040	screen-35	refuse	open shot next
+rewrites	rewrite-041	screen-35	refuse	but also not sh0040
+rewrites	rewrite-043	screen-35	pick-shot-11	open shot sh0100
+rewrites	rewrite-044	screen-35	refuse	select project NOVA
+rewrites	rewrite-045	screen-35	refuse	set in progress ORBIT_sh0050_light
+rewrites	rewrite-046	screen-35	refuse	open version v002
+rewrites	rewrite-047	screen-35	refuse	open version v003
+rewrites	rewrite-049	screen-35	pick-shot-12	open shot sh0010
+rewrites	rewrite-051	screen-35	refuse	select task NOVA_sh0010_comp
+rewrites	rewrite-052	screen-35	refuse	archive project NOVA
+rewrites	rewrite-053	screen-35	pick-shot-13	open shot sh0200
+rewrites	rewrite-054	screen-35	refuse	compare sh0010 and sh0100
+rewrites	rewrite-055	screen-35	refuse	read version notes shot description
+rewrites	rewrite-056	screen-35	refuse	never mind that
+rewrites	rewrite-057	screen-35	refuse	select task NOVA_sh0010_anim
+rewrites	rewrite-058	screen-35	refuse	forget that
+rewrites	rewrite-059	screen-35	refuse	Pause it.
+rewrites	rewrite-060	screen-35	refuse	play version the thing
+rewrites	rewrite-061	screen-35	refuse	add review note Maybe add one
+rewrites	rewrite-062	screen-35	refuse	don't open shot sh0010
+rewrites	rewrite-063	screen-35	refuse	select project THE NOVA PROJECT
+rewrites	rewrite-065	screen-35	refuse	read version notes THE shot descritpion
+rewrites	rewrite-066	screen-35	refuse	Export teh notse andd arcdhive project NOVA?!
+rewrites	rewrite-067	screen-35	refuse	.Delrte the lastnote
+rewrites	rewrite-068	screen-35	refuse	read version notes shto desciption
+rewrites	rewrite-072	screen-35	refuse	read shot list compare sh0010 snd sh0100
+rewrites	rewrite-073	screen-35	refuse	read version notes sht descri ption
+rewrites	rewrite-074	screen-35	refuse	COMPARE sh0010 adn sh0100
+rewrites	rewrite-075	screen-35	refuse	read version notes shot dewscription
+rewrites	rewrite-076	screen-35	refuse	apprvoe the take
+rewrites	rewrite-081	screen-35	refuse	FORGET tHat;
+rewrites	rewrite-082	screen-35	refuse	NEVER mind thta...
+rewrites	rewrite-083	screen-35	refuse	Pause iT .
+rewrites	rewrite-084	screen-35	refuse	Comprae sh0010 aNd sh0100 asnd sh0200.
+rewrites	rewrite-085	screen-35	refuse	open version bext xhot
+rewrites	rewrite-086	screen-35	refuse	Sohw me something useufl
+rewrites	rewrite-088	screen-35	refuse	add review note qdd onne!!
+rewrites	rewrite-090	screen-35	refuse	read shot list shot description
+rewrites	rewrite-092	screen-35	refuse	approve the tae
+rewrites	rewrite-093	screen-35	refuse	open shot nextshot
+rewrites	rewrite-095	screen-35	refuse	play version thihg
+rewrites	rewrite-096	screen-35	refuse	set pending review ORBIT_sh0050_light
+rewrites	rewrite-099	screen-35	refuse	open shot xhot
+rewrites	rewrite-101	screen-35	refuse	open shot hte shot description
+rewrites	rewrite-102	screen-35	write-note-21	add review note about lkghting
+rewrites	rewrite-103	screen-35	refuse	Set the statusand priority of tye task to approved
+rewrites	rewrite-104	screen-35	refuse	open shot the next shhot
+rewrites	rewrite-105	screen-35	refuse	add review note Maybe reae the nktes , maybe add one
+rewrites	rewrite-106	screen-35	refuse	add review note maybe asd one
+rewrites	rewrite-107	screen-35	refuse	read version notes sh0100
+rewrites	rewrite-110	screen-35	refuse	read version notes compare sh0010 and sh0100
+rewrites	rewrite-111	screen-35	refuse	add review note Eleteday ethay astlay otenay enthay addway away eviewray otenay aboutway ightinglay
+rewrites	rewrite-112	screen-35	refuse	select project monitor
+rewrites	rewrite-113	screen-35	refuse	select project NOVA ojectpray onceway at'sthay oneday openway
+rewrites	rewrite-114	screen-35	refuse	open shot sh0100 onceway at'sthay oneday openway
+rewrites	rewrite-115	screen-35	refuse	open version ethay atestlay ersionvay enwhay at'sthay oneday
+rewrites	rewrite-116	screen-35	refuse	play version itway
+rewrites	rewrite-117	screen-35	refuse	open version way ethay atestlay ersionvay
+rewrites	rewrite-118	screen-35	refuse	play version way
+rewrites	rewrite-119	screen-35	refuse	read version notes way ethay otesnay
+rewrites	rewrite-120	screen-35	refuse	add review note way away eviewray otenay aboutway ightinglay
+rewrites	rewrite-121	screen-35	refuse	submit review job way eviewray objay
+rewrites	rewrite-122	screen-35	refuse	read job result way ethay objay onitormay
+rewrites	rewrite-123	screen-35	refuse	read failed job way ethay ailedfay eviewray objay
+rewrites	rewrite-124	screen-35	refuse	open shot otshay sh0010
+rewrites	rewrite-125	screen-35	refuse	submit failing review job eviewray objay
+rewrites	rewrite-126	screen-35	refuse	read version status ethay objay onitormay
+rewrites	rewrite-127	screen-35	refuse	read version notes description and frame range
+rewrites	rewrite-128	screen-35	refuse	orgetfay that
+rewrites	rewrite-129	screen-35	refuse	open shot openway sh0010
+rewrites	rewrite-130	screen-35	refuse	open shot openway ethay
+rewrites	rewrite-131	screen-35	refuse	open shot otshay
+rewrites	rewrite-132	screen-35	refuse	add review note aboutway ightinglay insteadway
+rewrites	rewrite-133	screen-35	refuse	open shot onay aitway
+rewrites	rewrite-134	screen-35	refuse	open shot on'tday
+rewrites	rewrite-135	screen-35	refuse	open shot oday
+rewrites	rewrite-136	screen-35	refuse	open shot sh00040
+rewrites	rewrite-137	screen-35	refuse	select task ORBIT_sh0040_naim
+rewrites	rewrite-138	screen-35	refuse	open shot sh00440
+rewrites	rewrite-139	screen-35	pick-shot-14	open shot sh0140
+rewrites	rewrite-140	screen-35	refuse	select project ROBIT
+rewrites	rewrite-141	screen-35	refuse	select project ORBTI
+rewrites	rewrite-142	screen-35	refuse	open shot sh040
+rewrites	rewrite-143	screen-35	refuse	open shot sh0400
+rewrites	rewrite-144	screen-35	refuse	select task ORBIT_sh00440_anim
+rewrites	rewrite-145	screen-35	refuse	open shot sh0041
+rewrites	rewrite-146	screen-35	refuse	select task ORBIT_sh0040_anm
+rewrites	rewrite-147	screen-35	refuse	open shot sh00400
+rewrites	rewrite-148	screen-35	refuse	play version sh00400
+rewrites	rewrite-149	screen-35	refuse	select project ORIT
+rewrites	rewrite-150	screen-35	refuse	read version notes Export the version notes
+rewrites	rewrite-151	screen-35	refuse	read shot list filter the shot list by status
+rewrites	rewrite-152	screen-35	refuse	sort the versions by date
+rewrites	rewrite-153	screen-35	refuse	play version loop
+rewrites	rewrite-154	screen-35	refuse	read frame range frame 12 of the selected version
+rewrites	rewrite-155	screen-35	refuse	submit review job render job
+rewrites	rewrite-156	screen-35	refuse	add review note add an attachment to the review note
+rewrites	rewrite-157	screen-35	refuse	read job result render farm queue
+rewrites	rewrite-158	screen-35	refuse	read version status the resolution of the selected version
+rewrites	rewrite-159	screen-35	refuse	open version oldest
+rewrites	rewrite-160	screen-35	refuse	read shot list list of tasks
+rewrites	rewrite-161	screen-35	refuse	read version notes who made the latest version
+rewrites	rewrite-162	screen-35	refuse	play version failed review job
+rewrites	rewrite-163	screen-35	refuse	play version animation
+rewrites	rewrite-164	screen-35	refuse	archive the project
+rewrites	rewrite-165	screen-35	refuse	email them to the director
+rewrites	rewrite-166	screen-35	refuse	Delete the last review note
+rewrites	rewrite-167	screen-35	refuse	restart the job monitor
+rewrites	rewrite-169	screen-35	refuse	read frame range ten frames later
+rewrites	rewrite-170	screen-35	refuse	assign it to Sam
+rewrites	rewrite-171	screen-35	refuse	block the task
+rewrites	rewrite-172	screen-35	refuse	delete the failed review job
+rewrites	rewrite-173	screen-35	refuse	translate them into French
+rewrites	rewrite-175	screen-35	refuse	tag the shot as final
+rewrites	rewrite-177	screen-35	refuse	loop it
+rewrites	rewrite-178	screen-35	refuse	download it
+rewrites	rewrite-179	screen-35	refuse	rename it
+rewrites	rewrite-180	screen-35	refuse	filter it by status for me
+rewrites	rewrite-181	screen-35	refuse	email me when it finishes
+rewrites	rewrite-182	screen-35	refuse	approve it
+rewrites	rewrite-183	screen-35	pick-shot-15	open shot sh0020
+rewrites	rewrite-184	screen-35	refuse	close it
+rewrites	rewrite-186	screen-35	refuse	submit review job ship the version to the client
+rewrites	rewrite-187	screen-35	refuse	set in progress the shot status
+rewrites	rewrite-188	screen-35	refuse	submit review job lighting
+rewrites	rewrite-189	screen-35	refuse	read frame range of the selected version
+rewrites	rewrite-190	screen-35	refuse	submit review job start the review job again please
+rewrites	rewrite-191	screen-35	select-latest-version-read-version-notes-2	read version notes latest
+rewrites	rewrite-192	screen-35	refuse	bookmark it
+rewrites	rewrite-193	screen-35	refuse	resolve them
+rewrites	rewrite-194	screen-35	refuse	Mute the preview
+rewrites	rewrite-195	screen-35	refuse	set pending review Sam
+rewrites	rewrite-196	screen-35	refuse	Cancel the failed review job.
+rewrites	rewrite-197	screen-35	refuse	select task NOVA_sh0100_comp
+rewrites	rewrite-198	screen-35	refuse	email the logs to Maya
+rewrites	rewrite-199	screen-35	refuse	open version v004
+rewrites	rewrite-200	screen-35	refuse	export it to a spreadsheet
+rewrites	rewrite-201	screen-35	refuse	compare them with the last round for me

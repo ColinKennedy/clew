@@ -1,0 +1,419 @@
+# mypy: disable-error-code="explicit-any,untyped-decorator,no-any-unimported,no-any-return,misc,unused-ignore"
+"""ClewKit's ready-made MCP server for scenario authoring (needs the optional ``mcp`` package).
+
+Two ways to use the same tools:
+
+- **Add them to your own MCP server:** ``register(your_server, tools)``.
+- **Run ClewKit's:** ``build_server(tools)`` returns a server; ``python -m clew.mcp_server --save-to
+  DIR`` runs one over stdio that saves scenarios into ``DIR``.
+
+Install with ``pip install clewkit[mcp]``. The tools and their behaviour live in
+``clew.authoring``; nothing here adds logic. Failures come back as tool errors with a message the
+caller can act on.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+from collections.abc import Callable, Mapping
+from typing import Annotated
+
+from mcp.server.mcpserver import (  # type: ignore[import-not-found,unused-ignore]
+    Context,
+    MCPServer,
+)
+from mcp.server.mcpserver.exceptions import (  # type: ignore[import-not-found,unused-ignore]
+    ToolError,
+)
+from pydantic import Field, StrictBool, StrictFloat  # type: ignore[import-not-found,unused-ignore]
+
+from clew.authoring import AuthoringTools, ToolFailure, folder_sink
+from clew.config import DEFAULT_CATEGORIES, EXPERIMENTAL_CATEGORIES, Matching
+from clew.handoff import PlanningBusy
+from clew.plan_tools import PlanTools, planning_guide
+from clew.session import PreviousStepAction
+from clew.telemetry import configure_from_env, extract_context, span
+
+__all__ = ["build_server", "main", "register", "register_planning"]
+
+_Result = dict[str, object]
+
+_Category = Annotated[str, Field(json_schema_extra={
+    "enum": [*DEFAULT_CATEGORIES, *EXPERIMENTAL_CATEGORIES]
+})]
+_Categories = Annotated[list[_Category], Field(min_length=1, json_schema_extra={"uniqueItems": True})]
+_Weights = dict[str, Annotated[StrictFloat, Field(ge=0, allow_inf_nan=False)]]
+
+
+def _carrier(ctx: Context | None) -> dict[str, str]:
+    """The W3C trace headers a client put in the request's ``_meta``, if any."""
+    try:
+        meta = ctx.request_context.meta if ctx is not None else None
+    except ValueError:  # called outside a request
+        return {}
+    if meta is None:
+        return {}
+    items = (
+        dict(meta) if isinstance(meta, Mapping) else dict(getattr(meta, "model_extra", None) or {})
+    )
+    return {
+        k: v for k, v in items.items() if k in ("traceparent", "tracestate") and isinstance(v, str)
+    }
+
+
+def _run(name: str, ctx: Context | None, call: Callable[[], _Result]) -> _Result:
+    """Run one tool call in a span that joins the caller's trace (OpenTelemetry MCP conventions)."""
+    with (
+        extract_context(_carrier(ctx)),
+        span(
+            f"tools/call {name}",
+            mcp_method_name="tools/call",
+            gen_ai_tool_name=name,
+            gen_ai_operation_name="execute_tool",
+        ),
+    ):
+        try:
+            return call()
+        except (ToolFailure, PlanningBusy) as error:
+            raise ToolError(str(error)) from error
+
+
+def register(mcp: MCPServer[None], tools: AuthoringTools) -> None:
+    """Add the authoring tools to ``mcp`` (yours or ClewKit's)."""
+
+    @mcp.tool()
+    def start_recording(state: Mapping[str, object] | None = None, *, ctx: Context) -> _Result:
+        """Say what the UI looks like now (visible, collapsed, selection, facts), so the next
+        action has a starting point. Skip it if the host already feeds the recorder."""
+        return _run("start_recording", ctx, lambda: tools.start_recording(state))
+
+    @mcp.tool()
+    def record_action(
+        target: str,
+        value: str | None = None,
+        state: Mapping[str, object] | None = None,
+        source: str = "chatbot",
+        *,
+        ctx: Context,
+    ) -> _Result:
+        """Report one user action on `target` (widget/element[key], e.g. shot_list/row[sh0040])
+        and, if you can, the state after it. If the host already reports actions, repeating one
+        is harmless: it is marked a duplicate and left out of drafts."""
+        return _run("record_action", ctx, lambda: tools.record_action(target, value, state, source))
+
+    @mcp.tool()
+    def describe_ui(*, ctx: Context) -> _Result:
+        """What is open and selected right now, as the host sees it. Use it to fill in a draft's
+        start screen or requires, or to check widget ids, when you did not record the actions."""
+        return _run("describe_ui", ctx, tools.describe_ui)
+
+    @mcp.tool()
+    def list_records(last: int | None = None, *, ctx: Context) -> _Result:
+        """What was recorded (oldest first) with noise flagged, to choose what to keep."""
+        return _run("list_records", ctx, lambda: tools.list_records(last))
+
+    @mcp.tool()
+    def draft_scenario(
+        name: str = "Recorded scenario",
+        record_ids: list[int] | None = None,
+        *,
+        ctx: Context,
+    ) -> _Result:
+        """Make a draft from the chosen records (default all). Returns a draft_id and a preview.
+        Nothing is saved."""
+        return _run("draft_scenario", ctx, lambda: tools.draft_scenario(name, record_ids))
+
+    @mcp.tool()
+    def edit_step(
+        draft_id: str, step_id: str, changes: Mapping[str, object], *, ctx: Context
+    ) -> _Result:
+        """Change a step's wording or targets: action, look, orange, blue_tip, orange_tip, id."""
+        return _run("edit_step", ctx, lambda: tools.edit_step(draft_id, step_id, changes))
+
+    @mcp.tool()
+    def drop_step(draft_id: str, step_id: str, *, ctx: Context) -> _Result:
+        """Remove a step from a draft."""
+        return _run("drop_step", ctx, lambda: tools.drop_step(draft_id, step_id))
+
+    @mcp.tool()
+    def generalize(draft_id: str, slots: Mapping[str, str], *, ctx: Context) -> _Result:
+        """Turn concrete values into slots, e.g. {"shot": "sh0040"} makes <shot>."""
+        return _run("generalize", ctx, lambda: tools.generalize(draft_id, slots))
+
+    @mcp.tool()
+    def rename_draft(draft_id: str, name: str, *, ctx: Context) -> _Result:
+        """Rename the scenario."""
+        return _run("rename_draft", ctx, lambda: tools.rename_draft(draft_id, name))
+
+    @mcp.tool()
+    def preview_scenario(draft_id: str, *, ctx: Context) -> _Result:
+        """The exact files that would be saved, plus problems and what was dropped."""
+        return _run("preview_scenario", ctx, lambda: tools.preview_scenario(draft_id))
+
+    @mcp.tool()
+    def save_scenario(draft_id: str, name: str | None = None, *, ctx: Context) -> _Result:
+        """Save through the host's chosen destination. Refused while the preview has problems."""
+        return _run("save_scenario", ctx, lambda: tools.save_scenario(draft_id, name))
+
+
+def register_planning(
+    mcp: MCPServer[None], tools: PlanTools, on_change: Callable[[], None] | None = None
+) -> None:
+    """Add the plan-review tools to ``mcp``: propose, reject and re-plan, approve, continue.
+
+    Step numbers start at 1. Plans may be continued at any step after a detour.
+
+    Each tool runs in a worker thread, so a plugin that calls back into the server's own event
+    loop (an AI itemizer, say) cannot deadlock it. A tool called while the session waits for a
+    plugin or driver is refused (see ``clew.handoff``). ``on_change`` is called, in that thread,
+    after each tool finishes (a host can refresh its plan view there)."""
+
+    async def run(name: str, ctx: Context, call: Callable[[], _Result]) -> _Result:
+        def work() -> _Result:
+            def locked() -> _Result:
+                with tools.session.lock:
+                    result = call()
+                    if on_change is not None:
+                        on_change()
+                    return result
+
+            # Lock inside the tool's span, so a refused nested call is reported and traced.
+            return _run(name, ctx, locked)
+
+        return await asyncio.to_thread(work)
+
+    @mcp.tool()
+    async def configure_auto_run(
+        auto_run_max_steps: Annotated[int, Field(strict=True, ge=0)], *, ctx: Context,
+    ) -> _Result:
+        """On user request, set this session's inclusive auto-run step limit (default 1, 0 disables)."""
+        return await run(
+            "configure_auto_run", ctx, lambda: tools.configure_auto_run(auto_run_max_steps),
+        )
+
+    @mcp.tool()
+    async def configure_auto_continue(auto_continue_after_wait: StrictBool, *, ctx: Context) -> _Result:
+        """On user request, set whether this session auto-continues external waits. Default false."""
+        return await run(
+            "configure_auto_continue", ctx,
+            lambda: tools.configure_auto_continue(auto_continue_after_wait),
+        )
+
+    @mcp.tool()
+    async def configure_run_on_approve(run_on_approve: StrictBool, *, ctx: Context) -> _Result:
+        """On user request, set whether approvals run until blocked. The session default is off."""
+        return await run(
+            "configure_run_on_approve", ctx, lambda: tools.configure_run_on_approve(run_on_approve),
+        )
+
+    @mcp.tool()
+    async def configure_matching(default_matching: Matching, *, ctx: Context) -> _Result:
+        """Set the session default for future proposals and revisions on user request.
+
+        classic keeps the original planner. batched keeps confident matches local and checks
+        unresolved choices together. ai asks once even for a confident match. The latter two
+        require a batch judge. Use matching on propose_plan or revise_plan for a single call.
+        """
+        return await run(
+            "configure_matching", ctx, lambda: tools.configure_matching(default_matching)
+        )
+
+    @mcp.tool()
+    async def configure_navigation(previous_step_action: PreviousStepAction, *, ctx: Context) -> _Result:
+        """Set Previous in this session to restore a saved view (default) or view the step adaptively."""
+        return await run(
+            "configure_navigation", ctx, lambda: tools.configure_navigation(previous_step_action),
+        )
+
+    @mcp.tool()
+    async def configure_ranking(
+        categories: _Categories, weights: _Weights | None = None,
+        ui_costs: _Weights | None = None, *, ctx: Context,
+    ) -> _Result:
+        """Only on user request, set the full list of categories for this idle session.
+
+        Defaults are keyword, meaning, ui, followed. Other categories are experimental.
+        Weights override selected categories or ui_preference. Omitted weights keep their
+        current values. The ui_preference category is enabled by a request's preference list.
+        For ui_disruption, ui_costs can override show, hide, collapse or expand.
+        """
+        return await run(
+            "configure_ranking", ctx, lambda: tools.configure_ranking(categories, weights, ui_costs)
+        )
+
+    @mcp.tool()
+    async def propose_plan(
+        request: str, bindings: Mapping[str, object] | None = None, *,
+        ui_preferences: list[str] | None = None, matching: Matching | None = None, ctx: Context,
+    ) -> _Result:
+        """Call this first when the user asks to open, find, review or change something in the
+        app, before using other tools or building your own UI.
+        Strong short matches can start automatically. If auto_started is true, report the outcome
+        or ask for input using the returned status, events and question. Otherwise show the proposal. `bindings`
+        are known slot values like {"shot": "sh0040"}; `unbound` lists slots still missing.
+        The host can resolve `deferred_slots` when the plan reaches the step that needs them.
+        Pass the user's preferred surfaces in `ui_preferences`, favorite first, using the
+        host's surface names. Keep the task itself in `request`.
+        Omit matching for the session default. For this call only, use ai when the user
+        requests AI assistance, batched for uncertain choices only, or classic for the original planner.
+        If requires_review is true, confirm the suggested interpretation with the user before approval.
+        If `uncovered_intents` is not empty, no scenario covers that part: read `guidance`. It is
+        not a dead end; do it another way, rephrase, or ask the user a follow-up question."""
+        return await run(
+            "propose_plan", ctx,
+            lambda: tools.propose_plan(request, bindings, ui_preferences=ui_preferences, matching=matching)
+        )
+
+    @mcp.tool()
+    async def revise_plan(
+        rejected_steps: list[int], note: str = "", revised_intents: list[str] | None = None,
+        *, ui_preferences: list[str] | None = None, matching: Matching | None = None,
+        denied_plan: int | None = None, ctx: Context,
+    ) -> _Result:
+        """Submit the 1-based rejected steps and the user's correction in one call.
+
+        Read revision_status. "revised" returns a proposal for review. "needs_guidance" explains
+        what the host can do next. If revision_applied is false, the original step numbers
+        still apply. The host can send revised_intents as the full ordered list of intents,
+        including the accepted intents.
+        Pass denied_plan to start a fresh proposal from a denied plan without changing it.
+        To change the UI route, pass a replacement ui_preferences list, favorite first.
+        For a route-only correction send rejected_steps=[] and omit note.
+        Omit ui_preferences to keep the current list, or pass [] to clear it.
+        Omit matching for the session default or override this revision only with classic,
+        batched or ai. Use ai for a one-time request for AI assistance.
+        """
+        return await run(
+            "revise_plan", ctx,
+            lambda: tools.revise_plan(
+                rejected_steps, note, revised_intents, ui_preferences=ui_preferences, matching=matching,
+                denied_plan=denied_plan,
+            ),
+        )
+
+    @mcp.tool()
+    async def set_slots(values: Mapping[str, object], *, ctx: Context) -> _Result:
+        """Give data slots real values, e.g. {"shot": "sh0040"}, before or during a plan."""
+        return await run("set_slots", ctx, lambda: tools.set_slots(values))
+
+    @mcp.tool()
+    async def approve_plan(*, run_through: StrictBool | None = None, ctx: Context) -> _Result:
+        """Accept the reviewed plan. On user request, run_through overrides this approval only."""
+        return await run("approve_plan", ctx, lambda: tools.approve_plan(run_through))
+
+    @mcp.tool()
+    async def advance_plan(*, ctx: Context) -> _Result:
+        """Only on explicit user request, advance once. Never loop or do a user action for them."""
+        return await run("advance_plan", ctx, tools.advance_plan)
+
+    @mcp.tool()
+    async def discard_plan(*, ctx: Context) -> _Result:
+        """Discard the proposal currently under review."""
+        return await run("discard_plan", ctx, tools.discard_plan)
+
+    @mcp.tool()
+    async def deny_plan(*, ctx: Context) -> _Result:
+        """On user request, stop the approved plan and return its ID for re-approval."""
+        return await run("deny_plan", ctx, tools.deny_plan)
+
+    @mcp.tool()
+    async def reapprove_plan(denied_plan: int, *, ctx: Context) -> _Result:
+        """On explicit user approval, restore the denied plan without repeating completed actions."""
+        return await run("reapprove_plan", ctx, lambda: tools.reapprove_plan(denied_plan))
+
+    @mcp.tool()
+    async def answer_plan(yes: bool, *, ctx: Context) -> _Result:
+        """Answer the current plan question on the user's behalf."""
+        return await run("answer_plan", ctx, lambda: tools.answer_plan(yes))
+
+    @mcp.tool()
+    async def supply_gap_input(text: str, *, ctx: Context) -> _Result:
+        """Send the user's reply to an open gap. Use set_slots for named values."""
+        return await run("supply_gap_input", ctx, lambda: tools.supply_gap_input(text))
+
+    @mcp.tool()
+    async def continue_at_step(step: int, *, ctx: Context) -> _Result:
+        """Continue the plan at step `step` from wherever the user is now, even after a detour.
+        Only what that step needs is fixed; the user's screen is never forced back."""
+        return await run("continue_at_step", ctx, lambda: tools.continue_at_step(step))
+
+    if tools.session.views.supported:
+
+        @mcp.tool()
+        async def restore_plan_view(step: int, *, ctx: Context) -> _Result:
+            """Restore a saved view from show_plan (0 for start). Leave progress unchanged."""
+            return await run("restore_plan_view", ctx, lambda: tools.restore_plan_view(step))
+
+    if tools.session.views.previews_supported:
+
+        @mcp.tool()
+        async def view_plan_step(step: int, *, ctx: Context) -> _Result:
+            """Show a numbered step from the live screen without executing the step."""
+            return await run("view_plan_step", ctx, lambda: tools.view_plan_step(step))
+
+        if tools.session.views.supported:
+
+            @mcp.tool()
+            async def restore_step_view(step: int, *, ctx: Context) -> _Result:
+                """Restore the first preview of a numbered step. Leave progress unchanged."""
+                return await run("restore_step_view", ctx, lambda: tools.restore_step_view(step))
+
+    if tools.session.explanation_mode is not None:
+
+        @mcp.tool()
+        async def set_explanation_mode(enabled: bool, *, ctx: Context) -> _Result:
+            """Show or hide visual guidance as the plan proceeds."""
+            return await run("set_explanation_mode", ctx, lambda: tools.set_explanation_mode(enabled))
+
+    @mcp.tool()
+    async def plan_status(*, ctx: Context) -> _Result:
+        """Each step's progress, the plan status and any open question."""
+        return await run("plan_status", ctx, tools.plan_status)
+
+    @mcp.tool()
+    async def show_plan(*, ctx: Context) -> _Result:
+        """The current plan (a proposal under review or the running plan), changing nothing."""
+        return await run("show_plan", ctx, tools.show_plan)
+
+
+def build_server(
+    tools: AuthoringTools, *, name: str = "clewkit", plan: PlanTools | None = None
+) -> MCPServer[None]:
+    """ClewKit's own server with the authoring tools registered, plus the plan-review tools
+    when the host passes ``plan`` (they need a live ``Session``)."""
+    mcp: MCPServer[None] = MCPServer(
+        name=name,
+        title="ClewKit scenario authoring",
+        instructions=(
+            "Keep a running memory of what the user does (record_action), then turn it into a "
+            "scenario on request: list_records, draft_scenario, edit_step, preview_scenario, "
+            "save_scenario. Records are noisy; choose what to keep and show the preview."
+            + (
+                " To help the user do a task, call propose_plan. Report the outcome when it "
+                "starts automatically. For a proposal, show the steps and wait for approval. "
+                "If they reject steps, call revise_plan with the step numbers and their reason.\n\n"
+                + planning_guide(plan.session.planner)
+                if plan is not None
+                else ""
+            )
+        ),
+        log_level="WARNING",
+    )
+    register(mcp, tools)
+    if plan is not None:
+        register_planning(mcp, plan)
+    return mcp
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description="ClewKit scenario-authoring MCP server (stdio)")
+    parser.add_argument("--save-to", help="folder where saved scenarios are written")
+    args = parser.parse_args(argv)
+    configure_from_env("clewkit-mcp")
+    sink = folder_sink(args.save_to) if args.save_to else None
+    build_server(AuthoringTools(sink=sink)).run("stdio")
+
+
+if __name__ == "__main__":
+    main()

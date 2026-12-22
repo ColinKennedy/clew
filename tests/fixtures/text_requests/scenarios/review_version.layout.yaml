@@ -1,0 +1,13 @@
+version: 1
+feature: review_version.feature
+scenario: Open the latest version and read its status
+start: [version_list]
+chunks:
+  review: [open-latest, read-status]
+steps:
+  open-latest:
+    blue: version_list/row[latest]
+    orange: version_preview
+    show: [version_preview]
+  read-status:
+    orange: version_preview/status_badge

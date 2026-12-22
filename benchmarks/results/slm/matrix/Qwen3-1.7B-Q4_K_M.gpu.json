@@ -1,0 +1,1187 @@
+{
+  "itemizer": {
+    "latency_ms": {
+      "n": 48,
+      "mean": 113.00730833196819,
+      "median": 106.89265000110026,
+      "p95": 149.658799986355,
+      "max": 360.45609999564476
+    },
+    "plan_ok_rate": 0.875,
+    "count_ok_rate": 0.875,
+    "ids_kept_rate": 1.0
+  },
+  "judge": {
+    "latency_ms": {
+      "n": 84,
+      "mean": 89.04920118878917,
+      "median": 82.73995001218282,
+      "p95": 121.17669999133795,
+      "max": 347.4024999886751
+    },
+    "calls_per_case": {
+      "n": 48,
+      "mean": 1.75,
+      "median": 1.0,
+      "p95": 5.0,
+      "max": 5.0
+    },
+    "plan_ok_rate": 1.0
+  },
+  "reference": {
+    "cases": 16,
+    "whole_request_plan_ok_rate": 0.875,
+    "gold_intents_plan_ok_rate": 1.0
+  },
+  "rows": [
+    {
+      "case": "Play, plain",
+      "repeat": 1,
+      "itemize": {
+        "intents": [
+          "play the selected version"
+        ],
+        "ms": 360.45609999564476,
+        "count_ok": true,
+        "ids_kept": true,
+        "plan_ok": true,
+        "distance": 0
+      },
+      "judge": {
+        "calls": 1,
+        "ms": [
+          347.4024999886751
+        ],
+        "plan_ok": true,
+        "distance": 0,
+        "gold_plan_ok": true
+      }
+    },
+    {
+      "case": "Play, plain",
+      "repeat": 2,
+      "itemize": {
+        "intents": [
+          "play the selected version"
+        ],
+        "ms": 73.42749999952503,
+        "count_ok": true,
+        "ids_kept": true,
+        "plan_ok": true,
+        "distance": 0
+      },
+      "judge": {
+        "calls": 1,
+        "ms": [
+          75.0034999800846
+        ],
+        "plan_ok": true,
+        "distance": 0,
+        "gold_plan_ok": true
+      }
+    },
+    {
+      "case": "Play, plain",
+      "repeat": 3,
+      "itemize": {
+        "intents": [
+          "play the selected version"
+        ],
+        "ms": 51.85869999695569,
+        "count_ok": true,
+        "ids_kept": true,
+        "plan_ok": true,
+        "distance": 0
+      },
+      "judge": {
+        "calls": 1,
+        "ms": [
+          83.31409998936579
+        ],
+        "plan_ok": true,
+        "distance": 0,
+        "gold_plan_ok": true
+      }
+    },
+    {
+      "case": "Play, paraphrase",
+      "repeat": 1,
+      "itemize": {
+        "intents": [
+          "start playback of the version I have open"
+        ],
+        "ms": 116.89989999285899,
+        "count_ok": true,
+        "ids_kept": true,
+        "plan_ok": true,
+        "distance": 0
+      },
+      "judge": {
+        "calls": 1,
+        "ms": [
+          119.99949999153614
+        ],
+        "plan_ok": true,
+        "distance": 0,
+        "gold_plan_ok": true
+      }
+    },
+    {
+      "case": "Play, paraphrase",
+      "repeat": 2,
+      "itemize": {
+        "intents": [
+          "start playback of the version I have open"
+        ],
+        "ms": 120.69350000820123,
+        "count_ok": true,
+        "ids_kept": true,
+        "plan_ok": true,
+        "distance": 0
+      },
+      "judge": {
+        "calls": 1,
+        "ms": [
+          103.07860001921654
+        ],
+        "plan_ok": true,
+        "distance": 0,
+        "gold_plan_ok": true
+      }
+    },
+    {
+      "case": "Play, paraphrase",
+      "repeat": 3,
+      "itemize": {
+        "intents": [
+          "start playback of the version I have open"
+        ],
+        "ms": 137.8000999975484,
+        "count_ok": true,
+        "ids_kept": true,
+        "plan_ok": true,
+        "distance": 0
+      },
+      "judge": {
+        "calls": 1,
+        "ms": [
+          88.53129998897202
+        ],
+        "plan_ok": true,
+        "distance": 0,
+        "gold_plan_ok": true
+      }
+    },
+    {
+      "case": "Note, plain",
+      "repeat": 1,
+      "itemize": {
+        "intents": [
+          "add a review note about the lighting"
+        ],
+        "ms": 113.17949998192489,
+        "count_ok": true,
+        "ids_kept": true,
+        "plan_ok": true,
+        "distance": 0
+      },
+      "judge": {
+        "calls": 0,
+        "ms": [],
+        "plan_ok": true,
+        "distance": 0,
+        "gold_plan_ok": true
+      }
+    },
+    {
+      "case": "Note, plain",
+      "repeat": 2,
+      "itemize": {
+        "intents": [
+          "add a review note about the lighting"
+        ],
+        "ms": 131.3951000047382,
+        "count_ok": true,
+        "ids_kept": true,
+        "plan_ok": true,
+        "distance": 0
+      },
+      "judge": {
+        "calls": 0,
+        "ms": [],
+        "plan_ok": true,
+        "distance": 0,
+        "gold_plan_ok": true
+      }
+    },
+    {
+      "case": "Note, plain",
+      "repeat": 3,
+      "itemize": {
+        "intents": [
+          "add a review note about the lighting"
+        ],
+        "ms": 324.90999999572523,
+        "count_ok": true,
+        "ids_kept": true,
+        "plan_ok": true,
+        "distance": 0
+      },
+      "judge": {
+        "calls": 0,
+        "ms": [],
+        "plan_ok": true,
+        "distance": 0,
+        "gold_plan_ok": true
+      }
+    },
+    {
+      "case": "Note, paraphrase",
+      "repeat": 1,
+      "itemize": {
+        "intents": [
+          "leave feedback on this version about its lighting"
+        ],
+        "ms": 63.02920001326129,
+        "count_ok": true,
+        "ids_kept": true,
+        "plan_ok": true,
+        "distance": 0
+      },
+      "judge": {
+        "calls": 0,
+        "ms": [],
+        "plan_ok": true,
+        "distance": 0,
+        "gold_plan_ok": true
+      }
+    },
+    {
+      "case": "Note, paraphrase",
+      "repeat": 2,
+      "itemize": {
+        "intents": [
+          "leave feedback on this version about its lighting"
+        ],
+        "ms": 105.97689999849536,
+        "count_ok": true,
+        "ids_kept": true,
+        "plan_ok": true,
+        "distance": 0
+      },
+      "judge": {
+        "calls": 0,
+        "ms": [],
+        "plan_ok": true,
+        "distance": 0,
+        "gold_plan_ok": true
+      }
+    },
+    {
+      "case": "Note, paraphrase",
+      "repeat": 3,
+      "itemize": {
+        "intents": [
+          "leave feedback on this version about its lighting"
+        ],
+        "ms": 79.93390000774525,
+        "count_ok": true,
+        "ids_kept": true,
+        "plan_ok": true,
+        "distance": 0
+      },
+      "judge": {
+        "calls": 0,
+        "ms": [],
+        "plan_ok": true,
+        "distance": 0,
+        "gold_plan_ok": true
+      }
+    },
+    {
+      "case": "Submit review job",
+      "repeat": 1,
+      "itemize": {
+        "intents": [
+          "submit a review job for this shot"
+        ],
+        "ms": 84.9467999942135,
+        "count_ok": true,
+        "ids_kept": true,
+        "plan_ok": true,
+        "distance": 0
+      },
+      "judge": {
+        "calls": 1,
+        "ms": [
+          89.95299998787232
+        ],
+        "plan_ok": true,
+        "distance": 0,
+        "gold_plan_ok": true
+      }
+    },
+    {
+      "case": "Submit review job",
+      "repeat": 2,
+      "itemize": {
+        "intents": [
+          "submit a review job for this shot"
+        ],
+        "ms": 61.93399999756366,
+        "count_ok": true,
+        "ids_kept": true,
+        "plan_ok": true,
+        "distance": 0
+      },
+      "judge": {
+        "calls": 1,
+        "ms": [
+          104.84039998846129
+        ],
+        "plan_ok": true,
+        "distance": 0,
+        "gold_plan_ok": true
+      }
+    },
+    {
+      "case": "Submit review job",
+      "repeat": 3,
+      "itemize": {
+        "intents": [
+          "submit a review job for this shot"
+        ],
+        "ms": 117.99359999713488,
+        "count_ok": true,
+        "ids_kept": true,
+        "plan_ok": true,
+        "distance": 0
+      },
+      "judge": {
+        "calls": 1,
+        "ms": [
+          119.50520001119003
+        ],
+        "plan_ok": true,
+        "distance": 0,
+        "gold_plan_ok": true
+      }
+    },
+    {
+      "case": "Submit failing review job",
+      "repeat": 1,
+      "itemize": {
+        "intents": [
+          "submit a simulated failing review job for this shot"
+        ],
+        "ms": 139.64550002128817,
+        "count_ok": true,
+        "ids_kept": true,
+        "plan_ok": true,
+        "distance": 0
+      },
+      "judge": {
+        "calls": 1,
+        "ms": [
+          107.7858000062406
+        ],
+        "plan_ok": true,
+        "distance": 0,
+        "gold_plan_ok": true
+      }
+    },
+    {
+      "case": "Submit failing review job",
+      "repeat": 2,
+      "itemize": {
+        "intents": [
+          "submit a simulated failing review job for this shot"
+        ],
+        "ms": 133.749499975238,
+        "count_ok": true,
+        "ids_kept": true,
+        "plan_ok": true,
+        "distance": 0
+      },
+      "judge": {
+        "calls": 1,
+        "ms": [
+          107.30179998790845
+        ],
+        "plan_ok": true,
+        "distance": 0,
+        "gold_plan_ok": true
+      }
+    },
+    {
+      "case": "Submit failing review job",
+      "repeat": 3,
+      "itemize": {
+        "intents": [
+          "submit a simulated failing review job for this shot"
+        ],
+        "ms": 103.94290002295747,
+        "count_ok": true,
+        "ids_kept": true,
+        "plan_ok": true,
+        "distance": 0
+      },
+      "judge": {
+        "calls": 1,
+        "ms": [
+          106.14990000613034
+        ],
+        "plan_ok": true,
+        "distance": 0,
+        "gold_plan_ok": true
+      }
+    },
+    {
+      "case": "Choose project",
+      "repeat": 1,
+      "itemize": {
+        "intents": [
+          "choose the ORBIT project"
+        ],
+        "ms": 93.75219998764805,
+        "count_ok": true,
+        "ids_kept": true,
+        "plan_ok": true,
+        "distance": 0
+      },
+      "judge": {
+        "calls": 1,
+        "ms": [
+          198.50559998303652
+        ],
+        "plan_ok": true,
+        "distance": 0,
+        "gold_plan_ok": true
+      }
+    },
+    {
+      "case": "Choose project",
+      "repeat": 2,
+      "itemize": {
+        "intents": [
+          "choose the ORBIT project"
+        ],
+        "ms": 120.29059999622405,
+        "count_ok": true,
+        "ids_kept": true,
+        "plan_ok": true,
+        "distance": 0
+      },
+      "judge": {
+        "calls": 1,
+        "ms": [
+          95.03270001732744
+        ],
+        "plan_ok": true,
+        "distance": 0,
+        "gold_plan_ok": true
+      }
+    },
+    {
+      "case": "Choose project",
+      "repeat": 3,
+      "itemize": {
+        "intents": [
+          "choose the ORBIT project"
+        ],
+        "ms": 67.66010000137612,
+        "count_ok": true,
+        "ids_kept": true,
+        "plan_ok": true,
+        "distance": 0
+      },
+      "judge": {
+        "calls": 1,
+        "ms": [
+          82.46760000474751
+        ],
+        "plan_ok": true,
+        "distance": 0,
+        "gold_plan_ok": true
+      }
+    },
+    {
+      "case": "Browse project, compound",
+      "repeat": 1,
+      "itemize": {
+        "intents": [
+          "pick the ORBIT project",
+          "show me its list of shots"
+        ],
+        "ms": 149.658799986355,
+        "count_ok": true,
+        "ids_kept": true,
+        "plan_ok": true,
+        "distance": 0
+      },
+      "judge": {
+        "calls": 5,
+        "ms": [
+          119.61100000189617,
+          152.66339998925105,
+          127.96859999070875,
+          104.43509998731315,
+          73.97789999959059
+        ],
+        "plan_ok": true,
+        "distance": 0,
+        "gold_plan_ok": true
+      }
+    },
+    {
+      "case": "Browse project, compound",
+      "repeat": 2,
+      "itemize": {
+        "intents": [
+          "pick the ORBIT project",
+          "show me its list of shots"
+        ],
+        "ms": 107.28779999772087,
+        "count_ok": true,
+        "ids_kept": true,
+        "plan_ok": true,
+        "distance": 0
+      },
+      "judge": {
+        "calls": 5,
+        "ms": [
+          69.90790000418201,
+          108.73760000686161,
+          112.12029997841455,
+          95.81230001640506,
+          51.111799984937534
+        ],
+        "plan_ok": true,
+        "distance": 0,
+        "gold_plan_ok": true
+      }
+    },
+    {
+      "case": "Browse project, compound",
+      "repeat": 3,
+      "itemize": {
+        "intents": [
+          "pick the ORBIT project",
+          "show me its list of shots"
+        ],
+        "ms": 93.79959999932908,
+        "count_ok": true,
+        "ids_kept": true,
+        "plan_ok": true,
+        "distance": 0
+      },
+      "judge": {
+        "calls": 5,
+        "ms": [
+          70.4709000128787,
+          120.91570001211949,
+          108.56520000379533,
+          91.88439999707043,
+          57.6539000030607
+        ],
+        "plan_ok": true,
+        "distance": 0,
+        "gold_plan_ok": true
+      }
+    },
+    {
+      "case": "Frame range, compound",
+      "repeat": 1,
+      "itemize": {
+        "intents": [
+          "open shot sh0040",
+          "tell me its frame range"
+        ],
+        "ms": 108.30580000765622,
+        "count_ok": true,
+        "ids_kept": true,
+        "plan_ok": true,
+        "distance": 0
+      },
+      "judge": {
+        "calls": 2,
+        "ms": [
+          121.17669999133795,
+          73.0889999831561
+        ],
+        "plan_ok": true,
+        "distance": 0,
+        "gold_plan_ok": true
+      }
+    },
+    {
+      "case": "Frame range, compound",
+      "repeat": 2,
+      "itemize": {
+        "intents": [
+          "open shot sh0040",
+          "tell me its frame range"
+        ],
+        "ms": 117.96530001447536,
+        "count_ok": true,
+        "ids_kept": true,
+        "plan_ok": true,
+        "distance": 0
+      },
+      "judge": {
+        "calls": 2,
+        "ms": [
+          68.22369998553768,
+          51.42189998878166
+        ],
+        "plan_ok": true,
+        "distance": 0,
+        "gold_plan_ok": true
+      }
+    },
+    {
+      "case": "Frame range, compound",
+      "repeat": 3,
+      "itemize": {
+        "intents": [
+          "open shot sh0040",
+          "tell me its frame range"
+        ],
+        "ms": 119.48049999773502,
+        "count_ok": true,
+        "ids_kept": true,
+        "plan_ok": true,
+        "distance": 0
+      },
+      "judge": {
+        "calls": 2,
+        "ms": [
+          103.29309999360703,
+          85.91220001108013
+        ],
+        "plan_ok": true,
+        "distance": 0,
+        "gold_plan_ok": true
+      }
+    },
+    {
+      "case": "Frame range, paraphrase",
+      "repeat": 1,
+      "itemize": {
+        "intents": [
+          "pull up sh0040"
+        ],
+        "ms": 87.47060000314377,
+        "count_ok": false,
+        "ids_kept": true,
+        "plan_ok": false,
+        "distance": 1
+      },
+      "judge": {
+        "calls": 2,
+        "ms": [
+          110.50650000106543,
+          72.66939998953603
+        ],
+        "plan_ok": true,
+        "distance": 0,
+        "gold_plan_ok": true
+      }
+    },
+    {
+      "case": "Frame range, paraphrase",
+      "repeat": 2,
+      "itemize": {
+        "intents": [
+          "pull up sh0040"
+        ],
+        "ms": 104.64150001644157,
+        "count_ok": false,
+        "ids_kept": true,
+        "plan_ok": false,
+        "distance": 1
+      },
+      "judge": {
+        "calls": 2,
+        "ms": [
+          86.7976000008639,
+          71.93000000552274
+        ],
+        "plan_ok": true,
+        "distance": 0,
+        "gold_plan_ok": true
+      }
+    },
+    {
+      "case": "Frame range, paraphrase",
+      "repeat": 3,
+      "itemize": {
+        "intents": [
+          "pull up sh0040"
+        ],
+        "ms": 106.49750000447966,
+        "count_ok": false,
+        "ids_kept": true,
+        "plan_ok": false,
+        "distance": 1
+      },
+      "judge": {
+        "calls": 2,
+        "ms": [
+          94.09779999987222,
+          66.97990000247955
+        ],
+        "plan_ok": true,
+        "distance": 0,
+        "gold_plan_ok": true
+      }
+    },
+    {
+      "case": "Task to pending review, compound",
+      "repeat": 1,
+      "itemize": {
+        "intents": [
+          "select the animation task",
+          "send it for review"
+        ],
+        "ms": 118.28789999708533,
+        "count_ok": true,
+        "ids_kept": true,
+        "plan_ok": true,
+        "distance": 0
+      },
+      "judge": {
+        "calls": 4,
+        "ms": [
+          85.90760000515729,
+          75.55400001001544,
+          79.98640000005253,
+          56.39079998945817
+        ],
+        "plan_ok": true,
+        "distance": 0,
+        "gold_plan_ok": true
+      }
+    },
+    {
+      "case": "Task to pending review, compound",
+      "repeat": 2,
+      "itemize": {
+        "intents": [
+          "select the animation task",
+          "send it for review"
+        ],
+        "ms": 91.64589998545125,
+        "count_ok": true,
+        "ids_kept": true,
+        "plan_ok": true,
+        "distance": 0
+      },
+      "judge": {
+        "calls": 4,
+        "ms": [
+          78.46439999411814,
+          100.30150000238791,
+          63.83359999745153,
+          62.795600009849295
+        ],
+        "plan_ok": true,
+        "distance": 0,
+        "gold_plan_ok": true
+      }
+    },
+    {
+      "case": "Task to pending review, compound",
+      "repeat": 3,
+      "itemize": {
+        "intents": [
+          "select the animation task",
+          "send it for review"
+        ],
+        "ms": 115.44140000478365,
+        "count_ok": true,
+        "ids_kept": true,
+        "plan_ok": true,
+        "distance": 0
+      },
+      "judge": {
+        "calls": 4,
+        "ms": [
+          70.67230000393465,
+          56.07409999356605,
+          57.42109997663647,
+          63.32049999036826
+        ],
+        "plan_ok": true,
+        "distance": 0,
+        "gold_plan_ok": true
+      }
+    },
+    {
+      "case": "Task in progress",
+      "repeat": 1,
+      "itemize": {
+        "intents": [
+          "mark task ORBIT_sh0040_anim as in progress"
+        ],
+        "ms": 109.57819997565821,
+        "count_ok": false,
+        "ids_kept": true,
+        "plan_ok": true,
+        "distance": 0
+      },
+      "judge": {
+        "calls": 2,
+        "ms": [
+          95.71480000158772,
+          51.5595999895595
+        ],
+        "plan_ok": true,
+        "distance": 0,
+        "gold_plan_ok": true
+      }
+    },
+    {
+      "case": "Task in progress",
+      "repeat": 2,
+      "itemize": {
+        "intents": [
+          "mark task ORBIT_sh0040_anim as in progress"
+        ],
+        "ms": 112.92200000025332,
+        "count_ok": false,
+        "ids_kept": true,
+        "plan_ok": true,
+        "distance": 0
+      },
+      "judge": {
+        "calls": 2,
+        "ms": [
+          54.07250000280328,
+          48.34000000846572
+        ],
+        "plan_ok": true,
+        "distance": 0,
+        "gold_plan_ok": true
+      }
+    },
+    {
+      "case": "Task in progress",
+      "repeat": 3,
+      "itemize": {
+        "intents": [
+          "mark task ORBIT_sh0040_anim as in progress"
+        ],
+        "ms": 82.05490000545979,
+        "count_ok": false,
+        "ids_kept": true,
+        "plan_ok": true,
+        "distance": 0
+      },
+      "judge": {
+        "calls": 2,
+        "ms": [
+          91.78919999976642,
+          62.64859999646433
+        ],
+        "plan_ok": true,
+        "distance": 0,
+        "gold_plan_ok": true
+      }
+    },
+    {
+      "case": "Latest version status",
+      "repeat": 1,
+      "itemize": {
+        "intents": [
+          "open the latest version",
+          "tell me its status"
+        ],
+        "ms": 127.19349999679253,
+        "count_ok": true,
+        "ids_kept": true,
+        "plan_ok": true,
+        "distance": 0
+      },
+      "judge": {
+        "calls": 5,
+        "ms": [
+          113.6683999793604,
+          82.68930000485852,
+          107.93859997647814,
+          75.14320002519526,
+          61.47749998490326
+        ],
+        "plan_ok": true,
+        "distance": 0,
+        "gold_plan_ok": true
+      }
+    },
+    {
+      "case": "Latest version status",
+      "repeat": 2,
+      "itemize": {
+        "intents": [
+          "open the latest version",
+          "tell me its status"
+        ],
+        "ms": 89.73119998699985,
+        "count_ok": true,
+        "ids_kept": true,
+        "plan_ok": true,
+        "distance": 0
+      },
+      "judge": {
+        "calls": 5,
+        "ms": [
+          82.79060001950711,
+          61.25650001922622,
+          62.25100002484396,
+          56.15300001227297,
+          59.25789999309927
+        ],
+        "plan_ok": true,
+        "distance": 0,
+        "gold_plan_ok": true
+      }
+    },
+    {
+      "case": "Latest version status",
+      "repeat": 3,
+      "itemize": {
+        "intents": [
+          "open the latest version",
+          "tell me its status"
+        ],
+        "ms": 103.09899999992922,
+        "count_ok": true,
+        "ids_kept": true,
+        "plan_ok": true,
+        "distance": 0
+      },
+      "judge": {
+        "calls": 5,
+        "ms": [
+          82.01610000105575,
+          59.81209999299608,
+          78.7459000130184,
+          58.97269997512922,
+          59.67869999585673
+        ],
+        "plan_ok": true,
+        "distance": 0,
+        "gold_plan_ok": true
+      }
+    },
+    {
+      "case": "Notes of latest version",
+      "repeat": 1,
+      "itemize": {
+        "intents": [
+          "read the latest version's notes"
+        ],
+        "ms": 85.70440000039525,
+        "count_ok": true,
+        "ids_kept": true,
+        "plan_ok": true,
+        "distance": 0
+      },
+      "judge": {
+        "calls": 1,
+        "ms": [
+          90.1177000196185
+        ],
+        "plan_ok": true,
+        "distance": 0,
+        "gold_plan_ok": true
+      }
+    },
+    {
+      "case": "Notes of latest version",
+      "repeat": 2,
+      "itemize": {
+        "intents": [
+          "read the latest version's notes"
+        ],
+        "ms": 58.20020000101067,
+        "count_ok": true,
+        "ids_kept": true,
+        "plan_ok": true,
+        "distance": 0
+      },
+      "judge": {
+        "calls": 1,
+        "ms": [
+          103.35979997762479
+        ],
+        "plan_ok": true,
+        "distance": 0,
+        "gold_plan_ok": true
+      }
+    },
+    {
+      "case": "Notes of latest version",
+      "repeat": 3,
+      "itemize": {
+        "intents": [
+          "read the latest version's notes"
+        ],
+        "ms": 78.3596999826841,
+        "count_ok": true,
+        "ids_kept": true,
+        "plan_ok": true,
+        "distance": 0
+      },
+      "judge": {
+        "calls": 1,
+        "ms": [
+          89.42890001344495
+        ],
+        "plan_ok": true,
+        "distance": 0,
+        "gold_plan_ok": true
+      }
+    },
+    {
+      "case": "Notes, paraphrase",
+      "repeat": 1,
+      "itemize": {
+        "intents": [
+          "what are people saying about the newest version"
+        ],
+        "ms": 115.92709997785278,
+        "count_ok": true,
+        "ids_kept": true,
+        "plan_ok": false,
+        "distance": 2
+      },
+      "judge": {
+        "calls": 1,
+        "ms": [
+          107.70890000276268
+        ],
+        "plan_ok": true,
+        "distance": 0,
+        "gold_plan_ok": true
+      }
+    },
+    {
+      "case": "Notes, paraphrase",
+      "repeat": 2,
+      "itemize": {
+        "intents": [
+          "what are people saying about the newest version"
+        ],
+        "ms": 96.39160000369884,
+        "count_ok": true,
+        "ids_kept": true,
+        "plan_ok": false,
+        "distance": 2
+      },
+      "judge": {
+        "calls": 1,
+        "ms": [
+          81.04309998452663
+        ],
+        "plan_ok": true,
+        "distance": 0,
+        "gold_plan_ok": true
+      }
+    },
+    {
+      "case": "Notes, paraphrase",
+      "repeat": 3,
+      "itemize": {
+        "intents": [
+          "what are people saying about the newest version"
+        ],
+        "ms": 87.23880001343787,
+        "count_ok": true,
+        "ids_kept": true,
+        "plan_ok": false,
+        "distance": 2
+      },
+      "judge": {
+        "calls": 1,
+        "ms": [
+          75.07379999151453
+        ],
+        "plan_ok": true,
+        "distance": 0,
+        "gold_plan_ok": true
+      }
+    },
+    {
+      "case": "Note, then play",
+      "repeat": 1,
+      "itemize": {
+        "intents": [
+          "leave a note about the lighting",
+          "play the version"
+        ],
+        "ms": 136.9088999927044,
+        "count_ok": true,
+        "ids_kept": true,
+        "plan_ok": true,
+        "distance": 0
+      },
+      "judge": {
+        "calls": 1,
+        "ms": [
+          95.38690000772476
+        ],
+        "plan_ok": true,
+        "distance": 0,
+        "gold_plan_ok": true
+      }
+    },
+    {
+      "case": "Note, then play",
+      "repeat": 2,
+      "itemize": {
+        "intents": [
+          "leave a note about the lighting",
+          "play the version"
+        ],
+        "ms": 100.47030000714585,
+        "count_ok": true,
+        "ids_kept": true,
+        "plan_ok": true,
+        "distance": 0
+      },
+      "judge": {
+        "calls": 1,
+        "ms": [
+          78.94159998977557
+        ],
+        "plan_ok": true,
+        "distance": 0,
+        "gold_plan_ok": true
+      }
+    },
+    {
+      "case": "Note, then play",
+      "repeat": 3,
+      "itemize": {
+        "intents": [
+          "leave a note about the lighting",
+          "play the version"
+        ],
+        "ms": 116.61279998952523,
+        "count_ok": true,
+        "ids_kept": true,
+        "plan_ok": true,
+        "distance": 0
+      },
+      "judge": {
+        "calls": 1,
+        "ms": [
+          101.56879998976365
+        ],
+        "plan_ok": true,
+        "distance": 0,
+        "gold_plan_ok": true
+      }
+    }
+  ]
+}

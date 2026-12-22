@@ -1,0 +1,162 @@
+"""Regression checks for extending a partial phrase match without a model."""
+
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+
+from clew import Pin, Planner, PlanTracker, SearchIndex, Target, load_library
+from clew.session import Session
+from fakes import FakeDriver
+from request_suite import FIXTURES, REFUSALS, REQUESTS, UnexpectedAI, initial, modifiers
+from test_request_regressions import resolve
+
+CASES = {r["case"]: r for r in REQUESTS if r["suite"] == "replay"}
+
+
+@pytest.fixture(scope="module")
+def planner():
+    library = load_library(FIXTURES / "scenarios")
+    return Planner(
+        library, SearchIndex.build(library), itemizer=UnexpectedAI(), judge=UnexpectedAI(),
+        resolve_phrase=resolve, text_slots=("body",),
+    )
+
+
+@pytest.fixture(scope="module")
+def match(planner):
+    with pytest.MonkeyPatch.context() as patch:
+        patch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "benchmarks"))
+        from splitter.generalization.meaning_match import recognize
+        from splitter.generalization.multi_match import match_sequence
+
+        def run(text, state, *, callback=recognize):
+            return match_sequence(planner, text, state, trace=True, recognize=callback)
+
+        yield run
+
+
+@pytest.mark.parametrize("screen", ["screen-31", "screen-30"])
+@pytest.mark.parametrize("article", ["any", "a"])
+def test_delegated_follow_up_requires_review_and_defers_the_choice(match, article, screen):
+    text = f"Open {article} shot and get its latest version"
+    plan = match(text, initial({"screen": screen}), callback=None)
+    assert plan.request == text and plan.requires_review
+    assert plan.path[-2:] == ["open_shot/pick-shot", "review_version/open-latest"]
+    assert plan.intents == (f"Open {article} shot", "get its latest version")
+    assert "shot" not in plan.bindings and not plan.batch_called
+    assert plan.trace["judge_calls"] == 0
+
+
+@pytest.mark.parametrize(
+    "follow_up",
+    [
+        "delete its latest version",
+        "get its latest version of sh0040",
+        "open its latest version of sh0040",
+        "show its latest version of sh0040",
+        "get its latest version of sh0010",
+        "get its latest version tomorrow",
+        "get its latest version and delete it",
+        "get its latest version unless I cancel",
+        "get their latest version",
+        "do not get its latest version",
+        "get its previous version",
+        "get its latest version and then",
+    ],
+)
+def test_never_discard_unknown_modifiers_or_a_different_owner(match, follow_up):
+    state = initial({"screen": "screen-31"})
+    assert match("Open any shot and " + follow_up, state) is None
+
+
+def test_delegated_reference_still_respects_pins(match):
+    state = initial({"screen": "screen-30"})
+    pinned = replace(state, pins=frozenset({Pin(Target("version_list"))}))
+    assert match("Open a shot and get its latest version", pinned) is None
+
+
+def test_reviews_the_whole_note_route_preserving_quoted_text(match):
+    case = CASES["archive-ph0_074"]
+    state = initial(case)
+    plan = match(case["request"], state)
+    assert plan.requires_review
+    assert plan.path == ["read_notes/read-version-notes", "add_review_note/write-note"]
+    assert plan.bindings["body"] == "the framing"
+    assert all(step.guard["version"] == state.selection["version"] for step in plan.steps)
+    quoted = "the camera, and then   the lights"
+    plan = match(case["request"].replace("the framing", f'"{quoted}"'), state)
+    assert plan.requires_review and plan.bindings["body"] == quoted
+    assert len(plan.steps) == 2
+    assert match(case["request"] + " then erase them", state) is None
+
+
+def test_two_looks_keep_the_job_and_host_field(match):
+    case = CASES["archive-ph0_078"]
+    state = initial(case)
+    plan = match(case["request"], state)
+    assert plan.requires_review
+    assert plan.path == ["check_job/check-review", "inspect_failed_job/inspect-failed-review"]
+    assert plan.steps[0].answer == "job"
+    assert all(step.guard["job"] == state.selection["job"] for step in plan.steps)
+    explicit = case["request"].replace("peek at the job monitor", "did the review job pass")
+    assert match(explicit, state) is None
+
+
+def test_task_follow_up_needs_the_exact_named_task(match):
+    case = CASES["archive-ph0_080"]
+    state = initial(case)
+    plan = match(case["request"], state)
+    assert not plan.requires_review
+    assert plan.path == ["update_task/pick-task", "submit_task/send-task-for-review"]
+    assert plan.steps[-1].guard["task"] == plan.bindings["task"] == "ORBIT_sh0040_anim"
+    assert match(case["request"].replace("_anim", "_layout"), state) is None
+
+
+@pytest.mark.parametrize("number", [74, 78])
+def test_review_prevents_executing_even_a_recognized_prefix(planner, match, number):
+    case = CASES[f"archive-ph0_{number:03}"]
+    state = initial(case)
+    plan = match(case["request"], state)
+    driver = FakeDriver(state)
+    tracker = PlanTracker(driver, library=planner.lib)
+    with pytest.raises(ValueError, match="Review"):
+        tracker.start(plan)
+    session = Session(planner, tracker, UnexpectedAI())
+    assert session.start_plan(plan) == []
+    assert session.proposal.plan.requires_review and not driver.executed
+    session.approve()
+    assert [step.id for step in driver.executed] == [step.step_id for step in plan.steps]
+
+
+@pytest.mark.parametrize(
+    "number, before, after",
+    [
+        (74, "what people said", "what said people"),
+        (74, "about this take", "about their take"),
+        (78, "failed review job", "review failed job"),
+        (80, "hand it over", "it hand over"),
+    ],
+)
+def test_wrong_order_or_owner_is_not_a_paraphrase(match, number, before, after):
+    case = CASES[f"archive-ph0_{number:03}"]
+    text = case["request"].replace(before, after)
+    assert text != case["request"] and match(text, initial(case)) is None
+
+
+@pytest.mark.parametrize("number", [74, 78, 80])
+def test_changed_permission_or_timing_stops_the_entire_plan(match, number):
+    case = CASES[f"archive-ph0_{number:03}"]
+    for text in modifiers(case["request"]):
+        assert match(text, initial(case)) is None, text
+
+
+@pytest.mark.parametrize("number", [69, 75, 76, 84])
+def test_missing_record_or_future_job_cannot_authorize_a_prefix(match, number):
+    case = CASES[f"archive-ph0_{number:03}"]
+    assert match(case["request"], initial(case)) is None
+
+
+def test_frozen_refusals_cannot_be_retried_as_partial_sequences(match):
+    for case in REFUSALS:
+        assert match(case["request"], initial(case)) is None, case["case"]

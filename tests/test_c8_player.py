@@ -1,0 +1,422 @@
+"""C8: toolkit-independent scenario player (fake host, no real time)."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from clew.model import Fact, Pin, PinScope, Target
+from clew.playback import Player
+from fakes_playback import FakeAnimator, FakeHost, demo_scenario
+
+SHOT = Fact.of("selected", shot="sh0040")
+PROJECT = Fact.of("selected", project="ORBIT")
+
+
+def statuses(player: Player) -> list[str]:
+    return [step["status"] for step in player.state()["steps"]]  # type: ignore[union-attr]
+
+
+def test_play_forward_to_done() -> None:
+    host = FakeHost()
+    player = Player(host)
+    assert player.state()["status"] == "idle"
+    player.load("demo")
+    assert player.state()["status"] == "ready"
+    player.start()
+    assert host.setups == ["demo"] and host.executed == ["pick"]
+    for _ in range(3):
+        player.next()
+    state = player.state()
+    assert state["status"] == "done" and state["index"] == 4
+    assert host.executed == ["pick", "filter", "open", "review"]
+    assert statuses(player) == ["done"] * 4
+
+
+def test_previous_restores_checkpoint_and_plays_forward_again() -> None:
+    host = FakeHost()
+    player = Player(host)
+    player.load("demo")
+    player.start()
+    player.next()
+    player.next()
+    assert "shot_detail" in host.driver.state.visible
+    player.previous()
+    assert player.state()["index"] == 2
+    assert "shot_detail" not in host.driver.state.visible
+    assert host.executed == ["pick", "filter"]
+    player.next()
+    assert host.executed == ["pick", "filter", "open"]
+    player.jump(0)
+    assert player.state()["status"] == "ready" and host.executed == []
+    assert not host.driver.state.facts
+
+
+def test_forward_jump_runs_every_intervening_step_in_order() -> None:
+    host = FakeHost()
+    player = Player(host)
+    player.load("demo")
+    player.start()
+    player.jump(3)
+    assert host.executed == ["pick", "filter", "open"]
+    assert player.state()["index"] == 3
+    player.jump(1)
+    assert host.executed == ["pick"]
+    player.jump(4)
+    assert host.executed == ["pick", "filter", "open", "review"]
+    assert player.state()["status"] == "done"
+
+
+def test_detour_skips_what_user_did_and_repairs_what_they_broke() -> None:
+    host = FakeHost()
+    player = Player(host)
+    player.load("demo")
+    player.start()
+    # User opens the shot themselves.
+    host.driver.user(show=["shot_detail"], add=[SHOT])
+    player.next()  # filter
+    player.next()  # open is already done: skipped, review runs
+    assert statuses(player) == ["done", "done", "skipped", "done"]
+    assert host.executed == ["pick", "filter", "review"]
+    assert player.state()["status"] == "done"
+
+    # Detour that breaks a requirement: the player re-satisfies it from actual state.
+    host = FakeHost()
+    player = Player(host)
+    player.load("demo")
+    player.start()
+    player.next()
+    host.driver.user(remove=[PROJECT])
+    player.next()  # re-satisfies the broken requirement with the curated step
+    assert host.executed.count("pick") == 2 and SHOT not in host.driver.state.facts
+    player.next()
+    assert host.driver.state.facts >= {PROJECT, SHOT}
+
+
+def test_pins_are_respected_and_user_is_asked() -> None:
+    host = FakeHost()
+    player = Player(host)
+    player.load("demo")
+    player.start()
+    player.next()
+    host.driver.user(pins=[Pin(Target.parse("shot_detail"), PinScope.LAYOUT)])
+    player.next()
+    state = player.state()
+    assert state["status"] == "asking" and "shot_detail" in str(state["question"])
+    assert "shot_detail" not in host.driver.state.visible
+    player.next()  # cannot advance while a question is open
+    assert player.state()["status"] == "asking"
+    host.driver.user(pins=[])
+    player.answer(True)
+    assert "shot_detail" in host.driver.state.visible
+    assert player.state()["status"] == "playing"
+
+
+def test_answer_no_pauses_and_next_resumes() -> None:
+    host = FakeHost()
+    player = Player(host)
+    player.load("demo")
+    player.start()
+    player.next()
+    host.driver.user(pins=[Pin(Target.parse("shot_detail"), PinScope.LAYOUT)])
+    player.next()
+    player.answer(False)
+    assert host.executed == ["pick", "filter"]
+    host.driver.user(pins=[])
+    player.next()
+    assert host.executed == ["pick", "filter", "open"]
+    assert player.state()["status"] == "playing"
+
+
+def test_next_mid_animation_completes_once_then_advances() -> None:
+    host = FakeHost(animated=True)
+    animator = host.animator
+    assert isinstance(animator, FakeAnimator)
+    player = Player(host)
+    player.load("demo")
+    player.start()
+    state = player.state()
+    assert state["status"] == "animating" and state["index"] == 0
+    assert statuses(player)[0] == "animating"
+    assert host.executed == []  # effect not applied during animation
+    player.next()
+    assert animator.completed == ["pick"]
+    assert host.executed == ["pick"]  # exactly once
+    assert animator.began == ["pick", "filter"]
+    assert player.state()["status"] == "animating"
+    player.next()
+    assert host.executed == ["pick", "filter"]
+    assert animator.completed == ["pick", "filter"]
+
+
+def test_animation_finished_by_host_applies_effect_once() -> None:
+    host = FakeHost(animated=True)
+    player = Player(host)
+    player.load("demo")
+    player.start()
+    player.tick(0.1)
+    assert host.executed == []
+    player.animation_finished()
+    player.animation_finished()
+    player.tick(0.1)
+    assert host.executed == ["pick"]
+    assert player.state()["status"] == "playing"
+
+
+def test_tick_polls_animation_progress() -> None:
+    host = FakeHost(animated=True)
+    player = Player(host)
+    player.load("demo")
+    player.start()
+    animation = player._animation
+    assert animation is not None
+    animation.handle.progress = 1.0  # type: ignore[attr-defined]
+    player.tick(0.0)
+    assert host.executed == ["pick"]
+
+
+def test_previous_cancels_animation_without_effect() -> None:
+    host = FakeHost(animated=True)
+    animator = host.animator
+    assert isinstance(animator, FakeAnimator)
+    player = Player(host)
+    player.load("demo")
+    player.start()
+    player.next()  # completes pick, animates filter
+    player.previous()
+    assert animator.cancelled == ["filter"]
+    assert host.executed == []
+    assert player.state()["status"] == "ready" and player.state()["index"] == 0
+
+
+def test_unanimated_step_executes_directly() -> None:
+    host = FakeHost(animated=True)
+    animator = host.animator
+    assert isinstance(animator, FakeAnimator)
+    animator.skip = {"pick"}
+    player = Player(host)
+    player.load("demo")
+    player.start()
+    assert host.executed == ["pick"]
+    assert player.state()["status"] == "playing"
+
+
+def test_autoplay_ticks_with_speed_and_stops_at_end() -> None:
+    host = FakeHost()
+    player = Player(host)
+    player.load("demo")
+    player.command({"op": "autoplay", "on": True, "speed": 2.0})
+    player.tick(0.5)
+    assert host.executed == []
+    player.tick(0.5)  # 1.0s elapsed = 2.0s / speed 2
+    assert host.executed == ["pick"]
+    for _ in range(10):
+        player.tick(1.0)
+    assert host.executed == ["pick", "filter", "open", "review"]
+    state = player.state()
+    assert state["status"] == "done" and state["autoplay"] is True  # a setting, not transient
+
+
+def test_autoplay_waits_for_animation() -> None:
+    host = FakeHost(animated=True)
+    player = Player(host)
+    player.load("demo")
+    player.autoplay(True)
+    player.tick(10.0)
+    assert player.state()["status"] == "animating"
+    player.tick(10.0)
+    assert host.executed == []
+    player.animation_finished()
+    assert host.executed == ["pick"]
+
+
+def test_command_state_round_trip_is_json() -> None:
+    host = FakeHost(scenarios=[demo_scenario("a"), demo_scenario("b")])
+    player = Player(host)
+    seen: list[int] = []
+    player.subscribe(lambda: seen.append(1))
+    state = player.command({"op": "list"})
+    assert state["scenarios"] == ["a", "b"] and state["scenario"] is None
+    for cmd in (
+        {"op": "load", "name": "b"},
+        {"op": "start"},
+        {"op": "next"},
+        {"op": "jump", "index": 3},
+        {"op": "previous"},
+        {"op": "autoplay", "on": True, "speed": 1.5},
+        {"op": "autoplay", "on": False},
+        {"op": "stop"},
+    ):
+        state = player.command(cmd)
+        assert json.loads(json.dumps(state)) == state
+    assert state["scenario"] == "b" and state["status"] == "ready" and state["index"] == 0
+    assert state["speed"] == 1.5
+    assert set(state) == {
+        "scenarios",
+        "scenario",
+        "steps",
+        "index",
+        "status",
+        "autoplay",
+        "speed",
+        "question",
+        "message",
+    }
+    assert seen
+
+
+@pytest.mark.parametrize(
+    "cmd",
+    [
+        {"op": "nope"},
+        {"op": "load", "name": "missing"},
+        {"op": "load"},
+        {"op": "jump", "index": "x"},
+        {"op": "answer", "yes": True},
+        {"op": "autoplay", "on": True, "speed": 0},
+    ],
+)
+def test_bad_commands_set_message_instead_of_raising(cmd: dict[str, object]) -> None:
+    player = Player(FakeHost())
+    assert player.command(cmd)["message"]
+
+
+def test_reload_uses_library_key_not_scenario_title() -> None:
+    host = FakeHost()
+    host.library = {"file_stem": demo_scenario("Nice Title")}
+    player = Player(host)
+    player.load("file_stem")
+    player.start()
+    for _ in range(3):
+        player.next()
+    assert player.state()["status"] == "done"
+    player.start()  # restart after done
+    state = player.state()
+    assert state["scenario"] == "file_stem"
+    assert host.setups == ["Nice Title"]  # restart restores the saved start, no second setup
+    player.stop()
+    assert player.state()["status"] == "ready" and player.state()["index"] == 0
+    player.start()
+    assert player.state()["scenario"] == "file_stem"
+
+
+def test_routine_progress_leaves_no_message() -> None:
+    player = Player(FakeHost())
+    player.command({"op": "load", "name": "demo"})
+    state = player.command({"op": "start"})
+    assert state["message"] is None  # "ran step ..." is not worth a bar
+    for _ in range(4):
+        state = player.command({"op": "next"})
+    assert state["status"] == "done"
+    assert state["message"] is None  # no "plan done (n ran)"
+
+
+def test_restart_after_done_restores_the_start_and_replays_every_step() -> None:
+    host = FakeHost()
+    player = Player(host)
+    player.command({"op": "load", "name": "demo"})
+    player.command({"op": "start"})
+    for _ in range(4):
+        player.command({"op": "next"})
+    assert player.state()["status"] == "done"
+    first_run = list(host.executed)
+    state = player.command({"op": "start"})  # the Restart button
+    assert state["status"] != "done"
+    assert [s["status"] for s in state["steps"]].count("skipped") == 0
+    for _ in range(4):
+        state = player.command({"op": "next"})
+    assert state["status"] == "done"
+    # The restore puts the host back at its start, then every step runs again in order.
+    assert host.executed == first_run
+    assert [s["status"] for s in state["steps"]] == ["done"] * 4
+
+
+def test_autoplay_is_a_setting_that_survives_done_restart_and_load() -> None:
+    player = Player(FakeHost())
+    player.command({"op": "load", "name": "demo"})
+    player.command({"op": "autoplay", "on": True, "speed": 4.0})
+    for _ in range(60):
+        player.tick(1.0)
+    assert player.state()["status"] == "done"
+    assert player.state()["autoplay"] is True
+    state = player.command({"op": "start"})  # Restart
+    assert state["autoplay"] is True and state["speed"] == 4.0
+    player.command({"op": "load", "name": "demo"})
+    assert player.state()["autoplay"] is True
+    player.command({"op": "autoplay", "on": False})
+    assert player.state()["autoplay"] is False
+
+
+# ----------------------------------------------------------------------- F4: interrupting a scroll
+
+
+def _playing() -> tuple[FakeHost, FakeAnimator, Player]:
+    host = FakeHost(animated=True)
+    animator = host.animator
+    assert isinstance(animator, FakeAnimator)
+    player = Player(host)
+    player.load("demo")
+    player.start()
+    return host, animator, player
+
+
+def test_one_next_finishes_the_animation_acts_once_and_starts_the_next_step() -> None:
+    host, animator, player = _playing()
+    player.next()
+    assert host.executed == ["pick"] and animator.began == ["pick", "filter"]
+    # the original animation reports in late (host timer / tick): nothing runs a second time
+    for _ in range(5):
+        player.tick(10.0)
+    assert host.executed == ["pick"]
+    assert player.state()["index"] == 1
+
+
+def test_a_late_callback_for_a_finished_animation_is_ignored() -> None:
+    host, _, player = _playing()
+    first = player._animation
+    assert first is not None
+    player.next()
+    first.handle.progress = 1.0  # type: ignore[attr-defined]  # the stale handle completes after Next
+    player.animation_finished()  # applies the *current* (second) animation, once
+    assert host.executed == ["pick", "filter"]
+    player.animation_finished()
+    assert host.executed == ["pick", "filter"]
+
+
+def test_repeated_next_presses_run_each_step_exactly_once() -> None:
+    host, _, player = _playing()
+    for _ in range(8):
+        player.next()
+    assert host.executed == ["pick", "filter", "open", "review"]
+
+
+def test_stop_cancels_the_scroll_and_the_pending_action() -> None:
+    host, animator, player = _playing()
+    player.command({"op": "stop"})
+    assert animator.cancelled == ["pick"] and host.executed == []
+    player.tick(10.0)
+    player.animation_finished()
+    assert host.executed == []
+    assert player.state()["status"] == "ready"
+
+
+def test_a_forward_jump_during_an_animation_runs_each_step_once_in_order() -> None:
+    host, animator, player = _playing()
+    player.jump(3)
+    assert host.executed[:3] == ["pick", "filter", "open"]
+    assert len(set(host.executed)) == len(host.executed)  # no step ran twice
+    assert animator.completed.count("pick") == 1
+
+
+def test_a_pin_set_during_the_animation_blocks_the_delayed_action() -> None:
+    host, animator, player = _playing()
+    host.driver.user(pins=[Pin(Target("project_picker"), PinScope.ALL)])
+    player.next()
+    assert host.executed == []  # the delayed action was rechecked and refused
+    assert animator.cancelled == ["pick"] and animator.completed == []
+    assert player.state()["status"] == "asking"  # the tracker now asks about the pin
+    host.driver.user(pins=[])
+    player.answer(True)  # the user lifted it: the step starts again...
+    player.next()  # ...and goes through, once
+    assert host.executed == ["pick"]

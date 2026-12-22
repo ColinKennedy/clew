@@ -1,0 +1,171 @@
+"""Record local Gemma's split of every dev and holdout case (the study's "baseline" setup).
+
+Run once with the study's interpreter, not clewkit's own:
+
+    ../host/.venv/Scripts/python.exe -m benchmarks.splitter.record_baseline [--resume]
+
+Needs Ollama serving gemma4:e4b. Mirrors host's benchmarks/split_requests.py.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import importlib.util
+import json
+import os
+import random
+import sys
+import time
+import types
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from benchmarks.host_fixture import HOST_ROOT
+
+from clew.loader import load_library
+from clew.local_llm import LocalLLM, OpenAICompatBackend
+
+HERE = Path(__file__).resolve().parent
+OUT = HERE / "baseline_cache" / "gemma4_e4b.json"
+STUDY_SPLITS = Path(os.getenv("BASELINE_SPLITS", HOST_ROOT / ".local/splits.json"))
+SCENARIOS = os.getenv("BASELINE_SCENARIOS", str(HOST_ROOT / "scenarios"))
+URL, MODEL = "http://127.0.0.1:11434", "gemma4:e4b"
+OPTIONS = {"think": False, "reasoning_effort": "none", "temperature": 0.0, "seed": 0}
+
+
+def load_cases(extra: tuple[str, ...] = ()) -> list[str]:
+    """Import the stdlib-only case files by path, as a private package (they use a relative
+    import)."""
+    pkg = types.ModuleType("_splitcases")
+    pkg.__path__ = [str(HERE)]
+    sys.modules["_splitcases"] = pkg
+    mods = {}
+    for name in ("cases", "cases_holdout", "typos", "cases_typos", *extra):
+        spec = importlib.util.spec_from_file_location(f"_splitcases.{name}", HERE / f"{name}.py")
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = mod
+        spec.loader.exec_module(mod)
+        mods[name] = mod
+    texts = [c.text for c in mods["cases"].CASES] + [c.text for c in mods["cases_holdout"].HOLDOUT]
+    return list(dict.fromkeys(texts))
+
+
+SETS = {
+    "typo-holdout": "TYPO_HOLDOUT",
+    "scramble-holdout": "SCRAMBLE_HOLDOUT",
+    "id-typos": "ID_TYPOS",
+}
+
+
+def near_miss_texts() -> list[str]:
+    """Texts of the dev and holdout near-miss cases (texts only; labels are never touched here)."""
+    load_cases(("step_gold", "step_gold_holdout"))
+    dev = sys.modules["_splitcases.step_gold"].NEAR_MISS
+    hold = sys.modules["_splitcases.step_gold_holdout"].NEAR_MISS_HOLDOUT
+    return [c.text for c in dev] + [c.text for c in hold]
+
+
+def sample_texts(set_name: str, n: int, seed: int) -> list[str]:
+    """Fixed stratified sample: equal counts per level, random.Random(seed) over the sorted case
+    ids."""
+    load_cases()
+    cases = getattr(sys.modules["_splitcases.cases_typos"], SETS[set_name])
+    level_of = sys.modules["_splitcases.typos"].level_of
+    levels = sorted({level_of(c) for c in cases})
+    per = n // len(levels)
+    rng = random.Random(seed)
+    texts = []
+    for lv in levels:
+        ids = sorted(c.id for c in cases if level_of(c) == lv)
+        picked = set(rng.sample(ids, min(per, len(ids))))
+        texts += [c.text for c in cases if c.id in picked]
+    return texts
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--resume", action="store_true", help="only record texts missing from the cache"
+    )
+    parser.add_argument(
+        "--check-prompt", action="store_true", help="only compare the prompt with the study's"
+    )
+    parser.add_argument(
+        "--set",
+        choices=[*sorted(SETS), "near-miss"],
+        help="record a sample of this generated set, or all near-miss texts (appends to the cache)",
+    )
+    parser.add_argument("--sample", type=int, help="total cases to sample, split equally per level")
+    parser.add_argument("--seed", type=int, default=0)
+    args = parser.parse_args()
+    if args.set and args.set != "near-miss" and not args.sample:
+        parser.error("--set needs --sample N")
+    library = load_library(SCENARIOS)
+
+    def model() -> LocalLLM:
+        llm = LocalLLM(OpenAICompatBackend(URL, MODEL, timeout=300.0, extra=dict(OPTIONS)))
+        llm.configure_library(library, include_examples=True, unsupported=[], grounded=True)
+        return llm
+
+    prompt = model().itemize_prompt
+    study = json.loads(STUDY_SPLITS.read_text(encoding="utf-8"))["prompt"]
+    print("prompt matches study:", prompt == study)
+    if prompt != study:
+        import difflib
+
+        for line in list(
+            difflib.unified_diff(
+                study.splitlines(), prompt.splitlines(), "study", "now", lineterm=""
+            )
+        )[:40]:
+            print(line)
+
+    if args.check_prompt:
+        return
+    data = {
+        "model": MODEL,
+        "options": OPTIONS,
+        "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest(),
+        "prompt": prompt,
+        "wall_seconds": 0.0,
+        "rows": {},
+    }
+    if (args.resume or args.set) and OUT.exists():
+        data = json.loads(OUT.read_text(encoding="utf-8"))
+    if args.set:
+        if data["prompt_sha256"] != hashlib.sha256(prompt.encode()).hexdigest():
+            sys.exit("prompt differs from the stored recording; not appending")
+        wanted = (
+            near_miss_texts()
+            if args.set == "near-miss"
+            else sample_texts(args.set, args.sample, args.seed)
+        )
+    else:
+        wanted = load_cases()
+    texts = [t for t in dict.fromkeys(wanted) if t not in data["rows"]]
+    print(f"{len(texts)} requests to record")
+
+    def one(text: str):
+        llm = model()
+        t0 = time.perf_counter()
+        intents = llm.itemize(text)
+        return text, {
+            "intents": intents,
+            "failed": bool(llm.stats["itemize_failed"]),
+            "ms": (time.perf_counter() - t0) * 1000,
+        }
+
+    started = time.perf_counter()
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for text, row in pool.map(one, texts):
+            data["rows"][text] = row
+    data["wall_seconds"] += time.perf_counter() - started
+    OUT.parent.mkdir(exist_ok=True)
+    OUT.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+    failed = sum(r["failed"] for r in data["rows"].values())
+    print(f"{len(data['rows'])} rows, {failed} failed, wall {data['wall_seconds']:.1f}s -> {OUT}")
+
+
+if __name__ == "__main__":
+    main()

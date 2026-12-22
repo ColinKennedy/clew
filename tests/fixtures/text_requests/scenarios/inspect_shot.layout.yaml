@@ -1,0 +1,12 @@
+version: 1
+feature: inspect_shot.feature
+scenario: Inspect shot details
+start: [shot_list]
+chunks:
+  workflow: [open-orbit-shot, read-shot-frames]
+steps:
+  open-orbit-shot:
+    blue: shot_list/row[sh0040]
+    show: [shot_detail]
+  read-shot-frames:
+    orange: shot_detail/details

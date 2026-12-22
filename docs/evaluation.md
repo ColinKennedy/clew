@@ -1,0 +1,296 @@
+# Optional · Test an agent against a known route
+
+Use [the planning lesson](planning.md) to create `shot-index` and
+`ranking.yaml`. This lesson checks two different things. Did the agent
+take the expected route? Did the app actually select the right shot?
+
+## Required for evaluation · Describe the expected result
+
+Save **`requests.feature`** outside the scenarios directory. This file
+describes a test of your app. The path combines a scenario filename and
+a step ID. A route spanning scenarios can list several such IDs separated
+by spaces. Use `GAP` for an uncovered part.
+
+```gherkin requests.feature
+Feature: Requests
+  Scenario: Select a specific shot
+    Given visible shot_list
+    When request open shot sh0040 in the shot list
+    And intents open shot in the shot list
+    Then path open_shot/pick-shot
+    And end-fact selected(shot=sh0040)
+```
+
+## Optional · Connect an agent and record what happened
+
+Save **`evaluate_shots.py`**. The first call runs only the planner.
+The second uses a tiny deterministic stand-in for an agent. It reads the
+request and operates the shot list. The adapter maps the observed action to
+a route ID. It never reads the expected path to produce the answer.
+
+```python evaluate_shots.py
+from collections.abc import Sequence
+from pathlib import Path
+
+from clew import Planner, RankingConfig, Step, Target
+from clew.config import weight_grid
+from clew.evaluation import AgentRun, Case, Guidance, evaluate, load_cases, sweep, write_json
+from clew.run_scoring import RunRecord, record_state
+from shots import ShotList
+
+config = RankingConfig.load("ranking.yaml")
+planner = Planner.from_paths("scenarios", "shot-index", config=config)
+cases = load_cases(Path("requests.feature"))
+baseline = evaluate(cases, planner)
+assert baseline[0]["distance"] == 0
+
+
+def run_agent(case: Case, context: Sequence[object]) -> AgentRun:
+    app = ShotList()
+    before = record_state(app.observe())
+    key = next(word for word in case.request.split() if word.startswith("sh00"))
+    target = Target.parse(f"shot_list/row[{key}]")
+    app.execute(Step("click", blue=target))
+    after = record_state(app.observe())
+    record: RunRecord = {
+        "start": before,
+        "events": [{"action": "select", "target": str(target), "ok": True, "after": after}],
+        "end": after,
+    }
+    path = ("open_shot/pick-shot",) if app.selected != before["selection"].get("shot") else ()
+    return AgentRun(path, record=record)
+
+
+results = evaluate(
+    cases,
+    planner,
+    agent=run_agent,
+    guidance=[Guidance.BLUE, Guidance.ORANGE],
+    repeats=2,
+    min_route_score=1.0,
+    label={"agent": "local", "model": "example"},
+)
+assert len(results) == 4
+assert all(row["grade"]["passed"] for row in results)
+write_json(Path("runs.json"), results)
+grid = weight_grid(config, factors=["keyword", "ui"], step=0.5)
+write_json(Path("weights.json"), sweep(results, grid))
+```
+
+Run `uv run python evaluate_shots.py`. Inspect `runs.json` for the four
+attempts and `weights.json` for cached comparisons. Change only the expected
+end fact to `sh0050` to see a correct route fail the final-state check.
+Restore it before continuing.
+
+For a real agent, reset the app to `case.state` for every attempt. Send
+`case.request` and the supplied `context` to the agent. Record actual calls,
+failures and observations as they happen. Return the observed route and
+record. Set `min_route_score` to request grading, including end checks.
+The stand-in ignores context, so these runs check the wiring only.
+
+## Optional · Compare models and draw charts
+
+Repeat evaluation with each model selected by your host and give each run
+its own label. Use `levels` for the five information levels or `guidance`
+for named variants. For generated gaps, return `gap_outputs` and supply a
+`gap_judge` that scores each output between zero and one.
+
+A sweep reuses cached candidates. It cannot predict how a different agent
+would act. Reserve cases with `@holdout` and rerun promising settings live.
+Install `clewkit[ci]` for charts and run `clew plot --help` for the report
+options. For prompt comparisons see [the promptfoo provider](../promptfoo/provider.mjs).
+
+## Test settings, models and prompts in CI
+
+`clew thresholds` tests every ranking setting, AI model and system prompt from
+one file. It plans each request the way your app would and runs no steps. Every
+graded result is `right`, `missed` (the route differs without adding unrequested
+actions) or `wrong` (an unrequested action or an extra execution of one).
+The test compares the ordered route, including any explicit `GAP` steps.
+
+A loose threshold looks good until someone asks for something your app cannot
+do. Include such requests and end them with `reject request`.
+
+```gherkin refusals.feature
+Feature: Requests the app cannot do
+  Scenario: Another app's job
+    Given visible shot_list
+    When request email the weather report to finance
+    Then reject request
+```
+
+```yaml thresholds.yaml
+scenarios: scenarios
+embeddings: false
+cases: [requests.feature]
+holdout: [refusals.feature]
+sweeps:
+  min_coverage: [0.25, 0.5, 0.75, 1]
+  weights.ui: [0, 0.167, 0.5]
+candidates:
+  strict: {min_coverage: 0.75, gap_score: 0.3}
+limits: {max_wrong: 0}
+```
+
+Run `uv run clew thresholds thresholds.yaml --output report`, or call it from Python.
+
+```python check_thresholds.py
+from pathlib import Path
+
+from clew.thresholds import ThresholdTest, run_thresholds
+
+if __name__ == "__main__":
+    report = run_thresholds(ThresholdTest.load(Path("thresholds.yaml")), Path("report"))
+    assert not report.problems
+    assert Path("report/thresholds.html").is_file()
+```
+
+Open `report/thresholds.html` for the best completed tuning results, charts of
+named candidates and model/prompt combinations, and searchable single-setting
+sweeps. Select a bar or point to see the settings and which requests changed.
+Put settings you want to vary together under one name in `candidates`. Each
+candidate is scored as a single setup with those changes applied together.
+`thresholds.json` holds every result,
+`thresholds.md` a short summary and `thresholds.png` the charts, if
+`clewkit[ci]` is installed.
+
+| Key | Meaning | Default |
+|---|---|---|
+| `scenarios`, `cases` | Scenario folder and request files, relative to this file | Required |
+| `holdout` | Request files reported separately. Do not choose settings from them. `@holdout` marks a single case. | None |
+| `embeddings` | Score meaning with the local embedding model | `true` |
+| `settings` | Changes to the shipped settings that every setup starts from | None |
+| `sweeps` | Setting name to values, tried one at a time. `weights.ui` names a weight. Any `RankingConfig` field works. | None |
+| `candidates` | Name to a group of settings tried together | None |
+| `models`, `prompts` | Model names and named system prompts to compare. The first of each is used for sweeps and candidates. | No model, empty prompt |
+| `matching` | `classic`, `batched` or `ai`, the first used for sweeps | `classic` |
+| `host` | `MODULE:ATTR` of your adapter | No AI |
+| `replies` | File of saved AI answers | None |
+| `limits` | `min_right` and `max_wrong` for the starting setup, as fractions of all requests | No limits |
+
+### Connect your AI once, then replay it
+
+Point `host` at a function returning a `clew.thresholds.ThresholdHost`. Its
+`connect(model, prompt)` opens your itemizer, and your judge if you have one. Set
+`judges=False` if you have only an itemizer. Its `observe(case)` returns the
+state your app would really report when a case starts. Request files name only
+a few facts, and without the rest your app's own checks can refuse good
+requests. Pass the same `resolve_phrase`,
+`text_slots` and `ui_surfaces` your app gives its planner.
+
+Run with `--live` to ask the questions that have no saved answer. `--max-calls`
+limits the cost and `--sessions` sets how many run at once. Commit the replies
+file. Later runs replay it, so CI needs no AI provider or login. If answers are
+missing, replay writes an incomplete report and exits 2 without checking the
+limits. Affected requests are marked `unanswered`, and charts leave gaps for
+setups without all their replies. An interrupted live run keeps the answers it
+saved. Rerun it with `--live` to collect the rest.
+
+A change to a prompt, request or scenario can introduce new questions. Change
+`revision` in the host when your plugin's own wording changes. The replies file
+contains the request texts, so keep private requests out of it.
+
+In GitHub Actions, run the same command without `--live`. It exits 1 when a
+limit is missed and 2 when the test could not run, and adds its summary to the
+job page. Use `--only compare`, or `--only min_coverage`, to run one part. The
+embedding model downloads on first use, so cache it or set `embeddings: false`.
+For a fully offline check, set `embeddings: false` and use a host without
+`connect`. The host can still supply observations and resolve authored phrases.
+
+## Choose ranking categories
+
+Set `categories` in a ranking file or pass a tuple to `RankingConfig`. It is
+the full list of signals to combine. Omit it to keep `keyword`, `meaning`,
+`ui` and `followed`. For example, a JSON file can contain
+`{"categories":["keyword","ui","selection_continuity"],"weights":{"keyword":2,"ui":1,"selection_continuity":0.25}}`.
+Weights are relative. Changing a weight alone does not activate an experiment.
+The optional host judge remains a separate tiebreaker. The planner still uses
+keyword retrieval to find candidates and applies its normal hard constraints.
+Omitting `meaning` skips embedding queries.
+
+| Experimental category | What it measures |
+| --- | --- |
+| `ui_disruption` | Like `ui`, with costs for each required widget operation, including prerequisite steps. The defaults for `ui_show_cost`, `ui_hide_cost`, `ui_collapse_cost` and `ui_expand_cost` are 1, 3, 2 and 0.5. Use it in place of `ui` to avoid weighting screen changes twice. |
+| `selection_continuity` | Fewer switches between known values of the same selection. First selections, wildcards and unresolved placeholders incur no cost. |
+| `prerequisite_readiness` | Fraction of non-async requirements met before inserting prerequisite steps. A step with no such requirements is ready. Set `async_facts` to match the host tracker. |
+| `chunk_continuity` | Fraction of steps that directly follow the preceding step within a shared authored chunk. |
+
+Each experimental category starts with a relative weight of 1/6 when selected.
+These are optional alternatives for host testing. None has demonstrated a
+quality gain on the small host baseline. No extra inference is involved.
+Use the same categories when collecting and reusing cached candidate scores.
+Rebuild the cache after changing operation costs or asynchronous fact names.
+
+## Sweep weights without an agent
+
+`clew.evaluation.ranker_weight_effects` replans fixed case intents while varying
+one factor's share of the active ranking weight. Other active factors keep their
+relative proportions. The sweep calls no itemizer, judge, or gap filler. The
+meaning factor uses local embeddings when available. A keyword-only index or
+`RankingConfig(use_meaning=False)` runs without embeddings.
+
+Each point reports mean route match and the total number of remaining plan gaps.
+The per-case rows include the expected path, planned path, and missing facts.
+An edited route can avoid a gap by taking a different step, so read gap counts
+alongside route match. These are planning results from the supplied starting
+states.
+
+`remaining_gaps` and route grades include every planned gap, as in previous
+reports. `guidance_gaps` counts unmatched requests and missing prerequisites
+that waiting alone cannot resolve. `async_waits` counts planned stops that
+need a background result, once per stop even when multiple results are needed.
+A mixed stop counts in both categories. Pass the host's `TrackingConfig` as
+`tracking=` to use its asynchronous fact names. `user_inputs` counts steps
+marked `perform: user`. These are predictions. No wait or input penalty is added.
+
+For larger sweeps use `ranker_weight_effects(cases, library, index, jobs=4)`.
+The default `jobs=1` avoids process startup on small inputs. Put a parallel
+call inside `if __name__ == "__main__":` in an importable Python script.
+The caller embeds distinct intents once. Each process gets its own copy of
+the search data and evaluates independent weight settings. The model stays
+in the caller and rows keep their original order. Cases, scenarios and the
+search data must be picklable. No extra dependencies are needed.
+
+Save the results with `clew.evaluation.write_json` and use `clew plot` or
+`clew.plotting.try_plot` to chart the results. Higher means a closer route match
+and farther right means fewer gaps. The upper right represents a 100% route match
+with zero gaps. Each line follows one factor from 0% to 100% share. Pass `case=`
+to `try_plot` to chart one case. Plotting uses the optional `clewkit[ci]` extra.
+
+## Compare selected axes
+
+Use `clew.matrix.conditions` to expand named weight, threshold and system-prompt
+variants alongside guidance modes and pairs of agent and model names. Pass the
+scenario cases and a host adapter to `clew.matrix.run_matrix`. The adapter receives
+a condition's resolved ranking configuration, system prompt text and agent/model
+labels. It starts a fresh session for each attempt with that configuration and
+runs the standard route and end-state grading. The prompt text controls the
+evaluation instructions supplied by the host. ACP may append those instructions
+to its base system prompt or prepend them to the first user turn if system prompts
+are unsupported.
+
+The matrix specification accepts these optional maps.
+
+| Key | Variant format | Omitted default |
+|---|---|---|
+| `prompts` | Name to system-prompt instructions | Empty instructions |
+| `weights` | Name to partial ranking weight map | Base ranking weights |
+| `thresholds` | Name to partial map of any numeric `RankingConfig` setting, such as `min_coverage` or `beam_width` | Base ranking thresholds |
+
+Only the supplied choices are crossed. Use an empty entry to include the base.
+The route pass cutoff is a separate, fixed grading input. Occlusion controls the
+scenario guidance supplied by the evaluator. The runtime planner still searches
+its scenario library and uses the condition's ranking configuration.
+
+Preview writes `matrix-preview.json` with the resolved settings and attempt count.
+Pass `jobs` to use independent workers with a picklable planner and adapter callbacks.
+Live evaluation writes `matrix-plan.json` and `matrix.json`, including each attempt's
+route, grade, duration, and observations when provided by the host. Open
+`matrix.html` locally to compare any two axes, filter the others and inspect
+individual attempts. With matplotlib installed, also use `matrix.png` for a static
+comparison by guidance.
+
+The promptfoo provider accepts a `matrixCommand` array to use the host's scenario adapter. Configure
+`agent` and `model` per provider and supply prompt variants through promptfoo.
+The provider also accepts `guidance`, `weights`, and `thresholds`. Use the matrix
+API or host command directly to collect all selected prompts in one report.

@@ -1,0 +1,30 @@
+name: Tests
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    runs-on: windows-latest
+    env:
+      QT_QPA_PLATFORM: offscreen
+      QT_QUICK_BACKEND: software
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: clewkit
+      - uses: actions/checkout@v4
+        if: vars.CLEW_HOST_REPOSITORY != ''
+        with:
+          repository: ${{ vars.CLEW_HOST_REPOSITORY }}
+          path: host
+      - uses: astral-sh/setup-uv@v5
+      - name: ClewKit tests
+        working-directory: clewkit
+        run: uv run --locked --extra mcp pytest -q
+      - name: Host integration
+        if: vars.CLEW_HOST_REPOSITORY != ''
+        working-directory: host
+        run: uv run pytest -q

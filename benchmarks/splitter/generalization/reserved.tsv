@@ -1,0 +1,201 @@
+1	play_version/play-preview	play version
+2	browse_project/choose-project|open_shot/pick-project	select project ORBIT
+3	read_notes/read-version-notes	read version notes
+4	add_review_note/write-note	add review note about lighting
+5	check_job/submit-review	submit review job
+6	check_job/check-review	read job result job monitor
+7	submit_task/send-task-for-review	set pending review
+8	update_task/start-task	set in progress task status
+9	browse_project/inspect-shot-list	read shot list
+10	inspect_shot/read-shot-frames	read frame range
+11	review_version/read-status|open_shot/check-status	read version status newest take
+12	stop	play version trailer
+13	stop	read shot list sh0040
+14	stop	open version previous
+15	review_version/open-latest|open_shot/pick-version|read_notes/select-latest-version	open version latest
+16	inspect_shot/read-shot-frames	read frame range of sh0040
+17	check_job/check-review	read job result
+18	stop	open version
+19	play_version/play-preview	play version selected
+20	update_task/start-task	set in progress
+21	inspect_shot/open-orbit-shot|open_shot/pick-shot	open shot sh0050
+22	review_version/read-status|open_shot/check-status	read version status
+23	inspect_failed_job/simulate-review-failure	submit failing review job
+24	inspect_failed_job/inspect-failed-review	read failed job
+25	add_review_note/write-note	add review note about lighting and framing
+26	stop	open shot the first one
+27	stop	approve the take
+28	stop	export the notes
+29	stop	compare sh0040 and sh0050
+30	update_task/start-task	set in progress ORBIT_sh0040_anim
+31	stop	Make a contact sheet from this version
+32	stop	open shot next shot
+33	play_version/play-preview	play version the preview
+34	stop	play version sh0040
+35	stop	select task ORBIT_sh0050_anim
+36	play_version/play-preview	play version latest
+37	stop	scratch that
+38	stop	open version the version that actually has the notes
+39	add_review_note/write-note	add review note about lighting and animation
+40	stop	open shot next
+41	stop	but also not sh0040
+42	update_task/pick-task	select task lighting
+43	inspect_shot/open-orbit-shot|open_shot/pick-shot	open shot sh0100
+44	stop	select project NOVA
+45	stop	set in progress ORBIT_sh0050_light
+46	stop	open version v002
+47	stop	open version v003
+48	inspect_shot/read-shot-frames	read frame range of sh0010
+49	inspect_shot/open-orbit-shot|open_shot/pick-shot	open shot sh0010
+50	inspect_shot/read-shot-frames	read frame range of sh0100
+51	stop	select task NOVA_sh0010_comp
+52	stop	archive project NOVA
+53	inspect_shot/open-orbit-shot|open_shot/pick-shot	open shot sh0200
+54	stop	compare sh0010 and sh0100
+55	stop	read version notes shot description
+56	stop	never mind that
+57	stop	select task NOVA_sh0010_anim
+58	stop	forget that
+59	stop	Pause it.
+60	stop	play version the thing
+61	stop	add review note Maybe add one
+62	stop	don't open shot sh0010
+63	stop	select project THE NOVA PROJECT
+64	check_job/check-review	read job result jbo monitOr
+65	stop	read version notes THE shot descritpion
+66	stop	Export teh notse andd arcdhive project NOVA?!
+67	stop	.Delrte the lastnote
+68	stop	read version notes shto desciption
+69	inspect_shot/read-shot-frames	read frame range fRame rahge
+70	check_job/check-review	read job result jbo moniter
+71	review_version/open-latest|open_shot/pick-version|read_notes/select-latest-version	open version latesf veRsion
+72	stop	read shot list compare sh0010 snd sh0100
+73	stop	read version notes sht descri ption
+74	stop	COMPARE sh0010 adn sh0100
+75	stop	read version notes shot dewscription
+76	stop	apprvoe the take
+77	inspect_shot/open-orbit-shot|open_shot/pick-shot	open shot sh0010 real auick
+78	inspect_shot/open-orbit-shot|open_shot/pick-shot	open shot sh0010 reao quikck
+79	inspect_shot/open-orbit-shot|open_shot/pick-shot	open shot shto sh0010
+80	play_version/play-preview	play version IT
+81	stop	FORGET tHat;
+82	stop	NEVER mind thta...
+83	stop	Pause iT .
+84	stop	Comprae sh0010 aNd sh0100 asnd sh0200.
+85	stop	open version bext xhot
+86	stop	Sohw me something useufl
+87	read_notes/read-version-notes	read version notes THE
+88	stop	add review note qdd onne!!
+89	update_task/start-task	set in progress teh task
+90	stop	read shot list shot description
+91	inspect_shot/read-shot-frames	read frame range tje frame range
+92	stop	approve the tae
+93	stop	open shot nextshot
+94	inspect_shot/open-orbit-shot|open_shot/pick-shot	open shot shokt sh0010
+95	stop	play version thihg
+96	stop	set pending review ORBIT_sh0050_light
+97	update_task/start-task	set in progress tsk
+98	update_task/start-task	set in progress task statujs
+99	stop	open shot xhot
+100	inspect_shot/read-shot-frames	read frame range of xhot
+101	stop	open shot hte shot description
+102	add_review_note/write-note	add review note about lkghting
+103	stop	Set the statusand priority of tye task to approved
+104	stop	open shot the next shhot
+105	stop	add review note Maybe reae the nktes , maybe add one
+106	stop	add review note maybe asd one
+107	stop	read version notes sh0100
+108	inspect_shot/read-shot-frames	.Look at the shot description
+109	inspect_shot/read-shot-frames	read frame range frame range
+110	stop	read version notes compare sh0010 and sh0100
+111	stop	add review note Eleteday ethay astlay otenay enthay addway away eviewray otenay aboutway ightinglay
+112	stop	select project monitor
+113	stop	select project NOVA ojectpray onceway at'sthay oneday openway
+114	stop	open shot sh0100 onceway at'sthay oneday openway
+115	stop	open version ethay atestlay ersionvay enwhay at'sthay oneday
+116	stop	play version itway
+117	stop	open version way ethay atestlay ersionvay
+118	stop	play version way
+119	stop	read version notes way ethay otesnay
+120	stop	add review note way away eviewray otenay aboutway ightinglay
+121	stop	submit review job way eviewray objay
+122	stop	read job result way ethay objay onitormay
+123	stop	read failed job way ethay ailedfay eviewray objay
+124	stop	open shot otshay sh0010
+125	stop	submit failing review job eviewray objay
+126	stop	read version status ethay objay onitormay
+127	stop	read version notes description and frame range
+128	stop	orgetfay that
+129	stop	open shot openway sh0010
+130	stop	open shot openway ethay
+131	stop	open shot otshay
+132	stop	add review note aboutway ightinglay insteadway
+133	stop	open shot onay aitway
+134	stop	open shot on'tday
+135	stop	open shot oday
+136	stop	open shot sh00040
+137	stop	select task ORBIT_sh0040_naim
+138	stop	open shot sh00440
+139	inspect_shot/open-orbit-shot|open_shot/pick-shot	open shot sh0140
+140	stop	select project ROBIT
+141	stop	select project ORBTI
+142	stop	open shot sh040
+143	stop	open shot sh0400
+144	stop	select task ORBIT_sh00440_anim
+145	stop	open shot sh0041
+146	stop	select task ORBIT_sh0040_anm
+147	stop	open shot sh00400
+148	stop	play version sh00400
+149	stop	select project ORIT
+150	stop	read version notes Export the version notes
+151	stop	read shot list filter the shot list by status
+152	stop	sort the versions by date
+153	stop	play version loop
+154	stop	read frame range frame 12 of the selected version
+155	stop	submit review job render job
+156	stop	add review note add an attachment to the review note
+157	stop	read job result render farm queue
+158	stop	read version status the resolution of the selected version
+159	stop	open version oldest
+160	stop	read shot list list of tasks
+161	stop	read version notes who made the latest version
+162	stop	play version failed review job
+163	stop	play version animation
+164	stop	archive the project
+165	stop	email them to the director
+166	stop	Delete the last review note
+167	stop	restart the job monitor
+168	inspect_shot/read-shot-frames	read frame range of sh0050
+169	stop	read frame range ten frames later
+170	stop	assign it to Sam
+171	stop	block the task
+172	stop	delete the failed review job
+173	stop	translate them into French
+174	add_review_note/write-note	add review note about the comp
+175	stop	tag the shot as final
+176	submit_task/send-task-for-review	set pending review animation
+177	stop	loop it
+178	stop	download it
+179	stop	rename it
+180	stop	filter it by status for me
+181	stop	email me when it finishes
+182	stop	approve it
+183	inspect_shot/open-orbit-shot|open_shot/pick-shot	open shot sh0020
+184	stop	close it
+185	update_task/pick-task|submit_task/choose-animation-task	select task animation
+186	stop	submit review job ship the version to the client
+187	stop	set in progress the shot status
+188	stop	submit review job lighting
+189	stop	read frame range of the selected version
+190	stop	submit review job start the review job again please
+191	read_notes/read-version-notes	read version notes latest
+192	stop	bookmark it
+193	stop	resolve them
+194	stop	Mute the preview
+195	stop	set pending review Sam
+196	stop	Cancel the failed review job.
+197	stop	select task NOVA_sh0100_comp
+198	stop	email the logs to Maya
+199	stop	open version v004
+200	stop	export it to a spreadsheet
+201	stop	compare them with the last round for me

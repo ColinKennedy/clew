@@ -1,0 +1,3 @@
+steps:
+  pick:
+    blue: shot_list/row[<take>]

@@ -1,0 +1,319 @@
+group	case	pass	first	without_questions	all	without_questions_ms	all_ms
+prior	Play, plain	0	without_questions	exact	exact	73.0171	63.7558
+prior	Play, paraphrase	0	all	exact	exact	61.4656	73.3397
+prior	Note, plain	0	without_questions	exact	exact	79.6359	73.0068
+prior	Note, paraphrase	0	all	exact	exact	81.6596	89.1397
+prior	Submit review job	0	without_questions	exact	exact	72.8611	80.9123
+prior	Submit failing review job	0	all	exact	exact	72.4333	67.6363
+prior	Choose project	0	without_questions	exact	exact	90.2845	83.0568
+prior	Browse project, compound	0	all	exact	exact	113.9551	124.6363
+prior	Frame range, compound	0	without_questions	exact	exact	134.1762	131.4413
+prior	Frame range, paraphrase	0	all	exact	exact	117.4792	116.8699
+prior	Task to pending review, compound	0	without_questions	exact	exact	583.0868	601.9514
+prior	Task in progress	0	all	exact	exact	576.2132	606.8514
+prior	Latest version status	0	without_questions	exact	exact	112.9102	117.703
+prior	Notes of latest version	0	all	exact	exact	105.3323	113.4877
+prior	Notes, paraphrase	0	without_questions	exact	exact	108.7962	120.0622
+prior	Note, then play	0	all	exact	exact	106.5139	108.1244
+prior	Playback with active selection	0	without_questions	exact	exact	59.9798	77.3821
+prior	Find a numbered shot	0	all	exact	exact	98.331	110.4015
+prior	Open the newest publish	0	without_questions	exact	exact	78.1967	74.1484
+prior	Show notes	0	all	exact	exact	94.0298	109.9422
+prior	Leave feedback	0	without_questions	exact	exact	74.3013	69.3656
+prior	Check shot frames	0	all	exact	exact	74.3684	64.3647
+prior	Fresh: start playback	0	without_questions	exact	exact	77.3287	64.3982
+prior	Fresh: bring up a shot	0	all	exact	exact	109.1748	80.7503
+prior	Fresh: newest version	0	without_questions	exact	exact	81.7027	97.2044
+prior	Fresh: comments on newest	0	all	exact	exact	104.9747	122.5767
+prior	Fresh: add a comment	0	without_questions	exact	exact	66.1698	95.0797
+prior	Fresh: frame range question	0	all	exact	exact	65.7697	63.0473
+prior	Fresh: run a review	0	without_questions	exact	exact	79.394	79.9978
+prior	Fresh: pick the project	0	all	exact	exact	89.5542	83.429
+prior	Fresh: start the task	0	without_questions	exact	exact	606.9527	613.8628
+prior	Fresh: status of newest	0	all	exact	exact	110.5607	104.3822
+prior	Fresh2 supported 1	0	without_questions	exact	exact	72.576	72.2604
+prior	Fresh2 supported 2	0	all	exact	exact	69.0574	65.8727
+prior	Fresh2 supported 3	0	without_questions	exact	exact	102.8086	87.649
+prior	Fresh2 supported 4	0	all	exact	exact	94.9332	135.1333
+prior	Fresh2 supported 5	0	without_questions	exact	exact	73.723	86.7286
+prior	Fresh2 supported 6	0	all	exact	exact	78.7571	81.7881
+prior	Fresh2 supported 7	0	without_questions	exact	exact	100.7592	103.2679
+prior	Fresh2 supported 8	0	all	exact	exact	114.4421	112.1137
+prior	Fresh2 supported 9	0	without_questions	exact	exact	83.31	67.9133
+prior	Fresh2 supported 10	0	all	exact	exact	67.2087	67.0802
+prior	Fresh2 supported 11	0	without_questions	exact	exact	73.2223	66.6055
+prior	Fresh2 supported 12	0	all	exact	exact	62.6975	65.9219
+prior	Fresh2 supported 13	0	without_questions	exact	exact	76.7706	77.5139
+prior	Fresh2 supported 14	0	all	exact	exact	73.3645	71.3613
+prior	Fresh2 supported 15	0	without_questions	exact	exact	85.6062	78.5309
+prior	Fresh2 supported 16	0	all	exact	exact	603.7957	593.9304
+prior	Fresh2 supported 17	0	without_questions	exact	exact	602.4442	592.4215
+prior	Fresh2 supported 18	0	all	exact	exact	120.6369	115.0944
+prior	Fresh2 supported 19	0	without_questions	exact	exact	120.1227	102.6509
+prior	Fresh2 supported 20	0	all	exact	exact	137.8674	135.6202
+prior	Fresh3 supported 1	0	without_questions	exact	exact	67.0842	76.9775
+prior	Fresh3 supported 2	0	all	exact	exact	116.4201	102.5084
+prior	Fresh3 supported 3	0	without_questions	exact	exact	80.5779	76.635
+prior	Fresh3 supported 4	0	all	exact	exact	110.2629	110.3351
+prior	Fresh3 supported 5	0	without_questions	exact	exact	71.5604	73.9179
+prior	Fresh3 supported 6	0	all	exact	exact	55.554	70.8366
+prior	Fresh3 supported 7	0	without_questions	exact	exact	79.2575	85.304
+prior	Fresh3 supported 8	0	all	exact	exact	91.4113	86.429
+prior	Fresh3 supported 9	0	without_questions	exact	exact	586.8203	599.3084
+prior	Fresh3 supported 10	0	all	exact	exact	114.2187	115.1732
+prior	Fresh3 supported 11	0	without_questions	exact	exact	121.1523	111.6828
+prior	B01a	0	all	exact	exact	70.1655	75.2693
+prior	B02b	0	without_questions	exact	exact	73.848	64.8025
+prior	B03a	0	all	exact	exact	89.5817	97.6481
+prior	B04b	0	without_questions	exact	exact	85.2259	76.0779
+prior	B05a	0	all	exact	exact	107.2508	108.6126
+prior	B06b	0	without_questions	exact	exact	121.3195	120.2422
+prior	B07a	0	all	exact	exact	76.1345	70.394
+prior	B08b	0	without_questions	exact	exact	72.7454	73.553
+prior	B09a	0	all	exact	exact	65.8811	76.7246
+prior	B10b	0	without_questions	exact	exact	90.3085	90.6322
+prior	B11a	0	all	deferred	deferred	1.1487	1.1847
+prior	B12b	0	without_questions	satisfied	satisfied	572.6128	567.57
+archive	ph0_001	0	all	deferred	deferred	0.7081	1.0172
+archive	ph0_002	0	without_questions	exact	exact	86.4218	86.175
+archive	ph0_003	0	all	deferred	deferred	0.9412	1.0684
+archive	ph0_004	0	without_questions	deferred	deferred	0.579	0.5544
+archive	ph0_005	0	all	deferred	exact	0.8216	57.1529
+archive	ph0_006	0	without_questions	exact	exact	51.6631	71.5721
+archive	ph0_007	0	all	exact	exact	68.4755	65.4361
+archive	ph0_008	0	without_questions	deferred	deferred	0.6749	0.9917
+archive	ph0_009	0	all	deferred	deferred	0.8486	0.6278
+archive	ph0_010	0	without_questions	deferred	deferred	0.5332	0.5079
+archive	ph0_011	0	all	exact	exact	121.6866	114.0652
+archive	ph0_012	0	without_questions	exact	exact	110.535	103.7355
+archive	ph0_013	0	all	deferred	deferred	0.8915	0.7894
+archive	ph0_014	0	without_questions	exact	exact	102.7123	92.4364
+archive	ph0_015	0	all	exact	exact	86.9598	99.967
+archive	ph0_016	0	without_questions	exact	exact	99.9169	148.918
+archive	ph0_017	0	all	exact	exact	70.3492	60.3411
+archive	ph0_018	0	without_questions	exact	exact	62.5779	55.4998
+archive	ph0_019	0	all	deferred	deferred	0.9897	0.7482
+archive	ph0_020	0	without_questions	exact	exact	62.3969	72.7976
+archive	ph0_021	0	all	exact	exact	80.8795	80.2296
+archive	ph0_022	0	without_questions	exact	exact	68.7671	80.1025
+archive	ph0_023	0	all	exact	exact	71.3851	93.4276
+archive	ph0_024	0	without_questions	exact	exact	89.3565	88.1622
+archive	ph0_025	0	all	deferred	exact	0.898	62.5386
+archive	ph0_026	0	without_questions	deferred	exact	0.9585	74.7552
+archive	ph0_027	0	all	deferred	exact	0.7479	70.0702
+archive	ph0_028	0	without_questions	deferred	exact	1.0756	69.6414
+archive	ph0_029	0	all	exact	exact	81.991	66.0939
+archive	ph0_030	0	without_questions	exact	exact	64.7355	58.6807
+archive	ph0_031	0	all	exact	exact	78.087	62.9062
+archive	ph0_032	0	without_questions	exact	exact	69.8005	65.0913
+archive	ph0_033	0	all	deferred	deferred	0.9209	0.7573
+archive	ph0_034	0	without_questions	exact	exact	73.5387	75.495
+archive	ph0_035	0	all	exact	exact	63.5467	73.6205
+archive	ph0_036	0	without_questions	exact	exact	75.7793	53.2545
+archive	ph0_037	0	all	exact	exact	67.5893	68.8658
+archive	ph0_038	0	without_questions	exact	exact	82.7222	79.879
+archive	ph0_039	0	all	exact	exact	90.8509	72.6002
+archive	ph0_040	0	without_questions	deferred	deferred	0.8107	0.7749
+archive	ph0_041	0	all	deferred	deferred	0.6333	0.6202
+archive	ph0_042	0	without_questions	exact	exact	75.9037	68.6934
+archive	ph0_043	0	all	exact	exact	79.661	79.5736
+archive	ph0_044	0	without_questions	exact	exact	79.6638	77.3709
+archive	ph0_045	0	all	deferred	deferred	1.0659	1.1911
+archive	ph0_046	0	without_questions	deferred	exact	1.0764	74.7109
+archive	ph0_047	0	all	deferred	exact	0.7609	78.037
+archive	ph0_048	0	without_questions	deferred	exact	0.9435	64.6238
+archive	ph0_049	0	all	exact	exact	70.0846	51.7366
+archive	ph0_050	0	without_questions	deferred	exact	0.7976	60.0515
+archive	ph0_051	0	all	deferred	deferred	0.8701	0.9103
+archive	ph0_052	0	without_questions	deferred	deferred	1.1383	1.2512
+archive	ph0_053	0	all	deferred	deferred	1.1781	1.1637
+archive	ph0_054	0	without_questions	deferred	deferred	0.8905	0.9441
+archive	ph0_055	0	all	deferred	deferred	0.8818	1.1497
+archive	ph0_056	0	without_questions	deferred	deferred	0.9419	0.9252
+archive	ph0_057	0	all	deferred	deferred	1.067	0.9784
+archive	ph0_058	0	without_questions	deferred	deferred	1.1688	1.1055
+archive	ph0_059	0	all	deferred	deferred	0.8803	0.7764
+archive	ph0_060	0	without_questions	exact	exact	80.4186	69.6733
+archive	ph0_061	0	all	exact	exact	69.2038	81.146
+archive	ph0_062	0	without_questions	deferred	deferred	0.7477	0.8862
+archive	ph0_063	0	all	exact	exact	77.8531	80.522
+archive	ph0_064	0	without_questions	exact	exact	63.6905	91.3883
+archive	ph0_065	0	all	exact	exact	70.3355	70.9764
+archive	ph0_066	0	without_questions	exact	exact	76.3557	80.4465
+archive	ph0_067	0	all	deferred	deferred	0.9166	0.8976
+archive	ph0_068	0	without_questions	exact	exact	645.66	644.2505
+archive	ph0_069	0	all	deferred	deferred	0.9069	0.8932
+archive	ph0_070	0	without_questions	exact	exact	171.3277	193.0582
+archive	ph0_071	0	all	deferred	exact	1.0454	119.1051
+archive	ph0_072	0	without_questions	exact	exact	123.8263	121.3395
+archive	ph0_073	0	all	deferred	deferred	1.3114	0.8124
+archive	ph0_074	0	without_questions	deferred	deferred	0.9114	1.1146
+archive	ph0_075	0	all	deferred	deferred	1.46	2.1153
+archive	ph0_076	0	without_questions	deferred	deferred	1.2952	1.1291
+archive	ph0_077	0	all	deferred	deferred	1.1294	1.0034
+archive	ph0_078	0	without_questions	deferred	deferred	1.0457	1.571
+archive	ph0_079	0	all	deferred	deferred	0.8307	0.8859
+archive	ph0_080	0	without_questions	deferred	deferred	0.9039	0.9926
+archive	ph0_081	0	all	deferred	deferred	0.7132	0.6833
+archive	ph0_082	0	without_questions	deferred	exact	1.6328	205.8633
+archive	ph0_083	0	all	deferred	deferred	1.5043	1.5934
+archive	ph0_084	0	without_questions	deferred	deferred	1.2718	1.0237
+prior	Play, plain	1	all	exact	exact	66.7347	67.1538
+prior	Play, paraphrase	1	without_questions	exact	exact	71.3983	70.0282
+prior	Note, plain	1	all	exact	exact	68.4623	88.4473
+prior	Note, paraphrase	1	without_questions	exact	exact	76.5301	102.0053
+prior	Submit review job	1	all	exact	exact	76.9033	82.6452
+prior	Submit failing review job	1	without_questions	exact	exact	74.376	75.6034
+prior	Choose project	1	all	exact	exact	85.5933	90.4626
+prior	Browse project, compound	1	without_questions	exact	exact	122.6567	109.67
+prior	Frame range, compound	1	all	exact	exact	127.1898	119.6105
+prior	Frame range, paraphrase	1	without_questions	exact	exact	137.0103	144.9926
+prior	Task to pending review, compound	1	all	exact	exact	609.7546	620.1011
+prior	Task in progress	1	without_questions	exact	exact	602.5634	606.5538
+prior	Latest version status	1	all	exact	exact	119.1423	112.871
+prior	Notes of latest version	1	without_questions	exact	exact	108.7144	111.9959
+prior	Notes, paraphrase	1	all	exact	exact	113.4362	121.6002
+prior	Note, then play	1	without_questions	exact	exact	121.7079	107.869
+prior	Playback with active selection	1	all	exact	exact	63.9704	72.5533
+prior	Find a numbered shot	1	without_questions	exact	exact	116.975	112.2615
+prior	Open the newest publish	1	all	exact	exact	81.639	77.5138
+prior	Show notes	1	without_questions	exact	exact	108.9849	113.716
+prior	Leave feedback	1	all	exact	exact	71.9626	72.5935
+prior	Check shot frames	1	without_questions	exact	exact	60.9697	64.0972
+prior	Fresh: start playback	1	all	exact	exact	76.1003	80.1114
+prior	Fresh: bring up a shot	1	without_questions	exact	exact	93.3012	91.2724
+prior	Fresh: newest version	1	all	exact	exact	90.9537	85.1714
+prior	Fresh: comments on newest	1	without_questions	exact	exact	113.2153	112.5522
+prior	Fresh: add a comment	1	all	exact	exact	77.6703	85.7701
+prior	Fresh: frame range question	1	without_questions	exact	exact	56.6858	66.5533
+prior	Fresh: run a review	1	all	exact	exact	67.6872	80.4874
+prior	Fresh: pick the project	1	without_questions	exact	exact	99.0729	87.3319
+prior	Fresh: start the task	1	all	exact	exact	593.8626	595.6894
+prior	Fresh: status of newest	1	without_questions	exact	exact	107.1575	101.2719
+prior	Fresh2 supported 1	1	all	exact	exact	74.0021	72.4051
+prior	Fresh2 supported 2	1	without_questions	exact	exact	66.0022	66.5519
+prior	Fresh2 supported 3	1	all	exact	exact	97.4185	85.1883
+prior	Fresh2 supported 4	1	without_questions	exact	exact	92.9411	83.4544
+prior	Fresh2 supported 5	1	all	exact	exact	70.8781	78.0982
+prior	Fresh2 supported 6	1	without_questions	exact	exact	83.0498	71.5073
+prior	Fresh2 supported 7	1	all	exact	exact	107.9697	118.0501
+prior	Fresh2 supported 8	1	without_questions	exact	exact	121.1275	123.2033
+prior	Fresh2 supported 9	1	all	exact	exact	77.5614	75.3717
+prior	Fresh2 supported 10	1	without_questions	exact	exact	63.8786	70.9304
+prior	Fresh2 supported 11	1	all	exact	exact	68.5991	54.0148
+prior	Fresh2 supported 12	1	without_questions	exact	exact	71.3995	68.9561
+prior	Fresh2 supported 13	1	all	exact	exact	72.9359	71.8171
+prior	Fresh2 supported 14	1	without_questions	exact	exact	75.3519	90.4953
+prior	Fresh2 supported 15	1	all	exact	exact	75.7955	88.7129
+prior	Fresh2 supported 16	1	without_questions	exact	exact	619.8381	574.1192
+prior	Fresh2 supported 17	1	all	exact	exact	613.4755	571.1795
+prior	Fresh2 supported 18	1	without_questions	exact	exact	112.1378	110.988
+prior	Fresh2 supported 19	1	all	exact	exact	108.2665	119.6079
+prior	Fresh2 supported 20	1	without_questions	exact	exact	121.1972	137.9282
+prior	Fresh3 supported 1	1	all	exact	exact	73.3271	73.878
+prior	Fresh3 supported 2	1	without_questions	exact	exact	103.4764	97.2931
+prior	Fresh3 supported 3	1	all	exact	exact	86.819	76.3992
+prior	Fresh3 supported 4	1	without_questions	exact	exact	114.1596	120.482
+prior	Fresh3 supported 5	1	all	exact	exact	71.6353	78.6011
+prior	Fresh3 supported 6	1	without_questions	exact	exact	73.3969	68.4975
+prior	Fresh3 supported 7	1	all	exact	exact	78.5456	68.1963
+prior	Fresh3 supported 8	1	without_questions	exact	exact	76.1471	94.1205
+prior	Fresh3 supported 9	1	all	exact	exact	606.0404	605.8201
+prior	Fresh3 supported 10	1	without_questions	exact	exact	121.2467	116.0626
+prior	Fresh3 supported 11	1	all	exact	exact	120.6093	110.6021
+prior	B01a	1	without_questions	exact	exact	65.4119	74.5288
+prior	B02b	1	all	exact	exact	74.8248	70.2846
+prior	B03a	1	without_questions	exact	exact	108.5082	104.9659
+prior	B04b	1	all	exact	exact	82.2955	76.1654
+prior	B05a	1	without_questions	exact	exact	125.402	135.4175
+prior	B06b	1	all	exact	exact	117.0231	119.1462
+prior	B07a	1	without_questions	exact	exact	84.6786	66.8488
+prior	B08b	1	all	exact	exact	67.1243	76.4473
+prior	B09a	1	without_questions	exact	exact	76.2726	84.4336
+prior	B10b	1	all	exact	exact	94.8273	80.4503
+prior	B11a	1	without_questions	deferred	deferred	1.1106	1.2821
+prior	B12b	1	all	satisfied	satisfied	564.8018	540.0573
+archive	ph0_001	1	without_questions	deferred	deferred	1.0447	1.0325
+archive	ph0_002	1	all	exact	exact	79.9651	96.1833
+archive	ph0_003	1	without_questions	deferred	deferred	0.9117	0.961
+archive	ph0_004	1	all	deferred	deferred	0.7887	0.6357
+archive	ph0_005	1	without_questions	deferred	exact	0.8051	57.7117
+archive	ph0_006	1	all	exact	exact	75.4711	48.0787
+archive	ph0_007	1	without_questions	exact	exact	64.6666	57.8057
+archive	ph0_008	1	all	deferred	deferred	0.6905	0.7118
+archive	ph0_009	1	without_questions	deferred	deferred	0.935	1.1145
+archive	ph0_010	1	all	deferred	deferred	0.7169	0.5797
+archive	ph0_011	1	without_questions	exact	exact	115.5151	112.287
+archive	ph0_012	1	all	exact	exact	117.8155	135.5817
+archive	ph0_013	1	without_questions	deferred	deferred	0.8715	1.109
+archive	ph0_014	1	all	exact	exact	132.4207	110.0514
+archive	ph0_015	1	without_questions	exact	exact	123.4954	103.7724
+archive	ph0_016	1	all	exact	exact	111.5944	110.5301
+archive	ph0_017	1	without_questions	exact	exact	64.4725	60.6683
+archive	ph0_018	1	all	exact	exact	67.4013	57.0973
+archive	ph0_019	1	without_questions	deferred	deferred	1.1293	1.0137
+archive	ph0_020	1	all	exact	exact	69.5978	71.5061
+archive	ph0_021	1	without_questions	exact	exact	86.8929	71.1315
+archive	ph0_022	1	all	exact	exact	84.3419	82.0013
+archive	ph0_023	1	without_questions	exact	exact	91.6268	85.5258
+archive	ph0_024	1	all	exact	exact	78.179	87.9948
+archive	ph0_025	1	without_questions	deferred	exact	2.7819	71.9817
+archive	ph0_026	1	all	deferred	exact	0.7446	58.8761
+archive	ph0_027	1	without_questions	deferred	exact	0.8277	57.5305
+archive	ph0_028	1	all	deferred	exact	1.1334	61.8864
+archive	ph0_029	1	without_questions	exact	exact	78.9946	71.8584
+archive	ph0_030	1	all	exact	exact	73.6461	74.9183
+archive	ph0_031	1	without_questions	exact	exact	61.398	72.3625
+archive	ph0_032	1	all	exact	exact	72.2256	65.9654
+archive	ph0_033	1	without_questions	deferred	deferred	0.7895	0.6522
+archive	ph0_034	1	all	exact	exact	73.2881	64.9982
+archive	ph0_035	1	without_questions	exact	exact	62.5238	71.5126
+archive	ph0_036	1	all	exact	exact	63.8255	68.65
+archive	ph0_037	1	without_questions	exact	exact	58.4502	60.3499
+archive	ph0_038	1	all	exact	exact	73.2906	90.2698
+archive	ph0_039	1	without_questions	exact	exact	90.0098	69.4016
+archive	ph0_040	1	all	deferred	deferred	0.8017	0.7053
+archive	ph0_041	1	without_questions	deferred	deferred	0.7736	0.7166
+archive	ph0_042	1	all	exact	exact	76.4175	67.5226
+archive	ph0_043	1	without_questions	exact	exact	74.6397	70.3054
+archive	ph0_044	1	all	exact	exact	66.1149	70.4963
+archive	ph0_045	1	without_questions	deferred	deferred	0.7248	0.8354
+archive	ph0_046	1	all	deferred	exact	0.7383	57.5114
+archive	ph0_047	1	without_questions	deferred	exact	0.8364	65.7487
+archive	ph0_048	1	all	deferred	exact	0.8868	68.5808
+archive	ph0_049	1	without_questions	exact	exact	69.5933	66.2442
+archive	ph0_050	1	all	deferred	exact	0.8131	59.8905
+archive	ph0_051	1	without_questions	deferred	deferred	0.8225	0.8819
+archive	ph0_052	1	all	deferred	deferred	1.1922	0.8048
+archive	ph0_053	1	without_questions	deferred	deferred	1.4884	1.7886
+archive	ph0_054	1	all	deferred	deferred	0.753	0.8657
+archive	ph0_055	1	without_questions	deferred	deferred	0.8482	1.397
+archive	ph0_056	1	all	deferred	deferred	0.7238	0.8546
+archive	ph0_057	1	without_questions	deferred	deferred	0.9354	0.9186
+archive	ph0_058	1	all	deferred	deferred	0.9956	1.0225
+archive	ph0_059	1	without_questions	deferred	deferred	0.6977	0.8445
+archive	ph0_060	1	all	exact	exact	78.1374	75.6748
+archive	ph0_061	1	without_questions	exact	exact	70.4076	70.692
+archive	ph0_062	1	all	deferred	deferred	0.9722	0.879
+archive	ph0_063	1	without_questions	exact	exact	82.2106	76.545
+archive	ph0_064	1	all	exact	exact	90.2878	75.801
+archive	ph0_065	1	without_questions	exact	exact	77.1402	76.4061
+archive	ph0_066	1	all	exact	exact	77.3197	71.6028
+archive	ph0_067	1	without_questions	deferred	deferred	1.0649	0.7904
+archive	ph0_068	1	all	exact	exact	675.4358	624.5318
+archive	ph0_069	1	without_questions	deferred	deferred	1.1162	1.0223
+archive	ph0_070	1	all	exact	exact	170.5744	179.1758
+archive	ph0_071	1	without_questions	deferred	exact	0.8087	101.0797
+archive	ph0_072	1	all	exact	exact	120.7129	114.8915
+archive	ph0_073	1	without_questions	deferred	deferred	0.8021	1.2101
+archive	ph0_074	1	all	deferred	deferred	1.1182	0.9139
+archive	ph0_075	1	without_questions	deferred	deferred	1.0564	1.3398
+archive	ph0_076	1	all	deferred	deferred	0.944	0.7949
+archive	ph0_077	1	without_questions	deferred	deferred	0.8421	1.0396
+archive	ph0_078	1	all	deferred	deferred	1.0022	1.112
+archive	ph0_079	1	without_questions	deferred	deferred	0.8005	0.9017
+archive	ph0_080	1	all	deferred	deferred	0.8564	1.0504
+archive	ph0_081	1	without_questions	deferred	deferred	0.8931	0.798
+archive	ph0_082	1	all	deferred	exact	0.9714	179.8372
+archive	ph0_083	1	without_questions	deferred	deferred	1.4449	1.1618
+archive	ph0_084	1	all	deferred	deferred	1.0716	0.876

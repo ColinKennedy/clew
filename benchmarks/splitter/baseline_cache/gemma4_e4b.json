@@ -1,0 +1,4811 @@
+{
+  "model": "gemma4:e4b",
+  "options": {
+    "think": false,
+    "reasoning_effort": "none",
+    "temperature": 0.0,
+    "seed": 0
+  },
+  "prompt_sha256": "96eb9e3e75e363972a2a920747baa7358741ffec22c6b98f390354a21fec04e5",
+  "prompt": "You turn a user's request about a desktop app into an ordered list of steps. Each step has an\n\"action\" and \"details\". The action must be one of the app's actions listed below, or \"none\" when\nno listed action does what the user asked. Never pick the closest action: a different verb, a\ndifferent change or a different object means \"none\". Put every name, identifier and value from\nthe user's request in \"details\", exactly as written. For \"none\", put the user's own words for\nthat goal in \"details\". Every verb in the request needs its own step, so never drop one. A step\nthat opens or selects a thing comes before a step that reads or changes it. \"details\" holds only\nnames, identifiers and values, never an action word.\nThe app's actions:\n- add review note\n- open shot\n- open version\n- play version\n- read failed job\n- read frame range\n- read job result\n- read shot list\n- read version notes\n- read version status\n- select project\n- select task\n- set in progress\n- set pending review\n- submit failing review job\n- submit review job\nRequest: \"jot down feedback on the animation\"\n[{\"action\": \"add review note\", \"details\": \"about the animation\"}]\nRequest: \"post a comment about the timing\"\n[{\"action\": \"add review note\", \"details\": \"about the timing\"}]\nRequest: \"switch to the HALO project\"\n[{\"action\": \"select project\", \"details\": \"HALO\"}]\nRequest: \"which shots are in there?\"\n[{\"action\": \"read shot list\", \"details\": \"\"}]\nRequest: \"kick off a review run\"\n[{\"action\": \"submit review job\", \"details\": \"\"}]\nRequest: \"did the review run finish?\"\n[{\"action\": \"read job result\", \"details\": \"\"}]\nRequest: \"run a review that is rigged to fail\"\n[{\"action\": \"submit failing review job\", \"details\": \"\"}]\nRequest: \"why did the job crash?\"\n[{\"action\": \"read failed job\", \"details\": \"\"}]\nRequest: \"go to shot sh0120\"\n[{\"action\": \"open shot\", \"details\": \"sh0120\"}]\nRequest: \"how long is shot sh0120?\"\n[{\"action\": \"read frame range\", \"details\": \"of sh0120\"}]\nRequest: \"switch to the HALO project\"\n[{\"action\": \"select project\", \"details\": \"HALO\"}]\nRequest: \"go to shot sh0120\"\n[{\"action\": \"open shot\", \"details\": \"sh0120\"}]\nRequest: \"show me the most recent take\"\n[{\"action\": \"open version\", \"details\": \"latest\"}]\nRequest: \"is this take approved?\"\n[{\"action\": \"read version status\", \"details\": \"\"}]\nRequest: \"run the preview\"\n[{\"action\": \"play version\", \"details\": \"\"}]\nRequest: \"show me the most recent take\"\n[{\"action\": \"open version\", \"details\": \"latest\"}]\nRequest: \"any feedback on this take?\"\n[{\"action\": \"read version notes\", \"details\": \"\"}]\nRequest: \"show me the most recent take\"\n[{\"action\": \"open version\", \"details\": \"latest\"}]\nRequest: \"is this take approved?\"\n[{\"action\": \"read version status\", \"details\": \"\"}]\nRequest: \"go to the lighting task\"\n[{\"action\": \"select task\", \"details\": \"lighting\"}]\nRequest: \"hand the task over for review\"\n[{\"action\": \"set pending review\", \"details\": \"\"}]\nRequest: \"go to the lighting task\"\n[{\"action\": \"select task\", \"details\": \"lighting\"}]\nRequest: \"begin working on the task\"\n[{\"action\": \"set in progress\", \"details\": \"\"}]\n",
+  "wall_seconds": 281.09728429999086,
+  "rows": {
+    "Open shot sh0040": {
+      "intents": [
+        "open shot sh0040"
+      ],
+      "failed": false,
+      "ms": 19199.849299999187
+    },
+    "Play the selected version": {
+      "intents": [
+        "play version"
+      ],
+      "failed": false,
+      "ms": 18978.295899985824
+    },
+    "Choose project ORBIT": {
+      "intents": [
+        "select project ORBIT"
+      ],
+      "failed": false,
+      "ms": 19407.845200010343
+    },
+    "Read the notes for the selected version": {
+      "intents": [
+        "read version notes"
+      ],
+      "failed": false,
+      "ms": 19581.070000014734
+    },
+    "Add a review note about lighting": {
+      "intents": [
+        "add review note about lighting"
+      ],
+      "failed": false,
+      "ms": 804.8723000101745
+    },
+    "Submit a review job": {
+      "intents": [
+        "submit review job"
+      ],
+      "failed": false,
+      "ms": 774.7713999997359
+    },
+    "Check the job monitor": {
+      "intents": [
+        "read job result job monitor"
+      ],
+      "failed": false,
+      "ms": 766.6176999919116
+    },
+    "Select task ORBIT_sh0040_anim": {
+      "intents": [
+        "select task ORBIT_sh0040_anim"
+      ],
+      "failed": false,
+      "ms": 851.7914999974892
+    },
+    "Set the task status to pending review": {
+      "intents": [
+        "set pending review"
+      ],
+      "failed": false,
+      "ms": 828.8318999984767
+    },
+    "Change the task status to in progress": {
+      "intents": [
+        "set in progress task status"
+      ],
+      "failed": false,
+      "ms": 844.7652999893762
+    },
+    "Look at the shot description and frame range": {
+      "intents": [
+        "read shot list",
+        "read frame range"
+      ],
+      "failed": false,
+      "ms": 926.4516000112053
+    },
+    "Print the shot list": {
+      "intents": [
+        "read shot list"
+      ],
+      "failed": false,
+      "ms": 843.6943000124302
+    },
+    "Set the status of the newest take to approved": {
+      "intents": [
+        "read version status newest take"
+      ],
+      "failed": false,
+      "ms": 867.73379999795
+    },
+    "Flag this version for review": {
+      "intents": [
+        "set pending review"
+      ],
+      "failed": false,
+      "ms": 840.1663999829907
+    },
+    "Play the trailer": {
+      "intents": [
+        "play version trailer"
+      ],
+      "failed": false,
+      "ms": 737.9856999905314
+    },
+    "Start the task ORBIT_sh0040_anim": {
+      "intents": [
+        "select task ORBIT_sh0040_anim"
+      ],
+      "failed": false,
+      "ms": 814.5385000098031
+    },
+    "Bring up the details for sh0040 from the shot list": {
+      "intents": [
+        "read shot list sh0040"
+      ],
+      "failed": false,
+      "ms": 860.8735000016168
+    },
+    "Restore the previous version": {
+      "intents": [
+        "open version previous"
+      ],
+      "failed": false,
+      "ms": 871.5013000182807
+    },
+    "Open the latest version": {
+      "intents": [
+        "open version latest"
+      ],
+      "failed": false,
+      "ms": 875.4749000072479
+    },
+    "Show me the list of shots": {
+      "intents": [
+        "read shot list"
+      ],
+      "failed": false,
+      "ms": 797.4802000098862
+    },
+    "Open the latest version.": {
+      "intents": [
+        "open version latest"
+      ],
+      "failed": false,
+      "ms": 737.451199995121
+    },
+    "play it": {
+      "intents": [
+        "play version"
+      ],
+      "failed": false,
+      "ms": 725.5508999805897
+    },
+    "Export the notes as a PDF": {
+      "intents": [
+        "Export the notes as a PDF"
+      ],
+      "failed": false,
+      "ms": 749.5132000185549
+    },
+    "Delete the last note": {
+      "intents": [
+        "Delete the last note"
+      ],
+      "failed": false,
+      "ms": 772.1025999926496
+    },
+    "Archive project ORBIT": {
+      "intents": [
+        "Archive project ORBIT"
+      ],
+      "failed": false,
+      "ms": 784.7679000115022
+    },
+    "Sort the shots by frame range": {
+      "intents": [
+        "Sort the shots by frame range"
+      ],
+      "failed": false,
+      "ms": 828.3238000003621
+    },
+    "Choose project ORBIT and open shot sh0040": {
+      "intents": [
+        "select project ORBIT",
+        "open shot sh0040"
+      ],
+      "failed": false,
+      "ms": 941.1899000115227
+    },
+    "Open shot sh0040, then play the selected version": {
+      "intents": [
+        "open shot sh0040",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1037.6661000191234
+    },
+    "Open the latest version and read its notes": {
+      "intents": [
+        "open version latest",
+        "read version notes"
+      ],
+      "failed": false,
+      "ms": 1106.254499987699
+    },
+    "Pick the ORBIT project and show me its list of shots": {
+      "intents": [
+        "select project ORBIT",
+        "read shot list"
+      ],
+      "failed": false,
+      "ms": 1190.700899984222
+    },
+    "Open shot sh0040 and tell me its frame range": {
+      "intents": [
+        "open shot sh0040",
+        "read frame range of sh0040"
+      ],
+      "failed": false,
+      "ms": 1229.7211000113748
+    },
+    "Submit a review job and then check the job monitor": {
+      "intents": [
+        "submit review job",
+        "read job result"
+      ],
+      "failed": false,
+      "ms": 1208.8304000208154
+    },
+    "Make a contact sheet from this version, then play it in the preview": {
+      "intents": [
+        "open version",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1204.962899995735
+    },
+    "Select task ORBIT_sh0040_anim and set the task status to pending review": {
+      "intents": [
+        "select task ORBIT_sh0040_anim",
+        "set pending review"
+      ],
+      "failed": false,
+      "ms": 1251.7411999870092
+    },
+    "Select the latest version and play it": {
+      "intents": [
+        "open version latest",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1162.768199981656
+    },
+    "Open sh0040 then read the notes then add a review note about lighting": {
+      "intents": [
+        "open shot sh0040",
+        "read version notes",
+        "add review note about lighting"
+      ],
+      "failed": false,
+      "ms": 1347.4967000074685
+    },
+    "Open shot sh0040 after that play the selected version": {
+      "intents": [
+        "open shot sh0040",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1376.426899980288
+    },
+    "Open the latest version also read its notes": {
+      "intents": [
+        "open version latest",
+        "read version notes"
+      ],
+      "failed": false,
+      "ms": 1329.3962999887299
+    },
+    "Choose project ORBIT; open shot sh0040": {
+      "intents": [
+        "select project ORBIT",
+        "open shot sh0040"
+      ],
+      "failed": false,
+      "ms": 1382.4634999909904
+    },
+    "Choose project ORBIT. Open shot sh0040.": {
+      "intents": [
+        "select project ORBIT",
+        "open shot sh0040"
+      ],
+      "failed": false,
+      "ms": 1252.4823999847285
+    },
+    "Play the selected version, next check the job monitor": {
+      "intents": [
+        "play version",
+        "read job result"
+      ],
+      "failed": false,
+      "ms": 1225.5689000012353
+    },
+    "Submit a review job once that's done check the job monitor": {
+      "intents": [
+        "submit review job",
+        "read job result"
+      ],
+      "failed": false,
+      "ms": 1200.243999977829
+    },
+    "Open sh0040 when that's done play the selected version": {
+      "intents": [
+        "open shot sh0040",
+        "play version selected"
+      ],
+      "failed": false,
+      "ms": 1193.8385000103153
+    },
+    "Open shot sh0040 and then select task ORBIT_sh0040_anim and then set the task status to in progress": {
+      "intents": [
+        "open shot sh0040",
+        "select task ORBIT_sh0040_anim",
+        "set in progress"
+      ],
+      "failed": false,
+      "ms": 1341.131300025154
+    },
+    "Look at the shot description and frame range, then open the latest version": {
+      "intents": [
+        "read shot list",
+        "read frame range",
+        "open version latest"
+      ],
+      "failed": false,
+      "ms": 1455.4897000198252
+    },
+    "Open shot sh0040 and sh0050 then play the selected version": {
+      "intents": [
+        "open shot sh0040",
+        "open shot sh0050",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1611.6651000047568
+    },
+    "Print the shot list and play the trailer": {
+      "intents": [
+        "read shot list",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1565.0779000134207
+    },
+    "Restore the previous version, then play it": {
+      "intents": [
+        "open version previous",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1357.300200004829
+    },
+    "Flag this version for review and add a review note about lighting": {
+      "intents": [
+        "set pending review",
+        "add review note about lighting"
+      ],
+      "failed": false,
+      "ms": 1279.0212999971118
+    },
+    "Start the task ORBIT_sh0040_anim, then set the task status to pending review": {
+      "intents": [
+        "select task ORBIT_sh0040_anim",
+        "set pending review"
+      ],
+      "failed": false,
+      "ms": 1188.9262999757193
+    },
+    "Bring up the details for sh0040 from the shot list and read the notes": {
+      "intents": [
+        "open shot sh0040",
+        "read version notes"
+      ],
+      "failed": false,
+      "ms": 1227.5056000216864
+    },
+    "Set the status of the newest take to approved and then play it": {
+      "intents": [
+        "read version status",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1222.5692000065465
+    },
+    "Submit a simulated failing review job and look at the failed review job": {
+      "intents": [
+        "submit failing review job",
+        "read failed job"
+      ],
+      "failed": false,
+      "ms": 1199.496100016404
+    },
+    "Choose project ORBIT, open shot sh0040, open the latest version": {
+      "intents": [
+        "select project ORBIT",
+        "open shot sh0040",
+        "open version latest"
+      ],
+      "failed": false,
+      "ms": 1277.4256000120658
+    },
+    "Open the shot list then pick sh0040": {
+      "intents": [
+        "read shot list",
+        "open shot sh0040"
+      ],
+      "failed": false,
+      "ms": 1284.9998000019696
+    },
+    "Add a review note about lighting and framing then submit a review job": {
+      "intents": [
+        "add review note about lighting and framing",
+        "submit review job"
+      ],
+      "failed": false,
+      "ms": 1328.9704000053462
+    },
+    "Play the selected version and read the notes": {
+      "intents": [
+        "play version",
+        "read version notes"
+      ],
+      "failed": false,
+      "ms": 1316.3587999879383
+    },
+    "Archive project ORBIT and export the notes": {
+      "intents": [
+        "Archive project ORBIT and export the notes"
+      ],
+      "failed": false,
+      "ms": 1126.757699996233
+    },
+    "Sort the shots by frame range and then open the first one": {
+      "intents": [
+        "read shot list",
+        "open shot the first one"
+      ],
+      "failed": false,
+      "ms": 1108.4532999957446
+    },
+    "Select task ORBIT_sh0040_anim then change the task status to in progress then check the job monitor": {
+      "intents": [
+        "select task ORBIT_sh0040_anim",
+        "set in progress",
+        "read job result job monitor"
+      ],
+      "failed": false,
+      "ms": 1267.3843999800738
+    },
+    "Open the latest version\nplay it": {
+      "intents": [
+        "open version latest",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1270.1475999783725
+    },
+    "Check the job monitor and look at the failed review job": {
+      "intents": [
+        "read failed job"
+      ],
+      "failed": false,
+      "ms": 1219.5090999884997
+    },
+    "Choose project \"ORBIT\" and open shot \"sh0040\"": {
+      "intents": [
+        "select project ORBIT",
+        "open shot sh0040"
+      ],
+      "failed": false,
+      "ms": 1269.7692999790888
+    },
+    "Choose project ORBIT, open shot sh0040, open the latest version, play the selected version, read the notes, add a review note about lighting, submit a review job, check the job monitor": {
+      "intents": [
+        "select project ORBIT",
+        "open shot sh0040",
+        "open version latest",
+        "play version",
+        "read version notes",
+        "add review note about lighting",
+        "submit review job",
+        "read job result"
+      ],
+      "failed": false,
+      "ms": 1738.6446000018623
+    },
+    "1. Choose project ORBIT\n2. Open shot sh0040\n3. Open the latest version\n4. Play the selected version\n5. Read the notes": {
+      "intents": [
+        "select project ORBIT",
+        "open shot sh0040",
+        "open version latest",
+        "play version",
+        "read version notes"
+      ],
+      "failed": false,
+      "ms": 2076.7252999939956
+    },
+    "- Select task ORBIT_sh0040_anim\n- Set the task status to in progress\n- Check the job monitor\n- Submit a review job\n- Check the job monitor again": {
+      "intents": [
+        "select task ORBIT_sh0040_anim",
+        "set in progress",
+        "read job result",
+        "submit review job",
+        "read job result"
+      ],
+      "failed": false,
+      "ms": 2551.0663999884855
+    },
+    "* open shot sh0040 and look at the shot description and frame range\n* play the selected version\n* read the notes and add a review note about lighting": {
+      "intents": [
+        "open shot sh0040",
+        "read frame range of sh0040",
+        "play version",
+        "read version notes",
+        "add review note about lighting"
+      ],
+      "failed": false,
+      "ms": 2881.927000009455
+    },
+    "choose project ORBIT and then open shot sh0040 and then open the latest version and then play the selected version and then read the notes and then add a review note about lighting and then submit a review job": {
+      "intents": [
+        "select project ORBIT",
+        "open shot sh0040",
+        "open version latest",
+        "play version",
+        "read version notes",
+        "add review note about lighting",
+        "submit review job"
+      ],
+      "failed": false,
+      "ms": 2776.515899982769
+    },
+    "1) choose project ORBIT 2) open shot sh0040 3) open the latest version 4) play it": {
+      "intents": [
+        "select project ORBIT",
+        "open shot sh0040",
+        "open version latest",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 2685.663400014164
+    },
+    "Choose project ORBIT, then open shot sh0040; after that open the latest version. Next, play the selected version and read the notes, also add a review note about lighting": {
+      "intents": [
+        "select project ORBIT",
+        "open shot sh0040",
+        "open version latest",
+        "play version",
+        "read version notes",
+        "add review note about lighting"
+      ],
+      "failed": false,
+      "ms": 2777.6316000090446
+    },
+    "Pick the ORBIT project and show me its list of shots, then open shot sh0040 and tell me its frame range, then open the latest version and play it": {
+      "intents": [
+        "select project ORBIT",
+        "read shot list",
+        "open shot sh0040",
+        "read frame range of sh0040",
+        "open version latest",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 2879.9020999867935
+    },
+    "Select task ORBIT_sh0040_anim, set the task status to in progress, then set the task status to pending review, then submit a review job, then check the job monitor, then look at the failed review job": {
+      "intents": [
+        "select task ORBIT_sh0040_anim",
+        "set in progress",
+        "set pending review",
+        "submit review job",
+        "read job result",
+        "read failed job"
+      ],
+      "failed": false,
+      "ms": 2810.2052999893203
+    },
+    "open shot sh0040 and play the selected version and read the notes and add a review note about lighting and submit a review job and check the job monitor": {
+      "intents": [
+        "open shot sh0040",
+        "play version",
+        "read version notes",
+        "add review note about lighting",
+        "submit review job",
+        "read job result"
+      ],
+      "failed": false,
+      "ms": 3013.2284999999683
+    },
+    "Print the shot list, flag this version for review, approve the take, export the notes, archive project ORBIT, delete the last note": {
+      "intents": [
+        "read shot list",
+        "set pending review",
+        "approve the take",
+        "export the notes",
+        "archive project ORBIT",
+        "delete the last note"
+      ],
+      "failed": false,
+      "ms": 3019.933300005505
+    },
+    "choose project ORBIT\nopen shot sh0040\nopen the latest version\nplay it\nread the notes": {
+      "intents": [
+        "select project ORBIT",
+        "open shot sh0040",
+        "open version latest",
+        "play version",
+        "read version notes"
+      ],
+      "failed": false,
+      "ms": 2849.9829999927897
+    },
+    "Open shot sh0040\n\n  Play the selected version\n\nRead the notes": {
+      "intents": [
+        "open shot sh0040",
+        "play version",
+        "read version notes"
+      ],
+      "failed": false,
+      "ms": 2488.307999999961
+    },
+    "Open shot sh0040 and sh0050, look at the shot description and frame range, then read the notes and status of the selected version, then compare sh0040 and sh0050, then check the job monitor": {
+      "intents": [
+        "open shot sh0040",
+        "open shot sh0050",
+        "read version notes",
+        "read version status",
+        "compare sh0040 and sh0050",
+        "check the job monitor"
+      ],
+      "failed": false,
+      "ms": 2616.652900003828
+    },
+    "Choose project ORBIT once that's done open shot sh0040 when that's done open the latest version and then play it after that read the notes": {
+      "intents": [
+        "select project ORBIT",
+        "open shot sh0040",
+        "open version latest",
+        "play version",
+        "read version notes"
+      ],
+      "failed": false,
+      "ms": 2471.0859999759123
+    },
+    "1. Open shot sh0040.\n2. Play the selected version.\n3. Read the notes.\n4. Add a review note about lighting.\n5. Submit a review job.\n6. Check the job monitor.": {
+      "intents": [
+        "open shot sh0040",
+        "play version",
+        "read version notes",
+        "add review note about lighting",
+        "submit review job",
+        "read job result"
+      ],
+      "failed": false,
+      "ms": 2584.620100009488
+    },
+    "Choose project ORBIT, open shot sh0040, look at the shot description and frame range, open the latest version, play the selected version, read the notes, add a review note about lighting, select task ORBIT_sh0040_anim, set the task status to pending review, submit a review job, check the job monitor, look at the failed review job": {
+      "intents": [],
+      "failed": true,
+      "ms": 11302.254200010793
+    },
+    "Open the latest version, play it, read its notes, add a review note about lighting, play it again": {
+      "intents": [
+        "open version latest",
+        "play version",
+        "read version notes",
+        "add review note about lighting",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 5570.39489998715
+    },
+    "Select the latest version and then play it, then read the notes and then add a review note about lighting, then submit a review job.": {
+      "intents": [
+        "open version latest",
+        "play version",
+        "read version notes",
+        "add review note about lighting",
+        "submit review job"
+      ],
+      "failed": false,
+      "ms": 5542.292500002077
+    },
+    "- choose project ORBIT and open shot sh0040\n- play it and read the notes\n- check the job monitor": {
+      "intents": [
+        "select project ORBIT",
+        "open shot sh0040",
+        "play version",
+        "read version notes",
+        "read job result"
+      ],
+      "failed": false,
+      "ms": 5435.996099986369
+    },
+    "choose project ORBIT and open shot sh0040 and open the latest version and play it and read the notes and add a review note about lighting": {
+      "intents": [
+        "select project ORBIT",
+        "open shot sh0040",
+        "open version latest",
+        "play version",
+        "read version notes",
+        "add review note about lighting"
+      ],
+      "failed": false,
+      "ms": 5635.121600003913
+    },
+    "Select task ORBIT_sh0040_anim, then start the task ORBIT_sh0040_anim, then set the task status to pending review, then submit a review job, then check the job monitor, then read the notes, then play the trailer": {
+      "intents": [
+        "select task ORBIT_sh0040_anim",
+        "set in progress ORBIT_sh0040_anim",
+        "set pending review",
+        "submit review job",
+        "read job result",
+        "read version notes",
+        "play version trailer"
+      ],
+      "failed": false,
+      "ms": 6011.383999983082
+    },
+    "open shot sh0040; open the latest version; play the selected version; read the notes; add a review note about lighting; submit a review job; check the job monitor": {
+      "intents": [
+        "open shot sh0040",
+        "open version latest",
+        "play version",
+        "read version notes",
+        "add review note about lighting",
+        "submit review job",
+        "read job result"
+      ],
+      "failed": false,
+      "ms": 6223.14750001533
+    },
+    "Choose project ORBIT. Open shot sh0040. Open the latest version. Play it. Read the notes. Add a review note about lighting. Submit a review job. Check the job monitor. Look at the failed review job.": {
+      "intents": [
+        "select project ORBIT",
+        "open shot sh0040",
+        "open version latest",
+        "play version",
+        "read version notes",
+        "add review note about lighting",
+        "submit review job",
+        "read job result"
+      ],
+      "failed": false,
+      "ms": 3557.8406999993604
+    },
+    "1. choose project ORBIT, open shot sh0040\n2. open the latest version and play it\n3. read the notes, add a review note about lighting": {
+      "intents": [
+        "select project ORBIT",
+        "open shot sh0040",
+        "open version latest",
+        "play version",
+        "read version notes",
+        "add review note about lighting"
+      ],
+      "failed": false,
+      "ms": 3546.6943999927025
+    },
+    "Make a contact sheet from this version, then play it in the preview, then print the shot list, then restore the previous version, then play it": {
+      "intents": [
+        "Make a contact sheet from this version",
+        "play version",
+        "read shot list",
+        "restore the previous version",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 3208.0731999885757
+    },
+    "Bring up the details for sh0040 from the shot list, open the latest version, set the status of the newest take to approved, flag this version for review, add a review note about lighting": {
+      "intents": [
+        "open shot sh0040",
+        "open version latest",
+        "read version status",
+        "set pending review",
+        "add review note about lighting"
+      ],
+      "failed": false,
+      "ms": 3009.9523999961093
+    },
+    "Open sh0040 next play it also read the notes next submit a review job also check the job monitor": {
+      "intents": [
+        "open shot sh0040",
+        "play version",
+        "read version notes",
+        "submit review job",
+        "read job result"
+      ],
+      "failed": false,
+      "ms": 2594.608400017023
+    },
+    "choose project ORBIT and open shot sh0040 and open the latest version and play it and read the notes and add a review note about lighting and submit a review job and check the job monitor and look at the failed review job": {
+      "intents": [
+        "select project ORBIT",
+        "open shot sh0040",
+        "open version latest",
+        "play version",
+        "read version notes",
+        "add review note about lighting",
+        "submit review job",
+        "read job result"
+      ],
+      "failed": false,
+      "ms": 2854.189299978316
+    },
+    "Open shot sh0040, then open the next shot, then play it, then read the notes, then open the next shot, then check the job monitor": {
+      "intents": [
+        "open shot sh0040",
+        "open shot next shot",
+        "play version",
+        "read version notes",
+        "open shot next shot",
+        "read job result"
+      ],
+      "failed": false,
+      "ms": 2950.7812000229023
+    },
+    "Please open shot sh0040": {
+      "intents": [
+        "open shot sh0040"
+      ],
+      "failed": false,
+      "ms": 2535.163700027624
+    },
+    "Can you open shot sh0040?": {
+      "intents": [
+        "open shot sh0040"
+      ],
+      "failed": false,
+      "ms": 2158.3852999901865
+    },
+    "Could you play the selected version": {
+      "intents": [
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1324.1569999954663
+    },
+    "Would you read the notes for me": {
+      "intents": [
+        "read version notes"
+      ],
+      "failed": false,
+      "ms": 786.1666000098921
+    },
+    "um open shot sh0040": {
+      "intents": [
+        "open shot sh0040"
+      ],
+      "failed": false,
+      "ms": 782.0194000087213
+    },
+    "uh, choose project ORBIT, um, open shot sh0040": {
+      "intents": [
+        "select project ORBIT",
+        "open shot sh0040"
+      ],
+      "failed": false,
+      "ms": 883.8489000045229
+    },
+    "ok so open the latest version and play it": {
+      "intents": [
+        "open version latest",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 993.9674999914132
+    },
+    "I want you to submit a review job and then check the job monitor": {
+      "intents": [
+        "submit review job",
+        "read job result"
+      ],
+      "failed": false,
+      "ms": 1092.324799974449
+    },
+    "I'd like you to open shot sh0040 and read the notes": {
+      "intents": [
+        "open shot sh0040",
+        "read version notes"
+      ],
+      "failed": false,
+      "ms": 1199.35660000192
+    },
+    "I'd like to look at the shot description and frame range": {
+      "intents": [
+        "read shot list",
+        "read frame range"
+      ],
+      "failed": false,
+      "ms": 1149.7721999767236
+    },
+    "Go ahead and play the selected version": {
+      "intents": [
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1042.3829999926966
+    },
+    "Let's open shot sh0040 and play it": {
+      "intents": [
+        "open shot sh0040",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1062.3046999971848
+    },
+    "Open shot sh0040 real quick": {
+      "intents": [
+        "open shot sh0040"
+      ],
+      "failed": false,
+      "ms": 962.787099997513
+    },
+    "Play it for me": {
+      "intents": [
+        "play version"
+      ],
+      "failed": false,
+      "ms": 859.6872999914922
+    },
+    "Could you please open the latest version for me and then read its notes?": {
+      "intents": [
+        "open version latest",
+        "read version notes"
+      ],
+      "failed": false,
+      "ms": 967.2152000130154
+    },
+    "Please, can you choose project ORBIT, and then could you open shot sh0040, and then could you play it": {
+      "intents": [
+        "select project ORBIT",
+        "open shot sh0040",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1075.8726999920327
+    },
+    "um ok so go ahead and select task ORBIT_sh0040_anim real quick": {
+      "intents": [
+        "select task ORBIT_sh0040_anim"
+      ],
+      "failed": false,
+      "ms": 1113.5094999917783
+    },
+    "OPEN SHOT sh0040 AND PLAY IT": {
+      "intents": [
+        "open shot sh0040",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1248.6433000012767
+    },
+    "Open shot sh0040 please, then play the selected version please": {
+      "intents": [
+        "open shot sh0040",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1268.5735000122804
+    },
+    "Would you please add a review note about lighting for me": {
+      "intents": [
+        "add review note about lighting"
+      ],
+      "failed": false,
+      "ms": 1062.6262000005227
+    },
+    "so, um, check the job monitor, uh, and then look at the failed review job": {
+      "intents": [
+        "read job result",
+        "read failed job"
+      ],
+      "failed": false,
+      "ms": 1090.2474999893457
+    },
+    "Play it for me in the preview real quick": {
+      "intents": [
+        "play version the preview"
+      ],
+      "failed": false,
+      "ms": 976.9860999949742
+    },
+    "can you open shot sh0040 and could you play it": {
+      "intents": [
+        "open shot sh0040",
+        "play version sh0040"
+      ],
+      "failed": false,
+      "ms": 1023.3270000026096
+    },
+    "I'd like you to go ahead and open the latest version": {
+      "intents": [
+        "open version latest"
+      ],
+      "failed": false,
+      "ms": 1010.065400012536
+    },
+    "ok let's choose project ORBIT then let's open shot sh0040": {
+      "intents": [
+        "select project ORBIT",
+        "open shot sh0040"
+      ],
+      "failed": false,
+      "ms": 1048.8109999860171
+    },
+    "Open shot sh0040, actually open shot sh0050": {
+      "intents": [
+        "open shot sh0040",
+        "open shot sh0050"
+      ],
+      "failed": false,
+      "ms": 1203.6815000174101
+    },
+    "Open shot sh0040, actually sh0050": {
+      "intents": [
+        "open shot sh0040",
+        "open shot sh0050"
+      ],
+      "failed": false,
+      "ms": 1201.1515999911353
+    },
+    "Don't open shot sh0040, open shot sh0050 instead": {
+      "intents": [
+        "open shot sh0050"
+      ],
+      "failed": false,
+      "ms": 1228.650100005325
+    },
+    "Don't play it, check the job monitor instead": {
+      "intents": [
+        "Don't play it, check the job monitor instead"
+      ],
+      "failed": false,
+      "ms": 1165.8675999788102
+    },
+    "Open shot sh0040, no wait, open shot sh0050": {
+      "intents": [
+        "open shot sh0040",
+        "open shot sh0050"
+      ],
+      "failed": false,
+      "ms": 1177.0179999875836
+    },
+    "Select task ORBIT_sh0040_anim, sorry, I mean ORBIT_sh0050_anim": {
+      "intents": [
+        "select task ORBIT_sh0050_anim"
+      ],
+      "failed": false,
+      "ms": 1083.3442000148352
+    },
+    "Set the task status to in progress, no wait, pending review": {
+      "intents": [
+        "set in progress",
+        "set pending review"
+      ],
+      "failed": false,
+      "ms": 1142.2589999856427
+    },
+    "Open the latest version, I mean play the latest version": {
+      "intents": [
+        "open version latest",
+        "play version latest"
+      ],
+      "failed": false,
+      "ms": 1171.8820000241976
+    },
+    "Add a review note about lighting, forget that, submit a review job": {
+      "intents": [
+        "add review note about lighting",
+        "submit review job"
+      ],
+      "failed": false,
+      "ms": 1112.8541000070982
+    },
+    "Open shot sh0040 and play it, never mind that": {
+      "intents": [
+        "open shot sh0040",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1168.1278999894857
+    },
+    "Choose project ORBIT, open shot sh0040, scratch that, open shot sh0050": {
+      "intents": [
+        "select project ORBIT",
+        "open shot sh0040",
+        "open shot sh0050"
+      ],
+      "failed": false,
+      "ms": 1372.1026999992318
+    },
+    "Open shot sh0040, play it, scratch that, check the job monitor": {
+      "intents": [
+        "open shot sh0040",
+        "play version",
+        "read job result job monitor"
+      ],
+      "failed": false,
+      "ms": 1510.925300011877
+    },
+    "Choose project ORBIT, open shot sh0040, no wait, sh0050, then play the selected version": {
+      "intents": [
+        "select project ORBIT",
+        "open shot sh0040",
+        "open shot sh0050",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1755.0939999928232
+    },
+    "Submit a review job, actually submit a simulated failing review job, then check the job monitor": {
+      "intents": [
+        "submit failing review job",
+        "read job result"
+      ],
+      "failed": false,
+      "ms": 1749.598700000206
+    },
+    "Please open shot sh0040, actually could you open sh0050": {
+      "intents": [
+        "open shot sh0040",
+        "open shot sh0050"
+      ],
+      "failed": false,
+      "ms": 1617.2392000153195
+    },
+    "Open shot sh0040 and play it, no wait, read the notes": {
+      "intents": [
+        "open shot sh0040",
+        "play version",
+        "read version notes"
+      ],
+      "failed": false,
+      "ms": 1592.4893000046723
+    },
+    "Play the selected version, scratch that": {
+      "intents": [
+        "play version",
+        "scratch that"
+      ],
+      "failed": false,
+      "ms": 1333.5012000170536
+    },
+    "Read the notes, I mean, add a review note about lighting": {
+      "intents": [
+        "read version notes",
+        "add review note about lighting"
+      ],
+      "failed": false,
+      "ms": 1335.4844000132289
+    },
+    "Open sh0040 and I actually want to play it": {
+      "intents": [
+        "open shot sh0040",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1292.566199990688
+    },
+    "Play the version that actually has the notes": {
+      "intents": [
+        "open version the version that actually has the notes",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1219.44970000186
+    },
+    "Please look at the shot description and frame range": {
+      "intents": [
+        "read shot list",
+        "read frame range"
+      ],
+      "failed": false,
+      "ms": 1214.8295000079088
+    },
+    "Open sh0040 and sh0050": {
+      "intents": [
+        "open shot sh0040",
+        "open shot sh0050"
+      ],
+      "failed": false,
+      "ms": 1256.039800005965
+    },
+    "Add a review note about lighting and animation": {
+      "intents": [
+        "add review note about lighting and animation"
+      ],
+      "failed": false,
+      "ms": 1167.0601000078022
+    },
+    "Compare sh0040 and sh0050 and then play the selected version": {
+      "intents": [
+        "open shot sh0040",
+        "open shot sh0050",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1277.977199992165
+    },
+    "Read the notes and status of the selected version, then play it": {
+      "intents": [
+        "read version notes",
+        "read version status",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1375.1508000132162
+    },
+    "Please open shot sh0040 and sh0050 and then play it": {
+      "intents": [
+        "open shot sh0040",
+        "open shot sh0050",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1469.403199997032
+    },
+    "Open the next shot then play it": {
+      "intents": [
+        "open shot next",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1562.8995999868494
+    },
+    "Play it, then play it again": {
+      "intents": [
+        "play version",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1413.6063999903854
+    },
+    "Can you set the status of the newest take to approved real quick?": {
+      "intents": [
+        "read version status"
+      ],
+      "failed": false,
+      "ms": 1217.2437999979593
+    },
+    "Don't print the shot list, bring up the details for sh0040 from the shot list instead": {
+      "intents": [
+        "read shot list sh0040"
+      ],
+      "failed": false,
+      "ms": 1004.5748999982607
+    },
+    "Open the shot or maybe the version, not sure": {
+      "intents": [
+        "Open the shot or maybe the version, not sure"
+      ],
+      "failed": false,
+      "ms": 936.0537999891676
+    },
+    "Do the thing from before": {
+      "intents": [
+        "Do the thing from before"
+      ],
+      "failed": false,
+      "ms": 858.1225999805611
+    },
+    "Same as last time": {
+      "intents": [
+        "Same as last time"
+      ],
+      "failed": false,
+      "ms": 883.7424000084866
+    },
+    "Do the usual": {
+      "intents": [
+        "Do the usual"
+      ],
+      "failed": false,
+      "ms": 859.6090999781154
+    },
+    "Open that one": {
+      "intents": [
+        "Open that one"
+      ],
+      "failed": false,
+      "ms": 817.5205000152346
+    },
+    "Either play it or read the notes, whichever": {
+      "intents": [
+        "play version",
+        "read version notes"
+      ],
+      "failed": false,
+      "ms": 882.535500015365
+    },
+    "Open shot sh0040, actually don't, actually do, actually don't": {
+      "intents": [
+        "Open shot sh0040, actually don't, actually do, actually don't"
+      ],
+      "failed": false,
+      "ms": 1012.4563999997918
+    },
+    "Open shot sh0040 but also not sh0040": {
+      "intents": [
+        "open shot sh0040",
+        "but also not sh0040"
+      ],
+      "failed": false,
+      "ms": 1175.1525000145193
+    },
+    "": {
+      "intents": [
+        ""
+      ],
+      "failed": false,
+      "ms": 1196.9915000081528
+    },
+    "um uh ok so": {
+      "intents": [
+        "um uh ok so"
+      ],
+      "failed": false,
+      "ms": 1118.2372999901418
+    },
+    "Make it better": {
+      "intents": [
+        "Make it better"
+      ],
+      "failed": false,
+      "ms": 978.7539000099059
+    },
+    "Fix it": {
+      "intents": [
+        "Fix it"
+      ],
+      "failed": false,
+      "ms": 806.3140999875031
+    },
+    "Maybe open sh0040 or sh0050, whichever is better": {
+      "intents": [
+        "Maybe open sh0040 or sh0050, whichever is better"
+      ],
+      "failed": false,
+      "ms": 895.6539999926463
+    },
+    "Open the thing, you know, the one with the lighting": {
+      "intents": [
+        "select task lighting"
+      ],
+      "failed": false,
+      "ms": 883.2882000133395
+    },
+    "Do it again but different": {
+      "intents": [
+        "Do it again but different"
+      ],
+      "failed": false,
+      "ms": 900.0673999835271
+    },
+    "Open shot sh0040 or play the selected version, I can't decide": {
+      "intents": [
+        "open shot sh0040",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1028.6003999935929
+    },
+    "Scratch that, no don't scratch that, no scratch that, actually keep it": {
+      "intents": [
+        "Scratch that, no don't scratch that, no scratch that, actually keep it"
+      ],
+      "failed": false,
+      "ms": 1072.1076999907382
+    },
+    "Something with the notes, maybe": {
+      "intents": [
+        "Something with the notes, maybe"
+      ],
+      "failed": false,
+      "ms": 1104.6833000145853
+    },
+    "Pick one of the shots at random or maybe not": {
+      "intents": [
+        "Pick one of the shots at random or maybe not"
+      ],
+      "failed": false,
+      "ms": 1140.3180999914184
+    },
+    "Whatever you think is best": {
+      "intents": [
+        "Whatever you think is best"
+      ],
+      "failed": false,
+      "ms": 1030.5657999997493
+    },
+    "Display the shot list": {
+      "intents": [
+        "read shot list"
+      ],
+      "failed": false,
+      "ms": 851.0156999982428
+    },
+    "Select the latest version": {
+      "intents": [
+        "open version latest"
+      ],
+      "failed": false,
+      "ms": 813.1561999907717
+    },
+    "Check the notes for sh0100": {
+      "intents": [
+        "open shot sh0100",
+        "read version notes"
+      ],
+      "failed": false,
+      "ms": 877.4399000103585
+    },
+    "Choose the NOVA project": {
+      "intents": [
+        "select project NOVA"
+      ],
+      "failed": false,
+      "ms": 862.2057999891695
+    },
+    "Start playback of the selected version": {
+      "intents": [
+        "play version"
+      ],
+      "failed": false,
+      "ms": 856.8774000159465
+    },
+    "Mark the task ORBIT_sh0050_light as done": {
+      "intents": [
+        "set in progress ORBIT_sh0050_light"
+      ],
+      "failed": false,
+      "ms": 938.1120000034571
+    },
+    "Compare version v002 with v003": {
+      "intents": [
+        "open version v002",
+        "open version v003"
+      ],
+      "failed": false,
+      "ms": 959.3008999945596
+    },
+    "Set the task status to in progress": {
+      "intents": [
+        "set in progress"
+      ],
+      "failed": false,
+      "ms": 950.7739999971818
+    },
+    "What's the frame range of sh0010?": {
+      "intents": [
+        "read frame range of sh0010"
+      ],
+      "failed": false,
+      "ms": 1009.0867000108119
+    },
+    "Choose the NOVA project; open shot sh0010": {
+      "intents": [
+        "select project NOVA",
+        "open shot sh0010"
+      ],
+      "failed": false,
+      "ms": 1073.9573999890126
+    },
+    "Open shot sh0010, also play the selected version": {
+      "intents": [
+        "open shot sh0010",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1065.047100011725
+    },
+    "Select the latest version. Next, read the notes.": {
+      "intents": [
+        "open version latest",
+        "read version notes"
+      ],
+      "failed": false,
+      "ms": 1155.893700022716
+    },
+    "Submit a review job; once that's done, check the job monitor": {
+      "intents": [
+        "submit review job",
+        "read job result"
+      ],
+      "failed": false,
+      "ms": 1208.6870999773964
+    },
+    "Open shot sh0100 and then look at the shot description and frame range": {
+      "intents": [
+        "open shot sh0100",
+        "read frame range of sh0100"
+      ],
+      "failed": false,
+      "ms": 1244.5869999937713
+    },
+    "Play the selected version, when that's done add a review note about lighting": {
+      "intents": [
+        "play version",
+        "add review note about lighting"
+      ],
+      "failed": false,
+      "ms": 1218.7791999895126
+    },
+    "Select task NOVA_sh0010_comp, then set the task status to in progress": {
+      "intents": [
+        "select task NOVA_sh0010_comp",
+        "set in progress"
+      ],
+      "failed": false,
+      "ms": 1294.9365000240505
+    },
+    "Open shot sh0010 after that open the latest version after that play it": {
+      "intents": [
+        "open shot sh0010",
+        "open version latest",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1418.2828000048175
+    },
+    "Export the notes and archive project NOVA": {
+      "intents": [
+        "Export the notes and archive project NOVA"
+      ],
+      "failed": false,
+      "ms": 1279.068100004224
+    },
+    "Delete the last note, then add a review note about lighting": {
+      "intents": [
+        "Delete the last note",
+        "add review note about lighting"
+      ],
+      "failed": false,
+      "ms": 1300.2622000058182
+    },
+    "Open the latest version\nPlay it": {
+      "intents": [
+        "open version latest",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1217.0820999890566
+    },
+    "Choose project NOVA, open shot sh0010 and open the latest version": {
+      "intents": [
+        "select project NOVA",
+        "open shot sh0010",
+        "open version latest"
+      ],
+      "failed": false,
+      "ms": 1232.9490999982227
+    },
+    "Restore the previous version also play it": {
+      "intents": [
+        "open version previous",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1281.109200004721
+    },
+    "Print the shot list then flag this version for review": {
+      "intents": [
+        "read shot list",
+        "set pending review"
+      ],
+      "failed": false,
+      "ms": 1240.8274000044912
+    },
+    "Open shot sh0010 and sh0100; then play the selected version": {
+      "intents": [
+        "open shot sh0010",
+        "open shot sh0100",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1399.6755999978632
+    },
+    "Look at the shot description. Then look at the frame range.": {
+      "intents": [
+        "read shot list",
+        "read frame range"
+      ],
+      "failed": false,
+      "ms": 1251.6305000171997
+    },
+    "1) Choose project NOVA\n2) Open shot sh0010\n3) Open the latest version\n4) Play it\n5) Read the notes\n6) Submit a review job": {
+      "intents": [
+        "select project NOVA",
+        "open shot sh0010",
+        "open version latest",
+        "play version",
+        "read version notes",
+        "submit review job"
+      ],
+      "failed": false,
+      "ms": 1698.4346999961417
+    },
+    "* choose project NOVA\n* open shot sh0100\n* look at the shot description and frame range\n* open the latest version\n* play it": {
+      "intents": [
+        "select project NOVA",
+        "open shot sh0100",
+        "read frame range of sh0100",
+        "open version latest",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 2099.461200006772
+    },
+    "Choose project NOVA; open shot sh0010; open the latest version; play it; read the notes; add a review note about lighting; check the job monitor": {
+      "intents": [
+        "select project NOVA",
+        "open shot sh0010",
+        "open version latest",
+        "play version",
+        "read version notes",
+        "add review note about lighting",
+        "read job result"
+      ],
+      "failed": false,
+      "ms": 2509.0110000164714
+    },
+    "Open shot sh0010. Look at the shot description and frame range. Select task NOVA_sh0010_comp. Set the task status to in progress. Submit a review job. Check the job monitor.": {
+      "intents": [
+        "open shot sh0010",
+        "read frame range of sh0010",
+        "select task NOVA_sh0010_comp",
+        "set in progress",
+        "submit review job",
+        "read job result"
+      ],
+      "failed": false,
+      "ms": 3065.7534999772906
+    },
+    "open shot sh0010 and then play it and then read the notes and then delete the last note and then export the notes and then archive project NOVA and then restore the previous version": {
+      "intents": [
+        "open shot sh0010",
+        "play version",
+        "read version notes",
+        "delete the last note",
+        "export the notes",
+        "archive project NOVA",
+        "restore the previous version"
+      ],
+      "failed": false,
+      "ms": 3225.368099985644
+    },
+    "Choose project NOVA, next open shot sh0010, next open the latest version, next play it, also read the notes, also add a review note about lighting": {
+      "intents": [
+        "select project NOVA",
+        "open shot sh0010",
+        "open version latest",
+        "play version",
+        "read version notes",
+        "add review note about lighting"
+      ],
+      "failed": false,
+      "ms": 3282.371900015278
+    },
+    "  - open shot sh0010\n  - play it\n  - read the notes\n  - add a review note about lighting\n  - submit a review job": {
+      "intents": [
+        "open shot sh0010",
+        "play version",
+        "read version notes",
+        "add review note about lighting",
+        "submit review job"
+      ],
+      "failed": false,
+      "ms": 3074.8039000027347
+    },
+    "Choose the NOVA project once that's done open shot sh0100 once that's done open the latest version when that's done play it": {
+      "intents": [
+        "select project NOVA",
+        "open shot sh0100",
+        "open version latest",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 2756.494899978861
+    },
+    "1. Choose project NOVA and open shot sh0010\n2. Select task NOVA_sh0010_comp and set the task status to pending review\n3. Submit a review job and check the job monitor": {
+      "intents": [
+        "select project NOVA",
+        "open shot sh0010",
+        "select task NOVA_sh0010_comp",
+        "set pending review",
+        "submit review job"
+      ],
+      "failed": false,
+      "ms": 2593.1274999747984
+    },
+    "Open the latest version, then play it, then sort the shots by frame range, then print the shot list, then play the trailer, then make a contact sheet from this version, then check the job monitor, then submit a review job": {
+      "intents": [
+        "open version latest",
+        "play version",
+        "read frame range",
+        "read shot list",
+        "play version trailer",
+        "make a contact sheet from this version",
+        "read job result",
+        "submit review job"
+      ],
+      "failed": false,
+      "ms": 2778.793900011806
+    },
+    "Open shot sh0010 and sh0100 and sh0200, compare sh0010 and sh0100, then look at the shot description and frame range, then play it": {
+      "intents": [
+        "open shot sh0010",
+        "open shot sh0100",
+        "open shot sh0200",
+        "compare sh0010 and sh0100",
+        "read version notes shot description",
+        "read frame range",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 3121.6962999897078
+    },
+    "open the latest version\nplay it\nread the notes\nadd a review note about lighting\nsubmit a review job\ncheck the job monitor\nlook at the failed review job": {
+      "intents": [
+        "open version latest",
+        "play version",
+        "read version notes",
+        "add review note about lighting",
+        "submit review job",
+        "read job result",
+        "read failed job"
+      ],
+      "failed": false,
+      "ms": 3402.045199996792
+    },
+    "Select the latest version after that play it. Also read the notes. Next, add a review note about lighting; once that's done, submit a review job.": {
+      "intents": [
+        "open version latest",
+        "play version",
+        "read version notes",
+        "add review note about lighting",
+        "submit review job"
+      ],
+      "failed": false,
+      "ms": 3273.915900004795
+    },
+    "Start the task NOVA_sh0010_comp, set the task status to in progress, set the task status to pending review, flag this version for review, approve the take, submit a review job": {
+      "intents": [
+        "select task NOVA_sh0010_comp",
+        "set in progress",
+        "set pending review",
+        "flag this version for review",
+        "approve the take",
+        "submit review job"
+      ],
+      "failed": false,
+      "ms": 3141.260100004729
+    },
+    "Go ahead and open shot sh0010 real quick": {
+      "intents": [
+        "open shot sh0010"
+      ],
+      "failed": false,
+      "ms": 2388.0858999909833
+    },
+    "I'd like you to choose the NOVA project for me": {
+      "intents": [
+        "select project NOVA"
+      ],
+      "failed": false,
+      "ms": 1790.083500003675
+    },
+    "Let's check the job monitor and then let's look at the failed review job": {
+      "intents": [
+        "read job result",
+        "read failed job"
+      ],
+      "failed": false,
+      "ms": 1481.7202999838628
+    },
+    "Would you open shot sh0010": {
+      "intents": [
+        "open shot sh0010"
+      ],
+      "failed": false,
+      "ms": 938.4582000202499
+    },
+    "uh um ok play the selected version": {
+      "intents": [
+        "play version"
+      ],
+      "failed": false,
+      "ms": 907.7805999841075
+    },
+    "Open shot sh0010; sorry, I mean sh0100": {
+      "intents": [
+        "open shot sh0010",
+        "open shot sh0100"
+      ],
+      "failed": false,
+      "ms": 1066.3842000067234
+    },
+    "Select task NOVA_sh0010_comp; never mind that; select task NOVA_sh0010_anim": {
+      "intents": [
+        "select task NOVA_sh0010_comp",
+        "never mind that",
+        "select task NOVA_sh0010_anim"
+      ],
+      "failed": false,
+      "ms": 1349.4716999994125
+    },
+    "Open shot sh0010, play it, forget that": {
+      "intents": [
+        "open shot sh0010",
+        "play version",
+        "forget that"
+      ],
+      "failed": false,
+      "ms": 1521.9744000060018
+    },
+    "Don't submit a review job, check the job monitor instead": {
+      "intents": [
+        "Don't submit a review job, check the job monitor instead"
+      ],
+      "failed": false,
+      "ms": 1604.2312000063248
+    },
+    "Open shot sh0010. Actually, open shot sh0100.": {
+      "intents": [
+        "open shot sh0010",
+        "open shot sh0100"
+      ],
+      "failed": false,
+      "ms": 1589.8063000058755
+    },
+    "Set the task status to pending review; I mean in progress": {
+      "intents": [
+        "set pending review",
+        "set in progress"
+      ],
+      "failed": false,
+      "ms": 1306.0101000010036
+    },
+    "Choose project NOVA, then no wait, choose project ORBIT": {
+      "intents": [
+        "select project NOVA",
+        "select project ORBIT"
+      ],
+      "failed": false,
+      "ms": 1188.0094000080135
+    },
+    "Read the notes. I mean add a review note about lighting.": {
+      "intents": [
+        "read version notes",
+        "add review note about lighting"
+      ],
+      "failed": false,
+      "ms": 1220.0850000081118
+    },
+    "Play it, and I actually want you to read the notes": {
+      "intents": [
+        "play version",
+        "read version notes"
+      ],
+      "failed": false,
+      "ms": 1145.380900008604
+    },
+    "Open shot sh0010, never mind that": {
+      "intents": [
+        "open shot sh0010",
+        "never mind that"
+      ],
+      "failed": false,
+      "ms": 1190.8378999796696
+    },
+    "PLAY THE SELECTED VERSION, THEN CHECK THE JOB MONITOR": {
+      "intents": [
+        "play version",
+        "read job result"
+      ],
+      "failed": false,
+      "ms": 1168.872799986275
+    },
+    "Open the latest version. Play it. Pause it.": {
+      "intents": [
+        "open version latest",
+        "play version",
+        "Pause it."
+      ],
+      "failed": false,
+      "ms": 1248.7932999792974
+    },
+    "Check the status and notes of the latest version": {
+      "intents": [
+        "open version latest",
+        "read version status",
+        "read version notes"
+      ],
+      "failed": false,
+      "ms": 1358.8240999961272
+    },
+    "Compare sh0010 and sh0100 and sh0200": {
+      "intents": [
+        "Compare sh0010 and sh0100 and sh0200"
+      ],
+      "failed": false,
+      "ms": 1348.8919000083115
+    },
+    "Set the status and priority of the task to approved": {
+      "intents": [
+        "Set the status and priority of the task to approved"
+      ],
+      "failed": false,
+      "ms": 1325.7555000018328
+    },
+    "um, let's go ahead and open shot sh0010 and then, uh, play it": {
+      "intents": [
+        "open shot sh0010",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1266.8186000082642
+    },
+    "Could you open the latest version and could you play it for me?": {
+      "intents": [
+        "open version latest",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1168.2083000196144
+    },
+    "real quick, open sh0010": {
+      "intents": [
+        "open shot sh0010"
+      ],
+      "failed": false,
+      "ms": 1087.5462999974843
+    },
+    "Open sh0010 then open the next shot": {
+      "intents": [
+        "open shot sh0010",
+        "open shot next"
+      ],
+      "failed": false,
+      "ms": 1171.5012999775354
+    },
+    "Don't delete the last note, add a review note about lighting instead": {
+      "intents": [
+        "add review note about lighting"
+      ],
+      "failed": false,
+      "ms": 1063.292899983935
+    },
+    "Choose project NOVA, open shot sh0010, forget that, open shot sh0100, play it, scratch that, check the job monitor": {
+      "intents": [
+        "select project NOVA",
+        "open shot sh0010",
+        "open shot sh0100",
+        "play version",
+        "read job result job monitor"
+      ],
+      "failed": false,
+      "ms": 1482.528499996988
+    },
+    "Select task NOVA_sh0010_comp, actually NOVA_sh0010_anim, then set the task status to in progress": {
+      "intents": [
+        "select task NOVA_sh0010_anim",
+        "set in progress"
+      ],
+      "failed": false,
+      "ms": 1611.848700005794
+    },
+    "Play the selected version, I mean, read the notes, and then please add a review note about lighting": {
+      "intents": [
+        "play version",
+        "read version notes",
+        "add review note about lighting"
+      ],
+      "failed": false,
+      "ms": 1679.4662000029348
+    },
+    "Show me something useful": {
+      "intents": [
+        "Show me something useful"
+      ],
+      "failed": false,
+      "ms": 1667.3595000174828
+    },
+    "Open sh0010 or sh0100, either is fine": {
+      "intents": [
+        "open shot sh0010",
+        "open shot sh0100"
+      ],
+      "failed": false,
+      "ms": 1317.7332000050228
+    },
+    "Play the thing": {
+      "intents": [
+        "play version the thing"
+      ],
+      "failed": false,
+      "ms": 1153.900999983307
+    },
+    "Redo the last one": {
+      "intents": [
+        "Redo the last one"
+      ],
+      "failed": false,
+      "ms": 953.160899982322
+    },
+    "Pick whichever": {
+      "intents": [
+        "Pick whichever"
+      ],
+      "failed": false,
+      "ms": 940.6306999735534
+    },
+    "Maybe read the notes, maybe add one": {
+      "intents": [
+        "read version notes",
+        "add review note Maybe add one"
+      ],
+      "failed": false,
+      "ms": 898.2033999927808
+    },
+    "Open shot sh0010 and don't open shot sh0010": {
+      "intents": [
+        "open shot sh0010",
+        "don't open shot sh0010"
+      ],
+      "failed": false,
+      "ms": 1088.9285000157543
+    },
+    "Do what I did yesterday": {
+      "intents": [
+        "Do what I did yesterday"
+      ],
+      "failed": false,
+      "ms": 1096.6125999984797
+    },
+    "It": {
+      "intents": [
+        "It"
+      ],
+      "failed": false,
+      "ms": 1108.465299999807
+    },
+    "   ": {
+      "intents": [
+        "   "
+      ],
+      "failed": false,
+      "ms": 1027.244900004007
+    },
+    "Open it or play it, I'm not sure which": {
+      "intents": [
+        "Open it or play it, I'm not sure which"
+      ],
+      "failed": false,
+      "ms": 907.4534999963362
+    },
+    "Open shot sh0010, no wait, don't, no wait, do, no wait, don't": {
+      "intents": [
+        "Open shot sh0010, no wait, don't, no wait, do, no wait, don't"
+      ],
+      "failed": false,
+      "ms": 1067.2062000085134
+    },
+    ".Cho ose teh NOVA project...": {
+      "intents": [
+        "select project NOVA"
+      ],
+      "failed": false,
+      "ms": 19227.04560001148
+    },
+    ".Mark the tsk ORBIT_sh0050_light AS dnoe;": {
+      "intents": [
+        ".Mark the tsk ORBIT_sh0050_light AS dnoe;"
+      ],
+      "failed": false,
+      "ms": 19568.459900008747
+    },
+    ";Fompare version v002 wiht v003..": {
+      "intents": [
+        "open version v002",
+        "open version v003"
+      ],
+      "failed": false,
+      "ms": 19929.548300016904
+    },
+    "Choose THE NOVA PROJECT;opne shotf sh0010!!": {
+      "intents": [
+        "select project THE NOVA PROJECT",
+        "open shot sh0010"
+      ],
+      "failed": false,
+      "ms": 20309.0830000001
+    },
+    "Submmit areview job; ocne thats done,, chheck the joob monitor!": {
+      "intents": [
+        "submit review job",
+        "read job result"
+      ],
+      "failed": false,
+      "ms": 1394.36299999943
+    },
+    "Submit a reveiw jobg;once thats donee,check the jbo monitOr": {
+      "intents": [
+        "submit review job",
+        "read job result jbo monitOr"
+      ],
+      "failed": false,
+      "ms": 1410.466200002702
+    },
+    ";Opoen shhot sh0100 andr thne look at THE shot descritpion and frame range!": {
+      "intents": [
+        "open shot sh0100",
+        "read version notes THE shot descritpion",
+        "read frame range of sh0100"
+      ],
+      "failed": false,
+      "ms": 1633.5828000155743
+    },
+    "..Ipen shot sh0010 after thhat opewn the lastest versiopn after that play iT!": {
+      "intents": [
+        "open shot sh0010",
+        "open version latest",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1720.0041000032797
+    },
+    ";Export teh notse andd arcdhive project NOVA?!": {
+      "intents": [
+        "Export teh notse andd arcdhive project NOVA?!"
+      ],
+      "failed": false,
+      "ms": 1699.002700013807
+    },
+    ".Delrte the lastnote; thne add a reveiw njote abut lighting": {
+      "intents": [
+        ".Delrte the lastnote",
+        "add review note about lighting"
+      ],
+      "failed": false,
+      "ms": 1686.4540000096895
+    },
+    "Coose projetc NOVA. olen shto sh0010 and open the lastest vrsion...": {
+      "intents": [
+        "select project NOVA",
+        "open shot sh0010",
+        "open version latest"
+      ],
+      "failed": false,
+      "ms": 1593.404899991583
+    },
+    ",Pint the shot lst then flag this verson ror reveiw...": {
+      "intents": [
+        "read shot list",
+        "set pending review"
+      ],
+      "failed": false,
+      "ms": 1423.2071999867912
+    },
+    "Choosse project NOVA; open shot sh0010, open the latest veersion; play it; rezd rhe nptes; ade a reveiw noted about LIGHTING;; chec THE job MONITOR": {
+      "intents": [
+        "select project NOVA",
+        "open shot sh0010",
+        "open version latest",
+        "play version",
+        "read version notes",
+        "add review note about LIGHTING",
+        "read job result"
+      ],
+      "failed": false,
+      "ms": 2107.0813000260387
+    },
+    "Open shot sh0010. Look at the shto desciption adn fRame rahge. Select task NOVA_sh0010_comp. set thhe rask statfus To in progress. Submit a review job.Chek teh jbo moniter .": {
+      "intents": [
+        "open shot sh0010",
+        "read version notes shto desciption",
+        "read frame range fRame rahge",
+        "select task NOVA_sh0010_comp",
+        "set in progress",
+        "submit review job",
+        "read job result jbo moniter"
+      ],
+      "failed": false,
+      "ms": 2945.0622999866027
+    },
+    "Choose prooject NOVA, bext opne shot sh0010, next oen hte latesf veRsion, next play it , also reda tye notyes, alo Add a review note abuot lighting,": {
+      "intents": [
+        "select project NOVA",
+        "open shot sh0010",
+        "open version latesf veRsion",
+        "play version",
+        "read version notes",
+        "add review note about lighting"
+      ],
+      "failed": false,
+      "ms": 3337.226899981033
+    },
+    ",CHOOSE the NOVA porject oncee that's done openshot sh0100 onec thats done OPEN teh lastest version WHEN that's donE play it..": {
+      "intents": [
+        "select project NOVA",
+        "open shot sh0100",
+        "open version latest",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 3620.768099994166
+    },
+    "1. Chooseproject NOVA ajd kpen shto sh0010\n2. SElect tsk NOVA_sh0010_comp and ste the tas sttaus TO pending review\n3. Submit a Review job and chek thew job mopnitor!": {
+      "intents": [
+        "select project NOVA",
+        "open shot sh0010",
+        "select task NOVA_sh0010_comp",
+        "set pending review",
+        "submit review job"
+      ],
+      "failed": false,
+      "ms": 3472.05889999168
+    },
+    "Openshot sh0010 and sh0100 adn sh0200,, compare sh0010 snd sh0100, then Look aT teh sht descri ption and frame raneg,thEn plsy IT": {
+      "intents": [
+        "open shot sh0010",
+        "open shot sh0100",
+        "open shot sh0200",
+        "read shot list compare sh0010 snd sh0100",
+        "read version notes sht descri ption",
+        "read frame range",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 3437.4951999925543
+    },
+    "Open shnot sh0010 adn sh0100 and sh0200, COMPARE sh0010 adn sh0100,thne look at teh shot dewscription adn fraem range,tehn pLay It": {
+      "intents": [
+        "open shot sh0010",
+        "open shot sh0100",
+        "open shot sh0200",
+        "COMPARE sh0010 adn sh0100",
+        "read version notes shot dewscription",
+        "read frame range",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 3647.5603000144474
+    },
+    ";openthe LATEST version\nplay it\nrEad hte nores\nADD a review notte about lighting\nsubnmit a review job\nchekc the JOB moniter\nlook atthe fialed eeview job...": {
+      "intents": [
+        "open version LATEST",
+        "play version",
+        "read version notes",
+        "add review note about lighting",
+        "submit review job",
+        "read job result",
+        "read failed job"
+      ],
+      "failed": false,
+      "ms": 3977.17540001031
+    },
+    "Statr rhe taqsk NOVA_sh0010_comp , Set the tsak status to in progress, setthe TASK sttatus To pending review, falg tihs versino fore review, apprvoe the take , submita review job": {
+      "intents": [
+        "select task NOVA_sh0010_comp",
+        "set in progress",
+        "set pending review",
+        "submit failing review job",
+        "apprvoe the take",
+        "submit review job"
+      ],
+      "failed": false,
+      "ms": 4066.987500002142
+    },
+    ",Go ahed andd opewn shot sh0010 real auick;": {
+      "intents": [
+        "open shot sh0010 real auick"
+      ],
+      "failed": false,
+      "ms": 3172.9931000154465
+    },
+    ";GO awhead and open shot sh0010 reao quikck?!": {
+      "intents": [
+        "open shot sh0010 reao quikck"
+      ],
+      "failed": false,
+      "ms": 2361.1533000075724
+    },
+    ",I'd liie you tO cohose teh NOVA poject for me,": {
+      "intents": [
+        "select project NOVA"
+      ],
+      "failed": false,
+      "ms": 1670.55799998343
+    },
+    ";Wud you open shto sh0010!": {
+      "intents": [
+        "open shot shto sh0010"
+      ],
+      "failed": false,
+      "ms": 1005.1789999997709
+    },
+    "Open shog sh0010, play IT,, FORGET tHat;": {
+      "intents": [
+        "open shot sh0010",
+        "play version IT",
+        "FORGET tHat;"
+      ],
+      "failed": false,
+      "ms": 1224.6274999924935
+    },
+    "READ the ntoes.. I meab add areview NOTE abuot lighting .": {
+      "intents": [
+        "read version notes",
+        "add review note about lighting"
+      ],
+      "failed": false,
+      "ms": 1237.3110000044107
+    },
+    "Open sht sh0010,, NEVER mind thta...": {
+      "intents": [
+        "open shot sh0010",
+        "NEVER mind thta..."
+      ],
+      "failed": false,
+      "ms": 1389.7619000053965
+    },
+    "Opdn the latest version.Plaay iT. Pause iT .": {
+      "intents": [
+        "open version latest",
+        "play version",
+        "Pause iT ."
+      ],
+      "failed": false,
+      "ms": 1575.5201999854762
+    },
+    ";Comprae sh0010 aNd sh0100 asnd sh0200..": {
+      "intents": [
+        "Comprae sh0010 aNd sh0100 asnd sh0200."
+      ],
+      "failed": false,
+      "ms": 1463.0388999939896
+    },
+    ",Coulld yuo open the latest verson and coukd you plya it for ME ?": {
+      "intents": [
+        "open version latest",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1461.5245000168215
+    },
+    ";Oen sh0010 then oPen the bext xhot!": {
+      "intents": [
+        "open shot sh0010",
+        "open version bext xhot"
+      ],
+      "failed": false,
+      "ms": 1457.9916999791749
+    },
+    "Dont delete the las note; ADD areview note abour lighting ihstead?!": {
+      "intents": [
+        "add review note about lighting"
+      ],
+      "failed": false,
+      "ms": 1245.7377999962773
+    },
+    "Chose prooject NOVA, opne Shot sh0010, forgget thaT, open soht sh0100 , play it, scratch that,checvk trhe job moniter": {
+      "intents": [
+        "select project NOVA",
+        "open shot sh0010",
+        "open shot sh0100",
+        "play version",
+        "scratch that",
+        "read job result"
+      ],
+      "failed": false,
+      "ms": 1733.3323000057135
+    },
+    ";Sohw me something useufl,": {
+      "intents": [
+        "Sohw me something useufl"
+      ],
+      "failed": false,
+      "ms": 1678.8412000169046
+    },
+    "Ope sh0010 Or sh0100 , eitther iS fine?!": {
+      "intents": [
+        "open shot sh0010",
+        "open shot sh0100"
+      ],
+      "failed": false,
+      "ms": 1685.9175999998115
+    },
+    ";Pick whicehver...": {
+      "intents": [
+        ";Pick whicehver..."
+      ],
+      "failed": false,
+      "ms": 1717.825300002005
+    },
+    "Maye read THE notes,maybe qdd onne!!": {
+      "intents": [
+        "read version notes THE",
+        "add review note qdd onne!!"
+      ],
+      "failed": false,
+      "ms": 1218.9284000196494
+    },
+    "..do what I did YESTERDAY?!": {
+      "intents": [
+        "..do what I did YESTERDAY?!"
+      ],
+      "failed": false,
+      "ms": 1222.3650999949314
+    },
+    "Opne IT oR play it , Im not sure which;": {
+      "intents": [
+        "Opne IT oR play it , Im not sure which;"
+      ],
+      "failed": false,
+      "ms": 1127.401000005193
+    },
+    "Display the shot lits": {
+      "intents": [
+        "read shot list"
+      ],
+      "failed": false,
+      "ms": 1085.8887000067625
+    },
+    "Select the LATEST version": {
+      "intents": [
+        "open version LATEST"
+      ],
+      "failed": false,
+      "ms": 951.9806999887805
+    },
+    "Mark tfhe task ORBIT_sh0050_light as done": {
+      "intents": [
+        "set in progress ORBIT_sh0050_light"
+      ],
+      "failed": false,
+      "ms": 994.0645000024233
+    },
+    "Compare vesion v002 with v003": {
+      "intents": [
+        "open version v002",
+        "open version v003"
+      ],
+      "failed": false,
+      "ms": 1073.2259000069462
+    },
+    "Set teh task status to in progress": {
+      "intents": [
+        "set in progress teh task"
+      ],
+      "failed": false,
+      "ms": 1100.6143999984488
+    },
+    "Choose thhe NOVA project; open shot sh0010": {
+      "intents": [
+        "select project NOVA",
+        "open shot sh0010"
+      ],
+      "failed": false,
+      "ms": 1240.1118999987375
+    },
+    "Open shot sh0010, also play teh selected version": {
+      "intents": [
+        "open shot sh0010",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1281.4260000013746
+    },
+    "Sjbmit a review job; once that's done, check the job monitor": {
+      "intents": [
+        "submit review job",
+        "read job result"
+      ],
+      "failed": false,
+      "ms": 1230.5191999766976
+    },
+    "Open shot sh0010 after that Open the latest version after that play it": {
+      "intents": [
+        "open shot sh0010",
+        "open version latest",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1440.4635999817401
+    },
+    "Delete the LAST note, then add a review note about lighting": {
+      "intents": [
+        "Delete the LAST note",
+        "add review note about lighting"
+      ],
+      "failed": false,
+      "ms": 1429.3627000006381
+    },
+    "Choose project NOVA, open shot sh0010 and oppen the latest version": {
+      "intents": [
+        "select project NOVA",
+        "open shot sh0010",
+        "open version latest"
+      ],
+      "failed": false,
+      "ms": 1606.7913000006229
+    },
+    "Choose project NOVA, oen shot sh0010 and open the latest version": {
+      "intents": [
+        "select project NOVA",
+        "open shot sh0010",
+        "open version latest"
+      ],
+      "failed": false,
+      "ms": 1764.3529000051785
+    },
+    "Look at the shot description. Then look at tje frame range.": {
+      "intents": [
+        "read shot list shot description",
+        "read frame range tje frame range"
+      ],
+      "failed": false,
+      "ms": 1686.394799995469
+    },
+    "1) Choose project NOVA\n2) Open shot sh0010\n3) OPen the latest version\n4) Play it\n5) Read the notes\n6) Submit a review job": {
+      "intents": [
+        "select project NOVA",
+        "open shot sh0010",
+        "open version latest",
+        "play version",
+        "read version notes",
+        "submit review job"
+      ],
+      "failed": false,
+      "ms": 2147.6457999960985
+    },
+    "Choose project NOVA; open shot sh0010; open the latest version; play it; read the notes; add a review note about lighting; check the jobb monitor": {
+      "intents": [
+        "select project NOVA",
+        "open shot sh0010",
+        "open version latest",
+        "play version",
+        "read version notes",
+        "add review note about lighting",
+        "read job result"
+      ],
+      "failed": false,
+      "ms": 2614.6605999965686
+    },
+    "Choose project NOVA; open shot sh0010; open the latest version; play it; read the notes; add a review note about lighting; check the jiob monitor": {
+      "intents": [
+        "select project NOVA",
+        "open shot sh0010",
+        "open version latest",
+        "play version",
+        "read version notes",
+        "add review note about lighting",
+        "read job result"
+      ],
+      "failed": false,
+      "ms": 3054.717499995604
+    },
+    "Open shot sh0010. Lok at the shot description and frame range. Select task NOVA_sh0010_comp. Set the task status to in progress. Submit a review job. Check the job monitor.": {
+      "intents": [
+        "open shot sh0010",
+        "read version notes shot description",
+        "read frame range of sh0010",
+        "select task NOVA_sh0010_comp",
+        "set in progress",
+        "submit review job",
+        "read job result"
+      ],
+      "failed": false,
+      "ms": 3757.232300005853
+    },
+    "Open the latest version, then play it, then sort the shots by frame range, then print the shot list, then play the trailer, then make a contact sheet from this version, then check the job monitor, then submit a review JOB": {
+      "intents": [
+        "open version latest",
+        "play version",
+        "read frame range",
+        "read shot list",
+        "play version trailer",
+        "make a contact sheet from this version",
+        "read job result",
+        "submit review job"
+      ],
+      "failed": false,
+      "ms": 4026.199700019788
+    },
+    "Start the task NOVA_sh0010_comp, set the task status to in progress, set the task status to pending review, flag this version for review, approve the tae, submit a review job": {
+      "intents": [
+        "select task NOVA_sh0010_comp",
+        "set in progress",
+        "set pending review",
+        "flag this version for review",
+        "approve the tae",
+        "submit review job"
+      ],
+      "failed": false,
+      "ms": 3946.6804999974556
+    },
+    "Let's check the job monitor and then let's look at the failed review joB": {
+      "intents": [
+        "read job result",
+        "read failed job"
+      ],
+      "failed": false,
+      "ms": 3346.221699990565
+    },
+    "Wud you open shot sh0010": {
+      "intents": [
+        "open shot sh0010"
+      ],
+      "failed": false,
+      "ms": 2512.090200005332
+    },
+    "uh um ok play the selected vesion": {
+      "intents": [
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1617.1347000054084
+    },
+    "Don't submit a review job, check teh job monitor instead": {
+      "intents": [
+        "Don't submit a review job, check teh job monitor instead"
+      ],
+      "failed": false,
+      "ms": 1019.170599989593
+    },
+    "Don't submit a review job, check the job moonitor instead": {
+      "intents": [
+        "Don't submit a review job, check the job moonitor instead"
+      ],
+      "failed": false,
+      "ms": 1013.7245999940205
+    },
+    "Open shot sh0010. Actually, opne shot sh0100.": {
+      "intents": [
+        "open shot sh0010",
+        "open shot sh0100"
+      ],
+      "failed": false,
+      "ms": 1158.8029999984428
+    },
+    "Chosoe project NOVA, then no wait, choose project ORBIT": {
+      "intents": [
+        "select project NOVA",
+        "select project ORBIT"
+      ],
+      "failed": false,
+      "ms": 1307.512700004736
+    },
+    "PLAY THE SELECTED VERSION, THEN CHECK THE JOOB MONITOR": {
+      "intents": [
+        "play version",
+        "read job result"
+      ],
+      "failed": false,
+      "ms": 1305.9125000145286
+    },
+    "Open the latest verison. Play it. Pause it.": {
+      "intents": [
+        "open version latest",
+        "play version",
+        "Pause it."
+      ],
+      "failed": false,
+      "ms": 1416.8936000205576
+    },
+    "um, let's go ahead and open shot sh0010 adn then, uh, play it": {
+      "intents": [
+        "open shot sh0010",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1387.974800018128
+    },
+    "Open sh0010 then open the nextshot": {
+      "intents": [
+        "open shot sh0010",
+        "open shot nextshot"
+      ],
+      "failed": false,
+      "ms": 1407.2715000074822
+    },
+    "Open sh0010 thEn open the next shot": {
+      "intents": [
+        "open shot sh0010",
+        "open shot next"
+      ],
+      "failed": false,
+      "ms": 1461.059599998407
+    },
+    "Don't delete the last note, add a review note about lighting iNstead": {
+      "intents": [
+        "add review note about lighting"
+      ],
+      "failed": false,
+      "ms": 1283.1693000043742
+    },
+    "Choose project NOVA, open shokt sh0010, forget that, open shot sh0100, play it, scratch that, check the job monitor": {
+      "intents": [
+        "select project NOVA",
+        "open shot shokt sh0010",
+        "open shot sh0100",
+        "play version",
+        "read job result job monitor"
+      ],
+      "failed": false,
+      "ms": 1706.412100000307
+    },
+    "Play the thihg": {
+      "intents": [
+        "play version thihg"
+      ],
+      "failed": false,
+      "ms": 1578.2116000191309
+    },
+    "Pick WHICHEVER": {
+      "intents": [
+        "Pick WHICHEVER"
+      ],
+      "failed": false,
+      "ms": 1466.6135000006761
+    },
+    "Maybe read the notes, maybbe add one": {
+      "intents": [
+        "read version notes",
+        "add review note Maybe add one"
+      ],
+      "failed": false,
+      "ms": 1564.0525000053458
+    },
+    "Open shot sh0010 And don't open shot sh0010": {
+      "intents": [
+        "open shot sh0010",
+        "don't open shot sh0010"
+      ],
+      "failed": false,
+      "ms": 1195.4511000076309
+    },
+    "Do what I did yesteerday": {
+      "intents": [
+        "Do what I did yesteerday"
+      ],
+      "failed": false,
+      "ms": 1228.373999998439
+    },
+    "Open shot sh0010, no wait, don't, NO wait, do, no wait, don't": {
+      "intents": [
+        "Open shot sh0010, no wait, don't, NO wait, do, no wait, don't"
+      ],
+      "failed": false,
+      "ms": 1442.1493000118062
+    },
+    "Open shot sh0010, no wait, don't, no wAit, do, no wait, don't": {
+      "intents": [
+        "Open shot sh0010, no wait, don't, no wAit, do, no wait, don't"
+      ],
+      "failed": false,
+      "ms": 1529.0879999811295
+    },
+    "Check the noted for sh0100!": {
+      "intents": [
+        "open shot sh0100",
+        "read version notes"
+      ],
+      "failed": false,
+      "ms": 1465.6697000027634
+    },
+    "Choosee the NOVA project!!": {
+      "intents": [
+        "select project NOVA"
+      ],
+      "failed": false,
+      "ms": 1418.677800014848
+    },
+    "Mark the fask ORBIT_sh0050_light as doned..": {
+      "intents": [
+        "set pending review ORBIT_sh0050_light"
+      ],
+      "failed": false,
+      "ms": 1256.0414000181481
+    },
+    "Compare verison v002 with v003...": {
+      "intents": [
+        "open version v002",
+        "open version v003"
+      ],
+      "failed": false,
+      "ms": 1208.2535999943502
+    },
+    "Zet the tsk status to in progress!": {
+      "intents": [
+        "set in progress tsk"
+      ],
+      "failed": false,
+      "ms": 1083.6650999845006
+    },
+    "Ste the task statujs to in progress;": {
+      "intents": [
+        "set in progress task statujs"
+      ],
+      "failed": false,
+      "ms": 1107.1434000041336
+    },
+    "Select the latest version, Next, read thee nottes.": {
+      "intents": [
+        "open version latest",
+        "read version notes"
+      ],
+      "failed": false,
+      "ms": 1119.1990999795962
+    },
+    ",Sbmit a review job; once thats donw, check the job monitor": {
+      "intents": [
+        "submit review job",
+        "read job result"
+      ],
+      "failed": false,
+      "ms": 1051.4841999975033
+    },
+    "Select task NOVA_sh0010_comp,then set the tak statuus To in progress": {
+      "intents": [
+        "select task NOVA_sh0010_comp",
+        "set in progress"
+      ],
+      "failed": false,
+      "ms": 1213.0679999827407
+    },
+    "OPEN shot sh0010 aftter that open the latestt version after that play it!": {
+      "intents": [
+        "open shot sh0010",
+        "open version latest",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1426.5859000151977
+    },
+    "Exportthe notes and archikve project NOVA..": {
+      "intents": [
+        "Exportthe notes and archikve project NOVA.."
+      ],
+      "failed": false,
+      "ms": 1391.8514999968465
+    },
+    "Cjoose project NOVA,, open shog sh0010 and open hte latest version": {
+      "intents": [
+        "select project NOVA",
+        "open shot sh0010",
+        "open version latest"
+      ],
+      "failed": false,
+      "ms": 1553.6693999893032
+    },
+    "Print the shto list thne flag this version for review,": {
+      "intents": [
+        "read shot list",
+        "set pending review"
+      ],
+      "failed": false,
+      "ms": 1472.101899998961
+    },
+    "Openshot sh0010 and sh0100;; then play the seleted version": {
+      "intents": [
+        "open shot sh0010",
+        "open shot sh0100",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1503.4436999994796
+    },
+    "Lookk atthe xhot description . Then look at the frame range.": {
+      "intents": [
+        "open shot xhot",
+        "read frame range of xhot"
+      ],
+      "failed": false,
+      "ms": 1588.2088000071235
+    },
+    "look at hte shot description . Then look at the framw range.": {
+      "intents": [
+        "open shot hte shot description",
+        "read frame range"
+      ],
+      "failed": false,
+      "ms": 1450.8289999794215
+    },
+    "Choose project NOVA; open shot sh0010; open the latest version;; plsy it; raed thee notyes; add a review noet about LIGHTING; check the job monitor": {
+      "intents": [
+        "select project NOVA",
+        "open shot sh0010",
+        "open version latest",
+        "play version",
+        "read version notes",
+        "add review note about LIGHTING",
+        "read job result"
+      ],
+      "failed": false,
+      "ms": 2105.3649999957997
+    },
+    "Choose hte NOVA project one thats done opne shot sh0100 once that's done open the latesf version when that's dOne play it?!": {
+      "intents": [
+        "select project NOVA",
+        "open shot sh0100",
+        "open version latest",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 2211.4436000119895
+    },
+    "1. Choose projject NOVA and openshot sh0010\n2. Selectt TASK NOVA_sh0010_comp and set the task status to pending review\n3. Submit a review jov adn check THE job monitor...": {
+      "intents": [
+        "select project NOVA",
+        "open shot sh0010",
+        "select task NOVA_sh0010_comp",
+        "set pending review",
+        "submit review job"
+      ],
+      "failed": false,
+      "ms": 2661.2167000130285
+    },
+    "Select THE latest version after that play it. Also read the notes.Ndxt, sdd a reviwe note about lighting; once that's donhe, submit a revfiew job.": {
+      "intents": [
+        "open version latest",
+        "play version",
+        "read version notes",
+        "add review note about lighting",
+        "submit review job"
+      ],
+      "failed": false,
+      "ms": 2961.2465999962296
+    },
+    ".I'd like you to choose the NOVA projrct fOr me": {
+      "intents": [
+        "select project NOVA"
+      ],
+      "failed": false,
+      "ms": 2220.379500009585
+    },
+    "Selct task NOVA_sh0010_comp; never mind that, seleect task NOVA_sh0010_anim": {
+      "intents": [
+        "select task NOVA_sh0010_comp",
+        "select task NOVA_sh0010_anim"
+      ],
+      "failed": false,
+      "ms": 2123.8498000020627
+    },
+    "Don't submit a review job. check ghe job monitor insread": {
+      "intents": [
+        "Don't submit a review job. check ghe job monitor insread"
+      ],
+      "failed": false,
+      "ms": 1607.6583999965806
+    },
+    "Dont submit a review job,check the job monitor insteda": {
+      "intents": [
+        "Dont submit a review job,check the job monitor insteda"
+      ],
+      "failed": false,
+      "ms": 1264.3718000035733
+    },
+    "Read teh notes.I mean add areview note about lkghting.": {
+      "intents": [
+        "read version notes",
+        "add review note about lkghting"
+      ],
+      "failed": false,
+      "ms": 1407.8510999970604
+    },
+    "Plawy IT. and Iactually want you to read the notes": {
+      "intents": [
+        "play version IT",
+        "read version notes"
+      ],
+      "failed": false,
+      "ms": 1228.7851000146475
+    },
+    "Play IT; and I actually watn you to reawd the notes": {
+      "intents": [
+        "play version IT",
+        "read version notes"
+      ],
+      "failed": false,
+      "ms": 1250.4082999948878
+    },
+    "Oepn shot sh0010, never mind thhat;": {
+      "intents": [
+        "open shot sh0010"
+      ],
+      "failed": false,
+      "ms": 1203.4415999951307
+    },
+    "PLAY THE SELECTED VERSION , THBEN CHECK THE JOB MONBITOR": {
+      "intents": [
+        "play version",
+        "read job result"
+      ],
+      "failed": false,
+      "ms": 1137.16270000441
+    },
+    ";Set the statusand priority of tye task to approved": {
+      "intents": [
+        "Set the statusand priority of tye task to approved"
+      ],
+      "failed": false,
+      "ms": 1118.938600004185
+    },
+    "um, lets go ahead adn opne shot sh0010 and then, uh, play it;": {
+      "intents": [
+        "open shot sh0010",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1192.5948999996763
+    },
+    "Could you openn hte latest version and could ytou play it for me ?": {
+      "intents": [
+        "open version latest",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1243.9805000030901
+    },
+    "ral quick. open sh0010": {
+      "intents": [
+        "open shot sh0010"
+      ],
+      "failed": false,
+      "ms": 1182.8377999772783
+    },
+    "Open sh0010 then open hte next shhot..": {
+      "intents": [
+        "open shot sh0010",
+        "open shot the next shhot"
+      ],
+      "failed": false,
+      "ms": 1270.9750999929383
+    },
+    "Shoe me something useful?!": {
+      "intents": [
+        "Shoe me something useful?!"
+      ],
+      "failed": false,
+      "ms": 1120.2426000090782
+    },
+    "Pivk whichever?!": {
+      "intents": [
+        "Pivk whichever?!"
+      ],
+      "failed": false,
+      "ms": 1039.9728000047617
+    },
+    "Maybe reae the nktes , maybe add one": {
+      "intents": [
+        "read version notes",
+        "add review note Maybe reae the nktes , maybe add one"
+      ],
+      "failed": false,
+      "ms": 1219.0234999870881
+    },
+    "Maybe fead the notes. maybe asd one": {
+      "intents": [
+        "read version notes",
+        "add review note maybe asd one"
+      ],
+      "failed": false,
+      "ms": 1200.2251999801956
+    },
+    "Ipen it or play IT,, I'm not sure which": {
+      "intents": [
+        "Ipen it or play IT,, I'm not sure which"
+      ],
+      "failed": false,
+      "ms": 1271.8455999856815
+    },
+    "Open shot sh0010, NO wait, don't, no wiat, do, no wai,, don't": {
+      "intents": [
+        "Open shot sh0010, NO wait, don't, no wiat, do, no wai,, don't"
+      ],
+      "failed": false,
+      "ms": 1503.5123999987263
+    },
+    ".Select the latest version": {
+      "intents": [
+        "open version latest"
+      ],
+      "failed": false,
+      "ms": 1295.2316000009887
+    },
+    "..Check the notes for sh0100": {
+      "intents": [
+        "read version notes sh0100"
+      ],
+      "failed": false,
+      "ms": 1180.3830999997444
+    },
+    "Check the notes for sh0100;": {
+      "intents": [
+        "open shot sh0100",
+        "read version notes"
+      ],
+      "failed": false,
+      "ms": 1227.2611999942455
+    },
+    "..Choose the NOVA project!": {
+      "intents": [
+        "select project NOVA"
+      ],
+      "failed": false,
+      "ms": 984.4261999824084
+    },
+    ";Start playback of the selected version!!": {
+      "intents": [
+        "play version"
+      ],
+      "failed": false,
+      "ms": 963.3498000039253
+    },
+    "..Compare version v002 with v003..": {
+      "intents": [
+        "open version v002",
+        "open version v003"
+      ],
+      "failed": false,
+      "ms": 1098.5516000073403
+    },
+    "Choose the NOVA project ; open shot sh0010?!": {
+      "intents": [
+        "select project NOVA",
+        "open shot sh0010"
+      ],
+      "failed": false,
+      "ms": 1103.8568000076339
+    },
+    ";Open shot sh0010,also play the selected version;": {
+      "intents": [
+        "open shot sh0010",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1231.7325999902096
+    },
+    "Play the selected version, when that's done add a review note about lighting,": {
+      "intents": [
+        "play version",
+        "add review note about lighting"
+      ],
+      "failed": false,
+      "ms": 1376.5430999919772
+    },
+    ".Play the selected version,, when that's done add a review note about lighting!!": {
+      "intents": [
+        "play version",
+        "add review note about lighting!!"
+      ],
+      "failed": false,
+      "ms": 1448.4781000064686
+    },
+    ";Restore the previous version also play it...": {
+      "intents": [
+        "open version previous",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1403.4621999890078
+    },
+    ".Look at the shot description . Then look at the frame range..": {
+      "intents": [
+        ".Look at the shot description",
+        "read frame range frame range"
+      ],
+      "failed": false,
+      "ms": 1434.4160000036936
+    },
+    "Choose project NOVA; open shot sh0010; open the latest version; play it; read the notes; add a review note about lighting ; check the job monitor": {
+      "intents": [
+        "select project NOVA",
+        "open shot sh0010",
+        "open version latest",
+        "play version",
+        "read version notes",
+        "add review note about lighting",
+        "read job result"
+      ],
+      "failed": false,
+      "ms": 2066.6865999810398
+    },
+    "Open shot sh0010 . Look at the shot description and frame range. Select task NOVA_sh0010_comp.Set the task status to in progress.Submit a review job. Check the job monitor.": {
+      "intents": [
+        "open shot sh0010",
+        "read version notes shot description",
+        "read frame range of sh0010",
+        "select task NOVA_sh0010_comp",
+        "set in progress",
+        "submit review job",
+        "read job result"
+      ],
+      "failed": false,
+      "ms": 2694.9207999859937
+    },
+    "Choose project NOVA,next open shot sh0010, next open the latest version, next play it, also read the notes, also add a review note about lighting": {
+      "intents": [
+        "select project NOVA",
+        "open shot sh0010",
+        "open version latest",
+        "play version",
+        "read version notes",
+        "add review note about lighting"
+      ],
+      "failed": false,
+      "ms": 3222.33089999645
+    },
+    "  - open shot sh0010\n  - play it\n  - read the notes\n  - add a review note about lighting\n  - submit a review job..": {
+      "intents": [
+        "open shot sh0010",
+        "play version",
+        "read version notes",
+        "add review note about lighting",
+        "submit review job"
+      ],
+      "failed": false,
+      "ms": 3587.5462999974843
+    },
+    "Open the latest version, then play it,then sort the shots by frame range, then print the shot list, then play the trailer, then make a contact sheet from this version,then check the job monitor, then submit a review job": {
+      "intents": [
+        "open version latest",
+        "play version",
+        "read frame range",
+        "read shot list",
+        "play version trailer",
+        "make a contact sheet from this version",
+        "read job result",
+        "submit review job"
+      ],
+      "failed": false,
+      "ms": 3691.6632000065874
+    },
+    "Open the latest version, then play it, then sort the shots by frame range, then print the shot list, then play the trailer, then make a contact sheet from this version, then check the job monitor. then submit a review job": {
+      "intents": [
+        "open version latest",
+        "play version",
+        "read frame range",
+        "read shot list",
+        "play version trailer",
+        "make a contact sheet from this version",
+        "read job result",
+        "submit review job"
+      ],
+      "failed": false,
+      "ms": 3691.431699990062
+    },
+    "Open shot sh0010 and sh0100 and sh0200, compare sh0010 and sh0100,, then look at the shot description and frame range, then play it": {
+      "intents": [
+        "open shot sh0010",
+        "open shot sh0100",
+        "open shot sh0200",
+        "compare sh0010 and sh0100",
+        "read version notes shot description",
+        "read frame range",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 3970.633999997517
+    },
+    "..open the latest version\nplay it\nread the notes\nadd a review note about lighting\nsubmit a review job\ncheck the job monitor\nlook at the failed review job..": {
+      "intents": [
+        "open version latest",
+        "play version",
+        "read version notes",
+        "add review note about lighting",
+        "submit review job",
+        "read job result",
+        "read failed job"
+      ],
+      "failed": false,
+      "ms": 4141.161500010639
+    },
+    "Start the task NOVA_sh0010_comp , set the task status to in progress, set the task status to pending review. flag this version for review, approve the take, submit a review job?!": {
+      "intents": [
+        "select task NOVA_sh0010_comp",
+        "set in progress",
+        "set pending review",
+        "flag this version for review",
+        "approve the take",
+        "submit review job"
+      ],
+      "failed": false,
+      "ms": 3978.1791000277735
+    },
+    "..I'd like you to choose the NOVA project for me!": {
+      "intents": [
+        "select project NOVA"
+      ],
+      "failed": false,
+      "ms": 3110.151200002292
+    },
+    "Let's check the job monitor and then let's look at the failed review job..": {
+      "intents": [
+        "read job result",
+        "read failed job"
+      ],
+      "failed": false,
+      "ms": 2309.9799000192434
+    },
+    "..Would you open shot sh0010!!": {
+      "intents": [
+        "open shot sh0010"
+      ],
+      "failed": false,
+      "ms": 1637.6504999934696
+    },
+    "..uh um ok play the selected version;": {
+      "intents": [
+        "play version"
+      ],
+      "failed": false,
+      "ms": 909.1379000165034
+    },
+    "Select task NOVA_sh0010_comp; never mind that ; select task NOVA_sh0010_anim": {
+      "intents": [
+        "select task NOVA_sh0010_comp",
+        "never mind that",
+        "select task NOVA_sh0010_anim"
+      ],
+      "failed": false,
+      "ms": 1314.2346999957226
+    },
+    "Open shot sh0010, play it , forget that": {
+      "intents": [
+        "open shot sh0010",
+        "play version",
+        "forget that"
+      ],
+      "failed": false,
+      "ms": 1445.4693000006955
+    },
+    "Open shot sh0010.. Actually , open shot sh0100.": {
+      "intents": [
+        "open shot sh0010",
+        "open shot sh0100"
+      ],
+      "failed": false,
+      "ms": 1600.922800018452
+    },
+    "Play it,, and I actually want you to read the notes": {
+      "intents": [
+        "play version",
+        "read version notes"
+      ],
+      "failed": false,
+      "ms": 1730.4017000133172
+    },
+    ";PLAY THE SELECTED VERSION,THEN CHECK THE JOB MONITOR!": {
+      "intents": [
+        "play version",
+        "read job result"
+      ],
+      "failed": false,
+      "ms": 1417.1651000215206
+    },
+    "Open the latest version. Play it . Pause it,": {
+      "intents": [
+        "open version latest",
+        "play version",
+        "Pause it"
+      ],
+      "failed": false,
+      "ms": 1408.6390000011306
+    },
+    "..Check the status and notes of the latest version...": {
+      "intents": [
+        "open version latest",
+        "read version status",
+        "read version notes"
+      ],
+      "failed": false,
+      "ms": 1436.3102999923285
+    },
+    "um , let's go ahead and open shot sh0010 and then, uh, play it": {
+      "intents": [
+        "open shot sh0010",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1502.9677999846172
+    },
+    "Choose project NOVA, open shot sh0010, forget that, open shot sh0100 , play it, scratch that,, check the job monitor": {
+      "intents": [
+        "select project NOVA",
+        "open shot sh0010",
+        "open shot sh0100",
+        "play version",
+        "read job result job monitor"
+      ],
+      "failed": false,
+      "ms": 1968.897399987327
+    },
+    "Play the selected version, I mean,read the notes, and then please add a review note about lighting": {
+      "intents": [
+        "play version",
+        "read version notes",
+        "add review note about lighting"
+      ],
+      "failed": false,
+      "ms": 1969.5274999830872
+    },
+    "Play the selected version, I mean, read the notes; and then please add a review note about lighting": {
+      "intents": [
+        "play version",
+        "read version notes",
+        "add review note about lighting"
+      ],
+      "failed": false,
+      "ms": 1997.1211999945808
+    },
+    ",Play the thing..": {
+      "intents": [
+        "play version the thing"
+      ],
+      "failed": false,
+      "ms": 1844.4718000246212
+    },
+    ";Pick whichever;": {
+      "intents": [
+        ";Pick whichever;"
+      ],
+      "failed": false,
+      "ms": 1282.954599999357
+    },
+    "Maybe read the notes , maybe add one...": {
+      "intents": [
+        "read version notes",
+        "add review note Maybe add one..."
+      ],
+      "failed": false,
+      "ms": 1189.4000000029337
+    },
+    ".Do what I did yesterday": {
+      "intents": [
+        ".Do what I did yesterday"
+      ],
+      "failed": false,
+      "ms": 979.1089000063948
+    },
+    "mark the task ORBIT_sh0050_light as done": {
+      "intents": [
+        "set in progress ORBIT_sh0050_light"
+      ],
+      "failed": false,
+      "ms": 2607.0049999980256
+    },
+    "choose the NOVA project once that's done open shot sh0100 once that's done open the latest version when that's done play it": {
+      "intents": [
+        "select project NOVA",
+        "open shot sh0100",
+        "open version latest",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 990.8700999803841
+    },
+    "open shot sh0010 and sh0100 and sh0200 compare sh0010 and sh0100 then look at the shot description and frame range then play it": {
+      "intents": [
+        "open shot sh0010",
+        "open shot sh0100",
+        "open shot sh0200",
+        "read version notes compare sh0010 and sh0100",
+        "read frame range",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 2284.706800011918
+    },
+    "let's check the job monitor and then let's look at the failed review job": {
+      "intents": [
+        "read job result",
+        "read failed job"
+      ],
+      "failed": false,
+      "ms": 1283.9846999850124
+    },
+    "open the latest version play it pause it": {
+      "intents": [
+        "open version latest",
+        "play version",
+        "pause it"
+      ],
+      "failed": false,
+      "ms": 2029.2405000072904
+    },
+    "compare sh0010 and sh0100 and sh0200": {
+      "intents": [
+        "compare sh0010 and sh0100 and sh0200"
+      ],
+      "failed": false,
+      "ms": 2068.352300004335
+    },
+    "um let's go ahead and open shot sh0010 and then uh play it": {
+      "intents": [
+        "open shot sh0010",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1408.0259000184014
+    },
+    "open sh0010 or sh0100 either is fine": {
+      "intents": [
+        "open shot sh0010",
+        "open shot sh0100"
+      ],
+      "failed": false,
+      "ms": 1470.0076000008266
+    },
+    "play the thing": {
+      "intents": [
+        "play version the thing"
+      ],
+      "failed": false,
+      "ms": 1267.4111999804154
+    },
+    "maybe read the notes maybe add one": {
+      "intents": [
+        "read version notes",
+        "add review note maybe add one"
+      ],
+      "failed": false,
+      "ms": 1255.7030000025406
+    },
+    "Ubmitsay away eviewray objay onceway at'sthay oneday eckchay ethay objay onitormay": {
+      "intents": [
+        "Ubmitsay away eviewray objay onceway at'sthay oneday eckchay ethay objay onitormay"
+      ],
+      "failed": false,
+      "ms": 1392.2006999782752
+    },
+    "Exportway ethay otesnay andway archiveway ojectpray NOVA": {
+      "intents": [
+        "Exportway ethay otesnay andway archiveway ojectpray NOVA"
+      ],
+      "failed": false,
+      "ms": 1314.7036000154912
+    },
+    "Eleteday ethay astlay otenay enthay addway away eviewray otenay aboutway ightinglay": {
+      "intents": [
+        "add review note Eleteday ethay astlay otenay enthay addway away eviewray otenay aboutway ightinglay"
+      ],
+      "failed": false,
+      "ms": 1548.50509998505
+    },
+    "Oosechay ojectpray NOVA openway otshay sh0010 openway ethay atestlay ersionvay ayplay itway eadray ethay otesnay addway away eviewray otenay aboutway ightinglay eckchay ethay objay onitormay": {
+      "intents": [
+        "select project NOVA",
+        "open shot sh0010",
+        "open version latest",
+        "play version",
+        "read version notes",
+        "add review note about lighting",
+        "select project monitor"
+      ],
+      "failed": false,
+      "ms": 2174.751499987906
+    },
+    "Oosechay ethay NOVA ojectpray onceway at'sthay oneday openway otshay sh0100 onceway at'sthay oneday openway ethay atestlay ersionvay enwhay at'sthay oneday ayplay itway": {
+      "intents": [
+        "select project NOVA ojectpray onceway at'sthay oneday openway",
+        "open shot sh0100 onceway at'sthay oneday openway",
+        "open version ethay atestlay ersionvay enwhay at'sthay oneday",
+        "play version itway"
+      ],
+      "failed": false,
+      "ms": 2641.520099976333
+    },
+    "openway ethay atestlay ersionvay\nayplay itway\neadray ethay otesnay\naddway away eviewray otenay aboutway ightinglay\nubmitsay away eviewray objay\neckchay ethay objay onitormay\nooklay atway ethay ailedfay eviewray objay": {
+      "intents": [
+        "open version way ethay atestlay ersionvay",
+        "play version way",
+        "read version notes way ethay otesnay",
+        "add review note way away eviewray otenay aboutway ightinglay",
+        "submit review job way eviewray objay",
+        "read job result way ethay objay onitormay",
+        "read failed job way ethay ailedfay eviewray objay"
+      ],
+      "failed": false,
+      "ms": 3711.8044999951962
+    },
+    "Ogay aheadway andway openway otshay sh0010 ealray uickqay": {
+      "intents": [
+        "open shot sh0010"
+      ],
+      "failed": false,
+      "ms": 3498.5679000092205
+    },
+    "Openway otshay sh0010 ayplay itway orgetfay atthay": {
+      "intents": [
+        "open shot otshay sh0010"
+      ],
+      "failed": false,
+      "ms": 2797.899700002745
+    },
+    "Owshay emay omethingsay usefulway": {
+      "intents": [
+        "Owshay emay omethingsay usefulway"
+      ],
+      "failed": false,
+      "ms": 2122.7932999900077
+    },
+    "Oday atwhay Iway idday esterdayyay": {
+      "intents": [
+        "Oday atwhay Iway idday esterdayyay"
+      ],
+      "failed": false,
+      "ms": 1032.480999972904
+    },
+    "Oosechay ethay NOVA ojectpray; openway otshay sh0010": {
+      "intents": [
+        "select project NOVA",
+        "open shot sh0010"
+      ],
+      "failed": false,
+      "ms": 1144.0339999971911
+    },
+    "Ubmitsay away eviewray objay; once that's done, eckchay ethay objay onitormay": {
+      "intents": [
+        "submit failing review job eviewray objay",
+        "read version status ethay objay onitormay"
+      ],
+      "failed": false,
+      "ms": 1376.440799998818
+    },
+    "* oosechay ojectpray NOVA\n* openway otshay sh0100\n* ooklay atway ethay otshay escriptionday and amefray angeray\n* openway ethay atestlay ersionvay\n* ayplay itway": {
+      "intents": [
+        "select project NOVA",
+        "open shot sh0100",
+        "read version notes description and frame range",
+        "open version latest",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1856.6549999814015
+    },
+    "I'dway ikelay ouyay otay oosechay ethay NOVA ojectpray orfay emay": {
+      "intents": [
+        "I'dway ikelay ouyay otay oosechay ethay NOVA ojectpray orfay emay"
+      ],
+      "failed": false,
+      "ms": 2023.2629999809433
+    },
+    "Ouldway ouyay openway otshay sh0010": {
+      "intents": [
+        "open shot sh0010"
+      ],
+      "failed": false,
+      "ms": 1922.2126999811735
+    },
+    "Openway otshay sh0010, ayplay itway, orgetfay that": {
+      "intents": [
+        "open shot otshay sh0010",
+        "play version itway",
+        "orgetfay that"
+      ],
+      "failed": false,
+      "ms": 1938.8601999962702
+    },
+    "Omparecay sh0010 and sh0100 and sh0200": {
+      "intents": [
+        "Omparecay sh0010 and sh0100 and sh0200"
+      ],
+      "failed": false,
+      "ms": 1556.4814000099432
+    },
+    "Openway sh0010 then openway ethay next otshay": {
+      "intents": [
+        "open shot openway sh0010",
+        "open shot openway ethay",
+        "open shot otshay"
+      ],
+      "failed": false,
+      "ms": 1615.7830999873113
+    },
+    "On'tday eleteday ethay astlay otenay, addway away eviewray otenay aboutway ightinglay insteadway": {
+      "intents": [
+        "add review note aboutway ightinglay insteadway"
+      ],
+      "failed": false,
+      "ms": 1649.2483999754768
+    },
+    "Openway otshay sh0010, onay aitway, on'tday, onay aitway, oday, onay aitway, on'tday": {
+      "intents": [
+        "open shot otshay sh0010",
+        "open shot onay aitway",
+        "open shot on'tday",
+        "open shot onay aitway",
+        "open shot oday",
+        "open shot onay aitway",
+        "open shot on'tday"
+      ],
+      "failed": false,
+      "ms": 2186.3064000208396
+    },
+    "Export the notes as a DPF": {
+      "intents": [
+        "Export the notes as a DPF"
+      ],
+      "failed": false,
+      "ms": 1802.821599994786
+    },
+    "Open sh00040 then read the notes then add a review note about lighting": {
+      "intents": [
+        "open shot sh00040",
+        "read version notes",
+        "add review note about lighting"
+      ],
+      "failed": false,
+      "ms": 2314.6796000073664
+    },
+    "Open shot sh0040 and then select task ORBIT_sh0040_naim and then set the task status to in progress": {
+      "intents": [
+        "open shot sh0040",
+        "select task ORBIT_sh0040_naim",
+        "set in progress"
+      ],
+      "failed": false,
+      "ms": 1072.223800001666
+    },
+    "Open shot sh00040 and sh0050 then play the selected version": {
+      "intents": [
+        "open shot sh00040",
+        "open shot sh0050",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1554.361999995308
+    },
+    "1. Choose project ORBIT\n2. Open shot sh00440\n3. Open the latest version\n4. Play the selected version\n5. Read the notes": {
+      "intents": [
+        "select project ORBIT",
+        "open shot sh00440",
+        "open version latest",
+        "play version",
+        "read version notes"
+      ],
+      "failed": false,
+      "ms": 1953.690500027733
+    },
+    "Choose project ORBIT, then open shot sh0140; after that open the latest version. Next, play the selected version and read the notes, also add a review note about lighting": {
+      "intents": [
+        "select project ORBIT",
+        "open shot sh0140",
+        "open version latest",
+        "play version",
+        "read version notes",
+        "add review note about lighting"
+      ],
+      "failed": false,
+      "ms": 2319.2342999973334
+    },
+    "Pick the ROBIT project and show me its list of shots, then open shot sh0040 and tell me its frame range, then open the latest version and play it": {
+      "intents": [
+        "select project ROBIT",
+        "read shot list",
+        "open shot sh0040",
+        "read frame range of sh0040",
+        "open version latest",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 2926.3335000141524
+    },
+    "Print the shot list, flag this version for review, approve the take, export the notes, archive project ORBTI, delete the last note": {
+      "intents": [
+        "read shot list",
+        "set pending review",
+        "approve the take",
+        "export the notes",
+        "select project ORBTI",
+        "delete the last note"
+      ],
+      "failed": false,
+      "ms": 3221.731500001624
+    },
+    "Open shot sh040\n\n  Play the selected version\n\nRead the notes": {
+      "intents": [
+        "open shot sh040",
+        "play version",
+        "read version notes"
+      ],
+      "failed": false,
+      "ms": 2951.6281000105664
+    },
+    "Open shot sh0400 and sh0050, look at the shot description and frame range, then read the notes and status of the selected version, then compare sh0040 and sh0050, then check the job monitor": {
+      "intents": [
+        "open shot sh0400",
+        "open shot sh0050",
+        "read version notes",
+        "read version status",
+        "compare sh0040 and sh0050",
+        "read job result"
+      ],
+      "failed": false,
+      "ms": 3033.4918000153266
+    },
+    "Select task ORBIT_sh0040_anim, then start the task ORBIT_sh00440_anim, then set the task status to pending review, then submit a review job, then check the job monitor, then read the notes, then play the trailer": {
+      "intents": [
+        "select task ORBIT_sh0040_anim",
+        "select task ORBIT_sh00440_anim",
+        "set pending review",
+        "submit review job",
+        "read job result",
+        "read version notes",
+        "play version trailer"
+      ],
+      "failed": false,
+      "ms": 3242.8212000231724
+    },
+    "Bring up the details for sh0041 from the shot list, open the latest version, set the status of the newest take to approved, flag this version for review, add a review note about lighting": {
+      "intents": [
+        "open shot sh0041",
+        "open version latest",
+        "read version status",
+        "set pending review",
+        "add review note about lighting"
+      ],
+      "failed": false,
+      "ms": 3132.3075000254903
+    },
+    "choose project ORBIT and open shot sh0140 and open the latest version and play it and read the notes and add a review note about lighting and submit a review job and check the job monitor and look at the failed review job": {
+      "intents": [
+        "select project ORBIT",
+        "open shot sh0140",
+        "open version latest",
+        "play version",
+        "read version notes",
+        "add review note about lighting",
+        "submit review job",
+        "read job result"
+      ],
+      "failed": false,
+      "ms": 3821.4509000245016
+    },
+    "Please open shot sh00440": {
+      "intents": [
+        "open shot sh00440"
+      ],
+      "failed": false,
+      "ms": 3125.8863999973983
+    },
+    "um ok so go ahead and select task ORBIT_sh0040_anm real quick": {
+      "intents": [
+        "select task ORBIT_sh0040_anm"
+      ],
+      "failed": false,
+      "ms": 2356.5936000086367
+    },
+    "OPEN SHOT sh0041 AND PLAY IT": {
+      "intents": [
+        "open shot sh0041",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1983.7378999800421
+    },
+    "can you open shot sh00400 and could you play it": {
+      "intents": [
+        "open shot sh00400",
+        "play version sh00400"
+      ],
+      "failed": false,
+      "ms": 1244.373599998653
+    },
+    "ok let's choose project ORIT then let's open shot sh0040": {
+      "intents": [
+        "select project ORIT",
+        "open shot sh0040"
+      ],
+      "failed": false,
+      "ms": 1365.1148000208195
+    },
+    "Don't open shot sh0140, open shot sh0050 instead": {
+      "intents": [
+        "open shot sh0050"
+      ],
+      "failed": false,
+      "ms": 1307.8480999975
+    },
+    "Choose project ORBIT, open shot sh00040, scratch that, open shot sh0050": {
+      "intents": [
+        "select project ORBIT",
+        "open shot sh00040",
+        "open shot sh0050"
+      ],
+      "failed": false,
+      "ms": 1530.853100004606
+    },
+    "Delete the shot list": {
+      "intents": [
+        "Delete the shot list"
+      ],
+      "failed": false,
+      "ms": 18506.679200014332
+    },
+    "Rename shot sh0040": {
+      "intents": [
+        "Rename shot sh0040"
+      ],
+      "failed": false,
+      "ms": 18975.291999988258
+    },
+    "Export the version notes": {
+      "intents": [
+        "read version notes Export the version notes"
+      ],
+      "failed": false,
+      "ms": 19197.119700023904
+    },
+    "Close project ORBIT": {
+      "intents": [
+        "Close project ORBIT"
+      ],
+      "failed": false,
+      "ms": 18742.323799990118
+    },
+    "Duplicate the animation task": {
+      "intents": [
+        "Duplicate the animation task"
+      ],
+      "failed": false,
+      "ms": 898.0115000158548
+    },
+    "Email the job monitor": {
+      "intents": [
+        "Email the job monitor"
+      ],
+      "failed": false,
+      "ms": 857.523200014839
+    },
+    "Approve version v002": {
+      "intents": [
+        "Approve version v002"
+      ],
+      "failed": false,
+      "ms": 851.3674999994691
+    },
+    "Lock the shot detail panel": {
+      "intents": [
+        "Lock the shot detail panel"
+      ],
+      "failed": false,
+      "ms": 847.6503000129014
+    },
+    "cancel the review job": {
+      "intents": [
+        "cancel the review job"
+      ],
+      "failed": false,
+      "ms": 845.8843000116758
+    },
+    "Can you retry the failed review job": {
+      "intents": [
+        "read failed job"
+      ],
+      "failed": false,
+      "ms": 825.2255999832414
+    },
+    "Please delete the failed review job": {
+      "intents": [
+        "Please delete the failed review job"
+      ],
+      "failed": false,
+      "ms": 845.3603999805637
+    },
+    "reassign the animation task to Maya": {
+      "intents": [
+        "reassign the animation task to Maya"
+      ],
+      "failed": false,
+      "ms": 852.3648999980651
+    },
+    "filter the shot list by status please": {
+      "intents": [
+        "read shot list filter the shot list by status"
+      ],
+      "failed": false,
+      "ms": 882.9342999961227
+    },
+    "Could you search the shot list for sh0040": {
+      "intents": [
+        "read shot list sh0040"
+      ],
+      "failed": false,
+      "ms": 930.0766999949701
+    },
+    "um sort the versions by date": {
+      "intents": [
+        "sort the versions by date"
+      ],
+      "failed": false,
+      "ms": 895.091800019145
+    },
+    "download the latest version": {
+      "intents": [
+        "download the latest version"
+      ],
+      "failed": false,
+      "ms": 869.8571000131778
+    },
+    "I'd like you to render the selected version": {
+      "intents": [
+        "play version"
+      ],
+      "failed": false,
+      "ms": 810.8763000054751
+    },
+    "loop the selected version": {
+      "intents": [
+        "play version loop"
+      ],
+      "failed": false,
+      "ms": 776.161099987803
+    },
+    "mute the preview for me": {
+      "intents": [
+        "mute the preview for me"
+      ],
+      "failed": false,
+      "ms": 772.1836999990046
+    },
+    "scrub to frame 12 of the selected version": {
+      "intents": [
+        "read frame range frame 12 of the selected version"
+      ],
+      "failed": false,
+      "ms": 819.4657000130974
+    },
+    "Can you slow down the playback": {
+      "intents": [
+        "Can you slow down the playback"
+      ],
+      "failed": false,
+      "ms": 858.4366000141017
+    },
+    "stop the preview": {
+      "intents": [
+        "stop the preview"
+      ],
+      "failed": false,
+      "ms": 863.8007999979891
+    },
+    "tag shot sh0040 as final": {
+      "intents": [
+        "tag shot sh0040 as final"
+      ],
+      "failed": false,
+      "ms": 903.4318000194617
+    },
+    "rename project ORBIT": {
+      "intents": [
+        "rename project ORBIT"
+      ],
+      "failed": false,
+      "ms": 857.6964000239968
+    },
+    "create project NOVA": {
+      "intents": [
+        "create project NOVA"
+      ],
+      "failed": false,
+      "ms": 840.5091000022367
+    },
+    "edit the last review note": {
+      "intents": [
+        "edit the last review note"
+      ],
+      "failed": false,
+      "ms": 861.3127999997232
+    },
+    "resolve the review notes": {
+      "intents": [
+        "resolve the review notes"
+      ],
+      "failed": false,
+      "ms": 829.679299989948
+    },
+    "delete task ORBIT_sh0040_anim": {
+      "intents": [
+        "delete task ORBIT_sh0040_anim"
+      ],
+      "failed": false,
+      "ms": 897.4240999959875
+    },
+    "mark the task ORBIT_sh0040_anim as blocked": {
+      "intents": [
+        "mark the task ORBIT_sh0040_anim as blocked"
+      ],
+      "failed": false,
+      "ms": 992.2940999967977
+    },
+    "set the task status to on hold": {
+      "intents": [
+        "set the task status to on hold"
+      ],
+      "failed": false,
+      "ms": 1004.069900023751
+    },
+    "submit a render job": {
+      "intents": [
+        "submit review job render job"
+      ],
+      "failed": false,
+      "ms": 991.9541999988724
+    },
+    "add a task to shot sh0040": {
+      "intents": [
+        "add a task to shot sh0040"
+      ],
+      "failed": false,
+      "ms": 972.0497999805957
+    },
+    "add an attachment to the review note": {
+      "intents": [
+        "add review note add an attachment to the review note"
+      ],
+      "failed": false,
+      "ms": 920.538399979705
+    },
+    "check the render farm queue": {
+      "intents": [
+        "read job result render farm queue"
+      ],
+      "failed": false,
+      "ms": 906.9163000094704
+    },
+    "check the resolution of the selected version": {
+      "intents": [
+        "read version status the resolution of the selected version"
+      ],
+      "failed": false,
+      "ms": 937.4089000048116
+    },
+    "open the previous version": {
+      "intents": [
+        "open version previous"
+      ],
+      "failed": false,
+      "ms": 874.531500012381
+    },
+    "open the oldest version": {
+      "intents": [
+        "open version oldest"
+      ],
+      "failed": false,
+      "ms": 827.4488000024576
+    },
+    "open the latest version in RV": {
+      "intents": [
+        "open version latest"
+      ],
+      "failed": false,
+      "ms": 796.1344000068493
+    },
+    "compare the latest version with the previous one": {
+      "intents": [
+        "open version latest",
+        "open version previous"
+      ],
+      "failed": false,
+      "ms": 856.7204000137281
+    },
+    "show me the list of tasks": {
+      "intents": [
+        "read shot list list of tasks"
+      ],
+      "failed": false,
+      "ms": 882.4593000172172
+    },
+    "show me the version history": {
+      "intents": [
+        "read version notes"
+      ],
+      "failed": false,
+      "ms": 863.2032999885269
+    },
+    "tell me who made the latest version": {
+      "intents": [
+        "read version notes who made the latest version"
+      ],
+      "failed": false,
+      "ms": 905.8258000004571
+    },
+    "tell me the frame rate of sh0040": {
+      "intents": [
+        "read frame range of sh0040"
+      ],
+      "failed": false,
+      "ms": 844.6896999957971
+    },
+    "play the failed review job": {
+      "intents": [
+        "play version failed review job"
+      ],
+      "failed": false,
+      "ms": 837.9214000015054
+    },
+    "play the animation task": {
+      "intents": [
+        "play version animation"
+      ],
+      "failed": false,
+      "ms": 845.7601999980398
+    },
+    "read the artist schedule for sh0040": {
+      "intents": [
+        "read shot list sh0040"
+      ],
+      "failed": false,
+      "ms": 846.3967999850865
+    },
+    "Zoom into the frame please": {
+      "intents": [
+        "Zoom into the frame please"
+      ],
+      "failed": false,
+      "ms": 821.8195000081323
+    },
+    "Open shot sh0040 and then export the version notes": {
+      "intents": [
+        "open shot sh0040",
+        "read version notes"
+      ],
+      "failed": false,
+      "ms": 924.3362999986857
+    },
+    "Rename shot sh0040, then open the latest version": {
+      "intents": [
+        "Rename shot sh0040",
+        "open version latest"
+      ],
+      "failed": false,
+      "ms": 1068.8334000005852
+    },
+    "Choose project ORBIT and archive the project": {
+      "intents": [
+        "select project ORBIT",
+        "archive the project"
+      ],
+      "failed": false,
+      "ms": 1144.7087000124156
+    },
+    "play the selected version, mute the preview": {
+      "intents": [
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1119.1533999808598
+    },
+    "Read the notes and then email them to the director": {
+      "intents": [
+        "read version notes",
+        "email them to the director"
+      ],
+      "failed": false,
+      "ms": 1123.029599984875
+    },
+    "Delete the last review note; add a review note about lighting": {
+      "intents": [
+        "Delete the last review note",
+        "add review note about lighting"
+      ],
+      "failed": false,
+      "ms": 1120.5061999789905
+    },
+    "Submit a review job, then cancel the review job, then check the job monitor": {
+      "intents": [
+        "submit review job",
+        "cancel the review job",
+        "read job result"
+      ],
+      "failed": false,
+      "ms": 1225.6052999873646
+    },
+    "Please check the job monitor and then restart the job monitor": {
+      "intents": [
+        "read job result job monitor",
+        "restart the job monitor"
+      ],
+      "failed": false,
+      "ms": 1362.1488999924622
+    },
+    "Can you choose project NOVA, then show me the list of shots, then sort them by frame range": {
+      "intents": [
+        "select project NOVA",
+        "read shot list"
+      ],
+      "failed": false,
+      "ms": 1338.1044999987353
+    },
+    "Open shot sh0050, look at the shot description and frame range, shift the frame range ten frames later": {
+      "intents": [
+        "open shot sh0050",
+        "read frame range of sh0050",
+        "read frame range ten frames later"
+      ],
+      "failed": false,
+      "ms": 1545.6195000151638
+    },
+    "Approve version v003 then play it": {
+      "intents": [
+        "open version v003",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1432.5112999940757
+    },
+    "Select task ORBIT_sh0040_anim and assign it to Sam": {
+      "intents": [
+        "select task ORBIT_sh0040_anim",
+        "assign it to Sam"
+      ],
+      "failed": false,
+      "ms": 1485.9603999939281
+    },
+    "set the task status to in progress, then block the task": {
+      "intents": [
+        "set in progress",
+        "block the task"
+      ],
+      "failed": false,
+      "ms": 1490.651699976297
+    },
+    "Print the version notes. play the selected version": {
+      "intents": [
+        "read version notes",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1236.3507999980357
+    },
+    "Open the latest version, then compare it with the previous version": {
+      "intents": [
+        "open version latest",
+        "open version previous"
+      ],
+      "failed": false,
+      "ms": 1241.1108999804128
+    },
+    "um submit a simulated failing review job and then retry the failed job": {
+      "intents": [
+        "submit failing review job",
+        "read failed job"
+      ],
+      "failed": false,
+      "ms": 1181.6772000165656
+    },
+    "look at the failed review job; delete the failed review job": {
+      "intents": [
+        "read failed job",
+        "delete the failed review job"
+      ],
+      "failed": false,
+      "ms": 1199.004199996125
+    },
+    "Lock the shot detail panel and check the job monitor": {
+      "intents": [
+        "Lock the shot detail panel and check the job monitor"
+      ],
+      "failed": false,
+      "ms": 1168.5169999836944
+    },
+    "ok read the notes, then translate them into French, then add a review note about the comp": {
+      "intents": [
+        "read version notes",
+        "translate them into French",
+        "add review note about the comp"
+      ],
+      "failed": false,
+      "ms": 1300.5445000017062
+    },
+    "Open sh0040 and then tag the shot as final": {
+      "intents": [
+        "open shot sh0040",
+        "tag the shot as final"
+      ],
+      "failed": false,
+      "ms": 1327.701200003503
+    },
+    "Duplicate the animation task, set the task status to pending review": {
+      "intents": [
+        "Duplicate the animation task",
+        "set pending review animation"
+      ],
+      "failed": false,
+      "ms": 1326.3737999950536
+    },
+    "play it, then loop it, then read its notes": {
+      "intents": [
+        "play version",
+        "loop it",
+        "read version notes"
+      ],
+      "failed": false,
+      "ms": 1474.6456999855582
+    },
+    "Could you open shot sh0040, then open the latest version, then download it": {
+      "intents": [
+        "open shot sh0040",
+        "open version latest",
+        "download it"
+      ],
+      "failed": false,
+      "ms": 1464.5715999940876
+    },
+    "Create a new shot and then open shot sh0100": {
+      "intents": [
+        "Create a new shot",
+        "open shot sh0100"
+      ],
+      "failed": false,
+      "ms": 1476.2391000112984
+    },
+    "choose the NOVA project and rename it": {
+      "intents": [
+        "select project NOVA",
+        "rename it"
+      ],
+      "failed": false,
+      "ms": 1463.5442999715451
+    },
+    "show me the list of shots, then filter it by status for me": {
+      "intents": [
+        "read shot list",
+        "filter it by status for me"
+      ],
+      "failed": false,
+      "ms": 1386.4776999980677
+    },
+    "Export the notes as a PDF and then email the PDF to Priya": {
+      "intents": [
+        "Export the notes as a PDF and then email the PDF to Priya"
+      ],
+      "failed": false,
+      "ms": 1279.486999992514
+    },
+    "I'd like you to submit a review job, then check the job monitor, then email me when it finishes": {
+      "intents": [
+        "submit review job",
+        "read job result",
+        "email me when it finishes"
+      ],
+      "failed": false,
+      "ms": 1364.5551000081468
+    },
+    "Select the latest version, then approve it": {
+      "intents": [
+        "open version latest",
+        "approve it"
+      ],
+      "failed": false,
+      "ms": 1381.7659000051208
+    },
+    "Make the preview full screen and then play the selected version": {
+      "intents": [
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1242.2073000052478
+    },
+    "Open shot sh0020; show me the version history": {
+      "intents": [
+        "open shot sh0020",
+        "open version"
+      ],
+      "failed": false,
+      "ms": 1237.213199987309
+    },
+    "go ahead and pick the ORBIT project and then close it": {
+      "intents": [
+        "select project ORBIT",
+        "close it"
+      ],
+      "failed": false,
+      "ms": 1098.2610000064597
+    },
+    "Reopen the animation task, then set the task status to in progress": {
+      "intents": [
+        "select task animation",
+        "set in progress"
+      ],
+      "failed": false,
+      "ms": 1059.1321999963839
+    },
+    "Throw away the shot list": {
+      "intents": [
+        "Throw away the shot list"
+      ],
+      "failed": false,
+      "ms": 1095.9880000154953
+    },
+    "Trash the selected version": {
+      "intents": [
+        "Trash the selected version"
+      ],
+      "failed": false,
+      "ms": 1008.4065000119153
+    },
+    "Bookmark shot sh0100": {
+      "intents": [
+        "Bookmark shot sh0100"
+      ],
+      "failed": false,
+      "ms": 939.3866000173148
+    },
+    "Can you send the notes to Priya": {
+      "intents": [
+        "Can you send the notes to Priya"
+      ],
+      "failed": false,
+      "ms": 889.9454000056721
+    },
+    "print the job monitor": {
+      "intents": [
+        "print the job monitor"
+      ],
+      "failed": false,
+      "ms": 888.0239000136498
+    },
+    "group the shots by status": {
+      "intents": [
+        "group the shots by status"
+      ],
+      "failed": false,
+      "ms": 876.3293999945745
+    },
+    "Please hide the notes panel": {
+      "intents": [
+        "Please hide the notes panel"
+      ],
+      "failed": false,
+      "ms": 858.9208000048529
+    },
+    "pin the version preview": {
+      "intents": [
+        "pin the version preview"
+      ],
+      "failed": false,
+      "ms": 842.6701999851502
+    },
+    "log out": {
+      "intents": [
+        "log out"
+      ],
+      "failed": false,
+      "ms": 813.5080999927595
+    },
+    "flip the preview horizontally": {
+      "intents": [
+        "flip the preview horizontally"
+      ],
+      "failed": false,
+      "ms": 810.3928999917116
+    },
+    "undo the last review note": {
+      "intents": [
+        "undo the last review note"
+      ],
+      "failed": false,
+      "ms": 811.5033999783918
+    },
+    "I want you to ship the version to the client": {
+      "intents": [
+        "submit review job ship the version to the client"
+      ],
+      "failed": false,
+      "ms": 832.7405999880284
+    },
+    "change the task status to approved": {
+      "intents": [
+        "change the task status to approved"
+      ],
+      "failed": false,
+      "ms": 864.0353999799117
+    },
+    "set the shot status to in progress": {
+      "intents": [
+        "set in progress the shot status"
+      ],
+      "failed": false,
+      "ms": 867.3402999993414
+    },
+    "submit a lighting task": {
+      "intents": [
+        "submit review job lighting"
+      ],
+      "failed": false,
+      "ms": 846.0400000039954
+    },
+    "read the frame range of the selected version": {
+      "intents": [
+        "read frame range of the selected version"
+      ],
+      "failed": false,
+      "ms": 846.787399990717
+    },
+    "start the review job again please": {
+      "intents": [
+        "submit review job start the review job again please"
+      ],
+      "failed": false,
+      "ms": 862.4138000013772
+    },
+    "select the latest review note": {
+      "intents": [
+        "read version notes latest"
+      ],
+      "failed": false,
+      "ms": 851.8173999909777
+    },
+    "choose a different theme for the panels": {
+      "intents": [
+        "choose a different theme for the panels"
+      ],
+      "failed": false,
+      "ms": 890.6330000027083
+    },
+    "open the notes in a new window": {
+      "intents": [
+        "read version notes"
+      ],
+      "failed": false,
+      "ms": 830.7230000209529
+    },
+    "Could you expand the shot detail panel": {
+      "intents": [
+        "Could you expand the shot detail panel"
+      ],
+      "failed": false,
+      "ms": 815.4083999979775
+    },
+    "add a version to the shot": {
+      "intents": [
+        "open version"
+      ],
+      "failed": false,
+      "ms": 788.426300015999
+    },
+    "um watch the failed review job": {
+      "intents": [
+        "read failed job"
+      ],
+      "failed": false,
+      "ms": 738.1085999950301
+    },
+    "play the shot list": {
+      "intents": [
+        "read shot list"
+      ],
+      "failed": false,
+      "ms": 737.0633999817073
+    },
+    "Switch to project NOVA and then rename it": {
+      "intents": [
+        "select project NOVA",
+        "rename it"
+      ],
+      "failed": false,
+      "ms": 819.5229000120889
+    },
+    "open shot sh0200, then bookmark it": {
+      "intents": [
+        "open shot sh0200",
+        "bookmark it"
+      ],
+      "failed": false,
+      "ms": 979.5141999784391
+    },
+    "Throw away the latest version and play the selected version": {
+      "intents": [
+        "open version latest",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1090.3804999834392
+    },
+    "Please check the job monitor, then print it": {
+      "intents": [
+        "read job result"
+      ],
+      "failed": false,
+      "ms": 1108.9618999976665
+    },
+    "show me the list of shots, then open shot sh0100, then sort the versions by date": {
+      "intents": [
+        "read shot list",
+        "open shot sh0100",
+        "sort the versions by date"
+      ],
+      "failed": false,
+      "ms": 1269.992799992906
+    },
+    "Send the notes to Priya; add a review note about the comp": {
+      "intents": [
+        "add review note about the comp"
+      ],
+      "failed": false,
+      "ms": 1149.9295999819878
+    },
+    "Open the latest version, then read its notes, then resolve them": {
+      "intents": [
+        "open version latest",
+        "read version notes",
+        "resolve them"
+      ],
+      "failed": false,
+      "ms": 1254.6458000142593
+    },
+    "Mute the preview and then play it": {
+      "intents": [
+        "Mute the preview",
+        "play version"
+      ],
+      "failed": false,
+      "ms": 1349.8259999905713
+    },
+    "pick the NOVA project and close it when you are done": {
+      "intents": [
+        "select project NOVA"
+      ],
+      "failed": false,
+      "ms": 1082.7082000032533
+    },
+    "ok start the task NOVA_sh0010_anim, then assign it to Sam": {
+      "intents": [
+        "select task NOVA_sh0010_anim",
+        "set pending review Sam"
+      ],
+      "failed": false,
+      "ms": 1245.7757000229321
+    },
+    "Cancel the failed review job. submit a review job": {
+      "intents": [
+        "Cancel the failed review job.",
+        "submit review job"
+      ],
+      "failed": false,
+      "ms": 1159.059099998558
+    },
+    "select task NOVA_sh0100_comp, then rename it, then set the task status to pending review": {
+      "intents": [
+        "select task NOVA_sh0100_comp",
+        "rename it",
+        "set pending review"
+      ],
+      "failed": false,
+      "ms": 1351.262999989558
+    },
+    "Look at the failed review job and then email the logs to Maya": {
+      "intents": [
+        "read failed job",
+        "email the logs to Maya"
+      ],
+      "failed": false,
+      "ms": 1469.1964999947231
+    },
+    "Approve version v004 and lock the shot": {
+      "intents": [
+        "open version v004",
+        "Approve version v004 and lock the shot"
+      ],
+      "failed": false,
+      "ms": 1476.1067999934312
+    },
+    "Can you open shot sh0010, then look at the frame range, then export it to a spreadsheet": {
+      "intents": [
+        "open shot sh0010",
+        "read frame range of sh0010",
+        "export it to a spreadsheet"
+      ],
+      "failed": false,
+      "ms": 1703.966400003992
+    },
+    "read the notes and then compare them with the last round for me": {
+      "intents": [
+        "read version notes",
+        "compare them with the last round for me"
+      ],
+      "failed": false,
+      "ms": 1571.234100003494
+    }
+  }
+}

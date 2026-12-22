@@ -1,0 +1,199 @@
+"""Offline action checks for whole-scenario matches that contain extra work."""
+
+import csv
+from pathlib import Path
+
+import pytest
+
+from clew import (
+    Fact,
+    ObservedState,
+    PhraseResolution,
+    Plan,
+    PlannedStep,
+    Planner,
+    Scenario,
+    SearchIndex,
+    Step,
+    StepKind,
+    StepRole,
+    Target,
+    load_library,
+)
+from request_suite import FIXTURES, initial
+from test_request_regressions import resolve
+from test_selective_matching import FAIL, REPLAY, REVIEW, SHOTS, START, Recorded, SplitRecorder
+
+BENCHMARKS = Path(__file__).resolve().parents[1] / "benchmarks"
+
+
+@pytest.fixture(scope="module")
+def check():
+    with pytest.MonkeyPatch.context() as patch:
+        patch.syspath_prepend(str(BENCHMARKS))
+        from splitter.generalization.action_check import check_actions
+
+        yield check_actions
+
+
+@pytest.fixture(scope="module")
+def checked(check):
+    from splitter.generalization.selective import HybridPlanner
+
+    class Checked(HybridPlanner):
+        def fallback(self, request, state, **kwargs):
+            plan = super().fallback(request, state, **kwargs)
+            if plan and self.allows(request, plan):
+                return check(self, request, state, plan)
+            return plan
+
+    lib = load_library(FIXTURES / "scenarios")
+    index = SearchIndex.build(lib)
+
+    def run(case, reasoner):
+        planner = Checked(
+            lib, index, itemizer=reasoner, judge=reasoner, resolve_phrase=resolve,
+            text_slots=("body",),
+        )
+        return planner.plan_request(case["request"], initial(case))
+
+    return run
+
+
+@pytest.mark.parametrize(
+    "number, path, intents, choice",
+    [
+        (8, SHOTS[1:], None, None),
+        (9, SHOTS[1:], None, None),
+        (10, SHOTS[1:], ["show all the shots for this project"], 1),
+        (33, ["play_version/play-preview"], None, None),
+        (51, FAIL, None, None),
+        (52, FAIL, None, None),
+        (59, REVIEW[1:], None, None),
+        (62, REVIEW[1:], None, None),
+        (79, [START[0], START[-1]], ["go to the animation task", "set it to in progress"], 0),
+    ],
+)
+def test_keep_the_nine_successes_without_reselecting(checked, number, path, intents, choice):
+    case = REPLAY[f"archive-ph0_{number:03}"]
+    model = Recorded(case["request"], intents, choice)
+    plan = checked(case, model)
+    assert plan.path == path and not plan.requires_review
+    assert model.intents is None and model.choice is None
+
+
+def test_decline_previous_unsupported_suggestions(checked):
+    source = BENCHMARKS / "splitter" / "generalization" / "selective-audit.tsv"
+    with source.open(encoding="utf-8", newline="") as stream:
+        cases = [
+            REPLAY[r["case"]]
+            for r in csv.DictReader(stream, delimiter="\t")
+            if r["hybrid_outcome"] == "suggested"
+        ]
+    assert len(cases) == 14
+    for case in cases:
+        assert checked(case, SplitRecorder()).path == ["GAP"], case["request"]
+
+
+@pytest.mark.parametrize(
+    "text, path",
+    [
+        ("read job result job monitor", ["check_job/check-review"]),
+        ("set pending review", REVIEW[1:]),
+        ("set pending review animation", REVIEW[1:]),
+        ("set in progress task status", START[-1:]),
+        ("set in progress", START[-1:]),
+        ("set in progress teh task", START[-1:]),
+        ("set in progress task statujs", START[-1:]),
+        ("read frame range of sh0040", ["inspect_shot/read-shot-frames"]),
+        ("read version notes THE", ["read_notes/read-version-notes"]),
+        ("play version sh0040", ["GAP"]),
+        ("play version loop", ["GAP"]),
+        ("read version notes shot description", ["GAP"]),
+        ("submit review job lighting", ["GAP"]),
+    ],
+)
+def test_short_requests_preserve_scope_and_outcome(checked, text, path):
+    plan = checked({"request": text, "screen": "screen-35"}, SplitRecorder())
+    assert plan.path == path
+
+
+def test_shortened_text_request_still_requires_a_validated_body(checked):
+    case = {"request": "add review note about the comp", "screen": "screen-35"}
+    assert checked(case, SplitRecorder()).bindings["body"] == "the comp"
+    case["request"] = "add review note Maybe add one"
+    assert checked(case, SplitRecorder()).path == ["GAP"]
+
+
+@pytest.fixture(scope="module")
+def original(check):
+    from splitter.generalization.selective import HybridPlanner
+
+    library = load_library(FIXTURES / "scenarios")
+    return HybridPlanner(
+        library,
+        SearchIndex.build(library),
+        itemizer=SplitRecorder(),
+        judge=SplitRecorder(),
+        resolve_phrase=resolve,
+        text_slots=("body",),
+    )
+
+
+@pytest.mark.parametrize(
+    "number, changed",
+    [
+        (51, "Fire off a review job that will fail tomorrow"),
+        (51, "Fire off a review job that will not fail on purpose"),
+        (51, "Fire off a review job that will fail later on purpose"),
+        (52, "Start a fake failing review job tomorrow"),
+        (52, "Start a failing review job again"),
+        (52, "Do not start a fake failing review job"),
+        (59, "Delete the task over for review"),
+        (59, "Read the task over for review"),
+        (59, "Hand the task over for review unless I cancel"),
+        (33, "Play my version"),
+    ],
+)
+def test_even_a_good_proposal_must_respect_the_original_wording(check, original, number, changed):
+    case = REPLAY[f"archive-ph0_{number:03}"]
+    state = initial(case)
+    plan = original.plan_request(case["request"], state)
+    assert not plan.gaps
+    assert check(original, changed, state, plan).path == ["GAP"]
+
+
+def test_rebuild_only_the_prerequisites_the_host_authorizes(check):
+    selected = Fact.of("selected", folder="work")
+    pick = Step(
+        "pick",
+        action="open a folder",
+        blue=Target("folders"),
+        phrases=("open the work folder",),
+        results_in=frozenset({selected}),
+    )
+    read = Step(
+        "read",
+        look="the folder details",
+        orange=Target("details"),
+        phrases=("read the folder details",),
+        requires=frozenset({selected}),
+    )
+    lib = {"files": Scenario("files", (pick, read))}
+    planner = Planner(lib, SearchIndex.build(lib))
+    text = "read folder details"
+    steps = tuple(
+        PlannedStep(StepKind.GUIDED, StepRole.MATCH, text, (0,), "files", step)
+        for step in (pick, read)
+    )
+    broad = Plan((text,), steps, 1)
+    # A ranked match is not enough to pick a missing record on its own.
+    assert check(planner, text, ObservedState(), broad).path == ["GAP"]
+    planner.resolve_phrase = lambda match, state: PhraseResolution(
+        before=() if state.has(selected) else ("files/pick",)
+    )
+    needed = check(planner, text, ObservedState(), broad)
+    assert needed.path == ["files/pick", "files/read"]
+    assert needed.steps[0].role == StepRole.FILL
+    current = ObservedState(selection={"folder": "work"}, facts=frozenset({selected}))
+    assert check(planner, text, current, broad).path == ["files/read"]

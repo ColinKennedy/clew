@@ -1,0 +1,851 @@
+# Optional · Let a request choose the workflow
+
+Start with [the shot list](README.md). Use planning when a person supplies
+a goal and you need to choose the steps. If your toolbar already knows which
+scenario to run, `replay` is enough.
+
+## Required for search · Build the index
+
+Save **`build_index.py`**. Run `uv run python build_index.py` when you
+publish a changed scenario library. Ship the index and matching scenarios
+together. Your running app can load them once and reuse the planner.
+
+```python build_index.py
+from clew import SearchIndex
+from shots import library
+
+index = SearchIndex.build(library)
+index.save("shot-index")
+assert not SearchIndex.load("shot-index").verify(library)
+```
+
+This uses keyword search. For optional meaning search, supply an `Embedder`
+to `SearchIndex.build` and make its model available at runtime. The CLI
+equivalent for keyword search is `clew index scenarios --output shot-index --no-embeddings`.
+
+## Optional · Run a route from known intents
+
+Save **`ranking.yaml`**. Words that occur in every scenario score poorly
+in keyword search. With just one scenario we lower the raw keyword threshold
+and still require word overlap. Start with the defaults for a larger library.
+The beam width keeps up to four competing routes at each point in the request.
+
+```yaml ranking.yaml
+min_keyword: 0.01
+beam_width: 4
+use_meaning: false
+```
+
+Save **`route.py`**. An intent is one goal. A route can combine steps from
+several workflows. Here we use one goal and check the selected shot.
+
+```python route.py
+from clew import Planner, PlanStatus, PlanTracker, RankingConfig, TrackingConfig
+from shots import ShotList
+
+app = ShotList()
+planner = Planner.from_paths("scenarios", "shot-index", config=RankingConfig.load("ranking.yaml"))
+plan = planner.plan(["open shot in the shot list"], app.observe(), trace=True)
+assert plan.path == ["open_shot/pick-shot"]
+tracker = PlanTracker(app, TrackingConfig(ask_threshold=2), library=planner.lib)
+state = tracker.start(plan, {"shot": "sh0050"})
+events = tracker.run(state)
+assert state.status == PlanStatus.DONE, events
+assert app.selected == "sh0050"
+```
+
+The plan describes the initial route. The tracker stores progress separately.
+For a Next button, call `tracker.tick(state)` once per advance. It reads the
+live screen and can skip work the user already did. `run` continues until
+it finishes or needs help. Present questions to the user and pass the reply
+to `tracker.answer`. When a job finishes, tick again to detect the result.
+
+## Write alternative phrases
+
+For each common action, write a direct command and a couple of everyday
+alternatives. Keep the same target, number of items and effect. “Pull up
+sh0040” means open one shot. “Open every shot” changes the scope. “Delete
+sh0040” changes the action. Neither belongs on the open-shot step.
+
+Put one `# example:` comment per phrase under the step's `# step:` line
+as in the [first lesson](README.md). Use a separate `<shot>` word where
+the value varies. The spelling of a real ID matters. A phrase needs no
+regular expression, extra file or model. A step with no examples continues
+to use ordinary ranking.
+
+In the [first study](design/fast-path-plan.md#which-words-helped), one
+example per action covered 17 of 75 supported requests. Several covered 37.
+Adding descriptions of the intended results brought that to 42. These
+figures describe the prototype. The [production replay](design/production-phrases.md)
+checks the full sequence on real screens. Test your phrases against your own requests,
+including a few that must leave the screen alone.
+
+ClewKit builds the phrase list once per planner. It also recognizes some
+English variations. For example, if you write “play the selected clip”,
+“watch the selected clip” and “play the newest clip” for the same step,
+it can try “watch the newest clip”. The rest of the phrase must fit.
+A question such as “what's the status?” can match a step that only shows
+the status. It cannot authorize a change. Use `suggest_phrases(step)` to
+review further possibilities. It never saves or enables its suggestions.
+
+Write pairs that differ in just one place. For a single selection step,
+try “open the latest version” and “open the latest take”, then “open
+the newest version” and “open the newest take”. If you also write “show
+the newest version”, ClewKit can reuse “take” there. Keep the examples
+on the same step. “Latest” and “selected” can point to different records.
+Test with an older record selected so you can tell the difference.
+
+## Optional · Accept free text and handle uncovered requests
+
+Save **`chat.py`**. It checks the shot against the app's records. If the
+request contains a second instruction it can't handle, it leaves the entire
+request for the host. Run it after building the index.
+
+```python chat.py
+from collections.abc import Collection
+
+from clew import (
+    Fact,
+    GapFillResult,
+    ObservedState,
+    PhraseMatch,
+    PhraseResolution,
+    Pin,
+    Planner,
+    PlanStatus,
+    PlanTracker,
+    RankingConfig,
+)
+from clew.session import Session, Turn
+from shots import SHOT_IDS, ShotList
+
+
+def resolve(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:
+    shot = match.values.get("shot")
+    if match.ref != "open_shot/pick-shot" or shot not in SHOT_IDS:
+        return None
+    return PhraseResolution(bindings=match.values)
+
+
+class Help:
+    def choose(self, slot: str, intent: str, state: ObservedState) -> dict[str, str] | None:
+        if slot == "shot" and SHOT_IDS:
+            return {"shot": SHOT_IDS[-1]}
+        return None
+
+    def fill(self, facts: Collection[Fact], intent: str, pins: Collection[Pin]) -> GapFillResult:
+        if facts or intent != "help":
+            return GapFillResult(False, "I can only show help")
+        print("Choose a shot in the list to open it.")
+        return GapFillResult(True)
+
+
+app = ShotList()
+config = RankingConfig.load("ranking.yaml")
+planner = Planner.from_paths("scenarios", "shot-index", config=config, resolve_phrase=resolve)
+session = Session(planner, PlanTracker(app, library=planner.lib), Help())
+
+
+def handle(request: str) -> bool:
+    plan = planner.plan_request(request, app.observe())
+    if plan.gaps and request != "help":
+        return False
+    events = session.start_plan(plan)
+    assert session.state is not None and session.state.status == PlanStatus.DONE, events
+    session.turn(Turn.ABANDON)
+    return True
+
+
+for text, expected in (
+    ("Open shot sh0040", "sh0040"),
+    ("pull up sh0050", "sh0050"),
+    ("go to shot sh0040", "sh0040"),
+    ("help", "sh0040"),
+):
+    assert handle(text)
+    assert app.selected == expected
+
+for refusal in (
+    "delete sh0050",
+    "open every shot",
+    "choose any shot except sh0040",
+    "pull up sh9999",
+    "open shot sh0050 then delete it",
+):
+    assert not handle(refusal)
+    assert app.selected == "sh0040"
+
+proposal = session.propose("Pick a shot, any shot")
+assert proposal.unbound == {"shot": 0}
+assert not proposal.defaults
+assert app.selected == "sh0040"
+session.approve()
+assert session.state is not None and session.state.status == PlanStatus.DONE
+assert app.selected == "sh0050"
+```
+
+Try adding `# example: show me <shot>` under `# step: pick-shot` and test
+“show me sh0050”. Also test “show me every shot”. Reload the planner
+after changing comments. Rebuild the search index when you change action
+text or tips.
+
+`plan_request` checks the entire request before calling your optional
+itemizer. An unrelated request or a request missing its starting selection
+can still go through normal planning with an itemizer. If the current screen
+supports only part of a request, two steps tie or a lookup fails within
+the current selection, you get one gap. You can ask a question, show help
+or let your host handle that gap. The example above handles “help” and
+choosing a shot. Leave `resolve_phrase` out for simple steps with no slots.
+
+For larger apps, check the current parent in `state.selection` and require
+one exact record. For instance, the same shot code might exist in two
+projects. Return `None` for an unknown or ambiguous ID. The planner uses
+verified values automatically and ignores example rows for these matches.
+If a step selects a record such as “the newest version”, return its real
+ID in `PhraseResolution.selections`. For a request like “play the newest
+version”, `before` can name the existing selection step to run first.
+If an action leaves an enclosing selection intact, list its kind in
+`PhraseResolution.preserve_selections`. For example, opening a version can
+keep `project` available while resolving the next shot in the request.
+ClewKit checks each step's requirements and pins. When the user changes
+the selected record before an action, the tracker pauses.
+
+For a step that only selects one record, a user can write “open sh0150
+then 0130 and 0010”. ClewKit carries the letters from the last ID across
+consecutive numbers of the same width. The host must verify each full ID
+in the same context. If `0130` is also a record of its own, or if `sh0130`
+doesn't exist, ClewKit leaves the whole request for clarification. The
+user can spell out each ID to remove the ambiguity. This needs no extra
+examples in the feature file.
+
+Use `text_slots=("body",)` for a field that may contain several unquoted
+words. The host must still check the content and destination. Quotes keep
+a phrase such as “wait, then play” together. For read-only steps the
+resolver can set `answer` to a field name. Read it from the screen after
+the plan finishes and check that the selection still matches the step's
+`guard` before reporting it.
+
+Keep the same session while the user works. If they change screens, simply
+advance. Fresh observation and repair do not depend on classifying chat
+messages. Hosts that also want explicit pause and resume can route an unrelated message
+through `session.turn(Turn.DETOUR, message)` and a return through
+`session.turn(Turn.RESUME)`. A chat classifier can return `Turn.REVISE`
+for a correction to the same task, including after a detour. Route it to
+`revise_plan` with the correction and any rejected step numbers. If the
+host interprets the correction, pass the full ordered `revised_intents`,
+including unchanged intents. The user can review the revision before
+approving it. For an unresolved gap, pass a text reply to
+`session.supply_gap_input` or call `session.recheck_gap()` after a form
+changes the app.
+
+## Let the app choose a record
+
+“Open shot sh0040” names a record. “Pick a shot, any shot” gives the app
+permission to choose one. A missing or misspelled ID never gives that
+permission. Keep the ordinary `# example: open shot <shot>` line, the
+selection target and the result `Then shot "<shot>" is selected`. The
+example above adds one optional method to the existing GapFiller.
+
+1. Call `Session.propose` to review the plan. `proposal.unbound` shows the
+   first step that needs a value, starting at zero. No example row fills
+   this choice. The user can supply an ID with `session.bind({"shot": "sh0050"})`.
+   If both the project and shot are missing, the user can enter either
+   first. ClewKit waits for both before verifying the shot in its project.
+2. On approval, or on the first advance in step-by-step mode, the session
+   asks `choose(slot, intent, state)` for any remaining choice. It receives
+   the selection clause and the current screen, including pins and any
+   parent already checked during review. Return a mapping of IDs, including
+   a missing parent when needed, or `None` to ask the user. Leave the UI
+   untouched. This example takes the last row. Use a rule that makes sense
+   for your app.
+3. ClewKit passes the IDs through `resolve_phrase` and checks the whole
+   sequence before sending a step to the driver. If the user switches to
+   a different record, the next dependent action pauses. An unanswered
+   choice needs a real ID before the plan can continue.
+
+A GapFiller with only `fill` can select the record itself. It receives a
+requirement such as `selected(shot=*)`, the short request and the pins.
+ClewKit checks the observed selection and skips work already done. If
+the data is loading, `defer_until` can tell ClewKit when to retry. If a
+project was typed but is still off screen, the session asks for the shot
+instead of asking `fill` to act in a different project.
+
+This works for one choice at the start of a request. “Open its latest
+version” can then use the chosen shot when an existing step selects that
+version. A request to publish or edit an unspecified record needs more
+information. See the [measured examples and limits](design/delegated-requests.md).
+
+## Optional · Let the user review a plan, reject steps and try again
+
+A request is not always understood the first time. Instead of running a plan
+at once, ask for a proposal, show its steps, and let the user mark the bad
+ones. Save **`review.py`**.
+
+```python review.py
+from collections.abc import Collection, Sequence
+
+from clew import Fact, GapFillResult, Pin, Planner, PlanStatus, PlanTracker, RankingConfig, Step
+from clew.session import Session
+from shots import ShotList
+
+
+class Requests:
+    def itemize(self, request: str) -> list[str]:
+        return [part.strip() for part in request.split(" then ")]
+
+    def judge(self, intent: str, candidates: Sequence[Sequence[Step]]) -> list[int]:
+        return list(range(len(candidates)))
+
+
+class Help:
+    def fill(self, facts: Collection[Fact], intent: str, pins: Collection[Pin]) -> GapFillResult:
+        print("Choose a shot in the list to open it.")
+        return GapFillResult(True)
+
+
+app = ShotList()
+config = RankingConfig.load("ranking.yaml")
+requests = Requests()
+planner = Planner.from_paths(
+    "scenarios", "shot-index", config=config, itemizer=requests, judge=requests,
+    ui_surfaces={"shot_list": "standalone"},
+)
+session = Session(planner, PlanTracker(app, library=planner.lib), Help())
+
+# 1. Propose. Nothing runs. `unbound` says which slot is first needed by which step.
+proposal = session.propose("open shot in the shot list", ui_preferences=["standalone"])
+assert proposal.plan.path == ["open_shot/pick-shot"]
+assert proposal.plan.steps[0].scores["ui_preference"] == 1.0
+assert proposal.unbound == {"shot": 0} and app.selected is None
+
+# 2. The user rejects step 1 and explains. The step is banned for this request only.
+retry = session.revise([0], "I do not want to pick a row")
+assert retry.revision == 1 and retry.plan.path == ["GAP"]
+
+# 3. Values can be typed by the user (or filled in by your AI) at any time.
+session.bind({"shot": "sh0040"})
+session.propose("open shot in the shot list then help")
+session.bind({"shot": "sh0050"})
+events = session.approve()
+assert session.state is not None and session.state.status == PlanStatus.DONE, events
+assert app.selected == "sh0050"
+
+# 4. A detour: the user went elsewhere and the selection is gone. Continue at step 1
+#    from the screen as it is now. Only what that step needs is repaired.
+app.selected = None
+session.jump_to(0)
+assert app.selected == "sh0050"
+```
+
+`revise` keeps every step the user did not reject and plans the rest again.
+A rejected step is banned only for the intents it served in this request. It
+is not remembered for later requests. Several retries add up. Pass the user's
+free text as `note`. If your itemizer also has
+`itemize_guided(request, previous, feedback)`, it can split the request
+differently. If your judge also has `judge_guided(intent, candidates,
+feedback)`, it can use the text to break ties. `feedback` is a
+`clew.Feedback` with the note and a plain-words description of each rejected
+step. Without those methods, the rejected steps are still banned.
+
+`proposal.bindings` holds the slot values. `proposal.defaults` names the ones
+that are only example values, so your chat can show a field for the real
+value. Type into that field, or let the AI fill it, then call `session.bind`.
+
+`revise` also works on running and completed plans. A running plan pauses
+during review. Accepted completed steps keep their progress. Reject a completed
+step to plan a correction from the current screen. Actions already taken stay
+applied. Call `approve` to run the correction. The ban also applies when the
+tracker looks for an automatic repair step. `session.discard()` drops the
+revision and keeps the original plan's completed or paused status.
+
+A request that no scenario covers is not an error. `PlanTools.propose_plan`
+returns `covered: false`, the `uncovered_intents` and a `guidance` text. The
+text tells the calling agent that this is not a dead end: do that part another
+way, rephrase, or ask the user a follow-up question. `approve_plan` on a plan
+with nothing covered fails with the same text. A partly covered plan can still
+run, and the guidance names only the uncovered part.
+
+Plan steps with `needs_host_help: true` are gaps. The host chooses how to
+handle them, such as using app logic, asking the user, or using an AI model.
+
+**Detours are expected.** `jump_to(index)` (0-based) continues at any step
+from whatever the screen shows now, even after the user left the plan for
+several turns. It skips earlier pending steps, re-observes the app, and fixes
+only what that step needs, by a curated step, your gap filler or a question.
+It never asks the user to return to an earlier screen.
+
+For a user-led walkthrough, pass `PlanTracker(driver, library=library, stepwise=True)`
+to `Session`. Approval makes the first step current. Call `session.advance()` once per
+user request. It checks the actual screen, handles at most one step and returns.
+An inserted repair can become the next step. Refresh the card after every call, even
+when approval returns no events. The default tracker still runs until blocked or done.
+
+To reserve a step for the person, add `perform: user` alongside its `blue` target
+in the layout sidecar. Include a `When` and a result the host can observe. In a stepwise
+session the driver never performs that action. The user does it, then requests a check.
+The tracker holds the step until the observed facts satisfy the result. A jump cannot
+skip a pending personal action. Automated scenario replay can still exercise the driver.
+
+A host can use **Revisit** to restore a completed step's view without running it. The
+host keeps these snapshots in memory. Changing the view preserves edits, jobs and plan
+progress. See [the walkthrough design](design/interactive-plan-walkthrough.md).
+
+## Using planning from an AI system
+
+The AI system uses MCP alone. It discovers the available tools, calls them
+and reads the results. The Python examples on this page are for the host or
+planning service. The AI needs no Python setup, chat card or direct session
+access. The planning tools are
+`propose_plan`, `revise_plan`, `set_slots`, `approve_plan`, `advance_plan`, `continue_at_step`,
+`plan_status` and `show_plan` (reads the current plan, changes nothing).
+Step numbers start at 1.
+
+In a stepwise session, check `current_step` and `requires_user_input` in the result.
+Wait for a user request before calling `advance_plan`. Use `show_plan` to refresh
+progress without advancing.
+
+### Encouraging the AI to plan
+
+An AI often skips a tool when nothing says when to use it. Call
+`clew.plan_tools.planning_guide(planner)` and add the returned text to your
+agent's prompt. It tells the AI to try `propose_plan` first and lists the tasks
+your scenarios cover, with example requests. Build it again when scenarios change. It lists up
+to 40 scenarios. `clew.mcp_server.build_server` includes the text in its server
+instructions when given `plan`. With `register_planning`, add it yourself.
+
+**Planning cannot call itself.** While the session waits for a plugin or driver
+(a gap filler, itemizer, judge, classifier and so on), another call to
+the same session is refused. Otherwise the AI doing that work would wait
+for the plan while the plan waited for the AI. The caller sees a tool error
+asking it to finish with its other tools. An unrelated call from another thread
+waits up to a second for its turn first. Direct Python calls raise
+`clew.handoff.PlanningBusy`. Tell your gap-filling AI not to plan, so it doesn't
+waste a call finding out.
+
+### Continuing and restoring a view
+
+Use `advance_plan()` to take the next step from the user's current screen.
+Use `continue_at_step(step=4)` to change where execution continues. Both
+work without saved views. Going backwards with `continue_at_step(step=3)`
+can run step 3 again, so avoid it when the user only wants to see the old view.
+
+**Saved views are opt-in.** With no provider, the server omits
+`restore_plan_view` and `show_plan` has no `saved_views` field. To revisit
+a view, check the tool list and the numbers in `show_plan().saved_views`.
+Call `restore_plan_view(step=3)` only on an explicit request. Use 0 for
+the starting view when listed. The result includes `restored` and the plan
+with its progress unchanged. A pin or a deleted selection can prevent
+restoration. Tell the user why and leave the plan in place.
+
+### Optional host setup for saved views
+
+Supply a `clew.plugins.ViewProvider` when creating the live session.
+An object with the three methods below works without inheritance.
+Keep the snapshot contents in the application. Return a unique handle
+for each capture. Check current pins and selection validity on the UI
+thread before applying a view. Raise `ValueError` with a user-safe reason
+to refuse a restore. Leave data, jobs and the current pins intact.
+
+Save **`views.py`** alongside the earlier examples. Run it after
+`build_index.py`. This example reuses the planner from `review.py` and
+creates a new shot list. It exercises the handlers behind MCP locally
+so the example also works without the optional MCP package.
+
+```python views.py
+from uuid import uuid4
+
+from clew import PlanTools, PlanTracker
+from clew.session import Session
+from review import Help, planner
+from shots import ShotList
+
+
+class ShotViews:
+    def __init__(self, app: ShotList) -> None:
+        self.app = app
+        self.saved: dict[str, str | None] = {}
+
+    def capture_view(self) -> str:
+        handle = uuid4().hex
+        self.saved[handle] = self.app.selected
+        return handle
+
+    def restore_view(self, handle: str) -> None:
+        if self.app.pins:
+            raise ValueError("The shot list is pinned.")
+        if handle not in self.saved:
+            raise ValueError("This view has expired.")
+        self.app.selected = self.saved[handle]
+
+    def release_view(self, handle: str) -> None:
+        self.saved.pop(handle, None)
+
+
+app = ShotList()
+tracker = PlanTracker(app, library=planner.lib, stepwise=True)
+session = Session(planner, tracker, Help(), views=ShotViews(app))
+tools = PlanTools(session)
+tools.configure_auto_run(0)
+tools.propose_plan("open shot in the shot list", {"shot": "sh0040"})
+tools.approve_plan()
+tools.advance_plan()
+assert tools.show_plan()["saved_views"] == [0, 1]
+app.selected = "sh0050"
+before = tools.plan_status()
+tools.restore_plan_view(1)
+assert app.selected == "sh0040" and tools.plan_status() == before
+tools.restore_plan_view(0)
+assert app.selected is None
+session.views.clear()
+```
+
+Capture happens when execution starts and when steps complete, even
+if no plan card is open. A jump can skip steps that have no view to save.
+ClewKit releases obsolete handles when a plan is replaced or abandoned.
+In Python, `session.views` has `saved` and `restore(number)` for these views,
+and `show(number)`, `previewed` and `restore_preview(number)` for step previews.
+At shutdown call `session.views.clear()`. A snapshot failure leaves
+adaptive execution available. See the [design](design/plan-view-restore.md)
+for the lifecycle and the reasons behind these choices.
+
+**Server setup for integrators.** Register the live session with
+`clew.mcp_server.register_planning(server, PlanTools(session))` or pass
+`plan=` to `build_server`. The standalone `python -m clew.mcp_server` command
+serves authoring tools only.
+Connecting an MCP client alone gives the server no access to the host's UI.
+
+### Configure step navigation over MCP
+
+Call `configure_navigation` with `{"previous_step_action": "view"}` to change
+the plan card's Previous button for the current session. `show_plan` returns
+the active value when there is a proposal or plan. The setting applies to the
+current card and future plans in the same session until it changes or the
+session ends.
+
+| `previous_step_action` | What Previous does |
+|---|---|
+| `restore` (default) | Restore the earlier step's saved completed view. If unavailable, use its first preview, then an adaptive view. |
+| `view` | Adapt the earlier step to the current screen. If the host has no preview callback, use a saved view when available. |
+
+Previous can still retry a skipped step. Next uses the adaptive view when
+revisiting steps and runs pending steps in order when following the plan.
+Viewing or restoring a step preserves the plan's execution progress.
+
+### Auto-run short plans over MCP
+
+`propose_plan` automatically starts fully curated plans matched by a strong
+scenario phrase when their step count is at or below the configured limit.
+Approximate, ranked fallback and partially uncovered plans remain proposals.
+The running plan stops at required user actions, unresolved values,
+confirmations and other tracker blockers. Scenario example values are
+treated as missing during auto-run.
+
+Use `configure_auto_run` with `auto_run_max_steps` to set the inclusive limit
+for subsequent proposals in the current planning session. It accepts
+non-negative integers. The default is `1` and `0` requires review for every
+plan. The setting lasts until changed or the planning session ends.
+
+Read `auto_started` in the result of `propose_plan`. When true, use the
+returned `status`, `events` and `question` to report the result or request
+input. The plan remains inspectable and revisable. When false, use the
+proposal's review flow. Python hosts that need a draft can call
+`Session.propose` directly.
+
+### Run through on approval
+
+Use `configure_run_on_approve` with the boolean `run_on_approve` to set
+whether approval runs through the plan until completion or the first blocker.
+The default is `false`, which keeps the host's normal approval behavior.
+The setting applies to subsequent approvals in this planning session until
+changed or the session ends. It has no step-count limit.
+
+Pass `run_through` to `approve_plan` to override that setting for one
+approval. `true` runs through, `false` uses normal approval behavior,
+and omitting the argument uses the session default. Run-through stops for
+required personal actions, missing values, confirmations and other blockers.
+
+### Deny and re-approve a plan
+
+Call `deny_plan` to stop the current approved plan and keep its applied UI
+actions. The result contains a `denied_plan` ID. Use `reapprove_plan` with
+that positive integer only when the user explicitly re-approves the plan.
+It restores saved progress and removes the ID from the denied list. A
+stepwise host waits for the next action. Views are captured again from
+the current workspace.
+
+The optional `denied_plan` argument to `revise_plan` accepts the same
+positive integer and applies only to that call. It creates a fresh
+proposal without changing the denied plan or carrying its progress.
+When omitted, revision targets the current proposal or approved plan.
+If neither exists, it uses the most recently denied plan as a starting
+point for a fresh proposal. Denied IDs are available for the planning
+session and are cleared when the host clears the conversation.
+
+### Choose matching over MCP
+
+Use `configure_matching` with `{"default_matching":"batched"}` to change future
+proposals and revisions in this session. Other sessions keep their own settings.
+Changing the default leaves the current proposal and any running plan intact.
+The setting lasts until you change it or the session ends.
+
+| Value | How ClewKit handles a request |
+|---|---|
+| `classic` | The original behavior and the default. Try local phrases first. When needed, the configured Itemizer can split the request and the Judge can break ties separately. |
+| `batched` | Keep confident phrase matches local. Split other requests locally and send all uncertain matches in one call to the batch judge. |
+| `ai` | Also ask the batch judge to check confident matches, even if there is only one candidate. |
+
+For “Please use AI for this. Open any shot and get its latest version,” the
+host can call `propose_plan` with
+`{"request":"Open any shot and get its latest version","matching":"ai"}`.
+The next call uses the session default again. To retry an uncovered
+one-step request with AI, call `revise_plan` with
+`{"rejected_steps":[1],"matching":"ai"}`.
+Use `"matching":"classic"` to select the original algorithm for one call.
+Omit `matching` to use the session default. Only set a persistent preference
+when the user requests it.
+
+Both new modes use at most one AI request **for matching**. There is no
+separate AI split, retry, or second round of tie-breaking. The host can still
+resolve a missing record or fill a gap later. ClewKit can stop before asking
+the judge when a requested record is invalid, no candidate exists, or a pin
+blocks a known step. The proposal reports the effective `matching` mode and
+whether `batch_called` is true.
+
+The local splitter keeps quoted text together. It handles up to six parts
+and requests of up to 1,024 characters. If it cannot handle the entire
+request, it leaves it uncovered. A UI preference can choose between matching
+examples on different surfaces. It cannot bypass the host's record checks.
+
+For unfamiliar wording, ClewKit compares short groups of letters against the
+existing examples and offers similar phrases to the judge. It skips a guess
+that would simply add or drop words such as a condition. A similar phrase
+can describe a different action. When `requires_review` is true, show the
+suggested steps to the user and wait for approval before calling `approve_plan`.
+In Python, `Session.start_plan` leaves such a plan in
+`session.proposal` without running it. Call `Session.approve()` after review.
+The host still checks record IDs and ownership. The judge cannot invent IDs,
+edit note text or select a step outside the supplied choices.
+
+**Host setup.** Pass a `BatchJudge` as `batch_judge=` to `Planner`
+or `Planner.from_paths`. If your existing `judge` also implements `judge_batch`, ClewKit uses it automatically.
+`clew.local_llm.LocalLLM` supports both jobs. A host that supplies only a
+classic Judge gets a clear error when it requests either new mode.
+Setting `max_judge_calls` or the judge weight to zero disables judging.
+
+The plugin receives one `clew.JudgeBatch` with the full request, questions
+and any revision feedback. With `batched`, a request can include three
+actions yet need a decision on only the second. The answer array then has
+one entry. With `ai`, all three choices go in the same batch. Each question
+holds the intent and the candidate sequences of steps in order.
+The optional `phrases` tuple gives the
+particular wording for each run. `batch.prompt()` provides a ready-to-send
+prompt. Return one zero-based index per question in order, for example
+`[1, 0, 0]` for three questions. `-1` means none of the choices fit.
+One rejection, malformed answer or failed call blocks the whole proposal.
+A failed revision leaves the previous plan available for correction.
+
+Python hosts can set `Session(..., default_matching="batched")`, call
+`session.configure_matching("classic")`, or override `matching` on
+`propose` and `revise`. The corresponding planner methods accept
+the same override when used without a session.
+
+### Configure ranking over MCP
+
+Before proposing a plan, call `configure_ranking` on the planning server
+with the full list of desired categories and any relative weight overrides.
+For example, `{"categories":["keyword","meaning","ui","followed","selection_continuity"],"weights":{"selection_continuity":0.1}}`
+adds one experimental signal to the defaults. The [category guide](evaluation.md#choose-ranking-categories)
+describes the scores. To replace the ordinary UI score, try
+`{"categories":["keyword","meaning","ui_disruption","followed"],"ui_costs":{"hide":3,"expand":0.5}}`.
+
+The response lists the selected categories, resolved weights, any unavailable
+meaning signal and any enabled operation costs. Omitted weights keep their
+current values. The change affects this session until reconfigured or the
+host replaces the planner. It does not write a config file. The host keeps
+control of its plugins and thresholds.
+
+Empty lists, duplicate or unknown names, weights for unselected categories,
+invalid numbers and selections without a usable positive weight fail before
+the planner changes. Pending proposals and running or paused plans keep
+their settings. Call the tool while idle. Hosts can also call
+`PlanTools.configure_ranking` directly.
+
+### Prefer a UI route
+
+Pass `ui_surfaces` to `Planner` or `Planner.from_paths`. Map the widget IDs
+already used in your layouts to the surface names you expose to your agent.
+For example, derive `{"chat": "chat", "shot_list": "standalone"}` from your
+app's widget registry. Both `chat` and `chat/input` use the widget ID
+`chat`. You can reuse the same scenario files and bundled search index.
+
+Advertise your supported surface names in your agent's instructions. For
+“chat first, standalone panels if needed,” call `propose_plan` with
+`{"request": "Inspect shot sh0040", "ui_preferences": ["chat", "standalone"]}`.
+The first name is the strongest preference. The agent needs your surface
+names and can leave widget resolution to the app.
+
+A non-empty list adds the `ui_preference` ranking category for this request.
+It uses ranked search even when an authored phrase matches the request, so
+other relevant routes can compete.
+Adjust its relative weight in the host's ranking config or through MCP.
+For example, call `configure_ranking` while idle with
+`{"categories": ["keyword", "meaning", "ui", "followed"], "weights": {"ui_preference": 0.5}}`.
+The list activates the category and the weight determines its influence.
+Set the weight to zero to remove its influence.
+
+ClewKit uses the `blue` and `orange` targets to favor matching surfaces when
+shortlisting relevant candidates and when scoring the proposed route.
+Unlisted or unmapped surfaces earn zero in this category. Search relevance
+thresholds and pin checks still apply. This is a soft preference, so a
+proposal can include steps on other surfaces.
+
+To switch to the panels, call `revise_plan` with
+`{"rejected_steps": [], "ui_preferences": ["standalone"]}`. ClewKit scores
+unfinished work again from the current UI and carries forward completed work
+and explicit rejections. Omit the list to keep the current preference or
+send `[]` to clear it. A new proposal gets its own list. The proposal returns
+`ui_preferences` so the host can use it when deciding where to render any
+generated UI. See the [design notes](design/ui-preferences.md) for scoring.
+
+### Revising a proposal over MCP
+
+Send the user's correction in the same `revise_plan` call as the rejected step numbers,
+for example `{"rejected_steps": [3, 4], "note": "Show this shot's tasks instead of its versions"}`.
+A proposal with `revision_status: "revised"` is ready for review. If the result says
+`revision_status: "needs_guidance"`, read `guidance` before proceeding.
+
+- With `revision_applied: false`, the existing plan is still current. The host can ask a
+  follow-up or submit the same rejected step numbers and note with `revised_intents`,
+  the full ordered list of intents including the accepted ones.
+- With `revision_applied: true`, the proposal contains the parts ClewKit could plan and
+  lists the remaining work in `uncovered_intents`. The host can handle those parts or
+  ask for clarification and revise the new proposal.
+
+When you revise a proposal with no covered steps, write each named selection as its own
+intent. The same handling applies when you reject an uncovered intent in a mixed proposal
+and keep the current UI preferences. If a selection matches an authored phrase, its value
+carries forward until another intent selects a different value for that slot.
+
+## Let the host choose a record during the plan
+
+For requests such as “pick any shot and open its latest version,” author an
+example phrase for the delegated choice. A phrase resolver can return a
+`PhraseResolution` with known `bindings`, curated prerequisite steps in
+`before`, and `deferred_slots=frozenset({"shot"})`. Use `<shot>` in every step that
+refers to that record, including the facts and control addresses. Mark a slot
+as deferred only when the user has delegated the choice.
+
+- If the host already knows the value, it can supply `bindings` to
+  `Session.propose` or the MCP `propose_plan` tool. Example rows do not supply
+  deferred values.
+- Otherwise implement `resolve_slots(request)` on the session's GapFiller.
+  ClewKit calls it when the plan reaches a step that needs the value, after
+  checking the step's known prerequisites. The request includes the names,
+  existing bindings, current step, original intent and fresh observed state
+  with pins. Query the host data and return a `SlotFillResult` with validated
+  values. Leave UI actions to the curated steps.
+- If the data is still unavailable, return concrete `defer_until` facts,
+  such as a particular list finishing loading. ClewKit retries the lookup when
+  those facts are observed. The host can drive this with `Session.advance`
+  or MCP `advance_plan`. If the lookup cannot produce a value, supply one
+  with `Session.bind` and `Session.recheck_gap`, or MCP `set_slots`.
+
+The API exposes the pending choice through `proposal.plan.deferred_slots`.
+MCP exposes unresolved delegated slots as `deferred_slots`, and `unbound`
+shows the first step that needs each value. Once resolved, the plan keeps
+the same value across downstream steps, waits, detours and jumps. The
+tracker verifies the concrete step's results against the observed UI.
+
+## Bind records that will be created during the plan
+
+An angle-bracket slot such as `<asset>` or `<version>` can refer to an existing
+record or to one that a step will create. Use a stable host reference in the
+scenario's targets and facts. For an existing record, the phrase resolver can
+check the reference against live data. For a new asset, the reference can come
+from the requested name. For
+“create a new version,” the host can bind the known parent and allocate a
+request-scoped reference for the future version. Allocating that reference
+requires no row or path for the version.
+
+Carry the same reference through the creation result and the downstream
+requirements and targets. When the create action succeeds, the host
+associates the reference with the actual ID assigned by storage. The
+driver's observation should report the reference only after the record
+exists and should verify the parent for a version. Downstream actions
+resolve the same reference to the ID even if another version appears while
+the plan is paused. This pattern uses host-side ID resolution through
+`PhraseResolver` and the driver.
+
+### Author a step that waits for external results
+
+Give the wait its own step anchor and describe the observable facts with
+`Then` and `And` lines. Set `perform: wait` on that anchor's layout YAML
+entry. For example, a modeling workflow can use a result that says the
+current edit has a published model version. Define that phrase in the host
+vocabulary and report the fact only when the driver observes the version.
+
+A wait entry contains only observable results. Once all its facts are true,
+ClewKit can offer to resume. Jumping to a later step skips the wait entry.
+Keep any required facts on the later step so the ordinary gap handling can
+recover them or ask the host for help.
+
+The [external-save reference host](../examples/external_save/README.md) shows
+polling, SSE, and a Refresh button. Hosts with several plans on one UI can use
+[`ExternalWaits`](design/external-wait-routing.md) to show readiness for each
+plan and continue only the focused plan. Automatic continuation is opt-in.
+
+Use `configure_auto_continue` with the boolean `auto_continue_after_wait`
+to set the session's preference. `false` (the default) offers to resume after
+the host observes an external result. `true` automatically accepts that offer
+for the approved waiting plan. A detoured plan still asks before resuming.
+The setting applies to current and future plans until changed or the session
+ends. The plan card shows the same setting as a checkbox.
+
+### Defer a gap until its data exists
+
+A gap filler may need a record that a later step is going to create. Return
+`GapFillResult(ok=False, defer_until=frozenset({Fact.of("exists", ref=version_ref)}))`
+to say when the filler can retry. The fact must use concrete values from
+the plan, such as the bound host reference for the future version. The
+driver should report the exact fact once it can observe the record.
+
+ClewKit records the deferral and emits `gap_deferred`. It can bring forward
+pending guided steps whose declared results supply those facts or their
+prerequisites. The original step numbers stay the same. A producer runs
+only when its own requirements are met, and normal pin and layout checks
+apply. When no producer is ready, the plan waits. If the record arrives
+from outside the plan, call `Session.advance()` when the host observes the
+change. After a detour, resume the plan to recheck from the current view.
+
+Once the readiness facts are observed, the session retries the gap filler
+with current pins and verifies the gap's requested facts against fresh
+observations. Dependent steps can proceed once their requirements are
+observed. The same flow applies to a planned prerequisite gap and to a gap
+found during execution. A [SQLite regression](../tests/test_runtime_data.py)
+exercises this with a filler that indexes a version after SQLite allocates
+its row ID.
+
+### Regression measurements
+
+The [runtime data tests](../tests/test_runtime_data.py) load three
+[authored scenarios](../tests/fixtures/runtime_data), propose plans from
+requests and run the plans through a driver backed by in-memory SQLite.
+Each case runs with two sets of request values outside the Examples tables.
+
+| Case | Runs | Exact guided routes | Completed | Wrong results blocked |
+|---|---:|---:|---:|---:|
+| Inspect and approve an existing asset | 2 | 2 | 2 | 0 |
+| Create and approve an asset with no initial row | 2 | 2 | 2 | 0 |
+| Create and approve a version of an existing asset | 2 | 2 | 2 | 0 |
+| Resume approval after a detour adds a newer version | 2 | 2 | 2 | 0 |
+| Create the wrong version and stop before approval | 2 | 2 | 0 | 2 |
+
+The eight completed runs each verified that both actions used the same
+database ID. In both wrong-result runs, an already-approved older version
+existed under the correct parent. The tracker still stopped before the
+approval step.
+
+Run `uv run pytest tests/test_runtime_data.py --junitxml=runtime-data.xml -o junit_family=xunit1`
+to export the per-case counts for guided steps, database actions, completed
+plans and blocked wrong results. These counts measure the authored phrase
+route and host integration with SQLite.

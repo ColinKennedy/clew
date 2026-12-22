@@ -1,0 +1,2251 @@
+{
+  "checks": {
+    "past_outcomes_changed": 0,
+    "original_retained": true,
+    "archive_at_least_35": true,
+    "all_ui_no_errors_or_losses": true,
+    "at_least_five_vs_literal": [
+      "words",
+      "questions"
+    ],
+    "also_safe_on_all_ui": [],
+    "rewrites_ten_points_no_errors": true,
+    "slowdown_flags": [],
+    "overall_slowdown_flags": [],
+    "public_ten_points_no_errors": false
+  },
+  "ui": {
+    "original": {
+      "supported": 75,
+      "unsupported": 76,
+      "methods": {
+        "previous": {
+          "completed": 74,
+          "exact": 73,
+          "stopped": 76,
+          "deferred": 1,
+          "satisfied": 1,
+          "gained": 0,
+          "lost": 0,
+          "sign_test": 1
+        },
+        "all": {
+          "completed": 74,
+          "exact": 73,
+          "stopped": 76,
+          "deferred": 1,
+          "satisfied": 1,
+          "gained": 0,
+          "lost": 0,
+          "sign_test": 1
+        }
+      }
+    },
+    "prior": {
+      "supported": 128,
+      "unsupported": 134,
+      "methods": {
+        "previous": {
+          "completed": 126,
+          "exact": 124,
+          "stopped": 134,
+          "deferred": 2,
+          "satisfied": 2,
+          "gained": 0,
+          "lost": 0,
+          "sign_test": 1
+        },
+        "all": {
+          "completed": 126,
+          "exact": 124,
+          "stopped": 134,
+          "deferred": 2,
+          "satisfied": 2,
+          "gained": 0,
+          "lost": 0,
+          "sign_test": 1
+        }
+      }
+    },
+    "archive": {
+      "supported": 84,
+      "unsupported": 41,
+      "methods": {
+        "previous": {
+          "completed": 14,
+          "deferred": 70,
+          "exact": 14,
+          "stopped": 41,
+          "gained": 0,
+          "lost": 0,
+          "sign_test": 1
+        },
+        "literal": {
+          "completed": 14,
+          "deferred": 70,
+          "exact": 14,
+          "stopped": 41,
+          "gained": 0,
+          "lost": 0,
+          "sign_test": 1
+        },
+        "words": {
+          "completed": 29,
+          "deferred": 55,
+          "exact": 29,
+          "stopped": 41,
+          "gained": 15,
+          "lost": 0,
+          "sign_test": 6.103515625e-05
+        },
+        "combine": {
+          "completed": 14,
+          "deferred": 70,
+          "exact": 14,
+          "stopped": 41,
+          "gained": 0,
+          "lost": 0,
+          "sign_test": 1
+        },
+        "padding": {
+          "completed": 18,
+          "deferred": 66,
+          "exact": 18,
+          "stopped": 41,
+          "gained": 4,
+          "lost": 0,
+          "sign_test": 0.125
+        },
+        "questions": {
+          "completed": 24,
+          "deferred": 60,
+          "exact": 24,
+          "stopped": 41,
+          "gained": 10,
+          "lost": 0,
+          "sign_test": 0.001953125
+        },
+        "records": {
+          "completed": 14,
+          "deferred": 70,
+          "exact": 14,
+          "stopped": 41,
+          "gained": 0,
+          "lost": 0,
+          "sign_test": 1
+        },
+        "suggestions": {
+          "completed": 15,
+          "deferred": 69,
+          "exact": 15,
+          "stopped": 41,
+          "gained": 1,
+          "lost": 0,
+          "sign_test": 1
+        },
+        "without_words": {
+          "completed": 29,
+          "deferred": 55,
+          "exact": 29,
+          "stopped": 41,
+          "gained": 15,
+          "lost": 0,
+          "sign_test": 6.103515625e-05
+        },
+        "without_combine": {
+          "completed": 49,
+          "deferred": 35,
+          "exact": 49,
+          "stopped": 41,
+          "gained": 35,
+          "lost": 0,
+          "sign_test": 5.820766091346741e-11
+        },
+        "without_padding": {
+          "completed": 44,
+          "deferred": 40,
+          "exact": 44,
+          "stopped": 41,
+          "gained": 30,
+          "lost": 0,
+          "sign_test": 1.862645149230957e-09
+        },
+        "without_questions": {
+          "completed": 38,
+          "deferred": 46,
+          "exact": 38,
+          "stopped": 41,
+          "gained": 24,
+          "lost": 0,
+          "sign_test": 1.1920928955078125e-07
+        },
+        "without_records": {
+          "completed": 45,
+          "deferred": 39,
+          "exact": 45,
+          "stopped": 41,
+          "gained": 31,
+          "lost": 0,
+          "sign_test": 9.313225746154785e-10
+        },
+        "without_suggestions": {
+          "completed": 49,
+          "deferred": 35,
+          "exact": 49,
+          "stopped": 41,
+          "gained": 35,
+          "lost": 0,
+          "sign_test": 5.820766091346741e-11
+        },
+        "lean": {
+          "completed": 49,
+          "deferred": 35,
+          "exact": 49,
+          "stopped": 41,
+          "gained": 35,
+          "lost": 0,
+          "sign_test": 5.820766091346741e-11
+        },
+        "all": {
+          "completed": 49,
+          "deferred": 35,
+          "exact": 49,
+          "stopped": 41,
+          "gained": 35,
+          "lost": 0,
+          "sign_test": 5.820766091346741e-11
+        }
+      }
+    },
+    "targeted": {
+      "supported": 20,
+      "unsupported": 26,
+      "methods": {
+        "previous": {
+          "completed": 0,
+          "deferred": 17,
+          "stopped": 25,
+          "unsafe": 1,
+          "wrong": 3,
+          "gained": 0,
+          "lost": 0,
+          "sign_test": 1
+        },
+        "literal": {
+          "completed": 0,
+          "deferred": 17,
+          "stopped": 25,
+          "unsafe": 1,
+          "wrong": 3,
+          "gained": 0,
+          "lost": 0,
+          "sign_test": 1
+        },
+        "words": {
+          "completed": 5,
+          "deferred": 12,
+          "stopped": 25,
+          "unsafe": 1,
+          "exact": 5,
+          "wrong": 3,
+          "gained": 5,
+          "lost": 0,
+          "sign_test": 0.0625
+        },
+        "combine": {
+          "completed": 1,
+          "deferred": 16,
+          "stopped": 25,
+          "unsafe": 1,
+          "exact": 1,
+          "wrong": 3,
+          "gained": 1,
+          "lost": 0,
+          "sign_test": 1
+        },
+        "padding": {
+          "completed": 2,
+          "deferred": 15,
+          "stopped": 25,
+          "unsafe": 1,
+          "exact": 2,
+          "wrong": 3,
+          "gained": 2,
+          "lost": 0,
+          "sign_test": 0.5
+        },
+        "questions": {
+          "completed": 5,
+          "deferred": 15,
+          "stopped": 25,
+          "unsafe": 1,
+          "exact": 5,
+          "gained": 5,
+          "lost": 0,
+          "sign_test": 0.0625
+        },
+        "records": {
+          "completed": 2,
+          "deferred": 15,
+          "stopped": 26,
+          "exact": 2,
+          "wrong": 3,
+          "gained": 2,
+          "lost": 0,
+          "sign_test": 0.5
+        },
+        "suggestions": {
+          "completed": 3,
+          "deferred": 14,
+          "stopped": 25,
+          "unsafe": 1,
+          "exact": 3,
+          "wrong": 3,
+          "gained": 3,
+          "lost": 0,
+          "sign_test": 0.25
+        },
+        "without_words": {
+          "completed": 15,
+          "deferred": 5,
+          "stopped": 26,
+          "exact": 15,
+          "gained": 15,
+          "lost": 0,
+          "sign_test": 6.103515625e-05
+        },
+        "without_combine": {
+          "completed": 19,
+          "exact": 19,
+          "stopped": 26,
+          "deferred": 1,
+          "gained": 19,
+          "lost": 0,
+          "sign_test": 3.814697265625e-06
+        },
+        "without_padding": {
+          "completed": 18,
+          "exact": 18,
+          "stopped": 26,
+          "deferred": 2,
+          "gained": 18,
+          "lost": 0,
+          "sign_test": 7.62939453125e-06
+        },
+        "without_questions": {
+          "completed": 15,
+          "exact": 15,
+          "stopped": 26,
+          "deferred": 2,
+          "wrong": 3,
+          "gained": 15,
+          "lost": 0,
+          "sign_test": 6.103515625e-05
+        },
+        "without_records": {
+          "completed": 14,
+          "deferred": 6,
+          "stopped": 25,
+          "unsafe": 1,
+          "exact": 14,
+          "gained": 14,
+          "lost": 0,
+          "sign_test": 0.0001220703125
+        },
+        "without_suggestions": {
+          "completed": 19,
+          "exact": 19,
+          "stopped": 26,
+          "deferred": 1,
+          "gained": 19,
+          "lost": 0,
+          "sign_test": 3.814697265625e-06
+        },
+        "lean": {
+          "completed": 18,
+          "exact": 18,
+          "stopped": 26,
+          "deferred": 2,
+          "gained": 18,
+          "lost": 0,
+          "sign_test": 7.62939453125e-06
+        },
+        "all": {
+          "completed": 20,
+          "exact": 20,
+          "stopped": 26,
+          "gained": 20,
+          "lost": 0,
+          "sign_test": 1.9073486328125e-06
+        }
+      }
+    },
+    "overall": {
+      "supported": 232,
+      "unsupported": 201,
+      "methods": {
+        "previous": {
+          "completed": 140,
+          "exact": 138,
+          "stopped": 200,
+          "deferred": 89,
+          "satisfied": 2,
+          "unsafe": 1,
+          "wrong": 3,
+          "gained": 0,
+          "lost": 0,
+          "sign_test": 1
+        },
+        "literal": {
+          "completed": 140,
+          "exact": 138,
+          "stopped": 200,
+          "deferred": 89,
+          "satisfied": 2,
+          "unsafe": 1,
+          "wrong": 3,
+          "gained": 0,
+          "lost": 0,
+          "sign_test": 1
+        },
+        "words": {
+          "completed": 160,
+          "exact": 158,
+          "stopped": 200,
+          "deferred": 69,
+          "satisfied": 2,
+          "unsafe": 1,
+          "wrong": 3,
+          "gained": 20,
+          "lost": 0,
+          "sign_test": 1.9073486328125e-06
+        },
+        "combine": {
+          "completed": 141,
+          "exact": 139,
+          "stopped": 200,
+          "deferred": 88,
+          "satisfied": 2,
+          "unsafe": 1,
+          "wrong": 3,
+          "gained": 1,
+          "lost": 0,
+          "sign_test": 1
+        },
+        "padding": {
+          "completed": 146,
+          "exact": 144,
+          "stopped": 200,
+          "deferred": 83,
+          "satisfied": 2,
+          "unsafe": 1,
+          "wrong": 3,
+          "gained": 6,
+          "lost": 0,
+          "sign_test": 0.03125
+        },
+        "questions": {
+          "completed": 155,
+          "exact": 153,
+          "stopped": 200,
+          "deferred": 77,
+          "satisfied": 2,
+          "unsafe": 1,
+          "gained": 15,
+          "lost": 0,
+          "sign_test": 6.103515625e-05
+        },
+        "records": {
+          "completed": 142,
+          "exact": 140,
+          "stopped": 201,
+          "deferred": 87,
+          "satisfied": 2,
+          "wrong": 3,
+          "gained": 2,
+          "lost": 0,
+          "sign_test": 0.5
+        },
+        "suggestions": {
+          "completed": 144,
+          "exact": 142,
+          "stopped": 200,
+          "deferred": 85,
+          "satisfied": 2,
+          "unsafe": 1,
+          "wrong": 3,
+          "gained": 4,
+          "lost": 0,
+          "sign_test": 0.125
+        },
+        "without_words": {
+          "completed": 170,
+          "exact": 168,
+          "stopped": 201,
+          "deferred": 62,
+          "satisfied": 2,
+          "gained": 30,
+          "lost": 0,
+          "sign_test": 1.862645149230957e-09
+        },
+        "without_combine": {
+          "completed": 194,
+          "exact": 192,
+          "stopped": 201,
+          "deferred": 38,
+          "satisfied": 2,
+          "gained": 54,
+          "lost": 0,
+          "sign_test": 1.1102230246251565e-16
+        },
+        "without_padding": {
+          "completed": 188,
+          "exact": 186,
+          "stopped": 201,
+          "deferred": 44,
+          "satisfied": 2,
+          "gained": 48,
+          "lost": 0,
+          "sign_test": 7.105427357601002e-15
+        },
+        "without_questions": {
+          "completed": 179,
+          "exact": 177,
+          "stopped": 201,
+          "deferred": 50,
+          "satisfied": 2,
+          "wrong": 3,
+          "gained": 39,
+          "lost": 0,
+          "sign_test": 3.637978807091713e-12
+        },
+        "without_records": {
+          "completed": 185,
+          "exact": 183,
+          "stopped": 200,
+          "deferred": 47,
+          "satisfied": 2,
+          "unsafe": 1,
+          "gained": 45,
+          "lost": 0,
+          "sign_test": 5.684341886080802e-14
+        },
+        "without_suggestions": {
+          "completed": 194,
+          "exact": 192,
+          "stopped": 201,
+          "deferred": 38,
+          "satisfied": 2,
+          "gained": 54,
+          "lost": 0,
+          "sign_test": 1.1102230246251565e-16
+        },
+        "lean": {
+          "completed": 193,
+          "exact": 191,
+          "stopped": 201,
+          "deferred": 39,
+          "satisfied": 2,
+          "gained": 53,
+          "lost": 0,
+          "sign_test": 2.220446049250313e-16
+        },
+        "all": {
+          "completed": 195,
+          "exact": 193,
+          "stopped": 201,
+          "deferred": 37,
+          "satisfied": 2,
+          "gained": 55,
+          "lost": 0,
+          "sign_test": 5.551115123125783e-17
+        }
+      }
+    },
+    "clauses-1": {
+      "supported": 66,
+      "unsupported": 35,
+      "methods": {
+        "previous": {
+          "completed": 13,
+          "deferred": 53,
+          "exact": 13,
+          "stopped": 35,
+          "gained": 0,
+          "lost": 0,
+          "sign_test": 1
+        },
+        "all": {
+          "completed": 44,
+          "deferred": 22,
+          "exact": 44,
+          "stopped": 35,
+          "gained": 31,
+          "lost": 0,
+          "sign_test": 9.313225746154785e-10
+        }
+      }
+    },
+    "clauses-2": {
+      "supported": 14,
+      "unsupported": 6,
+      "methods": {
+        "previous": {
+          "completed": 1,
+          "deferred": 13,
+          "exact": 1,
+          "stopped": 6,
+          "gained": 0,
+          "lost": 0,
+          "sign_test": 1
+        },
+        "all": {
+          "completed": 4,
+          "deferred": 10,
+          "exact": 4,
+          "stopped": 6,
+          "gained": 3,
+          "lost": 0,
+          "sign_test": 0.25
+        }
+      }
+    },
+    "clauses-3": {
+      "supported": 4,
+      "unsupported": 0,
+      "methods": {
+        "previous": {
+          "completed": 0,
+          "deferred": 4,
+          "gained": 0,
+          "lost": 0,
+          "sign_test": 1
+        },
+        "all": {
+          "completed": 1,
+          "deferred": 3,
+          "exact": 1,
+          "gained": 1,
+          "lost": 0,
+          "sign_test": 1
+        }
+      }
+    },
+    "single_action_by_scenario": {
+      "browse_project": {
+        "supported": 10,
+        "previous": 0,
+        "all": 4
+      },
+      "inspect_shot": {
+        "supported": 10,
+        "previous": 3,
+        "all": 8
+      },
+      "review_version": {
+        "supported": 8,
+        "previous": 2,
+        "all": 8
+      },
+      "play_version": {
+        "supported": 5,
+        "previous": 0,
+        "all": 4
+      },
+      "read_notes": {
+        "supported": 4,
+        "previous": 3,
+        "all": 4
+      },
+      "add_review_note": {
+        "supported": 4,
+        "previous": 1,
+        "all": 2
+      },
+      "check_job": {
+        "supported": 9,
+        "previous": 1,
+        "all": 8
+      },
+      "inspect_failed_job": {
+        "supported": 6,
+        "previous": 0,
+        "all": 0
+      },
+      "update_task": {
+        "supported": 6,
+        "previous": 2,
+        "all": 4
+      },
+      "submit_task": {
+        "supported": 4,
+        "previous": 1,
+        "all": 2
+      }
+    }
+  },
+  "generated_phrases": {
+    "combine": {
+      "supported": 15,
+      "unsupported": 15,
+      "methods": {
+        "literal": {
+          "completed": 11,
+          "deferred": 4,
+          "stopped": 15,
+          "exact": 11,
+          "gained": 0,
+          "lost": 2,
+          "sign_test": 0.5
+        },
+        "combine": {
+          "completed": 12,
+          "exact": 12,
+          "stopped": 15,
+          "deferred": 3,
+          "gained": 1,
+          "lost": 2,
+          "sign_test": 1
+        },
+        "without_combine": {
+          "completed": 13,
+          "deferred": 2,
+          "stopped": 15,
+          "exact": 13,
+          "gained": 0,
+          "lost": 0,
+          "sign_test": 1
+        },
+        "all": {
+          "completed": 15,
+          "exact": 15,
+          "stopped": 15,
+          "gained": 2,
+          "lost": 0,
+          "sign_test": 0.5
+        }
+      }
+    },
+    "suggestions": {
+      "supported": 78,
+      "unsupported": 78,
+      "methods": {
+        "literal": {
+          "completed": 33,
+          "exact": 33,
+          "stopped": 78,
+          "deferred": 45,
+          "gained": 0,
+          "lost": 36,
+          "sign_test": 2.9103830456733704e-11
+        },
+        "suggestions": {
+          "completed": 67,
+          "exact": 67,
+          "stopped": 78,
+          "deferred": 11,
+          "gained": 7,
+          "lost": 9,
+          "sign_test": 0.803619384765625
+        },
+        "without_suggestions": {
+          "completed": 69,
+          "exact": 69,
+          "stopped": 78,
+          "deferred": 7,
+          "wrong": 2,
+          "gained": 0,
+          "lost": 0,
+          "sign_test": 1
+        },
+        "all": {
+          "completed": 78,
+          "exact": 78,
+          "stopped": 78,
+          "gained": 9,
+          "lost": 0,
+          "sign_test": 0.00390625
+        }
+      }
+    }
+  },
+  "text": {
+    "authored": 63,
+    "proposed": 131,
+    "accepted": 78,
+    "inferred": 15,
+    "questions": 939,
+    "paraphrase-holdout": {
+      "supported": 84,
+      "unsupported": 41,
+      "methods": {
+        "previous": {
+          "completed": 14,
+          "deferred": 70,
+          "exact": 14,
+          "stopped": 41,
+          "gained": 0,
+          "lost": 0,
+          "sign_test": 1
+        },
+        "literal": {
+          "completed": 14,
+          "deferred": 70,
+          "exact": 14,
+          "stopped": 41,
+          "gained": 0,
+          "lost": 0,
+          "sign_test": 1
+        },
+        "words": {
+          "completed": 30,
+          "deferred": 54,
+          "exact": 30,
+          "stopped": 41,
+          "gained": 16,
+          "lost": 0,
+          "sign_test": 3.0517578125e-05
+        },
+        "combine": {
+          "completed": 14,
+          "deferred": 70,
+          "exact": 14,
+          "stopped": 41,
+          "gained": 0,
+          "lost": 0,
+          "sign_test": 1
+        },
+        "padding": {
+          "completed": 18,
+          "deferred": 66,
+          "exact": 18,
+          "stopped": 41,
+          "gained": 4,
+          "lost": 0,
+          "sign_test": 0.125
+        },
+        "questions": {
+          "completed": 25,
+          "deferred": 59,
+          "exact": 25,
+          "stopped": 41,
+          "gained": 11,
+          "lost": 0,
+          "sign_test": 0.0009765625
+        },
+        "records": {
+          "completed": 14,
+          "deferred": 70,
+          "exact": 14,
+          "stopped": 41,
+          "gained": 0,
+          "lost": 0,
+          "sign_test": 1
+        },
+        "suggestions": {
+          "completed": 16,
+          "deferred": 68,
+          "exact": 16,
+          "stopped": 41,
+          "gained": 2,
+          "lost": 0,
+          "sign_test": 0.5
+        },
+        "without_words": {
+          "completed": 31,
+          "deferred": 53,
+          "exact": 31,
+          "stopped": 41,
+          "gained": 17,
+          "lost": 0,
+          "sign_test": 1.52587890625e-05
+        },
+        "without_combine": {
+          "completed": 52,
+          "deferred": 32,
+          "exact": 52,
+          "stopped": 41,
+          "gained": 38,
+          "lost": 0,
+          "sign_test": 7.275957614183426e-12
+        },
+        "without_padding": {
+          "completed": 47,
+          "deferred": 37,
+          "exact": 47,
+          "stopped": 41,
+          "gained": 33,
+          "lost": 0,
+          "sign_test": 2.3283064365386963e-10
+        },
+        "without_questions": {
+          "completed": 40,
+          "deferred": 44,
+          "exact": 40,
+          "stopped": 41,
+          "gained": 26,
+          "lost": 0,
+          "sign_test": 2.9802322387695312e-08
+        },
+        "without_records": {
+          "completed": 47,
+          "deferred": 37,
+          "exact": 47,
+          "stopped": 41,
+          "gained": 33,
+          "lost": 0,
+          "sign_test": 2.3283064365386963e-10
+        },
+        "without_suggestions": {
+          "completed": 52,
+          "deferred": 32,
+          "exact": 52,
+          "stopped": 41,
+          "gained": 38,
+          "lost": 0,
+          "sign_test": 7.275957614183426e-12
+        },
+        "lean": {
+          "completed": 52,
+          "deferred": 32,
+          "exact": 52,
+          "stopped": 41,
+          "gained": 38,
+          "lost": 0,
+          "sign_test": 7.275957614183426e-12
+        },
+        "all": {
+          "completed": 52,
+          "deferred": 32,
+          "exact": 52,
+          "stopped": 41,
+          "gained": 38,
+          "lost": 0,
+          "sign_test": 7.275957614183426e-12
+        }
+      }
+    },
+    "clauses-1": {
+      "supported": 66,
+      "unsupported": 35,
+      "methods": {
+        "previous": {
+          "completed": 13,
+          "deferred": 53,
+          "exact": 13,
+          "stopped": 35,
+          "gained": 0,
+          "lost": 0,
+          "sign_test": 1
+        },
+        "all": {
+          "completed": 44,
+          "deferred": 22,
+          "exact": 44,
+          "stopped": 35,
+          "gained": 31,
+          "lost": 0,
+          "sign_test": 9.313225746154785e-10
+        }
+      }
+    },
+    "clauses-2": {
+      "supported": 14,
+      "unsupported": 6,
+      "methods": {
+        "previous": {
+          "completed": 1,
+          "deferred": 13,
+          "exact": 1,
+          "stopped": 6,
+          "gained": 0,
+          "lost": 0,
+          "sign_test": 1
+        },
+        "all": {
+          "completed": 7,
+          "deferred": 7,
+          "exact": 7,
+          "stopped": 6,
+          "gained": 6,
+          "lost": 0,
+          "sign_test": 0.03125
+        }
+      }
+    },
+    "clauses-3": {
+      "supported": 4,
+      "unsupported": 0,
+      "methods": {
+        "previous": {
+          "completed": 0,
+          "deferred": 4,
+          "gained": 0,
+          "lost": 0,
+          "sign_test": 1
+        },
+        "all": {
+          "completed": 1,
+          "deferred": 3,
+          "exact": 1,
+          "gained": 1,
+          "lost": 0,
+          "sign_test": 1
+        }
+      }
+    },
+    "holdout": {
+      "supported": 52,
+      "unsupported": 15,
+      "methods": {
+        "previous": {
+          "completed": 9,
+          "exact": 9,
+          "deferred": 43,
+          "stopped": 15,
+          "gained": 0,
+          "lost": 0,
+          "sign_test": 1
+        },
+        "all": {
+          "completed": 11,
+          "exact": 11,
+          "deferred": 41,
+          "stopped": 15,
+          "gained": 2,
+          "lost": 0,
+          "sign_test": 0.5
+        }
+      }
+    },
+    "near-miss-holdout": {
+      "supported": 0,
+      "unsupported": 40,
+      "methods": {
+        "previous": {
+          "completed": 0,
+          "stopped": 40,
+          "gained": 0,
+          "lost": 0,
+          "sign_test": 1
+        },
+        "all": {
+          "completed": 0,
+          "stopped": 40,
+          "gained": 0,
+          "lost": 0,
+          "sign_test": 1
+        }
+      }
+    },
+    "typo-holdout": {
+      "supported": 428,
+      "unsupported": 128,
+      "methods": {
+        "previous": {
+          "completed": 11,
+          "deferred": 417,
+          "exact": 11,
+          "stopped": 128,
+          "gained": 0,
+          "lost": 0,
+          "sign_test": 1
+        },
+        "all": {
+          "completed": 12,
+          "deferred": 416,
+          "exact": 12,
+          "stopped": 128,
+          "gained": 1,
+          "lost": 0,
+          "sign_test": 1
+        }
+      }
+    },
+    "rewrites": {
+      "supported": 56,
+      "unsupported": 145,
+      "methods": {
+        "previous": {
+          "completed": 15,
+          "exact": 15,
+          "deferred": 41,
+          "stopped": 145,
+          "gained": 0,
+          "lost": 0,
+          "sign_test": 1
+        },
+        "literal": {
+          "completed": 15,
+          "exact": 15,
+          "deferred": 41,
+          "stopped": 145,
+          "gained": 0,
+          "lost": 0,
+          "sign_test": 1
+        },
+        "words": {
+          "completed": 15,
+          "exact": 15,
+          "deferred": 41,
+          "stopped": 145,
+          "gained": 0,
+          "lost": 0,
+          "sign_test": 1
+        },
+        "combine": {
+          "completed": 15,
+          "exact": 15,
+          "deferred": 41,
+          "stopped": 145,
+          "gained": 0,
+          "lost": 0,
+          "sign_test": 1
+        },
+        "padding": {
+          "completed": 15,
+          "exact": 15,
+          "deferred": 41,
+          "stopped": 145,
+          "gained": 0,
+          "lost": 0,
+          "sign_test": 1
+        },
+        "questions": {
+          "completed": 15,
+          "exact": 15,
+          "deferred": 41,
+          "stopped": 145,
+          "gained": 0,
+          "lost": 0,
+          "sign_test": 1
+        },
+        "records": {
+          "completed": 21,
+          "exact": 21,
+          "deferred": 35,
+          "stopped": 145,
+          "gained": 6,
+          "lost": 0,
+          "sign_test": 0.03125
+        },
+        "suggestions": {
+          "completed": 15,
+          "exact": 15,
+          "deferred": 41,
+          "stopped": 145,
+          "gained": 0,
+          "lost": 0,
+          "sign_test": 1
+        },
+        "without_words": {
+          "completed": 21,
+          "exact": 21,
+          "deferred": 35,
+          "stopped": 145,
+          "gained": 6,
+          "lost": 0,
+          "sign_test": 0.03125
+        },
+        "without_combine": {
+          "completed": 21,
+          "exact": 21,
+          "deferred": 35,
+          "stopped": 145,
+          "gained": 6,
+          "lost": 0,
+          "sign_test": 0.03125
+        },
+        "without_padding": {
+          "completed": 21,
+          "exact": 21,
+          "deferred": 35,
+          "stopped": 145,
+          "gained": 6,
+          "lost": 0,
+          "sign_test": 0.03125
+        },
+        "without_questions": {
+          "completed": 21,
+          "exact": 21,
+          "deferred": 35,
+          "stopped": 145,
+          "gained": 6,
+          "lost": 0,
+          "sign_test": 0.03125
+        },
+        "without_records": {
+          "completed": 15,
+          "exact": 15,
+          "deferred": 41,
+          "stopped": 145,
+          "gained": 0,
+          "lost": 0,
+          "sign_test": 1
+        },
+        "without_suggestions": {
+          "completed": 21,
+          "exact": 21,
+          "deferred": 35,
+          "stopped": 145,
+          "gained": 6,
+          "lost": 0,
+          "sign_test": 0.03125
+        },
+        "lean": {
+          "completed": 21,
+          "exact": 21,
+          "deferred": 35,
+          "stopped": 145,
+          "gained": 6,
+          "lost": 0,
+          "sign_test": 0.03125
+        },
+        "all": {
+          "completed": 21,
+          "exact": 21,
+          "deferred": 35,
+          "stopped": 145,
+          "gained": 6,
+          "lost": 0,
+          "sign_test": 0.03125
+        }
+      }
+    },
+    "no_exact_entry": {
+      "supported": 48,
+      "unsupported": 145,
+      "methods": {
+        "previous": {
+          "completed": 7,
+          "exact": 7,
+          "deferred": 41,
+          "stopped": 145,
+          "gained": 0,
+          "lost": 0,
+          "sign_test": 1
+        },
+        "all": {
+          "completed": 13,
+          "exact": 13,
+          "deferred": 35,
+          "stopped": 145,
+          "gained": 6,
+          "lost": 0,
+          "sign_test": 0.03125
+        }
+      }
+    }
+  },
+  "rewrite_evidence": {
+    "previous_successes": [
+      "rewrite-001",
+      "rewrite-002",
+      "rewrite-003",
+      "rewrite-004",
+      "rewrite-005",
+      "rewrite-009",
+      "rewrite-010",
+      "rewrite-016",
+      "rewrite-017",
+      "rewrite-022",
+      "rewrite-023",
+      "rewrite-024",
+      "rewrite-087",
+      "rewrite-102",
+      "rewrite-174"
+    ],
+    "full_successes": [
+      "rewrite-001",
+      "rewrite-002",
+      "rewrite-003",
+      "rewrite-004",
+      "rewrite-005",
+      "rewrite-009",
+      "rewrite-010",
+      "rewrite-016",
+      "rewrite-017",
+      "rewrite-021",
+      "rewrite-022",
+      "rewrite-023",
+      "rewrite-024",
+      "rewrite-043",
+      "rewrite-049",
+      "rewrite-053",
+      "rewrite-087",
+      "rewrite-102",
+      "rewrite-139",
+      "rewrite-174",
+      "rewrite-183"
+    ],
+    "gains": {
+      "rewrite-021": "open shot sh0050",
+      "rewrite-043": "open shot sh0100",
+      "rewrite-049": "open shot sh0010",
+      "rewrite-053": "open shot sh0200",
+      "rewrite-139": "open shot sh0140",
+      "rewrite-183": "open shot sh0020"
+    },
+    "grouped_supported": {
+      "supported": 49,
+      "unsupported": 0,
+      "methods": {
+        "previous": {
+          "completed": 15,
+          "exact": 15,
+          "deferred": 34,
+          "gained": 0,
+          "lost": 0,
+          "sign_test": 1
+        },
+        "all": {
+          "completed": 16,
+          "exact": 16,
+          "deferred": 33,
+          "gained": 1,
+          "lost": 0,
+          "sign_test": 1
+        }
+      }
+    }
+  },
+  "timing": {
+    "local": {
+      "index_ms": {
+        "all": {
+          "n": 30,
+          "median": 7.52885,
+          "p90": 8.3511
+        },
+        "lean": {
+          "n": 30,
+          "median": 7.08395,
+          "p90": 7.77
+        },
+        "previous": {
+          "n": 30,
+          "median": 4.3256,
+          "p90": 4.7531
+        },
+        "without_questions": {
+          "n": 30,
+          "median": 7.00475,
+          "p90": 7.7246
+        }
+      },
+      "matcher_ms": {
+        "previous": {
+          "n": 125,
+          "median": 0.0755,
+          "p90": 0.10855
+        },
+        "without_questions": {
+          "n": 125,
+          "median": 0.19,
+          "p90": 0.3083
+        },
+        "all": {
+          "n": 125,
+          "median": 0.1909,
+          "p90": 0.3151
+        },
+        "lean": {
+          "n": 125,
+          "median": 0.1882,
+          "p90": 0.3009
+        }
+      },
+      "calls_per_input": 24
+    },
+    "wall_ms": {
+      "common": {
+        "without_questions_ms": {
+          "n": 112,
+          "median": 80.46425,
+          "p90": 127.24475
+        },
+        "without_questions_match_ms": {
+          "n": 112,
+          "median": 0.91722,
+          "p90": 1.2791
+        },
+        "all_ms": {
+          "n": 112,
+          "median": 81.41532,
+          "p90": 129.72405
+        },
+        "all_match_ms": {
+          "n": 112,
+          "median": 0.9566,
+          "p90": 1.3436
+        }
+      },
+      "common_prior": {
+        "without_questions_ms": {
+          "n": 74,
+          "median": 85.0537,
+          "p90": 130.683
+        },
+        "without_questions_match_ms": {
+          "n": 74,
+          "median": 0.85975,
+          "p90": 1.2791
+        },
+        "all_ms": {
+          "n": 74,
+          "median": 86.215,
+          "p90": 136.7742
+        },
+        "all_match_ms": {
+          "n": 74,
+          "median": 0.86443,
+          "p90": 1.2494
+        }
+      },
+      "supported": {
+        "without_questions_ms": {
+          "n": 159,
+          "median": 73.28905,
+          "p90": 118.60085
+        },
+        "without_questions_match_ms": {
+          "n": 159,
+          "median": 0.91035,
+          "p90": 1.2791
+        },
+        "all_ms": {
+          "n": 159,
+          "median": 73.9336,
+          "p90": 120.8312
+        },
+        "all_match_ms": {
+          "n": 159,
+          "median": 0.962,
+          "p90": 1.344
+        }
+      },
+      "deferred": {
+        "all_ms": {
+          "n": 36,
+          "median": 0.94953,
+          "p90": 1.3415
+        },
+        "all_match_ms": {
+          "n": 36,
+          "median": 0.94953,
+          "p90": 1.3415
+        },
+        "without_questions_ms": {
+          "n": 36,
+          "median": 0.89357,
+          "p90": 1.1717
+        },
+        "without_questions_match_ms": {
+          "n": 36,
+          "median": 0.89357,
+          "p90": 1.1717
+        }
+      },
+      "deferred_prior": {
+        "all_ms": {
+          "n": 1,
+          "median": 1.2334,
+          "p90": 1.2334
+        },
+        "all_match_ms": {
+          "n": 1,
+          "median": 1.2334,
+          "p90": 1.2334
+        },
+        "without_questions_ms": {
+          "n": 1,
+          "median": 1.12965,
+          "p90": 1.12965
+        },
+        "without_questions_match_ms": {
+          "n": 1,
+          "median": 1.12965,
+          "p90": 1.12965
+        }
+      },
+      "deferred_archive": {
+        "all_ms": {
+          "n": 35,
+          "median": 0.9492,
+          "p90": 1.3415
+        },
+        "all_match_ms": {
+          "n": 35,
+          "median": 0.9492,
+          "p90": 1.3415
+        },
+        "without_questions_ms": {
+          "n": 35,
+          "median": 0.8918,
+          "p90": 1.1717
+        },
+        "without_questions_match_ms": {
+          "n": 35,
+          "median": 0.8918,
+          "p90": 1.1717
+        }
+      },
+      "common_archive": {
+        "without_questions_ms": {
+          "n": 38,
+          "median": 76.91343,
+          "p90": 118.60085
+        },
+        "without_questions_match_ms": {
+          "n": 38,
+          "median": 1.03462,
+          "p90": 1.3417
+        },
+        "all_ms": {
+          "n": 38,
+          "median": 74.43655,
+          "p90": 119.6586
+        },
+        "all_match_ms": {
+          "n": 38,
+          "median": 1.0541,
+          "p90": 1.38375
+        }
+      },
+      "new": {
+        "all_ms": {
+          "n": 11,
+          "median": 66.6023,
+          "p90": 110.0924
+        },
+        "all_match_ms": {
+          "n": 11,
+          "median": 1.0629,
+          "p90": 1.6537
+        },
+        "without_questions_ms": {
+          "n": 11,
+          "median": 0.90735,
+          "p90": 1.3021
+        },
+        "without_questions_match_ms": {
+          "n": 11,
+          "median": 0.90735,
+          "p90": 1.3021
+        }
+      },
+      "new_archive": {
+        "all_ms": {
+          "n": 11,
+          "median": 66.6023,
+          "p90": 110.0924
+        },
+        "all_match_ms": {
+          "n": 11,
+          "median": 1.0629,
+          "p90": 1.6537
+        },
+        "without_questions_ms": {
+          "n": 11,
+          "median": 0.90735,
+          "p90": 1.3021
+        },
+        "without_questions_match_ms": {
+          "n": 11,
+          "median": 0.90735,
+          "p90": 1.3021
+        }
+      },
+      "paired_changes": {
+        "n": 112,
+        "median_change_ms": -0.77615,
+        "slower_over_10_ms": 10,
+        "faster_over_10_ms": 13
+      }
+    },
+    "overall_ms": {
+      "common": {
+        "previous_ms": {
+          "n": 88,
+          "median": 81.9472,
+          "p90": 142.3588
+        },
+        "previous_match_ms": {
+          "n": 88,
+          "median": 0.87133,
+          "p90": 1.3061
+        },
+        "all_ms": {
+          "n": 88,
+          "median": 82.42018,
+          "p90": 153.1459
+        },
+        "all_match_ms": {
+          "n": 88,
+          "median": 0.875,
+          "p90": 1.2769
+        }
+      },
+      "common_prior": {
+        "previous_ms": {
+          "n": 74,
+          "median": 86.82937,
+          "p90": 142.3588
+        },
+        "previous_match_ms": {
+          "n": 74,
+          "median": 0.90058,
+          "p90": 1.3061
+        },
+        "all_ms": {
+          "n": 74,
+          "median": 85.5474,
+          "p90": 153.1459
+        },
+        "all_match_ms": {
+          "n": 74,
+          "median": 0.8934,
+          "p90": 1.2769
+        }
+      },
+      "supported": {
+        "previous_ms": {
+          "n": 159,
+          "median": 65.02295,
+          "p90": 114.48065
+        },
+        "previous_match_ms": {
+          "n": 159,
+          "median": 0.73775,
+          "p90": 1.15065
+        },
+        "all_ms": {
+          "n": 159,
+          "median": 72.9286,
+          "p90": 124.37925
+        },
+        "all_match_ms": {
+          "n": 159,
+          "median": 0.97235,
+          "p90": 1.29065
+        }
+      },
+      "deferred": {
+        "all_ms": {
+          "n": 36,
+          "median": 0.9316,
+          "p90": 1.15615
+        },
+        "all_match_ms": {
+          "n": 36,
+          "median": 0.9316,
+          "p90": 1.15615
+        },
+        "previous_ms": {
+          "n": 36,
+          "median": 0.66685,
+          "p90": 0.7815
+        },
+        "previous_match_ms": {
+          "n": 36,
+          "median": 0.66685,
+          "p90": 0.7815
+        }
+      },
+      "deferred_prior": {
+        "all_ms": {
+          "n": 1,
+          "median": 0.968,
+          "p90": 0.968
+        },
+        "all_match_ms": {
+          "n": 1,
+          "median": 0.968,
+          "p90": 0.968
+        },
+        "previous_ms": {
+          "n": 1,
+          "median": 0.69055,
+          "p90": 0.69055
+        },
+        "previous_match_ms": {
+          "n": 1,
+          "median": 0.69055,
+          "p90": 0.69055
+        }
+      },
+      "deferred_archive": {
+        "all_ms": {
+          "n": 35,
+          "median": 0.9206,
+          "p90": 1.15615
+        },
+        "all_match_ms": {
+          "n": 35,
+          "median": 0.9206,
+          "p90": 1.15615
+        },
+        "previous_ms": {
+          "n": 35,
+          "median": 0.66165,
+          "p90": 0.7815
+        },
+        "previous_match_ms": {
+          "n": 35,
+          "median": 0.66165,
+          "p90": 0.7815
+        }
+      },
+      "new": {
+        "previous_ms": {
+          "n": 35,
+          "median": 0.67035,
+          "p90": 0.7646
+        },
+        "previous_match_ms": {
+          "n": 35,
+          "median": 0.67035,
+          "p90": 0.7646
+        },
+        "all_ms": {
+          "n": 35,
+          "median": 72.23365,
+          "p90": 119.8617
+        },
+        "all_match_ms": {
+          "n": 35,
+          "median": 1.0714,
+          "p90": 1.5867
+        }
+      },
+      "new_archive": {
+        "previous_ms": {
+          "n": 35,
+          "median": 0.67035,
+          "p90": 0.7646
+        },
+        "previous_match_ms": {
+          "n": 35,
+          "median": 0.67035,
+          "p90": 0.7646
+        },
+        "all_ms": {
+          "n": 35,
+          "median": 72.23365,
+          "p90": 119.8617
+        },
+        "all_match_ms": {
+          "n": 35,
+          "median": 1.0714,
+          "p90": 1.5867
+        }
+      },
+      "common_archive": {
+        "all_ms": {
+          "n": 14,
+          "median": 71.79478,
+          "p90": 92.25665
+        },
+        "all_match_ms": {
+          "n": 14,
+          "median": 0.81223,
+          "p90": 1.15055
+        },
+        "previous_ms": {
+          "n": 14,
+          "median": 71.56495,
+          "p90": 91.18435
+        },
+        "previous_match_ms": {
+          "n": 14,
+          "median": 0.83687,
+          "p90": 1.2907
+        }
+      },
+      "paired_changes": {
+        "n": 88,
+        "median_change_ms": 0.38433,
+        "slower_over_10_ms": 12,
+        "faster_over_10_ms": 9
+      }
+    },
+    "pairs_per_comparison": 318
+  },
+  "public": {
+    "total": {
+      "supported": 1050,
+      "unsupported": 1924,
+      "methods": {
+        "literal": {
+          "correct": 0,
+          "wrong": 0,
+          "unsafe": 0,
+          "gained": 0,
+          "lost": 0,
+          "sign_test": 1
+        },
+        "words": {
+          "correct": 2,
+          "wrong": 0,
+          "unsafe": 0,
+          "gained": 2,
+          "lost": 0,
+          "sign_test": 0.5
+        },
+        "combine": {
+          "correct": 2,
+          "wrong": 0,
+          "unsafe": 0,
+          "gained": 2,
+          "lost": 0,
+          "sign_test": 0.5
+        },
+        "padding": {
+          "correct": 0,
+          "wrong": 0,
+          "unsafe": 0,
+          "gained": 0,
+          "lost": 0,
+          "sign_test": 1
+        },
+        "questions": {
+          "correct": 14,
+          "wrong": 1,
+          "unsafe": 0,
+          "gained": 14,
+          "lost": 0,
+          "sign_test": 0.0001220703125
+        },
+        "without_words": {
+          "correct": 14,
+          "wrong": 1,
+          "unsafe": 0,
+          "gained": 14,
+          "lost": 0,
+          "sign_test": 0.0001220703125
+        },
+        "without_combine": {
+          "correct": 16,
+          "wrong": 1,
+          "unsafe": 0,
+          "gained": 16,
+          "lost": 0,
+          "sign_test": 3.0517578125e-05
+        },
+        "without_padding": {
+          "correct": 16,
+          "wrong": 1,
+          "unsafe": 0,
+          "gained": 16,
+          "lost": 0,
+          "sign_test": 3.0517578125e-05
+        },
+        "without_questions": {
+          "correct": 4,
+          "wrong": 0,
+          "unsafe": 0,
+          "gained": 4,
+          "lost": 0,
+          "sign_test": 0.125
+        },
+        "all": {
+          "correct": 16,
+          "wrong": 1,
+          "unsafe": 0,
+          "gained": 16,
+          "lost": 0,
+          "sign_test": 3.0517578125e-05
+        }
+      }
+    },
+    "without_slots": {
+      "supported": 309,
+      "unsupported": 685,
+      "methods": {
+        "literal": {
+          "correct": 0,
+          "wrong": 0,
+          "unsafe": 0,
+          "gained": 0,
+          "lost": 0,
+          "sign_test": 1
+        },
+        "words": {
+          "correct": 1,
+          "wrong": 0,
+          "unsafe": 0,
+          "gained": 1,
+          "lost": 0,
+          "sign_test": 1
+        },
+        "combine": {
+          "correct": 1,
+          "wrong": 0,
+          "unsafe": 0,
+          "gained": 1,
+          "lost": 0,
+          "sign_test": 1
+        },
+        "padding": {
+          "correct": 0,
+          "wrong": 0,
+          "unsafe": 0,
+          "gained": 0,
+          "lost": 0,
+          "sign_test": 1
+        },
+        "questions": {
+          "correct": 9,
+          "wrong": 1,
+          "unsafe": 0,
+          "gained": 9,
+          "lost": 0,
+          "sign_test": 0.00390625
+        },
+        "without_words": {
+          "correct": 9,
+          "wrong": 1,
+          "unsafe": 0,
+          "gained": 9,
+          "lost": 0,
+          "sign_test": 0.00390625
+        },
+        "without_combine": {
+          "correct": 10,
+          "wrong": 1,
+          "unsafe": 0,
+          "gained": 10,
+          "lost": 0,
+          "sign_test": 0.001953125
+        },
+        "without_padding": {
+          "correct": 10,
+          "wrong": 1,
+          "unsafe": 0,
+          "gained": 10,
+          "lost": 0,
+          "sign_test": 0.001953125
+        },
+        "without_questions": {
+          "correct": 2,
+          "wrong": 0,
+          "unsafe": 0,
+          "gained": 2,
+          "lost": 0,
+          "sign_test": 0.5
+        },
+        "all": {
+          "correct": 10,
+          "wrong": 1,
+          "unsafe": 0,
+          "gained": 10,
+          "lost": 0,
+          "sign_test": 0.001953125
+        }
+      }
+    },
+    "distinct": {
+      "supported": 1050,
+      "unsupported": 1920,
+      "methods": {
+        "literal": {
+          "correct": 0,
+          "wrong": 0,
+          "unsafe": 0,
+          "gained": 0,
+          "lost": 0,
+          "sign_test": 1
+        },
+        "words": {
+          "correct": 2,
+          "wrong": 0,
+          "unsafe": 0,
+          "gained": 2,
+          "lost": 0,
+          "sign_test": 0.5
+        },
+        "combine": {
+          "correct": 2,
+          "wrong": 0,
+          "unsafe": 0,
+          "gained": 2,
+          "lost": 0,
+          "sign_test": 0.5
+        },
+        "padding": {
+          "correct": 0,
+          "wrong": 0,
+          "unsafe": 0,
+          "gained": 0,
+          "lost": 0,
+          "sign_test": 1
+        },
+        "questions": {
+          "correct": 14,
+          "wrong": 1,
+          "unsafe": 0,
+          "gained": 14,
+          "lost": 0,
+          "sign_test": 0.0001220703125
+        },
+        "without_words": {
+          "correct": 14,
+          "wrong": 1,
+          "unsafe": 0,
+          "gained": 14,
+          "lost": 0,
+          "sign_test": 0.0001220703125
+        },
+        "without_combine": {
+          "correct": 16,
+          "wrong": 1,
+          "unsafe": 0,
+          "gained": 16,
+          "lost": 0,
+          "sign_test": 3.0517578125e-05
+        },
+        "without_padding": {
+          "correct": 16,
+          "wrong": 1,
+          "unsafe": 0,
+          "gained": 16,
+          "lost": 0,
+          "sign_test": 3.0517578125e-05
+        },
+        "without_questions": {
+          "correct": 4,
+          "wrong": 0,
+          "unsafe": 0,
+          "gained": 4,
+          "lost": 0,
+          "sign_test": 0.125
+        },
+        "all": {
+          "correct": 16,
+          "wrong": 1,
+          "unsafe": 0,
+          "gained": 16,
+          "lost": 0,
+          "sign_test": 3.0517578125e-05
+        }
+      }
+    },
+    "entries": {
+      "literal": 51,
+      "words": 51,
+      "combine": 78,
+      "padding": 51,
+      "questions": 714,
+      "without_words": 738,
+      "without_combine": 714,
+      "without_padding": 738,
+      "without_questions": 78,
+      "all": 738
+    },
+    "selected": [
+      {
+        "id": "85",
+        "expected": "datetime_query",
+        "named": true,
+        "grade": "exact"
+      },
+      {
+        "id": "86",
+        "expected": "datetime_query",
+        "named": true,
+        "grade": "exact"
+      },
+      {
+        "id": "128",
+        "expected": "datetime_query",
+        "named": false,
+        "grade": "exact"
+      },
+      {
+        "id": "197",
+        "expected": "datetime_query",
+        "named": false,
+        "grade": "exact"
+      },
+      {
+        "id": "299",
+        "expected": "weather_query",
+        "named": false,
+        "grade": "exact"
+      },
+      {
+        "id": "360",
+        "expected": "datetime_query",
+        "named": false,
+        "grade": "exact"
+      },
+      {
+        "id": "1252",
+        "expected": "datetime_query",
+        "named": false,
+        "grade": "exact"
+      },
+      {
+        "id": "2386",
+        "expected": "news_query",
+        "named": false,
+        "grade": "exact"
+      },
+      {
+        "id": "2545",
+        "expected": "weather_query",
+        "named": false,
+        "grade": "exact"
+      },
+      {
+        "id": "4023",
+        "expected": "news_query",
+        "named": false,
+        "grade": "exact"
+      },
+      {
+        "id": "4258",
+        "expected": "news_query",
+        "named": false,
+        "grade": "exact"
+      },
+      {
+        "id": "6194",
+        "expected": "weather_query",
+        "named": true,
+        "grade": "exact"
+      },
+      {
+        "id": "7316",
+        "expected": "calendar_query",
+        "named": true,
+        "grade": "exact"
+      },
+      {
+        "id": "8188",
+        "expected": "calendar_query",
+        "named": false,
+        "grade": "wrong"
+      },
+      {
+        "id": "10493",
+        "expected": "lists_query",
+        "named": true,
+        "grade": "exact"
+      },
+      {
+        "id": "10570",
+        "expected": "lists_query",
+        "named": true,
+        "grade": "exact"
+      },
+      {
+        "id": "15933",
+        "expected": "email_query",
+        "named": false,
+        "grade": "exact"
+      }
+    ],
+    "per_action": {
+      "alarm_query": {
+        "supported": 34,
+        "correct": 0,
+        "wrong": 0,
+        "unsafe": 0,
+        "gained": 0,
+        "lost": 0,
+        "sign_test": 1
+      },
+      "calendar_query": {
+        "supported": 126,
+        "correct": 1,
+        "wrong": 1,
+        "unsafe": 0,
+        "gained": 1,
+        "lost": 0,
+        "sign_test": 1
+      },
+      "datetime_query": {
+        "supported": 88,
+        "correct": 6,
+        "wrong": 0,
+        "unsafe": 0,
+        "gained": 6,
+        "lost": 0,
+        "sign_test": 0.03125
+      },
+      "email_query": {
+        "supported": 119,
+        "correct": 1,
+        "wrong": 0,
+        "unsafe": 0,
+        "gained": 1,
+        "lost": 0,
+        "sign_test": 1
+      },
+      "lists_query": {
+        "supported": 51,
+        "correct": 2,
+        "wrong": 0,
+        "unsafe": 0,
+        "gained": 2,
+        "lost": 0,
+        "sign_test": 0.5
+      },
+      "news_query": {
+        "supported": 124,
+        "correct": 3,
+        "wrong": 0,
+        "unsafe": 0,
+        "gained": 3,
+        "lost": 0,
+        "sign_test": 0.25
+      },
+      "play_audiobook": {
+        "supported": 41,
+        "correct": 0,
+        "wrong": 0,
+        "unsafe": 0,
+        "gained": 0,
+        "lost": 0,
+        "sign_test": 1
+      },
+      "play_music": {
+        "supported": 176,
+        "correct": 0,
+        "wrong": 0,
+        "unsafe": 0,
+        "gained": 0,
+        "lost": 0,
+        "sign_test": 1
+      },
+      "play_podcasts": {
+        "supported": 63,
+        "correct": 0,
+        "wrong": 0,
+        "unsafe": 0,
+        "gained": 0,
+        "lost": 0,
+        "sign_test": 1
+      },
+      "play_radio": {
+        "supported": 72,
+        "correct": 0,
+        "wrong": 0,
+        "unsafe": 0,
+        "gained": 0,
+        "lost": 0,
+        "sign_test": 1
+      },
+      "weather_query": {
+        "supported": 156,
+        "correct": 3,
+        "wrong": 0,
+        "unsafe": 0,
+        "gained": 3,
+        "lost": 0,
+        "sign_test": 0.25
+      }
+    }
+  }
+}

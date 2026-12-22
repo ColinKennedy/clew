@@ -1,0 +1,157 @@
+"""End-to-end checks of the combined experiment without a model or QML."""
+
+import csv
+import json
+
+import pytest
+
+from clew import SearchIndex, load_library
+from request_suite import (
+    FIXTURES,
+    REFUSALS,
+    SUCCESSES,
+    SUPPORTED,
+    UnexpectedAI,
+    initial,
+    modifiers,
+)
+from test_request_regressions import check_answer, resolve
+from test_selective_matching import BENCHMARKS, REPLAY, Recorded, SplitRecorder
+
+
+@pytest.fixture(scope="module")
+def planners():
+    with pytest.MonkeyPatch.context() as patch:
+        patch.syspath_prepend(str(BENCHMARKS))
+        from splitter.generalization.matching_trials import Combined
+
+        library = load_library(FIXTURES / "scenarios")
+        index = SearchIndex.build(library)
+
+        def make(model):
+            return Combined(
+                library, index, itemizer=model, judge=model,
+                resolve_phrase=resolve, text_slots=("body",),
+            )
+
+        yield make
+
+
+@pytest.fixture(scope="module")
+def local(planners):
+    return planners(UnexpectedAI())
+
+
+def test_keep_every_previously_local_plan_without_ai(local):
+    for case in SUCCESSES:
+        check_answer(local, case)
+
+
+def test_refusals_and_scope_changes_never_produce_a_partial_plan(planners):
+    planner = planners(SplitRecorder())
+    for case in REFUSALS:
+        plan = planner.plan_request(case["request"], initial(case))
+        assert plan.path == ["GAP"], case["request"]
+    for case in SUPPORTED:
+        for text in modifiers(case["request"]):
+            assert planner.plan_request(text, initial(case)).path == ["GAP"], text
+
+
+@pytest.mark.parametrize(
+    "key,steps,review",
+    [
+        ("prior-original-B11a", ["pick-task", "start-task"], False),
+        ("archive-ph0_040", ["write-note"], True),
+        ("archive-ph0_045", ["submit-review"], False),
+        ("archive-ph0_056", ["inspect-failed-review"], False),
+        ("archive-ph0_074", ["read-version-notes", "write-note"], True),
+        ("archive-ph0_078", ["check-review", "inspect-failed-review"], True),
+        ("archive-ph0_080", ["pick-task", "send-task-for-review"], False),
+    ],
+)
+def test_whole_requests_recovered_without_an_ai_call(local, key, steps, review):
+    case = REPLAY[key]
+    plan = local.plan_request(case["request"], initial(case))
+    assert plan.request == case["request"]
+    assert [step.step_id for step in plan.steps] == steps
+    assert plan.requires_review is review
+
+
+def test_abbreviated_playback_checks_the_actual_version(local):
+    state = initial({"screen": "screen-35"})
+    plan = local.plan_request("play version latest", state)
+    assert plan.path == ["review_version/open-latest", "play_version/play-preview"]
+    assert state.selection["version"] == "ORBIT_sh0040_anim_v002"
+    assert plan.steps[-1].guard["version"] == "ORBIT_sh0040_anim_v003"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "read frame range fRame rahge",
+        "read frame range tje frame range",
+        "read frame range of xhot",
+        "read frame range frame range",
+    ],
+)
+def test_ranked_look_returns_the_requested_answer(local, text):
+    state = initial({"screen": "screen-35"})
+    plan = local.plan_request(text, state)
+    assert plan.path == ["inspect_shot/read-shot-frames"]
+    assert plan.steps[0].answer == "range"
+    assert plan.steps[0].guard["shot"] == state.selection["shot"]
+
+
+# Recorded responses from the local model. Any additional splitter or judge
+# call raises. All other requests run with both plugins forbidden.
+REPLIES = {
+    "prior-original-Fresh2 unsupported 18: Flag this version for review": (
+        ["Flag this version for review"], 1,
+    ),
+    "prior-original-B12a": (["split ORBIT_sh0040_anim", "create task"], None),
+    "prior-challenge-Archive the active project": (["Archive my active project ORBIT"], 1),
+    "prior-pairs-Task state requires stopping": (["put task ORBIT_sh0040_anim into blocked"], 0),
+    "archive-ph0_010": (["show all the shots for this project"], 1),
+    "archive-ph0_079": (["go to the animation task", "set it to in progress"], 0),
+    "pairs-pair11-no": (["Finish the job"], 0),
+    "rewrite-013": (["read shot list sh0040"], 0),
+    "rewrite-030": (["set in progress ORBIT_sh0040_anim"], 0),
+    "rewrite-090": (["read shot list shot description"], 1),
+    "rewrite-127": (["read version notes description", "read frame range"], None),
+    "rewrite-158": (["read version status the resolution of the selected version"], 0),
+    "rewrite-160": (["read shot list"], 0),
+    "rewrite-187": (["set in progress the shot status"], 1),
+}
+
+
+def test_replay_every_measured_plan_and_target(planners, local):
+    root = BENCHMARKS / "splitter" / "generalization"
+    cases = dict(REPLAY)
+    for line in (root / "reserved.tsv").read_text(encoding="utf-8").splitlines():
+        number, _, text = line.split("\t", 2)
+        cases[f"rewrite-{int(number):03}"] = {"request": text, "screen": "screen-35"}
+    assert len(cases) == 433 + 201
+    with (root / "matching-audit.tsv").open(encoding="utf-8", newline="") as stream:
+        for row in csv.DictReader(stream, delimiter="\t", quoting=csv.QUOTE_NONE):
+            key = row["case"]
+            case = cases.pop(key)
+            expected = json.loads(row["combined_plan"])
+            text = case["request"]
+            calls = 0
+            if key in REPLIES:
+                intents, choice = REPLIES[key]
+                model = Recorded(text, intents, choice)
+                plan = planners(model).plan_request(text, initial(case))
+                calls = int(model.intents is None)
+                calls += int(choice is not None and model.choice is None)
+            else:
+                plan = local.plan_request(text, initial(case))
+            actual = dict(
+                path=plan.path, bindings=plan.bindings, review=plan.requires_review, calls=calls,
+                targets=[
+                    [str(s.step.blue or s.step.orange), s.answer, s.guard]
+                    for s in plan.steps if s.step
+                ],
+            )
+            assert actual == expected, (key, text)
+    assert not cases

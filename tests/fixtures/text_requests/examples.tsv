@@ -1,0 +1,183 @@
+case	screen	outcome	test	example	request
+example-001	screen-35	write-note-22	recover	add a review note about <body>	add a review note about "Light and shade"
+example-002	screen-35	write-note-22	recover	write a review note about <body>	write a review note about "Light and shade"
+example-003	screen-35	write-note-22	literal	post a review note about <body>	post a review note about "Light and shade"
+example-004	screen-35	write-note-22	literal	leave a review note about <body>	leave a review note about "Light and shade"
+example-005	screen-35	write-note-22	recover	log a review note about <body>	log a review note about "Light and shade"
+example-006	screen-35	write-note-22	literal	add a comment about <body>	add a comment about "Light and shade"
+example-007	screen-35	write-note-22	literal	write a note about <body>	write a note about "Light and shade"
+example-008	screen-35	write-note-22	literal	put a comment about <body> on this version	put a comment about "Light and shade" on this version
+example-009	screen-35	write-note-22	literal	add a note on the selected version about <body>	add a note on the selected version about "Light and shade"
+example-010	screen-35	write-note-22	literal	leave feedback on this version about <body>	leave feedback on this version about "Light and shade"
+example-011	screen-35	write-note-22	literal	leave a review note on this version saying <body>	leave a review note on this version saying "Light and shade"
+example-012	screen-35	write-note-22	literal	post a comment on the selected take saying <body>	post a comment on the selected take saying "Light and shade"
+example-013	screen-35	open-latest-write-note-2	literal	write a note <body> for the latest take	write a note "Light and shade" for the latest take
+example-014	screen-35	write-note-22	literal	leave feedback <body>	leave feedback "Light and shade"
+example-015	screen-35	write-note-22	literal	leave a comment <body>	leave a comment "Light and shade"
+example-016	screen-35	write-note-22	literal	leave a review note: <body>	leave a review note: "Light and shade"
+example-017	screen-35	write-note-22	recover	log a note <body>	log a note "Light and shade"
+example-018	screen-35	write-note-22	literal	write a note <body>	write a note "Light and shade"
+example-019	screen-35	write-note-22	recover	add a note <body>	add a note "Light and shade"
+example-020	screen-35	choose-project-2	literal	choose the ORBIT project	choose the ORBIT project
+example-021	screen-35	choose-project-2	literal	select the ORBIT project	select the ORBIT project
+example-022	screen-35	choose-project-2	literal	switch to the ORBIT project	switch to the ORBIT project
+example-023	screen-35	choose-project-2	literal	pick the ORBIT project	pick the ORBIT project
+example-024	screen-35	choose-project-2	literal	go into the ORBIT project	go into the ORBIT project
+example-025	screen-35	choose-project-2	literal	make ORBIT my active project	make ORBIT my active project
+example-026	screen-35	inspect-shot-list-2	literal	show me its list of shots	show me its list of shots
+example-027	screen-35	inspect-shot-list-2	literal	show the shot list	show the shot list
+example-028	screen-35	inspect-shot-list-2	recover	show the list of shots	show the list of shots
+example-029	screen-35	inspect-shot-list-2	literal	which shots do we have in here	which shots do we have in here
+example-030	screen-35	inspect-shot-list-2	literal	what shots are in this project	what shots are in this project
+example-031	screen-34	submit-review-2	literal	submit a review job for this shot	submit a review job for this shot
+example-032	screen-34	submit-review-2	literal	start a review job for this shot	start a review job for this shot
+example-033	screen-34	submit-review-2	literal	start a review job for the current shot	start a review job for the current shot
+example-034	screen-34	submit-review-2	literal	start a review job	start a review job
+example-035	screen-34	submit-review-2	literal	start a review run for this shot	start a review run for this shot
+example-036	screen-34	submit-review-2	literal	run a review job on this shot	run a review job on this shot
+example-037	screen-34	submit-review-2	literal	launch a review job for this shot	launch a review job for this shot
+example-038	screen-34	submit-review-2	literal	fire off a review job for this shot	fire off a review job for this shot
+example-039	screen-34	submit-review-2	literal	kick off a review job for this shot	kick off a review job for this shot
+example-040	screen-34	submit-review-2	literal	kick off a review for the current shot	kick off a review for the current shot
+example-041	screen-34	submit-review-2	literal	queue up a review job	queue up a review job
+example-042	screen-34	submit-review-2	literal	queue up a review job for the shot I'm on	queue up a review job for the shot I'm on
+example-043	screen-35	check-review-5	recover	check the job monitor	check the job monitor
+example-044	screen-35	check-review-5	recover	show the job monitor	show the job monitor
+example-045	screen-35	check-review-5	literal	check the review result	check the review result
+example-046	screen-35	check-review-5	literal	check the review job status	check the review job status
+example-047	screen-35	check-review-5	literal	how's the review job going	how's the review job going
+example-048	screen-35	check-review-6	literal	is the job done yet	is the job done yet
+example-049	screen-35	check-review-6	literal	is the job finished	is the job finished
+example-050	screen-35	check-review-6	literal	did the review job finish	did the review job finish
+example-051	screen-35	check-review-7	literal	did the review job pass	did the review job pass
+example-052	screen-35	check-review-7	literal	has the review run passed	has the review run passed
+example-053	screen-34	simulate-review-failure-2	literal	submit a simulated failing review job for this shot	submit a simulated failing review job for this shot
+example-054	screen-35	inspect-failed-review	literal	show the failed review job	show the failed review job
+example-055	screen-35	open-orbit-shot-2	literal	open shot sh0040	open shot sh0040
+example-056	screen-35	open-orbit-shot-2	literal	find shot sh0040	find shot sh0040
+example-057	screen-35	open-orbit-shot-2	literal	open sh0040	open sh0040
+example-058	screen-35	open-orbit-shot-2	literal	open the details for sh0040 from the shot list	open the details for sh0040 from the shot list
+example-059	screen-35	read-shot-frames-6	literal	read the frame range	read the frame range
+example-060	screen-35	read-shot-frames-6	literal	read its frame range	read its frame range
+example-061	screen-35	read-shot-frames-6	literal	read the frame range of shot sh0040	read the frame range of shot sh0040
+example-062	screen-35	read-shot-frames-6	literal	read the frame range for shot sh0040	read the frame range for shot sh0040
+example-063	screen-35	read-shot-frames-6	literal	read the frame range on the current shot	read the frame range on the current shot
+example-064	screen-35	read-shot-frames-7	literal	show the shot description	show the shot description
+example-065	screen-35	read-shot-frames-8	literal	how many frames is shot sh0040	how many frames is shot sh0040
+example-066	screen-35	read-shot-frames-8	literal	how many frames is this shot	how many frames is this shot
+example-067	screen-35	read-shot-frames-8	literal	how many frames does the current shot contain	how many frames does the current shot contain
+example-068	screen-35	read-shot-frames-6	literal	what frame range does shot sh0040 have	what frame range does shot sh0040 have
+example-069	screen-35	read-shot-frames-6	literal	what frames does sh0040 cover	what frames does sh0040 cover
+example-070	screen-35	read-shot-frames-6	literal	what frames does sh0040 cover? pull it up	what frames does sh0040 cover? pull it up
+example-071	screen-35	read-shot-frames-6	literal	for sh0040, which frame does the shot start on and which frame does it end on	for sh0040, which frame does the shot start on and which frame does it end on
+example-072	screen-35	read-shot-frames-9	literal	which frame does this shot begin on	which frame does this shot begin on
+example-073	screen-35	read-shot-frames-10	literal	show the final frame number of this shot	show the final frame number of this shot
+example-074	screen-35	read-shot-frames-6	literal	show the first and last frames of this shot	show the first and last frames of this shot
+example-075	screen-35	pick-project-4	recover	open project <project>	open project EMBER
+example-076	screen-35	pick-project-4	recover	select project <project>	select project EMBER
+example-077	screen-35	pick-project-4	literal	select the <project> project	select the EMBER project
+example-078	screen-35	pick-project-4	literal	switch to project <project>	switch to project EMBER
+example-079	screen-35	pick-project-4	literal	switch me over to project <project>	switch me over to project EMBER
+example-080	screen-35	pick-project-4	literal	pick project <project>	pick project EMBER
+example-081	screen-35	pick-shot-15	recover	open shot <shot>	open shot sh0020
+example-082	screen-35	pick-shot-15	literal	open <shot>	open sh0020
+example-083	screen-35	pick-shot-15	recover	select shot <shot>	select shot sh0020
+example-084	screen-35	play-preview-3	recover	play the selected version	play the selected version
+example-085	screen-35	play-preview-3	literal	watch the selected version	watch the selected version
+example-086	screen-35	play-preview-3	literal	play this version	play this version
+example-087	screen-35	play-preview-3	literal	play the current version	play the current version
+example-088	screen-35	play-preview-3	literal	play the version	play the version
+example-089	screen-35	play-preview-3	literal	play the preview	play the preview
+example-090	screen-35	play-preview-3	literal	play this take	play this take
+example-091	screen-35	open-latest-play-preview-2	literal	play the latest take	play the latest take
+example-092	screen-35	open-latest-play-preview-2	literal	play the newest version	play the newest version
+example-093	screen-35	open-latest-play-preview-2	literal	play the latest version of sh0040	play the latest version of sh0040
+example-094	screen-35	open-latest-play-preview-2	literal	play the newest version of sh0040	play the newest version of sh0040
+example-095	screen-35	play-preview-3	recover	play it	play it
+example-096	screen-35	play-preview-3	recover	run it	run it
+example-097	screen-35	play-preview-3	literal	run the selected version	run the selected version
+example-098	screen-35	play-preview-3	literal	run the selected version in the preview	run the selected version in the preview
+example-099	screen-35	play-preview-3	literal	hit play	hit play
+example-100	screen-35	play-preview-3	literal	hit play on this version	hit play on this version
+example-101	screen-35	play-preview-3	literal	press play on the selected version	press play on the selected version
+example-102	screen-35	play-preview-3	literal	preview this version	preview this version
+example-103	screen-35	play-preview-3	literal	start the preview	start the preview
+example-104	screen-35	play-preview-3	literal	start playback	start playback
+example-105	screen-35	play-preview-3	literal	start playback of the version I have open	start playback of the version I have open
+example-106	screen-35	play-preview-3	literal	fire up playback	fire up playback
+example-107	screen-35	play-preview-3	literal	play the preview for this version	play the preview for this version
+example-108	screen-35	play-preview-3	literal	let me see the selected version in motion	let me see the selected version in motion
+example-109	screen-35	play-preview-3	literal	see the current version in motion	see the current version in motion
+example-110	screen-35	read-version-notes-3	recover	read the review notes	read the review notes
+example-111	screen-35	read-version-notes-3	recover	show the review notes	show the review notes
+example-112	screen-35	read-version-notes-3	literal	read the notes for this version	read the notes for this version
+example-113	screen-35	read-version-notes-3	recover	read the notes on the selected version	read the notes on the selected version
+example-114	screen-35	read-version-notes-3	literal	read the comments on this version	read the comments on this version
+example-115	screen-35	read-version-notes-3	recover	read the notes on this version	read the notes on this version
+example-116	screen-35	read-version-notes-3	recover	read this version's comments	read this version's comments
+example-117	screen-35	select-latest-version-read-version-notes-2	literal	read the newest version's comments	read the newest version's comments
+example-118	screen-35	select-latest-version-read-version-notes-2	recover	read the latest version's notes	read the latest version's notes
+example-119	screen-35	select-latest-version-read-version-notes-2	recover	read the notes for the latest version	read the notes for the latest version
+example-120	screen-35	select-latest-version-read-version-notes-2	recover	read the notes for the newest version	read the notes for the newest version
+example-121	screen-35	select-latest-version-read-version-notes-2	literal	read the notes on the latest version	read the notes on the latest version
+example-122	screen-35	select-latest-version-read-version-notes-2	literal	read the notes on the latest version of sh0040	read the notes on the latest version of sh0040
+example-123	screen-35	select-latest-version-read-version-notes-2	literal	read the notes for the newest version of sh0040	read the notes for the newest version of sh0040
+example-124	screen-35	select-latest-version-read-version-notes-2	literal	show what people wrote on this shot's latest version	show what people wrote on this shot's latest version
+example-125	screen-35	select-latest-version-read-version-notes-2	literal	what are people saying about the newest version	what are people saying about the newest version
+example-126	screen-35	select-latest-version-read-version-notes-2	literal	any comments on the newest version	any comments on the newest version
+example-127	screen-35	select-latest-version-read-version-notes-2	literal	what feedback is on the newest version	what feedback is on the newest version
+example-128	screen-35	read-version-notes-3	literal	open the notes for this version	open the notes for this version
+example-129	screen-35	read-version-notes-3	literal	any feedback on this version	any feedback on this version
+example-130	screen-35	read-version-notes-3	literal	what have the reviewers said about the current take	what have the reviewers said about the current take
+example-131	screen-35	read-version-notes-3	literal	what did people say about this take	what did people say about this take
+example-132	screen-35	open-latest-3	recover	open the latest version	open the latest version
+example-133	screen-35	open-latest-3	recover	open the newest version	open the newest version
+example-134	screen-35	open-latest-3	recover	open the most recent version	open the most recent version
+example-135	screen-35	open-latest-3	recover	open the latest take	open the latest take
+example-136	screen-35	open-latest-3	recover	open the newest take	open the newest take
+example-137	screen-35	open-latest-3	recover	open the most recent take	open the most recent take
+example-138	screen-35	open-latest-3	literal	open the latest take for this shot	open the latest take for this shot
+example-139	screen-35	open-latest-3	literal	open this shot's most recent version	open this shot's most recent version
+example-140	screen-35	open-latest-3	literal	open the latest version of sh0040	open the latest version of sh0040
+example-141	screen-35	open-latest-3	literal	show the latest version	show the latest version
+example-142	screen-35	open-latest-3	recover	let me see the newest version	let me see the newest version
+example-143	screen-35	open-latest-3	recover	let me see the newest take	let me see the newest take
+example-144	screen-35	open-latest-3	literal	find the latest take	find the latest take
+example-145	screen-35	read-status-4	literal	read its status	read its status
+example-146	screen-35	read-status-4	literal	show its status badge	show its status badge
+example-147	screen-35	read-status-4	recover	read the status badge	read the status badge
+example-148	screen-35	read-status-4	recover	display the status badge	display the status badge
+example-149	screen-35	read-status-4	literal	read the review state	read the review state
+example-150	screen-35	read-status-4	literal	show the review status	show the review status
+example-151	screen-35	read-status-4	literal	show its review status	show its review status
+example-152	screen-35	read-status-4	literal	read the review state of the version	read the review state of the version
+example-153	screen-35	open-latest-read-status-3	literal	read the status badge for the newest version	read the status badge for the newest version
+example-154	screen-35	open-latest-read-status-3	literal	read this shot's most recent version's status	read this shot's most recent version's status
+example-155	screen-35	read-status-4	literal	tell me what its status badge says	tell me what its status badge says
+example-156	screen-35	read-status-4	literal	what's the status badge say on this version	what's the status badge say on this version
+example-157	screen-35	read-status-5	literal	is this version approved	is this version approved
+example-158	screen-35	read-status-5	literal	is it approved	is it approved
+example-159	screen-35	read-status-5	literal	is this take approved	is this take approved
+example-160	screen-35	read-status-6	literal	is this version pending review	is this version pending review
+example-161	screen-35	read-status-4	literal	where does this version stand in review	where does this version stand in review
+example-162	screen-35	choose-animation-task-2	literal	select the animation task	select the animation task
+example-163	screen-35	choose-animation-task-2	literal	choose the animation task	choose the animation task
+example-164	screen-35	choose-animation-task-2	literal	pick the animation task	pick the animation task
+example-165	screen-35	send-task-for-review-2	literal	send it for review	send it for review
+example-166	screen-35	send-task-for-review-2	literal	set the task to pending review	set the task to pending review
+example-167	screen-35	send-task-for-review-2	literal	flip the task status to pending review	flip the task status to pending review
+example-168	screen-35	send-task-for-review-2	literal	move ORBIT_sh0040_anim to pending review	move ORBIT_sh0040_anim to pending review
+example-169	screen-35	send-task-for-review-2	literal	put task ORBIT_sh0040_anim into pending review	put task ORBIT_sh0040_anim into pending review
+example-170	screen-35	send-task-for-review-2	literal	change task ORBIT_sh0040_anim to pending review	change task ORBIT_sh0040_anim to pending review
+example-171	screen-35	pick-task-3	recover	select task <task>	select task ORBIT_sh0040_anim
+example-172	screen-35	pick-task-3	literal	switch to task <task>	switch to task ORBIT_sh0040_anim
+example-173	screen-35	pick-task-3	recover	pick task <task>	pick task ORBIT_sh0040_anim
+example-174	screen-35	start-task-2	literal	start the task <task>	start the task ORBIT_sh0040_anim
+example-175	screen-35	start-task-2	literal	mark task <task> as in progress	mark task ORBIT_sh0040_anim as in progress
+example-176	screen-35	start-task-2	literal	set task <task> to in progress	set task ORBIT_sh0040_anim to in progress
+example-177	screen-35	start-task-2	literal	move task <task> to in progress	move task ORBIT_sh0040_anim to in progress
+example-178	screen-35	start-task-2	literal	put task <task> into progress	put task ORBIT_sh0040_anim into progress
+example-179	screen-35	start-task-2	literal	set the task to in progress	set the task to in progress
+example-180	screen-35	start-task-2	literal	flip the task over to in progress	flip the task over to in progress
+example-181	screen-35	start-task-2	literal	switch the task status to in progress	switch the task status to in progress
+example-182	screen-35	start-task-2	literal	begin work on the task	begin work on the task

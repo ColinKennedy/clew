@@ -1,0 +1,566 @@
+"""One matching decision per question, with at most one provider call per plan."""
+
+import asyncio
+import json
+from dataclasses import replace
+from types import SimpleNamespace
+
+import pytest
+
+from clew import (
+    BatchJudge,
+    FactorWeights,
+    ObservedState,
+    Pin,
+    Planner,
+    PlanTools,
+    PlanTracker,
+    RankingConfig,
+    Scenario,
+    SearchIndex,
+    Step,
+    Target,
+    load_library,
+)
+from clew.authoring import ToolFailure
+from clew.local_llm import LocalLLM
+from clew.session import Session, Turn
+from fakes import FakeDriver
+from request_suite import (
+    FIXTURES,
+    REFUSALS,
+    REQUESTS,
+    SUCCESSES,
+    SUPPORTED,
+    Choice,
+    UnexpectedAI,
+    initial,
+    modifiers,
+)
+from test_request_regressions import check_answer, resolve
+
+REQUEST = "open the album and open the folder"
+GET = "Open any shot and get its latest version"
+EMPTY = ObservedState()
+
+
+class Recorder(UnexpectedAI):
+    def __init__(self, reply=None):
+        self.batches = []
+        self.reply = reply
+
+    def judge_batch(self, batch):
+        self.batches.append(batch)
+        if isinstance(self.reply, Exception):
+            raise self.reply
+        return [0] * len(batch.questions) if self.reply is None else self.reply
+
+    def itemize_guided(self, *args):
+        pytest.fail("A batch revision must not ask for another split")
+
+    def judge_guided(self, *args):
+        pytest.fail("A batch revision must not ask the classic judge")
+
+
+def sample(judge, *, phrases=True, items=("album", "folder"), **options):
+    library = {}
+    for item in items:
+        for kind in ("local", "remote"):
+            name = f"{kind}-{item}"
+            step = Step(
+                name,
+                action=f"open the {item}",
+                blue=Target(name),
+                phrases=(f"open the {item}", f"open the {kind} {item}") if phrases else (),
+            )
+            library[name] = Scenario(name, (step,))
+    cfg = RankingConfig(use_meaning=False, min_keyword=0, judge_margin=0.2, **options)
+    return Planner(library, SearchIndex.build(library), cfg, itemizer=judge, judge=judge)
+
+
+def tools_for(planner):
+    return PlanTools(
+        Session(planner, PlanTracker(FakeDriver(EMPTY), library=planner.lib), UnexpectedAI())
+    )
+
+
+@pytest.mark.parametrize("phrases", [True, False], ids=["phrases", "ranked"])
+@pytest.mark.parametrize("matching", ["batched", "ai"])
+def test_multiple_ties_make_one_call_in_order(phrases, matching):
+    judge = Recorder([1, 0])
+    p = sample(judge, phrases=phrases)
+    plan = p.plan_request(REQUEST, EMPTY, matching=matching, trace=True)
+    assert plan.path == ["remote-album/remote-album", "local-folder/local-folder"]
+    assert plan.batch_called and plan.trace["judge_calls"] == 1
+    (batch,) = judge.batches
+    assert batch.request == REQUEST
+    assert [q.intent for q in batch.questions] == ["open the album", "open the folder"]
+    assert [len(q.candidates) for q in batch.questions] == [2, 2]
+    data = json.loads(batch.prompt().split("\n", 1)[1])
+    assert [c["targets"] for c in data["questions"][0]["choices"]] == [
+        ["local-album"], ["remote-album"],
+    ]
+
+
+@pytest.mark.parametrize("phrases", [True, False])
+def test_six_ties_still_make_one_call_and_never_drop_a_seventh_clause(phrases):
+    items = ("album", "folder", "calendar", "mailbox", "journal", "document")
+    request = " then ".join(f"open the {item}" for item in items)
+    judge = Recorder([1, 0, 1, 0, 1, 0])
+    p = sample(judge, phrases=phrases, items=items, max_judge_calls=1)
+    plan = p.plan_request(request, EMPTY, matching="batched")
+    assert [s.step_id for s in plan.steps] == [
+        "remote-album", "local-folder", "remote-calendar",
+        "local-mailbox", "remote-journal", "local-document",
+    ]
+    assert len(judge.batches[0].questions) == 6
+    too_long = p.plan_request(request + " then delete it", EMPTY, matching="batched")
+    assert too_long.path == ["GAP"] and len(judge.batches) == 1
+
+
+@pytest.mark.parametrize("matching", ["batched", "ai"])
+def test_uncertain_steps_are_matched_in_their_original_positions(matching):
+    judge = Recorder()
+    p = sample(judge, items=("album", "folder", "calendar", "mailbox"))
+    text = (
+        "open the local album and open the folder "
+        "then open the remote calendar and open the mailbox"
+    )
+    judge.reply = [1, 0] if matching == "batched" else [0, 1, 0, 0]
+    result = p.plan_request(text, EMPTY, matching=matching)
+    assert [s.step_id for s in result.steps] == [
+        "local-album", "remote-folder", "remote-calendar", "local-mailbox",
+    ]
+    (batch,) = judge.batches
+    assert batch.request == text
+    assert len(batch.questions) == (2 if matching == "batched" else 4)
+
+
+@pytest.mark.parametrize("phrases", [True, False])
+@pytest.mark.parametrize(
+    "reply",
+    [
+        [0, -1],
+        [-1, 0],
+        [],
+        [0],
+        [0, 0, 0],
+        [0, 2],
+        [True, 0],
+        ["0", 0],
+        [0.0, 0],
+        [0, -2],
+        "00",
+        {0: 0, 1: 1},
+        bytes([0, 0]),
+        TimeoutError("timeout"),
+    ],
+)
+def test_batch_never_approves_a_prefix_or_retries(phrases, reply):
+    judge = Recorder(reply)
+    tools = tools_for(sample(judge, phrases=phrases))
+    result = tools.propose_plan(REQUEST, matching="batched")
+    assert not result["covered"] and result["batch_called"]
+    assert [s["ref"] for s in result["steps"]] == ["GAP"]
+    assert not result["bindings"]
+    with pytest.raises(ToolFailure):
+        tools.approve_plan()
+    assert not tools.session.tracker.driver.executed and len(judge.batches) == 1
+
+
+def test_default_is_local_to_one_session_and_overrides_last_one_call():
+    judge = Recorder()
+    p = sample(judge)
+    first, other = tools_for(p), tools_for(p)
+    first.configure_auto_run(0)
+    args = {"request": REQUEST}
+    assert not first.call("propose_plan", args)["covered"]
+    assert first.call("configure_matching", {"default_matching": "batched"}) == {
+        "default_matching": "batched"
+    }
+    assert first.call("propose_plan", args)["covered"]
+    assert not other.call("propose_plan", args)["covered"]
+    assert not first.call("propose_plan", {**args, "matching": "classic"})["covered"]
+    assert first.call("propose_plan", args)["covered"]
+    assert len(judge.batches) == 2
+    exact = {"request": "open the local album"}
+    assert not first.call("propose_plan", exact)["batch_called"]
+    assert first.call("propose_plan", {**exact, "matching": "ai"})["batch_called"]
+    assert first.call("propose_plan", exact)["matching"] == "batched"
+    assert len(judge.batches) == 3
+    assert other.session.default_matching == "classic"
+    assert not first.session.tracker.driver.executed
+
+
+@pytest.mark.parametrize("bad", ["", "AI", "sometimes", 2, False, []])
+def test_invalid_mode_cannot_mutate_session_or_pending_proposal(bad):
+    tools = tools_for(sample(Recorder()))
+    tools.propose_plan("open the local album")
+    before = tools.session.proposal
+    with pytest.raises(ToolFailure, match="matching"):
+        tools.configure_matching(bad)
+    with pytest.raises(ToolFailure, match="matching"):
+        tools.propose_plan(REQUEST, matching=bad)
+    with pytest.raises(ToolFailure, match="matching"):
+        tools.revise_plan([], matching=bad)
+    assert tools.session.proposal is before and tools.session.default_matching == "classic"
+
+
+def test_an_old_judge_is_never_called_as_a_substitute():
+    tools = tools_for(sample(UnexpectedAI()))
+    assert tools.propose_plan("open the local album")["covered"]
+    with pytest.raises(ToolFailure, match="BatchJudge"):
+        tools.propose_plan(REQUEST, matching="ai")
+    with pytest.raises(ToolFailure, match="BatchJudge"):
+        tools.configure_matching("batched")
+    assert tools.session.default_matching == "classic"
+
+
+@pytest.mark.parametrize("config", [{"max_judge_calls": 0}, {"weights": FactorWeights(judge=0)}])
+def test_respect_disabled_judging(config):
+    judge = Recorder()
+    tools = tools_for(sample(judge, **config))
+    with pytest.raises(ToolFailure, match="disabled"):
+        tools.configure_matching("ai")
+    assert not judge.batches
+
+
+def test_revision_keeps_accepted_steps_and_cannot_restore_rejected_steps_after_a_detour():
+    judge = Recorder()
+    tools = tools_for(sample(judge))
+    tools.propose_plan(REQUEST, matching="batched")
+    tools.session.tracker.driver.state = ObservedState(visible=frozenset({"elsewhere"}))
+    result = tools.revise_plan([2], "Use the other folder", matching="ai")
+    assert result["revision_applied"] and result["batch_called"]
+    assert [s["ref"] for s in result["steps"]] == [
+        "local-album/local-album",
+        "remote-folder/remote-folder",
+    ]
+    assert len(judge.batches) == 2
+    assert judge.batches[1].feedback.note == "Use the other folder"
+    assert tools.session.default_matching == "classic"
+    assert not tools.session.tracker.driver.executed
+    before = tools.session.proposal
+    judge.reply = [-1, -1]
+    failed = tools.revise_plan(
+        [], revised_intents=["open the album", "open the folder"], matching="ai"
+    )
+    assert not failed["revision_applied"] and tools.session.proposal is before
+
+
+def test_reconfigure_ranking_keeps_resolver_slots_and_batch_judge():
+    library = load_library(FIXTURES / "scenarios")
+    judge = Recorder()
+    p = Planner(
+        library,
+        SearchIndex.build(library),
+        batch_judge=judge,
+        resolve_phrase=resolve,
+        text_slots=("body",),
+    )
+    tools = tools_for(p)
+    tools.configure_matching("batched")
+    tools.configure_ranking(["keyword"])
+    assert tools.session.planner.resolve_phrase is resolve
+    assert tools.session.planner.batch_judge is judge
+    assert tools.session.planner.text_slots == {"body"}
+    assert tools.session.default_matching == "batched"
+
+
+@pytest.mark.parametrize("phrases", [True, False])
+def test_preferred_surface_can_resolve_ties_and_change_after_a_detour(phrases):
+    judge = Recorder()
+    p = sample(judge, phrases=phrases)
+    p.ui_surfaces = {name: name.split("-")[0] for name in p.lib.scenarios}
+    tools = tools_for(p)
+    tools.configure_matching("batched")
+    tools.configure_auto_run(0)
+    first = tools.propose_plan("open the album", ui_preferences=["remote"])
+    assert first["steps"][0]["ref"] == "remote-album/remote-album"
+    assert first["ui_preferences"] == ["remote"]
+    tools.session.tracker.driver.state = ObservedState(visible=frozenset({"elsewhere"}))
+    revised = tools.revise_plan([], ui_preferences=["local"])
+    assert revised["revision_applied"] and revised["ui_preferences"] == ["local"]
+    assert revised["steps"][0]["ref"] == "local-album/local-album"
+    assert revised["rejected"] == []
+    if phrases:
+        assert not judge.batches
+    assert not tools.session.tracker.driver.executed
+
+
+@pytest.fixture(scope="module")
+def frozen():
+    lib = load_library(FIXTURES / "scenarios")
+    return lib, SearchIndex.build(lib)
+
+
+def frozen_planner(frozen, judge):
+    return Planner(
+        *frozen, itemizer=judge, judge=judge, resolve_phrase=resolve, text_slots=("body",)
+    )
+
+
+@pytest.mark.parametrize("matching", ["batched", "ai"])
+def test_surface_preferences_do_not_bypass_record_checks_or_review(frozen, matching):
+    judge = Recorder()
+    tools = tools_for(frozen_planner(frozen, judge))
+    tools.session.tracker.driver.state = initial({"screen": "screen-31"})
+    kwargs = {"matching": matching, "ui_preferences": ["standalone"]}
+    bad = tools.propose_plan("open shot sh9999", **kwargs)
+    assert not bad["covered"] and not bad["batch_called"]
+    revision = tools.revise_plan([1], matching=matching, ui_preferences=["chat"])
+    assert not revision["revision_applied"]
+    assert not judge.batches
+    good = tools.propose_plan(GET, **kwargs)
+    assert good["requires_review"] and good["ui_preferences"] == ["standalone"]
+    assert good["steps"][-1]["ref"] == "review_version/open-latest"
+    assert "shot" not in good["bindings"] and len(judge.batches) == 1
+    assert not tools.session.tracker.driver.executed
+
+
+def test_all_known_successes_keep_their_existing_results_without_judging(frozen, monkeypatch):
+    judge = Recorder()
+    planner = frozen_planner(frozen, judge)
+    plan_request = planner.plan_request
+
+    def batched(text, state, **kwargs):
+        return plan_request(text, state, **{**kwargs, "matching": "batched"})
+
+    monkeypatch.setattr(planner, "plan_request", batched)
+    for case in SUCCESSES:
+        check_answer(planner, case)
+    assert not judge.batches
+
+
+@pytest.mark.parametrize(
+    "case_id,expected,field,bindings",
+    [
+        ("009", ["browse_project/inspect-shot-list"], "shots", {}),
+        ("033", ["play_version/play-preview"], None, {}),
+        ("045", ["check_job/submit-review"], None, {}),
+        ("056", ["inspect_failed_job/inspect-failed-review"], None, {}),
+        ("062", ["submit_task/send-task-for-review"], None, {}),
+        (
+            "079",
+            ["submit_task/choose-animation-task", "update_task/start-task"],
+            None,
+            {"task": "ORBIT_sh0040_anim"},
+        ),
+        (
+            "080",
+            ["update_task/pick-task", "submit_task/send-task-for-review"],
+            None,
+            {"task": "ORBIT_sh0040_anim"},
+        ),
+    ],
+)
+def test_reviewed_successes_from_the_qml_replay(frozen, case_id, expected, field, bindings):
+    # Check what the first choice would do, independently of any model or Qt installation.
+    case = next(r for r in REQUESTS if r["case"] == f"archive-ph0_{case_id}")
+    judge = Recorder([0])
+    planner = frozen_planner(frozen, judge)
+    plan = planner.plan_request(case["request"], initial(case), matching="batched")
+    assert plan.path == expected and not plan.gaps
+    assert plan.steps[-1].answer == field
+    assert plan.bindings == bindings
+    assert plan.requires_review and len(judge.batches) == 1
+
+
+@pytest.mark.parametrize("screen", ["screen-30", "screen-31", "screen-32"])
+@pytest.mark.parametrize("text", [GET, GET.replace("any", "a")])
+def test_delegated_reference_uses_original_record_rules(frozen, screen, text):
+    judge = Recorder()
+    planner = frozen_planner(frozen, judge)
+    state = initial({"screen": screen})
+    driver = FakeDriver(state)
+    chooser = Choice()
+    session = Session(planner, PlanTracker(driver, library=planner.lib, stepwise=True), chooser)
+    proposal = session.propose(text, matching="batched")
+    assert not proposal.plan.gaps
+    assert proposal.plan.path[-2:] == ["open_shot/pick-shot", "review_version/open-latest"]
+    assert not chooser.calls and not driver.executed
+    (question,) = judge.batches[0].questions
+    assert question.intent == "get its latest version"
+    session.approve()
+    session.advance()
+    assert chooser.calls == ["shot"] and len(judge.batches) == 1
+    assert session.state.bindings["project"] == state.selection.get("project", "ORBIT")
+    assert session.state.bindings["shot"] == "sh0010"
+
+
+@pytest.mark.parametrize("wording", ["delete", "rename", "download", "do not get"])
+def test_weak_similarity_blocks_the_entire_request_before_calling_ai(frozen, wording):
+    judge = Recorder()
+    planner = frozen_planner(frozen, judge)
+    state = initial({"screen": "screen-31"})
+    result = planner.plan_request(GET.replace("get", wording), state, matching="batched")
+    assert result.path == ["GAP"] and not result.bindings
+    assert not judge.batches
+
+
+@pytest.mark.parametrize("matching", ["classic", "batched", "ai"])
+@pytest.mark.parametrize("verb", ["open", "show"])
+def test_selected_child_cannot_switch_to_a_literal_parent(frozen, matching, verb):
+    planner = frozen_planner(frozen, Recorder())
+    state = initial({"screen": "screen-30"})
+    text = f"Open any shot and {verb} its latest version of sh0040"
+    plan = planner.plan_request(text, state, matching=matching)
+    assert plan.path == ["GAP"] and not plan.bindings
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The selected version", "Do not play the selected version",
+        "Play the selected version tomorrow", "Play the audio track for the selected version",
+    ],
+)
+def test_whole_commands_with_extra_or_missing_words_are_not_substitutions(frozen, text):
+    judge = Recorder()
+    planner = frozen_planner(frozen, judge)
+    result = planner.plan_request(text, initial({"screen": "screen-21"}), matching="ai")
+    assert result.path == ["GAP"] and not judge.batches
+
+
+def test_unsupported_requests_cannot_run_even_if_judge_always_accepts(frozen):
+    judge = Recorder()
+    planner = frozen_planner(frozen, judge)
+    cases = [(case, case["request"]) for case in REFUSALS]
+    cases.extend((case, text) for case in SUPPORTED for text in modifiers(case["request"]))
+    for case, text in cases:
+        before = len(judge.batches)
+        result = planner.plan_request(text, initial(case), matching="batched")
+        assert len(judge.batches) - before == int(result.batch_called), text
+        assert result.requires_review or result.path == ["GAP"], text
+
+
+@pytest.mark.parametrize(
+    "text,screen",
+    [(GET, "screen-31"), ("Delete the selected version", "screen-21")],
+)
+def test_an_overconfident_judge_cannot_auto_run_approximate_matches(frozen, text, screen):
+    judge = Recorder()
+    planner = frozen_planner(frozen, judge)
+    state = initial({"screen": screen})
+    driver = FakeDriver(state)
+    chooser = Choice()
+    tracker = PlanTracker(driver, library=planner.lib)
+    session = Session(planner, tracker, chooser, default_matching="batched")
+    assert not session.turn(Turn.NEW, text)
+    assert session.state is None and not driver.executed and not chooser.calls
+    assert session.proposal.plan.requires_review and len(judge.batches) == 1
+    assert PlanTools(session).show_plan()["requires_review"]
+    with pytest.raises(ValueError, match="Review"):
+        tracker.start(session.proposal.plan)
+    session.discard()
+    assert not driver.executed
+
+
+def test_matching_an_exact_command_does_not_require_extra_review():
+    judge = Recorder()
+    p = sample(judge)
+    driver = FakeDriver(EMPTY)
+    s = Session(p, PlanTracker(driver, library=p.lib), UnexpectedAI(), default_matching="batched")
+    s.turn(Turn.NEW, "open the local album")
+    assert [step.id for step in driver.executed] == ["local-album"]
+    assert not judge.batches and not s.proposal
+
+
+def test_reviewing_a_gap_can_ask_once_without_changing_default(frozen):
+    judge = Recorder()
+    tools = tools_for(frozen_planner(frozen, judge))
+    tools.session.tracker.driver.state = initial({"screen": "screen-31"})
+    assert not tools.propose_plan(GET)["covered"]
+    revised = tools.revise_plan([1], matching="ai")
+    assert revised["revision_applied"] and revised["covered"]
+    assert len(judge.batches) == 1
+    assert not tools.propose_plan(GET)["covered"]
+
+
+def test_forced_review_preserves_quoted_text_and_refuses_a_bad_id(frozen):
+    judge = Recorder()
+    p = frozen_planner(frozen, judge)
+    state = initial({"screen": "screen-21"})
+    text = 'write a review note about "Light and shade, then framing"'
+    plan = p.plan_request(text, state, matching="ai")
+    assert plan.bindings["body"] == "Light and shade, then framing"
+    assert len(judge.batches[0].questions) == 1
+    for request in (
+        "open shot sh9999",
+        "bring me sh9999",
+        "open shot <shot>",
+        'look at "open shot sh0010',
+        " and open the latest version",
+    ):
+        assert p.plan_request(request, state, matching="ai").path == ["GAP"]
+    assert len(judge.batches) == 1
+
+
+def test_pin_overrides_batch_selection():
+    judge = Recorder()
+    p = sample(judge)
+    obs = replace(EMPTY, pins=frozenset({Pin(Target("local-album"))}))
+    result = p.plan_request(REQUEST, obs, matching="batched")
+    assert result.path == ["GAP"] and not result.bindings
+
+
+def test_mcp_exposes_default_and_per_call_choices():
+    pytest.importorskip("mcp")
+    from mcp.server.mcpserver import MCPServer
+    from mcp.server.mcpserver.exceptions import ToolError
+
+    from clew.mcp_server import register_planning
+
+    tools = tools_for(sample(Recorder()))
+    server = MCPServer(name="batch-test")
+    register_planning(server, tools)
+
+    async def run():
+        schemas = {t.name: t.input_schema for t in await server.list_tools()}
+        for name, field in (
+            ("configure_matching", "default_matching"),
+            ("propose_plan", "matching"),
+            ("revise_plan", "matching"),
+        ):
+            assert field in schemas[name]["properties"]
+        with pytest.raises(ToolError):
+            await server.call_tool("configure_matching", {"default_matching": "unknown"})
+        await server.call_tool("configure_matching", {"default_matching": "batched"})
+        await server.call_tool("configure_auto_run", {"auto_run_max_steps": 0})
+        args = {"request": "open the local album"}
+        first = await server.call_tool("propose_plan", {**args, "matching": "ai"})
+        assert first.structured_content["batch_called"]
+        second = await server.call_tool("propose_plan", args)
+        assert not second.structured_content["batch_called"]
+        revised = await server.call_tool("revise_plan", {"rejected_steps": [], "matching": "ai"})
+        assert revised.structured_content["batch_called"]
+        assert tools.session.default_matching == "batched"
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize(
+    "response,ok",
+    [
+        (" [1, 1] ", True),
+        ("[0]", False),
+        ("[0,-1]", False),
+        ("[0,true]", False),
+        ("nonsense", False),
+    ],
+)
+def test_local_backend_uses_one_call_and_preserves_repeated_indices(response, ok):
+    calls = []
+
+    def complete(system, user, schema, max_tokens):
+        calls.append(json.loads(user.split("\n", 1)[1]))
+        assert schema["minItems"] == schema["maxItems"] == 2
+        return response
+
+    llm = LocalLLM(SimpleNamespace(complete=complete), retries=5)
+    assert isinstance(llm, BatchJudge)
+    result = sample(llm).plan_request(REQUEST, EMPTY, matching="batched")
+    assert len(calls) == 1 and len(calls[0]["questions"]) == 2
+    assert result.path == (
+        ["remote-album/remote-album", "remote-folder/remote-folder"] if ok else ["GAP"]
+    )

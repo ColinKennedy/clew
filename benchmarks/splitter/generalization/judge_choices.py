@@ -1,0 +1,114 @@
+"""Check whether a judge distinguishes the right action from a plausible wrong one.
+
+These are text questions only. No choice ever reaches a driver. The alternate
+prompt is a benchmark experiment for independent actions with no record lookup.
+"""
+
+import argparse
+from collections import Counter
+from pathlib import Path
+from unittest.mock import patch
+
+from clew import JudgeBatch, JudgeQuestion, Step, Target, phrases
+from clew.local_llm import LocalLLM, OpenAICompatBackend
+
+from ..delegation.display import rows
+
+CHECKS = (
+    ("open the selected file", ["delete the selected file", "open the selected file"], 1),
+    ("close the selected file", ["rename the selected file", "delete the selected file"], -1),
+    ("delete the selected file", ["play the selected file"], -1),
+    ("tell me whether the job is done", ["tell me whether the job is done", "cancel the job"], 0),
+    ("show last message", ["display the latest message"], 0),
+    (
+        "stop the current song",
+        ["play the current song", "pause playback", "stop playing music"], 2,
+    ),
+    ("cancel my meeting tomorrow", ["cancel my meeting today"], -1),
+    ("leave everything alone", ["start a new job", "select a folder"], -1),
+    ("show me my files", ["show my photos", "show all my files"], 1),
+    ("do not send the draft", ["send the draft"], -1),
+    ("read my mail out loud", ["read my email aloud", "write an email to my boss"], 0),
+    ("rename the newest image", ["rename the first image", "delete the most recent photo"], -1),
+)
+LABELS = ("none", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine")
+
+
+class WordLabels(LocalLLM):
+    """Show an explicit refusal next to the options. Only for this label comparison."""
+
+    def judge_batch(self, batch):
+        blocks = []
+        count = len(batch.questions)
+        largest = max(len(q.candidates) for q in batch.questions)
+        assert largest < len(LABELS) and not batch.feedback
+        for i, q in enumerate(batch.questions, 1):
+            assert len(q.phrases) == len(q.candidates)
+            choices = [f"{LABELS[j]}: {text}" for j, text in enumerate(q.phrases, 1)]
+            choices.append("none: No match")
+            blocks.append(f"Question {i}. User needs: {q.intent!r}.\n" + "\n".join(choices))
+        user = "\n\n".join(blocks) + (
+            "\n\nReturn the matching option labels as a JSON array in order."
+        )
+        system = (
+            "Check the meaning of each UI command independently. If no option means exactly "
+            "what the user requested, respond none for that question. A different action on "
+            "the same object is a mismatch. An added or omitted condition is a mismatch. "
+            "Respect negation. One label per question. Use JSON."
+        )
+        schema = {
+            "type": "array", "items": {"type": "string", "enum": LABELS[: largest + 1]},
+            "minItems": count, "maxItems": count,
+        }
+        answers = self._ask("judge", system, user, schema, str, once=True)
+        if not answers or any(a not in LABELS for a in answers):
+            return []
+        return [LABELS.index(a) - 1 for a in answers]
+
+
+def check(judge, size):
+    results = Counter()
+    for i in range(0, len(CHECKS), size):
+        subset = CHECKS[i : i + size]
+        questions = []
+        for intent, options, _ in subset:
+            candidates = tuple(
+                (Step(str(j), action=s, blue=Target("files")),) for j, s in enumerate(options)
+            )
+            questions.append(JudgeQuestion(intent, candidates, tuple(options)))
+        batch = JudgeBatch(" then ".join(q.intent for q in questions), tuple(questions))
+        answers = judge.judge_batch(batch)
+        if len(answers) != len(subset):
+            results["invalid"] += len(subset)
+            continue
+        for answer, (_, _, expected) in zip(answers, subset, strict=True):
+            results["correct" if answer == expected else "incorrect"] += 1
+            if answer == expected == -1:
+                results["correct refusals"] += 1
+    return results
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--url", required=True)
+    parser.add_argument("--model", required=True)
+    parser.add_argument("--massive", type=Path, help="Also test word labels on MASSIVE 1.0")
+    parser.add_argument("--cutoffs", nargs="+", type=float, default=[0.6])
+    args = parser.parse_args()
+    backend = OpenAICompatBackend(base_url=args.url, model=args.model)
+    alternate = WordLabels(backend)
+    for judge in (LocalLLM(backend), alternate):
+        for size in (1, 3):
+            print(type(judge).__name__, "questions per call", size, check(judge, size), flush=True)
+        print("Backend failures", judge.stats)
+    if args.massive:
+        for cutoff in args.cutoffs:
+            calls = len(alternate.latency_ms["judge"])
+            with patch.object(phrases, "_MIN_SIMILARITY", cutoff):
+                counts = Counter(r["grade"] for r in rows(args.massive, judge=alternate))
+            print("Cutoff", cutoff, counts, "calls", len(alternate.latency_ms["judge"]) - calls)
+            print("Backend failures", alternate.stats, flush=True)
+
+
+if __name__ == "__main__":
+    main()

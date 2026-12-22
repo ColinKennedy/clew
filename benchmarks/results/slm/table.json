@@ -1,0 +1,191 @@
+{
+  "gemma-4-E2B-it-Q4_K_M": {
+    "size_mb": 3107,
+    "cpu": {
+      "itemize_ms_median": 1447.6270500017563,
+      "itemize_ms_p95": 1827.119000023231,
+      "judge_ms_median": 1109.3111999944085,
+      "split_route_ok": 0.875,
+      "count_ok": 0.9375,
+      "ids_kept": 1.0,
+      "judge_route_ok": 1.0
+    },
+    "reference": {
+      "cases": 16,
+      "whole_request_plan_ok_rate": 0.875,
+      "gold_intents_plan_ok_rate": 1.0
+    },
+    "claude_quality": 4.875,
+    "gpu": {
+      "itemize_ms_median": 285.5068999924697,
+      "itemize_ms_p95": 386.9630999979563,
+      "judge_ms_median": 391.31069999712054,
+      "split_route_ok": 0.875,
+      "count_ok": 0.9375,
+      "ids_kept": 1.0,
+      "judge_route_ok": 1.0
+    }
+  },
+  "Phi-4-mini-instruct-Q4_K_M": {
+    "size_mb": 2492,
+    "cpu": {
+      "itemize_ms_median": 1025.171750006848,
+      "itemize_ms_p95": 1606.1733000096865,
+      "judge_ms_median": 1022.0409499888774,
+      "split_route_ok": 0.8125,
+      "count_ok": 0.875,
+      "ids_kept": 1.0,
+      "judge_route_ok": 1.0
+    },
+    "reference": {
+      "cases": 16,
+      "whole_request_plan_ok_rate": 0.875,
+      "gold_intents_plan_ok_rate": 1.0
+    },
+    "claude_quality": 4.625,
+    "gpu": {
+      "itemize_ms_median": 122.06939999305177,
+      "itemize_ms_p95": 187.30150000192225,
+      "judge_ms_median": 78.39154999237508,
+      "split_route_ok": 0.8125,
+      "count_ok": 0.875,
+      "ids_kept": 1.0,
+      "judge_route_ok": 1.0
+    }
+  },
+  "Qwen3-1.7B-Q4_K_M": {
+    "size_mb": 1107,
+    "cpu": {
+      "itemize_ms_median": 490.0130000023637,
+      "itemize_ms_p95": 791.3218000030611,
+      "judge_ms_median": 573.1115999951726,
+      "split_route_ok": 0.875,
+      "count_ok": 0.875,
+      "ids_kept": 1.0,
+      "judge_route_ok": 1.0
+    },
+    "reference": {
+      "cases": 16,
+      "whole_request_plan_ok_rate": 0.875,
+      "gold_intents_plan_ok_rate": 1.0
+    },
+    "claude_quality": 4.5625,
+    "gpu": {
+      "itemize_ms_median": 106.89265000110026,
+      "itemize_ms_p95": 149.658799986355,
+      "judge_ms_median": 82.73995001218282,
+      "split_route_ok": 0.875,
+      "count_ok": 0.875,
+      "ids_kept": 1.0,
+      "judge_route_ok": 1.0
+    }
+  },
+  "Qwen3.5-0.8B-Q4_K_M": {
+    "size_mb": 533,
+    "cpu": {
+      "itemize_ms_median": 351.835299981758,
+      "itemize_ms_p95": 527.5723999948241,
+      "judge_ms_median": 362.37339998479,
+      "split_route_ok": 0.9375,
+      "count_ok": 0.9375,
+      "ids_kept": 1.0,
+      "judge_route_ok": 0.9375
+    },
+    "reference": {
+      "cases": 16,
+      "whole_request_plan_ok_rate": 0.875,
+      "gold_intents_plan_ok_rate": 1.0
+    },
+    "claude_quality": 3.875,
+    "gpu": {
+      "itemize_ms_median": 119.41110000771005,
+      "itemize_ms_p95": 280.44729999965057,
+      "judge_ms_median": 95.96305000013672,
+      "split_route_ok": 0.9375,
+      "count_ok": 0.9375,
+      "ids_kept": 1.0,
+      "judge_route_ok": 0.9375
+    }
+  },
+  "Qwen3.5-2B-Q4_K_M": {
+    "size_mb": 1281,
+    "cpu": {
+      "itemize_ms_median": 590.1398999994854,
+      "itemize_ms_p95": 900.8987999986857,
+      "judge_ms_median": 703.4734500048216,
+      "split_route_ok": 0.875,
+      "count_ok": 0.9375,
+      "ids_kept": 1.0,
+      "judge_route_ok": 1.0
+    },
+    "reference": {
+      "cases": 16,
+      "whole_request_plan_ok_rate": 0.875,
+      "gold_intents_plan_ok_rate": 1.0
+    },
+    "claude_quality": 4.5625,
+    "gpu": {
+      "itemize_ms_median": 147.80824999616016,
+      "itemize_ms_p95": 235.04489997867495,
+      "judge_ms_median": 107.892100000754,
+      "split_route_ok": 0.875,
+      "count_ok": 0.9375,
+      "ids_kept": 1.0,
+      "judge_route_ok": 1.0
+    }
+  },
+  "Qwen3.5-4B-Q4_K_M": {
+    "size_mb": 2741,
+    "cpu": {
+      "itemize_ms_median": 1216.4491500006989,
+      "itemize_ms_p95": 1994.723799987696,
+      "judge_ms_median": 1684.0425499976845,
+      "split_route_ok": 0.875,
+      "count_ok": 0.9375,
+      "ids_kept": 1.0,
+      "judge_route_ok": 1.0
+    },
+    "reference": {
+      "cases": 16,
+      "whole_request_plan_ok_rate": 0.875,
+      "gold_intents_plan_ok_rate": 1.0
+    },
+    "claude_quality": 4.6875,
+    "gpu": {
+      "itemize_ms_median": 205.96024999395013,
+      "itemize_ms_p95": 324.9479999940377,
+      "judge_ms_median": 161.8455499992706,
+      "split_route_ok": 0.875,
+      "count_ok": 0.9375,
+      "ids_kept": 1.0,
+      "judge_route_ok": 1.0
+    }
+  },
+  "SmolLM3-Q4_K_M": {
+    "size_mb": 1915,
+    "cpu": {
+      "itemize_ms_median": 752.6112500054296,
+      "itemize_ms_p95": 1115.517300000647,
+      "judge_ms_median": 969.2632000078447,
+      "split_route_ok": 0.875,
+      "count_ok": 0.9375,
+      "ids_kept": 1.0,
+      "judge_route_ok": 0.9791666666666666
+    },
+    "reference": {
+      "cases": 16,
+      "whole_request_plan_ok_rate": 0.875,
+      "gold_intents_plan_ok_rate": 1.0
+    },
+    "claude_quality": 4.75,
+    "gpu": {
+      "itemize_ms_median": 117.25739999383222,
+      "itemize_ms_p95": 248.04009997751564,
+      "judge_ms_median": 86.33025000744965,
+      "split_route_ok": 0.875,
+      "count_ok": 0.9375,
+      "ids_kept": 1.0,
+      "judge_route_ok": 0.9375
+    }
+  }
+}

@@ -1,0 +1,9 @@
+version: 1
+feature: version.feature
+scenario: Create and approve a new version
+start: [assets]
+steps:
+  create-version:
+    blue: assets/create_version[<parent>]
+  approve-version:
+    blue: assets/approve[<ref>]

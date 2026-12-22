@@ -1,0 +1,12 @@
+version: 1
+feature: read_notes.feature
+scenario: Read the latest version's notes
+start: [version_list]
+chunks:
+  workflow: [select-latest-version, read-version-notes]
+steps:
+  select-latest-version:
+    blue: version_list/row[latest]
+    show: [notes]
+  read-version-notes:
+    orange: notes

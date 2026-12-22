@@ -1,0 +1,17 @@
+{
+  "name": "clewkit-overlay",
+  "version": "0.1.0",
+  "description": "Browser adapter and overlay for clewkit scenario playback.",
+  "type": "module",
+  "main": "src/index.js",
+  "types": "src/index.d.ts",
+  "exports": {
+    ".": { "types": "./src/index.d.ts", "default": "./src/index.js" },
+    "./client": "./src/client.js",
+    "./overlay": "./src/overlay.js",
+    "./react": "./src/react.js"
+  },
+  "peerDependencies": { "react": ">=18" },
+  "peerDependenciesMeta": { "react": { "optional": true } },
+  "scripts": { "test": "node --test" }
+}

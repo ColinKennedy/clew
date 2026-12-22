@@ -1,0 +1,115 @@
+"""``clew bench`` on the ranking fixtures, with fake AI plugins."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from clew.bench import bench, markdown
+from clew.cli import main
+from clew.config import RankingConfig
+from clew.evaluation import load_cases
+from clew.index import SearchIndex
+from clew.loader import load_library
+from clew.planning import Planner
+from fakes import FakeReasoner
+
+SCENARIOS = Path(__file__).parent / "fixtures" / "ranking" / "scenarios"
+KEYWORD_ONLY = RankingConfig(use_meaning=False)
+CASES = """Feature: Bench
+  Scenario: Versions tab
+    Given visible shot_list shot_detail
+    And fact selected(shot=sh0040)
+    When request go
+    And intents open the versions tab
+    Then path review_version/open-versions review_version/pick-latest review_version/read-status
+"""
+REASONER = FakeReasoner(itemized={"go": ["open the versions tab"]})
+
+
+@pytest.fixture(scope="module")
+def library():
+    return load_library(SCENARIOS)
+
+
+@pytest.fixture(scope="module")
+def index(library, tmp_path_factory):
+    path = tmp_path_factory.mktemp("bench-index") / "idx"
+    SearchIndex.build(library).save(path)
+    return SearchIndex.load(path)
+
+
+@pytest.fixture
+def cases_file(tmp_path: Path) -> Path:
+    path = tmp_path / "bench.feature"
+    path.write_text(CASES, encoding="utf-8")
+    return path
+
+
+def test_bench_measures_both_plugins(library, index, cases_file: Path) -> None:
+    def make(cfg, itemizer, judge):
+        return Planner(library, index, cfg, itemizer=itemizer, judge=judge)
+
+    cases = load_cases(cases_file)
+    fake = FakeReasoner(itemized={"go": ["open the versions tab"]})
+    report = bench(cases, make, itemizer=fake, judge=fake, repeats=2, config=KEYWORD_ONLY)
+    assert len(report["rows"]) == 2
+    assert report["reference"]["cases"] == 1
+    item = report["itemizer"]
+    assert item["latency_ms"]["n"] == 2
+    assert item["count_ok_rate"] == 1.0 and item["ids_kept_rate"] == 1.0
+    assert (
+        item["plan_ok_rate"] == report["reference"]["gold_intents_plan_ok_rate"]
+    )  # same intents as the gold ones
+    assert report["reference"]["whole_request_plan_ok_rate"] == 0.0  # "go" alone matches nothing
+    assert [call[0] for call in fake.calls].count("itemize") == 2
+    assert report["judge"]["plan_ok_rate"] is not None
+    table = markdown(report)
+    assert "whole-request" in table and "itemizer" in table and "judge" in table
+
+
+def test_bench_with_one_plugin_only(library, index, cases_file: Path) -> None:
+    def make(cfg, itemizer, judge):
+        return Planner(library, index, cfg, itemizer=itemizer, judge=judge)
+
+    report = bench(load_cases(cases_file), make, itemizer=REASONER, config=KEYWORD_ONLY)
+    assert report["judge"] == {} and report["itemizer"]
+    assert "judge |" not in markdown(report)
+
+
+def test_cli_bench(
+    tmp_path: Path, library, index, cases_file: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    saved = index.save(tmp_path / "index")
+    config = tmp_path / "config.json"
+    config.write_text(json.dumps(KEYWORD_ONLY.to_dict()), encoding="utf-8")
+    out = tmp_path / "out.json"
+    args = [
+        "bench",
+        str(cases_file),
+        str(SCENARIOS),
+        "--index",
+        str(saved),
+        "--config",
+        str(config),
+        "--repeats",
+        "1",
+        "--itemizer",
+        "test_bench:REASONER",
+        "--judge",
+        "test_bench:REASONER",
+        "--output",
+        str(out),
+    ]
+    assert main(args) == 0
+    data = json.loads(out.read_text(encoding="utf-8"))
+    assert data["itemizer"]["count_ok_rate"] == 1.0 and len(data["rows"]) == 1
+    assert "whole-request" in capsys.readouterr().out
+    assert (
+        main(
+            ["bench", str(cases_file), str(SCENARIOS), "--index", str(saved), "--output", str(out)]
+        )
+        == 2
+    )

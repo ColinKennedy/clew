@@ -1,0 +1,14 @@
+start: [assets]
+steps:
+  navigate:
+    blue: assets/navigate
+  blender:
+    blue: assets/blender
+  wait-model:
+    perform: wait
+  photoshop:
+    blue: assets/photoshop
+  wait-texture:
+    perform: wait
+  register:
+    blue: assets/register

@@ -1,0 +1,80 @@
+"""Isolate the cost of one to six independent ties on already split requests."""
+
+import argparse
+import json
+from pathlib import Path
+from statistics import median
+from time import perf_counter
+
+from clew import ObservedState, Planner, RankingConfig, Scenario, SearchIndex, Step, Target
+from clew.local_llm import LocalLLM, OpenAICompatBackend
+
+ITEMS = ("album", "folder", "calendar", "mailbox", "journal", "document")
+MODES = ("classic", "batched")
+COUNTS = (1, 2, 3, 6)
+
+
+def build(judge):
+    library = {}
+    for item in ITEMS:
+        for kind in ("local", "remote"):
+            name = f"{kind}-{item}"
+            step = Step(name, action=f"open the {item}", blue=Target(name))
+            library[name] = Scenario(name, (step,))
+    return Planner(
+        library, SearchIndex.build(library), RankingConfig(use_meaning=False), reasoner=judge
+    )
+
+
+def trial(planner, judge, count, mode):
+    intents = [f"open the {item}" for item in ITEMS[:count]]
+    state = ObservedState()
+    before = len(judge.latency_ms["judge"])
+    start = perf_counter()
+    plan = planner.plan(intents, state, matching=mode, trace=True)
+    elapsed = (perf_counter() - start) * 1000
+    calls = len(judge.latency_ms["judge"]) - before
+    # Both targets are valid for every step. This measures the cost of resolving
+    # the ties, not a model's ability to tell which target the user preferred.
+    correct = (
+        len(plan.steps) == count and not plan.gaps
+        and all(s.step_id.endswith("-" + ITEMS[i]) for i, s in enumerate(plan.steps))
+    )
+    return dict(
+        n=count, mode=mode, correct=correct, calls=calls, ms=round(elapsed, 3), path=plan.path
+    )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--url", required=True)
+    parser.add_argument("--model", required=True)
+    parser.add_argument("--repeat", type=int, default=7)
+    args = parser.parse_args()
+    judge = LocalLLM(OpenAICompatBackend(base_url=args.url, model=args.model))
+    planner = build(judge)
+    judge.itemize("wake up the local backend")
+    if judge.stats["itemize_failed"]:
+        raise SystemExit("The requested model did not respond with a valid test split")
+    rows = []
+    with args.output.open("x", encoding="utf-8") as out:
+        for repeat in range(args.repeat):
+            for count in COUNTS:
+                for mode in MODES if repeat % 2 == 0 else MODES[::-1]:
+                    row = dict(trial(planner, judge, count, mode), repeat=repeat)
+                    rows.append(row)
+                    print(json.dumps(row), file=out, flush=True)
+    for count in COUNTS:
+        for mode in MODES:
+            group = [r for r in rows if r["n"] == count and r["mode"] == mode]
+            print(
+                count, mode, "correct", sum(r["correct"] for r in group),
+                "calls", sorted({r["calls"] for r in group}),
+                "median ms", round(median(r["ms"] for r in group), 1),
+            )
+    print("Backend failures", judge.stats)
+
+
+if __name__ == "__main__":
+    main()

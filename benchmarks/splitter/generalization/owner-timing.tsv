@@ -1,0 +1,232 @@
+planner	case	run	steps	before_plan_ms	after_plan_ms	before_total_ms	after_total_ms	before_scroll_ms	after_scroll_ms	outcome
+combined	prior-original-Play, plain	1	1	1.5450	1.6427	37.8965	40.1194			exact
+combined	prior-original-Play, paraphrase	1	1	1.6459	1.5478	39.1461	37.6240			exact
+combined	prior-original-Note, plain	1	1	1.1910	1.4647	42.3453	41.9384			exact
+combined	prior-original-Note, paraphrase	1	1	1.4685	1.3918	41.8732	43.0001			exact
+combined	prior-original-Submit review job	1	1	1.0865	1.0684	41.7126	33.4530			exact
+combined	prior-original-Submit failing review job	1	1	1.1626	1.0704	35.0743	31.2425			exact
+combined	prior-original-Choose project	1	1	1.0233	0.8864	57.7134	59.6399			exact
+combined	prior-original-Browse project, compound	1	2	1.5391	1.5271	81.7187	73.3947			exact
+combined	prior-original-Frame range, compound	1	2	1.6828	1.5806	81.0087	72.6823			exact
+combined	prior-original-Frame range, paraphrase	1	2	1.6839	1.0892	92.0877	72.1566			exact
+combined	prior-original-Task to pending review, compound	1	2	1.3728	1.4106	54.4793	59.1525			exact
+combined	prior-original-Task in progress	1	2	1.3406	1.5101	59.3544	55.1344			exact
+combined	prior-original-Latest version status	1	2	1.7271	1.8305	100.2147	123.1431			exact
+combined	prior-original-Notes of latest version	1	2	1.4070	1.4652	59.4501	74.1173			exact
+combined	prior-original-Notes, paraphrase	1	2	1.7603	1.3471	64.6857	68.6326			exact
+combined	prior-original-Note, then play	1	2	1.6984	1.6545	60.2749	76.9873			exact
+combined	prior-original-Playback with active selection	1	1	0.9119	1.0982	29.3450	37.7563			exact
+combined	prior-original-Find a numbered shot	1	1	1.0440	1.1139	59.1940	65.1585			exact
+combined	prior-original-Open the newest publish	1	1	1.5768	1.0963	80.6498	78.5060			exact
+combined	prior-original-Show notes	1	2	1.5529	1.4427	65.6153	59.9511			exact
+combined	prior-original-Leave feedback	1	1	0.9900	1.3199	40.7666	36.9259			exact
+combined	prior-original-Check shot frames	1	1	1.1645	0.9341	21.5547	19.5795			exact
+combined	prior-original-Fresh: start playback	1	1	1.1732	0.9161	24.6907	29.7044			exact
+combined	prior-original-Fresh: bring up a shot	1	1	1.0168	1.1069	61.1599	73.1217			exact
+combined	prior-original-Fresh: newest version	1	1	1.2713	1.3297	67.0782	91.3938			exact
+combined	prior-original-Fresh: comments on newest	1	2	1.3994	1.5652	57.7188	65.5918			exact
+combined	prior-original-Fresh: add a comment	1	1	1.3408	1.3321	44.7259	41.5881			exact
+combined	prior-original-Fresh: frame range question	1	1	1.5700	0.8449	22.9312	18.1718			exact
+combined	prior-original-Fresh: run a review	1	1	1.2090	0.8814	35.5706	39.9135			exact
+combined	prior-original-Fresh: pick the project	1	1	1.0456	1.1491	58.2166	59.3388			exact
+combined	prior-original-Fresh: start the task	1	2	1.7888	1.2916	61.5832	93.4309			exact
+combined	prior-original-Fresh: status of newest	1	2	2.0550	1.5278	93.8003	103.8081			exact
+combined	prior-original-Fresh2 supported 1	1	1	1.1220	1.1135	28.9974	33.2180			exact
+combined	prior-original-Fresh2 supported 2	1	1	1.1142	1.3351	25.7596	31.9274			exact
+combined	prior-original-Fresh2 supported 3	1	1	1.0765	1.0502	57.8804	55.5440			exact
+combined	prior-original-Fresh2 supported 4	1	1	1.1762	1.0967	68.4562	59.3684			exact
+combined	prior-original-Fresh2 supported 5	1	1	1.2602	1.2966	81.3820	78.0927			exact
+combined	prior-original-Fresh2 supported 6	1	1	1.4134	2.9820	85.1192	81.4035			exact
+combined	prior-original-Fresh2 supported 7	1	2	1.2506	1.3414	66.2505	66.9875			exact
+combined	prior-original-Fresh2 supported 8	1	2	1.4241	1.1973	63.8976	56.1984			exact
+combined	prior-original-Fresh2 supported 9	1	1	2.4302	1.3023	41.5003	33.3964			exact
+combined	prior-original-Fresh2 supported 10	1	1	1.0294	1.3213	37.8632	39.4330			exact
+combined	prior-original-Fresh2 supported 11	1	1	1.2961	1.0154	18.5592	19.9999			exact
+combined	prior-original-Fresh2 supported 12	1	1	1.1523	1.1047	17.5936	23.4183			exact
+combined	prior-original-Fresh2 supported 13	1	1	1.1002	2.5189	38.7961	43.8701			exact
+combined	prior-original-Fresh2 supported 14	1	1	1.0653	1.1635	34.0708	36.3359			exact
+combined	prior-original-Fresh2 supported 15	1	1	1.0601	1.0407	49.4455	62.1196			exact
+combined	prior-original-Fresh2 supported 16	1	2	1.5375	1.1150	54.2024	56.9872			exact
+combined	prior-original-Fresh2 supported 17	1	2	1.3675	1.5962	45.9911	71.8306			exact
+combined	prior-original-Fresh2 supported 18	1	2	1.6892	2.1282	96.7651	100.6596			exact
+combined	prior-original-Fresh2 supported 19	1	2	1.8177	1.6196	95.5354	112.5591			exact
+combined	prior-original-Fresh2 supported 20	1	2	1.8926	1.6240	82.3275	110.1929			exact
+combined	prior-original-Fresh3 supported 1	1	1	1.1793	1.2663	46.8235	34.3170			exact
+combined	prior-original-Fresh3 supported 2	1	1	1.1472	1.1049	58.2809	64.4744			exact
+combined	prior-original-Fresh3 supported 3	1	1	1.2430	0.9355	76.8023	72.8892			exact
+combined	prior-original-Fresh3 supported 4	1	2	1.5169	0.9924	65.0147	56.0272			exact
+combined	prior-original-Fresh3 supported 5	1	1	1.3321	1.2359	47.3537	37.3301			exact
+combined	prior-original-Fresh3 supported 6	1	1	1.7335	1.1365	24.5927	24.0543			exact
+combined	prior-original-Fresh3 supported 7	1	1	0.9731	1.0254	29.3847	46.8996			exact
+combined	prior-original-Fresh3 supported 8	1	1	1.0083	0.9842	56.9016	47.8828			exact
+combined	prior-original-Fresh3 supported 9	1	2	1.5781	1.4116	61.9726	59.4219			exact
+combined	prior-original-Fresh3 supported 10	1	2	1.6972	1.8439	92.2601	132.3063			exact
+combined	prior-original-Fresh3 supported 11	1	2	1.6690	1.7729	62.3550	69.5658			exact
+combined	prior-original-B01a	1	1	1.4798	1.1593	32.2481	29.9810			exact
+combined	prior-original-B02b	1	1	1.3748	1.2027	37.8006	28.0921			exact
+combined	prior-original-B03a	1	1	1.1630	2.7658	59.1433	60.0679			exact
+combined	prior-original-B04b	1	1	1.3410	1.6137	85.6529	83.9435			exact
+combined	prior-original-B05a	1	2	1.9856	1.5056	94.0546	121.3646			exact
+combined	prior-original-B06b	1	2	1.5695	1.1297	57.9232	63.2001			exact
+combined	prior-original-B07a	1	1	1.4258	1.3753	31.1345	41.3997			exact
+combined	prior-original-B08b	1	1	1.3107	1.0389	23.2738	20.0589			exact
+combined	prior-original-B09a	1	1	1.0818	1.1464	38.5653	41.9350			exact
+combined	prior-original-B10b	1	1	0.9198	1.0608	46.1976	52.6300			exact
+combined	prior-original-B12b	1	1	1.3164	1.0836	29.5464	33.4607			satisfied
+combined	prior-challenge-Preview the open version	1	1	1.1922	1.2942	56.8861	31.1931			exact
+combined	prior-challenge-Preview from colloquial wording	1	1	1.2448	1.3145	31.4709	35.0469			exact
+combined	prior-challenge-Write a note about color	1	1	1.3257	1.1888	41.4127	38.5972			exact
+combined	prior-challenge-Comment using an authored frame	1	1	1.3570	1.4667	38.1578	32.3675			exact
+combined	prior-challenge-Read open version notes	1	1	1.9122	1.4131	26.1369	19.3303			exact
+combined	prior-challenge-Read an open shot's frames	1	1	0.9654	1.1746	22.0777	23.1460			exact
+combined	prior-challenge-Open shot then read frames	1	2	1.7741	1.2346	83.7123	83.1679			exact
+combined	prior-challenge-Queue an ordinary review	1	1	1.1642	1.5972	37.3460	34.1707			exact
+combined	prior-challenge-Open a version without reading notes	1	1	1.3503	1.1545	90.7614	83.7106			exact
+combined	prior-challenge-Two compatible supported actions	1	2	1.8082	1.5003	49.9627	72.4881			exact
+combined	prior-challenge-B12b	1	2	1.2360	1.0305	75.6029	52.6868			exact
+combined	prior-reserved-Reserved 1	1	1	1.6618	0.9751	40.8282	29.6994			exact
+combined	prior-reserved-Reserved 7	1	1	1.3230	1.3088	56.2324	48.9397			exact
+combined	prior-reserved-Reserved 9	1	1	1.2785	2.1811	33.2039	27.7110			exact
+combined	prior-reserved-Reserved 10	1	1	1.1194	1.2619	34.4069	40.4431			exact
+combined	prior-reserved-Reserved 11	1	2	1.4406	1.5906	96.9511	105.0152			exact
+combined	prior-reserved-Reserved 12	1	3	2.0745	1.7077	141.0448	127.2677			exact
+combined	prior-reserved-Reserved 14	1	1	1.4471	1.5108	50.8544	54.8233			exact
+combined	prior-final-Final 1	1	3	2.4813	1.5610	180.8577	128.8609			exact
+combined	prior-final-Final 2	1	2	2.0877	1.4592	68.8374	65.5075			exact
+combined	prior-final-Final 3	1	1	1.4618	1.1923	65.7779	42.7898			exact
+combined	prior-final-Final 4	1	1	1.2844	1.1049	48.8368	52.7857			exact
+combined	prior-final-Final 5	1	1	1.5456	1.2682	25.5658	34.9708			exact
+combined	prior-final-Final 6	1	1	1.2739	1.4185	35.5619	43.1704			exact
+combined	prior-pairs-Version comments	1	1	1.2190	1.4223	36.0981	23.2013			exact
+combined	prior-pairs-Status badge	1	2	1.8142	1.5546	99.3741	105.0641			exact
+combined	prior-pairs-Newest take	1	1	1.2988	1.1335	76.6216	94.4674			exact
+combined	prior-pairs-Playing	1	1	1.2765	1.1003	32.6183	31.9305			exact
+combined	prior-pairs-Navigation	1	1	1.1617	0.9949	58.5247	61.1235			exact
+combined	prior-pairs-Frame details	1	1	1.0347	1.1110	27.8398	27.1472			exact
+combined	prior-pairs-Task state	1	2	1.4844	1.5169	52.8671	59.2821			exact
+combined	prior-pairs-Quoted body	1	1	1.1105	1.2332	30.9181	33.9399			exact
+combined	prior-pairs-Note topic	1	1	1.1099	1.1257	41.0778	33.4066			exact
+combined	prior-pairs-Review run	1	1	1.4263	1.1022	55.8228	45.6319			exact
+combined	prior-pairs-Possessive wording	1	1	1.4425	1.4050	25.9549	26.1599			exact
+combined	prior-pairs-Two actions	1	2	1.9148	1.7131	102.6729	95.7657			exact
+combined	prior-new-Read comments	1	1	1.3910	1.2085	22.0322	27.4844			exact
+combined	prior-new-Latest comments	1	2	1.3197	1.6688	57.1352	73.4451			exact
+combined	prior-new-Read approval status	1	2	1.4756	1.6911	104.9283	102.9656			exact
+combined	prior-new-Playback in context	1	1	1.2650	1.6213	37.6120	35.5889			exact
+combined	prior-new-Open and read	1	2	1.6262	1.5072	101.9793	92.7757			exact
+combined	prior-new-Inclusive count	1	1	1.1230	1.1828	23.1797	19.8520			exact
+combined	prior-new-First frame	1	1	1.0942	1.0103	25.9810	25.4508			exact
+combined	prior-new-Last frame	1	1	1.1716	1.0459	23.6984	28.8257			exact
+combined	prior-new-Endpoint pair	1	1	1.2207	1.4344	19.6713	30.5483			exact
+combined	prior-new-Range on another shot	1	2	1.4028	1.5349	71.9976	75.8223			exact
+combined	prior-new-Note to current	1	1	1.3653	1.2713	40.2162	37.2107			exact
+combined	prior-new-Note to newest	1	2	1.4196	1.5879	121.0387	114.3359			exact
+combined	prior-new-Note on topic	1	1	1.3586	1.4464	45.7790	58.7354			exact
+combined	prior-new-Quote and play	1	2	1.6889	1.7915	61.4458	65.6200			exact
+combined	prior-new-Task transition	1	2	1.0383	1.5607	53.5887	74.4168			exact
+combined	prior-new-Shot job	1	1	1.2315	1.1725	45.5825	46.7732			exact
+combined	archive-ph0_002	1	1	1.0047	1.0664	67.8566	65.2774			exact
+combined	archive-ph0_005	1	1	0.8573	1.0726	27.2226	30.2968			exact
+combined	archive-ph0_006	1	1	1.0088	1.0450	27.8365	18.3655			exact
+combined	archive-ph0_007	1	1	1.2550	1.2102	24.0304	24.1718			exact
+combined	archive-ph0_008	1	1	14.7998	11.5829	52.4359	45.3190			exact
+combined	archive-ph0_009	1	1	14.2932	12.3306	36.7497	43.5099			exact
+combined	archive-ph0_011	1	1	1.3921	1.2918	59.7385	69.3940			exact
+combined	archive-ph0_012	1	1	1.3295	1.0803	73.4955	92.4089			exact
+combined	archive-ph0_013	1	1	6.6238	5.4383	83.0947	86.0692			exact
+combined	archive-ph0_014	1	1	1.3130	1.1995	81.4205	79.1734			exact
+combined	archive-ph0_015	1	1	1.2445	1.3259	64.3770	70.7402			exact
+combined	archive-ph0_016	1	1	1.5902	1.2490	81.2875	84.6395			exact
+combined	archive-ph0_017	1	1	1.1491	1.1993	29.2931	24.6515			exact
+combined	archive-ph0_018	1	1	1.1580	1.1304	26.8680	25.5946			exact
+combined	archive-ph0_020	1	1	1.2361	1.0797	24.6398	21.1018			exact
+combined	archive-ph0_021	1	1	1.6131	1.3479	78.8477	109.6546			exact
+combined	archive-ph0_022	1	1	1.5828	1.5242	77.3422	99.0663			exact
+combined	archive-ph0_023	1	1	1.4372	1.2678	81.2689	85.3120			exact
+combined	archive-ph0_024	1	1	1.3661	1.6639	89.7043	90.7493			exact
+combined	archive-ph0_025	1	1	1.3138	1.4462	25.4697	28.5966			exact
+combined	archive-ph0_026	1	1	1.3982	1.2574	18.7336	25.0798			exact
+combined	archive-ph0_027	1	1	1.1087	1.3719	23.1780	24.0297			exact
+combined	archive-ph0_028	1	1	1.4105	1.1330	32.4392	34.6082			exact
+combined	archive-ph0_029	1	1	1.5130	1.2227	33.8712	49.4781			exact
+combined	archive-ph0_030	1	1	1.2410	1.4738	41.7468	38.5980			exact
+combined	archive-ph0_031	1	1	1.2817	1.4387	40.6752	41.7909			exact
+combined	archive-ph0_032	1	1	1.2729	1.3003	31.6982	36.3384			exact
+combined	archive-ph0_033	1	1	9.2044	8.8776	38.8665	49.3455			exact
+combined	archive-ph0_034	1	1	1.4058	1.2342	30.8072	29.9508			exact
+combined	archive-ph0_035	1	1	1.5249	1.2112	23.7966	24.9562			exact
+combined	archive-ph0_036	1	1	1.3717	1.2694	27.9529	24.8802			exact
+combined	archive-ph0_037	1	1	1.3393	1.2246	26.9848	24.6069			exact
+combined	archive-ph0_038	1	1	1.3975	1.6742	54.2722	40.8847			exact
+combined	archive-ph0_039	1	1	1.3696	1.1415	35.5311	41.4183			exact
+combined	archive-ph0_042	1	1	1.1598	1.2695	38.4560	37.4651			exact
+combined	archive-ph0_043	1	1	1.4754	1.4313	57.5824	35.3818			exact
+combined	archive-ph0_044	1	1	1.2689	1.0799	44.8184	37.3076			exact
+combined	archive-ph0_046	1	1	1.4508	1.1827	22.6684	26.8771			exact
+combined	archive-ph0_047	1	1	1.3754	1.2345	20.7225	22.5077			exact
+combined	archive-ph0_048	1	1	1.3977	1.3827	24.2529	27.5228			exact
+combined	archive-ph0_049	1	1	1.2954	1.1187	22.4762	38.0106			exact
+combined	archive-ph0_050	1	1	1.4381	1.1418	16.7433	27.3857			exact
+combined	archive-ph0_051	1	1	9.3880	12.0095	40.2693	47.7947			exact
+combined	archive-ph0_052	1	1	10.5474	9.3669	43.1131	46.2848			exact
+combined	archive-ph0_057	1	1	2.9102	2.5821	50.1575	49.7658			exact
+combined	archive-ph0_058	1	1	3.9424	3.8133	39.3209	43.8989			exact
+combined	archive-ph0_059	1	1	9.3962	9.2456	48.7112	49.1406			exact
+combined	archive-ph0_060	1	1	1.4634	1.3147	26.0222	29.5480			exact
+combined	archive-ph0_061	1	1	0.8768	1.0826	49.1985	31.9305			exact
+combined	archive-ph0_062	1	1	10.7123	10.6342	41.3642	53.2533			exact
+combined	archive-ph0_063	1	1	1.1665	1.1575	52.6508	54.6785			exact
+combined	archive-ph0_064	1	1	1.3549	1.3419	34.1723	33.7881			exact
+combined	archive-ph0_065	1	1	1.1146	1.2093	35.7007	37.8876			exact
+combined	archive-ph0_066	1	1	1.5529	1.0279	29.4305	28.1520			exact
+combined	archive-ph0_068	1	2	4.4114	1.5043	630.5371	605.0062			exact
+combined	archive-ph0_070	1	2	1.9343	1.2860	122.7516	141.1345			exact
+combined	archive-ph0_071	1	2	1.7969	1.9996	112.6627	115.7572			exact
+combined	archive-ph0_072	1	2	2.0331	1.2103	104.3456	117.4028			exact
+combined	archive-ph0_073	1	2	1.8284	2.1125	48.6905	47.7297			exact
+combined	archive-ph0_082	1	3	2.1582	2.1426	116.1705	153.6693			exact
+combined	archive-ph0_083	1	3	2.3910	2.1838	156.4911	223.5507			exact
+combined	pairs-pair01-yes	1	1	1.3075	1.2119	72.2013	76.2352			exact
+combined	pairs-pair02-yes	1	1	1.2317	0.9885	77.2205	83.4003			exact
+combined	pairs-pair03-yes	1	1	1.2098	1.1125	81.2206	80.5636			exact
+combined	pairs-pair04-yes	1	1	0.9711	0.9493	51.7099	44.6325			exact
+combined	pairs-pair05-yes	1	1	1.2328	1.2393	37.4120	25.9235			exact
+combined	pairs-pair06-yes	1	1	1.1489	1.3140	570.6786	551.1884			exact
+combined	pairs-pair07-yes	1	1	1.2345	1.1673	35.4311	31.5785			exact
+combined	pairs-pair08-yes	1	1	1.3012	1.2836	43.3391	30.8133			exact
+combined	pairs-pair09-yes	1	1	1.2897	1.2082	47.4169	33.0205			exact
+combined	pairs-pair10-yes	1	1	1.4773	1.2946	37.0208	30.3418			exact
+combined	pairs-pair11-yes	1	1	1.0822	1.2050	31.3154	21.4920			exact
+combined	pairs-pair12-yes	1	1	1.3051	1.1273	24.9880	32.7964			exact
+combined	pairs-pair13-yes	1	1	1.3975	1.1492	20.8795	23.0463			exact
+combined	pairs-pair14-yes	1	1	1.2126	1.2526	41.6196	24.6066			exact
+combined	pairs-pair15-yes	1	1	1.0826	1.0054	21.6817	26.7516			exact
+combined	pairs-pair16-yes	1	1	1.1953	1.1268	24.6313	25.4769			exact
+combined	pairs-pair17-yes	1	1	1.2392	1.4182	91.1689	83.5291			exact
+combined	pairs-pair18-yes	1	1	1.4367	1.4566	23.9497	30.2034			exact
+combined	pairs-pair19-yes	1	1	1.2838	0.9875	38.5928	18.6237			exact
+combined	pairs-pair20-yes	1	1	1.4383	1.5548	43.7564	35.7545			exact
+installed	play	1	1	1.3010	1.1741	50.1595	37.1873	0.0000	0.0000	done
+installed	play	2	1	1.4624	1.2924	35.6424	34.6711	0.0000	0.0000	done
+installed	play	3	1	1.4737	1.2487	48.9614	38.4174	0.0000	0.0000	done
+installed	play	4	1	1.2621	1.2100	34.6615	60.7523	0.0000	0.0000	done
+installed	play	5	1	1.3370	1.2413	43.6324	32.9847	0.0000	0.0000	done
+installed	play	6	1	1.2937	1.1819	39.8748	39.9807	0.0000	0.0000	done
+installed	plain	1	6	3.7119	4.1705	2237.1061	2377.6572	1912.2639	1953.8165	done
+installed	plain	2	6	3.5329	2.8331	2276.5292	2228.4346	1899.3069	1897.5610	done
+installed	plain	3	6	7.1357	2.4079	2367.1480	2252.3441	1965.2669	1941.1415	done
+installed	plain	4	6	2.9635	2.9483	2233.7470	2232.2601	1902.3121	1894.0805	done
+installed	plain	5	6	2.8435	2.7684	2225.0567	2211.0597	1894.1557	1889.5572	done
+installed	plain	6	6	2.8874	2.9438	2281.7514	2255.4859	1945.4628	1934.1751	done
+installed	notes	1	12	4.6337	5.2594	2489.3863	2460.0210	1906.9599	1902.5444	done
+installed	notes	2	12	5.2182	5.2884	2463.3958	2536.9338	1955.3693	1956.4936	done
+installed	notes	3	12	5.4782	5.4295	2445.2408	2385.9768	1916.7639	1890.3596	done
+installed	notes	4	12	4.7663	5.0763	2411.3620	2477.2761	1899.7621	1945.2575	done
+installed	notes	5	12	5.5364	5.0419	2469.8938	2459.1805	1948.0488	1967.4673	done
+installed	notes	6	12	5.3732	6.1432	2415.3314	2380.8506	1922.1618	1890.8174	done
+installed	notes-instant	1	12	5.0859	5.5074	625.8451	518.2610	0.0000	0.0000	done
+installed	notes-instant	2	12	5.2673	5.1706	464.1596	546.9111	0.0000	0.0000	done
+installed	notes-instant	3	12	5.0179	5.2104	501.9890	504.5027	0.0000	0.0000	done
+installed	notes-instant	4	12	4.9629	5.5302	552.6233	536.2225	0.0000	0.0000	done
+installed	notes-instant	5	12	4.7823	4.7784	762.0683	545.4092	0.0000	0.0000	done
+installed	notes-instant	6	12	3.9572	5.2836	514.8058	523.1695	0.0000	0.0000	done

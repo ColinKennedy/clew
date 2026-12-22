@@ -1,0 +1,105 @@
+"""Time the reported sentence from chat.send to turnFinished on a fresh QML screen."""
+
+import argparse
+import json
+import os
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from time import perf_counter
+
+import latency
+from benchmarks.host_fixture import package_name
+from fast_path_fixtures import SCENARIOS
+from PySide6.QtCore import QEvent
+
+from clew import PlanStatus, SearchIndex, load_library
+from clew.evaluation import Case
+
+from ..generalization.fixtures import start
+from .report import stats
+
+REQUEST = "I want you to pick a shot, any shot, and open its latest version"
+
+
+def trial(app, index, kind):
+    case = Case("delegated shot", REQUEST, (), (), start("empty"))
+    agent = [sys.executable, "-m", f"{package_name()}.acp.fake_agent"]
+    shell, _, runtime = latency._make(app, case, agent, None)
+    try:
+        runtime.enable_clew(agent, SCENARIOS, index, kind)
+        assert not runtime.ui.selection
+        session = runtime.hybrid.session
+        calls, choices, done = [], [], []
+        plans, actions = [], []
+        choose = session.filler.choose
+
+        def block(*args, **kwargs):
+            calls.append("unexpected model call")
+            raise AssertionError(calls[-1])
+
+        def select(slot, intent, state):
+            choices.append((slot, intent))
+            return choose(slot, intent, state)
+
+        runtime.reasoner.itemize = runtime.reasoner.judge = runtime.reasoner.ask = block
+        runtime.hybrid.delegate = session.filler.fill = block
+        session.filler.choose = select
+        latency._wrap_timing(session.planner, "plan_request", plans)
+        latency._wrap_timing(session.tracker.driver, "execute", actions)
+        runtime.chat.turnFinished.connect(lambda reason: done.append((reason, perf_counter())))
+        t = perf_counter()
+        runtime.chat.send(REQUEST)
+        if not latency._pump(app, lambda: bool(done), 30):
+            raise TimeoutError(kind)
+        reason, end = done[0]
+        selected = dict(runtime.ui.selection)
+        assert reason == "end_turn" and session.state.status is PlanStatus.DONE
+        assert choices == [("shot", "pick a shot")] and not calls
+        assert len(plans) == 1 and len(actions) == 3
+        assert session.state.path == [
+            "open_shot/pick-project",
+            "open_shot/pick-shot",
+            "review_version/open-latest",
+        ]
+        assert runtime.ui.data.shot(selected["shot"]).project_id == selected["project"]
+        assert runtime.ui.data.latest_shot_version(selected["shot"]).id == selected["version"]
+        return dict(
+            driver=kind,
+            selection=selected,
+            choices=choices,
+            model_calls=len(calls),
+            plan_ms=round(plans[0], 3),
+            actions_ms=round(sum(actions), 3),
+            wall_ms=round(1000 * (end - t), 3),
+        )
+    finally:
+        latency._close(app, shell, runtime)
+        app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--repeats", type=int, default=11)
+    args = parser.parse_args()
+    if args.repeats < 2:
+        parser.error("Use at least two repeats.")
+    os.environ.pop("CLEW_LLM_URL", None)
+    latency.configure_qt()
+    app = latency.QApplication([])
+    app.setQuitOnLastWindowClosed(False)
+    results = []
+    with TemporaryDirectory() as tmp, args.output.open("w", encoding="utf-8") as out:
+        index = SearchIndex.build(load_library(SCENARIOS)).save(Path(tmp) / "index")
+        for i in range(args.repeats):
+            for kind in ("direct", "mcp") if i % 2 == 0 else ("mcp", "direct"):
+                row = trial(app, index, kind)
+                results.append(row)
+                print(json.dumps(row), file=out, flush=True)
+    for kind in ("direct", "mcp"):
+        print(kind, stats([r["wall_ms"] for r in results if r["driver"] == kind]))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,14 @@
+version: 1
+feature: compare_versions.feature
+scenario: Compare two versions side by side
+start: [shot_list, shot_detail, chat]
+steps:
+  open-versions:
+    blue: shot_detail/tabs
+    show:
+      version_list: {next_to: shot_detail}
+  pick-pair:
+    blue: version_list/row[<first>]
+    orange: compare_view
+    show: [compare_view]
+    hide: [chat]

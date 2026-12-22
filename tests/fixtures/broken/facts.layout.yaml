@@ -1,0 +1,4 @@
+steps:
+  only:
+    orange: shot_list
+  tip-on-fact: {}

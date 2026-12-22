@@ -1,0 +1,457 @@
+{
+  "agent": "claude",
+  "model": null,
+  "repeats": 5,
+  "cases": [
+    "Play the active version",
+    "Open a shot from the project",
+    "Show notes for the latest version"
+  ],
+  "index_build_s": 0.252978600008646,
+  "planner_load_s": 0.30829369998537004,
+  "jobs": 3,
+  "batch_wall_s": 114.01710810000077,
+  "summary": {
+    "clew": {
+      "runs": 15,
+      "ok": 15,
+      "wall_s": {
+        "n": 15,
+        "mean": 1.6467302933335304,
+        "median": 0.8415676000004169,
+        "stdev": 1.874508525990143,
+        "min": 0.45119039999553934,
+        "p95": 5.6281561999931,
+        "max": 5.6281561999931
+      },
+      "first_ui_s": {
+        "n": 15,
+        "mean": 1.5885807533321592,
+        "median": 0.7747264999779873,
+        "stdev": 1.8722958578448488,
+        "min": 0.4209553999826312,
+        "p95": 5.553986899991287,
+        "max": 5.553986899991287
+      },
+      "tool_calls": {
+        "n": 15,
+        "mean": 0.0,
+        "median": 0.0,
+        "stdev": 0.0,
+        "min": 0.0,
+        "p95": 0.0,
+        "max": 0.0
+      },
+      "ai_calls": {
+        "n": 15,
+        "mean": 0.0,
+        "median": 0.0,
+        "stdev": 0.0,
+        "min": 0.0,
+        "p95": 0.0,
+        "max": 0.0
+      },
+      "plan_total_ms": {
+        "n": 15,
+        "mean": 1540.9173866636895,
+        "median": 725.2898000006098,
+        "stdev": 1871.7884481061799,
+        "min": 369.9373999843374,
+        "p95": 5504.656399978558,
+        "max": 5504.656399978558
+      },
+      "plan_local_ms": {
+        "n": 15,
+        "mean": 1540.9173866636895,
+        "median": 725.2898000006098,
+        "stdev": 1871.7884481061799,
+        "min": 369.9373999843374,
+        "p95": 5504.656399978558,
+        "max": 5504.656399978558
+      },
+      "itemize_ai_ms": {
+        "n": 15,
+        "mean": 0.0,
+        "median": 0,
+        "stdev": 0.0,
+        "min": 0,
+        "p95": 0,
+        "max": 0
+      },
+      "execute_total_ms": {
+        "n": 15,
+        "mean": 24.482453337016825,
+        "median": 19.43000001483597,
+        "stdev": 13.128975680984404,
+        "min": 9.897499985527247,
+        "p95": 44.3309000111185,
+        "max": 44.3309000111185
+      },
+      "execute_per_step_ms": {
+        "n": 15,
+        "mean": 14.088243336300366,
+        "median": 11.95370001369156,
+        "stdev": 4.915327367704546,
+        "min": 9.62674999027513,
+        "p95": 22.16545000555925,
+        "max": 22.16545000555925
+      },
+      "agent_startup_s": {
+        "n": 15,
+        "mean": 18.086008100000132,
+        "median": 17.871286999987205,
+        "stdev": 0.6567904577372973,
+        "min": 17.405243999994127,
+        "p95": 19.813170900015393,
+        "max": 19.813170900015393
+      }
+    }
+  },
+  "runs": [
+    {
+      "mode": "clew",
+      "case": "Play the active version",
+      "repeat": 0,
+      "ok": true,
+      "note": "",
+      "wall_s": 5.29088519999641,
+      "first_ui_s": 5.2633372000127565,
+      "ai_calls": 0,
+      "tool_calls": 0,
+      "steps_run": 1,
+      "gap_steps": 0,
+      "tokens": {},
+      "phases_ms": {
+        "plan_total_ms": 5218.311900011031,
+        "execute_total_ms": 10.573400009889156,
+        "execute_per_step_ms": 10.573400009889156,
+        "itemize_ai_ms": 0,
+        "plan_local_ms": 5218.311900011031
+      },
+      "startup_s": 18.39087199998903,
+      "ai_kinds": []
+    },
+    {
+      "mode": "clew",
+      "case": "Open a shot from the project",
+      "repeat": 0,
+      "ok": true,
+      "note": "",
+      "wall_s": 5.6281561999931,
+      "first_ui_s": 5.553986899991287,
+      "ai_calls": 0,
+      "tool_calls": 0,
+      "steps_run": 2,
+      "gap_steps": 0,
+      "tokens": {},
+      "phases_ms": {
+        "plan_total_ms": 5504.656399978558,
+        "execute_total_ms": 42.59430003003217,
+        "execute_per_step_ms": 21.297150015016086,
+        "itemize_ai_ms": 0,
+        "plan_local_ms": 5504.656399978558
+      },
+      "startup_s": 18.634678000002168,
+      "ai_kinds": []
+    },
+    {
+      "mode": "clew",
+      "case": "Show notes for the latest version",
+      "repeat": 0,
+      "ok": true,
+      "note": "",
+      "wall_s": 4.743707300018286,
+      "first_ui_s": 4.6661282000131905,
+      "ai_calls": 0,
+      "tool_calls": 0,
+      "steps_run": 2,
+      "gap_steps": 0,
+      "tokens": {},
+      "phases_ms": {
+        "plan_total_ms": 4615.767099981895,
+        "execute_total_ms": 26.475199993001297,
+        "execute_per_step_ms": 13.237599996500649,
+        "itemize_ai_ms": 0,
+        "plan_local_ms": 4615.767099981895
+      },
+      "startup_s": 18.44994510000106,
+      "ai_kinds": []
+    },
+    {
+      "mode": "clew",
+      "case": "Play the active version",
+      "repeat": 1,
+      "ok": true,
+      "note": "",
+      "wall_s": 0.8415676000004169,
+      "first_ui_s": 0.810613799985731,
+      "ai_calls": 0,
+      "tool_calls": 0,
+      "steps_run": 1,
+      "gap_steps": 0,
+      "tokens": {},
+      "phases_ms": {
+        "plan_total_ms": 762.8598000155762,
+        "execute_total_ms": 11.95370001369156,
+        "execute_per_step_ms": 11.95370001369156,
+        "itemize_ai_ms": 0,
+        "plan_local_ms": 762.8598000155762
+      },
+      "startup_s": 17.871286999987205,
+      "ai_kinds": []
+    },
+    {
+      "mode": "clew",
+      "case": "Open a shot from the project",
+      "repeat": 1,
+      "ok": true,
+      "note": "",
+      "wall_s": 1.4475984000018798,
+      "first_ui_s": 1.3589270999946166,
+      "ai_calls": 0,
+      "tool_calls": 0,
+      "steps_run": 2,
+      "gap_steps": 0,
+      "tokens": {},
+      "phases_ms": {
+        "plan_total_ms": 1305.6919000227936,
+        "execute_total_ms": 44.3309000111185,
+        "execute_per_step_ms": 22.16545000555925,
+        "itemize_ai_ms": 0,
+        "plan_local_ms": 1305.6919000227936
+      },
+      "startup_s": 17.495238000003155,
+      "ai_kinds": []
+    },
+    {
+      "mode": "clew",
+      "case": "Show notes for the latest version",
+      "repeat": 1,
+      "ok": true,
+      "note": "",
+      "wall_s": 0.8596436000079848,
+      "first_ui_s": 0.79414280000492,
+      "ai_calls": 0,
+      "tool_calls": 0,
+      "steps_run": 2,
+      "gap_steps": 0,
+      "tokens": {},
+      "phases_ms": {
+        "plan_total_ms": 746.6895999968983,
+        "execute_total_ms": 19.43000001483597,
+        "execute_per_step_ms": 9.715000007417984,
+        "itemize_ai_ms": 0,
+        "plan_local_ms": 746.6895999968983
+      },
+      "startup_s": 17.69009359998745,
+      "ai_kinds": []
+    },
+    {
+      "mode": "clew",
+      "case": "Play the active version",
+      "repeat": 2,
+      "ok": true,
+      "note": "",
+      "wall_s": 0.6367618000076618,
+      "first_ui_s": 0.6043899999931455,
+      "ai_calls": 0,
+      "tool_calls": 0,
+      "steps_run": 1,
+      "gap_steps": 0,
+      "tokens": {},
+      "phases_ms": {
+        "plan_total_ms": 553.7905000091996,
+        "execute_total_ms": 10.398200014606118,
+        "execute_per_step_ms": 10.398200014606118,
+        "itemize_ai_ms": 0,
+        "plan_local_ms": 553.7905000091996
+      },
+      "startup_s": 18.80777620000299,
+      "ai_kinds": []
+    },
+    {
+      "mode": "clew",
+      "case": "Open a shot from the project",
+      "repeat": 2,
+      "ok": true,
+      "note": "",
+      "wall_s": 1.0100548999907915,
+      "first_ui_s": 0.9346404999960214,
+      "ai_calls": 0,
+      "tool_calls": 0,
+      "steps_run": 2,
+      "gap_steps": 0,
+      "tokens": {},
+      "phases_ms": {
+        "plan_total_ms": 887.1732999978121,
+        "execute_total_ms": 39.17260002344847,
+        "execute_per_step_ms": 19.586300011724234,
+        "itemize_ai_ms": 0,
+        "plan_local_ms": 887.1732999978121
+      },
+      "startup_s": 18.27458579998347,
+      "ai_kinds": []
+    },
+    {
+      "mode": "clew",
+      "case": "Show notes for the latest version",
+      "repeat": 2,
+      "ok": true,
+      "note": "",
+      "wall_s": 0.5725031000038143,
+      "first_ui_s": 0.5002305000089109,
+      "ai_calls": 0,
+      "tool_calls": 0,
+      "steps_run": 2,
+      "gap_steps": 0,
+      "tokens": {},
+      "phases_ms": {
+        "plan_total_ms": 455.20810000016354,
+        "execute_total_ms": 21.41339998343028,
+        "execute_per_step_ms": 10.70669999171514,
+        "itemize_ai_ms": 0,
+        "plan_local_ms": 455.20810000016354
+      },
+      "startup_s": 19.813170900015393,
+      "ai_kinds": []
+    },
+    {
+      "mode": "clew",
+      "case": "Play the active version",
+      "repeat": 3,
+      "ok": true,
+      "note": "",
+      "wall_s": 0.45119039999553934,
+      "first_ui_s": 0.4263963999983389,
+      "ai_calls": 0,
+      "tool_calls": 0,
+      "steps_run": 1,
+      "gap_steps": 0,
+      "tokens": {},
+      "phases_ms": {
+        "plan_total_ms": 383.3810999931302,
+        "execute_total_ms": 9.897499985527247,
+        "execute_per_step_ms": 9.897499985527247,
+        "itemize_ai_ms": 0,
+        "plan_local_ms": 383.3810999931302
+      },
+      "startup_s": 17.405243999994127,
+      "ai_kinds": []
+    },
+    {
+      "mode": "clew",
+      "case": "Open a shot from the project",
+      "repeat": 3,
+      "ok": true,
+      "note": "",
+      "wall_s": 0.8483926999906544,
+      "first_ui_s": 0.7747264999779873,
+      "ai_calls": 0,
+      "tool_calls": 0,
+      "steps_run": 2,
+      "gap_steps": 0,
+      "tokens": {},
+      "phases_ms": {
+        "plan_total_ms": 725.2898000006098,
+        "execute_total_ms": 38.625999994110316,
+        "execute_per_step_ms": 19.312999997055158,
+        "itemize_ai_ms": 0,
+        "plan_local_ms": 725.2898000006098
+      },
+      "startup_s": 17.410913300001994,
+      "ai_kinds": []
+    },
+    {
+      "mode": "clew",
+      "case": "Show notes for the latest version",
+      "repeat": 3,
+      "ok": true,
+      "note": "",
+      "wall_s": 0.5632839000027161,
+      "first_ui_s": 0.5023552000056952,
+      "ai_calls": 0,
+      "tool_calls": 0,
+      "steps_run": 2,
+      "gap_steps": 0,
+      "tokens": {},
+      "phases_ms": {
+        "plan_total_ms": 459.80099998996593,
+        "execute_total_ms": 19.32910000323318,
+        "execute_per_step_ms": 9.66455000161659,
+        "itemize_ai_ms": 0,
+        "plan_local_ms": 459.80099998996593
+      },
+      "startup_s": 17.86816969999927,
+      "ai_kinds": []
+    },
+    {
+      "mode": "clew",
+      "case": "Play the active version",
+      "repeat": 4,
+      "ok": true,
+      "note": "",
+      "wall_s": 0.45220139998127706,
+      "first_ui_s": 0.4209553999826312,
+      "ai_calls": 0,
+      "tool_calls": 0,
+      "steps_run": 1,
+      "gap_steps": 0,
+      "tokens": {},
+      "phases_ms": {
+        "plan_total_ms": 369.9373999843374,
+        "execute_total_ms": 12.5877000100445,
+        "execute_per_step_ms": 12.5877000100445,
+        "itemize_ai_ms": 0,
+        "plan_local_ms": 369.9373999843374
+      },
+      "startup_s": 17.667697000026237,
+      "ai_kinds": []
+    },
+    {
+      "mode": "clew",
+      "case": "Open a shot from the project",
+      "repeat": 4,
+      "ok": true,
+      "note": "",
+      "wall_s": 0.8136141000140924,
+      "first_ui_s": 0.7349733000155538,
+      "ai_calls": 0,
+      "tool_calls": 0,
+      "steps_run": 2,
+      "gap_steps": 0,
+      "tokens": {},
+      "phases_ms": {
+        "plan_total_ms": 684.4873999943957,
+        "execute_total_ms": 41.201299987733364,
+        "execute_per_step_ms": 20.600649993866682,
+        "itemize_ai_ms": 0,
+        "plan_local_ms": 684.4873999943957
+      },
+      "startup_s": 17.580767100007506,
+      "ai_kinds": []
+    },
+    {
+      "mode": "clew",
+      "case": "Show notes for the latest version",
+      "repeat": 4,
+      "ok": true,
+      "note": "",
+      "wall_s": 0.5413937999983318,
+      "first_ui_s": 0.4829075000016019,
+      "ai_calls": 0,
+      "tool_calls": 0,
+      "steps_run": 2,
+      "gap_steps": 0,
+      "tokens": {},
+      "phases_ms": {
+        "plan_total_ms": 440.7154999789782,
+        "execute_total_ms": 19.25349998055026,
+        "execute_per_step_ms": 9.62674999027513,
+        "itemize_ai_ms": 0,
+        "plan_local_ms": 440.7154999789782
+      },
+      "startup_s": 17.92968380000093,
+      "ai_kinds": []
+    }
+  ]
+}

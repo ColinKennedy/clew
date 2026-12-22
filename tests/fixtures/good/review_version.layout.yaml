@@ -1,0 +1,22 @@
+version: 1
+feature: review_version.feature
+scenario: Play a version of a shot
+chunks:
+  look-at-version: [pick-version, read-status, play]
+start: [shot_list, project_picker, chat]
+steps:
+  filter-shots:
+    blue: shot_list/filter
+    collapse: [project_picker]
+  pick-version:
+    blue: version_list/row[<version>]
+    orange: version_preview
+    show:
+      version_preview: {next_to: version_list}
+      shot_detail:
+    hide: [chat]
+  read-status:
+    orange: version_preview/status_badge
+  play:
+    blue: version_preview/play_button
+    expand: [project_picker]

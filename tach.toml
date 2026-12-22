@@ -1,0 +1,291 @@
+# clewkit public API.
+#
+# Read by:
+#   - privata (module privacy checker): `source_roots` and `[[interfaces]]`. Names listed here count as
+#     public even when clewkit itself never uses them.
+#   - lapsed (`deadcode` CLI, dead code finder): both of them too, via `--tach-config tach.toml`.
+#     Names listed here are never reported as unused.
+#
+# The public names that hosts import from `clew` are listed below,
+# along with names the docs tell hosts to use, plugin contracts and types in public signatures.
+# The `clew` package also re-exports some names that are not listed here yet.
+# Only top-level names belong here (privata checks them). Methods and enum members that hosts call
+# are marked with an inline `# noqa: DC..` comment at their definition instead.
+
+source_roots = ["src"]
+
+# Route observed external results to plans sharing a host surface.
+[[interfaces]]
+from = ["clew.external_waits"]
+expose = ["ExternalWaits", "WaitReadiness"]
+
+# Tools that let an agent record and save scenarios for a person to review.
+[[interfaces]]
+from = ["clew.authoring"]
+expose = [
+    "AuthoringTools",
+    "ToolFailure",  # raised when a tool call cannot be carried out
+    "folder_sink",  # saves reviewed scenarios into a folder
+]
+
+# Measures the speed and quality of the AI plugins (`clew bench`).
+[[interfaces]]
+from = ["clew.bench"]
+expose = ["BenchReport", "bench", "markdown"]
+
+# Fills a scenario's data slots with real values.
+[[interfaces]]
+from = ["clew.binding"]
+expose = ["SlotResolver"]
+
+# Serves a player to UIs in other processes.
+[[interfaces]]
+from = ["clew.bridge"]
+expose = ["BridgeServer"]
+
+# Ranking settings: how scenario matches are scored and tuned.
+[[interfaces]]
+from = ["clew.config"]
+expose = ["DEFAULT_CATEGORIES", "EXPERIMENTAL_CATEGORIES", "Matching", "RankingConfig", "weight_grid"]
+
+# Local checks that score an agent's route against known cases.
+# Each case is a request plus the route it should take.
+[[interfaces]]
+from = ["clew.evaluation"]
+expose = [
+    "AgentRun",
+    "Case",
+    "Guidance",  # which scenario hints (action or look) the agent sees
+    "RankerCaseResult",
+    "RankerWeightPoint",
+    "Result",
+    "SweepResult",
+    "evaluate",
+    "factor_effects",
+    "label_name",  # short display name for an agent and its model
+    "load_cases",
+    "ranker_weight_effects",  # replan fixed intents and count remaining gaps, without agents
+    "sweep",  # re-scores saved results under new weights, no agent run
+    "write_json",
+]
+
+[[interfaces]]
+from = ["clew.matrix"]
+expose = ["Condition", "conditions", "run_matrix"]
+
+# Stops planning from re-entering itself while a plugin or driver runs.
+[[interfaces]]
+from = ["clew.handoff"]
+expose = ["PlanningBusy"]  # raised to direct Python callers; tools report it as a tool error
+
+# Search index over the scenario library, used to find steps.
+[[interfaces]]
+from = ["clew.index"]
+expose = ["SearchIndex"]
+
+# Authoring check: finds scenario mistakes before they run.
+[[interfaces]]
+from = ["clew.lint"]
+expose = [
+    "Catalog",  # the app's list of widget ids and their named parts
+    "LintReport",  # what `lint` returns
+    "lint",
+]
+
+# Names a widget by where it is defined (`qml:...#w`, `foo.bar.Fizz`) instead of a catalog id.
+[[interfaces]]
+from = ["clew.schemes"]
+expose = ["Reference", "SchemeDiagnostic", "check_target", "handler", "parse_reference"]
+
+# The built-in scheme handlers; others register under the `clewkit.schemes` entry-point group.
+[[interfaces]]
+from = ["clew.pyscheme"]
+expose = ["PythonScheme"]
+
+[[interfaces]]
+from = ["clew.qml"]
+expose = ["QmlDiagnostic", "QmlScheme"]  # needs the qtpy extra
+
+# Reads scenario files from disk into scenario objects.
+[[interfaces]]
+from = ["clew.loader"]
+expose = [
+    "find_scenarios",  # lists a folder's scenario files without loading them
+    "load_library",
+    "parse_library",  # benchmark-only: builds a library from text; not for hosts
+]
+
+# Optional small local model for splitting requests and breaking ties (extra: local-llm).
+[[interfaces]]
+from = ["clew.local_llm"]
+expose = [
+    "ChatBackend",  # what a model server must offer: one JSON-constrained chat call
+    "LlamaCppBackend",  # runs a model in-process through llama-cpp-python
+    "LocalLLM",  # an Itemizer and a Judge backed by a small model
+    "OpenAICompatBackend",  # any local OpenAI-style server: llama.cpp, Ollama, LM Studio
+    "from_env",  # builds a LocalLLM from CLEW_LLM_URL
+]
+
+# Adds clewkit's tools to a host's own MCP server.
+[[interfaces]]
+from = ["clew.mcp_server"]
+expose = [
+    "register",  # the authoring tools
+    "register_planning",  # the plan review tools
+]
+
+# Plain data shared by every part: scenarios, steps, facts, UI state.
+[[interfaces]]
+from = ["clew.model"]
+expose = [
+    "Fact",
+    "ObservedState",
+    "Pin",  # a user lock on a widget; automation must leave it alone
+    "PinScope",  # how much a pin locks: layout only, or content too
+    "Placement",
+    "Scenario",
+    "Screen",
+    "Step",
+    "Target",
+    "WidgetChange",
+    "WidgetChangeKind",
+]
+
+# On-screen player panel: pick a scenario and step through it.
+[[interfaces]]
+from = ["clew.overlay.qt"]
+expose = ["PlayerOverlay"]
+
+# Reusable chat controls for Qt Quick (extra: qt).
+[[interfaces]]
+from = ["clew.qt"]
+expose = ["QML_IMPORT_DIR"]
+
+# Plain Gherkin requests and host verification of their values and destinations.
+[[interfaces]]
+from = ["clew.phrases"]
+expose = ["PhraseMatch", "PhraseResolution", "PhraseResolver", "suggest_phrases"]
+
+# Turns a request into a plan: curated steps plus gaps to fill.
+[[interfaces]]
+from = ["clew.planning"]
+expose = [
+    "Plan",
+    "PlannedStep",
+    "Planner",
+    "Rejection",  # a step the user rejected, banned for that request only
+    "StepKind",
+    "StepRole",
+]
+
+# Plan review as JSON tools: propose, reject steps, re-plan, approve, continue at a step.
+[[interfaces]]
+from = ["clew.plan_tools"]
+expose = [
+    "PlanTools",
+    "planning_guide",  # prompt text: when to call propose_plan and what the scenarios cover
+]
+
+# Plays a scenario step by step on the live UI, with animation.
+[[interfaces]]
+from = ["clew.playback"]
+expose = [
+    "ActionAnimator",
+    "AnimationHandle",
+    "Checkpoint",  # opaque saved point the player can return to
+    "Player",
+]
+
+# Tests ranking settings, models and prompts from one file, on a laptop or in CI (`clew thresholds`).
+[[interfaces]]
+from = ["clew.thresholds"]
+expose = [
+    "MissingReplies",  # raised when a replayed run lacks a saved AI answer
+    "ThresholdHost",  # what the app's `host` hook returns
+    "ThresholdReport",
+    "ThresholdRow",
+    "ThresholdTest",  # the parsed test file
+    "run_thresholds",
+]
+
+# Optional charts of evaluation results (needs matplotlib).
+[[interfaces]]
+from = ["clew.plotting"]
+expose = ["try_plot"]
+
+# Hooks the host app provides so clewkit can drive its UI.
+[[interfaces]]
+from = ["clew.plugins"]
+expose = [
+    "BatchJudge",
+    "JudgeBatch",
+    "JudgeQuestion",
+    "Driver",
+    "DriverError",  # raised when a driver cannot carry out a given step
+    "Feedback",  # what the user said about a rejected plan: free text + the bad steps
+    "GapFiller",  # host job: make a missing fact true or carry out an unmatched intent
+    "GapFillResult",  # what the app reports after filling a gap itself
+    "NoRoom",  # raised when a change would have to move panels the user placed
+    "SlotFillRequest",
+    "SlotFillResult",
+    "SlotGapFiller",
+    "GuidedItemizer",  # optional extra for an Itemizer: split again knowing the feedback
+    "GuidedJudge",  # optional extra for a Judge: break ties knowing the feedback
+    "Itemizer",  # AI job: split a request into intents; replaceable on its own
+    "Judge",  # AI job: break ties between close matches; replaceable on its own
+    "ViewProvider",  # optional host-owned presentation snapshots
+    "TurnClassifier",  # AI job: label a message sent during a plan (continue, detour...)
+]
+
+# Benchmark-only: the ranker's view of a scenario library. Not for hosts.
+[[interfaces]]
+from = ["clew.ranking"]
+expose = ["Library"]
+
+# Records a walkthrough as a draft scenario.
+[[interfaces]]
+from = ["clew.recording"]
+expose = ["Recorder"]
+
+# Runs one scenario end to end; used by automated scenario tests.
+[[interfaces]]
+from = ["clew.replay"]
+expose = ["MissingRequirementHook", "ReplayReport", "replay"]
+
+# Records and scores a saved UI run, whatever app or agent made it.
+[[interfaces]]
+from = ["clew.run_scoring"]
+expose = ["RunEvent", "RunRecord", "RunState", "grade_run", "record_state"]
+
+# Runs a plan across chat turns, mixing guided steps and gap fills.
+[[interfaces]]
+from = ["clew.session"]
+expose = [
+    "Proposal",  # a plan shown to the user before it runs
+    "Session",
+    "SessionViews",  # saved screens and step previews: `session.views`
+    "Turn",  # how a new message relates to the plan: continue, detour...
+]
+
+# Turns scenario files into pytest and unittest test cases.
+[[interfaces]]
+from = ["clew.testing"]
+expose = ["ScenarioTest", "discover_scenario_tests", "unittest_suite"]
+
+# Follows a plan turn by turn and handles user detours.
+[[interfaces]]
+from = ["clew.tracking"]
+expose = [
+    "EventKind",
+    "GapHook",  # the tracker's callback for filling a gap
+    "GapRequest",
+    "PlanStatus",
+    "PlanTracker",
+    "Question",
+    "QuestionKind",
+    "StepProgress",
+    "TrackedStep",
+    "TrackerEvent",
+    "TrackerState",
+    "TrackingConfig",  # settings for tracking, kept apart from ranking
+]

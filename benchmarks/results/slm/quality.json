@@ -1,0 +1,178 @@
+{
+  "summary": {
+    "Qwen3-1.7B-Q4_K_M": {
+      "mean": 4.5625,
+      "n": 16
+    },
+    "Qwen3.5-0.8B-Q4_K_M": {
+      "mean": 3.875,
+      "n": 16
+    },
+    "SmolLM3-Q4_K_M": {
+      "mean": 4.75,
+      "n": 16
+    },
+    "Phi-4-mini-instruct-Q4_K_M": {
+      "mean": 4.625,
+      "n": 16
+    },
+    "gemma-4-E2B-it-Q4_K_M": {
+      "mean": 4.875,
+      "n": 16
+    },
+    "Qwen3.5-2B-Q4_K_M": {
+      "mean": 4.5625,
+      "n": 16
+    },
+    "Qwen3.5-4B-Q4_K_M": {
+      "mean": 4.6875,
+      "n": 16
+    }
+  },
+  "detail": {
+    "Play, plain": {
+      "Qwen3-1.7B-Q4_K_M": 5,
+      "Qwen3.5-0.8B-Q4_K_M": 5,
+      "SmolLM3-Q4_K_M": 5,
+      "Phi-4-mini-instruct-Q4_K_M": 5,
+      "gemma-4-E2B-it-Q4_K_M": 5,
+      "Qwen3.5-2B-Q4_K_M": 5,
+      "Qwen3.5-4B-Q4_K_M": 5
+    },
+    "Play, paraphrase": {
+      "Phi-4-mini-instruct-Q4_K_M": 5,
+      "Qwen3-1.7B-Q4_K_M": 5,
+      "gemma-4-E2B-it-Q4_K_M": 5,
+      "Qwen3.5-0.8B-Q4_K_M": 5,
+      "Qwen3.5-2B-Q4_K_M": 5,
+      "Qwen3.5-4B-Q4_K_M": 5,
+      "SmolLM3-Q4_K_M": 5
+    },
+    "Note, plain": {
+      "Qwen3.5-0.8B-Q4_K_M": 3,
+      "Qwen3-1.7B-Q4_K_M": 5,
+      "Qwen3.5-4B-Q4_K_M": 5,
+      "SmolLM3-Q4_K_M": 5,
+      "Phi-4-mini-instruct-Q4_K_M": 5,
+      "Qwen3.5-2B-Q4_K_M": 5,
+      "gemma-4-E2B-it-Q4_K_M": 5
+    },
+    "Note, paraphrase": {
+      "Qwen3.5-2B-Q4_K_M": 3,
+      "SmolLM3-Q4_K_M": 5,
+      "Qwen3.5-0.8B-Q4_K_M": 5,
+      "gemma-4-E2B-it-Q4_K_M": 5,
+      "Qwen3-1.7B-Q4_K_M": 5,
+      "Phi-4-mini-instruct-Q4_K_M": 2,
+      "Qwen3.5-4B-Q4_K_M": 5
+    },
+    "Submit review job": {
+      "Qwen3-1.7B-Q4_K_M": 5,
+      "Qwen3.5-2B-Q4_K_M": 5,
+      "SmolLM3-Q4_K_M": 5,
+      "Qwen3.5-4B-Q4_K_M": 5,
+      "Qwen3.5-0.8B-Q4_K_M": 5,
+      "Phi-4-mini-instruct-Q4_K_M": 5,
+      "gemma-4-E2B-it-Q4_K_M": 5
+    },
+    "Submit failing review job": {
+      "Qwen3.5-4B-Q4_K_M": 5,
+      "Qwen3-1.7B-Q4_K_M": 5,
+      "Phi-4-mini-instruct-Q4_K_M": 5,
+      "SmolLM3-Q4_K_M": 5,
+      "Qwen3.5-2B-Q4_K_M": 5,
+      "gemma-4-E2B-it-Q4_K_M": 5,
+      "Qwen3.5-0.8B-Q4_K_M": 5
+    },
+    "Choose project": {
+      "gemma-4-E2B-it-Q4_K_M": 5,
+      "Qwen3.5-4B-Q4_K_M": 5,
+      "SmolLM3-Q4_K_M": 4,
+      "Phi-4-mini-instruct-Q4_K_M": 5,
+      "Qwen3.5-0.8B-Q4_K_M": 2,
+      "Qwen3-1.7B-Q4_K_M": 4,
+      "Qwen3.5-2B-Q4_K_M": 4
+    },
+    "Browse project, compound": {
+      "Qwen3.5-4B-Q4_K_M": 5,
+      "Qwen3.5-0.8B-Q4_K_M": 2,
+      "gemma-4-E2B-it-Q4_K_M": 5,
+      "Qwen3-1.7B-Q4_K_M": 5,
+      "Qwen3.5-2B-Q4_K_M": 5,
+      "Phi-4-mini-instruct-Q4_K_M": 5,
+      "SmolLM3-Q4_K_M": 4
+    },
+    "Frame range, compound": {
+      "Qwen3.5-4B-Q4_K_M": 5,
+      "Qwen3-1.7B-Q4_K_M": 5,
+      "gemma-4-E2B-it-Q4_K_M": 5,
+      "Qwen3.5-2B-Q4_K_M": 5,
+      "Qwen3.5-0.8B-Q4_K_M": 3,
+      "Phi-4-mini-instruct-Q4_K_M": 5,
+      "SmolLM3-Q4_K_M": 5
+    },
+    "Frame range, paraphrase": {
+      "SmolLM3-Q4_K_M": 5,
+      "Qwen3.5-4B-Q4_K_M": 3,
+      "Qwen3.5-0.8B-Q4_K_M": 2,
+      "gemma-4-E2B-it-Q4_K_M": 3,
+      "Qwen3-1.7B-Q4_K_M": 1,
+      "Phi-4-mini-instruct-Q4_K_M": 2,
+      "Qwen3.5-2B-Q4_K_M": 3
+    },
+    "Task to pending review, compound": {
+      "gemma-4-E2B-it-Q4_K_M": 5,
+      "Qwen3.5-0.8B-Q4_K_M": 5,
+      "Qwen3.5-2B-Q4_K_M": 5,
+      "Phi-4-mini-instruct-Q4_K_M": 5,
+      "SmolLM3-Q4_K_M": 3,
+      "Qwen3.5-4B-Q4_K_M": 5,
+      "Qwen3-1.7B-Q4_K_M": 5
+    },
+    "Task in progress": {
+      "Qwen3.5-4B-Q4_K_M": 5,
+      "SmolLM3-Q4_K_M": 5,
+      "Phi-4-mini-instruct-Q4_K_M": 5,
+      "gemma-4-E2B-it-Q4_K_M": 5,
+      "Qwen3-1.7B-Q4_K_M": 3,
+      "Qwen3.5-0.8B-Q4_K_M": 2,
+      "Qwen3.5-2B-Q4_K_M": 5
+    },
+    "Latest version status": {
+      "gemma-4-E2B-it-Q4_K_M": 5,
+      "Qwen3.5-2B-Q4_K_M": 5,
+      "SmolLM3-Q4_K_M": 5,
+      "Qwen3-1.7B-Q4_K_M": 5,
+      "Qwen3.5-0.8B-Q4_K_M": 5,
+      "Qwen3.5-4B-Q4_K_M": 5,
+      "Phi-4-mini-instruct-Q4_K_M": 5
+    },
+    "Notes of latest version": {
+      "Qwen3-1.7B-Q4_K_M": 5,
+      "Phi-4-mini-instruct-Q4_K_M": 5,
+      "Qwen3.5-2B-Q4_K_M": 5,
+      "Qwen3.5-4B-Q4_K_M": 5,
+      "SmolLM3-Q4_K_M": 5,
+      "Qwen3.5-0.8B-Q4_K_M": 5,
+      "gemma-4-E2B-it-Q4_K_M": 5
+    },
+    "Notes, paraphrase": {
+      "Qwen3.5-0.8B-Q4_K_M": 3,
+      "Qwen3.5-4B-Q4_K_M": 2,
+      "Phi-4-mini-instruct-Q4_K_M": 5,
+      "SmolLM3-Q4_K_M": 5,
+      "Qwen3-1.7B-Q4_K_M": 5,
+      "gemma-4-E2B-it-Q4_K_M": 5,
+      "Qwen3.5-2B-Q4_K_M": 3
+    },
+    "Note, then play": {
+      "Qwen3.5-4B-Q4_K_M": 5,
+      "Qwen3.5-0.8B-Q4_K_M": 5,
+      "SmolLM3-Q4_K_M": 5,
+      "Qwen3.5-2B-Q4_K_M": 5,
+      "Qwen3-1.7B-Q4_K_M": 5,
+      "gemma-4-E2B-it-Q4_K_M": 5,
+      "Phi-4-mini-instruct-Q4_K_M": 5
+    }
+  }
+}

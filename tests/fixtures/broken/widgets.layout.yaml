@@ -1,0 +1,7 @@
+start: [shot_list, gizmo_panel]
+steps:
+  only:
+    blue: shot_list/cell[1]
+    show:
+      shot_detail: {next_to: nowhere}
+    sideways: [shot_list]

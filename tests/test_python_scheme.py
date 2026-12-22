@@ -1,0 +1,323 @@
+"""Regression tests for the ``python:`` scheme and the sidecar ``widgets:`` aliases."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from clew.lint import lint
+from clew.pyscheme import PythonScheme
+from clew.schemes import check_target, parse_reference
+
+FEATURE = """\
+Feature: Open a shot
+
+  Scenario: Open a shot
+    # step: pick
+    When the user picks "p1" in the project picker
+      \"\"\"
+      Pick it.
+      \"\"\"
+    Then the user looks at the shot list
+      \"\"\"
+      See it.
+      \"\"\"
+"""
+
+
+def _write(root: Path, files: dict[str, str]) -> None:
+    for name, text in files.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+
+WIDGETS = {
+    "app/__init__.py": "",
+    "app/base.py": "class ListWidget:\n    row = 1\n    _private = 2\n",
+    "app/shots.py": (
+        "from app.base import ListWidget\n"
+        "\n"
+        "class ShotList(ListWidget):\n"
+        "    filter: int = 0\n"
+        "\n"
+        "class Plain:\n"
+        "    pass\n"
+    ),
+}
+
+
+@pytest.fixture
+def project(tmp_path: Path) -> Path:
+    _write(tmp_path, WIDGETS)
+    return tmp_path
+
+
+# --------------------------------------------------------------------------- parsing
+
+
+def test_scheme_less_dotted_path_is_a_python_class() -> None:
+    ref = parse_reference("foo.bar.Fizz/row[<shot>]")
+    assert (ref.scheme, ref.widget, ref.element, ref.source) == (
+        "python",
+        "Fizz",
+        "row[<shot>]",
+        "python:foo.bar.Fizz",
+    )
+
+
+def test_explicit_python_scheme_matches_the_scheme_less_form() -> None:
+    assert parse_reference("python:foo.bar.Fizz/row") == parse_reference("foo.bar.Fizz/row")
+
+
+def test_plain_id_is_not_a_reference() -> None:
+    ref = parse_reference("shot_list/row")
+    assert (ref.scheme, ref.widget, ref.element, ref.source) == (None, "shot_list", "row", None)
+
+
+def test_qml_reference_splits_path_widget_and_element() -> None:
+    ref = parse_reference("qml:qml/Panels.qml#shot_list/row[<shot>]")
+    assert (ref.scheme, ref.widget, ref.element) == ("qml", "shot_list", "row[<shot>]")
+    assert ref.source == "qml:qml/Panels.qml#shot_list"
+
+
+# --------------------------------------------------------------------------- checking
+
+
+def test_class_and_own_element(project: Path) -> None:
+    scheme = PythonScheme(project)
+    assert scheme.check("app.shots.ShotList") == []
+    assert scheme.check("app.shots.ShotList/filter") == []
+
+
+def test_inherited_element_resolved_across_modules(project: Path) -> None:
+    assert PythonScheme(project).check("app.shots.ShotList/row[<shot>]") == []
+
+
+def test_private_attribute_is_not_an_element(project: Path) -> None:
+    found = PythonScheme(project).check("app.shots.ShotList/_private")
+    assert len(found) == 1 and found[0].severity == "error"
+
+
+def test_missing_element_lists_what_exists(project: Path) -> None:
+    found = PythonScheme(project).check("app.shots.Plain/row")
+    assert found[0].severity == "error"
+    assert 'no element "row"' in found[0].message and "known: none" in found[0].message
+
+
+def test_missing_class_suggests_the_closest(project: Path) -> None:
+    found = PythonScheme(project).check("app.shots.ShotLst")
+    assert 'did you mean "ShotList"' in found[0].message
+    assert found[0].path == "app/shots.py"
+
+
+def test_missing_module(project: Path) -> None:
+    found = PythonScheme(project).check("app.nope.Thing")
+    assert 'module "app.nope" not found' in found[0].message
+
+
+def test_src_layout_is_searched(tmp_path: Path) -> None:
+    _write(tmp_path, {"src/pkg/w.py": "class W:\n    row = 1\n"})
+    assert PythonScheme(tmp_path).check("pkg.w.W/row") == []
+
+
+def test_unresolvable_base_class_is_a_warning(tmp_path: Path) -> None:
+    _write(tmp_path, {"m.py": "from elsewhere import Thing\nclass W(Thing):\n    a = 1\n"})
+    scheme = PythonScheme(tmp_path)
+    assert scheme.check("m.W/a") == []
+    found = scheme.check("m.W/b")
+    assert [d.severity for d in found] == ["warning"]
+
+
+def test_relative_import_of_a_base(tmp_path: Path) -> None:
+    _write(
+        tmp_path,
+        {
+            "pkg/__init__.py": "",
+            "pkg/base.py": "class B:\n    row = 1\n",
+            "pkg/w.py": "from .base import B\nclass W(B):\n    pass\n",
+        },
+    )
+    assert PythonScheme(tmp_path).check("pkg.w.W/row") == []
+
+
+def test_base_cycle_terminates(tmp_path: Path) -> None:
+    _write(tmp_path, {"m.py": "class A(B):\n    a = 1\nclass B(A):\n    b = 1\n"})
+    scheme = PythonScheme(tmp_path)
+    assert scheme.check("m.A/b") == []
+    assert scheme.check("m.A/zzz")[0].severity == "error"
+
+
+def test_syntax_error_is_reported_with_a_line(tmp_path: Path) -> None:
+    _write(tmp_path, {"m.py": "class A(:\n"})
+    found = PythonScheme(tmp_path).check("m.A")
+    assert found[0].severity == "error" and found[0].line == 1
+
+
+def test_check_target_routes_scheme_less_dotted_paths(project: Path) -> None:
+    assert check_target("app.shots.ShotList/row", root=project) == []
+    assert check_target("shot_list/row", root=project) == []
+    assert check_target("python:app.shots.Nope", root=project)[0].severity == "error"
+
+
+# --------------------------------------------------------------------------- sidecars
+
+
+def _scenario_dir(root: Path, layout: str) -> Path:
+    scenarios = root / "scenarios"
+    _write(
+        scenarios.parent,
+        {
+            "scenarios/open.feature": FEATURE,
+            "scenarios/open.layout.yaml": layout,
+        },
+    )
+    return scenarios
+
+
+def test_lint_checks_python_references_in_a_sidecar(project: Path) -> None:
+    layout = """\
+version: 1
+feature: open.feature
+scenario: Open a shot
+start: [app.shots.ShotList]
+steps:
+  pick:
+    blue: app.shots.ShotList/row
+    orange: app.shots.ShotList/nope
+"""
+    report = lint(_scenario_dir(project, layout), root=project)
+    messages = [str(d) for d in report.diagnostics]
+    assert len(messages) == 1, messages
+    assert 'no element "nope"' in messages[0] and ":8:" in messages[0]
+
+
+def test_widgets_alias_expands_and_keeps_the_short_id(project: Path) -> None:
+    layout = """\
+version: 1
+feature: open.feature
+scenario: Open a shot
+widgets:
+  shots: app.shots.ShotList
+start: [shots]
+steps:
+  pick:
+    blue: shots/row
+    orange: shots
+"""
+    from clew import load_scenario
+
+    scenarios = _scenario_dir(project, layout)
+    assert lint(scenarios, root=project).ok
+    scenario = load_scenario(scenarios / "open.feature")
+    assert scenario.start == frozenset({"shots"})
+    assert str(scenario.steps[0].blue) == "shots/row"
+
+
+def test_alias_target_is_checked_through_its_reference(project: Path) -> None:
+    layout = """\
+version: 1
+feature: open.feature
+scenario: Open a shot
+widgets:
+  shots: app.shots.ShotList
+steps:
+  pick:
+    blue: shots/missing
+    orange: shots
+"""
+    report = lint(_scenario_dir(project, layout), root=project)
+    assert any('no element "missing"' in d.message for d in report.diagnostics)
+
+
+def test_bad_aliases_are_reported(project: Path) -> None:
+    layout = """\
+version: 1
+feature: open.feature
+scenario: Open a shot
+widgets:
+  plain_id: shot_list
+  with_element: app.shots.ShotList/row
+  "bad-name": app.shots.ShotList
+steps:
+  pick:
+    blue: plain_id
+    orange: plain_id
+"""
+    messages = [d.message for d in lint(_scenario_dir(project, layout), root=project).diagnostics]
+    assert any("neither a 'scheme:location'" in m for m in messages)
+    assert any("not an element" in m for m in messages)
+    assert any("letters, digits" in m for m in messages)
+
+
+def test_unknown_scheme_in_a_sidecar_is_an_error(project: Path) -> None:
+    layout = """\
+version: 1
+feature: open.feature
+scenario: Open a shot
+steps:
+  pick:
+    blue: qmlx:a/B.qml#w
+    orange: qmlx:a/B.qml#w
+"""
+    messages = [d.message for d in lint(_scenario_dir(project, layout), root=project).diagnostics]
+    assert 'unknown scheme "qmlx"' in messages[0]
+
+
+def test_catalog_ids_still_go_through_the_catalog(project: Path) -> None:
+    layout = """\
+version: 1
+feature: open.feature
+scenario: Open a shot
+steps:
+  pick:
+    blue: shot_list/row
+    orange: shot_list
+"""
+    from clew import Catalog
+
+    catalog = Catalog.from_data({"widgets": {"shot_list": {"elements": ["row"]}}})
+    assert lint(_scenario_dir(project, layout), catalog, root=project).ok
+    empty = Catalog.from_data({"widgets": ["other"]})
+    assert not lint(_scenario_dir(project, layout), empty, root=project).ok
+
+
+def test_qml_references_in_a_sidecar(project: Path) -> None:
+    pytest.importorskip("tree_sitter_qmljs", reason="needs clewkit[qtpy]")
+    _write(
+        project,
+        {
+            "qml/ListPanel.qml": 'import QtQuick\nItem { ListView { objectName: "row" } }\n',
+            "qml/ShotList.qml": (
+                'import QtQuick\nListPanel { TextField { objectName: "filter" } }\n'
+            ),
+            "qml/Panels.qml": 'import QtQuick\nItem { ShotList { objectName: "shot_list" } }\n',
+        },
+    )
+    layout = """\
+version: 1
+feature: open.feature
+scenario: Open a shot
+widgets:
+  shot_list: qml:qml/Panels.qml#shot_list
+start: [shot_list]
+steps:
+  pick:
+    blue: shot_list/row[<shot>]
+    orange: qml:qml/Panels.qml#shot_list/missing
+"""
+    # <shot> is not a column here, so lint also reports the slot; only the QML result matters.
+    messages = [d.message for d in lint(_scenario_dir(project, layout), root=project).diagnostics]
+    assert any('has no element "missing"' in m for m in messages)
+    assert not any('"row"' in m for m in messages)
+
+
+def test_root_defaults_to_the_nearest_pyproject_not_git(tmp_path: Path) -> None:
+    from clew.lint import _project_root
+
+    (tmp_path / ".git").mkdir()
+    inner = tmp_path / "inner" / "scenarios"
+    inner.mkdir(parents=True)
+    (tmp_path / "inner" / "pyproject.toml").write_text("[project]\nname='x'\n", encoding="utf-8")
+    assert _project_root(inner) == (tmp_path / "inner").resolve()

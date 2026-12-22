@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Asset workflow</title>
+<style>
+  body { font: 1rem system-ui; background: #f3f4f1; color: #19251c; }
+  main { max-width: 44rem; margin: 4rem auto; padding: 2rem; background: white; }
+  p, label { line-height: 1.6; }
+  button, select { font: inherit; padding: .35rem .6rem; }
+  code { overflow-wrap: anywhere; }
+</style>
+<main>
+  <h1>Asset workflow</h1>
+  <p><label>Asset <select id="asset"><option>chair</option><option>table</option></select></label>
+  <button id="start">Open asset</button></p>
+  <p id="plans"></p>
+  <p><label>Refresh mode <select id="mode">
+    <option value="manual">Manual</option><option value="poll">Polling</option>
+    <option value="sse">Server events</option>
+  </select></label> <label><input type="checkbox" id="auto"> Continue automatically</label></p>
+  <p><button id="refresh">Refresh</button> <button id="resume" disabled>Continue</button>
+  <button id="skip" hidden>Skip wait</button></p>
+  <p id="status" role="status"></p>
+  <p id="paths"></p>
+  <p><button id="model" hidden>Save from fake Blender</button>
+  <button id="texture" hidden>Save from fake Photoshop</button></p>
+</main>
+<script>
+const get = id => document.getElementById(id);
+let stream, timer;
+let pending = Promise.resolve();
+
+function request(path) {
+  pending = pending.then(async () => {
+    const response = await fetch(path, {
+      method: "POST", headers: {"X-Workflow-Token": "__TOKEN__"}
+    });
+    if (!response.ok) throw Error(await response.text());
+    const state = await response.json();
+    get("status").textContent = state.question || state.phase;
+    get("resume").disabled = !state.can_continue;
+    get("skip").hidden = !state.can_skip_wait;
+    get("paths").textContent = state.asset
+      ? `Save the model to ${state.model} and the texture to ${state.texture}.`
+      : "";
+    get("model").hidden = !state.fake_model || state.phase === "done";
+    get("texture").hidden = !state.fake_texture || state.phase === "done";
+    get("plans").replaceChildren(...Object.entries(state.plans).map(([asset, phase]) => {
+      const button = document.createElement("button");
+      button.textContent = `${asset} · ${phase}`;
+      button.disabled = asset === state.asset;
+      button.onclick = () => request("/focus?asset=" + encodeURIComponent(asset));
+      return button;
+    }));
+  }).catch(error => { get("status").textContent = error.message; });
+}
+
+function refresh() {
+  request("/refresh?auto=" + get("auto").checked);
+}
+
+get("mode").onchange = () => {
+  clearInterval(timer);
+  stream?.close();
+  if (get("mode").value === "poll") timer = setInterval(refresh, 1000);
+  if (get("mode").value === "sse") {
+    stream = new EventSource("/events");
+    stream.addEventListener("save", refresh);
+  }
+};
+get("start").onclick = () => request("/start?asset=" + get("asset").value);
+get("refresh").onclick = refresh;
+get("resume").onclick = () => request("/continue");
+get("skip").onclick = () => request("/skip");
+get("model").onclick = () => request("/save?kind=model");
+get("texture").onclick = () => request("/save?kind=texture");
+refresh();
+</script>

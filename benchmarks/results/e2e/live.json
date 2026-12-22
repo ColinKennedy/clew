@@ -1,0 +1,1052 @@
+{
+  "agent": "claude",
+  "model": null,
+  "repeats": 5,
+  "cases": [
+    "Play the active version",
+    "Open a shot from the project",
+    "Show notes for the latest version"
+  ],
+  "index_build_s": 0.07973699999274686,
+  "planner_load_s": 0.12379719997989014,
+  "summary": {
+    "a2ui": {
+      "runs": 15,
+      "ok": 6,
+      "wall_s": {
+        "n": 15,
+        "mean": 12.11137632666699,
+        "median": 12.635648900002707,
+        "stdev": 1.7943188684687474,
+        "min": 8.140007300011348,
+        "p95": 15.007949200022267,
+        "max": 15.007949200022267
+      },
+      "first_ui_s": {
+        "n": 13,
+        "mean": 8.62107164615792,
+        "median": 8.015550800017081,
+        "stdev": 1.648627055675359,
+        "min": 6.939792100019986,
+        "p95": 11.719598299998324,
+        "max": 11.719598299998324
+      },
+      "input_tokens": {
+        "n": 15,
+        "mean": 12.533333333333333,
+        "median": 12.0,
+        "stdev": 2.972893411828826,
+        "min": 8.0,
+        "p95": 16.0,
+        "max": 16.0
+      },
+      "output_tokens": {
+        "n": 15,
+        "mean": 643.0,
+        "median": 654.0,
+        "stdev": 187.7623878355681,
+        "min": 300.0,
+        "p95": 963.0,
+        "max": 963.0
+      },
+      "total_tokens": {
+        "n": 15,
+        "mean": 237152.2,
+        "median": 209913.0,
+        "stdev": 62009.840343748205,
+        "min": 121142.0,
+        "p95": 329723.0,
+        "max": 329723.0
+      },
+      "cached_read_tokens": {
+        "n": 15,
+        "mean": 232212.53333333333,
+        "median": 205645.0,
+        "stdev": 65102.83145023798,
+        "min": 101713.0,
+        "p95": 327018.0,
+        "max": 327018.0
+      },
+      "tool_calls": {
+        "n": 15,
+        "mean": 5.866666666666666,
+        "median": 5.0,
+        "stdev": 2.1668498091095505,
+        "min": 3.0,
+        "p95": 10.0,
+        "max": 10.0
+      },
+      "ai_calls": {
+        "n": 15,
+        "mean": 1.0,
+        "median": 1.0,
+        "stdev": 0.0,
+        "min": 1.0,
+        "p95": 1.0,
+        "max": 1.0
+      },
+      "agent_startup_s": {
+        "n": 15,
+        "mean": 8.80292500666692,
+        "median": 8.806436100014253,
+        "stdev": 0.18036390619741113,
+        "min": 8.45529230000102,
+        "p95": 9.120968300005188,
+        "max": 9.120968300005188
+      }
+    },
+    "clew": {
+      "runs": 15,
+      "ok": 14,
+      "wall_s": {
+        "n": 15,
+        "mean": 1.9883111799970115,
+        "median": 2.1948393999773543,
+        "stdev": 0.8080515728935085,
+        "min": 1.1182998000003863,
+        "p95": 3.916135099978419,
+        "max": 3.916135099978419
+      },
+      "first_ui_s": {
+        "n": 15,
+        "mean": 1.9533968400016117,
+        "median": 2.148951799987117,
+        "stdev": 0.7972547018948073,
+        "min": 1.104174400010379,
+        "p95": 3.8742080999945756,
+        "max": 3.8742080999945756
+      },
+      "input_tokens": {
+        "n": 15,
+        "mean": 2.0,
+        "median": 2.0,
+        "stdev": 0.0,
+        "min": 2.0,
+        "p95": 2.0,
+        "max": 2.0
+      },
+      "output_tokens": {
+        "n": 15,
+        "mean": 9.8,
+        "median": 8.0,
+        "stdev": 3.4475664294853385,
+        "min": 7.0,
+        "p95": 21.0,
+        "max": 21.0
+      },
+      "total_tokens": {
+        "n": 15,
+        "mean": 33658.333333333336,
+        "median": 34485.0,
+        "stdev": 1175.4656017733487,
+        "min": 32130.0,
+        "p95": 35337.0,
+        "max": 35337.0
+      },
+      "cached_read_tokens": {
+        "n": 15,
+        "mean": 32164.4,
+        "median": 32316.0,
+        "stdev": 4319.125073437906,
+        "min": 17069.0,
+        "p95": 34632.0,
+        "max": 34632.0
+      },
+      "tool_calls": {
+        "n": 15,
+        "mean": 0.0,
+        "median": 0.0,
+        "stdev": 0.0,
+        "min": 0.0,
+        "p95": 0.0,
+        "max": 0.0
+      },
+      "ai_calls": {
+        "n": 15,
+        "mean": 1.7333333333333334,
+        "median": 2.0,
+        "stdev": 0.7988086367179802,
+        "min": 1.0,
+        "p95": 4.0,
+        "max": 4.0
+      },
+      "plan_total_ms": {
+        "n": 15,
+        "mean": 1935.4061600014877,
+        "median": 2127.6336000009906,
+        "stdev": 796.4678004257775,
+        "min": 1087.636600015685,
+        "p95": 3859.22740001115,
+        "max": 3859.22740001115
+      },
+      "plan_local_ms": {
+        "n": 15,
+        "mean": 7.868540005680795,
+        "median": 5.433700018329546,
+        "stdev": 5.354273293353018,
+        "min": 1.7283000343013555,
+        "p95": 21.441400022013113,
+        "max": 21.441400022013113
+      },
+      "itemize_ai_ms": {
+        "n": 15,
+        "mean": 1927.537619995807,
+        "median": 2117.2659000148997,
+        "stdev": 792.8443898845857,
+        "min": 1084.4563000136986,
+        "p95": 3837.785999989137,
+        "max": 3837.785999989137
+      },
+      "execute_total_ms": {
+        "n": 15,
+        "mean": 30.920706666074693,
+        "median": 26.761700020870194,
+        "stdev": 14.41409011546196,
+        "min": 11.032500013243407,
+        "p95": 51.75430001690984,
+        "max": 51.75430001690984
+      },
+      "execute_per_step_ms": {
+        "n": 15,
+        "mean": 17.958676666603424,
+        "median": 17.201599999680184,
+        "stdev": 5.11821155730045,
+        "min": 11.032500013243407,
+        "p95": 25.87715000845492,
+        "max": 25.87715000845492
+      },
+      "agent_startup_s": {
+        "n": 15,
+        "mean": 17.49276493333552,
+        "median": 17.49505249998765,
+        "stdev": 0.27452446942451936,
+        "min": 17.042290000012144,
+        "p95": 18.046064399997704,
+        "max": 18.046064399997704
+      }
+    }
+  },
+  "runs": [
+    {
+      "mode": "a2ui",
+      "case": "Play the active version",
+      "repeat": 0,
+      "ok": true,
+      "note": "",
+      "wall_s": 13.616705099993851,
+      "first_ui_s": 8.966169999999693,
+      "ai_calls": 1,
+      "tool_calls": 7,
+      "steps_run": 0,
+      "gap_steps": 0,
+      "tokens": {
+        "input_tokens": 16,
+        "output_tokens": 700,
+        "cached_read_tokens": 289266,
+        "cached_write_tokens": 1664,
+        "total_tokens": 291646
+      },
+      "phases_ms": {},
+      "startup_s": 9.120968300005188,
+      "ai_kinds": []
+    },
+    {
+      "mode": "clew",
+      "case": "Play the active version",
+      "repeat": 0,
+      "ok": true,
+      "note": "",
+      "wall_s": 1.1833314999821596,
+      "first_ui_s": 1.171553899999708,
+      "ai_calls": 1,
+      "tool_calls": 0,
+      "steps_run": 1,
+      "gap_steps": 0,
+      "tokens": {
+        "input_tokens": 2,
+        "output_tokens": 11,
+        "cached_read_tokens": 32314,
+        "cached_write_tokens": 0,
+        "total_tokens": 32327
+      },
+      "phases_ms": {
+        "plan_total_ms": 1157.0307000074536,
+        "execute_total_ms": 11.032500013243407,
+        "execute_per_step_ms": 11.032500013243407,
+        "itemize_ai_ms": 1152.8066000028048,
+        "plan_local_ms": 4.22410000464879
+      },
+      "startup_s": 17.22983330002171,
+      "ai_kinds": [
+        "itemize"
+      ]
+    },
+    {
+      "mode": "a2ui",
+      "case": "Open a shot from the project",
+      "repeat": 0,
+      "ok": false,
+      "note": "reasons=['end_turn'] errors=[] changed_ui=True end-state missing: ['selected(shot=sh0040)']",
+      "wall_s": 15.007949200022267,
+      "first_ui_s": 7.035211200010963,
+      "ai_calls": 1,
+      "tool_calls": 10,
+      "steps_run": 0,
+      "gap_steps": 0,
+      "tokens": {
+        "input_tokens": 14,
+        "output_tokens": 963,
+        "cached_read_tokens": 285993,
+        "cached_write_tokens": 1774,
+        "total_tokens": 288744
+      },
+      "phases_ms": {},
+      "startup_s": 8.989608100004261,
+      "ai_kinds": []
+    },
+    {
+      "mode": "clew",
+      "case": "Open a shot from the project",
+      "repeat": 0,
+      "ok": true,
+      "note": "",
+      "wall_s": 2.320623200008413,
+      "first_ui_s": 2.2767565000103787,
+      "ai_calls": 2,
+      "tool_calls": 0,
+      "steps_run": 2,
+      "gap_steps": 0,
+      "tokens": {
+        "input_tokens": 2,
+        "output_tokens": 8,
+        "cached_read_tokens": 34494,
+        "cached_write_tokens": 0,
+        "total_tokens": 34504
+      },
+      "phases_ms": {
+        "plan_total_ms": 2254.715599992778,
+        "execute_total_ms": 45.67209997912869,
+        "execute_per_step_ms": 22.836049989564344,
+        "itemize_ai_ms": 2249.419899977511,
+        "plan_local_ms": 5.295700015267357
+      },
+      "startup_s": 17.646120899997186,
+      "ai_kinds": [
+        "itemize",
+        "judge"
+      ]
+    },
+    {
+      "mode": "a2ui",
+      "case": "Show notes for the latest version",
+      "repeat": 0,
+      "ok": false,
+      "note": "reasons=['end_turn'] errors=[] changed_ui=False end-state missing: ['notes is open', 'selected(version=*)']",
+      "wall_s": 10.30172550000134,
+      "first_ui_s": null,
+      "ai_calls": 1,
+      "tool_calls": 4,
+      "steps_run": 0,
+      "gap_steps": 0,
+      "tokens": {
+        "input_tokens": 8,
+        "output_tokens": 497,
+        "cached_read_tokens": 162185,
+        "cached_write_tokens": 1764,
+        "total_tokens": 164454
+      },
+      "phases_ms": {},
+      "startup_s": 8.98660679999739,
+      "ai_kinds": []
+    },
+    {
+      "mode": "clew",
+      "case": "Show notes for the latest version",
+      "repeat": 0,
+      "ok": false,
+      "note": "status=done path=['review_version/open-latest', 'read_notes/read-version-notes']",
+      "wall_s": 3.916135099978419,
+      "first_ui_s": 3.8742080999945756,
+      "ai_calls": 4,
+      "tool_calls": 0,
+      "steps_run": 2,
+      "gap_steps": 0,
+      "tokens": {
+        "input_tokens": 2,
+        "output_tokens": 7,
+        "cached_read_tokens": 34632,
+        "cached_write_tokens": 696,
+        "total_tokens": 35337
+      },
+      "phases_ms": {
+        "plan_total_ms": 3859.22740001115,
+        "execute_total_ms": 34.40319999936037,
+        "execute_per_step_ms": 17.201599999680184,
+        "itemize_ai_ms": 3837.785999989137,
+        "plan_local_ms": 21.441400022013113
+      },
+      "startup_s": 17.33603590002167,
+      "ai_kinds": [
+        "itemize",
+        "judge",
+        "judge",
+        "judge"
+      ]
+    },
+    {
+      "mode": "a2ui",
+      "case": "Play the active version",
+      "repeat": 1,
+      "ok": true,
+      "note": "",
+      "wall_s": 12.692132299998775,
+      "first_ui_s": 10.014006500015967,
+      "ai_calls": 1,
+      "tool_calls": 4,
+      "steps_run": 0,
+      "gap_steps": 0,
+      "tokens": {
+        "input_tokens": 12,
+        "output_tokens": 565,
+        "cached_read_tokens": 205019,
+        "cached_write_tokens": 912,
+        "total_tokens": 206508
+      },
+      "phases_ms": {},
+      "startup_s": 8.814766099996632,
+      "ai_kinds": []
+    },
+    {
+      "mode": "clew",
+      "case": "Play the active version",
+      "repeat": 1,
+      "ok": true,
+      "note": "",
+      "wall_s": 1.1822165999910794,
+      "first_ui_s": 1.162940799986245,
+      "ai_calls": 1,
+      "tool_calls": 0,
+      "steps_run": 1,
+      "gap_steps": 0,
+      "tokens": {
+        "input_tokens": 2,
+        "output_tokens": 11,
+        "cached_read_tokens": 32314,
+        "cached_write_tokens": 0,
+        "total_tokens": 32327
+      },
+      "phases_ms": {
+        "plan_total_ms": 1141.717000020435,
+        "execute_total_ms": 21.340699982829392,
+        "execute_per_step_ms": 21.340699982829392,
+        "itemize_ai_ms": 1139.9886999861337,
+        "plan_local_ms": 1.7283000343013555
+      },
+      "startup_s": 17.311323800007813,
+      "ai_kinds": [
+        "itemize"
+      ]
+    },
+    {
+      "mode": "a2ui",
+      "case": "Open a shot from the project",
+      "repeat": 1,
+      "ok": false,
+      "note": "reasons=['end_turn'] errors=[] changed_ui=True end-state missing: ['selected(shot=sh0040)']",
+      "wall_s": 13.79570329998387,
+      "first_ui_s": 7.5803101999918,
+      "ai_calls": 1,
+      "tool_calls": 8,
+      "steps_run": 0,
+      "gap_steps": 0,
+      "tokens": {
+        "input_tokens": 16,
+        "output_tokens": 654,
+        "cached_read_tokens": 327018,
+        "cached_write_tokens": 2035,
+        "total_tokens": 329723
+      },
+      "phases_ms": {},
+      "startup_s": 8.785950599994976,
+      "ai_kinds": []
+    },
+    {
+      "mode": "clew",
+      "case": "Open a shot from the project",
+      "repeat": 1,
+      "ok": true,
+      "note": "",
+      "wall_s": 2.2056834000104573,
+      "first_ui_s": 2.1616192999936175,
+      "ai_calls": 2,
+      "tool_calls": 0,
+      "steps_run": 2,
+      "gap_steps": 0,
+      "tokens": {
+        "input_tokens": 2,
+        "output_tokens": 8,
+        "cached_read_tokens": 34494,
+        "cached_write_tokens": 0,
+        "total_tokens": 34504
+      },
+      "phases_ms": {
+        "plan_total_ms": 2133.5094000096433,
+        "execute_total_ms": 50.503999984357506,
+        "execute_per_step_ms": 25.251999992178753,
+        "itemize_ai_ms": 2123.4950000070967,
+        "plan_local_ms": 10.014400002546608
+      },
+      "startup_s": 17.635173899994697,
+      "ai_kinds": [
+        "itemize",
+        "judge"
+      ]
+    },
+    {
+      "mode": "a2ui",
+      "case": "Show notes for the latest version",
+      "repeat": 1,
+      "ok": false,
+      "note": "reasons=['end_turn'] errors=[] changed_ui=False end-state missing: ['notes is open', 'selected(version=*)']",
+      "wall_s": 10.046086799993645,
+      "first_ui_s": null,
+      "ai_calls": 1,
+      "tool_calls": 4,
+      "steps_run": 0,
+      "gap_steps": 0,
+      "tokens": {
+        "input_tokens": 8,
+        "output_tokens": 462,
+        "cached_read_tokens": 162242,
+        "cached_write_tokens": 1777,
+        "total_tokens": 164489
+      },
+      "phases_ms": {},
+      "startup_s": 8.469228500005556,
+      "ai_kinds": []
+    },
+    {
+      "mode": "clew",
+      "case": "Show notes for the latest version",
+      "repeat": 1,
+      "ok": true,
+      "note": "",
+      "wall_s": 2.6553759000089485,
+      "first_ui_s": 2.609302900003968,
+      "ai_calls": 2,
+      "tool_calls": 0,
+      "steps_run": 2,
+      "gap_steps": 0,
+      "tokens": {
+        "input_tokens": 2,
+        "output_tokens": 8,
+        "cached_read_tokens": 32316,
+        "cached_write_tokens": 2167,
+        "total_tokens": 34493
+      },
+      "phases_ms": {
+        "plan_total_ms": 2593.9152000064496,
+        "execute_total_ms": 26.761700020870194,
+        "execute_per_step_ms": 13.380850010435097,
+        "itemize_ai_ms": 2589.767799974652,
+        "plan_local_ms": 4.147400031797588
+      },
+      "startup_s": 17.44043730001431,
+      "ai_kinds": [
+        "itemize",
+        "judge"
+      ]
+    },
+    {
+      "mode": "a2ui",
+      "case": "Play the active version",
+      "repeat": 2,
+      "ok": true,
+      "note": "",
+      "wall_s": 13.138043300015852,
+      "first_ui_s": 8.627215199987404,
+      "ai_calls": 1,
+      "tool_calls": 6,
+      "steps_run": 0,
+      "gap_steps": 0,
+      "tokens": {
+        "input_tokens": 16,
+        "output_tokens": 600,
+        "cached_read_tokens": 288930,
+        "cached_write_tokens": 1482,
+        "total_tokens": 291028
+      },
+      "phases_ms": {},
+      "startup_s": 8.852618300006725,
+      "ai_kinds": []
+    },
+    {
+      "mode": "clew",
+      "case": "Play the active version",
+      "repeat": 2,
+      "ok": true,
+      "note": "",
+      "wall_s": 1.1182998000003863,
+      "first_ui_s": 1.104174400010379,
+      "ai_calls": 1,
+      "tool_calls": 0,
+      "steps_run": 1,
+      "gap_steps": 0,
+      "tokens": {
+        "input_tokens": 2,
+        "output_tokens": 11,
+        "cached_read_tokens": 32314,
+        "cached_write_tokens": 0,
+        "total_tokens": 32327
+      },
+      "phases_ms": {
+        "plan_total_ms": 1087.636600015685,
+        "execute_total_ms": 13.980899995658547,
+        "execute_per_step_ms": 13.980899995658547,
+        "itemize_ai_ms": 1084.4563000136986,
+        "plan_local_ms": 3.180300001986325
+      },
+      "startup_s": 18.046064399997704,
+      "ai_kinds": [
+        "itemize"
+      ]
+    },
+    {
+      "mode": "a2ui",
+      "case": "Open a shot from the project",
+      "repeat": 2,
+      "ok": true,
+      "note": "",
+      "wall_s": 11.586403499997687,
+      "first_ui_s": 6.939792100019986,
+      "ai_calls": 1,
+      "tool_calls": 7,
+      "steps_run": 0,
+      "gap_steps": 0,
+      "tokens": {
+        "input_tokens": 16,
+        "output_tokens": 510,
+        "cached_read_tokens": 287176,
+        "cached_write_tokens": 2725,
+        "total_tokens": 290427
+      },
+      "phases_ms": {},
+      "startup_s": 8.82877369999187,
+      "ai_kinds": []
+    },
+    {
+      "mode": "clew",
+      "case": "Open a shot from the project",
+      "repeat": 2,
+      "ok": true,
+      "note": "",
+      "wall_s": 2.1948393999773543,
+      "first_ui_s": 2.148951799987117,
+      "ai_calls": 2,
+      "tool_calls": 0,
+      "steps_run": 2,
+      "gap_steps": 0,
+      "tokens": {
+        "input_tokens": 2,
+        "output_tokens": 8,
+        "cached_read_tokens": 34494,
+        "cached_write_tokens": 0,
+        "total_tokens": 34504
+      },
+      "phases_ms": {
+        "plan_total_ms": 2127.6336000009906,
+        "execute_total_ms": 46.083199995337054,
+        "execute_per_step_ms": 23.041599997668527,
+        "itemize_ai_ms": 2117.2659000148997,
+        "plan_local_ms": 10.367699986090884
+      },
+      "startup_s": 17.877420500008157,
+      "ai_kinds": [
+        "itemize",
+        "judge"
+      ]
+    },
+    {
+      "mode": "a2ui",
+      "case": "Show notes for the latest version",
+      "repeat": 2,
+      "ok": false,
+      "note": "reasons=['end_turn'] errors=[] changed_ui=True end-state missing: ['notes is open', 'selected(version=*)']",
+      "wall_s": 12.635648900002707,
+      "first_ui_s": 11.719598299998324,
+      "ai_calls": 1,
+      "tool_calls": 5,
+      "steps_run": 0,
+      "gap_steps": 0,
+      "tokens": {
+        "input_tokens": 12,
+        "output_tokens": 942,
+        "cached_read_tokens": 205645,
+        "cached_write_tokens": 3314,
+        "total_tokens": 209913
+      },
+      "phases_ms": {},
+      "startup_s": 8.953020299988566,
+      "ai_kinds": []
+    },
+    {
+      "mode": "clew",
+      "case": "Show notes for the latest version",
+      "repeat": 2,
+      "ok": true,
+      "note": "",
+      "wall_s": 2.2259368000086397,
+      "first_ui_s": 2.181313000008231,
+      "ai_calls": 2,
+      "tool_calls": 0,
+      "steps_run": 2,
+      "gap_steps": 0,
+      "tokens": {
+        "input_tokens": 2,
+        "output_tokens": 8,
+        "cached_read_tokens": 32316,
+        "cached_write_tokens": 2159,
+        "total_tokens": 34485
+      },
+      "phases_ms": {
+        "plan_total_ms": 2166.039900010219,
+        "execute_total_ms": 26.52539999689907,
+        "execute_per_step_ms": 13.262699998449534,
+        "itemize_ai_ms": 2155.3326999710407,
+        "plan_local_ms": 10.707200039178133
+      },
+      "startup_s": 17.78560989999096,
+      "ai_kinds": [
+        "itemize",
+        "judge"
+      ]
+    },
+    {
+      "mode": "a2ui",
+      "case": "Play the active version",
+      "repeat": 3,
+      "ok": true,
+      "note": "",
+      "wall_s": 13.63786610000534,
+      "first_ui_s": 8.015550800017081,
+      "ai_calls": 1,
+      "tool_calls": 8,
+      "steps_run": 0,
+      "gap_steps": 0,
+      "tokens": {
+        "input_tokens": 14,
+        "output_tokens": 691,
+        "cached_read_tokens": 287693,
+        "cached_write_tokens": 1178,
+        "total_tokens": 289576
+      },
+      "phases_ms": {},
+      "startup_s": 8.76548639999237,
+      "ai_kinds": []
+    },
+    {
+      "mode": "clew",
+      "case": "Play the active version",
+      "repeat": 3,
+      "ok": true,
+      "note": "",
+      "wall_s": 1.1298115999961738,
+      "first_ui_s": 1.112811099999817,
+      "ai_calls": 1,
+      "tool_calls": 0,
+      "steps_run": 1,
+      "gap_steps": 0,
+      "tokens": {
+        "input_tokens": 2,
+        "output_tokens": 11,
+        "cached_read_tokens": 32314,
+        "cached_write_tokens": 0,
+        "total_tokens": 32327
+      },
+      "phases_ms": {
+        "plan_total_ms": 1097.4975999852177,
+        "execute_total_ms": 16.27120000193827,
+        "execute_per_step_ms": 16.27120000193827,
+        "itemize_ai_ms": 1094.273399998201,
+        "plan_local_ms": 3.2241999870166183
+      },
+      "startup_s": 17.522839799989015,
+      "ai_kinds": [
+        "itemize"
+      ]
+    },
+    {
+      "mode": "a2ui",
+      "case": "Open a shot from the project",
+      "repeat": 3,
+      "ok": false,
+      "note": "reasons=['end_turn'] errors=[] changed_ui=True end-state missing: ['selected(shot=sh0040)']",
+      "wall_s": 13.116169599990826,
+      "first_ui_s": 6.987880800006678,
+      "ai_calls": 1,
+      "tool_calls": 9,
+      "steps_run": 0,
+      "gap_steps": 0,
+      "tokens": {
+        "input_tokens": 14,
+        "output_tokens": 753,
+        "cached_read_tokens": 285931,
+        "cached_write_tokens": 2276,
+        "total_tokens": 288974
+      },
+      "phases_ms": {},
+      "startup_s": 8.45529230000102,
+      "ai_kinds": []
+    },
+    {
+      "mode": "clew",
+      "case": "Open a shot from the project",
+      "repeat": 3,
+      "ok": true,
+      "note": "",
+      "wall_s": 2.27838969998993,
+      "first_ui_s": 2.2256248999910895,
+      "ai_calls": 2,
+      "tool_calls": 0,
+      "steps_run": 2,
+      "gap_steps": 0,
+      "tokens": {
+        "input_tokens": 2,
+        "output_tokens": 8,
+        "cached_read_tokens": 34494,
+        "cached_write_tokens": 0,
+        "total_tokens": 34504
+      },
+      "phases_ms": {
+        "plan_total_ms": 2202.1340999926906,
+        "execute_total_ms": 51.75430001690984,
+        "execute_per_step_ms": 25.87715000845492,
+        "itemize_ai_ms": 2192.504100006772,
+        "plan_local_ms": 9.629999985918403
+      },
+      "startup_s": 17.36946449999232,
+      "ai_kinds": [
+        "itemize",
+        "judge"
+      ]
+    },
+    {
+      "mode": "a2ui",
+      "case": "Show notes for the latest version",
+      "repeat": 3,
+      "ok": false,
+      "note": "reasons=['end_turn'] errors=[] changed_ui=True end-state missing: ['notes is open', 'selected(version=*)']",
+      "wall_s": 11.45598479997716,
+      "first_ui_s": 10.661592399992514,
+      "ai_calls": 1,
+      "tool_calls": 4,
+      "steps_run": 0,
+      "gap_steps": 0,
+      "tokens": {
+        "input_tokens": 12,
+        "output_tokens": 782,
+        "cached_read_tokens": 204768,
+        "cached_write_tokens": 2803,
+        "total_tokens": 208365
+      },
+      "phases_ms": {},
+      "startup_s": 8.804577200004132,
+      "ai_kinds": []
+    },
+    {
+      "mode": "clew",
+      "case": "Show notes for the latest version",
+      "repeat": 3,
+      "ok": true,
+      "note": "",
+      "wall_s": 2.016674200014677,
+      "first_ui_s": 1.9760778000054415,
+      "ai_calls": 2,
+      "tool_calls": 0,
+      "steps_run": 2,
+      "gap_steps": 0,
+      "tokens": {
+        "input_tokens": 2,
+        "output_tokens": 8,
+        "cached_read_tokens": 34475,
+        "cached_write_tokens": 0,
+        "total_tokens": 34485
+      },
+      "phases_ms": {
+        "plan_total_ms": 1962.1359999873675,
+        "execute_total_ms": 34.480800008168444,
+        "execute_per_step_ms": 17.240400004084222,
+        "itemize_ai_ms": 1947.7174000057857,
+        "plan_local_ms": 14.418599981581792
+      },
+      "startup_s": 17.511319499986712,
+      "ai_kinds": [
+        "itemize",
+        "judge"
+      ]
+    },
+    {
+      "mode": "a2ui",
+      "case": "Play the active version",
+      "repeat": 4,
+      "ok": true,
+      "note": "",
+      "wall_s": 10.517195100022946,
+      "first_ui_s": 7.906164100015303,
+      "ai_calls": 1,
+      "tool_calls": 5,
+      "steps_run": 0,
+      "gap_steps": 0,
+      "tokens": {
+        "input_tokens": 10,
+        "output_tokens": 432,
+        "cached_read_tokens": 204107,
+        "cached_write_tokens": 559,
+        "total_tokens": 205108
+      },
+      "phases_ms": {},
+      "startup_s": 8.764047100004973,
+      "ai_kinds": []
+    },
+    {
+      "mode": "clew",
+      "case": "Play the active version",
+      "repeat": 4,
+      "ok": true,
+      "note": "",
+      "wall_s": 1.1315618999942672,
+      "first_ui_s": 1.1181398000044283,
+      "ai_calls": 1,
+      "tool_calls": 0,
+      "steps_run": 1,
+      "gap_steps": 0,
+      "tokens": {
+        "input_tokens": 2,
+        "output_tokens": 11,
+        "cached_read_tokens": 32314,
+        "cached_write_tokens": 0,
+        "total_tokens": 32327
+      },
+      "phases_ms": {
+        "plan_total_ms": 1106.57179998816,
+        "execute_total_ms": 12.324400013312697,
+        "execute_per_step_ms": 12.324400013312697,
+        "itemize_ai_ms": 1103.3457000157796,
+        "plan_local_ms": 3.226099972380325
+      },
+      "startup_s": 17.49505249998765,
+      "ai_kinds": [
+        "itemize"
+      ]
+    },
+    {
+      "mode": "a2ui",
+      "case": "Open a shot from the project",
+      "repeat": 4,
+      "ok": false,
+      "note": "reasons=['end_turn'] errors=[] changed_ui=True end-state missing: ['shot_detail is open']",
+      "wall_s": 8.140007300011348,
+      "first_ui_s": 6.973074000008637,
+      "ai_calls": 1,
+      "tool_calls": 3,
+      "steps_run": 0,
+      "gap_steps": 0,
+      "tokens": {
+        "input_tokens": 8,
+        "output_tokens": 300,
+        "cached_read_tokens": 101713,
+        "cached_write_tokens": 19121,
+        "total_tokens": 121142
+      },
+      "phases_ms": {},
+      "startup_s": 8.806436100014253,
+      "ai_kinds": []
+    },
+    {
+      "mode": "clew",
+      "case": "Open a shot from the project",
+      "repeat": 4,
+      "ok": true,
+      "note": "",
+      "wall_s": 2.8644954999908805,
+      "first_ui_s": 2.8194930000172462,
+      "ai_calls": 2,
+      "tool_calls": 0,
+      "steps_run": 2,
+      "gap_steps": 0,
+      "tokens": {
+        "input_tokens": 2,
+        "output_tokens": 8,
+        "cached_read_tokens": 32112,
+        "cached_write_tokens": 2172,
+        "total_tokens": 34294
+      },
+      "phases_ms": {
+        "plan_total_ms": 2799.689000006765,
+        "execute_total_ms": 46.0554999881424,
+        "execute_per_step_ms": 23.0277499940712,
+        "itemize_ai_ms": 2794.2552999884356,
+        "plan_local_ms": 5.433700018329546
+      },
+      "startup_s": 17.142487800010713,
+      "ai_kinds": [
+        "itemize",
+        "judge"
+      ]
+    },
+    {
+      "mode": "a2ui",
+      "case": "Show notes for the latest version",
+      "repeat": 4,
+      "ok": false,
+      "note": "reasons=['end_turn'] errors=[] changed_ui=True end-state missing: ['notes is open', 'selected(version=*)']",
+      "wall_s": 11.983024099987233,
+      "first_ui_s": 10.64736579998862,
+      "ai_calls": 1,
+      "tool_calls": 4,
+      "steps_run": 0,
+      "gap_steps": 0,
+      "tokens": {
+        "input_tokens": 12,
+        "output_tokens": 794,
+        "cached_read_tokens": 185502,
+        "cached_write_tokens": 20878,
+        "total_tokens": 207186
+      },
+      "phases_ms": {},
+      "startup_s": 8.646495299995877,
+      "ai_kinds": []
+    },
+    {
+      "mode": "clew",
+      "case": "Show notes for the latest version",
+      "repeat": 4,
+      "ok": true,
+      "note": "",
+      "wall_s": 1.401293100003386,
+      "first_ui_s": 1.3579853000119328,
+      "ai_calls": 1,
+      "tool_calls": 0,
+      "steps_run": 2,
+      "gap_steps": 0,
+      "tokens": {
+        "input_tokens": 2,
+        "output_tokens": 21,
+        "cached_read_tokens": 17069,
+        "cached_write_tokens": 15038,
+        "total_tokens": 32130
+      },
+      "phases_ms": {
+        "plan_total_ms": 1341.6384999873117,
+        "execute_total_ms": 26.620699994964525,
+        "execute_per_step_ms": 13.310349997482263,
+        "itemize_ai_ms": 1330.6494999851566,
+        "plan_local_ms": 10.98900000215508
+      },
+      "startup_s": 17.042290000012144,
+      "ai_kinds": [
+        "itemize"
+      ]
+    }
+  ]
+}

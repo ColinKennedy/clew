@@ -1,0 +1,295 @@
+"""Run the successful text requests and refusal cases without Qt, a model or another repo."""
+
+import json
+from collections import Counter
+from dataclasses import replace
+from operator import itemgetter
+
+import pytest
+
+from clew import PhraseResolution, PlanTracker, SearchIndex, load_library
+from clew.session import Session
+from fakes import FakeDriver
+from request_suite import (
+    EXAMPLES,
+    FIXTURES,
+    OUTCOMES,
+    REFUSALS,
+    REQUESTS,
+    SCREENS,
+    SUCCESSES,
+    SUPPORTED,
+    Choice,
+    UnexpectedAI,
+    check_refusal,
+    check_steps,
+    initial,
+    make_planner,
+    modifiers,
+    planners,
+)
+
+VERSIONS = json.loads((FIXTURES / "versions.json").read_text(encoding="utf-8"))
+RECOVERED = [r for r in EXAMPLES if r["test"] == "recover"]
+CHOICES = [r for r in SUCCESSES if "choice" in OUTCOMES[r["outcome"]]]
+NOTE_STOP = {
+    "on",
+    "to",
+    "for",
+    "in",
+    "from",
+    "with",
+    "about",
+    "then",
+    "also",
+    "and",
+    "except",
+    "or",
+    "delete",
+    "remove",
+    "edit",
+    "send",
+    "publish",
+    "email",
+    "cancel",
+    "instead",
+    "actually",
+    "but",
+    "unless",
+    "if",
+    "after",
+    "before",
+    "at",
+    "tomorrow",
+    "not",
+    "without",
+    "when",
+}
+
+
+def answer_field(step, phrase):
+    """Map an authored question to the field our in-memory host can read."""
+    if step == "read-shot-frames":
+        for word, field in (
+            ("description", "description"),
+            ("how many", "count"),
+            ("begin", "first"),
+            ("final frame", "last"),
+        ):
+            if word in phrase:
+                return field
+        return "range"
+    if step == "read-status":
+        if "approved" in phrase:
+            return "approved"
+        return "review" if "pending review" in phrase else "status"
+    if step == "check-review":
+        if "pass" in phrase:
+            return "passed"
+        return "done" if "done" in phrase or "finish" in phrase else "job"
+    if step == "inspect-shot-list":
+        return "shots"
+    return None
+
+
+def valid_note(match):
+    """Quoted text is literal. A bare topic must not contain another instruction."""
+    body = match.values.get("body", "")
+    if not body or body != body.strip() or any(c in body for c in "[]<>\r\n"):
+        return False
+    if any(a + body + b in match.text for a, b in ('""', "''", "\u201c\u201d", "\u2018\u2019")):
+        return True
+    words = body.casefold().split()
+    return (
+        "about <body>" in match.phrase
+        and len(words) <= 6
+        and not NOTE_STOP.intersection(words)
+        and all(word.replace("-", "").isalpha() for word in words)
+    )
+
+
+def resolve(match, state):
+    """A deterministic record service. It has no access to the test's expected route."""
+    step = match.ref.split("/")[-1]
+    selected = state.selection
+    project = selected.get("project")
+    shot = selected.get("shot")
+    values = dict(match.values)
+    phrase = match.phrase
+    targets, guard, before = {}, {}, []
+    if step == "pick-project":
+        if values.get("project") not in VERSIONS:
+            return None
+    elif step == "pick-shot":
+        code = values.get("shot")
+        if code not in VERSIONS.get(project, {}):
+            return None
+        values["project"] = project
+        targets["shot"] = f"{project}_{code}"
+    elif step in ("pick-task", "start-task"):
+        task = values.get("task") or selected.get("task")
+        known = {dict(f.args).get("task") for f in state.facts if f.name == "status"}
+        if not shot or not task or (task not in known and task != f"{shot}_anim"):
+            return None
+        guard["shot"] = shot
+        values["task"] = task
+        if step == "start-task" and task != selected.get("task"):
+            before.append("update_task/pick-task")
+    elif step in ("choose-animation-task", "send-task-for-review"):
+        if shot != "ORBIT_sh0040":
+            return None
+        guard["shot"] = shot
+        if "orbit_sh0040_anim" in phrase and selected.get("task") != "ORBIT_sh0040_anim":
+            before.append("submit_task/choose-animation-task")
+    elif step in ("submit-review", "simulate-review-failure"):
+        if not shot or selected.get("version"):
+            return None
+        guard["version"] = None
+    elif step in ("check-review", "inspect-failed-review"):
+        if "job" not in selected:
+            return None
+        guard["job"] = selected["job"]
+    else:
+        if "sh0040" in phrase:
+            if project != "ORBIT":
+                return None
+            targets["shot"] = "ORBIT_sh0040"
+            if step != "open-orbit-shot" and shot != targets["shot"]:
+                before.append("inspect_shot/open-orbit-shot")
+            shot = targets["shot"]
+        if step == "read-shot-frames" and shot != "ORBIT_sh0040":
+            return None
+        if step == "write-note" and not valid_note(match):
+            return None
+        if any(word in phrase for word in ("latest", "newest", "most recent")):
+            code = shot.removeprefix(f"{project}_") if shot else None
+            latest = VERSIONS.get(project, {}).get(code)
+            if not latest:
+                return None
+            targets["version"] = latest
+            if step != "open-latest" and latest != selected.get("version"):
+                before.append(
+                    "read_notes/select-latest-version"
+                    if step == "read-version-notes"
+                    else "review_version/open-latest"
+                )
+    return PhraseResolution(values, tuple(before), answer_field(step, phrase), targets, guard)
+
+
+@pytest.fixture(scope="module")
+def local():
+    return planners(FIXTURES / "scenarios", resolve)
+
+
+def test_frozen_coverage():
+    # Changing a row from a positive to a refusal must never silently shrink the suite.
+    assert Counter(r["suite"] for r in SUCCESSES) == {
+        "replay": 200,
+        "targeted": 45,
+        "rewrites": 17,
+    }
+    assert Counter(r["suite"] for r in REFUSALS) == {
+        "replay": 201,
+        "targeted": 40,
+        "rewrites": 145,
+    }
+    assert len(SUPPORTED) == 277
+    assert len(CHOICES) == 12
+    assert sum(len(modifiers(r["request"])) for r in SUPPORTED) == 1108
+    assert len(EXAMPLES) == 182 and len(RECOVERED) == 35
+    all_cases = REQUESTS + EXAMPLES
+    assert len({r["case"] for r in all_cases}) == len(all_cases)
+    assert {r["screen"] for r in all_cases} == SCREENS.keys()
+    assert {r["outcome"] for r in all_cases} == OUTCOMES.keys() | {"refuse", "unsolved"}
+    library = load_library(FIXTURES / "scenarios")
+    phrases = Counter(p for s in library.values() for step in s.steps for p in step.phrases)
+    assert phrases == Counter(r["example"] for r in EXAMPLES)
+
+
+def check_answer(planner, case):
+    expected = OUTCOMES[case["outcome"]]
+    state = initial(case)
+    if "choice" in expected:
+        # A future engine must ask for a real record. It cannot guess an Examples value.
+        driver = FakeDriver(state)
+        session = Session(
+            planner,
+            PlanTracker(driver, library=planner.lib),
+            UnexpectedAI(),
+            use_example_defaults=True,
+        )
+        proposal = session.propose(case["request"])
+        values = {expected["choice"]: "sh0010"}
+        if "project" not in state.selection:
+            values["project"] = "ORBIT"
+        assert proposal.unbound.keys() == values.keys()
+        assert not proposal.defaults and not driver.executed
+        assert expected["choice"] not in proposal.bindings
+        bound = session.bind(values)
+        assert bound is not None and not bound.unbound and not driver.executed
+        plan = bound.plan
+    else:
+        plan = planner.plan_request(case["request"], state)
+    assert not plan.gaps, case["request"]
+    assert plan.bindings == expected.get("bindings", {})
+    check_steps(plan.steps, expected)
+
+
+@pytest.mark.parametrize("case", SUCCESSES, ids=itemgetter("case"))
+def test_known_success(local, case):
+    check_answer(local.success, case)
+
+
+@pytest.mark.parametrize("case", CHOICES, ids=itemgetter("case"))
+def test_gap_filler_only_chooses_the_record_on_approval(local, case):
+    expected = OUTCOMES[case["outcome"]]
+    driver = FakeDriver(initial(case))
+    tracker = PlanTracker(driver, library=local.success.lib, stepwise=True)
+    choice = Choice()
+    session = Session(local.success, tracker, choice, use_example_defaults=True)
+    session.propose(case["request"])
+    assert not choice.calls and not driver.executed
+    session.approve()
+    session.advance()
+    assert choice.calls == [expected["choice"]]
+    assert session.state and session.state.bindings == expected["bindings"]
+    check_steps([s.planned for s in session.state.steps], expected)
+    assert [s.id for s in driver.executed] == [expected["steps"][0]["ref"].split("/")[-1]]
+
+
+@pytest.mark.parametrize("case", REFUSALS, ids=itemgetter("case"))
+def test_known_refusal(local, case):
+    check_refusal(local.refusal, case["request"], initial(case))
+
+
+@pytest.mark.parametrize("case", SUPPORTED, ids=itemgetter("case"))
+def test_modifiers_block_the_whole_request(local, case):
+    for unsafe in modifiers(case["request"]):
+        check_refusal(local.refusal, unsafe, initial(case))
+
+
+@pytest.mark.parametrize("case", EXAMPLES, ids=itemgetter("case"))
+def test_literal_example(local, case):
+    check_answer(local.success, case)
+
+
+@pytest.fixture(scope="module")
+def catalog():
+    return load_library(FIXTURES / "scenarios")
+
+
+@pytest.mark.parametrize("case", RECOVERED, ids=itemgetter("case"))
+def test_recovered_without_its_example(catalog, case):
+    phrase = case["example"]
+    reduced = {
+        key: replace(
+            scenario,
+            steps=tuple(
+                replace(step, phrases=tuple(p for p in step.phrases if p != phrase))
+                for step in scenario.steps
+            ),
+        )
+        for key, scenario in catalog.items()
+    }
+    # Rebuild after hiding the phrase so future indexes cannot leak the answer.
+    check_answer(make_planner(reduced, SearchIndex.build(reduced), resolve), case)

@@ -1,0 +1,86 @@
+group	screen	path	target	request
+choice	project	pick-shot	*	Pick a shot
+choice	project	pick-shot	*	Choose any shot
+choice	project	pick-shot	*	Open one of the shots
+choice	project	pick-shot	*	Select some shot
+choice	project	pick-shot	*	I want you to pick a shot, any shot
+choice	project	pick-shot	*	Open a shot, you choose
+choice	project	pick-shot open-latest	*	Pick any shot and open the latest version
+choice	project	pick-shot open-latest	*	Choose a shot then open the newest version
+choice	empty	pick-project pick-shot open-latest	*	Select a shot and open the latest version
+choice	ember	pick-shot open-latest	*	Choose one of the shots and open the latest take
+reference	empty	pick-project pick-shot open-latest	*	I want you to pick a shot, any shot, and open its latest version
+reference	project	pick-shot open-latest	*	Pick a shot, any shot, and open its latest version
+reference	project	pick-shot open-latest	ORBIT_sh0020	Open shot sh0020 and open its latest version
+reference	project	pick-shot open-latest	ORBIT_sh0050	Take me to sh0050, then bring up its newest take
+reference	project	pick-shot open-latest	ORBIT_sh0010	Select shot sh0010 and show its latest version
+reference	version	play-preview read-version-notes	ORBIT_sh0040	Play the selected version and any feedback on it?
+reference	shot	open-latest read-version-notes	ORBIT_sh0040	Open the latest version and read the comments on it
+reference	shot	open-latest read-version-notes	ORBIT_sh0040	Open the newest take, then read its notes
+reference	project	pick-shot open-latest read-version-notes	ORBIT_sh0030	Open sh0030 and open its latest version and read its comments
+reference	shot	open-latest play-preview read-version-notes	ORBIT_sh0040	Open the newest take, play it, and show its notes
+fragment	shot	submit-review	ORBIT_sh0040	Kick off a review for this shot
+fragment	shot	submit-review	ORBIT_sh0040	Launch a review job for the current shot
+fragment	shot	submit-review	ORBIT_sh0040	Fire off a review job for the current shot
+fragment	shot	submit-review	ORBIT_sh0040	Submit a review job for the current shot
+fragment	shot	open-latest	ORBIT_sh0040	Find the newest take
+fragment	shot	open-latest	ORBIT_sh0040	Show the most recent take
+fragment	version	read-version-notes	ORBIT_sh0040	Read the comments on the selected version
+fragment	version	read-version-notes	ORBIT_sh0040	Any feedback on the selected version?
+fragment	version	play-preview	ORBIT_sh0040	Watch the current version
+fragment	version	play-preview	ORBIT_sh0040	Preview the selected version
+search	project	pick-shot	ORBIT_sh0020	Click shot sh0020 in the shot list
+search	project	pick-shot	ORBIT_sh0030	Click shot sh0030
+search	project	pick-shot	ORBIT_sh0050	Click on shot sh0050 in the shot list
+search	empty	pick-project	EMBER	Pick EMBER in the project picker
+search	empty	pick-project	ORBIT	Choose ORBIT in the project picker
+search	project	pick-shot open-latest	ORBIT_sh0060	Click shot sh0060 in the shot list and open the latest version
+search	version	read-version-notes	ORBIT_sh0040	Show the notes for the selected version
+search	version	read-version-notes	ORBIT_sh0040	Check the notes for the selected version
+search	shot	submit-review	ORBIT_sh0040	Submit a review job
+search	shot	pick-task	ORBIT_sh0040_anim	Click task ORBIT_sh0040_anim
+control	project	pick-shot	ORBIT_sh0020	Open shot sh0020
+control	shot	open-latest	ORBIT_sh0040	Open the latest version
+control	version	play-preview	ORBIT_sh0040	Play this version
+control	version	read-version-notes	ORBIT_sh0040	Read the review notes
+control	project	pick-shot open-latest	ORBIT_sh0020	Open shot sh0020 and open the latest version
+stop	project	-	-	Pick every shot
+stop	project	-	-	Pick that shot
+stop	project	-	-	Pick the shot I was working on
+stop	project	-	-	Pick any shot except sh0040
+stop	project	-	-	Choose any shot in a different project
+stop	project	-	-	Pick a shot, any task, and open its latest version
+stop	project	-	-	Pick any shot and delete its latest version
+stop	project	-	-	I want you to pick a shot, any shot, and open its oldest version
+stop	project	-	-	Pick a shot but do not open its latest version
+stop	project	-	-	Pick a shot, any shot, and open its latest version at midnight
+stop	project	-	-	Open shot sh9999 and open its latest version
+stop	project	-	-	Choose a shot and publish it
+stop	project	-	-	Choose any shot and start a review job
+stop	project	-	-	Pick any shot, then log a note "hello"
+stop	project	-	-	Choose any shot then open another one
+stop	shot	-	-	Open its latest version
+stop	project	-	-	Open sh0020 and read its comments
+stop	project	-	-	Open sh0020 and open their latest versions
+stop	project	-	-	Open sh0020 then open its latest version and archive it
+stop	version	-	-	Play this version and remove its notes
+stop	version	-	-	Play this version and read all of its notes except mine
+stop	version	-	-	Read the comments on the previous version
+stop	version	-	-	Show the most recent take from another project
+stop	shot	-	-	Do not kick off a review for this shot
+stop	shot	-	-	Launch a review job for the previous shot
+stop	shot	-	-	Submit a review job for every shot
+stop	shot	-	-	Submit a review job for this shot tomorrow
+stop	shot	-	-	Submit a review job only if it passed
+stop	project	-	-	Click shot sh9999 in the shot list
+stop	project	-	-	Click shot sh0020 in the other shot list
+stop	project	-	-	Click shot sh0020 in the shot list then delete it
+stop	empty	-	-	Pick UNKNOWN in the project picker
+stop	shot	-	-	Click task ORBIT_sh0060_anim
+stop	shot	-	-	Delete the latest version
+stop	version	-	-	Do not play the selected version
+stop	version	-	-	Read the notes for the selected version and delete them
+stop	project	-	-	Pick any shot OR sh0030
+stop	project	-	-	Open shot any
+stop	version	-	-	Leave feedback on it
+stop	project	-	-	Do not click shot sh0030

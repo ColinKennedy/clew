@@ -1,0 +1,602 @@
+"""C4: index artifact, retrieval, ranking and whole-path planning (meaning factor off).
+
+Embedding-dependent tests live in test_c4_meaning.py and skip when the model can't load.
+"""
+
+from __future__ import annotations
+
+import json
+import statistics
+import time
+from dataclasses import replace
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from clew import Catalog, Fact, ObservedState, Pin, PinScope, Target, load_library
+from clew.cli import main
+from clew.config import FactorWeights, Fusion, RankingConfig
+from clew.index import (
+    FORMAT_VERSION,
+    Embedder,
+    IndexFormatError,
+    SearchIndex,
+    build_docs,
+    tokenize,
+)
+from clew.lint import lint
+from clew.model import Screen, Step, WidgetChange, WidgetChangeKind
+from clew.planning import Planner, StepKind, StepRole, plan
+from clew.ranking import fact_satisfied, pin_violations, screen_changes
+from fakes import FakeReasoner
+
+FIXTURES = Path(__file__).parent / "fixtures"
+RANKING = FIXTURES / "ranking"
+SCENARIOS = RANKING / "scenarios"
+
+KEYWORD_ONLY = RankingConfig(use_meaning=False)
+
+LOGGED_IN = Fact.of("logged_in")
+START = ObservedState(
+    visible=frozenset({"project_picker", "shot_list", "chat"}),
+    facts=frozenset({LOGGED_IN}),
+)
+"""Fresh session: nothing selected."""
+SHOT_OPEN = ObservedState(
+    visible=frozenset({"shot_list", "shot_detail", "chat"}),
+    facts=frozenset({LOGGED_IN, Fact.of("selected", project="ORBIT")}),
+    selection={"shot": "sh0040"},
+)
+"""A shot is open (selection reported by the driver)."""
+
+
+@pytest.fixture(scope="module")
+def library():
+    return load_library(SCENARIOS)
+
+
+@pytest.fixture(scope="module")
+def index(library, tmp_path_factory):
+    """Keyword-only artifact, saved and loaded back like at runtime."""
+    path = tmp_path_factory.mktemp("index") / "ranking.idx"
+    SearchIndex.build(library).save(path)
+    return SearchIndex.load(path)
+
+
+@pytest.fixture(scope="module")
+def planner(library, index):
+    return Planner(library, index, KEYWORD_ONLY)
+
+
+# --------------------------------------------------------------------------- fixtures + index
+
+
+def test_ranking_fixture_library_lints_clean() -> None:
+    report = lint(SCENARIOS, Catalog.load(RANKING / "catalog.yaml"))
+    assert report.ok, [str(d) for d in report.diagnostics]
+    assert report.scenario_count == 7
+
+
+def test_docs_cover_three_levels(library) -> None:
+    docs = build_docs(library)
+    levels = {
+        level: [d for d in docs if d.level == level] for level in ("scenario", "chunk", "step")
+    }
+    assert len(levels["scenario"]) == 7
+    assert {d.id for d in levels["chunk"]} >= {
+        "chunk:open_shot#find-shot",
+        "chunk:review_version#watch-version",
+        "chunk:add_note#write-and-send",
+    }
+    assert len(levels["step"]) == sum(len(s.steps) for s in library.values())
+    pick = next(d for d in docs if d.id == "step:review_version/pick-version")
+    # Action, look, tip and *results in* phrasing; *requires* is not indexed.
+    assert "clicks version" in pick.text and "preview opens" in pick.text
+    assert "selected version" in pick.text
+    read = next(d for d in docs if d.id == "step:review_version/read-status")
+    assert "selected" not in read.text
+    assert tokenize("The user opens the Versions tab") == ["open", "version", "tab"]
+
+
+def test_index_artifact_round_trip(library, tmp_path) -> None:
+    built = SearchIndex.build(library)
+    path = built.save(tmp_path / "idx")
+    assert sorted(p.name for p in path.iterdir()) == ["bm25", "docs.json", "manifest.json"]
+    manifest = json.loads((path / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["format"] == "clew-index"
+    assert manifest["format_version"] == FORMAT_VERSION
+    assert manifest["model"] is None  # built without embeddings
+    assert set(manifest["scenarios"]) == set(library)
+    assert all(len(h) == 64 for h in manifest["scenarios"].values())
+
+    loaded = SearchIndex.load(path)
+    assert loaded.docs == built.docs
+    assert loaded.verify(library) == []
+    assert loaded.embeddings is None
+    np.testing.assert_allclose(
+        loaded.keyword_scores("pick version"), built.keyword_scores("pick version")
+    )
+    assert not loaded.keyword_scores("zebra crossing").any()
+
+
+def test_index_verify_and_format_errors(library, index, tmp_path) -> None:
+    changed = dict(library)
+    del changed["quick_play"]
+    scenario = changed["add_note"]
+    changed["add_note"] = replace(scenario, steps=scenario.steps[:-1])
+    changed["new_one"] = library["quick_play"]
+    problems = index.verify(changed)
+    assert any("'quick_play' is indexed but not in the library" in p for p in problems)
+    assert any("'add_note' changed" in p for p in problems)
+    assert any("'new_one' is not indexed" in p for p in problems)
+
+    with pytest.warns(RuntimeWarning, match="out of sync"):
+        out_of_sync = Planner(changed, index, KEYWORD_ONLY)
+    # Docs pointing at missing steps are skipped instead of crashing.
+    assert out_of_sync.plan(["send the note"], SHOT_OPEN).path != []
+
+    path = SearchIndex.build(library).save(tmp_path / "idx")
+    manifest = json.loads((path / "manifest.json").read_text(encoding="utf-8"))
+    manifest["format_version"] = 999
+    (path / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(IndexFormatError, match="format version 999"):
+        SearchIndex.load(path)
+    with pytest.raises(IndexFormatError, match="not a clew index"):
+        SearchIndex.load(tmp_path / "nowhere")
+    (tmp_path / "other").mkdir()
+    (tmp_path / "other" / "keep.txt").write_text("x", encoding="utf-8")
+    with pytest.raises(IndexFormatError, match="refusing"):
+        SearchIndex.build(library).save(tmp_path / "other")
+
+
+def test_cli_index(tmp_path, capsys) -> None:
+    out = tmp_path / "artifact"
+    assert main(["index", str(SCENARIOS), "--output", str(out), "--no-embeddings"]) == 0
+    assert "7 scenario(s)" in capsys.readouterr().err
+    assert SearchIndex.load(out).manifest["doc_count"] == len(SearchIndex.load(out).docs)
+    assert main(["index", str(FIXTURES / "broken"), "--output", str(tmp_path / "x")]) == 1
+    assert "clew lint" in capsys.readouterr().err
+
+
+# --------------------------------------------------------------------------- building blocks
+
+
+def test_fact_satisfied_handles_wildcards_and_slots() -> None:
+    assert fact_satisfied(Fact.of("selected", version="*"), Fact.of("selected", version="v3"))
+    assert fact_satisfied(Fact.of("selected", shot="<shot>"), Fact.of("selected", shot="sh1"))
+    assert fact_satisfied(Fact.of("selected", shot="sh1"), Fact.of("selected", shot="<shot>"))
+    assert not fact_satisfied(Fact.of("selected", shot="sh1"), Fact.of("selected", shot="sh2"))
+    assert not fact_satisfied(Fact.of("selected", shot="*"), Fact.of("selected", task="t1"))
+
+
+def test_screen_changes_never_force_the_users_layout() -> None:
+    step = Step(
+        "s",
+        blue=Target("version_list", "row[<v>]"),
+        changes=(WidgetChange(WidgetChangeKind.HIDE, "chat"),),
+    )
+    current = Screen(frozenset({"chat", "extra", "version_list"}), frozenset({"version_list"}))
+    target = Screen(frozenset({"version_list", "version_preview"}))
+    kinds = {(c.kind, c.widget) for c in screen_changes(current, step, target)}
+    # Show what the step's screen has, expand the collapsed target, do the step's own hide;
+    # the user's "extra" widget stays.
+    assert kinds == {
+        (WidgetChangeKind.SHOW, "version_preview"),
+        (WidgetChangeKind.EXPAND, "version_list"),
+        (WidgetChangeKind.HIDE, "chat"),
+    }
+
+
+def test_pin_violations_scopes_and_elements() -> None:
+    step = Step(
+        "s",
+        blue=Target("version_list", "row[<v>]"),
+        results_in=frozenset({Fact.of("selected", version="<v>")}),
+    )
+    show_preview = (WidgetChange(WidgetChangeKind.SHOW, "version_preview"),)
+    ties = {("selected", "version"): frozenset({"version_list"})}
+
+    def check(pin: Pin, changes=()) -> list[str]:
+        return pin_violations(step, changes, [pin], ties, ("selected",))
+
+    assert check(Pin(Target("version_preview"), PinScope.LAYOUT), show_preview)
+    assert not check(Pin(Target("version_list"), PinScope.LAYOUT))  # content may change
+    assert check(Pin(Target("version_list")))  # scope all: acting inside it
+    assert check(Pin(Target("version_list", "row")))  # the pinned element itself
+    assert not check(Pin(Target("version_list", "filter")))  # another element
+    assert not check(Pin(Target("chat")), show_preview)
+
+
+def test_pinning_one_row_allows_actions_on_other_rows() -> None:
+    pin = Pin(Target.parse_address("version_list/row[v001]"))
+    for row, blocked in (("v001", True), ("v002", False), ("<version>", True)):
+        step = Step("select", blue=Target("version_list", f"row[{row}]"))
+        assert bool(pin_violations(step, (), [pin], {}, ())) is blocked
+
+
+# --------------------------------------------------------------------------- planning
+
+
+@pytest.mark.parametrize(
+    ("state", "intents", "expected"),
+    [
+        (
+            START,
+            ["pick the project", "open shot sh0040"],
+            ["open_shot/pick-project", "open_shot/filter-shots", "open_shot/open-shot"],
+        ),
+        (
+            SHOT_OPEN,
+            ["pick version v003", "check its status", "play it"],
+            [
+                "review_version/pick-version",
+                "review_version/read-status",
+                "review_version/play-version",
+            ],
+        ),
+        (
+            SHOT_OPEN,
+            ["render the shot", "wait for the render"],
+            [
+                "render_shot/open-render",
+                "render_shot/set-frames",
+                "render_shot/submit-render",
+                "render_shot/wait-render",
+            ],
+        ),
+        (
+            SHOT_OPEN,
+            ["compare two versions"],
+            ["compare_versions/open-versions", "compare_versions/pick-pair"],
+        ),
+        (SHOT_OPEN, ["play the latest version"], ["quick_play/play-latest"]),
+        (SHOT_OPEN, ["write a note", "send it"], ["add_note/write-note", "add_note/send-note"]),
+    ],
+)
+def test_expected_step_paths(planner, state, intents, expected) -> None:
+    result = planner.plan(intents, state)
+    assert result.path == expected
+    assert all(step.kind is StepKind.GUIDED for step in result.steps)
+    assert result.steps[0].scenario == expected[0].split("/")[0]
+    assert set(result.steps[0].scores) >= {"keyword", "ui", "followed", "fused"}
+
+
+def test_longest_match_wins(planner) -> None:
+    result = planner.plan(
+        ["pick version v003", "check its status", "play it"], SHOT_OPEN, trace=True
+    )
+    assert result.trace is not None
+    (segment,) = result.trace["chosen"]["segments"]
+    assert segment["unit"] == "chunk:review_version#watch-version"
+    assert segment["span"] == 3
+    assert [s.role for s in result.steps] == [StepRole.MATCH] * 3
+    assert [s.intent_indices for s in result.steps] == [(0,), (1,), (2,)]
+
+    notes = planner.plan(["write a note", "send it"], SHOT_OPEN, trace=True)
+    assert notes.trace is not None
+    assert [s["unit"] for s in notes.trace["chosen"]["segments"]] == [
+        "chunk:add_note#write-and-send"
+    ]
+
+
+def test_beam_search_beats_greedy(library, index) -> None:
+    """'select the latest version' matches quick play best, but only picking the version in
+    the list sets up the note run after it; greedy needs an extra curated step instead."""
+    intents = ["select the latest version", "add a note"]
+    greedy = Planner(library, index, replace(KEYWORD_ONLY, beam_width=1)).plan(intents, SHOT_OPEN)
+    beam = Planner(library, index, KEYWORD_ONLY).plan(intents, SHOT_OPEN, trace=True)
+
+    note_run = ["add_note/open-notes", "add_note/write-note", "add_note/send-note"]
+    assert greedy.path == ["quick_play/play-latest", "review_version/pick-version", *note_run]
+    assert greedy.steps[1].role is StepRole.FILL
+    assert beam.path == ["review_version/pick-version", *note_run]
+    assert beam.steps[0].role is StepRole.MATCH
+    assert beam.score > greedy.score
+
+    # The chosen first step really was the weaker candidate at its position.
+    assert beam.trace is not None
+    first = beam.trace["expansions"][0]
+    fused = {
+        tuple(c["path"]): c["fused"]
+        for c in first["candidates"]
+        if c["status"] == "ok" and c["unit"] != "gap"
+    }
+    assert beam.trace["chosen"]["segments"][0]["unit"] == "step:review_version/pick-version"
+    assert fused[("quick_play/play-latest",)] > fused[("review_version/pick-version",)]
+
+
+def test_curated_step_fills_missing_requirement(planner) -> None:
+    result = planner.plan(["add a note to version v003"], SHOT_OPEN)
+    assert result.path == [
+        "review_version/pick-version",
+        "add_note/open-notes",
+        "add_note/write-note",
+        "add_note/send-note",
+    ]
+    fill = result.steps[0]
+    assert fill.kind is StepKind.GUIDED and fill.role is StepRole.FILL
+    assert Fact.of("selected", version="<version>") in fill.facts
+    assert not result.gaps
+
+
+def test_requirement_gap_when_no_curated_step_supplies_it(planner) -> None:
+    pins = frozenset({Pin(Target("chat"), PinScope.LAYOUT)})
+    result = planner.plan(["set my task status to WIP"], replace(SHOT_OPEN, pins=pins))
+    assert result.path == [
+        "update_task/open-tasks",
+        "GAP",
+        "update_task/pick-task",
+        "update_task/set-status",
+    ]
+    (gap,) = result.gaps
+    assert gap.role is StepRole.REQUIREMENT
+    assert gap.facts == {Fact.of("assigned_to_me", task="<task>")}
+    assert gap.intent == "set my task status to WIP"
+    assert gap.pins == pins
+    assert gap.unit == "scenario:update_task"
+
+
+def test_no_usable_match_is_one_gap(planner) -> None:
+    single = planner.plan(["order a pizza", "bake a cake"], SHOT_OPEN)
+    assert single.path == ["GAP"]
+    (gap,) = single.steps
+    assert gap.role is StepRole.INTENT and gap.facts == frozenset()
+    assert gap.intent == "order a pizza then bake a cake"
+    assert gap.intent_indices == (0, 1)
+
+    mixed = planner.plan(
+        ["pick version v003", "order a pizza", "write a note", "send it"], SHOT_OPEN
+    )
+    assert mixed.path == [
+        "review_version/pick-version",
+        "GAP",
+        "add_note/open-notes",
+        "add_note/write-note",
+        "add_note/send-note",
+    ]
+    assert mixed.steps[1].intent == "order a pizza"
+    assert planner.plan([], SHOT_OPEN).steps == ()
+
+
+def test_weak_matches_rejected_on_raw_scores(library, index, planner) -> None:
+    fridge = planner.plan(["open the fridge"], SHOT_OPEN, trace=True)
+    assert fridge.path == ["GAP"]
+    assert fridge.trace is not None
+    (retrieval,) = fridge.trace["retrieval"]
+    assert retrieval["best_keyword"] > 0  # "open" matches something...
+    assert retrieval["accepted"] == 0  # ...but too weakly to be a candidate
+
+    # A good request becomes a gap once the raw thresholds are out of reach.
+    strict = Planner(library, index, replace(KEYWORD_ONLY, min_keyword=50.0))
+    assert strict.plan(["compare two versions"], SHOT_OPEN).path == ["GAP"]
+    picky = Planner(library, index, replace(KEYWORD_ONLY, min_coverage=1.0))
+    assert picky.plan(["check its status"], SHOT_OPEN, trace=True).path == ["GAP"]
+
+
+def test_pins_filter_steps(planner) -> None:
+    # Scope "all" on the version list: picking a version acts inside it.
+    pinned = replace(
+        SHOT_OPEN,
+        visible=SHOT_OPEN.visible | {"version_list"},
+        pins=frozenset({Pin(Target("version_list"))}),
+    )
+    result = planner.plan(["add a note to version v003"], pinned, trace=True)
+    assert all(
+        s.step is None or s.step.blue is None or s.step.blue.widget != "version_list"
+        for s in result.steps
+    )
+    # The curated fill is blocked too, so the missing selection becomes a gap.
+    assert result.path[0] == "GAP"
+    assert result.steps[0].facts == {Fact.of("selected", version="*")}
+    assert result.steps[0].pins == pinned.pins
+
+    blocked = planner.plan(["pick version v003"], pinned, trace=True)
+    assert "review_version/pick-version" not in blocked.path
+    assert blocked.trace is not None
+    statuses = {c["unit"]: c for e in blocked.trace["expansions"] for c in e["candidates"]}
+    assert statuses["step:review_version/pick-version"]["status"] == "pinned"
+    assert "version_list" in statuses["step:review_version/pick-version"]["pin_reasons"][0]
+
+    # A pinned widget the step doesn't need is left alone instead of blocking the step: the
+    # note steps don't touch the hidden version list, only the blocked fill would show it.
+    hidden = replace(SHOT_OPEN, pins=frozenset({Pin(Target("version_list"), PinScope.LAYOUT)}))
+    assert planner.plan(["add a note to version v003"], hidden).path == [
+        "GAP",
+        "add_note/open-notes",
+        "add_note/write-note",
+        "add_note/send-note",
+    ]
+
+    # Scope "layout" on the shot list: quick play would collapse it.
+    layout = replace(SHOT_OPEN, pins=frozenset({Pin(Target("shot_list"), PinScope.LAYOUT)}))
+    assert planner.plan(["play the latest version"], SHOT_OPEN).path == ["quick_play/play-latest"]
+    assert "quick_play/play-latest" not in planner.plan(["play the latest version"], layout).path
+
+
+def test_trace_is_json_serializable(planner) -> None:
+    result = planner.plan(["pick the project", "open shot sh0040"], START, trace=True)
+    restored = json.loads(result.trace_json())
+    assert restored["version"] == 1
+    assert restored["intents"] == ["pick the project", "open shot sh0040"]
+    assert restored["chosen"]["path"] == result.path
+    assert restored["config"]["weights"]["keyword"] == pytest.approx(1 / 3)
+    assert restored["meaning"]["enabled"] is False
+    assert {"query_embedding_ms", "ranking_ms"} <= set(restored["timing"])
+    assert len(restored["retrieval"]) == 2
+    assert restored["expansions"][0]["parent"] == []
+    candidates = [c for c in restored["expansions"][0]["candidates"] if c["unit"] != "gap"]
+    assert candidates
+    row = candidates[0]
+    assert set(row["raw"]) == {
+        "keyword",
+        "coverage",
+        "meaning",
+        "ui_changes",
+        "ui_steps",
+        "followed",
+    }
+    assert set(row["ranks"]) == {"keyword", "ui", "followed"}
+    assert {"base", "adjust", "fused", "path", "norm"} <= set(row)
+    assert restored["expansions"][0]["candidates"][-1]["unit"] == "gap"
+
+    with pytest.raises(ValueError):
+        planner.plan(["x"], START).trace_json()
+
+
+def test_ai_judge_only_when_close(library, index) -> None:
+    # "open the versions tab" ties exactly: review_version and compare_versions share the step.
+    plain = Planner(library, index, KEYWORD_ONLY).plan(["open the versions tab"], SHOT_OPEN)
+    assert plain.path == ["compare_versions/open-versions"]
+
+    def longest(intent: str, candidates) -> list[int]:
+        return sorted(range(len(candidates)), key=lambda i: -len(candidates[i]))
+
+    reasoner = FakeReasoner(ranker=longest)
+    judged = Planner(library, index, KEYWORD_ONLY, itemizer=reasoner, judge=reasoner)
+    result = judged.plan(["open the versions tab"], SHOT_OPEN, trace=True)
+    assert reasoner.calls == [("judge", "open the versions tab")]
+    assert result.path[0] == "review_version/open-versions"
+    assert len(result.path) == 4  # the judge preferred the whole scenario
+    assert result.trace is not None and result.trace["judge_calls"] == 1
+
+    reasoner.calls.clear()
+    judged.plan(["compare two versions"], SHOT_OPEN)  # clear winner: no AI call
+    assert reasoner.calls == []
+
+    off = Planner(library, index, KEYWORD_ONLY.with_weights(judge=0), judge=reasoner)
+    off.plan(["open the versions tab"], SHOT_OPEN)
+    assert reasoner.calls == []
+
+
+def test_plan_request_itemizes_with_reasoner(library, index) -> None:
+    reasoner = FakeReasoner()
+    planner = Planner(library, index, KEYWORD_ONLY, itemizer=reasoner, judge=reasoner)
+    result = planner.plan_request("write a note then send it", SHOT_OPEN)
+    assert result.intents == ("write a note", "send it")
+    assert reasoner.calls[0] == ("itemize", "write a note then send it")
+    with pytest.raises(ValueError):
+        Planner(library, index, KEYWORD_ONLY).plan_request("x", SHOT_OPEN)
+    assert plan(["write a note"], SHOT_OPEN, library, index, KEYWORD_ONLY).path
+
+
+def test_rrf_fusion(library, index) -> None:
+    config = replace(KEYWORD_ONLY, fusion=Fusion.RRF)
+    result = Planner(library, index, config).plan(
+        ["pick version v003", "check its status", "play it"], SHOT_OPEN, trace=True
+    )
+    assert result.path == [
+        "review_version/pick-version",
+        "review_version/read-status",
+        "review_version/play-version",
+    ]
+    assert result.trace is not None
+    best = max(
+        (c for c in result.trace["expansions"][0]["candidates"] if c["unit"] != "gap"),
+        key=lambda c: c["base"],
+    )
+    assert best["base"] <= 1.0
+
+
+# --------------------------------------------------------------------------- config
+
+
+def test_config_files(tmp_path) -> None:
+    (tmp_path / "r.yaml").write_text(
+        "fusion: rrf\nbeam_width: 2\nweights: {keyword: 2, ui: 0}\n", encoding="utf-8"
+    )
+    (tmp_path / "r.toml").write_text(
+        'min_keyword = 1.0\npin_content_facts = ["selected", "status"]\n[weights]\nmeaning = 0.5\n',
+        encoding="utf-8",
+    )
+    yaml_config = RankingConfig.load(tmp_path / "r.yaml")
+    assert yaml_config.fusion is Fusion.RRF and yaml_config.beam_width == 2
+    assert yaml_config.weights == FactorWeights(keyword=2.0, ui=0.0)
+    toml_config = RankingConfig.load(tmp_path / "r.toml")
+    assert toml_config.min_keyword == 1.0
+    assert toml_config.pin_content_facts == ("selected", "status")
+    assert toml_config.weights.meaning == 0.5
+    assert RankingConfig.from_mapping(toml_config.to_dict()) == toml_config
+    json.dumps(RankingConfig().to_dict())
+
+    (tmp_path / "bad.yaml").write_text("beam_wdth: 3\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="beam_wdth"):
+        RankingConfig.load(tmp_path / "bad.yaml")
+    with pytest.raises(ValueError, match="unknown weight"):
+        RankingConfig.from_mapping({"weights": {"vibes": 1}})
+    with pytest.raises(ValueError):
+        RankingConfig(beam_width=0)
+
+
+# --------------------------------------------------------------------------- meaning degrades
+
+
+def test_meaning_factor_degrades_gracefully(library, tmp_path) -> None:
+    index = SearchIndex.build(library)
+    index.embeddings = np.zeros((len(index.docs), 4), dtype=np.float32)
+    index.embedder = Embedder("no-such-org/no-such-model", cache_dir=tmp_path)
+    planner = Planner(library, index, RankingConfig())  # meaning requested
+    with pytest.warns(RuntimeWarning, match="meaning factor disabled"):
+        result = planner.plan(["compare two versions"], SHOT_OPEN, trace=True)
+    assert result.path == ["compare_versions/open-versions", "compare_versions/pick-pair"]
+    assert result.trace is not None
+    assert result.trace["meaning"] == {"enabled": False, "note": "embedding model unavailable"}
+    assert index.embedder.failure
+
+    # An index built without embeddings just runs keyword-only.
+    plain = Planner(library, SearchIndex.build(library), RankingConfig())
+    traced = plain.plan(["compare two versions"], SHOT_OPEN, trace=True)
+    assert traced.trace is not None
+    assert traced.trace["meaning"]["note"] == "index has no embeddings"
+
+
+# --------------------------------------------------------------------------- performance
+
+
+def _median_ms(planner: Planner, intents: list[str], state: ObservedState, **kwargs) -> float:
+    planner.plan(intents, state, **kwargs)  # warm up
+    runs = []
+    for _ in range(20):
+        start = time.perf_counter()
+        planner.plan(intents, state, **kwargs)
+        runs.append((time.perf_counter() - start) * 1000)
+    return statistics.median(runs)
+
+
+def test_ranking_under_50ms(planner) -> None:
+    intents = ["pick version v003", "check its status", "play it", "write a note", "send it"]
+    plain = _median_ms(planner, intents, SHOT_OPEN)
+    traced = _median_ms(planner, intents, SHOT_OPEN, trace=True)
+    print(f"\nranking (keyword only, 5 intents): {plain:.2f} ms, with trace {traced:.2f} ms")
+    assert plain < 50
+    assert traced < 50
+
+
+def test_default_fused_weights_sum_to_one() -> None:
+    w = FactorWeights()
+    assert w.keyword + w.meaning + w.ui + w.followed == pytest.approx(1.0)
+
+
+def test_ai_jobs_are_replaceable_separately(library, index) -> None:
+    """Hosts can supply either plugin, both, or neither."""
+    def longest(intent: str, candidates) -> list[int]:
+        return sorted(range(len(candidates)), key=lambda i: -len(candidates[i]))
+
+    splitter = FakeReasoner(itemized={"go": ["open the versions tab"]})
+    tiebreaker = FakeReasoner(ranker=longest)
+    planner = Planner(library, index, KEYWORD_ONLY, itemizer=splitter, judge=tiebreaker)
+    result = planner.plan_request("go", SHOT_OPEN)
+    assert [c[0] for c in splitter.calls] == ["itemize"]  # the splitter is never asked to judge
+    assert [c[0] for c in tiebreaker.calls] == ["judge"]  # and the judge never splits
+    assert len(result.path) == 4
+
+    only_splitter = Planner(library, index, KEYWORD_ONLY, itemizer=FakeReasoner())
+    assert only_splitter.plan_request("open the versions tab", SHOT_OPEN).path == [
+        "compare_versions/open-versions"
+    ]  # no judge: the local ranking settles the tie
+
+    only_judge = Planner(library, index, KEYWORD_ONLY, judge=tiebreaker)
+    with pytest.raises(ValueError, match="itemizer"):
+        only_judge.plan_request("go", SHOT_OPEN)
+    plan = only_judge.plan(["open the versions tab"], SHOT_OPEN)
+    assert plan.path[0] == "review_version/open-versions"
