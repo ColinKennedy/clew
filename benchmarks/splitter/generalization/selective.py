@@ -10,6 +10,7 @@ from clew.phrases import (
     _ENDINGS,
     _PREFIXES,
     _PROTECTED,
+    PhraseIndex,
     _literals,
     _only_added_words,
     _tokens,
@@ -43,6 +44,11 @@ class SelectivePlanner(Planner):
     A negative decision can only withhold a call. It never turns a guess
     into a plan or changes the request seen by classic.
     """
+
+    @cached_property
+    def _phrase_index(self):
+        # Keep the recorded experiment on its original literal and phrase search.
+        return PhraseIndex(self.lib.steps, self.text_slots)
 
     @cached_property
     def vocabulary(self):

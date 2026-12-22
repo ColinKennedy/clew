@@ -6,13 +6,27 @@ against live data. No example row, inferred spelling or user history supplies ID
 
 from __future__ import annotations
 
-import re
 from collections import defaultdict
-from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cached_property
 from itertools import combinations
 
+from clew._phrase_text import ENDINGS as _ENDINGS
+from clew._phrase_text import OPEN as _OPEN
+from clew._phrase_text import PREFIXES as _PREFIXES
+from clew._phrase_text import PROTECTED as _PROTECTED
+from clew._phrase_text import QUOTES as _QUOTES
+from clew._phrase_text import READ as _READ
+from clew._phrase_text import RankSteps as _RankSteps
+from clew._phrase_text import instructions as _instructions
+from clew._phrase_text import literals as _literals
+from clew._phrase_text import normal as _normal
+from clew._phrase_text import read_only as _read_only
+from clew._phrase_text import slot as _slot
+from clew._phrase_text import tokens as _tokens
+from clew._phrase_text import trim as _trim
+from clew._phrase_text import withdrawn as _withdrawn
 from clew.model import WILDCARD, Fact, ObservedState, Step
 from clew.ranking import StepKey
 from clew.telemetry import annotate, traced
@@ -25,6 +39,7 @@ __all__ = [
     "PhraseResolver",
     "ShortSelection",
     "has_named_owner",
+    "is_withdrawal",
     "phrase_components",
     "selected_ids",
     "selection_kind",
@@ -51,6 +66,9 @@ class PhraseMatch:
 
     approximate: bool = False
     """An AI may suggest this wording for review. It cannot authorize automatic execution."""
+
+    qualifier: str | None = field(default=None, kw_only=True)
+    """A literal restriction on an ordered selection. The host must confirm it and the row."""
 
     def _names_record(self) -> bool:
         """An authored literal ID is still a named record, even without a slot."""
@@ -96,6 +114,8 @@ class PhraseResolution:
     """Slots the host has permission to choose by the first step that needs them."""
     preserve_selections: frozenset[str] = frozenset()
     """Selection kinds the matched action leaves intact for subsequent phrases."""
+    qualifier: str | None = field(default=None, kw_only=True)
+    """Confirm a recognized selection qualifier and supply its exact row ID in selections."""
 
 
 PhraseResolver = Callable[[PhraseMatch, ObservedState], PhraseResolution | None]
@@ -109,156 +129,18 @@ def selected_ids(state: ObservedState, kind: str) -> set[str]:
     return {v for f in state.facts if f.name == "selected" for k, v in f.args if k == kind}
 
 
-# Substitute a leading verb only in the presence of an entire matching example.
-# A reading verb can never enable a write. Do not exchange nouns or modifiers.
-_OPEN = (
-    "open",
-    "go to",
-    "take me to",
-    "bring up",
-    "pull up",
-    "navigate to",
-    "load",
-    "load up",
-    "jump to",
-    "jump into",
-    "dive into",
-    "open up",
-    "grab",
-    "fetch",
-)
-_READ = (
-    "read",
-    "display",
-    "show",
-    "show me",
-    "check",
-    "view",
-    "let me see",
-    "can i see",
-    "tell me",
-    "read me",
-    "look at",
-    "peek at",
-    "scan",
-    "inspect",
-    "bring up",
-    "pull up",
-    "gimme",
-    "fetch up",
-)
 _PLAY = ("play", "play back", "start playing", "put on", "roll")
+_ORDER_WORDS = frozenset({"latest", "newest", "oldest", "earliest", "first", "last"})
+_RELATIVE_KEYS = _ORDER_WORDS | {"most_recent", "most-recent"}
 _PARTICLES = frozenset(
     ["me", "up", "to", "into", "at", "on", "off", "over", "out", "back", "through"]
 )
-_PROTECTED = frozenset(
-    [
-        "a",
-        "an",
-        "the",
-        "my",
-        "our",
-        "this",
-        "that",
-        "their",
-        "its",
-        "all",
-        "each",
-        "both",
-        "any",
-        "other",
-        "new",
-        "latest",
-        "newest",
-        "last",
-        "first",
-        "current",
-        "selected",
-        "previous",
-        "next",
-        "every",
-        "only",
-        "either",
-        "also",
-        "always",
-        "no",
-        "never",
-        "not",
-        "do",
-        "dont",
-        "stop",
-        "cancel",
-        "without",
-        "except",
-        "after",
-        "before",
-        "then",
-        "and",
-        "or",
-        "if",
-        "unless",
-        "please",
-        "now",
-        "immediately",
-        "temporarily",
-    ]
-)
-_PREFIXES = (
-    "please",
-    "could you",
-    "can you",
-    "would you",
-    "will you",
-    "let's",
-    "i'd like to",
-    "i want to",
-    "i want you to",
-    "i need to",
-    "if you have a moment",
-    "when you get a chance",
-    "when you get a sec",
-    "when you have a moment",
-    "real quick",
-    "quick question",
-    "hey there",
-)
-_ENDINGS = (
-    "when you get a sec",
-    "when you get a second",
-    "when you have a sec",
-    "when you get a chance",
-    "when you have a chance",
-    "when you have a moment",
-    "if you have a moment",
-    "if you have time",
-    "if you can",
-    "real quick",
-    "for me please",
-    "please and thank you",
-    "thank you",
-    "thanks",
-    "please",
-    "for me",
-)
-_QUOTES = {'"': '"', "'": "'", "“": "”", "\u2018": "\u2019"}
 _JOIN = {"and", "then", "also", "next"}
 _MAX_LENGTH = 1024
 _MAX_PARTS = 6
 # Minimum cosine similarity of character trigrams for suggesting a phrase to the
 # judge. This filters weak lookalikes only. It never authorizes a step.
 _MIN_SIMILARITY = 0.6
-
-_RankSteps = Callable[[str], Collection[str]]
-
-
-def _normal(text: str) -> str:
-    words = text.strip().rstrip(".?!").split()
-    return " ".join(word if _slot(word) else word.casefold() for word in words)
-
-
-def _read_only(step: Step) -> bool:
-    return bool(step.look and not step.action and not step.blue and not step.user_input)
-
 
 def _record_names(step: Step, phrases: Sequence[str]) -> Iterator[tuple[str, str]]:
     """Reuse a record name only after two independent pairs in this same step.
@@ -481,36 +363,6 @@ def suggest_phrases(step: Step) -> list[str]:
     return result
 
 
-def _tokens(text: str) -> list[str]:
-    """Keep quoted text, including its original spaces and conjunctions, in one token."""
-    tokens: list[str] = []
-    i = 0
-    while i < len(text):
-        c = text[i]
-        if c in "\r\n":
-            if tokens and tokens[-1] != ";":
-                tokens.append(";")
-            i += 1
-        elif c.isspace():
-            i += 1
-        elif c in _QUOTES:
-            end = text.find(_QUOTES[c], i + 1)
-            if end < 0:
-                return []
-            tokens.append(text[i : end + 1])
-            i = end + 1
-            if i < len(text) and not text[i].isspace() and text[i] not in ",.;?!":
-                return []
-        else:
-            start = i
-            while i < len(text) and not text[i].isspace():
-                if text[i] in '"“”\u2018':
-                    return []
-                i += 1
-            tokens.append(text[start:i])
-    return tokens
-
-
 def _parts(tokens: list[str]) -> Iterator[list[str]]:
     part: list[str] = []
     previous = ""
@@ -534,6 +386,14 @@ def _parts(tokens: list[str]) -> Iterator[list[str]]:
     yield part
 
 
+@traced("clew.phrases.withdrawal")
+def is_withdrawal(message: str) -> bool:
+    """Check a chat reply for an explicit stop before interpreting it as a slot or correction."""
+    cancelled = _withdrawn(message)
+    annotate(clew_cancelled=cancelled)
+    return cancelled
+
+
 def split_clauses(request: str) -> tuple[str, ...]:
     """Keep every clause for a single decision, respecting quotes and the local size limits."""
     if len(request) > _MAX_LENGTH or any(c in request for c in "<>"):
@@ -549,14 +409,6 @@ def _trigrams(text: str) -> set[str]:
     return {value[i : i + 3] for i in range(len(value) - 2)}
 
 
-def _literals(words: list[str]) -> tuple[str, ...]:
-    """Approximate wording may never introduce, drop, or correct a typed identifier."""
-    return tuple(
-        w.casefold() for w in words
-        if any(c.isdigit() for c in w) or "_" in w or (len(w) > 1 and w.isupper())
-    )
-
-
 def _only_added_words(left: list[str], right: list[str]) -> bool:
     """Does one wording merely add words to the other without replacing any?"""
     if len(left) == len(right):
@@ -564,23 +416,6 @@ def _only_added_words(left: list[str], right: list[str]) -> bool:
     short, long = (left, right) if len(left) < len(right) else (right, left)
     remaining = iter(long)
     return all(word in remaining for word in short)
-
-
-def _trim(tokens: list[str], phrases: tuple[str, ...], *, start: bool) -> list[str]:
-    for phrase in phrases:
-        size = len(phrase.split())
-        if len(tokens) <= size:
-            continue
-        edge = tokens[:size] if start else tokens[-size:]
-        if " ".join(edge).casefold().rstrip(",") == phrase:
-            if start:
-                return tokens[size:]
-            return [*tokens[: -size - 1], tokens[-size - 1].rstrip(",")]
-    return tokens
-
-
-def _slot(token: str) -> str | None:
-    return token[1:-1] if token.startswith("<") and token.endswith(">") else None
 
 
 def _owner_index(words: Sequence[str]) -> int | None:
@@ -600,20 +435,21 @@ def _owner_index(words: Sequence[str]) -> int | None:
 
 
 def _compact_owner_index(words: list[str]) -> int | None:
-    """Recognize a record ID followed by a latest-version request in chat shorthand."""
+    """Recognize an ID followed by an ordered selection, with or without a restriction."""
     without_suffix = _trim(words, _ENDINGS, start=False)
     plain = _trim(without_suffix, _PREFIXES, start=True)
     if len(plain) < 4:
         return None
-    head = plain[:-3]
-    record, qualifier, noun = plain[-3:]
-    if (
-        " ".join(head).casefold() in _OPEN + _READ
-        and qualifier.casefold() in {"latest", "newest"}
-        and noun.casefold() == "version"
-        and re.fullmatch(r"[a-z][a-z0-9_-]*[0-9][a-z0-9_-]*", record, re.IGNORECASE)
-    ):
-        return len(without_suffix) - 3
+    for size in (3, 4):
+        if len(plain) <= size or plain[1 - size].casefold() not in _ORDER_WORDS:
+            continue
+        record = plain[-size]
+        if (
+            " ".join(plain[:-size]).casefold() in _OPEN + _READ
+            and record.isascii() and record[:1].isalpha() and any(map(str.isdigit, record))
+            and all(c.isalnum() or c in "_-" for c in record)
+        ):
+            return len(without_suffix) - size
     return None
 
 
@@ -747,46 +583,6 @@ class _Pattern:
     phrase: str
     words: tuple[str, ...]
     priority: int
-
-
-def _instructions(step: Step) -> Iterator[str]:
-    """Read only the explicit action or look target. Tips and titles are not commands."""
-    if _read_only(step):
-        target = _normal(step.look or "").removeprefix("the user looks at ")
-        if target:
-            for verb in _READ:
-                yield f"{verb} {target}"
-        return
-    action = _normal(step.action or "").removeprefix("the user ")
-    verb, _, tail = action.partition(" ")
-    if not tail:
-        return
-    # Convert only an evidenced verb, never stem arbitrary request words.
-    heads = {p.casefold().split()[0] for p in step.phrases if p.strip()} or set(_OPEN + _READ)
-    if verb.endswith("s") and verb[:-1] in (heads | {"click", "select", "pick", "choose"}):
-        verb = verb[:-1]
-    tail = " ".join(t[1:-1] if t.startswith('"') and t.endswith('"') else t for t in tail.split())
-    if verb in heads:
-        yield f"{verb} {tail}"
-    if verb not in {"click", "pick", "select", "choose", "open"}:
-        return
-    if len(step.results_in) != 1:
-        return
-    result = next(iter(step.results_in))
-    if result.name != "selected" or len(result.args) != 1:
-        return
-    kind, value = result.args[0]
-    if value != f"<{kind}>" or value not in tail.split():
-        return
-    # A selection needs an explicit noun or the entire authored location.
-    # Do not turn an unqualified name into an action.
-    target = f"{kind} {value}"
-    if tail != target and not tail.startswith((target + " in ", value + " in ")):
-        return
-    for head in ("click", "click on", "choose", "select", "pick", "go to", "grab"):
-        yield f"{head} {tail}"
-        if tail.startswith(target + " in "):
-            yield f"{head} {target}"
 
 
 def _brief(step: Step, phrase: str) -> Iterator[str]:
@@ -1018,7 +814,49 @@ class PhraseIndex:
         if stripped != tokens and (plain := self._find(stripped)):
             return plain
         shortened = _trim(stripped, _ENDINGS, start=False)
-        return self._find(shortened) if shortened != stripped else ()
+        if shortened != stripped and (plain := self._find(shortened)):
+            return plain
+        return self._qualified(" ".join(tokens), shortened)
+
+    def _qualified(self, text: str, words: list[str]) -> tuple[PhraseMatch, ...]:
+        """In 'open the newest signed draft' only the host can interpret 'signed'."""
+        if len(words) < 4 or (
+            words[-3].casefold() not in _ORDER_WORDS
+            and " ".join(words[-4:-2]).casefold() != "most recent"
+        ):
+            return ()
+        qualifier = words[-2]
+        if (
+            not qualifier.isalpha() or qualifier.casefold() in _PROTECTED
+            or qualifier.casefold() == words[-1].casefold()
+        ):
+            return ()
+        base = [*words[:-2], words[-1]]
+        candidates = self._find(base)
+        if not candidates and base[0].casefold() == "select":
+            # Only a verified wildcard selection may use the navigation verb.
+            base[0] = "open"
+            candidates = self._find(base)
+        if not candidates and base[1].casefold() in _ORDER_WORDS | {"most"}:
+            candidates = self._find([base[0], "the", *base[1:]])
+        matches = []
+        for hit in candidates:
+            step = self._steps[hit.ref]
+            if (
+                not hit.values and not hit.choice and not hit._names_record()
+                and step.blue and step.blue.element_address[1] in _RELATIVE_KEYS
+                and selection_only(step) and selection_kind(step.results_in)
+            ):
+                matches.append(replace(hit, text=text, qualifier=qualifier))
+        return tuple(matches)
+
+    def qualified(self, intent: str) -> bool:
+        """Pre-split planning and revisions must preserve any restriction on a row."""
+        words = _tokens(intent.strip().rstrip(".?!").rstrip())
+        if not words:
+            return False
+        words = _trim(_trim(words, _PREFIXES, start=True), _ENDINGS, start=False)
+        return bool(self._qualified(intent, words))
 
     def _list_head(self, match: PhraseMatch) -> PhraseMatch | None:
         """An exact example like 'open sh0040' can hide 'open <shot>' for a list."""
@@ -1087,7 +925,7 @@ class PhraseIndex:
         for verb in dict.fromkeys((" ".join(head).casefold(), "show")):
             words = [*verb.split(), "its", *field]
             for variant in (words, *_references(words, subject)):
-                for hit in self._find(variant):
+                for hit in self._find(variant) or self._qualified(" ".join(variant), variant):
                     step = self._steps[hit.ref]
                     if (
                         not hit.values and not hit.choice and not hit._names_record()
@@ -1142,7 +980,9 @@ class PhraseIndex:
                 for target in self._owned_targets(head, field, kind, read_only=child is not None):
                     found.setdefault(target.ref, target)
                 choices.extend(
-                    Inspection(t.ref, text, t.phrase, {}, record=owner, child=child)
+                    Inspection(
+                        t.ref, text, t.phrase, {}, record=owner, child=child, qualifier=t.qualifier,
+                    )
                     for t in found.values()
                 )
         return (choices[0],) if len(choices) == 1 else ()
@@ -1289,7 +1129,20 @@ class PhraseIndex:
                 choices[i] = self._second(parts[i], rank)
             if not choices[i] and _owner_index(parts[i]) is not None:
                 return ()
-        annotate(clew_parts=len(parts), clew_matched=sum(bool(c) for c in choices))
+        # One courtesy may surround the entire sequence as well as each
+        # individual command. Only reconsider unmatched edges, after
+        # checking for literal actions and references on the original text.
+        outer = tokens if choices[0] else _trim(tokens, _PREFIXES, start=True)
+        if not choices[-1]:
+            outer = _trim(outer, _ENDINGS, start=False)
+        if outer is not tokens:
+            inner = [*outer[:-1], outer[-1].rstrip(".?!")]
+            groups = [self._one(part) if part else () for part in _parts(inner)]
+            if len(groups) >= 2 and all(
+                len(g) == 1 and not self._free.intersection(g[0].values) for g in groups
+            ):
+                choices = groups
+        annotate(clew_parts=len(choices), clew_matched=sum(bool(c) for c in choices))
         # When only the second search recognized a fragment, leave the whole
         # request to the existing planner, just as before this search.
         if not direct and not all(choices):

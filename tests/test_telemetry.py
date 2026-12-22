@@ -35,6 +35,88 @@ def names() -> list[str]:
     return [s.name for s in finished()]
 
 
+def test_compiling_field_names_is_nested_in_matching() -> None:
+    from clew import ObservedState, Planner, Scenario, SearchIndex, Step, Target
+
+    step = Step(
+        "look", look="the user looks at pressure", orange=Target("meter"),
+        phrases=("check the ambient pressure",),
+    )
+    library = {"gauge": Scenario("Telemetry gauge", (step,))}
+    planner = Planner(library, SearchIndex.build(library))
+    _EXPORTER.clear()
+    for _ in range(2):
+        assert planner.plan_request("read ambient pressure right now", ObservedState()).path == [
+            "gauge/look"
+        ]
+    [compiled] = [s for s in finished() if s.name == "clew.phrases.compile_commands"]
+    assert any(
+        s.name == "clew.phrases.match" and compiled.parent == s.context for s in finished()
+    )
+
+
+def test_conversation_benchmark_checks_the_original_data_and_retries(capsys) -> None:
+    import csv
+
+    from benchmarks.splitter.generalization.conversation_run import measure
+
+    _EXPORTER.clear()
+    measure(1)
+    rows = csv.DictReader(capsys.readouterr().out.splitlines(), delimiter="\t")
+    results = {row["group"]: row for row in rows}
+    assert sum(int(r["requests"]) for r in results.values()) == 184
+    assert results["sequence"]["local"] == "16"
+    assert results["uncertain sequence"]["host"] == "16"
+    assert results["withdrawn"]["cancelled"] == "24"
+    assert int(results["rambling"]["local"]) + int(results["rambling"]["recovered"]) == 24
+    [run] = [s for s in finished() if s.name == "clew.bench.conversation"]
+    [data] = [s for s in finished() if s.name == "clew.bench.conversation_samples"]
+    assert run.attributes and run.attributes["clew.repeat"] == 1
+    assert data.parent == run.context
+
+
+def test_outcome_report_records_creation(tmp_path, monkeypatch) -> None:
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "benchmarks"))
+    from splitter.generalization.outcome_run import save_trials
+
+    def trial(case, **kwargs):
+        return dict(case=case, grade="stopped", ms=0)
+
+    _EXPORTER.clear()
+    output = tmp_path / "report.jsonl"
+    save_trials(output, {"example": ["one"]}, trial)
+    [written] = [s for s in finished() if s.name == "clew.bench.outcomes"]
+    assert written.attributes["clew.path"] == str(output)
+    assert any(e.name == "clew.state.change" for e in written.events)
+    assert output.is_file()
+
+
+def test_compare_identical_screens_and_actions(tmp_path, monkeypatch) -> None:
+    import json
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "benchmarks"))
+    from splitter.generalization.outcome_run import compare_runs
+
+    row = dict(
+        group="group", suite="", case="demo", dataset="original", request="open",
+        supported=True, initial={}, result="automatic", executed=["open"], ms=2, match_ms=1,
+    )
+    before, after = tmp_path / "before", tmp_path / "after"
+    before.write_text(json.dumps(row), encoding="utf-8")
+    after.write_text(json.dumps(dict(row, ms=3)), encoding="utf-8")
+    _EXPORTER.clear()
+    compare_runs(before, after, tmp_path / "audit.tsv")
+    [report] = [s for s in finished() if s.name == "clew.bench.compare_outcomes"]
+    reads = [s for s in finished() if s.name == "clew.bench.read_outcomes"]
+    assert len(reads) == 2 and all(s.parent == report.context for s in reads)
+    assert any(e.name == "clew.state.change" for e in report.events)
+    for change in (dict(initial={"folder": "F2"}), dict(executed=[]), dict(result="review")):
+        after.write_text(json.dumps({**row, **change}), encoding="utf-8")
+        with pytest.raises(ValueError):
+            compare_runs(before, after, tmp_path / "invalid.tsv")
+    assert not (tmp_path / "invalid.tsv").exists()
+
+
 def test_span_records_attributes_and_errors() -> None:
     _EXPORTER.clear()
     with pytest.raises(ValueError), span("clew.test.work", clew_item_count=3, clew_skip=None):
@@ -547,6 +629,7 @@ def test_phrase_matching_and_host_lookup_are_traced() -> None:
         Scenario,
         SearchIndex,
         Step,
+        is_withdrawal,
         suggest_phrases,
     )
 
@@ -567,6 +650,24 @@ def test_phrase_matching_and_host_lookup_are_traced() -> None:
     ):
         assert spans[child].parent == spans[parent].context
     assert "clew.plugin.itemizer" not in spans
+
+    _EXPORTER.clear()
+    planner.plan_request("play a clip if the room is empty", ObservedState())
+    spans = {s.name: s for s in finished()}
+    recorded = spans["clew.planner.phrases"].attributes
+    assert recorded and recorded["clew.verification.failure"] == "unverified_request"
+    _EXPORTER.clear()
+    planner.plan_request("play a clip. Actually, never mind.", ObservedState())
+    spans = {s.name: s for s in finished()}
+    recorded = spans["clew.planner.request"].attributes
+    assert recorded and recorded["clew.cancelled"] is True
+    assert "clew.plugin.resolve_phrase" not in spans
+    assert is_withdrawal("Actually, never mind.")
+    assert not is_withdrawal('Write "never mind"')
+    assert [
+        s.attributes["clew.cancelled"]
+        for s in finished() if s.name == "clew.phrases.withdrawal" and s.attributes
+    ] == [True, False]
 
 
 def test_filler_and_verification_of_a_choice_have_separate_spans() -> None:

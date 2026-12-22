@@ -31,6 +31,15 @@ OUTCOMES = records("outcomes.jsonl")
 SCREENS = records("screens.jsonl")
 SUCCESSES = [r for r in REQUESTS if r["outcome"] in OUTCOMES]
 REFUSALS = [r for r in REQUESTS if r["outcome"] == "refuse"]
+WITHDRAWALS = {
+    r["request"] for r in REFUSALS
+    if r["case"] in {
+        "prior-challenge-Retract playback",
+        "prior-reserved-Reserved 5",
+        "prior-new-Quote and play requires stopping",
+        "rewrite-056",
+    }
+}
 SUPPORTED = [
     r for r in REQUESTS if r["suite"] in ("replay", "targeted") and r["outcome"] != "refuse"
 ]
@@ -132,6 +141,13 @@ def check_steps(steps, expected):
 
 
 def check_refusal(planner, text, state):
-    plan = planner.plan_request(text, state)
-    assert plan.path == ["GAP"], f"Proposed {plan.path} for {text!r}"
+    assert_refusal(planner.plan_request(text, state), text)
+
+
+def assert_refusal(plan, text):
+    withdrawn = text in WITHDRAWALS
+    assert plan.cancelled == withdrawn, text
+    assert plan.path == ([] if withdrawn else ["GAP"]), f"Proposed {plan.path} for {text!r}"
     assert not plan.bindings, f"Bound {plan.bindings} for {text!r}"
+    if withdrawn:
+        assert not plan.handoff and not plan.batch_called

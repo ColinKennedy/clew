@@ -1,0 +1,42 @@
+name: ClewKit example apps
+
+on:
+  pull_request:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  outcomes:
+    name: Example apps and matching on Python ${{ matrix.python }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.14"]
+    env:
+      HF_HUB_OFFLINE: "1"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.12.5"
+      - name: Install ClewKit and pytest
+        run: uv sync --locked --no-default-groups --group test --python ${{ matrix.python }}
+      - name: Test newsroom, dispatch, helpdesk and mixer
+        run: >-
+          uv run --no-sync pytest -q
+          tests/test_outcome_projects.py
+          tests/test_conversation_handoff.py
+      - name: Check matching, selection and refusal regressions
+        run: >-
+          uv run --no-sync pytest -q
+          tests/test_outcome_matching.py
+          tests/test_qualified_selections.py
+          tests/test_request_regressions.py

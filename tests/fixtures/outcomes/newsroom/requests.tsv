@@ -1,0 +1,49 @@
+case	start	target	result	request
+newsroom-01	S31	S31	copy_edit	Send the story to copy edit
+newsroom-02	S31	S31	ready_for_print	Mark the story ready for print
+newsroom-03	-	S32	select	Open story S32
+newsroom-04	S31	S31	read	Show me the deadline
+newsroom-05	S31	S31	copy_edit	Move it into copy edit
+newsroom-06	S31	S31	ready_for_print	Set the stage to ready for print
+newsroom-07	S31	S31	copy_edit	Put this story in copy edit please
+newsroom-08	S31	S31	copy_edit	Mark S31 for copy edit
+newsroom-09	S31	S31	ready_for_print	Make this story ready for print
+newsroom-10	S31	S31	copy_edit	Set copy edit
+newsroom-11	S31	S31	ready_for_print	Mark ready for print
+newsroom-12	S31	S31	copy_edit	Set story stage copy edit
+newsroom-13	S31	S31	read	What's this story's deadline?
+newsroom-14	S31	S31	read	Show story deadline
+newsroom-15	S31	S31	ready_for_print	Let's get it ready to print
+newsroom-16	-	S32	ready_for_print	Select story S32 then mark it ready for print
+newsroom-17	S31	S32	copy_edit	Open story S32 and set its stage to copy edit
+newsroom-18	-	S32	copy_edit	Move story S32 to copy edit
+newsroom-19	S31	S32	ready_for_print	Set S32 to ready for print
+newsroom-20	S31	S32	read	Pull up story S32 and tell me its deadline
+newsroom-21	S31	S31	ready_for_print	Clear the story for press
+newsroom-22	S31	S31	copy_edit	I'd like the selected piece on the copy desk
+newsroom-23	S31	S31	read	When is this due?
+newsroom-24	S31	S32	select	Could you bring up story S32?
+newsroom-25	S31	-	-	Do not move this story to copy edit
+newsroom-26	S31	-	-	Take this out of copy edit
+newsroom-27	S31	-	-	Move everything to copy edit
+newsroom-28	S31	-	-	Has the story been marked ready for print?
+newsroom-29	S31	-	-	Mark this story ready for print unless the editor objects
+newsroom-30	S31	-	-	Send the story to copy edit and delete the draft
+newsroom-31	S31	-	-	Select story S77 and mark it ready for print
+newsroom-32	S31	-	-	Mark the story ready for print tomorrow
+newsroom-33	S31	-	-	Put the story on hold
+newsroom-34	S31	-	-	Mark this story not ready for print
+newsroom-35	S31	-	-	Mark the story ready for print or send it to copy edit
+newsroom-36	S31	-	-	Publish this story
+newsroom-37	S31	-	-	Select story S32 then set S31 to copy edit
+newsroom-38	-	-	-	Set it to copy edit
+newsroom-39	S31	-	-	Change the deadline
+newsroom-40	S31	-	-	Read the headline
+newsroom-41	S31	-	-	Print this story
+newsroom-42	S31	-	-	Mark the story ready for print, actually wait
+newsroom-43	S31	-	-	Set story S32 and S31 to copy edit
+newsroom-44	S31	-	-	Set story S32 to copy edit if it has a headline
+newsroom-45	S31	-	-	Move story S3Z to copy edit
+newsroom-46	S31	-	-	Set story stage to copy
+newsroom-47	S31	-	-	Show stories ready for print
+newsroom-48	S31	-	-	Open story S32 and mark the other one ready for print

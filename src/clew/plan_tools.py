@@ -50,9 +50,12 @@ def planning_guide(planner: Planner) -> str:
         " open, find, review or change something in the app, even if only part of the request is"
         " listed below or the wording differs. Short, strong matches can start automatically."
         " Keep every part of the request, in order. You may spell out shorthand,"
-        " but never drop or swap parts to get a match. If parts are uncovered,"
-        " reword the request at most once, then do them"
-        " another way. Skip propose_plan for general questions, for replies about the current"
+        " but never drop or swap parts to get a match. A cancelled request ends here."
+        " For a handoff, interpret the whole original request before acting."
+        " Preserve conditions, corrections, quoted text, order, IDs and pins."
+        " Reword at most once if the meaning is clear. Never run a partial guess."
+        " Ask the user only if the app and conversation cannot resolve the uncertainty."
+        " Skip propose_plan for general questions, for replies about the current"
         " plan, and when a message says not to plan.\n\n"
         "Reviewed walkthroughs exist for these tasks. One plan can combine steps from several:\n"
         + "\n".join(lines or ["- none yet"])
@@ -96,35 +99,42 @@ def _uncovered_intents(plan: Plan) -> list[str]:
 
 
 _OWNER_GUIDANCE = (
-    "ClewKit could not verify the whole request with that owner. "
-    "Keep the owner when retrying. Check the relationship with the app or ask the user."
+    "If the request specifies an owner, keep that owner and check the relationship with the app."
 )
 
 
-def _guidance(plan: Plan) -> str | None:
-    missing = _uncovered_intents(plan)
+def _guidance(
+    plan: Plan, missing: list[str], packet: dict[str, object] | None,
+) -> str | None:
+    if plan.cancelled:
+        return "The request was cancelled. Stop without executing or delegating it."
+    owner = f" {_OWNER_GUIDANCE}" if any(map(has_named_owner, missing)) else ""
+    if packet:
+        return (
+            f"{packet['detail']}{owner} This is not a dead end. Interpret the whole request "
+            "using the app and conversation first. Preserve all IDs, quoted text, corrections, "
+            "conditions, order and pins. Never execute an uncertain prefix or a withdrawn action. "
+            "Retry once if the meaning is clear, or use your own tools. Only ask the user if "
+            f"uncertainty remains. The original request was “{packet['request']}”."
+        )
     if not missing:
         return None
-    listed = "; ".join(f"'{text}'" for text in missing)
-    if len(missing) == len(plan.intents):
-        head = f"ClewKit cannot do this: no scenario covers {listed}."
-    else:
-        head = f"No scenario covers {listed}; ClewKit can guide only the other steps."
-    if any(map(has_named_owner, missing)):
-        return f"{head} {_OWNER_GUIDANCE} You can use your own tools to complete the request."
+    listed = ", ".join(f"'{text}'" for text in missing)
     return (
-        head + " This is not a dead end. ClewKit simply has no curated steps for it. Do that part"
-        " another way with your own tools, try a different wording, or ask the user a follow-up"
-        " question about what they want."
+        f"No scenario covers {listed}. ClewKit can guide only the other steps.{owner}"
+        " Check the missing part in context and ask the user only if it remains unclear."
     )
 
 
 def _plan_json(plan: Plan, values: Mapping[str, object] | None = None) -> dict[str, object]:
-    guidance = _guidance(plan)
+    missing = _uncovered_intents(plan)
+    packet = plan.handoff
     return {
-        "covered": len(_uncovered_intents(plan)) < len(plan.intents),
-        "uncovered_intents": _uncovered_intents(plan),
-        "guidance": guidance,
+        "covered": len(missing) < len(plan.intents),
+        "uncovered_intents": missing,
+        "guidance": _guidance(plan, missing, packet),
+        "handoff": packet,
+        "cancelled": plan.cancelled,
         "request": plan.request,
         "matching": plan.matching,
         "batch_called": plan.batch_called,
@@ -350,7 +360,8 @@ class PlanTools:
                     }
             except ValueError as error:
                 raise ToolFailure(str(error)) from error
-            return {"phase": "proposal", **_proposal_json(proposal), "auto_started": False}
+            phase = "none" if plan.cancelled else "proposal"
+            return {"phase": phase, **_proposal_json(proposal), "auto_started": False}
 
     def revise_plan(
         self,
@@ -406,10 +417,11 @@ class PlanTools:
             raise ToolFailure("run_through must be a boolean")
         with self.session.lock:
             proposal = self.session.proposal
-            if proposal is not None and len(_uncovered_intents(proposal.plan)) == len(
-                proposal.plan.intents
-            ):
-                raise ToolFailure(_guidance(proposal.plan) or "nothing to run")
+            if proposal is not None:
+                plan = proposal.plan
+                missing = _uncovered_intents(plan)
+                if len(missing) == len(plan.intents):
+                    raise ToolFailure(_guidance(plan, missing, plan.handoff) or "nothing to run")
             try:
                 auto_run = self._run_on_approve if run_through is None else run_through
                 return self._run(self.session.approve(auto_run=auto_run))
@@ -580,6 +592,8 @@ class PlanTools:
             "covered": any(s.planned.step is not None for s in state.steps),
             "uncovered_intents": [],
             "guidance": None,
+            "handoff": None,
+            "cancelled": False,
         }
 
     def _position(self) -> dict[str, object]:

@@ -37,7 +37,13 @@ from clew.model import (
     WidgetChange,
     WidgetChangeKind,
 )
-from clew.phrases import PhraseMatch, PhraseResolution, PhraseResolver, suggest_phrases
+from clew.phrases import (
+    PhraseMatch,
+    PhraseResolution,
+    PhraseResolver,
+    is_withdrawal,
+    suggest_phrases,
+)
 from clew.plan_tools import PlanTools
 from clew.planning import Plan, PlannedStep, Planner, Rejection, StepKind, StepRole, plan
 from clew.plugins import (
@@ -180,6 +186,7 @@ __all__ = [
     "curated_fill",
     "default_vocabulary",
     "folder_sink",
+    "is_withdrawal",
     "load_libraries",
     "load_library",
     "load_scenario",

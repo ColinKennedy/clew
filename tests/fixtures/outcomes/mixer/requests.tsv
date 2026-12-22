@@ -1,0 +1,49 @@
+case	start	target	result	request
+mixer-01	C7	C7	muted	Mute the channel
+mixer-02	C7	C7	solo	Set the channel to solo
+mixer-03	C7	C8	select	Open channel C8
+mixer-04	C7	C7	read	Show the gain
+mixer-05	C7	C7	solo	Solo this channel
+mixer-06	C7	C7	muted	Set it to muted
+mixer-07	C7	C7	solo	Switch the channel mode to solo
+mixer-08	C7	C7	muted	Make this channel muted
+mixer-09	C7	C7	solo	Put it in solo mode
+mixer-10	C7	C7	muted	Set channel mode muted
+mixer-11	C7	C7	solo	Set solo
+mixer-12	C7	C7	muted	Could you mute this one?
+mixer-13	C7	C7	read	How much gain does this channel have?
+mixer-14	C7	C7	read	What's the channel gain?
+mixer-15	C7	C7	read	Show channel gain
+mixer-16	C7	C7	solo	Let me hear this channel alone
+mixer-17	C7	C7	muted	Silence the selected channel
+mixer-18	C7	C8	muted	Please open channel C8 and mute it
+mixer-19	-	C8	solo	Select channel C8 then put it in solo
+mixer-20	C7	C8	solo	Set C8 to solo
+mixer-21	-	C8	muted	Mute channel C8
+mixer-22	C7	C8	read	Go to channel C8 and show its gain
+mixer-23	C7	C8	select	Get me channel C8
+mixer-24	C7	C7	muted	I don't want to hear this channel
+mixer-25	C7	-	-	Unmute channel C7
+mixer-26	C7	-	-	Turn off solo
+mixer-27	C7	-	-	Make all the channels muted
+mixer-28	C7	-	-	Mute everything but this channel
+mixer-29	C7	-	-	Leave this channel muted
+mixer-30	C7	-	-	Is the channel muted?
+mixer-31	C7	-	-	Switch from solo to stereo
+mixer-32	C7	-	-	Set it to muted after playback
+mixer-33	C7	-	-	Open channel C8 then mute C7
+mixer-34	C7	-	-	Set channel C9 to solo
+mixer-35	C7	-	-	Set C08 to solo
+mixer-36	C7	-	-	Set solo on both channels
+mixer-37	C7	-	-	Don't mute it
+mixer-38	C7	-	-	Show muted channels
+mixer-39	C7	-	-	Set the gain to zero
+mixer-40	C7	-	-	Switch it to solo or muted
+mixer-41	C7	-	-	Select channel C8 then record it
+mixer-42	C7	-	-	Set channel mode to mono
+mixer-43	C7	-	-	Mute C7 unless someone is talking
+mixer-44	-	-	-	Mute this channel
+mixer-45	C7	-	-	Play the solo
+mixer-46	C7	-	-	Mute the channel, no, never mind
+mixer-47	C7	-	-	Solo the other channel
+mixer-48	C7	-	-	Mute for ten seconds

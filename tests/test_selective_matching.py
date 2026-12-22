@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from clew import SearchIndex, load_library
-from request_suite import FIXTURES, REQUESTS, SUCCESSES, UnexpectedAI, initial
+from request_suite import FIXTURES, REQUESTS, SUCCESSES, UnexpectedAI, assert_refusal, initial
 from test_request_regressions import check_answer, resolve
 
 BENCHMARKS = Path(__file__).resolve().parents[1] / "benchmarks"
@@ -152,7 +152,7 @@ def test_hybrid_respects_classic_refusals_and_never_returns_partial_plans(planne
             if row["classic_splits"] == "0":
                 assert count == len(model.requests)
                 if row["classic_outcome"] in ("deferred", "stopped"):
-                    assert plan.path == ["GAP"], row["case"]
+                    assert_refusal(plan, case["request"])
             assert not plan.gaps or plan.path == ["GAP"], row["case"]
     assert len(model.requests) <= 7
     assert not model.batches

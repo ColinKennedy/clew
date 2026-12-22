@@ -1,0 +1,49 @@
+case	start	target	result	request
+helpdesk-01	T19	T19	under_investigation	Set the ticket to under investigation
+helpdesk-02	T19	T19	waiting_for_customer	Mark the ticket waiting for customer
+helpdesk-03	-	T20	select	Open ticket T20
+helpdesk-04	T19	T19	read	Show me the assignee
+helpdesk-05	T19	T19	under_investigation	Put this ticket under investigation
+helpdesk-06	T19	T19	waiting_for_customer	Move it to waiting for customer
+helpdesk-07	T19	T19	under_investigation	Mark it as under investigation
+helpdesk-08	T19	T19	waiting_for_customer	Set the status to waiting for customer
+helpdesk-09	T19	T19	under_investigation	Set ticket status under investigation
+helpdesk-10	T19	T19	waiting_for_customer	Set waiting for customer
+helpdesk-11	T19	T19	under_investigation	Start investigating the selected ticket
+helpdesk-12	T19	T19	waiting_for_customer	We're waiting on the customer now, update the ticket
+helpdesk-13	T19	T19	under_investigation	Switch to under investigation
+helpdesk-14	T19	T19	read	Who's got this ticket?
+helpdesk-15	T19	T19	read	Read ticket assignee
+helpdesk-16	T19	T19	read	Show the assignee for this ticket please
+helpdesk-17	T19	T20	under_investigation	Pull up ticket T20 and set it to under investigation
+helpdesk-18	-	T20	waiting_for_customer	Choose ticket T20 and then mark it waiting for customer
+helpdesk-19	T19	T20	waiting_for_customer	Set ticket T20 to waiting for customer
+helpdesk-20	-	T20	under_investigation	Mark T20 under investigation
+helpdesk-21	T19	T20	read	Select ticket T20 then tell me its assignee
+helpdesk-22	T19	T19	waiting_for_customer	Move this to the waiting for customer status
+helpdesk-23	T19	T19	under_investigation	Move this ticket into the investigation queue
+helpdesk-24	T19	T20	select	Jump to ticket T20
+helpdesk-25	T19	-	-	Is the ticket under investigation?
+helpdesk-26	T19	-	-	Set waiting for agent
+helpdesk-27	T19	-	-	Mark ticket T200 waiting for customer
+helpdesk-28	T19	-	-	Switch all open tickets to under investigation
+helpdesk-29	T19	-	-	Reassign the ticket to the customer
+helpdesk-30	T19	-	-	Close ticket T20
+helpdesk-31	T19	-	-	Move it out of waiting for customer
+helpdesk-32	T19	-	-	Open ticket T20 and mark T19 under investigation
+helpdesk-33	T19	-	-	Set status to waiting for customer and notify them
+helpdesk-34	T19	-	-	Put ticket T2O under investigation
+helpdesk-35	T19	-	-	Don't set the ticket to under investigation
+helpdesk-36	T19	-	-	How do I mark the ticket waiting for customer?
+helpdesk-37	T19	-	-	Change the assignee
+helpdesk-38	T19	-	-	Flag it for review
+helpdesk-39	T19	-	-	Mark the ticket under investigation unless it's resolved
+helpdesk-40	T19	-	-	Set status to under
+helpdesk-41	T19	-	-	Set both tickets to waiting for customer
+helpdesk-42	T19	-	-	Mark it waiting for customer at 6
+helpdesk-43	-	-	-	Put it under investigation
+helpdesk-44	T19	-	-	Move the customer's other ticket to under investigation
+helpdesk-45	T19	-	-	Select ticket T20 and delete it
+helpdesk-46	T19	-	-	Show tickets waiting for customer
+helpdesk-47	T19	-	-	Mark ticket T20 not under investigation
+helpdesk-48	T19	-	-	Make the ticket under investigation or waiting for customer

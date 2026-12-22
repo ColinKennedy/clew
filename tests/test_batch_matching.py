@@ -32,6 +32,7 @@ from request_suite import (
     REQUESTS,
     SUCCESSES,
     SUPPORTED,
+    WITHDRAWALS,
     Choice,
     UnexpectedAI,
     initial,
@@ -354,7 +355,7 @@ def test_all_known_successes_keep_their_existing_results_without_judging(frozen,
         ),
     ],
 )
-def test_reviewed_successes_from_the_qml_replay(frozen, case_id, expected, field, bindings):
+def test_successes_from_the_qml_replay(frozen, case_id, expected, field, bindings):
     # Check what the first choice would do, independently of any model or Qt installation.
     case = next(r for r in REQUESTS if r["case"] == f"archive-ph0_{case_id}")
     judge = Recorder([0])
@@ -363,7 +364,8 @@ def test_reviewed_successes_from_the_qml_replay(frozen, case_id, expected, field
     assert plan.path == expected and not plan.gaps
     assert plan.steps[-1].answer == field
     assert plan.bindings == bindings
-    assert plan.requires_review and len(judge.batches) == 1
+    # Every clause now has a checked local reading, including the old status tie.
+    assert not plan.requires_review and not judge.batches
 
 
 @pytest.mark.parametrize("screen", ["screen-30", "screen-31", "screen-32"])
@@ -431,6 +433,9 @@ def test_unsupported_requests_cannot_run_even_if_judge_always_accepts(frozen):
         before = len(judge.batches)
         result = planner.plan_request(text, initial(case), matching="batched")
         assert len(judge.batches) - before == int(result.batch_called), text
+        if text in WITHDRAWALS:
+            assert result.cancelled and not result.steps and not result.batch_called, text
+            continue
         assert result.requires_review or result.path == ["GAP"], text
 
 

@@ -40,7 +40,10 @@ def execute(plan, driver, library):
     return state
 
 
-def trial(f, *, include_start=False, reasoner=None, matching="classic", planner_class=Planner):
+def trial(
+    f, *, include_start=False, reasoner=None, matching="classic", planner_class=Planner,
+    with_session=False,
+):
     import latency
     from PySide6.QtCore import QEvent
     InProcessDriver = host_module("integration.drivers").InProcessDriver
@@ -86,7 +89,7 @@ def trial(f, *, include_start=False, reasoner=None, matching="classic", planner_
 
         driver.execute = record
         session = None
-        if reasoner is not None:
+        if reasoner is not None or with_session:
             AcpGapFiller = host_module("integration.chat").AcpGapFiller
 
             from clew.session import Session
@@ -112,8 +115,15 @@ def trial(f, *, include_start=False, reasoner=None, matching="classic", planner_
             )
         # Hold every unsupported proposal in the AI comparison. Score it as an incorrect
         # suggestion even if it is partial. Never use the expected answer for planning.
-        if plan.gaps or (session is not None and not case.expected):
-            assert not executed and (session is not None or plan.path == ["GAP"])
+        # Earlier planners represented explicit withdrawals as gaps. Both
+        # representations must leave the host untouched.
+        cancelled = getattr(plan, "cancelled", False)
+        if cancelled or plan.gaps or (session is not None and not case.expected):
+            assert not executed
+            if cancelled:
+                assert not plan.steps and not plan.bindings
+            elif session is None:
+                assert plan.path == ["GAP"]
             assert before == snapshot(ui, driver) and notes == accuracy.note_snapshot(ui)
             assert tasks == {t.id: str(t.status) for t in ui.data.tasks()}
             return dict(

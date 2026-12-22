@@ -1,0 +1,49 @@
+case	start	target	result	request
+dispatch-01	P40	P40	on_hold	Place the parcel on hold
+dispatch-02	P40	P40	ready_for_pickup	Mark the parcel ready for pickup
+dispatch-03	P40	P41	select	Select parcel P41
+dispatch-04	P40	P40	read	Check the locker number
+dispatch-05	P40	P40	on_hold	Put it on hold
+dispatch-06	P40	P40	ready_for_pickup	Set the status to ready for pickup
+dispatch-07	P40	P40	on_hold	Mark this parcel as on hold
+dispatch-08	P40	P40	on_hold	Set on hold
+dispatch-09	P40	P40	ready_for_pickup	Make parcel ready for pickup
+dispatch-10	P40	P40	on_hold	Set parcel status on hold
+dispatch-11	P40	P40	ready_for_pickup	Put this parcel into the ready for pickup state
+dispatch-12	P40	P40	ready_for_pickup	Could you mark it ready for pickup?
+dispatch-13	P40	P40	read	What is the locker number for this parcel?
+dispatch-14	P40	P40	read	Read parcel locker number
+dispatch-15	P40	P40	read	Show me locker number
+dispatch-16	P40	P40	on_hold	Hold this one for me
+dispatch-17	P40	P41	ready_for_pickup	Grab parcel P41 then mark it ready for pickup
+dispatch-18	-	P41	on_hold	Select parcel P41 and then put it on hold
+dispatch-19	-	P41	ready_for_pickup	Mark parcel P41 as ready for pickup
+dispatch-20	P40	P41	on_hold	Set P41 to on hold
+dispatch-21	P40	P41	read	Look up parcel P41 and check its locker number
+dispatch-22	P40	P40	ready_for_pickup	Have this one waiting for collection
+dispatch-23	P40	P40	on_hold	Pause delivery of this parcel
+dispatch-24	P40	P41	select	Go to parcel P41 please
+dispatch-25	P40	-	-	Is the parcel on hold?
+dispatch-26	P40	-	-	Release the parcel from hold
+dispatch-27	P40	-	-	Set the status to ready for shipment
+dispatch-28	P40	-	-	Don't put this parcel on hold
+dispatch-29	P40	-	-	Place the parcels on hold
+dispatch-30	P40	-	-	Mark parcel P490 ready for pickup
+dispatch-31	P40	-	-	Mark parcel P4I ready for pickup
+dispatch-32	P40	-	-	Open parcel P41 and send it back
+dispatch-33	P40	-	-	Select parcel P41 then hold parcel P40
+dispatch-34	P40	-	-	Place the parcel on hold until Friday
+dispatch-35	P40	-	-	Set the status to not ready for pickup
+dispatch-36	P40	-	-	Show the on hold parcels
+dispatch-37	P40	-	-	Set ready
+dispatch-38	P40	-	-	Place this parcel on hold unless it was collected
+dispatch-39	P40	-	-	Do we need to mark parcel P41 ready for pickup?
+dispatch-40	P40	-	-	Set pickup time to tomorrow
+dispatch-41	-	-	-	Mark it ready for pickup
+dispatch-42	P40	-	-	Read parcel tracking number
+dispatch-43	P40	-	-	Change the locker number
+dispatch-44	P40	-	-	Set on hold then cancel it
+dispatch-45	P40	-	-	Hold every parcel
+dispatch-46	P40	-	-	Set status to on hold and ready for pickup
+dispatch-47	P40	-	-	Open parcel P41 then mark both ready for pickup
+dispatch-48	P40	-	-	If it's on hold, mark it ready for pickup

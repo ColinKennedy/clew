@@ -9,11 +9,11 @@ scenario examples, then verify the result against the app's data.** A plan
 can find the right button and still play the wrong version, post the wrong
 text or start a job the user only asked about.
 
-In the December 2026 studies, the installed planner completed **200 of
-232 supported requests without AI**. With AI available, the default
-completed **209 automatically**. The best experiment reached **213
-automatically and three more after review**. We used a test app to check
-the results. Its data, chat commands and animation timings belong to that app.
+The [installed planner](outcome-matching.md#recheck-against-the-squashed-release) completed **211 of 232
+supported requests without AI**, up from 200. On the 56 short rewrites
+it went from 18 to 38. Earlier runs with AI used a different version of
+the planner. We used a test app to check the results. Its data, chat
+commands and animation timings belong to that app.
 
 ## What ships today
 
@@ -24,7 +24,12 @@ the results. Its data, chat commands and animation timings belong to that app.
 - [Compare two scenario directories](../README.md#check-a-scenario-edit)
   to see which search text, example values and actions changed.
 - [Optional host integration](optional-host.md) explains local and CI setup.
-
+- [Conversational requests](conversational-handoff.md) finished locally
+  in 64 of 88 clear cases, up from 36. All 72 uncertain messages went
+  back to the host intact. Explicit cancellations stop without a retry.
+  All 24 long requests with a clear goal still needed help. The
+  [additional checks](conversational-handoff.md#does-the-position-of-a-restriction-matter)
+  move a restriction before, between and after two valid actions.
 - [Short plans can start automatically](short-plan-auto-run.md) when a strong
   scenario phrase covers the request. The default limit is one step.
   The host uses a four-step limit and omits the card for immediate completion.
@@ -74,6 +79,7 @@ The sets overlap. Compare before and after within a row.
 | A panel opened without answering the question. A note could contain its destination as text. | [Check the requested field, destination and exact text](fast-path-accuracy.md). Distinguish a frame count from a range or a rate. | The prototype reached 74/75. On separate wording, correct action sequences rose from 3/84 to 14/84. |
 | Unfamiliar wording still failed. | [Test six ideas separately](unfamiliar-wording.md). Shared words and questions helped most. Looking up IDs within the parent prevented a wrong-shot selection. | Completions rose from 14/84 to 49/84 in the app. The [installed implementation](production-phrases.md) reproduced 195/232 overall and stopped all 201 unsupported requests. |
 | “Its” lost the earlier selection, or the app was asked to choose a record. | [Keep the verified record across clauses](delegated-requests.md) and try a second search only with evidence for the whole command. | With the same 182 examples, local completions rose from 195/232 to 200/232 and from 12/45 to 45/45 on targeted cases. None of the original 37 misses asked the app to choose. |
+| “In progress” tied with sending a task for review. | [Check the full result and its owner](outcome-matching.md) before ranking. Keep the user's extra words when choosing an ordered row. | Local completion rose from 200/232 to 211/232. The four synthetic apps rose from 24/96 to 80/96, including 11/48 to 38/48 on the two held back. |
 
 ## AI calls and automatic completion
 
@@ -83,7 +89,7 @@ It tries local phrases first and can use a splitter and a judge separately.
 confident choices too. The host can set a session default or override one
 MCP call. A later request to fill a gap is separate.
 
-These runs used the same 232 supported and 201 unsupported requests.
+These earlier runs used the same 232 supported and 201 unsupported requests.
 The test held unsupported proposals back from execution. A suggestion
 counts even if a person would have rejected it.
 
@@ -109,9 +115,10 @@ completions on the original 232 depended on additional English rules.
 Their benefit on new wording remains unproven.
 
 **How much works without a model?** A [local replay](matching-trials.md#how-much-works-without-a-model)
-kept all 200 installed successes and finished 211/232 automatically.
+kept all 200 previous successes and finished 211/232 automatically.
 On the separate short requests it went from 18/56 to 37/56, even with
-the extra English alternatives disabled. This remains an experiment.
+the extra English alternatives disabled. The [installed version](outcome-matching.md)
+checks complete operations, verifies the records and reaches 38/56.
 
 ## What we set aside and why
 
@@ -150,6 +157,15 @@ the extra English alternatives disabled. This remains an experiment.
   and 13 unsupported suggestions. This measured action names only.
 
 ## What still fails
+
+The current [local run](outcome-matching.md) left 21 original requests
+and 16 short rewrites uncovered. Two more rewrites required review.
+Requests for missing projects or a specific job failure reason need
+host data. Some short or indirect requests still lack a unique match.
+
+The test host now keeps a full shot ID during inspection. It still
+cannot confirm that [“shot 30” means `sh0030`](outcome-matching.md#what-still-fails).
+The host needs to verify the short form within the intended project.
 
 The [final experiment's 16 misses](matching-trials.md#where-the-16-misses-remain)
 need different fixes. Nine lack a project, a failure reason or a duration.

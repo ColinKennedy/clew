@@ -1,0 +1,13 @@
+version: 1
+feature: helpdesk.feature
+scenario: Manage the selected ticket
+start: [list, details]
+steps:
+  select:
+    blue: list/row[<ticket>]
+  investigate:
+    blue: details/status[under_investigation]
+  wait:
+    blue: details/status[waiting_for_customer]
+  assignee:
+    orange: details/assignee

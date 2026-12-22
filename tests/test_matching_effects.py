@@ -1,6 +1,5 @@
 """Replay measured requests through the sibling workflow, without Qt or a model."""
 
-import json
 from collections import Counter
 from dataclasses import replace
 from functools import partial
@@ -11,16 +10,12 @@ from benchmarks.host_fixture import host_module
 
 from clew import Fact, PlanStatus, PlanTracker, SearchIndex, load_library
 from clew.session import Session
+from local_outcomes import CASES, MEASURED
 from request_suite import FIXTURES, UnexpectedAI, initial
 from test_host_requests import app as app
 from test_host_requests import check_effects, prepare
 from test_matching_trials import REPLIES
 from test_selective_matching import BENCHMARKS, Recorded
-
-CASES = [
-    json.loads(line)
-    for line in (FIXTURES / "matching-effects.jsonl").read_text(encoding="utf-8").splitlines()
-]
 
 
 @pytest.fixture(scope="module")
@@ -105,6 +100,12 @@ def replay(experiment, case, start):
 @pytest.mark.parametrize("case", CASES, ids=itemgetter("case"))
 def test_measured_workflow(experiment, case):
     replay(experiment, case, initial(case))
+
+
+@pytest.mark.parametrize("case", MEASURED, ids=itemgetter("case"))
+def test_installed_planner_workflow(app, case):
+    dataset, planners = app
+    replay((dataset, lambda _: planners.success), case, initial(case))
 
 
 def test_send_for_review_also_works_when_the_task_is_still_in_progress(experiment):

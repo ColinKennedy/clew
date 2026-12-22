@@ -12,7 +12,7 @@ from clew.binding import slots_of
 from clew.config import Matching
 from clew.handoff import SessionLock, outside
 from clew.model import Fact, ObservedState, Step
-from clew.phrases import selected_ids
+from clew.phrases import is_withdrawal, selected_ids
 from clew.planning import Plan, PlannedStep, Planner
 from clew.plugins import (
     GapFiller,
@@ -436,6 +436,8 @@ class Session:
 
         A detour pauses the plan without losing it, so it is the safe answer.
         """
+        if is_withdrawal(message):
+            return Turn.ABANDON
         if self.classifier is None:
             return Turn.DETOUR
         plan = " → ".join(self.state.intents) if self.state is not None else ""
@@ -483,6 +485,9 @@ class Session:
         return self._new_proposal(plan, bindings)
 
     def _new_proposal(self, plan: Plan, bindings: Mapping[str, object] | None) -> Proposal:
+        if plan.cancelled:
+            self.discard()
+            return Proposal(plan, {}, frozenset(), {})
         self._typed = {k: str(v) for k, v in (bindings or {}).items()}
         if any(s.pending for s in plan.steps):
             # Selections passed by the chat are context, not an answer.
@@ -642,6 +647,8 @@ class Session:
         proposal = self.proposal
         if proposal is None:
             raise ValueError("there is no proposed plan to approve")
+        if proposal.plan.cancelled:
+            raise ValueError("The request was cancelled. There is nothing to approve.")
         state_change("session.proposal", proposal.revision, "approved")
         if proposal.plan.requires_review:
             proposal = replace(proposal, plan=replace(proposal.plan, requires_review=False))
@@ -760,6 +767,9 @@ class Session:
 
         ``bindings`` may come from the plan. One that needs review becomes ``proposal`` instead.
         """
+        if plan.cancelled:
+            self.discard()
+            return []
         missing = plan.unsafe_samples.difference(
             plan.typed_values, plan.bindings, bindings or {}, plan.deferred_slots
         )

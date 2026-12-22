@@ -38,6 +38,8 @@ from typing import NotRequired, TypedDict, cast, get_args
 import numpy as np
 import numpy.typing as npt
 
+from clew._commands import CommandIndex
+from clew._phrase_text import withdrawn
 from clew.binding import bind_step, slots_of
 from clew.config import EXPERIMENTAL_CATEGORIES, Matching, RankingConfig, RankingConfigData
 from clew.handoff import outside
@@ -307,6 +309,15 @@ class RevisionNeedsGuidance(ValueError):
     """The host needs to clarify the replacement intents before a revision can be proposed."""
 
 
+_HANDOFF_REASONS = {
+    "unverified_request": "ClewKit could not match the complete wording to one safe plan.",
+    "unverified_target": "The app could not confirm the exact record or restriction.",
+    "unverified_route": "ClewKit could not verify all the steps against the current screen.",
+    "blocked_by_pin": "A step would change a pinned control. Respect the pin.",
+    "no_match": "No complete guided plan was found.",
+}
+
+
 @dataclass(frozen=True)
 class Plan:
     intents: tuple[str, ...]
@@ -335,6 +346,24 @@ class Plan:
     """Whether this planning call asked the batch judge, including a declined answer."""
     requires_review: bool = field(default=False, kw_only=True)
     """An approximate interpretation must be approved before it can run."""
+    cancelled: bool = field(default=False, kw_only=True)
+    """An explicit withdrawal has no steps to run or send to the host."""
+    handoff_reason: str | None = field(default=None, kw_only=True)
+    """Why the complete local request failed verification, when known."""
+
+    @property
+    def handoff(self) -> dict[str, object] | None:
+        """Return the whole request for the host only when no guided intent matched."""
+        if self.cancelled or any(s.step is not None for s in self.steps):
+            return None
+        reason = self.handoff_reason or "no_match"
+        pins = {(str(p.target), p.scope.value) for s in self.steps for p in s.pins}
+        return {
+            "request": self.request or " then ".join(self.intents),
+            "reason": reason,
+            "detail": _HANDOFF_REASONS[reason],
+            "pins": [{"target": t, "scope": scope} for t, scope in sorted(pins)],
+        }
 
     @property
     def path(self) -> list[str]:
@@ -570,6 +599,7 @@ class Planner:
             self._phrase_index
             if any(step.phrases for step in self.lib.steps.values()) else None
         )
+        self._all_have_phrases = all(step.phrases for step in self.lib.steps.values())
         if problems := index.verify(library):
             warnings.warn(
                 "clew: index is out of sync with the library: " + "; ".join(problems),
@@ -595,7 +625,7 @@ class Planner:
     @cached_property
     def _phrase_index(self) -> PhraseIndex:
         """A lone authored action can name its owner even without alternate phrases."""
-        return PhraseIndex(self.lib.steps, self.text_slots)
+        return CommandIndex(self.lib.steps, self.text_slots)
 
     @classmethod
     def from_paths(
@@ -728,7 +758,9 @@ class Planner:
                 group[0].text,
                 tuple(map(candidate, group)),
                 tuple(
-                    m.text if m.choice else " then ".join(p.phrase for p in phrase_components(m))
+                    m.text if m.choice or m.qualifier else " then ".join(
+                        p.phrase for p in phrase_components(m)
+                    )
                     for m in group
                 ),
             )
@@ -799,18 +831,28 @@ class Planner:
         """Try an entire authored request locally before calling an optional itemizer.
 
         An ambiguous match or a failed lookup in the current selection becomes
-        one gap. When no applicable step has a selected parent, the host's
-        optional itemizer can still plan the entire request from scratch.
+        one gap. An unrelated request can still go to the optional itemizer.
+        A splitter cannot supply permission for an unverified host action.
         In classic mode, UI preferences use ranked search to compare alternative surfaces.
         Batch matching keeps the host's phrase and record checks with any UI preference.
         """
         self.check_matching(matching)
         annotate(clew_request=request, clew_matching=matching)
+        if withdrawn(request):
+            annotate(clew_cancelled=True)
+            return Plan(
+                (), (), 0.0, request=request, cancelled=True, matching=matching,
+                ui_preferences=_preferences(ui_preferences),
+                trace=self._empty_trace(()) if trace else None,
+            )
         # A similarity score or an itemizer can lose the named owner. Only
         # complete phrases with checked records can authorize that request.
         owned = has_named_owner(request)
         phrases = self._phrase_index if owned else self._phrases
-        if phrases is not None and (owned or matching != "classic" or not ui_preferences):
+        checked = phrases if isinstance(phrases, CommandIndex) else None
+        if phrases is not None and (
+            owned or checked or matching != "classic" or not ui_preferences
+        ):
             matches = phrases.match(
                 request, state=state, rank=lambda text: self._rank_steps(text, state)
             )
@@ -825,12 +867,50 @@ class Planner:
                 if preferences and result.trace is not None:
                     result.trace["ui_preferences"] = list(preferences)
                 return replace(result, ui_preferences=preferences) if preferences else result
+            if checked and ui_preferences and matches == ():
+                options = self._phrase_options(
+                    split_clauses(request), state, _preferences(ui_preferences),
+                )
+                if all(len(g) == 1 and not g[0].approximate for g in options):
+                    matches = tuple(g[0] for g in options)
+            if checked and matches is None and (unbound := checked.missing_selection(request)):
+                return self._review_route(unbound, state, request, trace, ui_preferences)
+            if checked and matches is None and (inspection := checked.named_read(request)):
+                selection, read = inspection
+                if self._needs_context((selection,), state):
+                    start = self._review_route((selection,), state, request, trace, ui_preferences)
+                    if not start.gaps:
+                        gap = PlannedStep(
+                            StepKind.GAP, StepRole.INTENT, read, (1,), pins=state.pins,
+                        )
+                        return replace(
+                            start, intents=(selection.text, read), steps=(*start.steps, gap),
+                        )
+            if (
+                checked and matches is None and self.itemizer is not None
+                and (self._all_have_phrases or checked.overlaps(request))
+            ):
+                # An itemizer can drop a condition, scope or negation. A nearby
+                # step must still explain the user's complete original words.
+                # If every step requires this check, splitting can never add
+                # an eligible step, even for completely unfamiliar wording.
+                annotate(clew_unverified_request=True)
+                return replace(
+                    self._local((), state, request, trace),
+                    ui_preferences=_preferences(ui_preferences),
+                )
             if matches is not None or self.itemizer is None:
                 local = self._local(matches or (), state, request, trace)
+                if (
+                    checked and matches and local.gaps and not owned
+                    and self._needs_context(matches, state)
+                ):
+                    return self._review_route(matches, state, request, trace, ui_preferences)
                 if (
                     not local.gaps
                     or not matches
                     or owned
+                    or checked
                     or any(m.choice or isinstance(m, ShortSelection) for m in matches)
                     or self.itemizer is None
                     or phrases.in_scope(matches[0], state)
@@ -855,13 +935,80 @@ class Planner:
             with outside("clew.plugin.itemizer", clew_request=request):
                 intents = self.itemizer.itemize(request)
                 annotate(clew_intent_count=len(intents))
-        return replace(
-            self.plan(
-                intents, state, trace=trace,
-                ui_preferences=ui_preferences, matching=matching, request=request,
-            ),
-            request=request,
+        result = self.plan(
+            intents, state, trace=trace,
+            ui_preferences=ui_preferences, matching=matching, request=request,
         )
+        if checked and any(s.step and s.step.phrases for s in result.steps):
+            annotate(clew_unverified_request=True)
+            return replace(
+                self._local((), state, request, trace), ui_preferences=_preferences(ui_preferences),
+            )
+        return replace(result, request=request)
+
+    def _needs_context(self, matches: tuple[PhraseMatch, ...], state: ObservedState) -> bool:
+        """Distinguish a missing prerequisite from a failed lookup in a known parent."""
+        if any(
+            m.qualifier or m.choice or isinstance(m, (Inspection, ShortSelection)) for m in matches
+        ):
+            return False
+        keys: list[StepKey] = []
+        for match in matches:
+            owner, _, name = match.ref.rpartition("/")
+            keys.append((owner, name))
+        steps = [self.lib.steps[key] for key in keys]
+        first = steps[0]
+        parent = selection_kind(first.requires)
+        if parent and not selected_ids(state, parent):
+            # Until a parent is selected, offer only a chain of selections.
+            # In particular, never change data on an unverified record.
+            return all(
+                not match.approximate and not step.user_input and step.blue is not None
+                and len(step.results_in) == 1 and selection_kind(step.results_in) is not None
+                and (not match.values or set(match.values) == {selection_kind(step.results_in)})
+                for match, step in zip(matches, steps, strict=True)
+            )
+        if len(steps) != 2 or self.lib.followed(keys[0], keys[1]) != 1:
+            return False
+        last = steps[-1]
+        # A result such as a completed job cannot yet be observed when
+        # approving its submission. Keep the read behind the declared wait.
+        return bool(
+            not matches[0].approximate and not any(m.values for m in matches)
+            and first.action and not first.results_in and not first.user_input
+            and last.look and not last.action and not last.results_in
+            and last.requires and not selection_kind(last.requires)
+            and missing_facts(last.requires, observed_facts(state))
+            and self._local(matches[:1], state, matches[0].text, False).path == [matches[0].ref]
+        )
+
+    def _review_route(
+        self, matches: tuple[PhraseMatch, ...], state: ObservedState, request: str,
+        trace: bool, ui_preferences: Sequence[str] | None,
+    ) -> Plan:
+        """Fill requirements for these exact steps. Never substitute a nearby scenario."""
+        if any(
+            m.choice or m.qualifier or isinstance(m, (Inspection, ShortSelection))
+            or tuple(m.ref.rsplit("/", 1)) not in self._step_doc for m in matches
+        ):
+            return self._local((), state, request, trace)
+        plan = self._plan(
+            tuple(m.text for m in matches), state, trace=trace, request=request,
+            ui_preferences=ui_preferences, requested=matches,
+        )
+        # A review cannot stand in for the missing parent. Require an actual
+        # curated prerequisite before offering to select one of its records.
+        if (
+            not plan.steps or plan.steps[0].kind == StepKind.GAP
+            or [s.ref for s in plan.steps if s.role == StepRole.MATCH] != [m.ref for m in matches]
+        ):
+            return self._local((), state, request, trace)
+        bindings: dict[str, str] = {}
+        for match in matches:
+            for key, value in match.values.items():
+                if bindings.setdefault(key, value) != value:
+                    return self._local((), state, request, trace)
+        return replace(plan, request=request, requires_review=True, bindings=bindings)
 
     def plan(
         self,
@@ -909,6 +1056,7 @@ class Planner:
         matching: Matching = "classic",
         request: str = "",
         keep_authored_intents: bool = False,
+        requested: tuple[PhraseMatch, ...] = (),
     ) -> Plan:
         """``plan`` plus what only clewkit supplies.
 
@@ -922,6 +1070,36 @@ class Planner:
         annotate(clew_intent_count=len(intents), clew_intents=" | ".join(intents))
         if preferences:
             annotate(clew_ui_preferences=" | ".join(preferences))
+        index = self._phrases
+        if isinstance(index, CommandIndex) and not locks:
+            # Check the original text first. A caller's split may have already
+            # lost the restriction, leaving a perfectly good but wrong match.
+            source = split_clauses(request) if request else ()
+            original_scoped = any(map(index.qualified, source))
+            if original_scoped or any(map(index.qualified, intents)):
+                parts = source if original_scoped else intents
+                original = request or " then ".join(parts)
+                scoped = index.match(
+                    " then ".join(parts), state=state,
+                    rank=lambda text: self._rank_steps(text, state),
+                )
+                blocked = set(ran) | {ban.ref for ban in rejections}
+                if (
+                    not scoped or len(scoped) != len(parts) or not any(m.qualifier for m in scoped)
+                    or any(p.ref in blocked for m in scoped for p in phrase_components(m))
+                ):
+                    result = self._local((), state, original, trace, parts)
+                elif matching == "classic":
+                    result = self._local(scoped, state, original, trace, parts)
+                else:
+                    result = self._batch_phrases(
+                        original, state, trace, matching, scoped, preferences,
+                        intents=parts, feedback=feedback,
+                    )
+                return replace(
+                    result, rejections=tuple(rejections), ui_preferences=preferences,
+                    matching=matching,
+                )
         config = self.config
         timing: dict[str, float] = {"query_embedding_ms": 0.0}
         meaning_note = None
@@ -951,6 +1129,7 @@ class Planner:
         run = _Run(
             self, intents, state, query_vectors, trace, rejections, feedback, locks, ran,
             ui_preferences=preferences, keep_authored_intents=keep_authored_intents,
+            requested=requested,
         )
         if matching == "classic":
             result = run.search(previous)
@@ -1024,6 +1203,16 @@ class Planner:
         ]
         feedback = Feedback(note, tuple(described), tuple(map(_describe, accepted)))
         annotate(clew_rejected=len(bad), clew_note=note)
+        if (
+            plan.requires_review and bad and matching == "classic" and not fresh
+            and not note.strip() and revised_intents is None and not preferences_changed
+        ):
+            # A tick rejects one proposed step. Splitting the original text
+            # again can merge its intents and lose an accepted prerequisite.
+            return self._revise_phrases(
+                plan, state, plan.intents, unlocked, tuple(bans), trace, completed,
+                matching, feedback, preferences,
+            )
         intents = plan.intents
         if revised_intents is not None:
             if isinstance(revised_intents, str) or any(
@@ -1035,6 +1224,10 @@ class Planner:
             matching == "classic" and (note or described) and plan.request
             and isinstance(self.itemizer, GuidedItemizer)
             and not any(map(has_named_owner, plan.intents))
+            and not (
+                isinstance(self._phrases, CommandIndex)
+                and any(map(self._phrases.qualified, plan.intents))
+            )
         ):
             try:
                 with outside("clew.plugin.itemizer_guided", clew_request=plan.request):
@@ -1069,7 +1262,9 @@ class Planner:
         phrase_plan = any("phrase" in s.scores for s in plan.steps)
         retry_gap = matching != "classic" and all(s.step is None for s in plan.steps)
         # A presentation preference is never permission to discard the owner.
-        owned = any(map(has_named_owner, intents))
+        owned = any(map(has_named_owner, intents)) or (
+            isinstance(self._phrases, CommandIndex) and any(map(self._phrases.qualified, intents))
+        )
         if owned or (
             self._phrases is not None and (phrase_plan or retry_gap)
             and (not preferences_changed or matching != "classic")
@@ -1403,6 +1598,10 @@ class Planner:
                     for s in steps
                 ],
             }
+        reason = None
+        if not complete:
+            reason = route.failure if matches else "unverified_request"
+            annotate(clew_verification_failure=reason)
         annotate(clew_plan_steps=len(steps), clew_complete=complete)
         return Plan(
             intents,
@@ -1413,6 +1612,7 @@ class Planner:
             bindings=route.bindings if complete else {},
             deferred_slots=frozenset(route.deferred_slots) if complete else frozenset(),
             requires_review=complete and any(m.approximate for m in matches),
+            handoff_reason=reason,
         )
 
     def _empty_trace(self, intents: tuple[str, ...]) -> RankingTrace:
@@ -1435,6 +1635,7 @@ class _PhraseRoute:
         self._current_bindings: dict[str, str] = {}
         self._varying_slots: set[str] = set()
         self.deferred_slots: set[str] = set()
+        self.failure = "unverified_route"
 
     def delegate(self, matches: Sequence[PhraseMatch]) -> bool:
         """Propose one selection and its read-only consequences without guessing a value."""
@@ -1484,7 +1685,7 @@ class _PhraseRoute:
                 # The next action must select a child of the preceding record
                 # or inspect it. A delegated selection never authorizes a write.
                 if (
-                    match.choice or match.values or match._names_record()
+                    match.choice or match.values or match.qualifier or match._names_record()
                     or not selection_only(step) or slots_of(step)
                     or step.requires != {Fact.of("selected", **{subject: WILDCARD})}
                 ):
@@ -1500,6 +1701,7 @@ class _PhraseRoute:
                 step, changes, self.state.pins, lib.content_widgets,
                 self.planner.config.pin_content_facts,
             ):
+                self.failure = "blocked_by_pin"
                 return False
             self.steps.append(
                 PlannedStep(
@@ -1525,14 +1727,36 @@ class _PhraseRoute:
                     literal = resolve(match.literal, self.state)
                     annotate(clew_resolved=literal is not None)
                 if literal is not None:
+                    self.failure = "unverified_target"
                     return False
             with outside("clew.plugin.resolve_phrase", clew_step=match.ref):
                 checked = resolve(match, self.state)
                 annotate(clew_resolved=checked is not None)
-        if checked is None or any(checked.bindings.get(k) != v for k, v in match.values.items()):
+        if (
+            checked is None or checked.qualifier != match.qualifier
+            or any(checked.bindings.get(k) != v for k, v in match.values.items())
+        ):
+            self.failure = "unverified_target"
             return False
         if checked.answer is not None and not final:
             return False
+        if match.qualifier:
+            # A row is also a binding. Replace any stale value the caller
+            # supplied as context, even when the template has no slot for it.
+            scenario, _, name = match.ref.rpartition("/")
+            template = self.planner.lib.steps[scenario, name]
+            kind = selection_kind(template.results_in)
+            if not kind or not template.blue or not selection_only(template):
+                return False
+            element, relative = template.blue.element_address
+            row = checked.selections.get(kind)
+            if (
+                not element or not relative or not row or row in {relative, WILDCARD}
+                or row.strip() != row or any(c in row for c in "[]<>/\r\n")
+                or checked.bindings.get(kind, row) != row
+            ):
+                return False
+            checked = replace(checked, bindings={**checked.bindings, kind: row})
         if len(checked.before) > self.planner.config.max_fill_depth:
             return False
         conflicts = {
@@ -1636,6 +1860,17 @@ class _PhraseRoute:
             slots=unbound,
         )
         primary = ref == match.ref
+        if primary and match.qualifier:
+            # Never leave the generic relative key on a scoped selection.
+            # Match the actual row in both the action and the observed result.
+            kind = selection_kind(step.results_in)
+            assert kind and step.blue
+            element, _ = step.blue.element_address
+            target = replace(step.blue, element=f"{element}[{checked.selections[kind]}]")
+            step = replace(
+                step, blue=target, action=match.text, blue_tip=None,
+                orange=target if step.orange == step.blue else step.orange,
+            )
         answer = checked.answer if primary else None
         if answer is not None and (not step.look or step.action or step.blue or step.user_input):
             return False
@@ -1678,6 +1913,7 @@ class _PhraseRoute:
         if pin_violations(
             step, changes, state.pins, lib.content_widgets, self.planner.config.pin_content_facts
         ):
+            self.failure = "blocked_by_pin"
             return False
         self.steps.append(
             PlannedStep(
@@ -1748,6 +1984,7 @@ class _Run:
         ran: Iterable[str] = (),
         ui_preferences: tuple[str, ...] = (),
         keep_authored_intents: bool = False,
+        requested: tuple[PhraseMatch, ...] = (),
     ) -> None:
         self.ran = frozenset((s, k) for s, _, k in (ref.partition("/") for ref in ran))
         # ref -> intents it may not serve; None means every intent.
@@ -1765,7 +2002,7 @@ class _Run:
         self.lib = planner.lib
         self.surface_scores = _surface_scores(ui_preferences)
         self.intents = intents
-        self.authored: dict[int, PhraseMatch] = {}
+        self.authored: dict[int, PhraseMatch] = dict(enumerate(requested))
         self._other_records: dict[tuple[StepKey, int], bool] = {}
         if keep_authored_intents and planner._phrases is not None:
             # A revised clause can match one authored command even when the whole
@@ -1892,6 +2129,16 @@ class _Run:
                     add(self._spec(start, span, d, aligned, used))
         for spec in sorted(seen.values(), key=lambda s: (-s.strength, s.doc, s.span)):
             specs[spec.start].append(spec)
+        if isinstance(self.p._phrases, CommandIndex) and not self.authored:
+            # A complete field, selection or change rules out competing actions
+            # at every level. A whole scenario can otherwise add a contradictory
+            # write to the preceding selection, even before reaching the judge.
+            for i, intent in enumerate(self.intents):
+                refs = {f"{s.scenario}/{s.step_ids[0]}" for s in specs[i] if len(s.step_ids) == 1}
+                if match := self.p._phrases.outcome(intent, refs):
+                    scenario, _, step = match.ref.rpartition("/")
+                    if (scenario, step) in self.p._step_doc:
+                        self.authored[i] = match
         if self.authored:
             for i, choices in enumerate(specs):
                 if i in self.authored:

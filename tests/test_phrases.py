@@ -210,7 +210,11 @@ def test_live_lookup_can_decline_without_asking_the_itemizer_to_guess() -> None:
     p = planner(PICK, PLAY, check=resolve)
     p.itemizer = Split()
     assert p.plan_request("open song Ab4", SCREEN).path == ["GAP"]
-    p.plan_request("something unrelated", SCREEN)
+    assert p.plan_request("something unrelated", SCREEN).path == ["GAP"]
+    assert not calls  # every step would still require a verified phrase
+    mixed = planner(PICK, replace(PLAY, phrases=()), check=resolve)
+    mixed.itemizer = Split()
+    mixed.plan_request("something unrelated", SCREEN)
     assert calls == ["something unrelated"]
     ranked = p.plan(["Play the selected song"], SCREEN, trace=True)
     assert ranked.trace and ranked.trace["intents"]
@@ -304,6 +308,25 @@ def test_specific_prerequisite_and_owner_guard_survive_detour_and_restore() -> N
     tracker.resume(state)
     tracker.run(state)
     assert state.status is PlanStatus.DONE and [s.id for s in driver.executed] == ["play"]
+
+
+def test_rejecting_only_the_last_step_does_not_resplit_a_review() -> None:
+    class KeepWording:
+        def itemize_guided(self, request, previous, feedback):
+            pytest.fail("No new wording to interpret")
+
+        def itemize(self, request):
+            pytest.fail("The steps already exist")
+
+    p = planner(PICK, READ, check=resolve)
+    p.itemizer = KeepWording()
+    original = p.plan_request("open song Ab3 and read the title", SCREEN)
+    review = replace(original, requires_review=True)
+    revised = p.replan(review, [1], SCREEN, require_guidance=True)
+    assert revised.path == ["music/pick", "GAP"]
+    assert revised.steps[0] == original.steps[0]
+    assert revised.intents == original.intents and revised.requires_review
+    assert revised.rejections[0].ref == "music/read"
 
 
 def test_review_cannot_change_a_verified_id_or_replay_a_rejected_step() -> None:

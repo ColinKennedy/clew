@@ -93,6 +93,16 @@ try “open the latest version” and “open the latest take”, then “open
 the newest version” and “open the newest take”. If you also write “show
 the newest version”, ClewKit can reuse “take” there. Keep the examples
 on the same step. “Latest” and “selected” can point to different records.
+
+For a change, include both the operation and its result. For instance,
+put “start the task”, “begin work on the task” and “set the task to in
+progress” beside a step that requires the selected task and sets its
+status to `in_progress`. This gives ClewKit evidence for “move the task
+into work” and “mark the task as started”. A step that sends the task
+for review cannot satisfy “set it to in progress”, even if people often
+send a task for review just after selecting it. The [four small example
+apps](../tests/fixtures/outcomes/README.md) show how to test similar
+commands and near misses with pytest, without a model.
 Test with an older record selected so you can tell the difference.
 
 ## Optional · Accept free text and handle uncovered requests
@@ -148,7 +158,10 @@ session = Session(planner, PlanTracker(app, library=planner.lib), Help())
 
 def handle(request: str) -> bool:
     plan = planner.plan_request(request, app.observe())
-    if plan.gaps and request != "help":
+    if plan.cancelled:
+        return True
+    if plan.handoff is not None and request != "help":
+        print(plan.handoff["detail"], plan.handoff["request"])
         return False
     events = session.start_plan(plan)
     assert session.state is not None and session.state.status == PlanStatus.DONE, events
@@ -160,6 +173,7 @@ for text, expected in (
     ("Open shot sh0040", "sh0040"),
     ("pull up sh0050", "sh0050"),
     ("go to shot sh0040", "sh0040"),
+    ("open sh0050. Actually, never mind.", "sh0040"),
     ("help", "sh0040"),
 ):
     assert handle(text)
@@ -190,12 +204,16 @@ after changing comments. Rebuild the search index when you change action
 text or tips.
 
 `plan_request` checks the entire request before calling your optional
-itemizer. An unrelated request or a request missing its starting selection
-can still go through normal planning with an itemizer. If the current screen
-supports only part of a request, two steps tie or a lookup fails within
-the current selection, you get one gap. You can ask a question, show help
-or let your host handle that gap. The example above handles “help” and
-choosing a shot. Leave `resolve_phrase` out for simple steps with no slots.
+itemizer. A planner with examples can do this without AI. If the screen
+supports only part of a request, two actions still tie or a lookup
+fails, classic matching returns one gap with the original words.
+This keeps a splitter from losing a condition or changing the target.
+Your host can check the request against live data or use its AI to
+[interpret the missing part](#let-the-host-interpret-an-uncertain-request).
+Ask a question if the meaning is still unclear. In a mixed library an
+unrelated request can still reach the itemizer for steps without examples.
+The example above handles “help” and choosing a shot. Leave `resolve_phrase`
+out for simple steps with no slots.
 
 For larger apps, check the current parent in `state.selection` and require
 one exact record. For instance, the same shot code might exist in two
@@ -209,6 +227,19 @@ If an action leaves an enclosing selection intact, list its kind in
 keep `project` available while resolving the next shot in the request.
 ClewKit checks each step's requirements and pins. When the user changes
 the selected record before an action, the tracker pauses.
+
+For “select the latest anim version”, the first row of the whole list
+may be a compositing version. When the existing example selects the
+latest version using a target such as `version_list/row[latest]`,
+ClewKit can pass the extra word `anim` in `match.qualifier`. Filter the
+current shot's records first, then find the newest version in that
+group. If the group is clear and the row exists, return
+`PhraseResolution(qualifier=match.qualifier, selections={"version": row.id})`.
+ClewKit puts that exact ID in the target, expected result and proposal.
+Return `None` for an unknown group, multiple possible groups or no row.
+If the host does not confirm the extra word, the request stays uncovered.
+This works for a single word between the ordering and the record type,
+such as “newest signed draft”. It needs no example per group.
 
 For a step that only selects one record, a user can write “open sh0150
 then 0130 and 0010”. ClewKit carries the letters from the last ID across
@@ -324,7 +355,7 @@ assert retry.revision == 1 and retry.plan.path == ["GAP"]
 
 # 3. Values can be typed by the user (or filled in by your AI) at any time.
 session.bind({"shot": "sh0040"})
-session.propose("open shot in the shot list then help")
+session.propose("open shot in the shot list")
 session.bind({"shot": "sh0050"})
 events = session.approve()
 assert session.state is not None and session.state.status == PlanStatus.DONE, events
@@ -364,12 +395,49 @@ applied. Call `approve` to run the correction. The ban also applies when the
 tracker looks for an automatic repair step. `session.discard()` drops the
 revision and keeps the original plan's completed or paused status.
 
-A request that no scenario covers is not an error. `PlanTools.propose_plan`
-returns `covered: false`, the `uncovered_intents` and a `guidance` text. The
-text tells the calling agent that this is not a dead end: do that part another
-way, rephrase, or ask the user a follow-up question. `approve_plan` on a plan
-with nothing covered fails with the same text. A partly covered plan can still
-run, and the guidance names only the uncovered part.
+### Let the host interpret an uncertain request
+
+Try the original words locally first. “Please open channel C8 and mute
+it” can run directly. “Mute C7 or C8, whichever is feeding back” needs
+information the mixer example cannot verify. Selecting C7 first would
+already change the screen.
+
+Check the result of `PlanTools.propose_plan` in this order.
+
+1. If `cancelled` is true, stop. A final “Actually, never mind” leaves
+   no steps, no gap and no request for an agent. Quoted words in a
+   note remain part of the note.
+2. If `handoff` is present, nothing ran. It contains the original
+   `request`, a `reason`, a short `detail` and the active `pins`.
+   Read the whole message in context, including any corrections near
+   the end. Have the host check the app's data or use its AI. Ask the
+   person only if there is still a choice they need to make.
+3. If the meaning is clear, the host can call `propose_plan` once more
+   with equivalent wording. Preserve every condition, ID, owner, quoted
+   value and requested action in order. The new proposal goes through
+   the same record, requirement and pin checks and can auto-run. Never
+   retry by stripping a condition or a pin. A blocked control needs
+   the user's intervention.
+4. For a covered request, check `auto_started` before showing a review.
+   A partly covered plan can still run. Its `uncovered_intents` and
+   `guidance` describe only the missing parts. A known step missing a
+   value can still use the normal gap filler.
+
+For Python callers the same fields are `plan.cancelled` and
+`plan.handoff`. Check them before calling `Session.start_plan`.
+If the host accepts replies during a review, check
+`clew.is_withdrawal(message)` before treating a reply as a slot value
+or a correction. Call `session.discard()` to close that review.
+Use the same check when a running plan is waiting for input. For
+example, treat “Cancel” as a withdrawal before accepting it as a name.
+`session.classify(message)` returns `Turn.ABANDON` for an explicit stop
+before consulting a classifier. Pass that turn to `session.turn` to
+clear a running plan and its open question. Passing a cancellation to
+`propose_plan` leaves no proposal to approve.
+
+An entirely uncovered proposal has `covered: false` and cannot be
+approved through `approve_plan`. See the
+[conversation tests](design/conversational-handoff.md) for examples.
 
 Plan steps with `needs_host_help: true` are gaps. The host chooses how to
 handle them, such as using app logic, asking the user, or using an AI model.
@@ -596,7 +664,7 @@ The setting lasts until you change it or the session ends.
 
 | Value | How ClewKit handles a request |
 |---|---|
-| `classic` | The original behavior and the default. Try local phrases first. When needed, the configured Itemizer can split the request and the Judge can break ties separately. |
+| `classic` | The default. Check the full phrase and its declared result locally. An optional Itemizer can split unrelated requests and a Judge can break ties in ranked search. |
 | `batched` | Keep confident phrase matches local. Split other requests locally and send all uncertain matches in one call to the batch judge. |
 | `ai` | Also ask the batch judge to check confident matches, even if there is only one candidate. |
 
@@ -606,7 +674,7 @@ host can call `propose_plan` with
 The next call uses the session default again. To retry an uncovered
 one-step request with AI, call `revise_plan` with
 `{"rejected_steps":[1],"matching":"ai"}`.
-Use `"matching":"classic"` to select the original algorithm for one call.
+Use `"matching":"classic"` to select the default algorithm for one call.
 Omit `matching` to use the session default. Only set a persistent preference
 when the user requests it.
 

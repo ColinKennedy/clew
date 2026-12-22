@@ -11,7 +11,9 @@ from request_suite import (
     REFUSALS,
     SUCCESSES,
     SUPPORTED,
+    WITHDRAWALS,
     UnexpectedAI,
+    assert_refusal,
     initial,
     modifiers,
 )
@@ -51,7 +53,7 @@ def test_refusals_and_scope_changes_never_produce_a_partial_plan(planners):
     planner = planners(SplitRecorder())
     for case in REFUSALS:
         plan = planner.plan_request(case["request"], initial(case))
-        assert plan.path == ["GAP"], case["request"]
+        assert_refusal(plan, case["request"])
     for case in SUPPORTED:
         for text in modifiers(case["request"]):
             assert planner.plan_request(text, initial(case)).path == ["GAP"], text
@@ -146,6 +148,11 @@ def test_replay_every_measured_plan_and_target(planners, local):
                 calls += int(choice is not None and model.choice is None)
             else:
                 plan = local.plan_request(text, initial(case))
+            if text in WITHDRAWALS:
+                # The historical run recorded a gap. Withdrawal now has
+                # no work at all. Keep every other field under comparison.
+                assert expected["path"] == ["GAP"] and plan.cancelled
+                expected["path"] = []
             actual = dict(
                 path=plan.path, bindings=plan.bindings, review=plan.requires_review, calls=calls,
                 targets=[

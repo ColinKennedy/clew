@@ -78,14 +78,15 @@ disallow_any_explicit = true
 disallow_any_unimported = true
 
 [dependency-groups]
+test = ["pytest>=9.2.0"]
 dev = [
+    { include-group = "test" },
     "lapsed>=3.4.0",
     "matplotlib>=3.11.2",
     "mypy>=2.5.0",
     "opentelemetry-sdk>=1.30",
     "privata>=0.11.1",
     "pyside6>=6.12.1",
-    "pytest>=9.2.0",
     "pytest-qt>=4.5.0",
     "qtpy>=2.4.3",
     "ruff>=0.17.8",

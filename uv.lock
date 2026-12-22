@@ -427,6 +427,9 @@ dev = [
     { name = "tree-sitter-qmljs" },
     { name = "types-pyyaml" },
 ]
+test = [
+    { name = "pytest" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -465,6 +468,7 @@ dev = [
     { name = "tree-sitter-qmljs", specifier = ">=0.3.1" },
     { name = "types-pyyaml", specifier = ">=6.0.12.20261217" },
 ]
+test = [{ name = "pytest", specifier = ">=9.2.0" }]
 
 [[package]]
 name = "click"
