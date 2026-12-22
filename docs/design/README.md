@@ -24,7 +24,9 @@ commands and animation timings belong to that app.
 - [Compare two scenario directories](../README.md#check-a-scenario-edit)
   to see which search text, example values and actions changed.
 - [Optional host integration](optional-host.md) explains local and CI setup.
-
+- [Conversational requests](conversational-handoff.md) need the full
+  wording when a host interprets an uncertain instruction. See the paired
+  tests for local completions, handoffs and cancellations.
 - [Short plans can start automatically](short-plan-auto-run.md) when a strong
   scenario phrase covers the request. The default limit is one step.
   The host uses a four-step limit and omits the card for immediate completion.

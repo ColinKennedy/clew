@@ -28,3 +28,14 @@ of **both** records. The driver never reads the expected result.
 may stop or succeed, but every new success must pass the same checks.
 Add successful IDs to the list after verifying a gain. Keep requests,
 scenario wording and expected outcomes frozen during an experiment.
+
+## Conversation variants
+
+Each row of `conversation.tsv` points to one successful case above.
+The plain, casual and rambling versions have the same intended result.
+The uncertain and verbose versions require interpretation before acting.
+Their shared case ID gives the starting screen only. It does **not** give
+permission to carry out the original action. `paragraphs.json` adds longer
+examples with multiple paragraphs, quotations, or late changes of mind.
+Keep all the original spaces, punctuation, line breaks and identifiers
+when returning any of these to the host.
