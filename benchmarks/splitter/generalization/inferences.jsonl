@@ -1,15 +1,3 @@
-{"step": "check-review", "first": "check the job monitor", "second": "show the job monitor", "source": "check the review result", "result": "show the review result"}
-{"step": "open-latest", "first": "bring up the newest version", "second": "open the newest version", "source": "open the most recent take", "result": "bring up the most recent take"}
-{"step": "pick-project", "first": "open project <project>", "second": "select project <project>", "source": "select the <project> project", "result": "open the <project> project"}
-{"step": "pick-shot", "first": "go to shot <shot>", "second": "open shot <shot>", "source": "open <shot>", "result": "go to <shot>"}
-{"step": "pick-shot", "first": "open shot <shot>", "second": "pull up shot <shot>", "source": "open <shot>", "result": "pull up <shot>"}
-{"step": "play-preview", "first": "play the selected version", "second": "watch the selected version", "source": "play the latest take", "result": "watch the latest take"}
-{"step": "play-preview", "first": "play the selected version", "second": "watch the selected version", "source": "watch the preview", "result": "play the preview"}
-{"step": "play-preview", "first": "play the selected version", "second": "watch the selected version", "source": "watch the version", "result": "play the version"}
-{"step": "read-status", "first": "check its status", "second": "show its status", "source": "show the status badge", "result": "check the status badge"}
-{"step": "read-status", "first": "display the status badge", "second": "show the status badge", "source": "display the review status", "result": "show the review status"}
-{"step": "read-status", "first": "display the status badge", "second": "show the status badge", "source": "show its status", "result": "display its status"}
-{"step": "read-status", "first": "read its status", "second": "show its status", "source": "show the status badge", "result": "read the status badge"}
-{"step": "read-version-notes", "first": "read the review notes", "second": "show the review notes", "source": "read latest version's notes", "result": "show latest version's notes"}
-{"step": "read-version-notes", "first": "read the review notes", "second": "show the review notes", "source": "read notes", "result": "show notes"}
-{"step": "read-version-notes", "first": "read the review notes", "second": "show the review notes", "source": "read the comments on this version", "result": "show the comments on this version"}
+version https://git-lfs.github.com/spec/v1
+oid sha256:56d38a9e737f2f6d9046bcf519c62630ae48063bf39f73f7fe3d8a15502d16d9
+size 2455

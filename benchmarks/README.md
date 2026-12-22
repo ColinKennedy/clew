@@ -1,4 +1,9 @@
-# clewkit benchmarks
+# ClewKit benchmarks
+
+Run `git lfs pull` before replaying saved responses or analyzing raw results.
+Git LFS holds per-run measurements, model responses, detailed grading and
+audit logs. Scripts, authored inputs, Markdown and aggregate summaries such
+as `results/slm/table.json` and `results/e2e/stats.json` use regular Git.
 
 Model-agnostic speed and quality measurements for clewkit's AI plugins. Analysis and results: [BENCHMARKS.md](../BENCHMARKS.md).
 The cases and scenarios come from the reference app (`../host`); pass `--scenarios` and `--cases` to use your own.

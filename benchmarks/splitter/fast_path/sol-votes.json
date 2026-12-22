@@ -1,22 +1,3 @@
-{
-  "[\"Read the latest version's notes\", [[\"select-latest-version\", \"read-version-notes\"], [\"open-latest\", \"read-version-notes\"]]]": [
-    0,
-    16942.341300018597
-  ],
-  "[\"Show me the notes for the newest version\", [[\"select-latest-version\", \"read-version-notes\"], [\"open-latest\", \"read-version-notes\"]]]": [
-    0,
-    2061.9363999867346
-  ],
-  "[\"Show the notes for the latest version\", [[\"select-latest-version\", \"read-version-notes\"], [\"open-latest\", \"read-version-notes\"]]]": [
-    0,
-    1983.7483000010252
-  ],
-  "[\"Read me the notes on the latest version\", [[\"select-latest-version\", \"read-version-notes\"], [\"open-latest\", \"read-version-notes\"]]]": [
-    0,
-    1884.7761999932118
-  ],
-  "[\"Could you read the notes for the newest version of sh0040?\", [[\"select-latest-version\", \"read-version-notes\"], [\"open-latest\", \"read-version-notes\"]]]": [
-    0,
-    10455.423300008988
-  ]
-}
+version https://git-lfs.github.com/spec/v1
+oid sha256:8b10e7eedf293d45714c77d1e4db9cb7b93ff2f87797ad5c7e98a06962abb526
+size 942
