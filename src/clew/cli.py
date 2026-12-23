@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 
 def _read_results(path: Path) -> list[Result]:
     with span("clew.load.results", clew_path=path.as_posix()):
-        return cast("list[Result]", json.loads(path.read_text(encoding="utf-8")))
+        return cast("list[Result]", json.loads(path.read_text(encoding="utf-8-sig")))
 
 
 def _subcommands(
@@ -164,6 +164,7 @@ def _build_parser() -> argparse.ArgumentParser:
     evaluate_parser.add_argument("--index", type=Path, required=True)
     evaluate_parser.add_argument("--config", type=Path)
     evaluate_parser.add_argument("--repeats", type=int, default=1)
+    evaluate_parser.add_argument("--tag", help="date, release version, or text label")
     from clew.evaluation import Guidance
 
     variants = evaluate_parser.add_mutually_exclusive_group()
@@ -173,6 +174,7 @@ def _build_parser() -> argparse.ArgumentParser:
     evaluate_parser.add_argument("--min-route-score", type=float)
     evaluate_parser.add_argument("--agent", metavar="MODULE:ATTR")
     evaluate_parser.add_argument("--gap-judge", metavar="MODULE:ATTR")
+    evaluate_parser.add_argument("--route-judge", metavar="MODULE:ATTR")
     evaluate_parser.add_argument(
         "--label",
         action="append",
@@ -211,6 +213,7 @@ def _build_parser() -> argparse.ArgumentParser:
     grade_parser.add_argument("cases", type=Path)
     grade_parser.add_argument("results", type=Path)
     grade_parser.add_argument("--min-route-score", type=float, required=True)
+    grade_parser.add_argument("--route-judge", metavar="MODULE:ATTR")
     grade_parser.add_argument("--output", type=Path, required=True)
 
     sweep_parser = sub.add_parser(
@@ -240,7 +243,12 @@ def _build_parser() -> argparse.ArgumentParser:
     plot_parser = sub.add_parser(
         "plot", add_help=False, help="plot evaluation results or a weight sweep"
     )
-    plot_parser.add_argument("results", type=Path)
+    plot_parser.add_argument("results", type=Path, nargs="*")
+    plot_parser.add_argument(
+        "--tagged", action="append", nargs=2, metavar=("TAG", "REPORT"),
+        help="include a saved attempt report under TAG without changing the source (repeatable)",
+    )
+    plot_parser.add_argument("--case")
     plot_parser.add_argument("--output", type=Path, required=True)
 
     thresholds_parser = sub.add_parser(
@@ -274,7 +282,15 @@ def _build_parser() -> argparse.ArgumentParser:
 
 def _evaluate(args: argparse.Namespace) -> int:
     from clew.config import RankingConfig
-    from clew.evaluation import Agent, GapJudge, evaluate, load_cases, write_json
+    from clew.evaluation import (
+        Agent,
+        GapJudge,
+        RouteJudge,
+        evaluate,
+        load_cases,
+        review_routes,
+        write_json,
+    )
     from clew.planning import Planner
 
     label = _parse_labels(args.label, args.model)
@@ -299,34 +315,56 @@ def _evaluate(args: argparse.Namespace) -> int:
         agent=agent,
         gap_judge=gap_judge,
         label=label,
+        tag=args.tag,
     )
     write_json(args.output, report)
+    if args.route_judge:
+        review_routes(report, cast(RouteJudge, _load_hook(args.route_judge)))
+        write_json(args.output, report)
     if args.chart:
         from clew.plotting import try_plot
 
         try_plot(args.output, args.chart)
-    return int(any("grade" in row and not row["grade"]["passed"] for row in report))
+    return int(any(
+        "error" in row or ("grade" in row and not row["grade"]["passed"]) for row in report
+    ))
 
 
 def _grade(args: argparse.Namespace) -> int:
 
-    from clew.evaluation import load_cases, write_json
+    from clew.evaluation import RouteJudge, load_cases, review_routes, write_json
     from clew.run_scoring import grade_run
+    from clew.turn_scoring import assess, thaw_end
 
     cases = {case.name: case for case in load_cases(args.cases)}
     rows = _read_results(args.results)
     for row in rows:
-        case = cases[row["case"]]
+        reference = row.get("reference")
+        if reference is None:
+            case = cases[row["case"]]
+            expected, actual, end = case.expected, case.graded_path(row["actual"]), case.end
+        else:
+            expected = tuple(row["expected"])
+            actual = [ref for ref in row["actual"] if not reference["reject"] or ref != "GAP"]
+            end = thaw_end(reference["end"])
         row["grade"] = grade_run(
-            case.expected,
-            case.graded_path(row["actual"]),
+            expected,
+            actual,
             row.get("record"),
             threshold=args.min_route_score,
-            expected_end=case.end,
+            expected_end=end,
             allowed_widgets=row.get("allowed_widgets", ()),
         )
+        if "record" in row and "reference" in row:
+            row["assessment"] = assess(
+                row["record"], row["reference"]["steps"], expected,
+                actual, end, row.get("allowed_widgets", ()),
+            )
     write_json(args.output, rows)
-    return int(any(not row["grade"]["passed"] for row in rows))
+    if args.route_judge:
+        review_routes(rows, cast(RouteJudge, _load_hook(args.route_judge)))
+        write_json(args.output, rows)
+    return int(any("error" in row or not row["grade"]["passed"] for row in rows))
 
 
 def _parse_labels(pairs: Sequence[str], model: str | None) -> dict[str, str]:
@@ -432,7 +470,31 @@ def _thresholds(args: argparse.Namespace) -> int:
 def _plot(args: argparse.Namespace) -> int:
     from clew.plotting import plot
 
-    plot(args.results, args.output)
+    paths = args.results
+    tagged = args.tagged or []
+    if not paths and not tagged:
+        raise ValueError("supply at least one report or --tagged TAG REPORT")
+    html = args.output.suffix.lower() == ".html"
+    if not html and len(paths) == 1 and not tagged:
+        plot(paths[0], args.output, case=args.case)
+        return 0
+    rows = [row for path in paths for row in _read_results(path)]
+    for tag, path in tagged:
+        if not tag.strip():
+            raise ValueError("run tag cannot be blank")
+        for row in _read_results(Path(path)):
+            rows.append({**row, "label": {**row.get("label", {}), "tag": tag}})
+    if any(not {"case", "expected", "actual"} <= row.keys() for row in rows):
+        raise ValueError("combined reports must contain evaluation attempts")
+    selected = [row for row in rows if args.case is None or row["case"] == args.case]
+    if not selected:
+        raise ValueError("no matching evaluation attempts")
+    if html:
+        from clew.matrix import write_matrix_html
+
+        write_matrix_html(args.output, selected)
+    else:
+        plot(selected, args.output)
     return 0
 
 

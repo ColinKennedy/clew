@@ -791,6 +791,33 @@ def test_agent_attempt_spans_and_grading() -> None:
     assert agent.call_args.args[1][-1]["steps"][0]["blue"] == "chat"
     assert {
         "clew.pytest.collect", "clew.pytest.discover", "clew.pytest.run", "clew.pytest.agent",
+        "clew.evaluate.assess",
     } <= set(names())
     with pytest.raises(AssertionError, match="No end state was recorded"):
         attempt.run(planner, report, lambda *_: ["plain/open-chat"])
+
+
+def test_route_review_and_permutation_plot_spans(tmp_path: Path) -> None:
+    from clew import Planner, SearchIndex
+    from clew.evaluation import AgentRun, Case, evaluate, review_routes, write_json
+    from clew.model import ObservedState, Scenario, Step
+    from clew.plotting import plot
+    from clew.run_scoring import record_state
+
+    library = {"plain": Scenario("Open chat", (Step("open-chat", action="Open chat"),))}
+    planner = Planner(library, SearchIndex.build(library))
+    case = Case("plain", "Open chat", ("Open chat",), ("plain/open-chat",))
+    state = record_state(ObservedState())
+    _EXPORTER.clear()
+    attempt = AgentRun(case.expected, record={"start": state, "end": state, "events": []})
+    rows = evaluate([case], planner, agent=lambda *_: attempt)
+
+    def fail(_evidence: dict[str, object]) -> object:
+        raise TimeoutError("judge timed out")
+
+    review_routes(rows, fail)
+    assert rows[0]["review_error"] == "judge timed out"
+    report = tmp_path / "report.json"
+    write_json(report, rows)
+    plot(report, tmp_path / "permutations.png")
+    assert {"clew.evaluate.route_judge", "clew.write.permutation_plot"} <= set(names())

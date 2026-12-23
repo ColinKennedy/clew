@@ -57,9 +57,10 @@ class AgentTest:
             )
         row["repeat"] = self.repeat
         grade = row["grade"]
-        if not grade["passed"]:
+        if "error" in row or not grade["passed"]:
             raise AssertionError(
                 f"{self.id}: expected {row['expected']}, got {row['actual']}, grade {grade}"
+                + (f", {row['error']}" if "error" in row else "")
             )
         return row
 

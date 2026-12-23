@@ -17,7 +17,10 @@ commands and animation timings belong to that app.
 
 ## What ships today
 
-- [Agent attempts in pytest](pytest-agentic.md) covers discovery and selection.
+- [Agent attempts in pytest](pytest-agentic.md) covers discovery, selection and
+  [traversal grading](pytest-agentic.md#traversal-grading-and-the-gap-judge).
+  The [per-turn scoring plan](turn-scoring-plan.md) covers offline grading,
+  tagged evaluation batches and optional independent review.
 
 - [Names in ranked search](ranked-names.md) keep a requested record from
   being replaced by the example. Ambiguous choices pause for review.

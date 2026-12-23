@@ -259,6 +259,51 @@ to `try_plot` to chart one case. Plotting uses the optional `clewkit[ci]` extra.
 
 ## Compare selected axes
 
+Recorded runs include an `assessment` with outcome coverage, ordered route
+score, event explanations and per-turn points when the host supplies prompt
+boundaries. A verified milestone earns credit once per attempt. Repeated
+unchanged actions, wrong targets and regressions can lower the score. The
+grading threshold still applies to the route and declared end requirements.
+
+Supply `route_judge=` to `evaluate` or `run_matrix`, or pass
+`--route-judge MODULE:ATTR` to `clew evaluate` or `clew grade`. The
+callback receives a frozen evidence dictionary with the request, selected
+guidance, reference, actual route and host observations. Return fulfillment
+and efficiency from 0 to 1, a reason and optional zero-based event indices.
+Return `{"abstain": true, "reason": "..."}` if evidence is insufficient.
+The report preserves the assessment when review fails.
+
+With `clewkit[ci]`, run `clew plot matrix.json --output matrix.png` to
+regenerate a chart from saved results. The chart plots each attempted case
+and condition, shows individual scores and means, and prints available
+scores over total attempts. Matrix HTML offers selectable metrics and each
+cell links to its recorded attempts.
+Use an `.html` output path with `clew plot` to rebuild the interactive view
+from saved results without the plotting extra.
+
+### Tag batches for comparison
+
+Tag each batch when you run it and keep its saved JSON for later comparisons.
+For a day-by-day history, use the run date in `YYYY-MM-DD` form, such as
+`2026-12-22`. If you run several batches on one day, keep the date first
+in tags such as `2026-12-22 batch 2`. For release comparisons, use the
+version under test, such as `v0.1.0-beta.1` or `v0.2.1`.
+
+Pass `--tag v0.2.1` to `clew evaluate`, or call
+`evaluate(..., tag="v0.2.1")` or `run_matrix(..., tag="v0.2.1")` in Python.
+The tag is saved as `label.tag` on each attempt. A tag supplied directly
+takes precedence over a `tag` in the existing labels. Text labels such as
+`batch 2` also work. Untagged attempts remain visible.
+
+Compare multiple tagged reports with
+`clew plot earlier.json later.json --output comparison.html`.
+For a report saved without tags, use the repeatable
+`--tagged TAG REPORT` option to label it for this plot. The original JSON
+stays as saved. Choose **Run tag** as a filter or an axis. Dates come first
+in chronological order, then versions in SemVer order, then text labels
+in natural numeric order. Prerelease numbers sort numerically and
+prereleases precede the matching final version. Untagged attempts come last.
+
 Use `clew.matrix.conditions` to expand named weight, threshold and system-prompt
 variants alongside guidance modes and pairs of agent and model names. Pass the
 scenario cases and a host adapter to `clew.matrix.run_matrix`. The adapter receives

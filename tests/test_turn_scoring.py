@@ -1,0 +1,117 @@
+from collections.abc import Sequence
+
+import pytest
+
+from clew import Fact, ObservedState, Planner, SearchIndex, Step, Target
+from clew.evaluation import AgentRun, Case, evaluate
+from clew.model import Scenario
+from clew.run_scoring import ExpectedEnd, RunEvent, RunRecord, record_state
+from clew.turn_scoring import assess, reference_steps
+
+
+def shot(value: str) -> Fact:
+    return Fact.of("selected", shot=value)
+
+
+STEP = Step("pick", blue=Target.parse("shots/row[sh0010]"), results_in=frozenset({shot("sh0010")}))
+ROUTE = ("shots/pick",)
+END = ExpectedEnd(facts=STEP.results_in)
+
+
+def recorded(selected: Sequence[str]) -> RunRecord:
+    def state(value: str):
+        return record_state(
+            ObservedState(visible=frozenset({"shots"}), facts=frozenset({shot(value)}))
+        )
+
+    events = [
+        RunEvent(
+            id=str(i),
+            action="select",
+            target=f"shots/row[{value}]",
+            ok=True,
+            after=state(value),
+            turn="first" if i < 3 else "second",
+        )
+        for i, value in enumerate(selected)
+    ]
+    return RunRecord(
+        version=1,
+        start=state("unset"),
+        events=events,
+        end=state(selected[-1]),
+        turns=[
+            {"id": key, "role": "traversal", "reply": "", "stop": "end_turn", "tools": []}
+            for key in ("first", "second", "text-only")
+        ],
+    )
+
+
+@pytest.mark.parametrize("spams", [1, 10, 100])
+def test_duplicate_and_undo_cannot_earn_credit(spams: int) -> None:
+    def score(*selected: str):
+        return assess(recorded(selected), reference_steps([STEP]), ROUTE, ROUTE, END, ["shots"])
+
+    clean = score("sh0010")
+    spam = score("sh0010", *["sh0010"] * spams)
+    struggle = score("sh0020", "sh0030", "sh0010")
+    cycles = score("sh0010", *["sh0020", "sh0010"] * spams)
+    assert clean["points"] == 10
+    assert spam["points"] == 10 - spams
+    assert struggle["points"] == 4
+    assert cycles["points"] == 10 - spams * 8
+    assert struggle["outcome_score"] == cycles["outcome_score"] == 1
+
+
+def test_transport_replay_and_linked_failure_count_once() -> None:
+    record = recorded(["sh0010"])
+    failed = RunEvent(
+        id="failed",
+        action="select",
+        target="shots/row[bad]",
+        ok=False,
+        after=record["start"],
+        turn="first",
+        tool="tool-1",
+    )
+    record["events"][:0] = [failed, failed]
+    record["turns"][0]["tools"] = [{"id": "tool-1", "name": "select", "status": "failed"}]
+    report = assess(record, reference_steps([STEP]), ROUTE, ROUTE, END, ["shots"])
+    assert report["points"] == 7
+    assert report["counts"]["failed"] == 1
+    assert report["counts"]["milestone"] == 1
+
+
+def test_cue_only_click_can_be_valid_without_an_observed_change() -> None:
+    step = Step("play", blue=Target.parse("preview/play_button"))
+    state = record_state(ObservedState(visible=frozenset({"preview"})))
+    click = RunEvent(action="select", target="preview/play_button", ok=True, after=state)
+    record = RunRecord(start=state, end=state, events=[click, click])
+    route = ("preview/play",)
+    report = assess(record, reference_steps([step]), route, route, None, ["preview"])
+    assert report["points"] == -1
+    assert report["counts"] == {"blue": 1, "redundant": 1}
+
+
+def test_review_after_attempts_and_only_receives_frozen_evidence() -> None:
+    library = {"shots": Scenario("Pick", (STEP,))}
+    planner = Planner(library, SearchIndex.build(library))
+    case = Case("pick", "Pick a shot", ("Pick a shot",), ROUTE, steps=(STEP,), end=END)
+    calls = []
+
+    def agent(_case, hints):
+        assert hints == []
+        calls.append("agent")
+        return AgentRun(ROUTE, record=recorded(["sh0010"]))
+
+    def judge(evidence):
+        assert calls[:2] == ["agent", "agent"]
+        calls.append("judge")
+        assert set(evidence) == {"record", "reference", "actual", "expected"}
+        evidence["reference"]["request"] = "changed"
+        return {"fulfillment": 1, "efficiency": 0.8, "reason": "Reached target", "events": [0]}
+
+    rows = evaluate([case], planner, agent=agent, repeats=2, cache_steps=False, route_judge=judge)
+    assert calls == ["agent", "agent", "judge", "judge"]
+    assert all(row["reference"]["request"] == case.request for row in rows)
+    assert all(row["review"]["efficiency"] == 0.8 for row in rows)

@@ -6,18 +6,28 @@ import json
 import math
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import product
 from pathlib import Path
 from time import perf_counter
 
 from clew.config import RankingConfig
-from clew.evaluation import Agent, Case, Guidance, Result, evaluate, write_json
+from clew.evaluation import (
+    Agent,
+    Case,
+    Guidance,
+    Result,
+    RouteJudge,
+    evaluate,
+    review_routes,
+    write_json,
+)
 from clew.planning import Planner
 from clew.plotting import try_plot
+from clew.run_tags import ordered_tags
 from clew.telemetry import span
 
-__all__ = ["Condition", "conditions", "run_matrix"]
+__all__ = ["Condition", "conditions", "run_matrix", "write_matrix_html"]
 
 _NUMERIC = RankingConfig.numeric_settings()
 _THRESHOLDS = {name for name in _NUMERIC if not name.startswith("weights.")}
@@ -96,6 +106,8 @@ def run_matrix(
     min_route_score: float = 1.0,
     preview: bool = False,
     jobs: int = 1,
+    route_judge: RouteJudge | None = None,
+    tag: str | None = None,
 ) -> list[Result]:
     """Parallel runs require a picklable planner and callbacks.
 
@@ -105,6 +117,10 @@ def run_matrix(
         raise ValueError("invalid cases, matrix, repeats or route score")
     if len({case.name for case in cases}) != len(cases):
         raise ValueError("matrix cases require unique names")
+    if tag is not None:
+        if not tag.strip():
+            raise ValueError("run tag cannot be blank")
+        cells = [replace(cell, label={**cell.label, "tag": tag}) for cell in cells]
     manifest = {
         "jobs": jobs,
         "cases": [case.name for case in cases],
@@ -135,14 +151,24 @@ def run_matrix(
     manifest["batch_wall_s"] = perf_counter() - started
     write_json(output / "matrix-plan.json", manifest)
     write_json(output / "matrix.json", rows)
-    payload = json.dumps({"plan": manifest, "rows": rows}).replace("<", "\\u003c")
-    with span("clew.write.matrix_html", clew_path=(output / "matrix.html").as_posix()):
-        template = Path(__file__).with_name("matrix.html").read_text(encoding="utf-8")
-        (output / "matrix.html").write_text(
-            template.replace("__MATRIX_DATA__", payload), encoding="utf-8"
-        )
+    if route_judge is not None:
+        review_routes(rows, route_judge)
+        write_json(output / "matrix.json", rows)
+    write_matrix_html(output / "matrix.html", rows, manifest)
     try_plot(output / "matrix.json", output / "matrix.png")
     return rows
+
+
+def write_matrix_html(
+    output: Path, rows: Sequence[Result], manifest: Mapping[str, object] | None = None
+) -> None:
+    tags = ordered_tags(row.get("label", {}).get("tag") for row in rows)
+    payload = json.dumps({"plan": manifest or {"attempts": len(rows)}, "rows": rows, "tags": tags})
+    payload = payload.replace("<", "\\u003c")
+    with span("clew.write.matrix_html", clew_path=output.as_posix()):
+        template = Path(__file__).with_name("matrix.html").read_text(encoding="utf-8")
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(template.replace("__MATRIX_DATA__", payload), encoding="utf-8")
 
 
 def _run_attempt(
