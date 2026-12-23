@@ -161,6 +161,12 @@ def register(mcp: MCPServer[None], tools: AuthoringTools) -> None:
         return _run("save_scenario", ctx, lambda: tools.save_scenario(draft_id, name))
 
 
+class _LayoutChoice(BaseModel):
+    widget: str
+    step: int | None = None
+    """Where the change starts. Defaults to the step in the review."""
+
+
 def register_planning(
     mcp: MCPServer[None], tools: PlanTools, on_change: Callable[[], None] | None = None
 ) -> None:
@@ -362,6 +368,28 @@ def register_planning(
             async def restore_step_view(step: int, *, ctx: Context) -> _Result:
                 """Restore the first preview of a numbered step. Leave progress unchanged."""
                 return await run("restore_step_view", ctx, lambda: tools.restore_step_view(step))
+
+    if tools.session.layouts.supported:
+
+        @mcp.tool()
+        async def review_layout(*, ctx: Context) -> _Result:
+            """List the panels the user opened, closed or moved during this plan, and the step
+            where each change starts. Saves nothing."""
+            return await run("review_layout", ctx, tools.review_layout)
+
+        @mcp.tool()
+        async def prefer_layout(
+            changes: list[_LayoutChoice] | None = None, *, ctx: Context,
+        ) -> _Result:
+            """On user request, save panels from review_layout for every later run. Omit `changes`
+            to save all of them, or pass [] to close the review without saving."""
+            chosen = None if changes is None else [c.model_dump() for c in changes]
+            return await run("prefer_layout", ctx, lambda: tools.prefer_layout(chosen))
+
+        @mcp.tool()
+        async def use_original_layout(step: int, *, ctx: Context) -> _Result:
+            """On user request, remove the saved layout from a step. The screen stays as it is."""
+            return await run("use_original_layout", ctx, lambda: tools.use_original_layout(step))
 
     if tools.session.explanation_mode is not None:
 

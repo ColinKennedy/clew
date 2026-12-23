@@ -22,8 +22,9 @@ from __future__ import annotations
 
 from bisect import bisect_right
 from collections import defaultdict
-from collections.abc import Hashable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 from clew.config import DEFAULT_CATEGORIES, Fusion, RankingConfig
 from clew.model import (
@@ -38,8 +39,12 @@ from clew.model import (
     WidgetChange,
     WidgetChangeKind,
 )
+from clew.step_layouts import StepLayout
 from clew.templates import RunTemplates
 from clew.visibility import Feature
+
+if TYPE_CHECKING:
+    from clew.planning import PlannedStep
 
 __all__ = [
     "FACTORS",
@@ -184,6 +189,17 @@ class Library:
     targets: dict[StepKey, Screen] = field(default_factory=dict)
     producers: dict[str, list[StepKey]] = field(default_factory=dict)
     content_widgets: dict[tuple[str, str], frozenset[str]] = field(default_factory=dict)
+    preferred_widgets: frozenset[str] = frozenset()
+    """Widgets that a preferred layout changes. Pinning one brings back the step's own layout."""
+    without_preferred: Callable[[frozenset[str]], Mapping[str, Scenario]] | None = None
+    """The same scenarios without the preferred layouts that change these pinned widgets."""
+    step_layouts: dict[StepKey, StepLayout] = field(default_factory=dict, compare=False)
+    """The screens the user prefers. They change how a step looks when it runs, never the plan."""
+    outdated_layouts: frozenset[str] = frozenset()
+    """``scenario/step`` of the steps that changed after their layout was saved."""
+    _pinned: dict[frozenset[str], Library] = field(
+        default_factory=dict, init=False, repr=False, compare=False
+    )
     _templates: RunTemplates = field(
         default_factory=RunTemplates, init=False, repr=False, compare=False
     )
@@ -208,6 +224,40 @@ class Library:
                             content[(fact.name, arg)].add(step.blue.widget)
         self.producers = dict(producers)
         self.content_widgets = {k: frozenset(v) for k, v in content.items()}
+
+    def under(self, pins: Iterable[Pin]) -> Library:
+        """The library to use while ``pins`` hold."""
+        pinned = self.preferred_widgets & {pin.target.widget for pin in pins}
+        if not pinned or self.without_preferred is None:
+            return self
+        if pinned not in self._pinned:
+            self._pinned[pinned] = Library(self.without_preferred(pinned))
+        return self._pinned[pinned]
+
+    def layouts_at(
+        self, steps: Sequence[PlannedStep], index: int
+    ) -> dict[str, tuple[int, WidgetChange]]:
+        """Saved changes that hold at ``steps[index]``: widget -> (index they start at, change).
+
+        A change holds from its own step until a later step changes that widget or needs it open.
+        """
+        held: dict[str, tuple[int, WidgetChange]] = {}
+        if not self.step_layouts:
+            return held
+        for i, planned in enumerate(steps[: index + 1]):
+            if planned.step is None:
+                continue
+            for change in planned.step.changes:
+                held.pop(change.widget, None)
+            scenario, _, step_id = planned.ref.rpartition("/")
+            if saved := self.step_layouts.get((scenario, step_id)):
+                held.update({change.widget: (i, change) for change in saved.changes})
+            for target in (planned.step.blue, planned.step.orange):
+                if target and target.widget in held and held[target.widget][1].kind in (
+                    WidgetChangeKind.HIDE, WidgetChangeKind.COLLAPSE,
+                ):
+                    del held[target.widget]
+        return held
 
     def template(self, scenario: str, step_ids: tuple[str, ...]) -> tuple[Step, ...]:
         """Return the shared template for these ordered step occurrences."""

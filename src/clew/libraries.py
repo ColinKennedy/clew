@@ -13,6 +13,9 @@ scenarios: it gives better results and loads faster.
 The first path is the primary source. If a later folder has a scenario key the primary already
 uses, the later one is kept under ``<folder name>/<key>`` and both stay playable.
 ``Libraries.sources`` says which folder each key came from, so a host can badge them.
+
+Pass the user's own folder as ``user_folder``. Its scenarios are listed in
+``Libraries.user_scenarios`` and get a fixed priority over shipped ones (see ``clew.priority``).
 """
 
 from __future__ import annotations
@@ -40,6 +43,8 @@ class Libraries:
     index: SearchIndex | None
     notes: tuple[str, ...] = field(default=(), compare=False)
     """Things worth telling the user: an index that didn't match, a renamed key, ..."""
+    user_scenarios: frozenset[str] = frozenset()
+    """Keys of the scenarios that came from ``user_folder``."""
 
 
 def _rename(key: str, folder: Path, taken: set[str]) -> str:
@@ -51,6 +56,7 @@ def _rename(key: str, folder: Path, taken: set[str]) -> str:
 
 def load_libraries(
     *paths: Path | str,
+    user_folder: Path | str | None = None,
     vocabulary: Vocabulary | None = None,
     use_meaning: bool = True,
     embedder: Embedder | None = None,
@@ -60,6 +66,7 @@ def load_libraries(
     """Load every scenario folder and index in ``paths``. Raises ``ScenarioError`` on bad files.
 
     Raises ``ValueError`` for a path that is neither, or an index with no matching folder.
+    ``user_folder`` holds the user's own scenarios. It may be missing or empty.
     """
     folders: list[Path] = []
     artifacts: list[Path] = []
@@ -71,6 +78,12 @@ def load_libraries(
             folders.append(path)
         else:
             raise ValueError(f"{path} is neither a scenario folder nor a search index")
+    own_folder = Path(user_folder) if user_folder is not None else None
+    if own_folder is not None:
+        if any(own_folder.resolve() == folder.resolve() for folder in folders):
+            raise ValueError(f"{own_folder} is the user's folder, so pass it only as user_folder")
+        if own_folder.is_dir() and find_scenarios(own_folder)[0]:
+            folders.append(own_folder)  # last, so shipped scenarios keep their names
 
     notes: list[str] = []
     scenarios: dict[str, Scenario] = {}
@@ -129,4 +142,6 @@ def load_libraries(
             "rebuild it with 'clew index'"
         )
     index = SearchIndex.combine(indexes) if indexes else None
-    return Libraries(scenarios, sources, index, tuple(notes))
+    user = str(own_folder.resolve()) if own_folder is not None else None
+    owned = frozenset(key for key, source in sources.items() if source == user)
+    return Libraries(scenarios, sources, index, tuple(notes), owned)

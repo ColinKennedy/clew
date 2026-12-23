@@ -160,6 +160,8 @@ current code. See the [layout and playback checklist](docs/design/layout-regress
 - **Vocabulary.render** — Turns a fact back into the Gherkin phrase that parses to it.
 - **load_libraries** — Loads any mix of scenario folders and search indexes; indexes bare folders in memory.
 - **Libraries** — Result of `load_libraries`: scenarios, where each came from, and one combined index.
+- **Step layout** — A user's saved screen for a step: panels to show, hide, collapse or expand, with an optional neighbor. It holds until a later step changes the panel. The scenario is not edited.
+- **USER_PRIORITY** — Fixed priority of scenarios in the user's folder. The host can give shipped ones more.
 - **SearchIndex.combine** — Merges several indexes into one; meaning scores need the same model throughout.
 - **Planner.from_paths** — Builds a planner straight from folders and indexes.
 - **Session.use_planner** — Swaps the planner between plans, e.g. after the user saves a scenario.

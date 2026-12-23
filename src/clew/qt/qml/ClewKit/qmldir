@@ -2,4 +2,5 @@ module ClewKit
 PlanCard 1.0 PlanCard.qml
 PlanStep 1.0 PlanStep.qml
 GapFiller 1.0 GapFiller.qml
+internal LayoutReview LayoutReview.qml
 internal ControlHelp ControlHelp.qml

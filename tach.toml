@@ -181,6 +181,25 @@ expose = ["QML_IMPORT_DIR"]
 from = ["clew.phrases"]
 expose = ["PhraseMatch", "PhraseResolution", "PhraseResolver", "is_withdrawal", "suggest_phrases"]
 
+# The fixed priority of a user's own scenarios. A host adds to it to rank a shipped step higher.
+[[interfaces]]
+from = ["clew.priority"]
+expose = ["USER_PRIORITY"]
+
+# Stores the screens a user prefers for steps. A host passes a store to `Session(layouts=...)`.
+[[interfaces]]
+from = ["clew.step_layouts"]
+expose = [
+    "StepLayout",
+    "StepLayoutFile",  # keeps them in one file in the user's folder
+    "StepLayoutStore",  # what a host implements to keep them elsewhere
+]
+
+# Reviews and saves a preferred screen for the running plan, as `session.layouts`.
+[[interfaces]]
+from = ["clew.session_layouts"]
+expose = ["LayoutReview", "SessionLayouts"]
+
 # Turns a request into a plan: curated steps plus gaps to fill.
 [[interfaces]]
 from = ["clew.planning"]

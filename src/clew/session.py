@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from functools import wraps
@@ -15,6 +16,7 @@ from clew.model import Fact, ObservedState, Step
 from clew.phrases import is_withdrawal, selected_ids
 from clew.planning import Plan, PlannedStep, Planner
 from clew.plugins import (
+    DriverError,
     GapFiller,
     GapFillResult,
     SlotFillRequest,
@@ -24,6 +26,8 @@ from clew.plugins import (
     ViewProvider,
 )
 from clew.ranking import Library, missing_facts, observed_facts
+from clew.session_layouts import SessionLayouts
+from clew.step_layouts import StepLayoutStore
 from clew.telemetry import annotate, span, state_change, traced
 from clew.tracking import (
     EventKind,
@@ -203,7 +207,8 @@ class SessionViews:
             annotate(clew_step=number)
             if self._runs is None or session.state is None or number not in self.saved:
                 raise ValueError("No saved view is available for this step.")
-            self._runs.restore(session.state.steps[number - 1].key if number else -1)
+            with session._own_changes():
+                self._runs.restore(session.state.steps[number - 1].key if number else -1)
             state_change("session.view", "current", number)
 
     @traced("clew.session.view_step")
@@ -222,8 +227,10 @@ class SessionViews:
             if session.proposal:
                 values = session.proposal.bindings
             planned = steps[number - 1]
-            preview = tracker._preview(planned, values, session._observe())
-            with outside("clew.plugin.preview_step", clew_step=number):
+            preview = tracker._preview(
+                planned, values, session._observe(), session.layouts.at(steps, number - 1)
+            )
+            with session._own_changes(), outside("clew.plugin.preview_step", clew_step=number):
                 self._preview(preview)
                 if (
                     session.proposal is None and state is not None
@@ -254,7 +261,8 @@ class SessionViews:
             annotate(clew_step=number)
             if self._previews is None or number not in self.previewed:
                 raise ValueError("View this step before restoring its view.")
-            self._previews.restore(_preview_keys(self._steps())[number - 1])
+            with self._session._own_changes():
+                self._previews.restore(_preview_keys(self._steps())[number - 1])
             state_change("session.preview_view", "current", number)
 
     @traced("clew.session.clear_views")
@@ -326,6 +334,7 @@ class Session:
         views: ViewProvider | None = None,
         preview: Callable[[Step], None] | None = None,
         explain: Callable[[bool], None] | None = None,
+        layouts: StepLayoutStore | None = None,
     ) -> None:
         if default_matching != "classic":
             planner.check_matching(default_matching)
@@ -333,6 +342,8 @@ class Session:
         self.planner = planner
         self.lock = SessionLock()
         self.views = SessionViews(self, views, preview)
+        self.layouts = SessionLayouts(self, layouts)
+        self.layouts.refresh()
         self._explain = explain
         self._explanation_mode = False
         self._previous_step_action: PreviousStepAction = "restore"
@@ -429,6 +440,26 @@ class Session:
         with outside("clew.driver.observe"):
             return self.tracker.driver.observe()
 
+    @contextmanager
+    def _own_changes(self) -> Iterator[None]:
+        """Changes made in this block are ClewKit's, so they are not offered as a step layout."""
+        state = self.state
+        if state is None or not self.layouts.supported:
+            yield
+            return
+
+        def look(automated: bool) -> None:
+            try:
+                self.tracker.look(state, self._observe(), automated=automated)
+            except DriverError as error:  # the work itself matters more than the notes about it
+                annotate(clew_layout_error=str(error))
+
+        look(automated=False)
+        try:
+            yield
+        finally:
+            look(automated=True)
+
     @traced("clew.session.classify")
     @_serialized
     def classify(self, message: str) -> Turn:
@@ -460,6 +491,7 @@ class Session:
                 planner.check_matching(self._default_matching)
             state_change("session.planner", id(self.planner), id(planner))
             self.planner = planner
+            self.layouts.refresh()
             self.tracker = self._attach(self.tracker, planner.lib, self.tracker.resolve_slots)
 
     # ------------------------------------------------------------------ review before running
@@ -664,8 +696,9 @@ class Session:
         state.require_user_input = auto_run or resume.require_user_input
         for i, (progress, _) in carry.items():
             state.steps[i] = replace(state.steps[i], progress=progress)
-        self.views._keep_runs({key: state.steps[i].key for i, (_, key) in carry.items()})
-        state.seen = resume.seen
+        kept = {key: state.steps[i].key for i, (_, key) in carry.items()}
+        self.views._keep_runs(kept)
+        state.seen, state.layout = resume.seen, resume.layout.carried(kept)
         self.state, self._plan = state, plan
         self.views._prune()
         self._resume, self._carry, self._pending_gap = None, {}, None
@@ -850,7 +883,10 @@ class Session:
             return self._run(self.tracker.resume(self.state)) if self.state is not None else []
         events = self.tracker.pause(self.state, "user detour") if self.state is not None else []
         observed = self._observe()
-        with outside("clew.plugin.gap_filler", clew_gap_intent=text, clew_detour=True):
+        with (
+            self._own_changes(),
+            outside("clew.plugin.gap_filler", clew_gap_intent=text, clew_detour=True),
+        ):
             result = self.filler.fill((), text, observed.pins)
         if not result.ok:
             events.append(
@@ -1079,7 +1115,8 @@ class Session:
                         )
                     values = self.filler.choose(slot, request.intent, context)
                 else:
-                    filled = self.filler.fill(request.facts, request.intent, request.pins)
+                    with self._own_changes():
+                        filled = self.filler.fill(request.facts, request.intent, request.pins)
                     self._fill_detail = filled.detail
                     annotate(clew_gap_deferred_facts=len(filled.defer_until))
                     if not filled.ok and filled.defer_until:
@@ -1097,7 +1134,7 @@ class Session:
 
     def _fill(self, request: GapRequest) -> bool | GapFillResult:
         try:
-            with outside(
+            with self._own_changes(), outside(
                 "clew.plugin.gap_filler",
                 clew_gap_intent=request.intent,
                 clew_gap_facts=len(request.facts),

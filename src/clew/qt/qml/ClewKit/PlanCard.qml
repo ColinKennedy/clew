@@ -44,6 +44,9 @@ Pane {
     readonly property bool deferred: gaps.some(gap => (gap.deferred_slots || []).length || (gap.waiting_for || []).length)
     readonly property bool recheckDeferred: plan.status === "waiting"
         && gaps.some(gap => gap.step === current && (gap.waiting_for || []).length > 0)
+    // Comparing text keeps the user's choices when the host sends the same review again.
+    readonly property string layoutReviewKey: JSON.stringify(live && running && plan.layout_review || null)
+    readonly property var layoutReview: JSON.parse(layoutReviewKey)
     readonly property bool dark: palette.window.hslLightness < 0.45
     readonly property color cardColor: dark ? "#1d2837" : "#f5f8fc"
     readonly property color muted: dark ? "#a8b4c4" : "#506078"
@@ -510,6 +513,15 @@ Pane {
                 }
             }
         }
+        LayoutReview {
+            Layout.fillWidth: true
+            visible: root.layoutReview !== null
+            review: root.layoutReview
+            steps: root.steps
+            unavailable: root.unavailable
+            muted: root.muted
+            onToolRequested: (name, args) => root.toolRequested(name, args)
+        }
         RowLayout {
             Layout.fillWidth: true
             visible: (root.live && root.running) || root.denied
@@ -520,6 +532,15 @@ Pane {
                 enabled: root.canAct
                 help: root.unavailable || qsTr("Stop this plan. Actions already applied stay in place.")
                 onClicked: root.toolRequested("deny_plan", {})
+            }
+            ActionButton {
+                objectName: "preferLayoutButton"
+                visible: root.live && root.running && root.plan.supports_layouts === true
+                    && root.layoutReview === null
+                text: qsTr("Prefer layout")
+                enabled: root.canAct
+                help: root.unavailable || qsTr("Choose which of your layout changes to use every time.")
+                onClicked: root.toolRequested("review_layout", {})
             }
             ActionButton {
                 objectName: "reapproveButton"
