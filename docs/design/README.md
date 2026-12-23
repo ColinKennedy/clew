@@ -86,6 +86,9 @@ The sets overlap. Compare before and after within a row.
 
 ## AI calls and automatic completion
 
+- [Individual chat commands in QMLTest](individual-chat-comparison.md) compares
+  three consecutive messages using ClewKit and full A2UI.
+
 [`classic` remains the default](../planning.md#choose-matching-over-mcp).
 It tries local phrases first and can use a splitter and a judge separately.
 `batched` splits locally and asks once about uncertain choices. `ai` includes
