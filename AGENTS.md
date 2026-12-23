@@ -121,6 +121,11 @@ a test app as one consumer alongside toolkit-independent tests.
 
 Each scenario is two files side by side:
 
+Declare the schema with `# __version__: 1.0.0` before the Gherkin Feature and
+`__version__: "1.0.0"` at the top level of the layout. `clew lint` checks both
+files when given either path. Use `--allow-legacy` when checking a pair that
+has neither declaration during migration.
+
 **`name.feature` (Gherkin): the words.** Holds everything people read and the search indexes.
 
 - `@only:<features>` or `@hide:<features>` on the Feature or Scenario controls

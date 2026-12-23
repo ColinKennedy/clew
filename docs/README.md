@@ -28,7 +28,7 @@ Each code block gives the full contents of the named file. Create the
 | Add Next, Previous and autoplay | [Playback](playback.md) |
 | Display controls in Qt or a browser | [Qt and browser overlays](overlays.md) |
 | Embed a plan card in a QML chat | [QML plan card](overlays.md#qml-plan-card) |
-| Compare agents, routes and weights | [Agent evaluation](evaluation.md) |
+| Tune ranking thresholds or compare agentic runs | [Choose an evaluation report](evaluation.md#choose-an-evaluation-report) |
 
 ## Required 1. Describe what should happen
 
@@ -50,6 +50,7 @@ exists and associate it with the real record after creation. See
 [binding records during a plan](planning.md#bind-records-that-will-be-created-during-the-plan).
 
 ```gherkin scenarios/open_shot.feature
+# __version__: 1.0.0
 Feature: Shot browser
   Scenario Outline: Open a shot
     # step: pick-shot
@@ -86,7 +87,7 @@ open. The blue target tells the app where to act. If you add a separate
 “Then the user looks at …” line, give it an orange target to direct attention.
 
 ```yaml scenarios/open_shot.layout.yaml
-version: 1
+__version__: "1.0.0"
 feature: open_shot.feature
 scenario: Open a shot
 start: [shot_list]

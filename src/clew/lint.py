@@ -9,7 +9,7 @@ from pathlib import Path
 
 import yaml
 
-from clew.loader import Diagnostic, WidgetRef, check_scenario, find_scenarios
+from clew.loader import LAYOUT_SUFFIX, Diagnostic, WidgetRef, check_scenario, find_scenarios
 from clew.schemes import SchemeDiagnostic, check_target, handler, split_scheme
 from clew.telemetry import span
 from clew.visibility import Feature
@@ -120,6 +120,7 @@ def lint(
     vocabulary: Vocabulary | None = None,
     root: Path | str | None = None,
     import_paths: Sequence[str] = (),
+    require_version: bool = False,
 ) -> LintReport:
     """Check every scenario under ``directory``; with a catalog, also check widget ids.
 
@@ -130,18 +131,27 @@ def lint(
     Diagnostics are in file order: per feature file, then orphaned sidecars.
     """
     directory = Path(directory)
-    if not directory.is_dir():
-        return LintReport(0, (Diagnostic(directory, None, "not a directory"),))
-    features, orphans = find_scenarios(directory)
+    if directory.is_dir():
+        features, orphans = find_scenarios(directory)
+        search_root = directory
+    elif directory.is_file() and directory.name.endswith((".feature", LAYOUT_SUFFIX)):
+        feature = directory
+        if directory.name.endswith(LAYOUT_SUFFIX):
+            feature = directory.with_name(directory.name[:-len(LAYOUT_SUFFIX)] + ".feature")
+        features, orphans = [feature], []
+        search_root = directory.parent
+    else:
+        diagnostic = Diagnostic(directory, None, "expected a scenario file or directory")
+        return LintReport(0, (diagnostic,))
     diagnostics: list[Diagnostic] = []
     warnings: list[Diagnostic] = []
-    project = Path(root) if root is not None else _project_root(directory)
+    project = Path(root) if root is not None else _project_root(search_root)
     checked: set[tuple[str, str]] = set()
     files_seen: set[tuple[str, str]] = set()
     if not features:
         diagnostics.append(Diagnostic(directory, None, "no .feature files found"))
     for path in features:
-        result = check_scenario(path, vocabulary=vocabulary)
+        result = check_scenario(path, vocabulary=vocabulary, require_version=require_version)
         diagnostics.extend(result.diagnostics)
         if result.scenario is not None:
             rule = result.scenario.visibility

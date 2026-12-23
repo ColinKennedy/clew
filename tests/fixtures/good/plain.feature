@@ -1,3 +1,4 @@
+# __version__: 1.0.0
 Feature: Plain scenario
 
   Scenario: Open chat

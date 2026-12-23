@@ -425,8 +425,31 @@ def review_routes(rows: Sequence[Result], judge: RouteJudge) -> None:
                 }))
                 if not isinstance(review, dict):
                     raise ValueError("expected a review object")
-                if review.get("abstain") is True and isinstance(review.get("reason"), str):
-                    row["review"] = {"abstain": True, "reason": review["reason"]}
+                rationale: dict[str, object]
+                if "summary" in review or "explanation" in review:
+                    summary, explanation = review.get("summary"), review.get("explanation")
+                    if (
+                        not isinstance(summary, str)
+                        or not summary.strip()
+                        or len(summary.strip().splitlines()) != 1
+                    ):
+                        raise ValueError("expected a single-line review summary")
+                    if not isinstance(explanation, str) or not explanation.strip():
+                        raise ValueError("expected a review explanation")
+                    rationale = {
+                        "summary": summary.strip(),
+                        "explanation": explanation.strip(),
+                        "reason": f"{summary.strip()}\n\n{explanation.strip()}",
+                    }
+                else:
+                    reason = review.get("reason")
+                    if not isinstance(reason, str) or (
+                        not reason.strip() and review.get("abstain") is not True
+                    ):
+                        raise ValueError("expected a review reason")
+                    rationale = {"reason": reason}
+                if review.get("abstain") is True:
+                    row["review"] = {"abstain": True, **rationale}
                     if "reviewer" in review:
                         row["review"]["reviewer"] = review["reviewer"]
                     continue
@@ -443,12 +466,12 @@ def review_routes(rows: Sequence[Result], judge: RouteJudge) -> None:
                     type(i) is not int or not 0 <= i < len(record["events"]) for i in events
                 ):
                     raise ValueError("invalid review event indices")
-                if not isinstance(review.get("reason"), str) or not review["reason"].strip():
-                    raise ValueError("expected a review reason")
                 row["review"] = {
-                    name: review[name] for name in ("fulfillment", "efficiency", "reason")
+                    "fulfillment": review["fulfillment"],
+                    "efficiency": review["efficiency"],
+                    **rationale,
+                    "events": events,
                 }
-                row["review"]["events"] = events
                 if "reviewer" in review:
                     row["review"]["reviewer"] = review["reviewer"]
         except Exception as exc:

@@ -83,6 +83,17 @@ def test_matrix_preview_and_reports_use_same_cases(tmp_path):
     data = html.split('id="data">')[1].split("</script>")[0]
     assert json.loads(data)["plan"]["conditions"][1]["prompt"] == "</script>"
     assert json.loads(data)["tags"] == [tag]
+    dashboard = (tmp_path / "views.html").read_text(encoding="utf-8")
+    embedded = dashboard.split('id="payload" type="application/json">')[1].split("</script>")[0]
+    payload = json.loads(embedded)
+    assert len(payload["rows"]) == len(payload["summary"]) == 4
+    assert sum(group["attempts"] for group in payload["summary"]) == 4
+    assert sum(group["errors"] for group in payload["summary"]) == 1
+    assert {group["label"]["prompt"] for group in payload["summary"]} == {
+        row["label"]["prompt"] for row in rows
+    }
+    assert "Scores across repeats" in dashboard
+    assert "Route score vs. review fulfillment" in dashboard
     raw = tmp_path / "matrix.json"
     report = tmp_path / "comparison.html"
     assert main([

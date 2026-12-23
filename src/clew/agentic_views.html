@@ -1,0 +1,1260 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ClewKit agentic evaluation</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:dark;--canvas:#101921;--surface:#17232c;--soft:#1d3039;--host:#222e39;--ink:#e6eff4;--muted:#afc3ce;
+  --line:#3b4e59;--accent:#80d8d6;--warm:#ffc08c;--warn-bg:#39261e;--tooltip-bg:#22323e;--tooltip-shadow:#0008;
+  --gain:#a5e9bd;--gain-bg:#183b30;--loss:#ffb6aa;--loss-bg:#462d31}
+:root[data-theme="light"]{color-scheme:light;--canvas:#f3f7f8;--surface:#fff;--soft:#eaf4f5;--host:#f3f6f9;--ink:#112635;
+  --muted:#415a6a;--line:#ccdbe3;--accent:#006a70;--warm:#793b1b;--warn-bg:#fff0df;--tooltip-bg:#f5fafc;--tooltip-shadow:#11263526;
+  --gain:#175637;--gain-bg:#def4e6;--loss:#8b3028;--loss-bg:#fbe6e2}
+*{box-sizing:border-box}body{margin:0;background:var(--canvas);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+main{max-width:2440px;margin:auto;padding:clamp(16px,2vw,32px) clamp(16px,2.5vw,56px)}
+h1,h2,h3,h4,p{margin:0}h1{font-size:clamp(28px,4vw,44px);letter-spacing:-.04em}
+h2{font-size:24px;letter-spacing:-.02em}h3{font-size:19px}h4{font-size:16px}
+p,.muted{color:var(--muted)}header p{margin-top:8px}
+.report-section{margin-top:28px;scroll-margin-top:18px}
+.attempt-intro{margin-top:8px}
+.attempt-intro h3{font-size:22px}
+.attempt-intro p{margin-top:4px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px;margin-top:16px;min-width:0}
+.controls{display:flex;flex-wrap:wrap;gap:16px;margin-top:18px}
+label{display:grid;gap:4px;font-weight:650;font-size:13px}
+.panel-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 16px}
+.heading-row,.heading-actions{display:flex;align-items:center;justify-content:space-between;gap:8px 16px;flex-wrap:wrap}
+.heading-actions{margin-left:auto}
+.column-visibility{position:relative}
+.column-visibility summary,.column-handle{display:grid;place-items:center;width:28px;height:28px;padding:0;
+  font-size:18px;border:1px solid var(--line);border-radius:6px;cursor:pointer}
+.column-visibility summary{list-style:none}
+.column-list,.column-order-menu{z-index:21;padding:8px;background:var(--surface);
+  border:1px solid var(--line);border-radius:8px;box-shadow:0 4px 12px var(--tooltip-shadow)}
+.column-list{position:absolute;top:calc(100% + 4px);right:0;min-width:15rem}
+.column-list label{display:flex;align-items:center;gap:6px;padding:3px}
+.column-order-menu{position:fixed;display:flex;gap:6px}
+.column-order-menu[hidden]{display:none}
+.column-title{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.column-handle{flex:none;cursor:grab}
+.drop-before{box-shadow:inset 3px 0 var(--accent)}
+.drop-after{box-shadow:inset -3px 0 var(--accent)}
+.check{display:flex;align-items:center;gap:7px;margin-left:auto;min-height:36px}
+select,button{font:inherit;color:inherit;border:1px solid var(--line);background:var(--surface);border-radius:7px;padding:7px 9px}
+select{max-width:min(460px,76vw)}button{cursor:pointer}button:focus-visible,select:focus-visible{outline:3px solid #8eb9d3;outline-offset:2px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.scroll{overflow:auto;margin-top:10px}.scroll svg{display:block;width:100%;min-width:415px;height:auto}
+table{width:100%;border-collapse:collapse;margin-top:12px;text-align:left;font-variant-numeric:tabular-nums}
+td,th{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:13px}
+@media(min-width:1600px){
+  #summary td:not([data-column="scenario"]):not([data-column="tag"]){white-space:nowrap}
+}
+.bad-cell{background:var(--loss-bg);color:var(--loss)}
+.compare-controls{display:flex;align-items:end;flex-wrap:wrap;gap:7px 14px;margin:12px 0}
+.compare-controls[hidden]{display:none}
+.change-list,.attempt-list{display:flex;flex-wrap:wrap;gap:4px}
+.change-badge{display:inline-block;border-radius:5px;padding:2px 6px;font-size:12px;font-weight:650;white-space:nowrap}
+.badge-help:focus-visible{outline:3px solid #8eb9d3;outline-offset:2px}
+.gain{color:var(--gain);background:var(--gain-bg)}.loss{color:var(--loss);background:var(--loss-bg)}
+.attempt-button{padding:3px 7px;font-size:12px;white-space:nowrap}
+#summary tr[data-attempts]{cursor:pointer}
+#summary tr[data-attempts]:hover,#summary tr[data-attempts]:focus-visible{background:var(--soft)}
+#summary tr.selected-attempt{box-shadow:inset 3px 0 var(--accent);background:var(--soft)}
+.attempt-button[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
+.point-loss{background:var(--warn-bg);color:var(--warm);border-radius:4px;padding:1px 4px}
+.legend-item{padding:2px 6px;margin:4px 4px 0 0}
+.legend-item[aria-pressed="false"]{text-decoration:line-through;border-style:dashed}
+.picker-with-tip{position:relative;min-width:0}
+.picker-label{display:flex;align-items:center;gap:6px}
+#metric-picker{max-width:21rem;margin-top:8px}
+.combo-control{position:relative;min-width:0}
+.combo-control[data-open]{z-index:15}
+.combo-input{width:100%;min-width:10ch;max-width:min(470px,78vw);font:inherit;color:inherit;
+  border:1px solid var(--line);border-radius:7px;background:var(--surface);padding:7px 27px 7px 9px}
+.combo-input:focus-visible{outline:3px solid #8eb9d3;outline-offset:2px}
+.combo-control::after{content:"▾";position:absolute;right:9px;top:7px;pointer-events:none;color:var(--muted)}
+.combo-menu{position:absolute;top:calc(100% + 4px);left:0;width:max-content;min-width:100%;
+  max-width:min(470px,85vw);max-height:17rem;overflow:auto;padding:4px;background:var(--surface);
+  border:1px solid var(--line);border-radius:7px;box-shadow:0 4px 12px var(--tooltip-shadow);font-size:13px;font-weight:400}
+.combo-menu.above{top:auto;bottom:calc(100% + 4px)}
+.combo-option{padding:5px 8px;border-radius:4px;cursor:pointer;white-space:normal}
+.combo-option:hover,.combo-option.active{background:var(--soft)}
+.combo-empty{padding:5px 8px;color:var(--muted)}
+.tooltip{position:fixed;z-index:30;pointer-events:none;width:max-content;max-width:min(27rem,calc(100vw - 36px));padding:10px 12px;
+  border:1px solid var(--line);border-radius:7px;background:var(--tooltip-bg);color:var(--ink);box-shadow:0 4px 12px var(--tooltip-shadow);
+  font-size:13px;font-weight:400;white-space:pre-wrap;overflow-wrap:anywhere}
+.gherkin{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+.tag{display:inline-block;border-radius:5px;background:var(--soft);padding:1px 7px;font-size:12px;color:var(--accent)}
+.route-review{white-space:pre-wrap}.route-review strong{display:block;margin-bottom:1lh}
+.warn{color:var(--warm);background:var(--warn-bg)}.timeline{margin-top:12px;display:grid;gap:8px}
+.node{border-left:3px solid var(--accent);padding:6px 10px;background:var(--soft)}
+.node.host{border-color:#7993a4;background:var(--host)}.node details,.node ul{margin:6px 0 0}
+.node ul{padding-left:20px}.node p{overflow-wrap:anywhere}.route-row td{overflow-wrap:anywhere}
+.step{display:block;padding:4px 7px;border-radius:5px;background:var(--soft)}
+.step.extra{background:var(--warn-bg)}.step.empty{background:transparent}
+.trace-link{display:inline-block;border:0;background:var(--soft);color:var(--accent);font-size:12px;
+  border-radius:4px;padding:2px 5px;margin:2px 4px 2px 0;text-align:left}
+.trace-link.extra{background:var(--warn-bg);color:var(--warm)}
+.trace-target{scroll-margin-top:18px}
+.trace-target:focus{outline:2px solid var(--accent);outline-offset:2px}
+svg text{fill:var(--ink);font:11px system-ui,sans-serif}svg .better{fill:var(--accent);font-weight:700}
+@media(max-width:900px){.grid{grid-template-columns:1fr}}
+</style>
+<main>
+<header><div class="heading-row"><h1>Agentic evaluation</h1>
+<button type="button" id="theme-toggle">Light theme</button></div>
+<div class="controls">
+<div class="picker-with-tip">
+<label for="case"><span class="picker-label">Scenario <span aria-hidden="true">ⓘ</span></span>
+<select id="case"></select></label>
+</div>
+<div class="picker-with-tip">
+<label for="guidance"><span class="picker-label">Guidance <span aria-hidden="true">ⓘ</span></span>
+<select id="guidance"></select></label>
+</div>
+<label><span class="picker-label">Run tag <span aria-hidden="true">ⓘ</span></span>
+<select id="run-tag"></select></label>
+<label><span class="picker-label">Condition <span aria-hidden="true">ⓘ</span></span>
+<select id="condition"></select></label>
+<label><span class="picker-label">Attempt <span aria-hidden="true">ⓘ</span></span>
+<select id="attempt" aria-describedby="attempt-flag"></select></label>
+</div></header>
+<section class="report-section" id="selected-attempt" aria-labelledby="selected-heading">
+<h2 id="selected-heading">Selected attempt</h2>
+<p id="attempt-flag" aria-live="polite" hidden></p>
+<div class="attempt-intro" id="attempt-intro">
+<h3 id="selected-scenario"></h3>
+<p id="selected-request"></p>
+<p id="selected-start"></p>
+</div>
+<div class="grid">
+<section class="panel"><h3>Expected and observed route</h3><p id="route-note"></p><div class="scroll"><table id="route"></table></div></section>
+<section class="panel"><h3>Turns and UI actions</h3><p id="turn-note"></p><div class="timeline" id="timeline"></div></section>
+</div></section>
+<section class="report-section" id="all-attempts" aria-labelledby="all-heading">
+<h2 id="all-heading">All attempts</h2><p id="totals"></p>
+<section class="panel">
+<div class="panel-heading">
+<h3>Results by scenario and condition</h3>
+<div class="heading-actions">
+<label class="check"><input type="checkbox" id="bad-only">Only show flagged result rows</label>
+</div>
+<details class="column-visibility" id="column-visibility">
+<summary aria-label="Show or hide columns">…</summary>
+<div class="column-list" id="column-list"></div>
+</details>
+</div>
+<div class="compare-controls" id="compare-controls" hidden>
+<label for="compare-reference">Compare with <select id="compare-reference"></select></label>
+<span id="improved-badge" class="change-badge gain">↑ Improved</span>
+<span id="regressed-badge" class="change-badge loss">↓ Regressed</span>
+</div>
+<p>Select a row to open an attempt, or choose a repeat in that row. Bold cells flag issues.</p>
+<div class="scroll"><table id="summary"></table></div>
+<p id="paired"></p></section>
+<section class="panel" id="tag-panel" hidden><h3>Route score by run tag</h3>
+<p>Tags run in ascending order. Select a marker to inspect its attempts.</p>
+<div class="scroll" id="tag-chart"></div><p id="tag-note"></p></section>
+<div class="grid">
+<section class="panel"><h3>Scores across repeats</h3><p>Compare a score with route quality. Select a marker to inspect its attempts.</p>
+<div class="picker-with-tip" id="metric-picker">
+<label for="metric"><span class="picker-label">Horizontal score <span aria-hidden="true">ⓘ</span></span>
+<select id="metric"></select></label>
+</div>
+<div class="scroll" id="dots"></div><p id="dots-note"></p></section>
+<section class="panel"><h3>Route score vs. review fulfillment</h3><p>Points at the same coordinates show their count. Shape and color identify the guidance mode.</p>
+<div class="scroll" id="scatter"></div><p id="scatter-note"></p></section>
+</div></section>
+<details id="evaluation-plan" hidden>
+<summary>Resolved evaluator settings and prompts</summary><pre id="plan" class="scroll"></pre>
+</details>
+</main>
+<p id="floating-tooltip" class="tooltip" role="tooltip" hidden></p>
+<div id="column-order-menu" class="column-order-menu" aria-label="Move column" hidden>
+<button type="button" id="column-left">Move left</button>
+<button type="button" id="column-right">Move right</button>
+</div>
+<script id="payload" type="application/json">__PAYLOAD__</script>
+<script>
+"use strict";
+const {rows,summary,plan,tags,evidence}=JSON.parse(document.getElementById("payload").textContent);
+const el=id=>document.getElementById(id);
+if(plan){el("evaluation-plan").hidden=false;el("plan").textContent=JSON.stringify(plan,null,2)}
+const tagOf=row=>row.tag??row.label?.tag??null;
+const tagRank=new Map(tags.map((tag,i)=>[tag,i]));
+const conditionEntries=row=>Object.entries(row.label??{}).filter(([key])=>key!=="tag").sort();
+const conditionOf=row=>JSON.stringify(conditionEntries(row));
+const conditionNames={agent:"Agent",model:"Model",prompt:"System prompt",weights:"Weights",thresholds:"Thresholds"};
+const varyingLabels=new Set(rows.flatMap(row=>conditionEntries(row).map(([key])=>key))
+  .filter(key=>new Set(rows.map(row=>row.label?.[key]??null)).size>1));
+function conditionText(row){
+  return conditionEntries(row).filter(([key])=>varyingLabels.has(key))
+    .map(([key,value])=>(conditionNames[key]??key)+": "+(value||"default")).join(" · ")||"Default condition";
+}
+const conditions=new Map(rows.map(row=>[conditionOf(row),conditionText(row)]));
+const comparisonReference=el("compare-reference");
+const references=new Map();
+if(tags.length>1)for(const runTag of tags){
+  references.set("tag:"+JSON.stringify(runTag),{by:"tag",value:runTag,label:"Run tag: "+(runTag??"Untagged")});
+}
+if(conditions.size>1)for(const [condition,label] of conditions){
+  references.set("condition:"+condition,{by:"condition",value:condition,label});
+}
+const defaultReference=references.keys().next().value??"";
+const groupKey=(row,runTag=tagOf(row),condition=conditionOf(row))=>
+  JSON.stringify([row.case,row.guidance,runTag,condition]);
+const summaryGroups=new Map(summary.map(group=>[groupKey(group),group]));
+const runIndices=new Map(rows.map((row,index)=>[row,index]));
+const attemptsByGroup=new Map();
+for(const row of rows){
+  const key=groupKey(row);
+  if(!attemptsByGroup.has(key))attemptsByGroup.set(key,[]);
+  attemptsByGroup.get(key).push(row);
+}
+const title=r=>r.case+" · "+r.guidance+" · repeat "+r.repeat+
+  (tagOf(r)?" · "+tagOf(r):tags.length>1?" · Untagged":"")+
+  (conditions.size>1?" · "+conditionText(r):"");
+const attemptKey=r=>JSON.stringify([r.case,r.guidance,r.repeat,tagOf(r),conditionOf(r)]);
+const number=n=>typeof n==="number" ? n.toFixed(2) : "—";
+const distinct=values=>[...new Set(values)];
+const alphabetical=new Intl.Collator("en",{numeric:true,sensitivity:"base"}).compare;
+const attemptOrder=(a,b)=>alphabetical(a.case,b.case)||alphabetical(a.guidance,b.guidance)||
+  tagRank.get(tagOf(a))-tagRank.get(tagOf(b))||a.repeat-b.repeat;
+const rootNS="http://www.w3.org/2000/svg";
+const faint="var(--line)";
+const modes=distinct(rows.map(r=>r.guidance)).sort(alphabetical);
+const hiddenModes=new Set();
+const markerStyles={
+  intent:{color:"#8356ac",glyph:"●",kind:"circle"},
+  blue:{color:"#397fcb",glyph:"■",kind:"square"},
+  orange:{color:"#d46d19",glyph:"◆",kind:"diamond"},
+  "blue-orange":{color:"#397fcb",outline:"#d46d19",glyph:"◩",kind:"diamond"}
+};
+const markerStyle=mode=>markerStyles[mode]??{color:"#7362a8",glyph:"●",kind:"circle"};
+function median(values){
+  const sorted=values.filter(Number.isFinite).sort((a,b)=>a-b);
+  return sorted.length?(sorted[Math.floor((sorted.length-1)/2)]+sorted[Math.floor(sorted.length/2)])/2:null;
+}
+function peerMedian(row,metric){
+  return median(rows.filter(peer=>peer!==row&&peer.case===row.case&&!peer.error).map(metric));
+}
+function belowPeers(row,metric,margin){
+  const value=metric(row),peer=peerMedian(row,metric);
+  return Number.isFinite(value)&&peer!==null&&peer-value>=margin-1e-9;
+}
+const traversalTurns=row=>row.record?.turns?.filter(turn=>turn.role==="traversal").length;
+function attemptFlag(row){
+  const problem=[],review=[];
+  const grade=row.grade;
+  if(row.error)problem.push("Attempt error");
+  if(grade?.end_state_ok===false)problem.push("Required end state was missed");
+  if(grade?.passed===false&&grade.route_score<grade.threshold)problem.push("Route scored below its cutoff");
+  if(grade?.passed===false&&!problem.length)problem.push("Deterministic grade failed");
+  if(!grade&&!row.error)review.push("Deterministic grade is missing");
+  const offRoute=grade?.off_route_events?.length||0;
+  if(offRoute)review.push(offRoute+" off-route "+(offRoute===1?"event":"events"));
+  const penalties=(row.assessment?.actions||[]).filter(action=>action.penalty>0).length;
+  const failedTools=(row.assessment?.turns||[]).reduce((sum,turn)=>sum+(turn.failed_tools||0),0);
+  if(penalties>offRoute)review.push(penalties+" penalized UI events");
+  if(failedTools)review.push(failedTools+" failed "+(failedTools===1?"tool call":"tool calls"));
+  const route=peerMedian(row,peer=>peer.grade?.route_score);
+  const actions=peerMedian(row,peer=>peer.record?.events?.length);
+  const seconds=peerMedian(row,peer=>peer.duration_seconds);
+  if(route!==null&&Number.isFinite(grade?.route_score)&&Math.abs(grade.route_score-route)>=0.2){
+    review.push("Route "+number(grade.route_score)+" vs. "+number(route)+" median for other runs of this case");
+  }
+  const eventCount=row.record?.events?.length;
+  if(actions!==null&&eventCount>=Math.max(actions+2,actions*1.5)){
+    review.push(eventCount+" UI actions vs. "+number(actions)+" median for other runs of this case");
+  }
+  if(seconds!==null&&row.duration_seconds>=Math.max(seconds+5,seconds*2)){
+    review.push(number(row.duration_seconds)+" s vs. "+number(seconds)+" s median for other runs of this case");
+  }
+  if(problem.length)return {label:"⚠ Problem",reason:[...problem,...review].join(" · ")};
+  if(review.length)return {label:"★ Review",reason:review.join(" · ")};
+  return null;
+}
+const flags=new Map(rows.map(row=>[row,attemptFlag(row)]));
+function tag(parent,name,text,cls){
+  const node=document.createElement(name);if(text!=null)node.textContent=text;
+  if(cls)node.className=cls;parent.append(node);return node;
+}
+function shape(parent,name,attrs,text){
+  const node=document.createElementNS(rootNS,name);
+  for(const [k,v] of Object.entries(attrs))node.setAttribute(k,String(v));
+  if(text!=null)node.textContent=text;parent.append(node);return node;
+}
+const floatingTip=el("floating-tooltip");
+const tooltipDelay=500;
+let activeTooltip=null;
+function hideTooltip(anchor){
+  if(!activeTooltip||(anchor&&anchor!==activeTooltip.anchor))return;
+  const current=activeTooltip;
+  clearTimeout(current.timer);
+  if(current.describe)current.anchor.removeAttribute("aria-describedby");
+  current.tip.hidden=true;
+  activeTooltip=null;
+}
+function positionTooltip(anchor,tip){
+  const bounds=anchor.getBoundingClientRect();
+  const width=tip.offsetWidth,height=tip.offsetHeight;
+  const above=bounds.top-height-6;
+  tip.style.left=Math.max(8,Math.min(bounds.left,innerWidth-width-8))+"px";
+  tip.style.top=(above>=8?above:Math.max(8,Math.min(bounds.bottom+6,innerHeight-height-8)))+"px";
+}
+function scheduleTooltip(anchor,tip,{message,describe=false,sourceCode=false}={}){
+  if(activeTooltip?.anchor===anchor){
+    if(!tip.hidden)positionTooltip(anchor,tip);
+    return;
+  }
+  hideTooltip();
+  const current={anchor,tip,describe,timer:null};
+  activeTooltip=current;
+  current.timer=setTimeout(()=>{
+    if(activeTooltip!==current||!anchor.isConnected)return;
+    if(message!==undefined)tip.textContent=message;
+    tip.classList.toggle("gherkin",sourceCode);
+    tip.hidden=false;
+    positionTooltip(anchor,tip);
+    if(describe)anchor.setAttribute("aria-describedby",tip.id);
+  },tooltipDelay);
+}
+function attachTooltip(node,message,{describe=false,sourceCode=false}={}){
+  node.addEventListener("pointerenter",event=>{
+    if(event.pointerType==="mouse")scheduleTooltip(node,floatingTip,{message,describe,sourceCode});
+  });
+  node.addEventListener("pointerleave",()=>hideTooltip(node));
+}
+function badgeTooltip(node,message){
+  node.classList.add("badge-help");
+  node.tabIndex=0;
+  attachTooltip(node,message,{describe:true});
+  node.addEventListener("focus",()=>scheduleTooltip(node,floatingTip,{message,describe:true}));
+  node.addEventListener("blur",()=>hideTooltip(node));
+}
+badgeTooltip(el("improved-badge"),"This metric is higher than the selected reference.");
+badgeTooltip(el("regressed-badge"),"This metric is lower than the selected reference. Other metrics can still improve or stay the same.");
+document.addEventListener("keydown",event=>{if(event.key==="Escape")hideTooltip()});
+document.addEventListener("scroll",()=>{if(!floatingTip.hidden)hideTooltip()},true);
+window.addEventListener("resize",()=>hideTooltip());
+function setOptions(select,values){select.replaceChildren(...values.map(([value,label])=>new Option(label,value)))}
+function axes(parent,w,h,label){
+  parent.replaceChildren();
+  return shape(parent,"svg",{viewBox:"0 0 "+w+" "+h,role:"group","aria-label":label});
+}
+function dot(parent,x,y,mode,count,description,choose){
+  const {color,kind,outline}=markerStyle(mode);
+  const size=count>1?7:5;
+  const paint={fill:color,stroke:outline??"white","stroke-width":outline?2:1};
+  let marker;
+  if(kind==="square"){
+    marker=shape(parent,"rect",{...paint,x:x-size,y:y-size,width:2*size,height:2*size,rx:2});
+  }else if(kind==="diamond"){
+    marker=shape(parent,"polygon",{...paint,points:[
+      [x,y-size-1],[x+size+1,y],[x,y+size+1],[x-size-1,y]
+    ].map(point=>point.join(",")).join(" ")});
+  }else{
+    marker=shape(parent,"circle",{...paint,cx:x,cy:y,r:size});
+  }
+  attachTooltip(marker,description);
+  marker.setAttribute("aria-label",description);marker.setAttribute("role","button");
+  marker.setAttribute("tabindex","0");marker.style.cursor="pointer";
+  marker.onclick=choose;marker.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();choose()}};
+  if(count>1)shape(parent,"text",{x:x+9,y:y-7},count);
+}
+setOptions(el("case"),[["","All scenarios"],...distinct(rows.map(r=>r.case)).sort(alphabetical).map(v=>[v,v])]);
+setOptions(el("guidance"),[["","All guidance"],...modes.map(v=>[v,v])]);
+setOptions(el("run-tag"),[["","All tags"],...tags.map(v=>[JSON.stringify(v),v??"Untagged"])]);
+setOptions(el("condition"),[["","All conditions"],...[...conditions].sort((a,b)=>alphabetical(a[1],b[1]))]);
+setOptions(comparisonReference,[...references].map(([key,reference])=>[key,reference.label]));
+el("compare-controls").hidden=!references.size;
+const guidanceHelp={
+  intent:"Request only. The agent gets the task as written.",
+  "intent-outcome":"Request and any declared end requirements.",
+  "intent-steps-outcome":"Request, any declared end requirements, and authored step descriptions.",
+  blue:"Request, any declared end requirements, step descriptions, and blue cues showing where to act, with their tips.",
+  orange:"Request, any declared end requirements, step descriptions, and orange cues showing where to look, with their tips.",
+  "blue-orange":"Request, any declared end requirements, step descriptions, and both cues and tips for where to act and where to look."
+};
+const metrics={
+  "Net points":{
+    score:r=>r.assessment?.points,
+    help:"Right means more verified milestone credit after action penalties. Up means a closer match to the authored route. An upper-left repeat may have followed the route but lost points to failed, redundant, or wrong actions. Compare repeats of the same case because cases can offer different credit budgets."
+  },
+  "Outcome":{
+    score:r=>r.assessment?.outcome_score,bounded:true,
+    help:"Right means more declared end requirements were met. Up means a closer match to the authored route. A lower-right repeat may have achieved the requested final state through a detour. An upper-left repeat followed the route but missed one or more required effects. Cases without end requirements have no outcome dot."
+  },
+  "Review efficiency":{
+    score:r=>r.review?.efficiency,bounded:true,
+    help:"Right means the independent reviewer judged the route more efficient. Up means a closer deterministic match to the authored route. A lower-right repeat may have taken an alternative the reviewer considered sensible. An upper-left repeat matched the steps but may have done unnecessary work. Only attempts with an efficiency review appear."
+  },
+  "Attempt seconds":{
+    score:r=>r.duration_seconds,reversed:true,
+    help:"Right means fewer elapsed seconds for the recorded attempt, including planning and UI work. Up means a closer match to the authored route. Compare repeats of the same case. An upper-left repeat took longer with a good route, so check its turns for waits or extra calls. Review time is excluded."
+  }
+};
+setOptions(el("metric"),Object.keys(metrics).map(v=>[v,v]));
+const matches=r=>(!el("case").value||el("case").value===r.case)&&
+  (!el("guidance").value||el("guidance").value===r.guidance)&&
+  (!el("run-tag").value||el("run-tag").value===JSON.stringify(tagOf(r)))&&
+  (!el("condition").value||el("condition").value===conditionOf(r));
+function range(group,key){
+  const n=group[key+"_n"];return n ? number(group[key+"_median"])+" ["+number(group[key+"_min"])+", "+number(group[key+"_max"])+"]" : "—";
+}
+const passRate=group=>100*group.passed/group.attempts;
+const percent=value=>Number(value.toFixed(1))+"%";
+function summaryCells(g,attempts){
+  const routeBelow=attempts.some(row=>
+    (row.grade?.route_score<row.grade?.threshold)
+    ||belowPeers(row,peer=>peer.grade?.route_score,0.2));
+  const fulfillmentBelow=attempts.some(row=>belowPeers(row,peer=>peer.review?.fulfillment,0.1));
+  const moreTurns=attempts.some(row=>{
+    const peer=peerMedian(row,traversalTurns);
+    return peer!==null&&traversalTurns(row)>=Math.max(peer+2,peer*1.5);
+  });
+  const outcomeBelow=attempts.some(row=>belowPeers(row,peer=>peer.assessment?.outcome_score,0.1));
+  const efficiencyBelow=attempts.some(row=>belowPeers(row,peer=>peer.review?.efficiency,0.1));
+  const slow=attempts.some(row=>{
+    const peer=peerMedian(row,other=>other.duration_seconds);
+    return peer!==null&&row.duration_seconds>=Math.max(peer+5,peer*2);
+  });
+  return {
+    scenario:[g.case],guidance:[g.guidance],tag:[tagOf(g)??"Untagged"],condition:[conditionText(g)],
+    passed:[percent(passRate(g))+" ("+g.passed+"/"+g.attempts+")",
+      g.passed<g.graded||g.errors>0?"An attempt failed its grade or reported a run error.":null],
+    end:[g.outcomes_checked?g.outcomes_met+"/"+g.outcomes_checked:"—",
+      g.outcomes_met<g.outcomes_checked?"An attempt missed a required end state.":null],
+    route:[range(g,"route"),routeBelow?"An attempt missed its route cutoff or scored at least 0.20 below its same-case peer median.":null],
+    points:[range(g,"points"),g.points_min<0?"An attempt ended with negative net points.":null],
+    fulfillment:[range(g,"fulfillment"),fulfillmentBelow?"An attempt's review fulfillment was at least 0.10 below its same-case peer median.":null],
+    turns:[range(g,"traversal_turns"),moreTurns?"An attempt used at least two more traversal turns and at least 50% more than its same-case peer median.":null],
+    reviews:[g.reviewed+"/"+g.attempts],
+    outcome:[range(g,"outcome"),outcomeBelow?"An attempt's end-state score was at least 0.10 below its same-case peer median.":null],
+    efficiency:[range(g,"efficiency"),efficiencyBelow?"An attempt's review efficiency was at least 0.10 below its same-case peer median.":null],
+    seconds:[range(g,"seconds"),slow?"An attempt took at least twice as long and five seconds longer than its same-case peer median.":null]
+  };
+}
+const comparisonMetricNames={passed:"Pass rate",route:"Route score",fulfillment:"Review fulfillment"};
+const summaryColumns={
+  scenario:["Scenario","The Gherkin scenario exercised by these attempts."],
+  attempts:["Attempts","Open an individual repeat and inspect its route and timeline."],
+  guidance:["Guidance","The information provided with the agent's request."],
+  tag:["Run tag","The batch label, such as a date or release version."],
+  condition:["Condition","The agent, prompt and ranking settings that distinguish these attempts."],
+  change:["Change vs. reference","Pass-rate change in percentage points, plus median route and review changes where scored."],
+  passed:[comparisonMetricNames.passed,"Percentage and count of attempts passing the route cutoff and any required end-state checks, over all attempts."],
+  end:["End checks","Attempts meeting all declared end requirements over attempts with such requirements."],
+  route:[comparisonMetricNames.route+" median [range]","Median route score, followed by the lowest and highest recorded scores. Scores run from 0 to 1."],
+  points:["Net points median [range]","Median verified milestone credit minus action penalties, with the lowest and highest totals."],
+  fulfillment:[comparisonMetricNames.fulfillment+" median [range]","Median independent review of task fulfillment, followed by the lowest and highest reviewed scores."],
+  turns:["Traversal turns","Median and range of ACP traversal turns. Planning turns and host actions are separate."],
+  reviews:["Reviews","Attempts with a numeric independent review, over all attempts."],
+  outcome:["Outcome median [range]","Median and range of the fraction of declared end requirements met. Unspecified outcomes are excluded."],
+  efficiency:["Review efficiency median [range]","Median and range of the independent review's efficiency score."],
+  seconds:["Attempt seconds median [range]","Median and range of attempt duration, including planning and UI work. Review time is excluded."]
+};
+const defaultOrder=Object.keys(summaryColumns);
+const defaultVisibility=defaultOrder.filter(id=>!["outcome","efficiency","seconds"].includes(id)&&
+  (id!=="condition"||conditions.size>1)&&(id!=="change"||references.size>0));
+let columnOrder=[...defaultOrder],visibleColumns=new Set(defaultVisibility),movingColumn=null,menuColumn=null;
+const shownColumns=()=>columnOrder.filter(id=>visibleColumns.has(id));
+function closeColumnMenu(){
+  el("column-order-menu").hidden=true;
+  menuColumn=null;
+}
+function syncColumnList(){
+  for(const input of el("column-list").querySelectorAll("input")){
+    input.checked=visibleColumns.has(input.value);
+    input.disabled=input.checked&&visibleColumns.size===1;
+  }
+}
+function moveColumn(source,target,after){
+  if(source===target||!visibleColumns.has(source)||!visibleColumns.has(target))return;
+  const ordered=columnOrder.filter(id=>id!==source);
+  ordered.splice(ordered.indexOf(target)+Number(after),0,source);
+  columnOrder=ordered;
+  summaryTable();
+  updateUrl();
+  el("summary").querySelector('[data-column="'+source+'"] .column-handle')?.focus({preventScroll:true});
+}
+function stepColumn(amount){
+  const shown=shownColumns(),source=menuColumn,index=shown.indexOf(source);
+  const target=shown[index+amount];
+  if(target)moveColumn(source,target,amount>0);
+}
+el("column-left").onclick=()=>stepColumn(-1);
+el("column-right").onclick=()=>stepColumn(1);
+function renderColumnHeading(head,id,index,columns){
+  const [name,help]=summaryColumns[id];
+  const heading=tag(head,"th");
+  heading.scope="col";heading.dataset.column=id;
+  const title=tag(heading,"div",null,"column-title");
+  attachTooltip(tag(title,"span",name),help);
+  const handle=tag(title,"button","⋮","column-handle");
+  handle.type="button";handle.draggable=true;
+  handle.setAttribute("aria-label","Reorder "+name);
+  handle.onclick=()=>{
+    if(menuColumn===id){closeColumnMenu();return}
+    hideTooltip();
+    menuColumn=id;
+    el("column-left").disabled=index===0;
+    el("column-right").disabled=index===columns.length-1;
+    const popup=el("column-order-menu");
+    popup.hidden=false;
+    const bounds=handle.getBoundingClientRect();
+    popup.style.left=Math.max(8,Math.min(bounds.left,innerWidth-popup.offsetWidth-8))+"px";
+    popup.style.top=(bounds.bottom+popup.offsetHeight+12<innerHeight?bounds.bottom+4:bounds.top-popup.offsetHeight-4)+"px";
+    (el("column-left").disabled?el("column-right"):el("column-left")).focus({preventScroll:true});
+  };
+  handle.ondragstart=event=>{
+    hideTooltip();
+    closeColumnMenu();
+    movingColumn=id;
+    event.dataTransfer.effectAllowed="move";
+    event.dataTransfer.setData("text/plain",id);
+  };
+  handle.ondragend=()=>{
+    movingColumn=null;
+    head.querySelectorAll(".drop-before,.drop-after").forEach(node=>node.classList.remove("drop-before","drop-after"));
+  };
+  const after=event=>event.clientX>heading.getBoundingClientRect().left+heading.offsetWidth/2;
+  heading.ondragover=event=>{
+    if(!movingColumn||movingColumn===id)return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect="move";
+    heading.classList.toggle("drop-before",!after(event));
+    heading.classList.toggle("drop-after",after(event));
+  };
+  heading.ondragleave=()=>heading.classList.remove("drop-before","drop-after");
+  heading.ondrop=event=>{
+    if(!movingColumn)return;
+    event.preventDefault();
+    const source=movingColumn;
+    movingColumn=null;
+    moveColumn(source,id,after(event));
+  };
+}
+for(const id of defaultOrder){
+  const label=tag(el("column-list"),"label");
+  const input=tag(label,"input");input.type="checkbox";input.value=id;
+  label.append(summaryColumns[id][0]);
+  input.onchange=()=>{
+    if(input.checked)visibleColumns.add(id);
+    else if(visibleColumns.size>1)visibleColumns.delete(id);
+    summaryTable();
+    updateUrl();
+  };
+}
+function changesFromReference(group){
+  const reference=references.get(comparisonReference.value);
+  if(!reference)return {label:"—",scores:[]};
+  const key=reference.by==="tag"?groupKey(group,reference.value):
+    groupKey(group,tagOf(group),reference.value);
+  const baseline=summaryGroups.get(key);
+  if(!baseline)return {label:"No matching reference",scores:[]};
+  if(baseline===group)return {label:"Reference",scores:[]};
+  const referenceText="Compared with "+(reference.by==="tag"?reference.label:"condition "+reference.label)+
+    (reference.by==="tag"?" for the same scenario, guidance and condition.":" for the same scenario, guidance and run tag.");
+  const passDetails=(row,value)=>percent(value)+" ("+row.passed+" of "+row.attempts+" attempts passed)";
+  const scores=[];
+  for(const [column,current,previous,precision,help] of [
+    ["passed",passRate(group),passRate(baseline),1,
+      "Percentage points measure the difference between the two pass rates."],
+    ["route",group.route_median,baseline.route_median,2,
+      "This score measures how closely the recorded route matched the expected steps on a scale from 0 to 1."],
+    ["fulfillment",group.fulfillment_median,baseline.fulfillment_median,2,
+      "The independent judge scores how fully the attempt achieved the request on a scale from 0 to 1. Pass rate, route score and review efficiency are separate metrics."]
+  ]){
+    if(!Number.isFinite(current)||!Number.isFinite(previous))continue;
+    const change=Number((current-previous).toFixed(precision));
+    if(!change)continue;
+    const gain=change>0;
+    const isPass=column==="passed";
+    const metric=comparisonMetricNames[column];
+    const before=isPass?passDetails(baseline,previous):number(previous);
+    const after=isPass?passDetails(group,current):number(current);
+    const delta=Math.abs(change)+(isPass?" percentage "+(Math.abs(change)===1?"point":"points"):"");
+    scores.push({
+      column,text:(gain?"↑ ":"↓ ")+metric+(gain?" +":" −")+Math.abs(change)+(isPass?" pp":""),
+      style:gain?"gain":"loss",
+      help:(isPass?metric:"Median "+metric.toLowerCase())+(gain?" rose by ":" fell by ")+delta+
+        ", from "+before+" to "+after+".\n\n"+help+"\n\n"+referenceText
+    });
+  }
+  return {label:scores.length?"":"No change",scores};
+}
+function highlightSummary(){
+  const active=el("attempt").value;
+  for(const row of el("summary").querySelectorAll("tr[data-attempts]")){
+    row.classList.toggle("selected-attempt",row.dataset.attempts.split(" ").includes(active));
+  }
+  for(const button of el("summary").querySelectorAll("button[data-attempt]")){
+    button.setAttribute("aria-pressed",String(button.dataset.attempt===active));
+  }
+}
+function summaryTable(){
+  hideTooltip();
+  closeColumnMenu();
+  syncColumnList();
+  const table=el("summary");table.replaceChildren();
+  const head=tag(tag(table,"thead"),"tr");
+  const columns=shownColumns();
+  columns.forEach((id,index)=>renderColumnHeading(head,id,index,columns));
+  const body=tag(table,"tbody");
+  let visible=0;
+  const groups=summary.filter(matches);
+  for(const g of groups){
+    const attempts=attemptsByGroup.get(groupKey(g))??[];
+    const cells=summaryCells(g,attempts),changes=changesFromReference(g);
+    const regressions=changes.scores.filter(score=>score.style==="loss");
+    const flagged=columns.some(id=>cells[id]?.[1])||
+      regressions.some(score=>columns.includes("change")||columns.includes(score.column));
+    if(el("bad-only").checked&&!flagged)continue;
+    visible++;
+    const tr=tag(body,"tr");
+    tr.dataset.attempts=attempts.map(row=>runIndices.get(row)).join(" ");
+    const openRow=()=>{
+      const current=rows[Number(el("attempt").value)];
+      chooseAttempt(attempts.includes(current)?current:attempts[0]);
+    };
+    tr.onclick=event=>{
+      if(!event.target.closest("button")&&(window.getSelection()?.isCollapsed??true))openRow();
+    };
+    if(!columns.includes("attempts")){
+      tr.tabIndex=0;
+      tr.onkeydown=event=>{
+        if(event.target===tr&&(event.key==="Enter"||event.key===" ")){event.preventDefault();openRow()}
+      };
+    }
+    for(const id of columns){
+      if(id==="change"||id==="attempts"){
+        const cell=tag(tr,"td");cell.dataset.column=id;
+        if(id==="change"){
+          if(changes.label)tag(cell,"span",changes.label,"muted");
+          const badges=tag(cell,"div",null,"change-list");
+          for(const score of changes.scores){
+            badgeTooltip(tag(badges,"span",score.text,"change-badge "+score.style),score.help);
+          }
+        }else{
+          const buttons=tag(cell,"div",null,"attempt-list");
+          for(const row of attempts){
+            const button=tag(buttons,"button","Repeat "+row.repeat,"attempt-button");
+            button.type="button";button.dataset.attempt=runIndices.get(row);
+            button.setAttribute("aria-label","Open "+title(row));
+            badgeTooltip(button,"Open the recorded route and timeline for "+title(row)+".");
+            button.onclick=()=>chooseAttempt(row);
+          }
+        }
+        continue;
+      }
+      const [value,reason]=cells[id];
+      const comparison=changes.scores.find(score=>score.column===id);
+      const flaggedCell=reason||comparison?.style==="loss";
+      const color=comparison?.style??(reason?"bad-cell":null);
+      const cell=tag(tr,"td",flaggedCell?null:value,color);
+      cell.dataset.column=id;
+      const [name,help]=summaryColumns[id];
+      const detail=[name+": "+(value==="—"?"Unavailable":value)+". "+help,reason,comparison?.help]
+        .filter(Boolean).join("\n\n");
+      attachTooltip(cell,detail);
+      if(flaggedCell)tag(cell,"strong",value);
+    }
+  }
+  if(!visible)tag(tag(body,"tr"),"td",el("bad-only").checked?
+    "No flagged result rows match these filters.":"No result rows match these filters.").colSpan=columns.length;
+  highlightSummary();
+  const pairs=new Map();
+  for(const r of rows.filter(r=>(!el("case").value||el("case").value===r.case)&&
+    (!el("run-tag").value||el("run-tag").value===JSON.stringify(tagOf(r)))&&
+    (!el("condition").value||el("condition").value===conditionOf(r)))){
+    const key=JSON.stringify([r.case,r.repeat,tagOf(r),conditionOf(r)]);
+    if(!pairs.has(key))pairs.set(key,{});
+    if(!r.error&&r.grade)pairs.get(key)[r.guidance]=r.grade.route_score;
+  }
+  const changes=[...pairs.values()].filter(p=>"intent" in p&&"blue" in p).map(p=>p.blue-p.intent);
+  const average=changes.length?changes.reduce((a,b)=>a+b,0)/changes.length:null;
+  el("paired").textContent=changes.length
+    ? "Blue minus intent route score across "+changes.length+" matched case and repeat pairs · mean "+
+      number(average)+" · range "+number(Math.min(...changes))+" to "+number(Math.max(...changes))
+    : "";
+}
+function chooseAttempt(row){
+  hideTooltip();
+  el("attempt").value=String(rows.indexOf(row));
+  selectedPanels();
+  updateUrl();
+  syncCombos();
+  el("attempt-input").focus({preventScroll:true});
+  el("selected-attempt").scrollIntoView({block:"start"});
+}
+const routeScore=r=>r.error?null:r.grade?.route_score;
+const fulfillment=r=>r.review?.fulfillment;
+function comparisonPlot(id,noteId,selected,horizontal,vertical){
+  const svg=axes(el(id),480,300,horizontal.label+" versus "+vertical.label);
+  const scored=selected.filter(r=>Number.isFinite(horizontal.score(r))&&Number.isFinite(vertical.score(r)));
+  const comparable=scored.filter(row=>!hiddenModes.has(row.guidance));
+  const values=scored.map(horizontal.score);
+  const low=horizontal.bounded?0:Math.min(0,...values),high=horizontal.bounded?1:Math.max(1,...values);
+  const clusters=new Map();
+  for(const r of comparable){
+    const key=[horizontal.score(r),vertical.score(r),r.guidance].join("|");
+    if(!clusters.has(key))clusters.set(key,[]);clusters.get(key).push(r);
+  }
+  const x=v=>56+v*385,y=v=>246-v*204;
+  const xFraction=value=>horizontal.reversed?(high-value)/(high-low):(value-low)/(high-low);
+  for(let i=0;i<=4;i++){
+    const v=i/4;
+    shape(svg,"line",{x1:x(v),x2:x(v),y1:y(0),y2:y(1),stroke:faint});
+    shape(svg,"line",{x1:x(0),x2:x(1),y1:y(v),y2:y(v),stroke:faint});
+    const xValue=horizontal.reversed?high-(high-low)*v:low+(high-low)*v;
+    shape(svg,"text",{x:x(v),y:264,"text-anchor":"middle"},number(xValue));
+    shape(svg,"text",{x:47,y:y(v)+4,"text-anchor":"end"},number(v));
+  }
+  shape(svg,"text",{x:246,y:286,"text-anchor":"middle"},horizontal.label);
+  shape(svg,"text",{x:56,y:19},vertical.label);
+  shape(svg,"text",{x:441,y:19,"text-anchor":"end",class:"better"},"Better ↗");
+  for(const group of clusters.values()){
+    const r=group[0],offset=(modes.indexOf(r.guidance)-(modes.length-1)/2)*6;
+    const a=horizontal.score(r),b=vertical.score(r);
+    const label=group.map(title).join("; ")+" · "+horizontal.label+" "+number(a)+
+      " · "+vertical.label+" "+number(b);
+    dot(svg,x(xFraction(a))+offset,y(b),r.guidance,group.length,label,()=>{
+        const active=group.indexOf(rows[Number(el("attempt").value)]);
+        chooseAttempt(group[(active+1)%group.length]);
+      });
+  }
+  const note=el(noteId);
+  note.textContent=comparable.length+" shown · "+scored.length+" of "+selected.length+" attempts scored. ";
+  for(const mode of modes){
+    const {color,glyph}=markerStyle(mode);
+    const control=tag(note,"button",null,"legend-item");
+    control.type="button";
+    control.dataset.mode=mode;
+    control.setAttribute("aria-pressed",String(!hiddenModes.has(mode)));
+    tag(control,"span",glyph).style.color=color;
+    control.append(" "+mode);
+    badgeTooltip(control,(hiddenModes.has(mode)?"Show":"Hide")+" attempts with "+mode+
+      " guidance. "+(guidanceHelp[mode]??""));
+    control.onclick=()=>{
+      if(hiddenModes.has(mode))hiddenModes.delete(mode);
+      else hiddenModes.add(mode);
+      refreshPlots();
+      updateUrl();
+      [...note.querySelectorAll("button")].find(button=>button.dataset.mode===mode)?.focus();
+    };
+  }
+}
+function dotPlot(selected){
+  const label=el("metric").value;
+  comparisonPlot("dots","dots-note",selected,{label,...metrics[label]},
+    {label:"Route score",score:routeScore});
+}
+function scatterPlot(selected){
+  comparisonPlot("scatter","scatter-note",selected,
+    {label:"Route score",score:routeScore,bounded:true},
+    {label:"Review fulfillment",score:fulfillment});
+}
+function refreshPlots(){
+  const selected=rows.filter(matches);
+  dotPlot(selected);
+  scatterPlot(selected);
+  tagPlot(selected);
+}
+function tagPlot(selected){
+  const visibleTags=tags.filter(value=>selected.some(row=>tagOf(row)===value));
+  const panel=el("tag-panel");
+  panel.hidden=visibleTags.length<2;
+  if(panel.hidden){
+    el("tag-chart").replaceChildren();
+    return;
+  }
+  const width=Math.max(480,100+115*visibleTags.length);
+  const svg=axes(el("tag-chart"),width,275,"Route score by run tag");
+  const x=i=>65+(width-130)*i/(visibleTags.length-1);
+  const y=value=>218-178*value;
+  for(let i=0;i<=4;i++){
+    shape(svg,"line",{x1:54,x2:width-35,y1:y(i/4),y2:y(i/4),stroke:faint});
+    shape(svg,"text",{x:46,y:y(i/4)+4,"text-anchor":"end"},number(i/4));
+  }
+  shape(svg,"text",{x:56,y:19},"Route score");
+  shape(svg,"text",{x:width-35,y:19,"text-anchor":"end",class:"better"},"Higher ↑");
+  visibleTags.forEach((value,i)=>{
+    shape(svg,"text",{x:x(i),y:245,"text-anchor":"middle"},value??"Untagged");
+    const groups=new Map();
+    for(const row of selected.filter(row=>tagOf(row)===value&&!hiddenModes.has(row.guidance))){
+      if(!Number.isFinite(routeScore(row)))continue;
+      const key=JSON.stringify([row.guidance,routeScore(row)]);
+      if(!groups.has(key))groups.set(key,[]);
+      groups.get(key).push(row);
+    }
+    for(const group of groups.values()){
+      const first=group[0];
+      const offset=(modes.indexOf(first.guidance)-(modes.length-1)/2)*18;
+      dot(svg,x(i)+offset,y(routeScore(first)),first.guidance,group.length,
+          group.map(title).join("; ")+" · Route "+number(routeScore(first)),()=>{
+            const active=group.indexOf(rows[Number(el("attempt").value)]);
+            chooseAttempt(group[(active+1)%group.length]);
+          });
+    }
+  });
+  el("tag-note").textContent="Each marker shows a scored route. Its count includes repeats at the same score.";
+}
+function align(expected,actual){
+  const a=expected.length,b=actual.length;
+  const lengths=Array.from({length:a+1},()=>Array(b+1).fill(0));
+  for(let i=a-1;i>=0;i--)for(let j=b-1;j>=0;j--)
+    lengths[i][j]=expected[i]===actual[j]?1+lengths[i+1][j+1]:Math.max(lengths[i+1][j],lengths[i][j+1]);
+  const result=[];let i=0,j=0;
+  while(i<a||j<b){
+    if(i<a&&j<b&&expected[i]===actual[j])result.push([expected[i++],actual[j],"Matched",j++]);
+    else if(j<b&&(i===a||lengths[i][j+1]>lengths[i+1][j]))result.push(["—",actual[j],"Extra",j++]);
+    else result.push([expected[i++],"—","Missing",null]);
+  }
+  return result;
+}
+function traceTarget(node,id){
+  node.id=id;node.tabIndex=-1;node.classList.add("trace-target");
+}
+function traceLink(parent,label,target,extra=false){
+  const button=tag(parent,"button",label,extra?"trace-link extra":"trace-link");
+  button.type="button";
+  badgeTooltip(button,"Jump to "+label+(extra?". This step is outside the expected route.":"."));
+  button.onclick=()=>{
+    const node=el(target);
+    if(!node)return;
+    node.focus({preventScroll:true});
+    node.scrollIntoView({block:"nearest"});
+  };
+  return button;
+}
+function route(r){
+  const table=el("route");table.replaceChildren();
+  el("route-note").textContent=r ? "Route "+number(r.grade?.route_score)+" · "+
+    (r.grade?.passed?"Passed":r.error?"Error":"Failed")+(r.error?" · "+r.error:"") : "No attempt selected.";
+  if(!r)return;
+  const head=tag(tag(table,"thead"),"tr");
+  for(const label of ["Expected","Observed","Match","Timeline"])tag(head,"th",label);
+  const body=tag(table,"tbody");
+  const pairs=align(r.expected||[],r.actual||[]);
+  const links=evidence[rows.indexOf(r)]??[];
+  for(const [wanted,found,relation,i] of pairs){
+    const row=tag(body,"tr",null,"route-row");
+    if(i!==null)traceTarget(row,"route-step-"+i);
+    tag(tag(row,"td"),"span",wanted,wanted==="—"?"step empty":"step");
+    tag(tag(row,"td"),"span",found,found==="—"?"step empty":relation==="Extra"?"step extra":"step");
+    const match=tag(tag(row,"td"),"span",relation,relation==="Matched"?"tag":"tag warn");
+    badgeTooltip(match,{
+      Matched:"This observed step aligns with the expected route in order.",
+      Extra:"This observed step was outside the aligned expected route.",
+      Missing:"This expected step was absent from the aligned observed route."
+    }[relation]);
+    const cell=tag(row,"td");
+    if(i===null){cell.textContent="—";continue}
+    const link=links[i];
+    for(const event of link?.events??[])traceLink(cell,"Action "+(event+1),"timeline-event-"+event);
+    for(const id of link?.turns??[]){
+      const index=r.record?.turns?.findIndex(turn=>turn.id===id);
+      if(index>=0)traceLink(cell,"Turn "+(index+1),"timeline-turn-"+id);
+    }
+    if(link?.look)traceLink(cell,"Look cue","timeline-look-"+i);
+    if(!cell.children.length)cell.textContent="No action linked";
+  }
+  if(!pairs.length)tag(tag(body,"tr"),"td","No step IDs recorded for either route.").colSpan=4;
+  if(r.review?.summary&&r.review?.explanation){
+    const review=tag(tag(body,"tr"),"td",null,"route-review");
+    review.colSpan=4;
+    tag(review,"strong",r.review.summary);
+    review.append(r.review.explanation);
+  }else if(r.review?.reason)tag(tag(body,"tr"),"td",r.review.reason,"route-review").colSpan=4;
+  else if(r.review_error)tag(tag(body,"tr"),"td","Review error · "+r.review_error).colSpan=4;
+}
+function timeline(r){
+  const parent=el("timeline"),record=r?.record;parent.replaceChildren();
+  if(!record){el("turn-note").textContent="No trace recorded.";return}
+  const turns=record.turns||[],events=record.events||[],points=r.assessment?.actions||[];
+  el("turn-note").textContent=turns.length+" recorded ACP prompts · "+events.length+
+    " recorded UI actions. Route labels are matched from saved targets and turn order.";
+  const links=evidence[rows.indexOf(r)]??[];
+  const extra=new Set(align(r.expected??[],r.actual??[]).filter(pair=>pair[2]==="Extra").map(pair=>pair[3]));
+  function stepLink(parent,i){
+    if(i>=0)traceLink(parent,"Route "+(i+1)+" · "+r.actual[i],"route-step-"+i,extra.has(i));
+  }
+  const index=new Map(turns.map(t=>[t.id,[]]));
+  const nodes=turns.map((t,i)=>({at:t.start_event??events.length+i,t,position:i}));
+  events.forEach((e,i)=>{
+    if(index.has(e.turn))index.get(e.turn).push({e,i});
+    else nodes.push({at:i+0.5,e,i});
+  });
+  links.forEach((link,i)=>{if(link.look)nodes.push({at:link.look.at,look:link.look.target,step:i})});
+  nodes.sort((a,b)=>a.at-b.at);
+  function showPoints(parent,value){
+    const text=value+" points";
+    if(value<0)badgeTooltip(tag(parent,"strong",text,"point-loss"),
+      "This "+Math.abs(value)+"-point penalty reduced the net score for the attempt.");
+    else parent.append(text);
+  }
+  function describeEvent(parent,e,i){
+    const score=points.find(p=>p.event===i);
+    const context=(i+1)+". "+e.action+(e.target?" · "+e.target:"")+
+      (e.ok?"":" · failed")+(score?" · "+score.reasons.join(", "):"");
+    const line=tag(parent,"p",context);
+    traceTarget(line,"timeline-event-"+i);
+    if(score){
+      line.append(" · ");
+      showPoints(line,score.points);
+    }
+    stepLink(parent,links.findIndex(link=>link.events.includes(i)));
+    const before=e.before??events[i-1]?.after??record.start;
+    const after=e.after;
+    if(!before||!after)return;
+    const added=after.visible.filter(w=>!before.visible.includes(w));
+    const removed=before.visible.filter(w=>!after.visible.includes(w));
+    const selections=Object.entries(after.selection)
+      .filter(([key,value])=>before.selection[key]!==value).map(([key,value])=>key+" → "+value);
+    const surfaces=after.surfaces.filter(s=>!before.surfaces.includes(s));
+    const changes=[
+      ...added.map(w=>"opened "+w),...removed.map(w=>"hid "+w),...selections,
+      ...surfaces.map(s=>"created "+s)
+    ];
+    if(changes.length)tag(parent,"p",changes.join(" · "));
+  }
+  for(const node of nodes){
+    if(node.look){
+      const cue=tag(parent,"article",null,"node host");
+      traceTarget(cue,"timeline-look-"+node.step);
+      tag(cue,"h4","Look at "+node.look);
+      stepLink(cue,node.step);
+      tag(cue,"p","Authored look cue with no separate action in the saved trace.");
+      continue;
+    }
+    if(node.e){
+      const card=tag(parent,"article",null,"node host");
+      tag(card,"h4",node.e.origin==="host"?"Host action":"Unattributed action");
+      describeEvent(card,node.e,node.i);continue;
+    }
+    const t=node.t,card=tag(parent,"article",null,"node");
+    traceTarget(card,"timeline-turn-"+t.id);
+    const scored=r.assessment?.turns?.find(a=>a.id===t.id);
+    tag(card,"h4","Turn "+(node.position+1)+" · "+t.role+" · "+t.stop);
+    stepLink(card,links.findIndex(link=>link.turns.includes(t.id)));
+    if(scored){
+      const line=tag(card,"p");
+      showPoints(line,scored.points);
+      line.append(" · "+scored.failed_tools+" failed tools");
+    }
+    if(t.tools.length){const list=tag(card,"ul");for(const tool of t.tools)
+      tag(list,"li",tool.name+" · "+(tool.status??"unknown"))}
+    for(const {e,i} of index.get(t.id))describeEvent(card,e,i);
+    if(t.reply){const details=tag(card,"details");tag(details,"summary","Public response");tag(details,"p",t.reply)}
+  }
+  if(!nodes.length)tag(parent,"p","No prompts or UI actions were recorded.");
+}
+const words=value=>value.replaceAll("_"," ");
+const list=new Intl.ListFormat("en",{style:"long",type:"conjunction"});
+function describeRequirement(fact){
+  const args=Object.entries(fact.args);
+  if(fact.name==="selected"){
+    return list.format(args.map(([key,value])=>value==="*"
+      ?"a "+words(key)+" to be selected"
+      :words(key)+" "+value+" to be selected"));
+  }
+  return words(fact.name)+(args.length?" ("+args.map(([key,value])=>words(key)+" "+value).join(", ")+")":"");
+}
+function describeStart(row){
+  const start=row.record?.start,step=row.reference?.steps?.[0];
+  const parts=[];
+  if(start){
+    const collapsed=start.collapsed??[];
+    const open=(start.visible??[]).filter(name=>!collapsed.includes(name));
+    if(open.length)parts.push("Open at start · "+list.format(open.map(words))+".");
+    if(collapsed.length)parts.push("Collapsed · "+list.format(collapsed.map(words))+".");
+    const selections=Object.entries(start.selection??{});
+    if(selections.length)parts.push("Selected · "+list.format(selections.map(([key,value])=>words(key)+" "+value))+".");
+  }
+  if(step){
+    const target=step.blue??step.orange;
+    if(target){
+      const [widget,...element]=target.split("/");
+      parts.push((step.blue?"First action":"First cue")+" · "+words(widget)+
+        (element.length?" / "+element.join("/"):"")+".");
+    }
+    if(step.requires.length)parts.push("Requires "+list.format(step.requires.map(describeRequirement))+".");
+  }else if(row.expected?.[0]==="GAP"){
+    parts.push("First step · agent handles a gap in the authored route.");
+  }
+  return parts.join(" ")||"Starting UI and prerequisites are unavailable for this attempt.";
+}
+function selectedPanels(){
+  const attempt=el("attempt").value;
+  const row=attempt===""?null:rows[Number(attempt)];
+  const flag=flags.get(row);
+  el("attempt-flag").hidden=!flag;
+  el("attempt-flag").textContent=flag?flag.label+" · "+flag.reason:"";
+  el("attempt-intro").hidden=!row;
+  if(row){
+    el("selected-scenario").textContent=row.case;
+    el("selected-request").textContent=row.reference?.request??"";
+    el("selected-start").textContent=describeStart(row);
+  }
+  route(row);timeline(row);highlightSummary();
+}
+function render(previous=el("attempt").value){
+  hideTooltip();
+  const selected=rows.filter(matches);
+  const options=[...selected].sort(attemptOrder).map(r=>{
+    const flag=flags.get(r);
+    return [String(rows.indexOf(r)),(flag?flag.label+" · ":"")+title(r)];
+  });
+  setOptions(el("attempt"),options);
+  if(options.some(([value])=>value===previous))el("attempt").value=previous;
+  const passing=selected.filter(r=>!r.error&&r.grade?.passed).length;
+  const reviewed=selected.filter(r=>typeof r.review?.fulfillment==="number").length;
+  el("totals").textContent=selected.length+" attempts · "+passing+" passed · "+reviewed+" reviewed";
+  summaryTable();dotPlot(selected);scatterPlot(selected);selectedPanels();
+  tagPlot(selected);
+  syncCombos();
+}
+function updateUrl(replace=false){
+  const params=new URLSearchParams();
+  params.set("theme",document.documentElement.dataset.theme);
+  if(columnOrder.join()!==defaultOrder.join())params.set("order",columnOrder.join());
+  const columns=defaultOrder.filter(id=>visibleColumns.has(id));
+  if(columns.join()!==defaultVisibility.join())params.set("columns",columns.join());
+  for(const id of ["case","guidance","metric","condition"])params.set(id,el(id).value);
+  if(el("run-tag").value)params.set("tag",el("run-tag").value);
+  if(comparisonReference.value&&comparisonReference.value!==defaultReference){
+    params.set("reference",comparisonReference.value);
+  }
+  if(el("bad-only").checked)params.set("bad","1");
+  for(const mode of modes)if(hiddenModes.has(mode))params.append("hide",mode);
+  if(el("attempt").value!==""){
+    params.set("attempt",attemptKey(rows[Number(el("attempt").value)]));
+  }
+  const hash="#"+params.toString();
+  if(location.hash!==hash){
+    if(replace)history.replaceState(null,"",hash);
+    else history.pushState(null,"",hash);
+  }
+}
+function restoreUrl(){
+  openCombo?.close();
+  const params=new URLSearchParams(location.hash.slice(1));
+  setTheme(params.get("theme")==="light"?"light":"dark");
+  const validIds=key=>(params.get(key)??"").split(",").filter(id=>defaultOrder.includes(id));
+  columnOrder=distinct([...validIds("order"),...defaultOrder]);
+  const columns=validIds("columns");
+  visibleColumns=new Set(columns.length?columns:defaultVisibility);
+  el("bad-only").checked=params.get("bad")==="1";
+  const reference=params.get("reference");
+  comparisonReference.value=references.has(reference)?reference:defaultReference;
+  hiddenModes.clear();
+  for(const mode of params.getAll("hide"))if(modes.includes(mode))hiddenModes.add(mode);
+  for(const id of ["case","guidance","metric","run-tag","condition"]){
+    const select=el(id);
+    const index=[...select.options].findIndex(option=>option.value===params.get(id==="run-tag"?"tag":id));
+    select.selectedIndex=Math.max(index,0);
+  }
+  const index=rows.findIndex(row=>attemptKey(row)===params.get("attempt")||
+    JSON.stringify([row.case,row.guidance,row.repeat,tagOf(row)])===params.get("attempt")||
+    (tagOf(row)===null&&JSON.stringify([row.case,row.guidance,row.repeat])===params.get("attempt")));
+  render(index<0?"":String(index));
+  updateUrl(true);
+}
+function setTheme(theme){
+  document.documentElement.dataset.theme=theme;
+  el("theme-toggle").textContent=theme==="dark"?"Light theme":"Dark theme";
+}
+el("theme-toggle").onclick=()=>{
+  setTheme(document.documentElement.dataset.theme==="dark"?"light":"dark");
+  updateUrl();
+};
+for(const id of ["case","guidance","run-tag","condition"])el(id).onchange=()=>{render();updateUrl()};
+comparisonReference.onchange=()=>{summaryTable();updateUrl()};
+el("metric").onchange=()=>{dotPlot(rows.filter(matches));updateUrl()};
+const comboLabels={case:"Scenario",guidance:"Guidance","run-tag":"Run tag",condition:"Condition",
+  attempt:"Attempt",metric:"Horizontal score"};
+const combos=[];
+let openCombo=null;
+function syncCombos(){
+  for(const combo of combos)combo.sync();
+}
+function searchText(value){
+  return value.normalize("NFKD").replace(/\p{M}/gu,"").toLocaleLowerCase("en");
+}
+function fuzzyMatch(value,query){
+  const searchable=searchText(value);
+  return searchText(query).trim().split(/\s+/).every(token=>{
+    let index=0;
+    for(const character of searchable)if(character===token[index])index++;
+    return index===token.length;
+  });
+}
+function optionHelp(select,option){
+  const value=option.value;
+  if(select.id==="case"){
+    const request=rows.find(row=>row.case===value)?.reference?.request;
+    return {message:request??(value?"Request text unavailable.":"Show all scenarios in the evaluation.")};
+  }
+  if(select.id==="guidance"){
+    return {message:value?guidanceHelp[value]??"Guidance supplied with the request.":
+      "Guidance is the information provided with the agent's request.\n\n"+
+      modes.map(mode=>mode+" · "+(guidanceHelp[mode]??"Guidance supplied with the request.")).join("\n\n")};
+  }
+  if(select.id==="metric")return {message:metrics[value].help};
+  if(select.id==="run-tag"){
+    return {message:value?"Compare attempts from "+option.textContent+".":"Compare all saved evaluation batches."};
+  }
+  if(select.id==="condition"){
+    return {message:value?"Show "+option.textContent+".":"Compare all saved evaluator conditions."};
+  }
+  const row=rows[Number(value)],flag=flags.get(row);
+  return {message:flag?flag.label+" · "+flag.reason:title(row)};
+}
+function initCombo(select){
+  const control=document.createElement("div");
+  control.className="combo-control";
+  select.before(control);
+  select.hidden=true;
+  const input=tag(control,"input",null,"combo-input");
+  input.id=select.id+"-input";
+  input.type="text";
+  input.autocomplete="off";
+  input.spellcheck=false;
+  input.setAttribute("role","combobox");
+  input.setAttribute("aria-autocomplete","list");
+  input.setAttribute("aria-expanded","false");
+  input.setAttribute("aria-label",comboLabels[select.id]);
+  const label=select.closest("label");
+  if(label)label.htmlFor=input.id;
+  const menu=tag(control,"div",null,"combo-menu");
+  menu.id=select.id+"-options";
+  menu.setAttribute("role","listbox");
+  menu.setAttribute("aria-label",comboLabels[select.id]+" options");
+  menu.hidden=true;
+  input.setAttribute("aria-controls",menu.id);
+  let active=-1,choices=[],filter="";
+  function sync(){
+    if(menu.hidden)input.value=select.selectedOptions[0]?.textContent??"";
+    input.size=Math.max(12,Math.min(54,input.value.length+2));
+  }
+  function close(){
+    if(menu.hidden)return;
+    hideTooltip();
+    menu.hidden=true;
+    control.removeAttribute("data-open");
+    input.setAttribute("aria-expanded","false");
+    input.removeAttribute("aria-activedescendant");
+    if(openCombo===combo)openCombo=null;
+    sync();
+  }
+  function choose(option,keepOpen=false){
+    const changed=select.value!==option.value;
+    select.value=option.value;
+    if(keepOpen){
+      for(const [index,node] of [...menu.querySelectorAll('[role="option"]')].entries()){
+        node.setAttribute("aria-selected",String(choices[index]===option));
+      }
+      if(!filter){
+        input.value=option.textContent;
+        input.select();
+      }
+    }else close();
+    if(changed)select.dispatchEvent(new Event("change",{bubbles:true}));
+    sync();
+  }
+  function highlight(index,scroll=false){
+    active=index;
+    const nodes=[...menu.querySelectorAll('[role="option"]')];
+    nodes.forEach((node,i)=>node.classList.toggle("active",i===active));
+    const current=nodes[active];
+    if(current){
+      input.setAttribute("aria-activedescendant",current.id);
+      if(scroll)current.scrollIntoView({block:"nearest"});
+    }else input.removeAttribute("aria-activedescendant");
+  }
+  function open(query=""){
+    if(openCombo&&openCombo!==combo)openCombo.close();
+    openCombo=combo;
+    hideTooltip();
+    filter=query;
+    choices=[...select.options].filter(option=>fuzzyMatch(option.textContent,filter));
+    menu.replaceChildren();
+    choices.forEach((option,index)=>{
+      const node=tag(menu,"div",option.textContent,"combo-option");
+      node.id=menu.id+"-"+index;
+      node.setAttribute("role","option");
+      node.setAttribute("aria-selected",String(option.selected));
+      const help=optionHelp(select,option);
+      attachTooltip(node,help.message,{sourceCode:help.sourceCode});
+      node.onmousedown=event=>event.preventDefault();
+      node.onclick=()=>choose(option);
+    });
+    if(!choices.length)tag(menu,"div","No matching options","combo-empty");
+    menu.hidden=false;
+    menu.classList.remove("above");
+    menu.style.left="0";
+    control.setAttribute("data-open","");
+    input.setAttribute("aria-expanded","true");
+    const bounds=menu.getBoundingClientRect();
+    if(bounds.right>innerWidth-8)menu.style.left=(innerWidth-8-bounds.right)+"px";
+    const top=control.getBoundingClientRect().top;
+    if(bounds.bottom>innerHeight-8&&top>innerHeight-bounds.top)menu.classList.add("above");
+    highlight(choices.length?Math.max(0,choices.findIndex(option=>option.selected)):-1,true);
+  }
+  const hoverRegion=label??control;
+  function hoverSelection(event){
+    const option=select.selectedOptions[0];
+    if(event.pointerType!=="mouse"||!menu.hidden||!option)return;
+    const help=optionHelp(select,option);
+    scheduleTooltip(hoverRegion,floatingTip,help);
+  }
+  hoverRegion.addEventListener("pointerenter",hoverSelection);
+  hoverRegion.addEventListener("pointermove",hoverSelection);
+  hoverRegion.addEventListener("pointerleave",()=>hideTooltip(hoverRegion));
+  const combo={control,sync,close};
+  input.onfocus=()=>input.select();
+  input.onclick=()=>{if(menu.hidden){input.select();open()}};
+  input.oninput=()=>open(input.value);
+  input.onblur=close;
+  input.onkeydown=event=>{
+    if(event.key==="ArrowDown"||event.key==="ArrowUp"){
+      event.preventDefault();
+      if(menu.hidden)open();
+      if(choices.length){
+        const direction=event.key==="ArrowDown"?1:-1;
+        const current=choices.findIndex(option=>option.selected);
+        const index=current<0?(direction===1?0:choices.length-1):
+          (current+direction+choices.length)%choices.length;
+        highlight(index,true);
+        choose(choices[index],true);
+      }
+    }else if(event.key==="Enter"&&!menu.hidden){
+      event.preventDefault();
+      if(choices[active])choose(choices[active]);
+    }else if(event.key==="Escape"&&!menu.hidden){
+      event.preventDefault();
+      close();
+    }
+  };
+  select.addEventListener("change",sync);
+  combos.push(combo);
+  sync();
+}
+el("attempt").onchange=()=>{selectedPanels();updateUrl()};
+el("bad-only").onchange=()=>{summaryTable();updateUrl()};
+window.addEventListener("popstate",restoreUrl);
+window.addEventListener("hashchange",restoreUrl);
+for(const select of document.querySelectorAll("select"))if(select!==comparisonReference)initCombo(select);
+document.addEventListener("pointerdown",event=>{
+  if(openCombo&&!openCombo.control.contains(event.target))openCombo.close();
+  if(!el("column-order-menu").contains(event.target)&&!event.target.closest(".column-handle"))closeColumnMenu();
+  const visibility=el("column-visibility");
+  if(visibility.open&&!visibility.contains(event.target))visibility.open=false;
+});
+document.addEventListener("keydown",event=>{if(event.key==="Escape")closeColumnMenu()});
+document.addEventListener("scroll",closeColumnMenu,true);
+restoreUrl();
+</script>
+</html>

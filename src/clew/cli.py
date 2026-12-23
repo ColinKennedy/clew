@@ -106,8 +106,13 @@ def _build_parser() -> argparse.ArgumentParser:
     compare.add_argument("after", type=Path, help="edited scenario directory")
     compare.add_argument("--vocabulary", help="fact vocabulary for both directories (MODULE:ATTR)")
 
-    lint_parser = sub.add_parser("lint", add_help=False, help="check a directory of scenarios")
-    lint_parser.add_argument("directory", help="directory holding *.feature + *.layout.yaml")
+    lint_parser = sub.add_parser("lint", add_help=False, help="check scenario directories or files")
+    lint_parser.add_argument(
+        "paths", nargs="+", metavar="PATH", help="scenario directories or files"
+    )
+    lint_parser.add_argument(
+        "--allow-legacy", action="store_true", help="accept pairs without schema declarations"
+    )
     lint_parser.add_argument("--catalog", help="widget catalog file (JSON or YAML)")
     lint_parser.add_argument(
         "--root",
@@ -127,6 +132,35 @@ def _build_parser() -> argparse.ArgumentParser:
         help="fact vocabulary to use instead of the default: a clew.vocabulary.Vocabulary "
         "(or a function returning one)",
     )
+
+    refine = sub.add_parser(
+        "refine", add_help=False, help="evaluate isolated edits to a scenario library"
+    )
+    operations = refine.add_subparsers(dest="operation", required=True)
+    for name, description in (
+        ("tutor", "print the authoring tutor"), ("start", "evaluate the baseline"),
+        ("iterate", "evaluate a JSON map of edits"), ("run", "run an agent-driven loop"),
+        ("report", "read a saved run report"), ("compare", "visualize two tagged runs"),
+        ("apply", "apply a reviewed snapshot"),
+    ):
+        operation = operations.add_parser(name, add_help=False, help=description)
+        operation.add_argument("config", type=Path, help="refinement configuration (JSON)")
+        if name in {"report", "apply"}:
+            operation.add_argument("run_id", metavar="RUN", help="saved run ID")
+        elif name == "compare":
+            operation.add_argument("runs", nargs="*", metavar="RUN")
+            operation.add_argument("--tagged", action="append", nargs=2, metavar=("TAG", "RUN"))
+            operation.add_argument("--before-tag", help="override the first of two positional runs")
+            operation.add_argument("--after-tag", help="override the second of two positional runs")
+        elif name == "iterate":
+            operation.add_argument("edits", type=Path)
+            operation.add_argument("--parent", default="baseline", help="snapshot to edit")
+            operation.add_argument("--tag", help="tag for the candidate's evaluation attempts")
+        elif name == "run":
+            operation.add_argument("--iterations", type=int, default=1, help="maximum proposals")
+            operation.add_argument("--tag-prefix", help="prefix for numbered candidate tags")
+        elif name == "start":
+            operation.add_argument("--tag", help="tag for the baseline's evaluation attempts")
 
     audit_parser = sub.add_parser(
         "audit-duplicates",
@@ -249,6 +283,9 @@ def _build_parser() -> argparse.ArgumentParser:
         help="include a saved attempt report under TAG without changing the source (repeatable)",
     )
     plot_parser.add_argument("--case")
+    plot_parser.add_argument(
+        "--agentic", action="store_true", help="write the agentic HTML dashboard"
+    )
     plot_parser.add_argument("--output", type=Path, required=True)
 
     thresholds_parser = sub.add_parser(
@@ -475,6 +512,8 @@ def _plot(args: argparse.Namespace) -> int:
     if not paths and not tagged:
         raise ValueError("supply at least one report or --tagged TAG REPORT")
     html = args.output.suffix.lower() == ".html"
+    if args.agentic and not html:
+        raise ValueError("--agentic requires an .html output")
     if not html and len(paths) == 1 and not tagged:
         plot(paths[0], args.output, case=args.case)
         return 0
@@ -489,7 +528,11 @@ def _plot(args: argparse.Namespace) -> int:
     selected = [row for row in rows if args.case is None or row["case"] == args.case]
     if not selected:
         raise ValueError("no matching evaluation attempts")
-    if html:
+    if args.agentic:
+        from clew.agentic_report import write_agentic_html
+
+        write_agentic_html(args.output, selected)
+    elif html:
         from clew.matrix import write_matrix_html
 
         write_matrix_html(args.output, selected)
@@ -557,22 +600,23 @@ def _lint(args: argparse.Namespace) -> int:
     except (OSError, ValueError, ImportError, AttributeError) as exc:
         print(f"clew lint: {exc}", file=sys.stderr)
         return 2
-    report = lint(
-        args.directory,
-        catalog,
-        vocabulary=vocabulary,
-        root=args.root,
-        import_paths=args.import_path,
-    )
-    for diagnostic in report.diagnostics:
-        print(diagnostic)
-    for diagnostic in report.warnings:
-        print(diagnostic, file=sys.stderr)
-    summary = f"{report.scenario_count} scenario(s), {len(report.diagnostics)} error(s)"
+    checked = errors = 0
+    for path in args.paths:
+        report = lint(
+            path, catalog, vocabulary=vocabulary, root=args.root,
+            import_paths=args.import_path, require_version=not args.allow_legacy,
+        )
+        checked += report.scenario_count
+        errors += len(report.diagnostics)
+        for diagnostic in report.diagnostics:
+            print(diagnostic)
+        for diagnostic in report.warnings:
+            print(diagnostic, file=sys.stderr)
+    summary = f"{checked} scenario(s), {errors} error(s)"
     if catalog is None:
         summary += " (widget ids not checked: no --catalog)"
     print(summary, file=sys.stderr)
-    return 0 if report.ok else 1
+    return int(errors > 0)
 
 
 def _compare(args: argparse.Namespace) -> int:
@@ -638,6 +682,38 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _dispatch(parser, args)
 
 
+def _refine(args: argparse.Namespace) -> int:
+    from clew.refinement import Refinement
+
+    refinement = Refinement.from_config(args.config)
+    if args.operation == "tutor":
+        report = refinement.tutor()
+    elif args.operation == "start":
+        report = refinement.start(tag=args.tag)
+    elif args.operation == "iterate":
+        with span("clew.refinement.read_edits", clew_path=str(args.edits)):
+            edits = json.loads(args.edits.read_text(encoding="utf-8"))
+            if not isinstance(edits, dict):
+                raise ValueError("expected a JSON map of scenario edits")
+        report = refinement.iterate(args.parent, edits, tag=args.tag)
+    elif args.operation == "report":
+        report = refinement.report(args.run_id)
+    elif args.operation == "compare":
+        selections = [(run, None) for run in args.runs]
+        if args.before_tag is not None or args.after_tag is not None:
+            if len(selections) != 2 or args.tagged:
+                raise ValueError("tag overrides require exactly two positional runs")
+            selections = list(zip(args.runs, (args.before_tag, args.after_tag), strict=True))
+        selections.extend((run, tag) for tag, run in args.tagged or [])
+        report = refinement.compare(selections)
+    elif args.operation == "apply":
+        report = refinement.apply(args.run_id)
+    else:
+        report = refinement.run_loop(args.iterations, tag_prefix=args.tag_prefix)
+    print(json.dumps(report, ensure_ascii=True, indent=2))
+    return int(bool(report.get("diagnostics")))
+
+
 def _dispatch(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
     if args.command == "lint":
         return _lint(args)
@@ -652,6 +728,7 @@ def _dispatch(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
         "sweep": _sweep,
         "plot": _plot,
         "thresholds": _thresholds,
+        "refine": _refine,
     }
     if command := local_commands.get(args.command):
         from clew.index import IndexFormatError

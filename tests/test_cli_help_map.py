@@ -11,8 +11,8 @@ def test_root_help_map_lists_all_commands(capsys: pytest.CaptureFixture[str]) ->
     assert exc.value.code == 0
     root, *children = capsys.readouterr().out.splitlines()
     assert root == "- clew [--version]  {clewkit command line tools.}"
-    assert all(line.startswith("    - ") for line in children)
-    assert [line.split()[1] for line in children] == [
+    assert all(line.startswith(("    - ", "        - ")) for line in children)
+    assert [line.split()[1] for line in children if not line.startswith("        ")] == [
         "audit-duplicates",
         "bench",
         "compare",
@@ -21,8 +21,12 @@ def test_root_help_map_lists_all_commands(capsys: pytest.CaptureFixture[str]) ->
         "index",
         "lint",
         "plot",
+        "refine",
         "sweep",
         "thresholds",
+    ]
+    assert [line.split()[1] for line in children if line.startswith("        ")] == [
+        "apply", "compare", "iterate", "report", "run", "start", "tutor",
     ]
 
 

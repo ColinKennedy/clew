@@ -115,3 +115,32 @@ def test_review_after_attempts_and_only_receives_frozen_evidence() -> None:
     assert calls == ["agent", "agent", "judge", "judge"]
     assert all(row["reference"]["request"] == case.request for row in rows)
     assert all(row["review"]["efficiency"] == 0.8 for row in rows)
+
+
+def test_structured_route_review_keeps_summary_and_explanation() -> None:
+    library = {"shots": Scenario("Pick", (STEP,))}
+    planner = Planner(library, SearchIndex.build(library))
+    case = Case("pick", "Pick a shot", ("Pick a shot",), ROUTE, steps=(STEP,), end=END)
+
+    def agent(_case, _hints):
+        return AgentRun(ROUTE, record=recorded(["sh0010"]))
+
+    summary = "The agent selected the requested shot."
+    explanation = "The selection is visible in the final state.\n\nOnly one action was needed."
+    responses = iter([
+        {"fulfillment": 1, "efficiency": 0.8, "summary": summary,
+         "explanation": explanation, "events": [0]},
+        {"abstain": True, "summary": "The final state is unavailable.", "explanation": explanation},
+        {"fulfillment": 1, "efficiency": 1, "summary": "First\nSecond", "explanation": explanation},
+    ])
+    reviewed, abstained, invalid = evaluate(
+        [case], planner, agent=agent, repeats=3, cache_steps=False,
+        route_judge=lambda _evidence: next(responses),
+    )
+    assert reviewed["review"] == {
+        "fulfillment": 1, "efficiency": 0.8, "summary": summary,
+        "explanation": explanation, "reason": f"{summary}\n\n{explanation}", "events": [0],
+    }
+    assert abstained["review"]["abstain"] is True
+    assert invalid["review_error"] == "expected a single-line review summary"
+    assert invalid["assessment"]

@@ -14,7 +14,7 @@ from pathlib import Path
 
 import yaml
 
-from clew.loader import LAYOUT_SUFFIX
+from clew.loader import LAYOUT_SUFFIX, SCENARIO_SCHEMA_VERSION
 from clew.model import Fact, Scenario, WidgetChange, WidgetChangeKind
 from clew.telemetry import span, state_change
 from clew.visibility import Visibility
@@ -78,6 +78,7 @@ def render_feature(scenario: Scenario, vocab: Vocabulary | None = None) -> str:
     outline = bool(scenario.examples)
     tag = scenario.visibility.to_tag()
     lines = [
+        f"# __version__: {SCENARIO_SCHEMA_VERSION}",
         *([tag] if tag else []),
         f"Feature: {scenario.name}",
         "",
@@ -156,7 +157,7 @@ def render_layout(scenario: Scenario, feature_name: str) -> str:
                 )
         steps[step.id] = body
     document: dict[str, object] = {
-        "version": 1,
+        "__version__": SCENARIO_SCHEMA_VERSION,
         "feature": feature_name,
         "scenario": scenario.name,
     }
