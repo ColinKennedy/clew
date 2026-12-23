@@ -279,8 +279,10 @@ regenerate a chart from saved results. The chart plots each attempted case
 and condition, shows individual scores and means, and prints available
 scores over total attempts. Matrix HTML offers selectable metrics and each
 cell links to its recorded attempts.
-Use an `.html` output path with `clew plot` to rebuild the interactive view
-from saved results without the plotting extra.
+Use an `.html` output path with `clew plot` to rebuild the interactive
+matrix from saved results without the plotting extra. Add `--agentic` to
+write the companion dashboard with linked score dots, pass counts,
+review fulfillment, and recorded action timelines.
 
 ### Tag batches for comparison
 
@@ -332,8 +334,9 @@ Preview writes `matrix-preview.json` with the resolved settings and attempt coun
 Pass `jobs` to use independent workers with a picklable planner and adapter callbacks.
 Live evaluation writes `matrix-plan.json` and `matrix.json`, including each attempt's
 route, grade, duration, and observations when provided by the host. Open
-`matrix.html` locally to compare any two axes, filter the others and inspect
-individual attempts. With matplotlib installed, also use `matrix.png` for a static
+`matrix.html` locally to compare any two axes. Open `views.html` for the
+agentic dashboard with per-scenario pass counts, score dots, optional
+review scores, and linked attempt details. With matplotlib installed, use `matrix.png` for a static
 comparison by guidance.
 
 The promptfoo provider accepts a `matrixCommand` array to use the host's scenario adapter. Configure
@@ -403,13 +406,13 @@ factory. `ui_surfaces` can supply widget-to-surface names to the tutor.
 - `clew refine run CONFIG --iterations 3 --tag-prefix refined` runs up to
   three proposals and labels them `refined-01`, `refined-02`, and `refined-03`.
 - `clew refine report CONFIG RUN` reads a saved report.
-- `clew refine compare CONFIG baseline RUN_A RUN_B` writes an interactive
-  matrix and its evaluation JSON. Pass any two or more run IDs. Add
+- `clew refine compare CONFIG baseline RUN_A RUN_B` writes the agentic
+  dashboard, the matrix, and their evaluation JSON. Pass any two or more run IDs. Add
   `--tagged "Display name" RUN` to include a run with a different label.
   The export uses saved tags where available and leaves the runs intact.
-  In the returned `html`, choose **Run tag** and **System prompt** to
-  compare scenario snapshots and traversal prompts. If the evaluator
-  wrote matrix plans, expand **Resolved settings and system prompt variants**
+  Open the returned `html` for the dashboard, or `matrix` to choose
+  **Run tag** and **System prompt** as matrix axes. If the evaluator wrote
+  matrix plans, expand the resolved settings section
   to read the original prompt texts and settings. Pass the returned
   `results` path to `clew plot` for a static chart.
 - `clew refine apply CONFIG RUN` applies a reviewed snapshot to the

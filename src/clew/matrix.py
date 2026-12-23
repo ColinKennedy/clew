@@ -11,6 +11,7 @@ from itertools import product
 from pathlib import Path
 from time import perf_counter
 
+from clew.agentic_report import write_agentic_html
 from clew.config import RankingConfig
 from clew.evaluation import (
     Agent,
@@ -155,6 +156,7 @@ def run_matrix(
         review_routes(rows, route_judge)
         write_json(output / "matrix.json", rows)
     write_matrix_html(output / "matrix.html", rows, manifest)
+    write_agentic_html(output / "views.html", rows, manifest)
     try_plot(output / "matrix.json", output / "matrix.png")
     return rows
 

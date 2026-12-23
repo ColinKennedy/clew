@@ -146,6 +146,22 @@ case and condition while ignoring the batch tag. A
 [three-run MCP test](../../tests/test_refinement_mcp.py) checks that both
 prompt conditions survive in every tagged batch.
 
+The matrix alone did not provide the companion agentic report's
+repeat-level plots, optional review scatter, or linked timelines.
+Promote the [existing companion design](pytest-agentic.md#repeated-claude-runs-and-visual-comparisons)
+to a shared renderer for saved attempts. Use it for agentic evaluations
+and refinement comparisons, with the original matrix still available
+for crossing two axes. Group pass counts and attempt identifiers by the
+full evaluator condition so same-numbered repeats from different prompt
+variants retain separate evidence.
+
+The companion prototype showed the run-tag plot only when it had at
+least two date tags. Refinement batches commonly use ordered text tags,
+so the shared renderer shows the plot for any two visible tags. In
+Chromium, three text-tagged runs with two prompt conditions retained
+their review markers and timelines. Scenario and condition filtering
+changed the attempt counts and the enabled marker selected its saved route.
+
 A local MCP harness can configure a study during an existing connection
 through `configure_refinement`. Selecting a study by ID lets a harness
 switch projects without restarting the server. The inline configuration

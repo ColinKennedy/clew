@@ -535,6 +535,7 @@ class Refinement:
         self, selections: Sequence[tuple[str, str | None]],
     ) -> dict[str, object]:
         """Visualize any selection of saved runs using the evaluation matrix."""
+        from clew.agentic_report import write_agentic_html
         from clew.matrix import write_matrix_html
 
         if len(selections) < 2 or len({run for run, _ in selections}) != len(selections):
@@ -573,11 +574,15 @@ class Refinement:
         if not rows:
             raise ValueError("no evaluation attempts to visualize")
         directory = _path(self.output, f"comparisons/{uuid4().hex}")
-        html, results_path = directory / "matrix.html", directory / "matrix.json"
+        html = directory / "views.html"
+        matrix, results_path = directory / "matrix.html", directory / "matrix.json"
+        manifest = {"runs": runs, "attempts": len(rows), "plans": plans}
         write_json(results_path, rows)
-        write_matrix_html(html, rows, {"runs": runs, "attempts": len(rows), "plans": plans})
+        write_agentic_html(html, rows, manifest)
+        write_matrix_html(matrix, rows, manifest)
         return {
-            "runs": runs, "attempts": len(rows), "html": str(html), "results": str(results_path),
+            "runs": runs, "attempts": len(rows), "html": str(html),
+            "matrix": str(matrix), "results": str(results_path),
         }
 
     @traced("clew.refinement.run_loop")

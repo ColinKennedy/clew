@@ -157,7 +157,7 @@ def test_refinement_traces_validation_and_evaluation(tmp_path) -> None:
         "clew.refinement.apply_files", "clew.refinement.tutor", "clew.refinement.read_tutor",
         "clew.refinement.lock", "clew.refinement.visibility", "clew.refinement.read_inputs",
         "clew.refinement.compare", "clew.refinement.configure",
-        "clew.refinement.read_matrix_plan", "clew.write.matrix_html",
+        "clew.refinement.read_matrix_plan", "clew.write.matrix_html", "clew.write.agentic_html",
     } <= set(names())
 
 

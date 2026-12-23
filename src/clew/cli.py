@@ -283,6 +283,9 @@ def _build_parser() -> argparse.ArgumentParser:
         help="include a saved attempt report under TAG without changing the source (repeatable)",
     )
     plot_parser.add_argument("--case")
+    plot_parser.add_argument(
+        "--agentic", action="store_true", help="write the agentic HTML dashboard"
+    )
     plot_parser.add_argument("--output", type=Path, required=True)
 
     thresholds_parser = sub.add_parser(
@@ -509,6 +512,8 @@ def _plot(args: argparse.Namespace) -> int:
     if not paths and not tagged:
         raise ValueError("supply at least one report or --tagged TAG REPORT")
     html = args.output.suffix.lower() == ".html"
+    if args.agentic and not html:
+        raise ValueError("--agentic requires an .html output")
     if not html and len(paths) == 1 and not tagged:
         plot(paths[0], args.output, case=args.case)
         return 0
@@ -523,7 +528,11 @@ def _plot(args: argparse.Namespace) -> int:
     selected = [row for row in rows if args.case is None or row["case"] == args.case]
     if not selected:
         raise ValueError("no matching evaluation attempts")
-    if html:
+    if args.agentic:
+        from clew.agentic_report import write_agentic_html
+
+        write_agentic_html(args.output, selected)
+    elif html:
         from clew.matrix import write_matrix_html
 
         write_matrix_html(args.output, selected)
