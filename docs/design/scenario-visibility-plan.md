@@ -1,8 +1,32 @@
 # Implementation plan: scenario visibility
 
-**Status: planned, 2026-12-22. No code written yet.** This implements the
+**Status: implementation in local review, 2026-12-23.** This implements the
 [visibility proposal](scenario-visibility.md), which explains the problem, the
-`@only:` / `@hide:` syntax and the names. Update both notes after each step.
+`@only:` / `@hide:` syntax and the names.
+
+## Implementation results
+
+- The first regression run found that the repair fixture's exact phrase
+  took the existing verified-route handoff when the requirement was missing.
+  A second run reached the ranked planner, where the one-scenario fixture
+  scored below the default BM25 cutoff. With a lower cutoff in the fixture,
+  the same request confirms that only a `fill`-visible scenario repairs the
+  requirement. Clearing the fact during a detour confirms the same behavior
+  in the tracker.
+- The index API applies visibility directly. When an artifact has otherwise
+  unchanged scenarios that are now hidden, the loader reports the visibility
+  change and rebuilds from eligible scenarios.
+- Generated Gherkin fixtures cover built-in features, a host extension,
+  independent replay and agent collectors, mixed Examples tables, and
+  picker-only libraries. Run
+  `uv run pytest -q tests/test_visibility.py tests/test_telemetry.py`.
+- The first full regression run exposed two telemetry expectations. The
+  player now filters when the host refreshes the library, avoiding extra spans
+  on an overlay render. The guide test checks that its filter span is a child
+  of the guide span.
+- The follow-up suite passed with MCP enabled. `uv run --extra mcp pytest -q
+  --ignore=tests/test_docs.py` reported 3,539 passes and 15 optional fixture
+  skips. `uv run pytest -q tests/test_docs.py` passed all 30 checks.
 
 ## Done when
 
@@ -32,7 +56,7 @@ depend on 1 and 2, but not on each other.
 
 ### 1. Data and the shared filter
 
-- New `src/clew/visibility.py`: a `Feature` enum with the seven built-in names
+- New `src/clew/visibility.py`: a `Feature` enum with the six built-in names
   (`all` is shorthand, not a member), a frozen `Visibility` value that answers
   `allows(name)`, a tag parser that returns errors, and
   `visible_to(library, name)`.
@@ -142,14 +166,8 @@ deadcode src --tach-config tach.toml
   plan also touches. Commit those first.
 - **A missed filter leaks silently.** The one-scenario-per-feature test is the
   guard. Extend it whenever a feature name is added.
-- **The host app needs matching edits.** In `qml_test`, the scenario list comes
-  from `playback/host.py` through the player, `acp/runtime.py` uses
-  `Planner.from_paths` and `planning_guide`, and `scenario_tests/` uses
-  `discover_scenario_tests`. Those should follow without changes. Code that calls
-  `SearchIndex.build(load_library(...))` directly, such as
-  `integration/checks.py`, the benchmarks and several tests, must filter for
-  `search` first. Tests that compare planner cases with discovered tests should
-  be reviewed too. Run the host's own suite after step 5.
+- **Downstream discovery.** Hosts with their own widgets need to use the
+  picker filter. Calls to `SearchIndex.build` apply search visibility directly.
 
 ## Left out
 

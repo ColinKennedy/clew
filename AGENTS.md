@@ -123,6 +123,9 @@ Each scenario is two files side by side:
 
 **`name.feature` (Gherkin): the words.** Holds everything people read and the search indexes.
 
+- `@only:<features>` or `@hide:<features>` on the Feature or Scenario controls
+  [scenario discovery](docs/getting_started.md#choose-where-a-scenario-appears).
+  Examples tables can separately narrow discovery for `test` and `agent`.
 - `# step: <id>` comment = step anchor. Gherkin can't tag single steps, but parsers keep comments with line numbers,
   so the anchor marks where a step starts and links it to the sidecar.
 - `Given` = requires

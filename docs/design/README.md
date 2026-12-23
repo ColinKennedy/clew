@@ -207,7 +207,7 @@ a splitter or judge. It still required review.
 |---|---|
 | Reviewing a shot could disrupt a user’s layout or repeat an action. | [Layout and playback regression checklist](layout-regressions.md) covers placement, visibility, row scrolling and Next during animation. |
 | A user may want only part of a walkthrough. | [Write one scenario per user goal](scenario-scope.md) and name reusable chunks in longer workflows. The effect of scenario length on matching remains unmeasured. |
-| Some scenarios should reach only certain features, such as the picker or tests. | [Tag a scenario with `@only:` or `@hide:`](scenario-visibility.md). Proposed, with an [implementation plan](scenario-visibility-plan.md). |
+| Some scenarios should reach only certain features, such as the picker or tests. | [Tag a scenario with `@only:` or `@hide:`](scenario-visibility.md). See the [implementation and regression checks](scenario-visibility-plan.md#implementation-results). |
 | Correcting one step could discard accepted work. | [Revise only rejected steps](plan-review-and-retry.md), keep bindings and completed work, and let the host clarify a failed revision. Rejections expire with the request. [Deny closes the proposal](plan-review-and-retry.md#denying-the-whole-proposal) or [stops an approved plan](plan-review-and-retry.md#denying-an-approved-plan). |
 | A walkthrough could run past the user's turn. | [Advance one step at a time](interactive-plan-walkthrough.md) when requested. Wait for observable results of personal actions. Seeing the result alone cannot establish who did it. |
 | An external wait needs its own walkthrough step. | [Author a wait row](authored-wait-steps.md) with observable results and allow normal jump and gap recovery. |

@@ -56,6 +56,11 @@ pins.
 Use `player.state()` to redraw controls and `player.jump(index)` to navigate.
 Forward jumps execute intervening steps. Backward jumps restore a checkpoint.
 
+The player lists scenarios visible to `picker`. If your host builds its own
+scenario widget, import `visible_to` from `clew.visibility` and pass the complete
+scenario mapping and `"picker"` to it before rendering the list. Keep the
+complete mapping available for opening an explicitly named scenario.
+
 ## Optional · Animate an action
 
 Return an animator from the host instead of `None`. Its `begin(step)`

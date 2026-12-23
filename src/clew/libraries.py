@@ -21,9 +21,10 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from clew.index import Embedder, IndexFormatError, SearchIndex
+from clew.index import Embedder, IndexFormatError, SearchIndex, scenario_fingerprint
 from clew.loader import find_scenarios, load_library
 from clew.model import Scenario
+from clew.visibility import Feature, visible_to
 from clew.vocabulary import Vocabulary
 
 __all__ = ["Libraries", "load_libraries"]
@@ -93,16 +94,33 @@ def load_libraries(
         for path in artifacts
     ]
     indexes: list[SearchIndex] = []
+    reusable = embedder
     for folder, library in local:
-        mine = next((index for index in loaded if not index.verify(library)), None)
+        searchable = visible_to(library, Feature.SEARCH)
+        mine = next((index for index in loaded if not index.verify(searchable)), None)
         if mine is not None:
             loaded.remove(mine)
-            if all(sources.get(key) == str(folder.resolve()) for key in library):
+            reusable = reusable or mine.embedder
+            if all(sources.get(key) == str(folder.resolve()) for key in searchable):
                 indexes.append(mine)
                 continue
             notes.append(f"the index for {folder} was ignored: some scenario keys were renamed")
+        else:
+            for artifact in loaded[:]:
+                indexed = artifact.manifest["scenarios"]
+                if searchable.keys() < indexed.keys() <= library.keys() and all(
+                    fingerprint == scenario_fingerprint(library[key])
+                    for key, fingerprint in indexed.items()
+                ):
+                    loaded.remove(artifact)
+                    reusable = reusable or artifact.embedder
+                    notes.append(f"the index for {folder} was ignored: search visibility changed")
         own = {k: scenarios[k] for k in scenarios if sources[k] == str(folder.resolve())}
-        borrowed = embedder or next((i.embedder for i in indexes + loaded if i.embedder), None)
+        own = visible_to(own, Feature.SEARCH)
+        if not own:
+            notes.append(f"no scenario in {folder} is visible to search")
+            continue
+        borrowed = reusable or next((i.embedder for i in loaded if i.embedder), None)
         indexes.append(SearchIndex.build(own, embedder=borrowed))
     for orphan in loaded:
         raise IndexFormatError(

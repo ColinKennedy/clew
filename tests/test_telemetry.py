@@ -35,6 +35,27 @@ def names() -> list[str]:
     return [s.name for s in finished()]
 
 
+def test_visibility_discovery_reports_kept_and_hidden_cases(tmp_path: Path) -> None:
+    from clew.testing import discover_scenario_tests
+
+    for name, tag in (("kept", ""), ("hidden", "@hide:test\n")):
+        (tmp_path / f"{name}.feature").write_text(
+            f"{tag}Feature: {name}\n  Scenario: {name}\n    # step: inspect\n",
+            encoding="utf-8",
+        )
+        (tmp_path / f"{name}.layout.yaml").write_text(
+            "steps: {inspect: {}}\n", encoding="utf-8",
+        )
+    _EXPORTER.clear()
+    assert [case.id for case in discover_scenario_tests(tmp_path)] == ["kept"]
+    [selection] = [s for s in finished() if s.name == "clew.visibility.filter"]
+    [discovery] = [s for s in finished() if s.name == "clew.testing.discover"]
+    assert selection.parent == discovery.context
+    assert selection.attributes == discovery.attributes == {
+        "clew.feature": "test", "clew.kept.count": 1, "clew.hidden.count": 1,
+    }
+
+
 def test_compiling_field_names_is_nested_in_matching() -> None:
     from clew import ObservedState, Planner, Scenario, SearchIndex, Step, Target
 
@@ -272,7 +293,13 @@ def test_planning_guide_records_a_span() -> None:
     planner = Planner(library, SearchIndex.build(library))
     _EXPORTER.clear()
     planning_guide(planner)
-    assert names() == ["clew.planning.guide"]
+    selection, guide = finished()
+    assert guide.name == "clew.planning.guide"
+    assert selection.name == "clew.visibility.filter"
+    assert selection.parent == guide.context
+    assert selection.attributes == {
+        "clew.feature": "guide", "clew.kept.count": 1, "clew.hidden.count": 0,
+    }
 
 
 def test_saving_a_scenario_spans_the_write_and_logs_the_change(tmp_path: Path) -> None:

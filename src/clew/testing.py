@@ -6,6 +6,7 @@ import unittest
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
+from logging import getLogger
 from pathlib import Path
 
 from clew.binding import SlotResolver
@@ -13,9 +14,14 @@ from clew.loader import load_library
 from clew.model import Scenario
 from clew.plugins import Driver
 from clew.replay import MissingRequirementHook, ReplayReport, replay
+from clew.telemetry import annotate, traced
+from clew.visibility import Feature
+from clew.visibility import visible_to as select_visible
 from clew.vocabulary import Vocabulary
 
 __all__ = ["ScenarioTest", "discover_scenario_tests", "unittest_suite"]
+
+_LOG = getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -53,24 +59,36 @@ class ScenarioTest:
         )
 
 
+@traced("clew.testing.discover")
 def discover_scenario_tests(
     directory: str | Path,
     *,
     pattern: str = "*",
     vocabulary: Vocabulary | None = None,
+    visible_to: str | None = Feature.TEST,
 ) -> tuple[ScenarioTest, ...]:
     """Load the scenario library and select tests by glob on relative stems, e.g. 'review/*'.
 
     Each plain scenario yields one test. Each Examples row yields its own test. Invalid
-    files raise the same diagnostics as the runtime loader.
+    files raise the same diagnostics as the runtime loader. Pass ``visible_to=None`` to include
+    hidden scenarios and rows.
     """
     library = load_library(directory, vocabulary=vocabulary)
-    return tuple(
+    raw = {stem: scenario for stem, scenario in library.items() if fnmatchcase(stem, pattern)}
+    selected = raw if visible_to is None else select_visible(raw, visible_to)
+    row_feature = visible_to if visible_to in (Feature.TEST, Feature.AGENT) else None
+    cases = tuple(
         ScenarioTest(stem, scenario, example)
-        for stem, scenario in library.items()
-        if fnmatchcase(stem, pattern)
+        for stem, scenario in selected.items()
         for example in (range(len(scenario.examples)) if scenario.examples else (None,))
+        if row_feature is None or example is None or not scenario.example_visibility
+        or scenario.example_visibility[example].allows(row_feature)
     )
+    hidden = sum(len(scenario.examples) or 1 for scenario in raw.values()) - len(cases)
+    annotate(clew_feature=visible_to or "", clew_kept_count=len(cases), clew_hidden_count=hidden)
+    if hidden:
+        _LOG.debug("Visibility omitted %d cases from %s discovery", hidden, visible_to)
+    return cases
 
 
 class _UnittestScenarioCase(unittest.TestCase):

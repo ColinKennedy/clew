@@ -1,9 +1,9 @@
 # Which features can see a scenario?
 
-**Status: proposed, 2026-12-22. Nothing here is implemented or tested, except
-that the Gherkin parser was checked to accept the tags below on a Feature, a
-Scenario and an Examples table.** See the
-[implementation plan](scenario-visibility-plan.md).
+**Status: implemented on the local visibility branch, 2026-12-23.** The
+[implementation record](scenario-visibility-plan.md#implementation-results)
+tracks validation. The original parser check confirmed Gherkin could carry the
+tags on a Feature, Scenario and Examples table.
 
 ## The problem
 
@@ -17,9 +17,9 @@ features.
 A useful improvement lets an author write “picker only” once, in the scenario,
 and have every feature obey it without its own setting.
 
-## Proposed syntax
+## Syntax
 
-Use a Gherkin tag. The loader currently ignores tags in scenario files.
+Use a Gherkin tag. The loader ignores unrelated tags in scenario files.
 
 ```gherkin
 @only:picker
@@ -35,7 +35,7 @@ Feature: Welcome tour
   affect only its rows. A table can narrow what the scenario allows, never widen it.
   The plan limits tables to `test` and `agent` in the first version.
 
-## Proposed names
+## Feature names
 
 | Name | Controls |
 |---|---|
@@ -59,21 +59,18 @@ Feature: Welcome tour
 - App state, user role and app version do not belong here. Express those as
   `Given` requirements.
 
-## What the code would need
+## Implementation
 
 - `Scenario` carries the parsed visibility, and one shared
   `visible_to(library, name)` helper does the filtering. `load_library` keeps
   returning everything.
-- The planner needs separate handling for `search` and `fill`. It currently
-  uses one library for both. `SearchIndex.verify` must compare against the
-  searchable subset, or it will report hidden scenarios as missing. The phrase
-  matcher needs the same filter, or a hidden scenario still matches.
+- Keyword, vector and phrase search use the searchable subset. The planner
+  and tracker choose repair steps from the separate `fill` subset.
 - `discover_agent_tests` calls `discover_scenario_tests`. The feature name must
   be passed through, or hiding a scenario from `test` also hides it from `agent`.
-- The player must filter its list only, so loading by name keeps working.
-- `render_feature` must write the tags back, or saving a scenario drops them.
-- Discovery should report how many scenarios it left out, so a missing test is
-  explainable.
+- The player filters its list and keeps explicit lookup available.
+- `render_feature` writes the rules back and preserves Examples row order.
+- Discovery traces report how many cases were filtered.
 
 ## Alternatives considered
 
@@ -84,9 +81,7 @@ Feature: Welcome tour
 - **Per-step or per-chunk visibility.** Gherkin cannot tag steps. Left out until
   something concrete needs it.
 
-## Open questions
+## Decision
 
-- Should `@hide:search` also imply hiding from `guide`? As proposed they are
-  independent, so an agent could be told about a task that search cannot find.
-  Lint could warn about that combination. The plan assumes independent, with the
-  warning.
+`search` and `guide` are independent. Lint warns when the guide advertises
+a scenario search cannot find. Picker-only walkthroughs hide from both.

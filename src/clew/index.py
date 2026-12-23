@@ -44,6 +44,7 @@ if TYPE_CHECKING:
 
 from clew.model import Fact, Scenario, Step
 from clew.telemetry import annotate, span, traced
+from clew.visibility import Feature, visible_to
 
 __all__ = [
     "DEFAULT_MODEL",
@@ -403,7 +404,10 @@ class SearchIndex:
     ) -> SearchIndex:
         """Index a library. Without an embedder (or if it can't load), no embeddings are stored."""
         with span("clew.index.build", clew_scenario_count=len(library)):
-            return cls._build(library, embedder)
+            searchable = visible_to(library, Feature.SEARCH)
+            if library and not searchable:
+                raise ValueError("cannot index a library with no scenarios visible to search")
+            return cls._build(searchable, embedder)
 
     @classmethod
     def _build(
@@ -536,10 +540,13 @@ class SearchIndex:
 
     def verify(self, library: Mapping[str, Scenario]) -> list[str]:
         """Problems between this index and the runtime library (empty list = in sync)."""
+        searchable = visible_to(library, Feature.SEARCH)
         problems = []
         indexed: Mapping[str, str] = self.manifest.get("scenarios", {})
-        for key in sorted(set(indexed) | set(library)):
-            if key not in library:
+        for key in sorted(set(indexed) | set(searchable)):
+            if key in library and key not in searchable:
+                problems.append(f"scenario {key!r} is indexed but hidden from search")
+            elif key not in library:
                 problems.append(f"scenario {key!r} is indexed but not in the library")
             elif key not in indexed:
                 problems.append(f"scenario {key!r} is not indexed")

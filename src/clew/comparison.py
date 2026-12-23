@@ -16,6 +16,8 @@ def _inputs(library: Mapping[str, Scenario]) -> dict[str, dict[str, object]]:
             "examples": scenario.examples,
             "chunks": [asdict(chunk) for chunk in scenario.chunks],
             "step_order": [step.id for step in scenario.steps],
+            "visibility": scenario.visibility.to_tag(),
+            "example_visibility": [rule.to_tag() for rule in scenario.example_visibility],
         }
         for step in scenario.steps:
             values = asdict(step)

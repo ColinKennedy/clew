@@ -501,10 +501,11 @@ def _plot(args: argparse.Namespace) -> int:
 def _index(args: argparse.Namespace) -> int:
     from clew.index import DEFAULT_MODEL, Embedder, IndexFormatError, SearchIndex
     from clew.loader import ScenarioError, load_library
+    from clew.visibility import Feature, visible_to
 
     try:
         vocabulary = _load_vocabulary(args.vocabulary) if args.vocabulary else None
-        library = load_library(args.directory, vocabulary=vocabulary)
+        library = visible_to(load_library(args.directory, vocabulary=vocabulary), Feature.SEARCH)
     except ScenarioError as exc:
         print(f"clew index: scenarios don't load, run 'clew lint':\n{exc}", file=sys.stderr)
         return 1
@@ -512,7 +513,7 @@ def _index(args: argparse.Namespace) -> int:
         print(f"clew index: {exc}", file=sys.stderr)
         return 2
     if not library:
-        print(f"clew index: no scenarios in {args.directory}", file=sys.stderr)
+        print(f"clew index: no scenarios visible to search in {args.directory}", file=sys.stderr)
         return 1
     embedder = None
     if not args.no_embeddings:

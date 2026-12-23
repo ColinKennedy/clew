@@ -54,6 +54,12 @@ For a host with jobs, supply a clock you can advance in tests. Use the
 
 ## Collect headless replays in pytest or unittest
 
+`discover_scenario_tests` uses `test` visibility for both runners. The agentic
+pytest plugin uses `agent` visibility independently. Hidden Examples rows
+keep their original row numbers, so filtering preserves the IDs of the rows
+that remain. Pass `visible_to=None` to `discover_scenario_tests` to collect every
+scenario and row for an explicit full-library run.
+
 Install with `pip install "clewkit[pytest]"` for pytest. The base package
 already includes `clew.testing` and works with Python's built-in unittest.
 Save **`test_replay.py`** beside `shots.py`. Both runners below use the same

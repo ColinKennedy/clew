@@ -15,6 +15,7 @@ from clew.planning import Planner
 from clew.replay import ReplayReport
 from clew.telemetry import span, traced
 from clew.testing import ScenarioTest, discover_scenario_tests
+from clew.visibility import Feature
 from clew.vocabulary import Vocabulary
 
 __all__ = ["AgentTest", "discover_agent_tests", "pytest_configure", "pytest_generate_tests"]
@@ -87,7 +88,9 @@ def discover_agent_tests(
         variants = [(Guidance(mode), None) for mode in (Guidance if guidance is None else guidance)]
     if not variants:
         raise ValueError("select at least one guidance mode or matrix cell")
-    scenarios = discover_scenario_tests(directory, pattern=pattern, vocabulary=vocabulary)
+    scenarios = discover_scenario_tests(
+        directory, pattern=pattern, vocabulary=vocabulary, visible_to=Feature.AGENT
+    )
     attempts = tuple(
         AgentTest(scenario, mode, repeat, cell)
         for scenario in scenarios

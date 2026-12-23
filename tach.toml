@@ -286,6 +286,11 @@ expose = [
 from = ["clew.testing"]
 expose = ["ScenarioTest", "discover_scenario_tests", "unittest_suite"]
 
+# Selects scenarios for host pickers and other consumers using authored visibility tags.
+[[interfaces]]
+from = ["clew.visibility"]
+expose = ["Feature", "Visibility", "visible_to"]
+
 # Follows a plan turn by turn and handles user detours.
 [[interfaces]]
 from = ["clew.tracking"]

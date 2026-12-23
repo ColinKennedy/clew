@@ -62,6 +62,7 @@ from clew.tracking import (
     TrackerState,
     TrackingConfig,
 )
+from clew.visibility import Feature, visible_to
 
 __all__ = [
     "AutoplayCommand",
@@ -181,6 +182,7 @@ class Player:
         self._config = config
         self._proxy = _Dry(host)
         self._scenarios: dict[str, Scenario] = {}
+        self._picker_names: list[str] = []
         self._name: str | None = None
         self._tracker: PlanTracker | None = None
         self._tstate: TrackerState | None = None
@@ -216,6 +218,7 @@ class Player:
 
     def refresh(self) -> None:
         self._scenarios = dict(self.host.scenarios())
+        self._picker_names = sorted(visible_to(self._scenarios, Feature.PICKER))
 
     def command(self, cmd: Mapping[str, object]) -> PlayerState:
         """Run one schema command and return the new state. Never raises on bad input."""
@@ -437,7 +440,7 @@ class Player:
                 )
             question = ts.question.text if ts.question is not None else None
         return {
-            "scenarios": sorted(self._scenarios),
+            "scenarios": self._picker_names.copy(),
             "scenario": self._name,
             "steps": steps,
             "index": index,

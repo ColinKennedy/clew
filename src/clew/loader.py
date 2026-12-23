@@ -27,12 +27,13 @@ from typing import cast
 import yaml
 from gherkin.errors import CompositeParserException, ParserException
 from gherkin.parser import Parser
-from gherkin.parser_types import BackgroundEnvelope, RuleEnvelope, ScenarioEnvelope
+from gherkin.parser_types import BackgroundEnvelope, RuleEnvelope, ScenarioEnvelope, Tag
 from gherkin.parser_types import Step as GherkinStep
 
 from clew.model import Chunk, Fact, Scenario, Step, Target, WidgetChange, WidgetChangeKind
 from clew.schemes import parse_reference
 from clew.telemetry import annotate, span
+from clew.visibility import Visibility, parse_visibility_tag
 from clew.vocabulary import UnknownPhrase, Vocabulary, default_vocabulary
 
 __all__ = [
@@ -132,6 +133,8 @@ class _Feature:
     columns_line: int | None
     rows: list[dict[str, str]]
     steps: list[_StepText]
+    visibility: Visibility
+    example_visibility: tuple[Visibility, ...]
 
 
 class _Collector:
@@ -140,6 +143,22 @@ class _Collector:
 
     def error(self, path: Path, line: int | None, message: str) -> None:
         self.diagnostics.append(Diagnostic(path, line, message))
+
+
+def _visibility(
+    tags: list[Tag], path: Path, out: _Collector, *, example: bool = False
+) -> Visibility:
+    rules = [tag for tag in tags if tag["name"].startswith(("@only:", "@hide:"))]
+    if len(rules) > 1:
+        out.error(path, rules[1]["location"]["line"], "use only one visibility tag per item")
+    if not rules:
+        return Visibility()
+    tag = rules[0]
+    try:
+        return parse_visibility_tag(tag["name"], example=example)
+    except ValueError as exc:
+        out.error(path, tag["location"]["line"], str(exc))
+        return Visibility()
 
 
 def _parse_feature(
@@ -185,12 +204,15 @@ def _parse_feature(
     scenario = scenarios[0]
     scenario_line = scenario["location"]["line"]
     outline = bool(scenario["examples"]) or "Outline" in scenario["keyword"]
+    visibility = _visibility([*feature["tags"], *scenario["tags"]], path, out)
 
     # Examples -> slot columns and rows.
     columns: list[str] | None = None
     columns_line: int | None = None
     rows: list[dict[str, str]] = []
+    row_visibility: list[Visibility] = []
     for examples in scenario["examples"]:
+        rule = _visibility(examples["tags"], path, out, example=True)
         header = examples.get("tableHeader")
         if header is None:
             out.error(path, examples["location"]["line"], "Examples table has no header row")
@@ -206,6 +228,7 @@ def _parse_feature(
             )
         for row in examples.get("tableBody", []):
             rows.append(dict(zip(names, (cell["value"] for cell in row["cells"]), strict=True)))
+            row_visibility.append(rule)
     if outline and columns is None:
         out.error(path, scenario_line, "Scenario Outline has no Examples table")
     examples_line = min((e["location"]["line"] for e in scenario["examples"]), default=None)
@@ -260,7 +283,10 @@ def _parse_feature(
                 out.error(path, line, "Gherkin step before the first '# step:' anchor")
             continue
         _add_line(path, owner, gherkin_step, previous_kind, vocab, out)
-    return _Feature(scenario["name"], scenario_line, outline, columns, columns_line, rows, steps)
+    return _Feature(
+        scenario["name"], scenario_line, outline, columns, columns_line, rows, steps, visibility,
+        tuple(row_visibility) if any(rule.features for rule in row_visibility) else (),
+    )
 
 
 def _add_line(
@@ -788,6 +814,8 @@ def _check(
             start=frozenset(widget for widget, _ in layout.start),
             examples=tuple(feature.rows),
             feature=fp.name,
+            visibility=feature.visibility,
+            example_visibility=feature.example_visibility,
         )
     return result
 

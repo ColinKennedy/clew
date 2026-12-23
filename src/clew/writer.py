@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable
+from itertools import groupby
 from pathlib import Path
 
 import yaml
@@ -16,6 +17,7 @@ import yaml
 from clew.loader import LAYOUT_SUFFIX
 from clew.model import Fact, Scenario, WidgetChange, WidgetChangeKind
 from clew.telemetry import span, state_change
+from clew.visibility import Visibility
 from clew.vocabulary import Vocabulary, default_vocabulary
 
 __all__ = ["WriteError", "render_feature", "render_layout", "scenario_filename", "write_scenario"]
@@ -74,7 +76,9 @@ def render_feature(scenario: Scenario, vocab: Vocabulary | None = None) -> str:
     if len(set(ids)) != len(ids):
         problems.append("step ids must be unique")
     outline = bool(scenario.examples)
+    tag = scenario.visibility.to_tag()
     lines = [
+        *([tag] if tag else []),
         f"Feature: {scenario.name}",
         "",
         f"  {'Scenario Outline' if outline else 'Scenario'}: {scenario.name}",
@@ -109,9 +113,15 @@ def render_feature(scenario: Scenario, vocab: Vocabulary | None = None) -> str:
                 lines.extend(_doc_string(step.orange_tip, problems, step.id))
     if outline:
         columns = list(dict.fromkeys(key for row in scenario.examples for key in row))
-        lines += ["", "    Examples:", "      | " + " | ".join(columns) + " |"]
-        for row in scenario.examples:
-            lines.append("      | " + " | ".join(row.get(c, "") for c in columns) + " |")
+        rules = scenario.example_visibility or (Visibility(),) * len(scenario.examples)
+        rows = zip(rules, scenario.examples, strict=True)
+        for rule, group in groupby(rows, key=lambda pair: pair[0]):
+            lines.append("")
+            if tag := rule.to_tag():
+                lines.append(f"    {tag}")
+            lines += ["    Examples:", "      | " + " | ".join(columns) + " |"]
+            for _, row in group:
+                lines.append("      | " + " | ".join(row.get(c, "") for c in columns) + " |")
     if problems:
         raise WriteError(problems)
     return "\n".join(lines) + "\n"
