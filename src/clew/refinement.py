@@ -11,7 +11,7 @@ from threading import RLock
 from typing import cast
 from uuid import uuid4
 
-from clew.evaluation import write_json
+from clew.evaluation import Result, write_json
 from clew.lint import Catalog
 from clew.loader import LAYOUT_SUFFIX, SCENARIO_SCHEMA_VERSION, check_scenario_text, find_scenarios
 from clew.schemes import check_target
@@ -498,6 +498,35 @@ class Refinement:
         return _object(json.loads(
             (self._run_path(run_id) / "report.json").read_text(encoding="utf-8")
         ))
+
+    @traced("clew.refinement.compare")
+    def compare(
+        self, before: str, after: str, *,
+        before_tag: str = "01 Before", after_tag: str = "02 After",
+    ) -> dict[str, object]:
+        """Build a tagged comparison using the standard evaluation visualizer."""
+        from clew.matrix import write_matrix_html
+
+        tags = (before_tag.strip(), after_tag.strip())
+        if not all(tags) or tags[0] == tags[1]:
+            raise ValueError("comparison tags must be nonempty and distinct")
+        runs = dict(zip(tags, (before, after), strict=True))
+        rows: list[Result] = []
+        with self._lock:
+            for tag, run_id in runs.items():
+                results = self._get_results(run_id)
+                _attempts(results)
+                for row in cast(list[Result], results):
+                    rows.append({**row, "label": {**row.get("label", {}), "tag": tag}})
+        if not rows:
+            raise ValueError("no evaluation attempts to visualize")
+        directory = _path(self.output, f"comparisons/{uuid4().hex}")
+        html, results_path = directory / "matrix.html", directory / "matrix.json"
+        write_json(results_path, rows)
+        write_matrix_html(html, rows, {"runs": runs, "attempts": len(rows)})
+        return {
+            "runs": runs, "attempts": len(rows), "html": str(html), "results": str(results_path),
+        }
 
     @traced("clew.refinement.run_loop")
     def run_loop(self, iterations: int) -> dict[str, object]:

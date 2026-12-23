@@ -396,6 +396,11 @@ factory. `ui_surfaces` can supply widget-to-surface names to the tutor.
   evaluates an edit. Use a saved run ID to build on that candidate.
 - `clew refine run CONFIG --iterations 3` runs up to three agent proposals.
 - `clew refine report CONFIG RUN` reads a saved report.
+- `clew refine compare CONFIG baseline RUN --before-tag "1 Before" --after-tag "2 After"`
+  writes an interactive matrix and its evaluation JSON. Use the returned
+  `html` path to view both Run tags
+  side by side, or pass the returned `results` path to `clew plot`.
+  Exporting a comparison keeps the original runs intact.
 - `clew refine apply CONFIG RUN` applies a reviewed snapshot to the
   original directories after checking affected pairs for intervening edits.
 
@@ -421,6 +426,10 @@ baseline evidence. `clewkit_tutor` returns the instructions again on
 demand. `refine_scenarios` evaluates an edit map against its parent
 snapshot. `refinement_report` reads a saved run and `run_refinement`
 drives the configured agent for the requested number of iterations.
+Call `compare_refinement` with the `before` and `after` run IDs to export
+the same interactive matrix. Its `before_tag` and `after_tag` settings
+accept distinct nonblank strings and default to `01 Before` and `02 After`.
+They label only that comparison export.
 Applying an evaluated snapshot is an explicit CLI operation.
 
 ## Collect agent attempts in pytest

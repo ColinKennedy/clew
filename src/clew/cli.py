@@ -140,12 +140,18 @@ def _build_parser() -> argparse.ArgumentParser:
     for name, description in (
         ("tutor", "print the authoring tutor"), ("start", "evaluate the baseline"),
         ("iterate", "evaluate a JSON map of edits"), ("run", "run an agent-driven loop"),
-        ("report", "read a saved run report"), ("apply", "apply a reviewed snapshot"),
+        ("report", "read a saved run report"), ("compare", "visualize two tagged runs"),
+        ("apply", "apply a reviewed snapshot"),
     ):
         operation = operations.add_parser(name, add_help=False, help=description)
         operation.add_argument("config", type=Path, help="refinement configuration (JSON)")
         if name in {"report", "apply"}:
             operation.add_argument("run_id", metavar="RUN", help="saved run ID")
+        elif name == "compare":
+            operation.add_argument("before", metavar="BEFORE")
+            operation.add_argument("after", metavar="AFTER")
+            operation.add_argument("--before-tag", default="01 Before")
+            operation.add_argument("--after-tag", default="02 After")
         elif name == "iterate":
             operation.add_argument("edits", type=Path)
             operation.add_argument("--parent", default="baseline", help="snapshot to edit")
@@ -679,6 +685,10 @@ def _refine(args: argparse.Namespace) -> int:
         report = refinement.iterate(args.parent, edits)
     elif args.operation == "report":
         report = refinement.report(args.run_id)
+    elif args.operation == "compare":
+        report = refinement.compare(
+            args.before, args.after, before_tag=args.before_tag, after_tag=args.after_tag,
+        )
     elif args.operation == "apply":
         report = refinement.apply(args.run_id)
     else:

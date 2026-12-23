@@ -147,6 +147,7 @@ def test_refinement_traces_validation_and_evaluation(tmp_path) -> None:
     runner = Refinement.from_config(config)
     runner.start()
     report = runner.iterate("baseline", {"shot": (FEATURE, LAYOUT)})
+    runner.compare("baseline", str(report["run_id"]))
     runner.apply(str(report["run_id"]))
     assert {
         "clew.refinement.load_config", "clew.refinement.read_inventory",
@@ -155,6 +156,7 @@ def test_refinement_traces_validation_and_evaluation(tmp_path) -> None:
         "clew.refinement.collect_results", "clew.refinement.iterate", "clew.refinement.apply",
         "clew.refinement.apply_files", "clew.refinement.tutor", "clew.refinement.read_tutor",
         "clew.refinement.lock", "clew.refinement.visibility", "clew.refinement.read_inputs",
+        "clew.refinement.compare", "clew.write.matrix_html",
     } <= set(names())
 
 

@@ -409,6 +409,16 @@ def _register_refinement(mcp: MCPServer[None], refinement: Refinement) -> None:
         return await run("refinement_report", ctx, lambda: refinement.report(run_id))
 
     @mcp.tool()
+    async def compare_refinement(  # noqa: DC02 - MCP tool
+        before: str, after: str, ctx: Context, *,
+        before_tag: str = "01 Before", after_tag: str = "02 After",
+    ) -> _Result:
+        """Export two saved runs with distinct tags as interactive HTML and evaluation JSON."""
+        return await run("compare_refinement", ctx, lambda: refinement.compare(
+            before, after, before_tag=before_tag, after_tag=after_tag,
+        ))
+
+    @mcp.tool()
     async def run_refinement(iterations: int, ctx: Context) -> _Result:  # noqa: DC02 - MCP tool
         """Give the configured authoring agent the tutor and run up to this many proposals."""
         return await run("run_refinement", ctx, lambda: refinement.run_loop(iterations))

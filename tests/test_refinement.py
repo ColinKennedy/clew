@@ -93,6 +93,18 @@ def test_cli_evaluates_and_applies_explicitly(tmp_path, capsys):
     assert report["improved_outcomes"] == 1
     assert report["recommended"] is True
     assert (source / "shot.feature").read_bytes() == original
+    assert main([
+        "refine", "compare", str(config), "baseline", run_id,
+        "--before-tag", "1 Before", "--after-tag", "2 After",
+    ]) == 0
+    comparison = json.loads(capsys.readouterr().out)
+    rows = json.loads(Path(comparison["results"]).read_text(encoding="utf-8"))
+    assert [row["label"]["tag"] for row in rows] == ["1 Before", "2 After"]
+    assert all(tag in Path(comparison["html"]).read_text(encoding="utf-8")
+               for tag in ("1 Before", "2 After"))
+    assert "label" not in json.loads(
+        (output / "baseline/results.json").read_text(encoding="utf-8")
+    )[0]
     assert main(["refine", "apply", str(config), run_id]) == 0
     assert (source / "shot.feature").read_bytes() == edited.encode()
     assert Refinement.from_config(config).apply(run_id)["applied"] == []
@@ -206,14 +218,25 @@ def test_mcp_refinement_is_opt_in(tmp_path):
 
     async def run():
         assert "start_refinement" not in {tool.name for tool in await default.list_tools()}
-        assert {"clewkit_tutor", "start_refinement", "refine_scenarios", "run_refinement"} <= {
-            tool.name for tool in await enabled.list_tools()
-        }
+        assert {
+            "clewkit_tutor", "start_refinement", "refine_scenarios", "run_refinement",
+            "compare_refinement",
+        } <= {tool.name for tool in await enabled.list_tools()}
         start = await enabled.call_tool("start_refinement", {})
         assert "clewkit-tutor" in str(start)
         invalid = await enabled.call_tool(
             "refine_scenarios", {"parent": "baseline", "edits": {"shot": ["invalid", LAYOUT]}},
         )
         assert "diagnostics" in str(invalid)
+        evaluated = await enabled.call_tool(
+            "refine_scenarios", {"parent": "baseline", "edits": {"shot": [FEATURE, LAYOUT]}},
+        )
+        assert evaluated.structured_content
+        comparison = await enabled.call_tool("compare_refinement", {
+            "before": "baseline", "after": evaluated.structured_content["run_id"],
+            "before_tag": "old", "after_tag": "new",
+        })
+        assert comparison.structured_content
+        assert Path(comparison.structured_content["html"]).is_file()
 
     asyncio.run(run())

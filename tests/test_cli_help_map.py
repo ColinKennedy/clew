@@ -26,7 +26,7 @@ def test_root_help_map_lists_all_commands(capsys: pytest.CaptureFixture[str]) ->
         "thresholds",
     ]
     assert [line.split()[1] for line in children if line.startswith("        ")] == [
-        "apply", "iterate", "report", "run", "start", "tutor",
+        "apply", "compare", "iterate", "report", "run", "start", "tutor",
     ]
 
 

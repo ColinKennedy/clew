@@ -132,3 +132,10 @@ roots and their order before evaluating or applying a saved run.
 Separate `report` and `apply` subcommands distinguish reading a run from
 writing its changes. The named-root regression test verifies a change in
 one directory and a deletion in another.
+
+The per-run evaluator reports are useful for inspecting a single
+candidate. The `compare` subcommand and `compare_refinement` MCP tool
+write a separate evaluation JSON and use the existing matrix renderer.
+The export labels two saved runs without rewriting their evidence,
+so a reader can compare route scores, pass rates, and verified outcomes
+by run tag.
