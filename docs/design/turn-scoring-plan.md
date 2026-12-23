@@ -174,6 +174,9 @@ the structured fields for consumers that already read it. The
 review, an abstention, and rejection of a multiline summary. A live review
 of saved playback evidence returned the two fields, and Chromium
 verified the summary and explanation spacing and the legacy reason view.
+The host's saved-results CLI also accepted the legacy fixture response.
+A full host replay stopped before review because the local host passes
+`user_folder` to a planner version that lacks that parameter.
 
 ## 5. Expose the reports
 
