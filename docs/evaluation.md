@@ -147,7 +147,8 @@ if __name__ == "__main__":
 
 Open `report/thresholds.html` for the best completed tuning results, charts of
 named candidates and model/prompt combinations, and searchable single-setting
-sweeps. Select a bar or point to see the settings and which requests changed.
+sweeps. Choose **View requests** on a setup, or select a sweep point, to see
+the settings and changed requests directly below that selection.
 Put settings you want to vary together under one name in `candidates`. Each
 candidate is scored as a single setup with those changes applied together.
 `thresholds.json` holds every result,

@@ -9,32 +9,40 @@
 h1{font-size:26px;margin:0 0 4px}h2{font-size:18px;margin:32px 0 8px}h3{font-size:14px;margin:0 0 4px}p{color:var(--soft);margin:4px 0 14px;max-width:75ch}
 .bar{display:flex;flex-wrap:wrap;gap:20px;align-items:center}select,input{font:inherit;padding:6px 8px;color:inherit;background:var(--surface);border:1px solid var(--line);border-radius:6px}
 .key::before{content:"";display:inline-block;width:14px;height:3px;margin-right:6px;vertical-align:middle;background:var(--c)}
-.comparison{display:grid;gap:4px;padding:8px}
-.comparison button{display:grid;grid-template-columns:minmax(140px,1fr) minmax(100px,1.5fr) minmax(160px,auto);align-items:center;gap:14px;width:100%;padding:8px;text-align:left;background:transparent;border:0;border-radius:5px;color:inherit;font:inherit;cursor:pointer}
-.comparison button:hover,.comparison button:focus-visible{background:var(--page)}
+.comparison{display:grid;gap:8px;padding:8px}
+.comparison button{display:grid;grid-template-columns:minmax(140px,1fr) minmax(90px,1fr) minmax(130px,auto) auto;align-items:center;gap:14px;width:100%;padding:10px 12px;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:6px;color:inherit;font:inherit;cursor:pointer}
+.comparison button:hover,.comparison button:focus-visible{border-color:var(--right);background:var(--page)}
+.comparison button[aria-expanded="true"]{border-color:var(--right);background:color-mix(in srgb,var(--right) 10%,var(--surface))}
+.comparison button:focus-visible{outline:2px solid var(--right);outline-offset:2px}
+.setup-name{font-weight:600}.setup-action{color:var(--right);font-size:13px;font-weight:600;white-space:nowrap}
+.setup-action::after{content:" ›";font-size:16px}.comparison button[aria-expanded="true"] .setup-action::after{content:" ▾"}
 .track{height:12px;border-radius:3px;overflow:hidden;background:var(--line);display:flex}
 .track span{height:100%;flex:none}.totals{font-variant-numeric:tabular-nums;font-size:13px;color:var(--soft)}
 .status{font-size:13px;margin:0}.chart-heading{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px}
 details{margin-top:8px;color:var(--soft)}details summary{cursor:pointer}
 #panels{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:14px}
 .panel,.scroll{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px}.scroll{overflow:auto}
+#detail{margin:10px 0 14px;border-inline-start:3px solid var(--right)}
+#detail h3{font-size:16px;margin:0 0 6px}
+.comparison>#detail{margin:0}
+#panels>#detail{grid-column:1/-1;margin:0}
 svg{display:block;width:100%;height:auto;overflow:visible}svg text{fill:var(--soft);font-size:10px}
 .hit{fill:transparent;cursor:pointer}.hit:hover,.hit:focus{fill:var(--ink);fill-opacity:.07;outline:0}
 table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 .n{text-align:right}tbody tr[tabindex]{cursor:pointer}tbody tr[tabindex]:hover,tbody tr[tabindex]:focus{background:var(--page);outline:0}
 #tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--surface);padding:7px 10px;border-radius:6px;font-size:13px;white-space:pre;z-index:2}
-@media (max-width:620px){body{padding:16px}.comparison button{grid-template-columns:1fr;gap:4px}}
+@media (max-width:760px){body{padding:16px}.comparison button{grid-template-columns:1fr auto;gap:6px}.setup-name,.track{grid-column:1/-1}}
 </style>
 <h1>Threshold test</h1><p id="status"></p><details id="problems" hidden><summary>Replay details</summary><p id="problem-text"></p></details>
 <div class="bar"><label>Requests <select id="split"><option value="all">All</option><option value="tuning">Tuning</option><option value="holdout">Holdout</option></select></label>
 <span class="key" style="--c:var(--right)">Right</span><span class="key" style="--c:var(--wrong)">Wrong action</span></div>
-<section id="highlights" hidden><h2>Best completed results</h2><p>Selected by tuning results. Choose a bar to inspect the requests and settings.</p><div class="panel comparison" id="best"></div></section>
-<section><h2>Combined setups</h2><div class="bar"><label>Compare <select id="setup-kind"><option value="candidate">Ranking candidates</option><option value="compare">Models, prompts and matching</option></select></label></div>
-<p>Each bar shows a configuration that ran. Rows with missing replies show how many requests are unanswered.</p>
+<section id="highlights" hidden><h2>Best completed results</h2><p>Selected by tuning results.</p><div class="panel comparison" id="best"></div></section>
+<section><h2>Combined setups</h2><div class="bar"><label id="setup-kind-label">Show setups <select id="setup-kind"><option value="candidate">Ranking candidates</option><option value="compare">Models, prompts and matching</option></select></label></div>
+<p>Select a setup to see which requests changed.</p>
 <div class="panel comparison" id="combinations"></div><details><summary>All setups as a table</summary><div class="scroll"><table id="setups"></table></div></details></section>
 <div id="sweeps"><h2>One setting at a time</h2><div class="bar"><label>Find setting <input id="setting-filter" type="search" placeholder="e.g. meaning"></label></div>
 <p>Dashed lines show the starting setup. Empty marks along the bottom indicate values with missing replies.</p><p id="no-sweeps" hidden>No settings match your search.</p><div id="panels"></div></div>
-<section id="detail" hidden><h2 id="title"></h2><p id="changes" hidden></p><p id="count"></p><div class="scroll"><table id="cases"></table></div></section>
+<div id="detail-home"><section class="panel" id="detail" aria-labelledby="title" hidden><h3 id="title"></h3><p id="changes" hidden></p><p id="count" role="status"></p><div class="scroll"><table id="cases"></table></div></section></div>
 <details><summary>All swept values as a table</summary><div class="scroll"><table id="values"></table></div></details>
 <div id="tip" hidden></div>
 <script type="application/json" id="data">__THRESHOLD_DATA__</script>
@@ -42,6 +50,8 @@ table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:ta
 "use strict";
 const by=id=>document.getElementById(id),{rows,problems}=JSON.parse(by("data").textContent),NS="http://www.w3.org/2000/svg";
 const start=rows[0],split=by("split"),tip=by("tip");
+const detail=by("detail");
+let activeTrigger=null;
 const complete=row=>!row.tuning.unanswered&&!row.holdout.unanswered;
 const completed=rows.filter(complete).length;
 by("status").textContent=completed<rows.length?`${completed} of ${rows.length} setups fully replayed.`:
@@ -50,24 +60,41 @@ by("problems").hidden=!problems.length;
 by("problem-text").textContent=problems.join(" ");
 const setups=rows.filter(row=>row.setting==null),setupKind=by("setup-kind");
 for(const option of [...setupKind.options]) if(!setups.some(row=>row.kind===option.value)) option.remove();
+by("setup-kind-label").hidden=setupKind.options.length<2;
 function add(parent,tag,text,attrs){const svg=parent.namespaceURI===NS||tag==="svg",el=svg?document.createElementNS(NS,tag):document.createElement(tag);
  for(const k in attrs||{})el.setAttribute(k,attrs[k]);if(text!=null)el.textContent=text;parent.append(el);return el}
 function counts(row){const parts=split.value==="all"?[row.tuning,row.holdout]:[row[split.value]],sum=k=>parts.reduce((a,p)=>a+p[k],0);
  return {n:sum("requests"),right:sum("right"),missed:sum("missed"),wrong:sum("wrong"),error:sum("error"),unanswered:sum("unanswered")}}
 const share=(c,k)=>c.n?c[k]/c.n:0;
-function open(el,row){el.tabIndex=0;el.onclick=()=>show(row);el.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();show(row)}}}
+function setExpanded(trigger,expanded){
+ trigger.setAttribute("aria-expanded",String(expanded));
+ const action=trigger.querySelector(".setup-action");
+ if(action)action.textContent=expanded?"Hide requests":"View requests";
+}
+function clearDetail(){
+ if(activeTrigger)setExpanded(activeTrigger,false);
+ activeTrigger=null;detail.hidden=true;by("detail-home").append(detail);
+}
+function open(el,row,anchor){
+ el.setAttribute("aria-controls","detail");el.setAttribute("aria-expanded","false");
+ const activate=()=>show(row,el,anchor);
+ el.onclick=activate;
+ if(el.tagName!=="BUTTON"){el.tabIndex=0;el.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();activate()}}}
+}
 function comparison(parent,entries){
+ if(parent.contains(activeTrigger))clearDetail();
  parent.replaceChildren();
  for(const [row,label] of entries){
   const c=counts(row),button=add(parent,"button",null,{type:"button"});
-  add(button,"span",label);
+  add(button,"span",label,{class:"setup-name"});
   const track=add(button,"span",null,{class:"track","aria-hidden":"true"});
   for(const outcome of ["right","wrong"]){
    add(track,"span",null,{style:`width:${share(c,outcome)*100}%;background:var(--${outcome})`});
   }
   const unanswered=c.unanswered?` · ${c.unanswered} unanswered`:"";
   add(button,"span",`${c.right}/${c.n} right · ${c.wrong} wrong${unanswered}`,{class:"totals"});
-  button.onclick=()=>show(row);
+  add(button,"span","View requests",{class:"setup-action"});
+  open(button,row,button);
  }
 }
 function renderHighlights(){
@@ -86,24 +113,29 @@ function renderCombinations(){
  const selected=setups.filter(row=>row.kind===setupKind.value);
  comparison(by("combinations"),[[start,"Starting setup"],...selected.map(row=>[row,row.name])]);
 }
-function show(row){
+function show(row,trigger,anchor){
+ if(activeTrigger===trigger){clearDetail();return}
+ clearDetail();
+ activeTrigger=trigger;setExpanded(trigger,true);anchor.after(detail);
  const before=new Map(start.cases.map(c=>[c.case,c])),list=row.cases.filter(c=>split.value==="all"||c.holdout===(split.value==="holdout"));
  const changed=list.filter(c=>c.outcome!==before.get(c.case).outcome),shown=row===start?list.filter(c=>c.outcome!=="right"):changed;
- by("detail").hidden=false;by("title").textContent=row.name;
+ detail.hidden=false;by("title").textContent=row===start?"Starting setup":row.name;
  const settings=Object.entries(row.changes).filter(([key,value])=>JSON.stringify(value)!==JSON.stringify(start.changes[key]));
  const changedSettings=settings.map(([key,value])=>`${key} = ${JSON.stringify(value)}`);
  for(const key of ["model","prompt","matching"])if(row[key]!==start[key])changedSettings.push(`${key} = ${row[key]}`);
  by("changes").hidden=!changedSettings.length;
  by("changes").textContent=changedSettings.join(" · ");
- by("count").textContent=row===start?shown.length+" requests were not right.":shown.length+" requests changed compared with the starting setup.";
+ const requests=`${shown.length} ${shown.length===1?"request":"requests"}`;
+ by("count").textContent=row===start?requests+" did not score as correct.":requests+" changed compared with the starting setup.";
  const table=by("cases");table.replaceChildren();const head=add(add(table,"thead"),"tr"),body=add(table,"tbody");
  for(const h of ["Request","Before","Now","Expected","Planned"])add(head,"th",h);
  for(const c of shown){const tr=add(body,"tr");for(const v of [c.request,before.get(c.case).outcome,c.outcome,c.expected.join(", ")||"refuse",c.actual.join(", ")])add(tr,"td",v)}
- by("detail").scrollIntoView({block:"start",behavior:"smooth"})}
+ table.parentElement.hidden=!shown.length;
+}
 function fill(table,list){table.replaceChildren();const head=add(add(table,"thead"),"tr"),body=add(table,"tbody");
  add(head,"th","Setup");for(const h of ["Right","Missed","Wrong action","Errors","Unanswered"])add(head,"th",h,{class:"n"});
  for(const row of list){const c=counts(row),tr=add(body,"tr");add(tr,"td",row===start?"Starting setup":row.name);
-  for(const k of ["right","missed","wrong","error","unanswered"])add(tr,"td",c[k]+"/"+c.n,{class:"n"});open(tr,row)}}
+  for(const k of ["right","missed","wrong","error","unanswered"])add(tr,"td",c[k]+"/"+c.n,{class:"n"});open(tr,row,table.parentElement)}}
 function panel(setting,points){
  const box=add(by("panels"),"div",null,{class:"panel"});
  const heading=add(box,"div",null,{class:"chart-heading"});add(heading,"h3",setting);
@@ -128,12 +160,13 @@ function panel(setting,points){
   const c=all[i],label=available<points.length&&available<=7?c.n&&!c.unanswered:i%every===0;
   if(label)add(svg,"text",row.value,{x:x(i),y:H-B+16,"text-anchor":"middle"});
   if(c.unanswered)add(svg,"circle",null,{cx:x(i),cy:H-B+5,r:2,fill:"none",stroke:"var(--soft)"});
-  const hit=add(svg,"rect",null,{class:"hit",x:x(i)-w/2,y:T,width:w,height:H-T-B,role:"button","aria-label":row.name});open(hit,row);
+  const hit=add(svg,"rect",null,{class:"hit",x:x(i)-w/2,y:T,width:w,height:H-T-B,role:"button","aria-label":row.name});open(hit,row,box);
   hit.onpointermove=e=>{const c=all[i];tip.hidden=false;tip.textContent=`${row.name}${row.shipped?" (starting value)":""}\nRight ${c.right}/${c.n}\nMissed ${c.missed}/${c.n}\nWrong ${c.wrong}/${c.n}\nUnanswered ${c.unanswered}/${c.n}`;
    tip.style.left=Math.min(e.clientX+12,innerWidth-tip.offsetWidth-8)+"px";tip.style.top=e.clientY+14+"px"};hit.onpointerleave=()=>tip.hidden=true})}
 const swept=rows.filter(row=>row.setting!=null),groups=new Map();
 for(const row of swept){if(!groups.has(row.setting))groups.set(row.setting,[]);groups.get(row.setting).push(row)}
 function renderSweeps(){
+ if(by("panels").contains(activeTrigger))clearDetail();
  by("panels").replaceChildren();
  const filter=by("setting-filter").value.trim().toLowerCase();
  const visible=[...groups].filter(([setting])=>setting.toLowerCase().includes(filter));
@@ -141,7 +174,7 @@ function renderSweeps(){
  for(const [setting,points] of visible)panel(setting,points);
 }
 function render(){
- by("detail").hidden=true;
+ clearDetail();
  by("sweeps").hidden=!swept.length;
  renderHighlights();renderCombinations();renderSweeps();
  fill(by("setups"),setups);fill(by("values"),swept);

@@ -139,3 +139,17 @@ write a separate evaluation JSON and use the existing matrix renderer.
 The export labels two saved runs without rewriting their evidence,
 so a reader can compare route scores, pass rates, and verified outcomes
 by run tag.
+
+## Threshold report controls
+
+In the threshold view, the combined setup rows looked like a static
+chart. Selecting a row also jumped past the sweep charts to a single
+details section at the bottom. The report should make each row's action
+visible and show the changed requests immediately below the section
+that opened them.
+
+Setup rows now show a **View requests** action and an expanded state.
+The same details panel follows the selected row or chart. Chromium
+verification covered keyboard activation, switching setup categories,
+filtering sweep charts, and a 360-pixel viewport. The threshold test
+suite passed all 17 tests.
