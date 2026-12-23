@@ -403,6 +403,8 @@ const matches=r=>(!el("case").value||el("case").value===r.case)&&
 function range(group,key){
   const n=group[key+"_n"];return n ? number(group[key+"_median"])+" ["+number(group[key+"_min"])+", "+number(group[key+"_max"])+"]" : "—";
 }
+const passRate=group=>100*group.passed/group.attempts;
+const percent=value=>Number(value.toFixed(1))+"%";
 function summaryCells(g,attempts){
   const routeBelow=attempts.some(row=>
     (row.grade?.route_score<row.grade?.threshold)
@@ -420,7 +422,8 @@ function summaryCells(g,attempts){
   });
   return {
     scenario:[g.case],guidance:[g.guidance],tag:[tagOf(g)??"Untagged"],condition:[conditionText(g)],
-    passed:[g.passed+"/"+g.attempts,g.passed<g.graded||g.errors>0?"An attempt failed its grade or reported a run error.":null],
+    passed:[percent(passRate(g))+" ("+g.passed+"/"+g.attempts+")",
+      g.passed<g.graded||g.errors>0?"An attempt failed its grade or reported a run error.":null],
     end:[g.outcomes_checked?g.outcomes_met+"/"+g.outcomes_checked:"—",
       g.outcomes_met<g.outcomes_checked?"An attempt missed a required end state.":null],
     route:[range(g,"route"),routeBelow?"An attempt missed its route cutoff or scored at least 0.20 below its same-case peer median.":null],
@@ -433,6 +436,7 @@ function summaryCells(g,attempts){
     seconds:[range(g,"seconds"),slow?"An attempt took at least twice as long and five seconds longer than its same-case peer median.":null]
   };
 }
+const comparisonMetricNames={passed:"Pass rate",route:"Route score",fulfillment:"Review fulfillment"};
 const summaryColumns={
   scenario:["Scenario","The Gherkin scenario exercised by these attempts."],
   attempts:["Attempts","Open an individual repeat and inspect its route and timeline."],
@@ -440,11 +444,11 @@ const summaryColumns={
   tag:["Run tag","The batch label, such as a date or release version."],
   condition:["Condition","The agent, prompt and ranking settings that distinguish these attempts."],
   change:["Change vs. reference","Pass-rate change in percentage points, plus median route and review changes where scored."],
-  passed:["Passed","Attempts passing the route cutoff and any required end-state checks, over all attempts."],
+  passed:[comparisonMetricNames.passed,"Percentage and count of attempts passing the route cutoff and any required end-state checks, over all attempts."],
   end:["End checks","Attempts meeting all declared end requirements over attempts with such requirements."],
-  route:["Route median [range]","Median route score, followed by the lowest and highest recorded scores. Scores run from 0 to 1."],
+  route:[comparisonMetricNames.route+" median [range]","Median route score, followed by the lowest and highest recorded scores. Scores run from 0 to 1."],
   points:["Net points median [range]","Median verified milestone credit minus action penalties, with the lowest and highest totals."],
-  fulfillment:["Fulfillment median [range]","Median independent review of task fulfillment, followed by the lowest and highest reviewed scores."],
+  fulfillment:[comparisonMetricNames.fulfillment+" median [range]","Median independent review of task fulfillment, followed by the lowest and highest reviewed scores."],
   turns:["Traversal turns","Median and range of ACP traversal turns. Planning turns and host actions are separate."],
   reviews:["Reviews","Attempts with a numeric independent review, over all attempts."],
   outcome:["Outcome median [range]","Median and range of the fraction of declared end requirements met. Unspecified outcomes are excluded."],
@@ -553,15 +557,14 @@ function changesFromReference(group){
   if(baseline===group)return {label:"Reference",scores:[]};
   const referenceText="Compared with "+(reference.by==="tag"?reference.label:"condition "+reference.label)+
     (reference.by==="tag"?" for the same scenario, guidance and condition.":" for the same scenario, guidance and run tag.");
-  const passRate=row=>100*row.passed/row.attempts;
-  const passDetails=(row,value)=>Number(value.toFixed(1))+"% ("+row.passed+" of "+row.attempts+" attempts passed)";
+  const passDetails=(row,value)=>percent(value)+" ("+row.passed+" of "+row.attempts+" attempts passed)";
   const scores=[];
-  for(const [column,label,metric,current,previous,precision,help] of [
-    ["passed","pp pass rate","Pass rate",passRate(group),passRate(baseline),1,
+  for(const [column,current,previous,precision,help] of [
+    ["passed",passRate(group),passRate(baseline),1,
       "Percentage points measure the difference between the two pass rates."],
-    ["route","route","Median route score",group.route_median,baseline.route_median,2,
+    ["route",group.route_median,baseline.route_median,2,
       "This score measures how closely the recorded route matched the expected steps on a scale from 0 to 1."],
-    ["fulfillment","review fulfillment","Median review fulfillment",group.fulfillment_median,baseline.fulfillment_median,2,
+    ["fulfillment",group.fulfillment_median,baseline.fulfillment_median,2,
       "The independent judge scores how fully the attempt achieved the request on a scale from 0 to 1. Pass rate, route score and review efficiency are separate metrics."]
   ]){
     if(!Number.isFinite(current)||!Number.isFinite(previous))continue;
@@ -569,12 +572,15 @@ function changesFromReference(group){
     if(!change)continue;
     const gain=change>0;
     const isPass=column==="passed";
+    const metric=comparisonMetricNames[column];
     const before=isPass?passDetails(baseline,previous):number(previous);
     const after=isPass?passDetails(group,current):number(current);
     const delta=Math.abs(change)+(isPass?" percentage "+(Math.abs(change)===1?"point":"points"):"");
     scores.push({
-      column,text:(gain?"↑ +":"↓ −")+Math.abs(change)+" "+label,style:gain?"gain":"loss",
-      help:metric+(gain?" rose by ":" fell by ")+delta+", from "+before+" to "+after+".\n\n"+help+"\n\n"+referenceText
+      column,text:(gain?"↑ ":"↓ ")+metric+(gain?" +":" −")+Math.abs(change)+(isPass?" pp":""),
+      style:gain?"gain":"loss",
+      help:(isPass?metric:"Median "+metric.toLowerCase())+(gain?" rose by ":" fell by ")+delta+
+        ", from "+before+" to "+after+".\n\n"+help+"\n\n"+referenceText
     });
   }
   return {label:scores.length?"":"No change",scores};
@@ -644,12 +650,13 @@ function summaryTable(){
         continue;
       }
       const [value,reason]=cells[id];
-      const regression=regressions.find(score=>score.column===id);
-      const flaggedCell=reason||regression;
-      const cell=tag(tr,"td",flaggedCell?null:value,flaggedCell?"bad-cell":null);
+      const comparison=changes.scores.find(score=>score.column===id);
+      const flaggedCell=reason||comparison?.style==="loss";
+      const color=comparison?.style??(reason?"bad-cell":null);
+      const cell=tag(tr,"td",flaggedCell?null:value,color);
       cell.dataset.column=id;
       const [name,help]=summaryColumns[id];
-      const detail=[name+": "+(value==="—"?"Unavailable":value)+". "+help,reason,regression?.help]
+      const detail=[name+": "+(value==="—"?"Unavailable":value)+". "+help,reason,comparison?.help]
         .filter(Boolean).join("\n\n");
       attachTooltip(cell,detail);
       if(flaggedCell)tag(cell,"strong",value);

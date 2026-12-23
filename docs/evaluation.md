@@ -308,12 +308,14 @@ fulfillment** plot. Use **Run tag** and **Condition** to compare batches
 and prompt variants. Refinement comparisons open this same dashboard.
 
 Under **All attempts**, choose a reference run tag or evaluator condition.
-The table colors gains and regressions in pass rate, median route score,
-and median review fulfillment. Hover over a badge or focus it with Tab to
-see the reference and both values. The matching metric column also highlights
-a regression. Each comparison holds the scenario, guidance and other axis
-fixed. Select a table row to open an attempt, or select a specific **Repeat**
-in that row.
+The change badges use the same metric names as the table columns.
+**Pass rate** displays a percentage and a count, such as `100% (1/1)`.
+Its badge shows the change in percentage points (`pp`). **Route score**
+and **Review fulfillment** compare medians. Hover over a badge or focus it
+with Tab to see the reference and both values. The corresponding cells use
+the same green for gains and red for regressions. Each comparison holds
+the scenario, guidance and other axis fixed. Select a table row to open
+an attempt, or select a specific **Repeat** in that row.
 
 Run `clew plot matrix.json --agentic --output views.html` to regenerate it
 from saved attempts, including any existing judge results.
@@ -583,8 +585,8 @@ one guidance setting and saves them under the `Baseline` tag.
     clew evaluate requests.feature scenarios --index shot-index --agent my_host.evaluation:run_agent --guidance blue --repeats 3 --min-route-score 0.8 --config ranking.yaml --tag Baseline --output matrix.json
     clew plot matrix.json --agentic --output scenario-reliability.html
 
-Open `scenario-reliability.html` and compare the pass counts in **All
-attempts** to see which scenarios completed most reliably. Select a row
+Open `scenario-reliability.html` and compare the **Pass rate** column in
+**All attempts** to see which scenarios completed most reliably. Select a row
 or a dot to inspect an individual attempt.
 
 ### Compare runs for one scenario

@@ -205,6 +205,19 @@ colors and comparison text for both reference types. One saved row
 showed review fulfillment falling from 0.95 to 0.92 while the route and
 pass rate held steady, so the tooltip and highlight point to fulfillment.
 
+The badge labels still differed from the column headings. A reader
+looking for `pp pass rate` saw a column called **Passed** with only a
+count. The three badges and their columns should share the metric names,
+and the pass-rate column should show the percentage used in comparisons.
+Only regressions colored their corresponding cells. The same visual link
+should apply to gains so a reader can find all changed values in a wide table.
+
+The badges and columns now share **Pass rate**, **Route score**, and
+**Review fulfillment**. The pass-rate cell shows both percentage and count.
+Chromium checked the three headings, pass rates at zero and 100%, and
+matching badge and cell colors for all three gains in a saved report.
+Cells with an independent warning still retain their bold text and tooltip.
+
 A local MCP harness can configure a study during an existing connection
 through `configure_refinement`. Selecting a study by ID lets a harness
 switch projects without restarting the server. The inline configuration
