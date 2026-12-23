@@ -164,7 +164,7 @@ class Refinement:
 
     def __init__(
         self,
-        source: Path | Mapping[str, Path],
+        source: Path | Sequence[Path],
         output: Path,
         settings: Mapping[str, object],
         *,
@@ -174,15 +174,10 @@ class Refinement:
     ) -> None:
         self.sources = (
             {"": source.resolve()} if isinstance(source, Path)
-            else {name: path.resolve() for name, path in source.items()}
+            else {f"root-{index}": path.resolve() for index, path in enumerate(source, 1)}
         )
-        if not self.sources or (
-            isinstance(source, Mapping)
-            and any(not name.replace("-", "_").isidentifier() for name in self.sources)
-        ):
-            raise ValueError("scenarios must provide roots named with letters, digits, _ or -")
-        if len({name.casefold() for name in self.sources}) != len(self.sources):
-            raise ValueError("scenario root names must differ by more than letter case")
+        if not self.sources:
+            raise ValueError("provide at least one scenario directory")
         roots = list(self.sources.values())
         if any(a.is_relative_to(b) or b.is_relative_to(a)
                for index, a in enumerate(roots) for b in roots[index + 1:]):
@@ -219,14 +214,19 @@ class Refinement:
         else:
             vocab = None
         scenarios = settings["scenarios"]
-        source = (
-            {name: path.parent / str(root) for name, root in _object(scenarios).items()}
-            if isinstance(scenarios, dict) else path.parent / str(scenarios)
-        )
+        source: Path | list[Path]
+        if isinstance(scenarios, str) and scenarios.strip():
+            source = path.parent / scenarios
+        elif isinstance(scenarios, list) and scenarios and all(
+            isinstance(root, str) and root.strip() for root in scenarios
+        ):
+            source = [path.parent / root for root in scenarios]
+        else:
+            raise ValueError("scenarios must be a path or a nonempty list of paths")
         return cls(
             source, path.parent / str(settings["output"]),
             settings, catalog=Catalog.load(path.parent / str(catalog)) if catalog else None,
-            vocabulary=vocab, workdir=path.parent if isinstance(source, dict) else None,
+            vocabulary=vocab, workdir=path.parent if isinstance(source, list) else None,
         )
 
     @traced("clew.refinement.tutor")
@@ -260,6 +260,17 @@ class Refinement:
         if name not in self.sources or not stem:
             raise ValueError(f"scenario stem must start with a configured root name: {key!r}")
         return self.sources[name], stem
+
+    @traced("clew.refinement.read_inputs")
+    def _baseline_inputs(self) -> dict[str, object]:
+        original = _object(json.loads(
+            (self._run_path("baseline") / "inputs.json").read_text(encoding="utf-8")
+        ))
+        if original.get("source_directories") != {
+            name: str(path) for name, path in self.sources.items()
+        }:
+            raise ValueError("scenario directories or their order changed since the baseline")
+        return original
 
     def _source_inventory(self) -> _Files:
         return {
@@ -363,18 +374,16 @@ class Refinement:
         inputs = {
             "run_id": run_id, "parent": parent, "changed": list(changed),
             "scenario_directory": str(snapshot), "output": str(directory),
+            "source_directories": {name: str(path) for name, path in self.sources.items()},
             "scenario_directories": {
                 name: str(snapshot / name) for name in self.sources
             },
             "evaluation": evaluation,
         }
         if parent:
-            with span("clew.refinement.read_inputs"):
-                original = _object(json.loads(
-                    (self._run_path("baseline") / "inputs.json").read_text(encoding="utf-8")
-                ))
-                if any(original.get(key) != value for key, value in signature.items()):
-                    raise ValueError("evaluator configuration changed since the baseline")
+            original = self._baseline_inputs()
+            if any(original.get(key) != value for key, value in signature.items()):
+                raise ValueError("evaluator configuration changed since the baseline")
         with span("clew.refinement.snapshot", clew_run_id=run_id, clew_pair_count=len(files)):
             if directory.exists():
                 directory.rename(self._run_path(uuid4().hex))
@@ -413,6 +422,7 @@ class Refinement:
         with self._exclusive("baseline"):
             try:
                 self._get_results("baseline")
+                self._baseline_inputs()
             except FileNotFoundError:
                 files = self._source_inventory()
                 if not files:
@@ -534,6 +544,7 @@ class Refinement:
         """Apply reviewed changes if their source files still match the baseline."""
         with self._exclusive("apply"), span("clew.refinement.apply_files"):
             self._get_results(run_id)
+            self._baseline_inputs()
             baseline = self._get_files("baseline")
             candidate = self._get_files(run_id)
             current = self._source_inventory()

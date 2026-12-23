@@ -353,9 +353,11 @@ to the configuration file. Point `scenarios` at the root of your scenario
 library, typically the original Git-tracked directory. It can contain nested
 folders. Put `output` outside that library. Evaluation uses snapshots under
 `output` and leaves the original files untouched until you explicitly apply a run.
-For several non-overlapping libraries, use a map such as
-`"scenarios": {"editor": "apps/editor/scenarios", "viewer": "apps/viewer/scenarios"}`.
-The edit key `editor/open_shot` then identifies the pair in the editor root.
+For several non-overlapping libraries, use a list such as
+`"scenarios": ["apps/editor/scenarios", "apps/viewer/scenarios"]`.
+ClewKit labels the snapshots `root-1`, `root-2`, and so on, in list order.
+The edit key `root-1/open_shot` identifies a pair in the first root.
+Changing the paths or their order requires a fresh baseline and output directory.
 Set `evaluator` to an argument list for your evaluator and, for an
 automatic loop, `agent` to an argument list for your authoring adapter.
 For example, `{"scenarios":"scenarios","output":".local/refinement","evaluator":["python","evaluate.py"],"agent":["python","author.py"]}`.
@@ -365,8 +367,8 @@ directory, output directory, changed stems and the optional
 `evaluation` configuration object. Commands run from the parent of the
 scenario directory. Standalone `{scenarios}` and `{output}` arguments
 are replaced with the corresponding absolute paths.
-For named roots, `scenario_directories` maps each name to its saved copy and
-`{scenarios:editor}` can pass one directly. Commands for named roots run from
+For a list of roots, `scenario_directories` maps each label to its saved copy and
+`{scenarios:root-1}` can pass one directly. Commands for a list of roots run from
 the configuration file's directory.
 
 Return a JSON array

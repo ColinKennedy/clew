@@ -138,9 +138,11 @@ That verifies plumbing on one case. It supplies no evidence for a
 wording gain or the quality of model-authored edits.
 
 The CLI now accepts a mix of directories and scenario files in one lint
-invocation. Refinement accepts either one scenario directory or a map of
-named roots. Named roots remain separate in snapshots and apply routes
+invocation. Refinement accepts either one scenario directory or a list
+of directories. The roots remain separate in snapshots and apply routes
 each retained, edited, or deleted pair back to its original directory.
+ClewKit assigns root labels from the list order and verifies the original
+roots and their order before evaluating or applying a saved run.
 Separate `report` and `apply` subcommands distinguish reading a run from
 writing its changes. The named-root regression test verifies a change in
 one directory and a deletion in another.

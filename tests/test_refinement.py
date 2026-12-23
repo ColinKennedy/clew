@@ -110,7 +110,7 @@ def test_apply_reports_conflicts_before_writing(tmp_path):
     assert (source / "shot.feature").read_text(encoding="utf-8") == original
 
 
-def test_named_roots_apply_to_the_matching_original_directories(tmp_path):
+def test_listed_roots_apply_to_the_matching_original_directories(tmp_path):
     source, output, config = make_study(tmp_path)
     other = tmp_path / "viewer"
     other.mkdir()
@@ -119,21 +119,25 @@ def test_named_roots_apply_to_the_matching_original_directories(tmp_path):
     evaluator = tmp_path / "evaluate.py"
     evaluator.write_text(
         evaluator.read_text(encoding="utf-8").replace(
-            "request['scenario_directory']", "request['scenario_directories']['editor']"
+            "request['scenario_directory']", "request['scenario_directories']['root-1']"
         ),
         encoding="utf-8",
     )
     settings = json.loads(config.read_text(encoding="utf-8"))
-    settings["scenarios"] = {"editor": "scenarios", "viewer": "viewer"}
+    settings["scenarios"] = ["scenarios", "viewer"]
     config.write_text(json.dumps(settings), encoding="utf-8")
     runner = Refinement.from_config(config)
     runner.start()
     edited = FEATURE.replace("    When", "    # example: pull up the shot\n    When")
-    report = runner.iterate("baseline", {"editor/shot": (edited, LAYOUT), "viewer/shot": None})
+    report = runner.iterate("baseline", {"root-1/shot": (edited, LAYOUT), "root-2/shot": None})
     run_id = str(report["run_id"])
     assert (other / "shot.feature").exists()
-    assert (output / run_id / "scenarios/editor/shot.feature").read_bytes() == edited.encode()
-    assert runner.apply(run_id)["applied"] == ["editor/shot", "viewer/shot"]
+    assert (output / run_id / "scenarios/root-1/shot.feature").read_bytes() == edited.encode()
+    settings["scenarios"].reverse()
+    config.write_text(json.dumps(settings), encoding="utf-8")
+    with pytest.raises(ValueError, match="directories or their order changed"):
+        Refinement.from_config(config).apply(run_id)
+    assert runner.apply(run_id)["applied"] == ["root-1/shot", "root-2/shot"]
     assert (source / "shot.feature").read_bytes() == edited.encode()
     assert not (other / "shot.feature").exists()
 
