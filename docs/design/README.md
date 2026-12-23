@@ -24,6 +24,10 @@ commands and animation timings belong to that app.
 
 - [Names in ranked search](ranked-names.md) keep a requested record from
   being replaced by the example. Ambiguous choices pause for review.
+  [Ordinary names like “please”](ranked-names.md#comparing-recovery-after-ranking)
+  get a host check on simple ranked selections.
+  [Backticks](ranked-names.md#backtick-delimiters) can surround identifiers
+  and inline snippets.
 - [Compare two scenario directories](../README.md#check-a-scenario-edit)
   to see which search text, example values and actions changed.
 - [Optional host integration](optional-host.md) explains local and CI setup.

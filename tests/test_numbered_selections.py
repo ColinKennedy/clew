@@ -360,3 +360,12 @@ def test_literal_selection_keeps_priority_unless_one_template_can_handle_the_lis
     ):
         assert index(incompatible).match(text) == ()
     assert index(fixed, replace(SHOT, id="duplicate")).match(text) == ()
+
+
+def test_backtick_numbered_selections_preserve_leading_zeros():
+    request = "Open `sh0060` from `ORBIT`, then open `sh0150` and `0130` and `0010`"
+    plan = planner().plan_request(request, EMPTY)
+    assert [str(s.step.blue) for s in plan.steps] == [
+        "projects/ORBIT", "shots/sh0060", "shots/sh0150", "shots/sh0130", "shots/sh0010",
+    ]
+    assert planner(records=(*SHOTS, "0130")).plan_request(request, EMPTY).gaps

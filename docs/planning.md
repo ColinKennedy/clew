@@ -256,6 +256,16 @@ resolver can set `answer` to a field name. Read it from the screen after
 the plan finishes and check that the selection still matches the step's
 `guard` before reporting it.
 
+Backticks work like quotes around identifiers. For example,
+`` open shot `sh0060` from `ORBIT` `` passes the two IDs to the resolver
+without delimiters. In `` open asset `and` `` the word “and” names one
+record. A name can contain spaces or punctuation, as in `` `North Gate` ``.
+For a single line of code or a comment, use one, two or three matching
+backticks at each end. Use a longer delimiter than any backticks inside
+the text and keep those inner backticks separate from the delimiters.
+ClewKit keeps the contents as data. The usual slot restrictions still
+apply, including the ban on angle brackets, newlines and a lone `*`.
+
 Keep the same session while the user works. If they change screens, simply
 advance. Fresh observation and repair do not depend on classifying chat
 messages. Hosts that also want explicit pause and resume can route an unrelated message
@@ -386,7 +396,16 @@ Names in the request win over sample values. If the user asks for `sh0060`,
 ClewKit won't use a step written for `sh0040`, and it fills `<shot>` with
 `sh0060` even if the host passed no value. If the request names two shots at once, or the
 slot is free text (`text_slots`), the slot stays unbound so your chat can ask.
-Samples are used only when the user named nothing of that kind.
+
+For ordinary words, give the step a phrase like `open asset <asset>` and
+check the name against your data in `resolve_phrase`. If classic ranked
+search picks a single selection with an action like `open asset "<asset>"`
+and result `selected(asset=<asset>)`, it can also recover the name from
+the original request. In “open asset please”, the resolver gets `please`.
+In “open asset Pine please”, it gets `Pine`. If that argument is unclear
+or cannot be verified, the slot stays open for review. A bare “open asset”
+can still offer a marked example when you enable example defaults.
+Use authored phrases for other word orders and multi-step requests.
 
 `revise` also works on running and completed plans. A running plan pauses
 during review. Accepted completed steps keep their progress. Reject a completed

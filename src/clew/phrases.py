@@ -41,6 +41,7 @@ __all__ = [
     "has_named_owner",
     "is_withdrawal",
     "phrase_components",
+    "ranked_selection",
     "selected_ids",
     "selection_kind",
     "selection_only",
@@ -418,11 +419,18 @@ def _only_added_words(left: list[str], right: list[str]) -> bool:
     return all(word in remaining for word in short)
 
 
+def _identifier(token: str) -> str:
+    """Unwrap a backtick span only where the grammar expects a record or number."""
+    return token.strip("`") if token.startswith("`") and token.endswith("`") else token
+
+
 def _owner_index(words: Sequence[str]) -> int | None:
     """Recognize a possessive after the verb, outside quoted text."""
     for i in range(1, len(words) - 1):
         word = words[i]
-        if len(word) <= 2 or word[0] in _QUOTES or not word.casefold().endswith(("'s", "\u2019s")):
+        if len(word) <= 2 or not word.casefold().endswith(("'s", "\u2019s")):
+            continue
+        if word[0] in _QUOTES and not word.startswith("`"):
             continue
         head = _trim(list(words[:i]), _PREFIXES, start=True)
         if i == 1 or " ".join(head).casefold() in _OPEN + _READ + _PLAY:
@@ -443,7 +451,7 @@ def _compact_owner_index(words: list[str]) -> int | None:
     for size in (3, 4):
         if len(plain) <= size or plain[1 - size].casefold() not in _ORDER_WORDS:
             continue
-        record = plain[-size]
+        record = _identifier(plain[-size])
         if (
             " ".join(plain[:-size]).casefold() in _OPEN + _READ
             and record.isascii() and record[:1].isalpha() and any(map(str.isdigit, record))
@@ -551,7 +559,11 @@ def _capture(
             if word != token.casefold():
                 return None
             continue
-        if token[0] in _QUOTES:
+        if token.startswith("`"):
+            if not token.endswith("`"):
+                return None  # A possessive must go through the owner checks.
+            value = _identifier(token)
+        elif token[0] in _QUOTES:
             value = token[1:-1]
         else:
             if name in free and extra:
@@ -583,6 +595,35 @@ class _Pattern:
     phrase: str
     words: tuple[str, ...]
     priority: int
+
+
+def ranked_selection(ref: str, step: Step, kind: str, request: str) -> PhraseMatch | None:
+    """Check the original words against the action chosen by ranked search.
+
+    An empty capture means the action has a trailing argument but we cannot
+    read it as one name. The planner must withhold example defaults then too.
+    """
+    text = request.strip().rstrip(".?!")
+    parsed = _tokens(text)
+    # A broken quote can still identify the command, never its value.
+    tokens = _trim(parsed or text.split(), _PREFIXES, start=True)
+    literal = tuple(t.casefold() for t in tokens)
+    for phrase in _instructions(step):
+        words = tuple(phrase.split())
+        if len(words) < 3 or words[-2:] != (kind, f"<{kind}>"):
+            continue
+        verb = words[:-3] if words[-3] == "the" else words[:-2]
+        for head in ((*verb, kind), (*verb, "the", kind)):
+            if literal[:len(head)] != head or len(tokens) <= len(head):
+                continue
+            pattern = (*head, words[-1])
+            values = None
+            if parsed:
+                values = _capture(pattern, tokens, frozenset()) or _capture(
+                    pattern, _trim(tokens, _ENDINGS, start=False), frozenset()
+                )
+            return PhraseMatch(ref, request, phrase, values or {})
+    return None
 
 
 def _brief(step: Step, phrase: str) -> Iterator[str]:
@@ -948,10 +989,11 @@ class PhraseIndex:
             return ()
         text = " ".join(tokens)
         head = _trim(tokens[:i], _PREFIXES, start=True)
-        name = tokens[i][:-2] if possessive is not None else tokens[i]
+        record = tokens[i][:-2] if possessive is not None else tokens[i]
+        name = _identifier(record)
         field = _trim(tokens[i + 1 :], _ENDINGS, start=False)
         verb = " ".join(head).casefold()
-        if verb not in _OPEN + _READ or not name or name == WILDCARD:
+        if verb not in _OPEN + _READ or not name.strip() or name == WILDCARD:
             return ()
         key = tuple(w.casefold() for w in (*head, "", *field))
         choices = [
@@ -961,7 +1003,7 @@ class PhraseIndex:
         # A single authored slot is sufficient. An alternative route can instead
         # select the named record and follow the declared selection requirements.
         selection = head if verb in _OPEN else ["open"]
-        for hit in self._one([*selection, name]):
+        for hit in self._one([*selection, record]):
             owner = self._list_head(hit) or hit
             pick = self._steps[owner.ref]
             parent = selection_kind(pick.results_in)
@@ -990,7 +1032,7 @@ class PhraseIndex:
     def _reference(self, previous: PhraseMatch, tokens: list[str]) -> tuple[PhraseMatch, ...]:
         if (
             isinstance(previous, Inspection) and previous.record
-            and len(tokens) == 1 and tokens[0].isdecimal()
+            and len(tokens) == 1 and _identifier(tokens[0]).isdecimal()
         ):
             options = self._reference(previous.record, tokens)
             if len(options) == 1 and isinstance(options[0], ShortSelection):
@@ -1011,7 +1053,7 @@ class PhraseIndex:
             and (value := previous.values.get(subject))
         ):
             prefix = value.rstrip("0123456789")
-            short = tokens[0]
+            short = _identifier(tokens[0])
             if (
                 prefix.isalpha() and len(short) == len(value) - len(prefix)
                 and short.isascii() and short.isdecimal()
@@ -1119,7 +1161,7 @@ class PhraseIndex:
                 previous = choices[i - 1][0]
                 choices[i] = self._reference(previous, parts[i])
                 if (
-                    not choices[i] and len(parts[i]) == 1 and parts[i][0].isdecimal()
+                    not choices[i] and len(parts[i]) == 1 and _identifier(parts[i][0]).isdecimal()
                     and (head := self._list_head(previous))
                     and (tail := self._reference(head, parts[i]))
                     and isinstance(tail[0], ShortSelection)

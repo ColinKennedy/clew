@@ -54,6 +54,7 @@ from clew.phrases import (
     ShortSelection,
     has_named_owner,
     phrase_components,
+    ranked_selection,
     selected_ids,
     selection_kind,
     selection_only,
@@ -1140,6 +1141,8 @@ class Planner:
         )
         if matching == "classic":
             result = run.search(previous)
+            if len(intents) == 1 and not locks and not rejections and not feedback:
+                result = self._check_selection(result, state, request or intents[0])
         else:
             result = run.batch_search(previous, matching, request or " then ".join(intents))
         result = replace(result, rejections=tuple(rejections), ui_preferences=preferences)
@@ -1149,6 +1152,32 @@ class Planner:
             result.trace["timing"] = timing
             result.trace["meaning"] = {"enabled": use_meaning, "note": meaning_note}
         return result
+
+    def _check_selection(self, plan: Plan, state: ObservedState, request: str) -> Plan:
+        """Recover a literal name only after ranking has chosen a single selection."""
+        if len(plan.steps) != 1 or plan.typed_values or plan.bindings or plan.unsafe_samples:
+            return plan
+        planned = plan.steps[0]
+        step = planned.step
+        if step is None or step.user_input or not (kind := selection_kind(step.results_in)):
+            return plan
+        if (
+            kind in self.text_slots or slots_of(step) != {kind}
+            or step.results_in != {Fact.of("selected", **{kind: f"<{kind}>"})}
+        ):
+            return plan
+        match = ranked_selection(planned.ref, step, kind, request)
+        if match is None:
+            return plan
+        if match.values and self.resolve_phrase:
+            route = _PhraseRoute(self, state)
+            if route.add(0, match, self.resolve_phrase, final=True) and len(route.steps) == 1:
+                checked = route.steps[0]
+                bound = replace(
+                    planned, step=checked.step, facts=checked.facts, guard=checked.guard
+                )
+                return replace(plan, steps=(bound,), bindings=route.bindings)
+        return replace(plan, unsafe_samples=frozenset({kind}))
 
     @traced("clew.planner.replan")
     def replan(

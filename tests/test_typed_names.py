@@ -168,3 +168,28 @@ def test_reading_names(text: str, sample: str, kind: str, expected: tuple[str, .
 def test_a_longer_name_contradicts_through_its_parts() -> None:
     assert contradicts("ROCK_tr0040_mix", "mix", ["mix down tr0060"])
     assert not contradicts("ROCK_tr0040_mix", "mix", ["mix down tr0040"])
+
+
+@pytest.mark.parametrize("delimiter", ["`", "``"])
+def test_backticks_distinguish_identifiers_from_messages(delimiter: str) -> None:
+    text = f"choose album {delimiter}JAZZ{delimiter}"
+    assert typed_names([text], "ROCK", "album") == ("JAZZ",)
+    comment = f"write a comment {delimiter}compare tr0060{delimiter}"
+    assert typed_names([comment], "tr0040", "song") == ()
+
+
+def test_backtick_alternatives_and_code() -> None:
+    proposal = make_session().propose("open song `tr0040` or `tr0060`")
+    assert "song" in proposal.unbound
+    assert typed_names(["album `ROCK` or `JAZZ`"], "ROCK", "album") == ("ROCK", "JAZZ")
+    assert typed_names(["open the `JAZZ` album"], "ROCK", "album") == ("JAZZ",)
+    assert typed_names(["open `tr0060`"], "tr0040", "song") == ("tr0060",)
+    assert typed_names(["save ``print(`tr0060`)``"], "tr0040", "song") == ()
+    assert typed_names(["read the lyrics for `tr0060`"], "tr0040", "song") == ("tr0060",)
+    assert typed_names(["write a comment `tr0060`"], "tr0040", "song") == ()
+
+
+@pytest.mark.parametrize("choices", ["tr0040 or `tr0060`", '`tr0040` or "tr0060"'])
+def test_mixed_backtick_choices_need_review(choices: str) -> None:
+    proposal = make_session().propose(f"open song {choices}")
+    assert "song" in proposal.unbound
