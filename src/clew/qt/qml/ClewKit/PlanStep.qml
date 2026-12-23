@@ -40,6 +40,9 @@ Pane {
     readonly property color progressColor: skipped ? muted
         : pending ? (current ? (dark ? "#a9d2ff" : "#215c9b") : muted)
         : dark ? "#91dfb6" : "#23663c"
+    readonly property var preferredPanels: step.preferred_panels || []
+    readonly property bool layoutOutdated: step.layout_outdated === true
+    readonly property bool hasLayout: preferredPanels.length > 0 || layoutOutdated
     readonly property bool canReject: unavailable === ""
     readonly property bool hasPreviewView: (plan.viewed_steps || []).indexOf(step.number) >= 0
     readonly property bool hasRunView: (plan.saved_views || []).indexOf(step.number) >= 0
@@ -94,6 +97,7 @@ Pane {
                 readonly property int minimumTitleWidth: 176
                 readonly property bool compactBadge: width < progress.fullWidth
                     + (root.rejected ? rejection.fullWidth + badges.spacing : 0)
+                    + (root.hasLayout ? layoutBadge.fullWidth + badges.spacing : 0)
                     + gap + minimumTitleWidth
 
                 Label {
@@ -125,6 +129,18 @@ Pane {
                         mark: "×"
                         statusText: qsTr("Rejected")
                         color: root.dark ? "#ffaaa0" : "#ae332a"
+                    }
+                    StatusBadge {
+                        id: layoutBadge
+                        objectName: "layoutBadge_" + root.step.number
+                        visible: root.hasLayout
+                        compact: lineContent.compactBadge
+                        mark: root.layoutOutdated ? "!" : "★"
+                        statusText: root.layoutOutdated ? qsTr("Layout outdated") : qsTr("Preferred")
+                        helpText: root.layoutOutdated
+                            ? qsTr("This step changed after you saved its layout, so the original layout is used.")
+                            : qsTr("Your saved layout for: %1").arg(root.preferredPanels.join(", ").replace(/_/g, " "))
+                        color: root.layoutOutdated ? root.attention : root.muted
                     }
                     StatusBadge {
                         id: progress
@@ -185,6 +201,19 @@ Pane {
                     onTriggered: root.toolRequested(root.hasRunView ? "restore_plan_view" : "restore_step_view",
                                                     { step: root.step.number })
                     ControlHelp { id: restoreHint; control: restoreAction; text: restoreAction.helpText }
+                }
+                MenuItem {
+                    id: originalLayoutAction
+                    objectName: "originalLayout_" + root.step.number
+                    visible: root.hasLayout
+                    height: root.hasLayout ? implicitHeight : 0
+                    text: qsTr("Use original layout")
+                    enabled: root.unavailable === ""
+                    onTriggered: root.toolRequested("use_original_layout", { step: root.step.number })
+                    ControlHelp {
+                        control: originalLayoutAction
+                        text: root.unavailable || qsTr("Remove your saved layout. This takes effect the next time the step runs.")
+                    }
                 }
                 MenuItem {
                     id: continueAction

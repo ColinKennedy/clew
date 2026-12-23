@@ -613,3 +613,76 @@ def test_revise_sits_beside_its_field_without_starting_view_button(qtbot, card):
     field.setProperty("text", "Choose a different version")
     click(qtbot, view, "reviseButton")
     assert calls == [("revise_plan", {"rejected_steps": [], "note": "Choose a different version"})]
+
+
+def layout_plan(review=None):
+    plan = shown_plan("ran", "ran", "ran", "pending", current=4)
+    plan |= {"supports_layouts": True, "layout_review": review}
+    return plan
+
+
+def test_layout_changes_are_reviewed_before_saving(qtbot, card):
+    view, root, calls = card
+    root.setProperty("expanded", False)
+    root.setProperty("plan", layout_plan())
+    click(qtbot, view, "preferLayoutButton")
+    assert calls.pop() == ("review_layout", {})
+
+    review = {
+        "changes": [
+            {"widget": "notes_panel", "change": "show", "next_to": "chat", "step": 3},
+            {"widget": "shot_list", "change": "collapse", "next_to": None, "step": 2},
+        ],
+        "steps": [1, 2, 3],
+        "notes": ["The pin on notes_panel is not saved."],
+    }
+    root.setProperty("plan", layout_plan(review))
+    qtbot.wait(35)
+    assert find(root, "preferLayoutButton") is None
+    assert find(root, "keepLayout_notes_panel").property("text") == "Show notes panel next to chat"
+    start = find(root, "layoutStart_notes_panel")
+    assert start.property("currentText") == "From step 3: Open panel 3"
+    start.setProperty("currentIndex", 1)
+    click(qtbot, view, "keepLayout_shot_list")
+    # The host may publish the same plan again while the user is choosing.
+    root.setProperty("plan", layout_plan(review))
+    click(qtbot, view, "saveLayout")
+    assert calls.pop() == ("prefer_layout", {"changes": [{"widget": "notes_panel", "step": 2}]})
+
+    click(qtbot, view, "keepLayout_notes_panel")
+    qtbot.wait(35)
+    assert not find(root, "saveLayout").isEnabled()
+    click(qtbot, view, "cancelLayout")
+    assert calls.pop() == ("prefer_layout", {"changes": []})
+
+    root.setProperty("plan", layout_plan({"changes": [], "steps": [1, 2, 3], "notes": []}))
+    qtbot.wait(35)
+    assert find(root, "saveLayout") is None
+    root.setProperty("live", False)
+    qtbot.wait(35)
+    assert find(root, "layoutReview") is None
+
+
+def test_steps_show_which_ones_use_a_saved_layout(qtbot, card):
+    view, root, calls = card
+    view.resize(520, 640)
+    plan = layout_plan()
+    plan["steps"][1]["preferred_panels"] = ["notes_panel"]
+    plan["steps"][2]["layout_outdated"] = True
+    root.setProperty("plan", plan)
+    qtbot.wait(35)
+    assert find(root, "layoutBadge_1") is None
+    assert find(root, "layoutBadge_2").property("statusText") == "Preferred"
+    assert "notes panel" in find(root, "layoutBadge_2").property("helpText")
+    assert find(root, "layoutBadge_3").property("statusText") == "Layout outdated"
+    click(qtbot, view, "stepMenu_2")
+    click(qtbot, view, "originalLayout_2")
+    assert calls == [("use_original_layout", {"step": 2})]
+
+
+def test_a_host_without_saved_layouts_shows_no_button(qtbot, card):
+    _view, root, _calls = card
+    root.setProperty("plan", shown_plan("ran", "pending", current=2))
+    qtbot.wait(35)
+    assert find(root, "denyApprovedButton") is not None
+    assert find(root, "preferLayoutButton") is None

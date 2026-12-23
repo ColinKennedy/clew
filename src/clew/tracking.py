@@ -59,7 +59,7 @@ exact checks; an unbound ``<version>`` matches any value.
 from __future__ import annotations
 
 import enum
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import asdict, dataclass, field, fields, replace
 from typing import NotRequired, TypedDict, cast
 
@@ -91,6 +91,7 @@ from clew.ranking import (
     observed_facts,
     pin_violations,
 )
+from clew.step_layouts import LayoutNotes, LayoutNotesData
 from clew.telemetry import annotate, state_change, traced
 
 __all__ = [
@@ -339,6 +340,8 @@ class TrackerState:
     """Readiness facts for deferred gaps, keyed by stable tracked-step key."""
     deferred_slots: frozenset[str] = frozenset()
     require_user_input: bool = False
+    layout: LayoutNotes = field(default_factory=LayoutNotes)
+    """Which panels the plan and the user changed, for saving and applying step layouts."""
 
     def __setattr__(self, name: str, value: object) -> None:
         # Every change of status or open question is a state change worth recording.
@@ -378,6 +381,17 @@ class TrackerState:
     def path(self) -> list[str]:
         return [s.planned.ref for s in self.steps]
 
+    @property
+    def last_done(self) -> int | None:
+        """Key of the last finished step before the current one."""
+        return next(
+            (
+                s.key for s in reversed(self.steps[: self.current])
+                if s.progress not in (StepProgress.PENDING, StepProgress.SKIPPED)
+            ),
+            None,
+        )
+
     def __str__(self) -> str:
         done = sum(s.done for s in self.steps)
         head = f"Plan: {done}/{len(self.steps)} steps done, {self.status.value}"
@@ -412,6 +426,7 @@ class TrackerState:
             "deferred": {str(key): _facts_to(facts) for key, facts in self.deferred.items()},
             "deferred_slots": sorted(self.deferred_slots),
             "require_user_input": self.require_user_input,
+            "layout": self.layout.to_dict(),
         }
 
     @classmethod
@@ -425,6 +440,7 @@ class TrackerState:
             bindings=dict(data["bindings"]),
             deferred_slots=frozenset(data.get("deferred_slots", ())),
             require_user_input=data.get("require_user_input", False),
+            layout=LayoutNotes.from_dict(data["layout"]) if "layout" in data else LayoutNotes(),
             status=PlanStatus(data["status"]),
             question=_question_from(data["question"]),
             waiting_for=_facts_from(data["waiting_for"]),
@@ -515,6 +531,8 @@ class PlanTracker:
         facts = observed_facts(observed)
         if state.screen is None:
             state.screen = _screen(observed)
+        if state.layout.screen is None:
+            state.layout.look(observed, None)
         state.seen = state.seen | facts
 
         if state.waiting_for:
@@ -651,11 +669,21 @@ class PlanTracker:
                 events.append(_event(EventKind.SKIPPED, state, i, text))
             elif i >= index and tracked.done:
                 self._mark(state, i, StepProgress.PENDING)
+        state.layout.rerun(tracked.key for tracked in state.steps[index:])
         state.waiting_for, state.approved = frozenset(), None
         for key in list(state.deferred):
             self._clear_deferral(state, key)
         state.status, state.question = PlanStatus.ACTIVE, None
         return events + self.tick(state)
+
+    def look(
+        self, state: TrackerState, observed: ObservedState, *, automated: bool = False
+    ) -> None:
+        """Note which panels changed since the last look, by the user unless ``automated``."""
+        state.layout.automated |= automated
+        state.layout.look(observed, state.last_done)
+        # A gap filler may still be working.
+        state.layout.automated = state.status is PlanStatus.NEEDS_GAP
 
     # ------------------------------------------------------------------ turn logic
 
@@ -763,6 +791,7 @@ class PlanTracker:
             ):
                 if step.results_in:
                     # The selection or write can already be done even if its view is gone.
+                    step, preferred = self._prefer(state, i, step, observed)
                     view = replace(
                         step, action=None, blue=None, blue_tip=None, user_input=False,
                         requires=frozenset(), results_in=frozenset(),
@@ -772,7 +801,7 @@ class PlanTracker:
                         ),
                     )
                     if self._essential(planned, view, _screen(observed)):
-                        self._act(state, i, view, observed, asked, events)
+                        self._act(state, i, view, observed, asked, events, preferred)
                         return
                 self._mark(state, i, StepProgress.VERIFIED)
                 events.append(_event(EventKind.SKIPPED, state, i, reason, facts=step.results_in))
@@ -792,7 +821,8 @@ class PlanTracker:
                 text = f"Still waiting for your action: {step.action or step.id}"
                 events.append(_event(EventKind.WAITING, state, i, text))
                 return
-            self._act(state, i, step, observed, asked, events)
+            step, preferred = self._prefer(state, i, step, observed)
+            self._act(state, i, step, observed, asked, events, preferred)
             return
         state.status = PlanStatus.ERROR
         events.append(TrackerEvent(EventKind.ERROR, "tracking made no progress; giving up"))
@@ -1056,9 +1086,10 @@ class PlanTracker:
         broken = frozenset(f for f in missing if any(fact_satisfied(f, s) for s in state.seen))
         facts = observed_facts(observed)
         chain = None
-        if self.lib is not None and not self._fill_failed(state, tracked.key, missing):
+        lib = self.lib.under(observed.pins) if self.lib is not None else None
+        if lib is not None and not self._fill_failed(state, tracked.key, missing):
             chain = curated_fill(
-                self.lib,
+                lib,
                 missing,
                 facts,
                 _screen(observed),
@@ -1068,10 +1099,10 @@ class PlanTracker:
                 exclude=banned_keys(state.rejections, tracked.planned.intent),
             )
         if chain:
-            assert self.lib is not None
+            assert lib is not None
             inserted: list[TrackedStep] = []
             for scenario, step_id in chain:
-                template = self.lib.steps[(scenario, step_id)]
+                template = lib.steps[(scenario, step_id)]
                 values = dict(state.bindings)
                 for result in template.results_in:
                     for fact in missing:
@@ -1230,6 +1261,61 @@ class PlanTracker:
             _event(EventKind.NEEDS_GAP_FILL, state, i, text, facts=request.facts, gap=request)
         )
 
+    def _prefer(
+        self, state: TrackerState, i: int, step: Step, observed: ObservedState
+    ) -> tuple[Step, frozenset[str]]:
+        """``step`` with the user's saved layout, and the widgets that layout decides.
+
+        Each saved layout is used once per run, by its own step or by the first later step that
+        runs. Pins and panels the user changed during this run are left alone.
+        """
+        if self.lib is None or not self.lib.step_layouts:
+            return step, frozenset()
+        self.look(state, observed)
+        pinned = {pin.target.widget for pin in observed.pins}
+        held = self.lib.layouts_at([s.planned for s in state.steps], i)
+        saved = tuple(
+            change for widget, (start, change) in held.items()
+            if state.steps[start].key not in state.layout.applied
+            and widget not in pinned and not state.layout.by_user(widget)
+        )
+        names = frozenset(change.widget for change in saved)
+        authored = tuple(c for c in step.changes if c.widget not in names)
+        return replace(step, changes=(*authored, *saved)), names
+
+    def _look_after_failure(self, state: TrackerState, key: int) -> None:
+        """A failed step may have changed some panels. What changes from here on is the user's."""
+        try:
+            with outside("clew.driver.observe"):
+                state.layout.look(self.driver.observe(), key)
+        except DriverError as error:
+            annotate(clew_layout_error=str(error))
+            return
+        state.layout.automated = False
+
+    def _make_way(
+        self, state: TrackerState, i: int, preferred: frozenset[str], error: NoRoom
+    ) -> bool:
+        """Whether a saved layout can settle a lack of room, so the user need not be asked."""
+        if self.lib is None:
+            return False
+        steps = [s.planned for s in state.steps]
+        if preferred and (error.widgets or state.approved == state.steps[i].key):
+            # The user's other panels come first: do this step without the saved layout.
+            state.layout.applied.update(s.key for s in state.steps[: i + 1])
+            return True
+        if error.widgets or state.approved == state.steps[i].key:
+            return False
+        screen = state.layout.screen
+        visible = screen.visible if screen is not None else frozenset()
+        if not any(
+            c.kind is WidgetChangeKind.SHOW and c.widget in visible | preferred
+            for _, c in self.lib.layouts_at(steps, i).values()
+        ):
+            return False
+        state.approved = state.steps[i].key  # a saved panel gives its place to the new one
+        return True
+
     def _act(
         self,
         state: TrackerState,
@@ -1238,11 +1324,13 @@ class PlanTracker:
         observed: ObservedState,
         asked: Question | None,
         events: list[TrackerEvent],
+        preferred: frozenset[str] = frozenset(),
     ) -> None:
         tracked = state.steps[i]
         screen = _screen(observed)
         drift = state.screen is not None and screen != state.screen
-        decision = self._decide(tracked.planned, step, observed, drift)
+        self.look(state, observed)
+        decision = self._decide(tracked.planned, step, observed, drift, preferred)
         approved = state.approved == tracked.key
         if decision.blocking:
             pins = _pins_text(decision.blocking)
@@ -1255,7 +1343,10 @@ class PlanTracker:
             )
             self._ask(state, i, question, events)
             return
-        over = len(decision.changes) > self.config.ask_threshold
+        # The user chose the saved changes, so they need no question.
+        over = (
+            sum(c.widget not in preferred for c in decision.changes) > self.config.ask_threshold
+        )
         still_asked = (
             asked is not None and asked.kind is QuestionKind.RESUME and asked.key == tracked.key
         )
@@ -1272,13 +1363,21 @@ class PlanTracker:
         executed = replace(
             decision.step,
             changes=decision.changes,
-            placements=self._placements(tracked.planned, decision.step, decision.changes),
+            placements=self._placements(
+                tracked.planned, decision.step,
+                (*(c for c in step.changes if c.widget in preferred), *decision.changes),
+            ),
             allow_moves=approved,
         )
+        state.layout.automated = True
         try:
             with outside("clew.driver.execute", clew_step_id=executed.id, clew_step_index=i):
                 self.driver.execute(executed)
         except NoRoom as error:
+            if self._make_way(state, i, preferred, error):
+                events.extend(self.tick(state))
+                return
+            self._look_after_failure(state, tracked.key)
             if approved:
                 state.status = PlanStatus.ERROR
                 text = f"{_at(state, i)} failed even with a temporary move: {error}"
@@ -1291,6 +1390,7 @@ class PlanTracker:
             self._ask(state, i, Question(QuestionKind.NO_ROOM, i, tracked.key, text), events)
             return
         except DriverError as error:
+            self._look_after_failure(state, tracked.key)
             state.status = PlanStatus.ERROR
             text = f"{_at(state, i)} failed: {error}"
             events.append(_event(EventKind.ERROR, state, i, text, executed=executed))
@@ -1301,6 +1401,8 @@ class PlanTracker:
         after_facts = observed_facts(after)
         state.seen = state.seen | after_facts
         state.screen = _screen(after)
+        state.layout.look(after, tracked.key)
+        state.layout.automated = False
         not_reached = missing_facts(step.results_in, after_facts)
         later = frozenset(f for f in not_reached if f.name in self.config.async_facts)
         if hard := not_reached - later:
@@ -1312,6 +1414,7 @@ class PlanTracker:
             return
         state.waiting_for = state.waiting_for | later
         state.approved = None
+        state.layout.applied.update(s.key for s in state.steps[: i + 1])
         progress = StepProgress.ADAPTED if decision.adapted else StepProgress.RAN
         self._mark(state, i, progress)
         if decision.adapted:
@@ -1343,7 +1446,8 @@ class PlanTracker:
         )
 
     def _decide(
-        self, planned: PlannedStep, step: Step, observed: ObservedState, drift: bool
+        self, planned: PlannedStep, step: Step, observed: ObservedState, drift: bool,
+        preferred: frozenset[str] = frozenset(),
     ) -> _Decision:
         pins = tuple(sorted(observed.pins, key=lambda p: (str(p.target), p.scope)))
         screen = _screen(observed)
@@ -1367,7 +1471,10 @@ class PlanTracker:
             for t in (step.blue, step.orange)
             if t is not None
         )
-        disruptive = any(c.kind in (WidgetChangeKind.HIDE, WidgetChangeKind.COLLAPSE) for c in own)
+        closing = tuple(
+            c for c in own if c.kind in (WidgetChangeKind.HIDE, WidgetChangeKind.COLLAPSE)
+        )
+        disruptive = any(c.widget not in preferred for c in closing)
         if (
             targets_open
             and not _layout_blocks(own, pins)
@@ -1375,7 +1482,10 @@ class PlanTracker:
         ):
             return _Decision(step, False, _plain(own))
 
-        changes = self._essential(planned, step, screen)
+        changes = (
+            *self._essential(planned, step, screen),
+            *_plain(c for c in closing if c.widget in preferred),
+        )
         if blocks := _layout_blocks(changes, pins):
             return _blocked(step, changes, blocks)
         if changes == _plain(own):
@@ -1416,12 +1526,19 @@ class PlanTracker:
         return tuple(changes)
 
     def _preview(
-        self, planned: PlannedStep, bindings: Mapping[str, str], observed: ObservedState
+        self, planned: PlannedStep, bindings: Mapping[str, str], observed: ObservedState,
+        preferred: Collection[WidgetChange] = (),
     ) -> Step:
         """Prepare the visible parts of a step without applying its action or results."""
         if planned.step is None:
             return Step("gap", action=planned.intent)
         step = _bind(planned.step, bindings)
+        pinned = {pin.target.widget for pin in observed.pins}
+        saved = tuple(c for c in preferred if c.widget not in pinned)
+        names = {c.widget for c in saved}
+        step = replace(
+            step, changes=(*(c for c in step.changes if c.widget not in names), *saved)
+        )
         pins = tuple(sorted(observed.pins, key=lambda p: (str(p.target), p.scope)))
         changes = self._essential(planned, step, _screen(observed))
         if blocks := _layout_blocks(changes, pins):
@@ -1477,10 +1594,11 @@ class PlanTracker:
         self, planned: PlannedStep, step: Step, changes: Iterable[WidgetChange]
     ) -> tuple[Placement, ...]:
         """Hints for every widget the step or its counted changes show (open or not)."""
-        shown = (c.widget for c in (*step.changes, *changes) if c.kind is WidgetChangeKind.SHOW)
+        shown = [c for c in (*step.changes, *changes) if c.kind is WidgetChangeKind.SHOW]
+        stated = {c.widget: c.next_to for c in shown if c.next_to}
         out = []
-        for widget in dict.fromkeys(shown):
-            if anchor := self._hint(widget, step, planned.scenario):
+        for widget in dict.fromkeys(c.widget for c in shown):
+            if anchor := stated.get(widget) or self._hint(widget, step, planned.scenario):
                 out.append(Placement(widget, anchor))
         return tuple(out)
 
@@ -1761,6 +1879,7 @@ class _TrackerData(TypedDict):
     deferred: NotRequired[dict[str, list[_FactData]]]
     deferred_slots: NotRequired[list[str]]
     require_user_input: NotRequired[bool]
+    layout: NotRequired[LayoutNotesData]
 
 
 def _screen_to(screen: Screen | None) -> _ScreenData | None:

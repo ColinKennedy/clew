@@ -89,6 +89,10 @@ An approved card sends `deny_plan` from its bottom Deny button. Hosts can
 keep its last display with `phase: "denied"` and the returned `denied_plan`
 ID to expose Re-Approve and New Plan. Set `allowDeniedActions`
 to `false` for a read-only archive.
+If the session has [`layouts=`](planning.md#let-the-user-prefer-a-layout), the card
+shows Prefer layout. It lists the panels the user changed, with a checkbox and a
+starting step for each, before anything is saved. Steps that use a saved layout
+have a Preferred badge, and their menu can return to the original layout.
 Set `busy` while a request is in flight. Track local rejection choices in
 `rejected`, a list of 1-based step numbers, and update that list on
 `rejectionRequested(step)`. The card sends those choices with the correction

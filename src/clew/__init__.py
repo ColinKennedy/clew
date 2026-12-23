@@ -65,6 +65,7 @@ from clew.plugins import (
     SlotGapFiller,
     TurnClassifier,
 )
+from clew.priority import USER_PRIORITY
 from clew.ranking import curated_fill
 from clew.recording import Draft, Preview, Record, Recorder
 from clew.replay import (
@@ -98,6 +99,7 @@ except PackageNotFoundError:  # pragma: no cover - running from a source tree wi
     __version__ = "0.0.0"
 
 __all__ = [
+    "USER_PRIORITY",
     "WILDCARD",
     "AuthoringTools",
     "BatchJudge",

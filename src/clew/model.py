@@ -362,6 +362,9 @@ class ObservedState:
     """Widgets the user deliberately opened or expanded by hand. A step's *optional* ``hide`` or
     ``collapse`` of one of them is declined before it is counted or asked about. Required targets
     always stay visible regardless."""
+    placed: Mapping[str, str] = field(default_factory=dict)
+    """Optional. Widgets the user moved by hand, each with one widget now beside it. A host that
+    reports these lets the user save the position as a step layout."""
 
     def has(self, fact: Fact) -> bool:
         """True if some observed fact satisfies ``fact`` (wildcards in ``fact`` match anything)."""

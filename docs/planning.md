@@ -105,6 +105,50 @@ apps](../tests/fixtures/outcomes/README.md) show how to test similar
 commands and near misses with pytest, without a model.
 Test with an older record selected so you can tell the difference.
 
+## Optional · Put the user's scenarios first
+
+Pass the folder that holds a user's own scenarios as `user_folder`. It may be
+missing or empty. If the user has a copy of a shipped step with a different
+layout, ClewKit uses the user's layout. Save **`my_layout.py`** to try it.
+
+```python my_layout.py
+import shutil
+from pathlib import Path
+
+from clew import USER_PRIORITY, Planner
+
+# The user's copy does the same thing and also opens the notes.
+mine = Path("my-scenarios")
+shutil.copytree("scenarios", mine, dirs_exist_ok=True)
+with (mine / "open_shot.layout.yaml").open("a", encoding="utf-8") as layout:
+    layout.write("    show: [notes]\n")
+
+
+def opened(planner: Planner) -> list[str]:
+    return [change.widget for change in planner.lib.steps["open_shot", "pick-shot"].changes]
+
+
+assert opened(Planner.from_paths("scenarios", user_folder=mine)) == ["notes"]
+
+# You can keep the shipped version of a scenario or of one step.
+shipped = {"open_shot/pick-shot": USER_PRIORITY + 1}
+assert opened(Planner.from_paths("scenarios", user_folder=mine, priorities=shipped)) == []
+```
+
+Every scenario in `user_folder` has the fixed priority `USER_PRIORITY`, which is
+100. Shipped scenarios have 0. `priorities` is an argument of `Planner` and
+`Planner.from_paths` that takes whole numbers for shipped scenarios
+(`open_shot`) or steps (`open_shot/pick-shot`). It lasts as long as the planner,
+and `configure_ranking` keeps it. ClewKit raises an error if it names one of the
+user's scenarios. Set it in your code. If you read it from a file the user can
+edit, they can lower your scenarios.
+
+Two steps count as copies when the action, look, targets, requirements and
+results are identical. The plan still names the shipped step. A pin on a widget
+that the user's layout would change brings back the shipped layout. If the steps
+differ, priority decides only a near tie in ranking or a shared example phrase.
+The [design note](design/personal-scenarios-and-step-layouts.md) has the measurements.
+
 ## Optional · Accept free text and handle uncovered requests
 
 Save **`chat.py`**. It checks the shot against the app's records. If the
@@ -606,6 +650,95 @@ for the lifecycle and the reasons behind these choices.
 `plan=` to `build_server`. The standalone `python -m clew.mcp_server` command
 serves authoring tools only.
 Connecting an MCP client alone gives the server no access to the host's UI.
+
+### Let the user prefer a layout
+
+A user can open, close or move panels while a plan runs and keep that layout for
+later runs. Pass `layouts=` to `Session` to say where to store it. Save
+**`prefer_layout.py`** to try it with a small workspace. Run it after
+`build_index.py`.
+
+```python prefer_layout.py
+from dataclasses import replace
+
+from clew import ObservedState, PlanTools, PlanTracker, Step, WidgetChangeKind
+from clew.session import Session
+from clew.step_layouts import StepLayoutFile
+from review import Help, planner
+from shots import ShotList
+
+
+class Workspace(ShotList):
+    """The shot list and a notes panel."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.panels = {"shot_list"}
+
+    def execute(self, step: Step) -> None:
+        for change in step.changes:
+            if change.kind is WidgetChangeKind.SHOW:
+                self.panels.add(change.widget)
+        super().execute(replace(step, changes=()))
+
+    def observe(self) -> ObservedState:
+        return replace(super().observe(), visible=frozenset(self.panels))
+
+
+def open_shot() -> tuple[Workspace, PlanTools]:
+    app = Workspace()
+    tracker = PlanTracker(app, library=planner.lib, stepwise=True)
+    session = Session(planner, tracker, Help(), layouts=StepLayoutFile("my-layouts"))
+    tools = PlanTools(session)
+    tools.configure_auto_run(0)
+    tools.propose_plan("open shot in the shot list", {"shot": "sh0040"})
+    tools.approve_plan()
+    tools.advance_plan()
+    return app, tools
+
+
+app, tools = open_shot()
+app.panels.add("notes")  # The user opens the notes.
+print(tools.review_layout()["changes"])
+tools.prefer_layout()
+
+app, tools = open_shot()
+assert "notes" in app.panels
+tools.use_original_layout(1)
+```
+
+The review names the step where each change starts. That is the step during which
+the panel appeared, so a user can decide to keep it several steps later. The
+change then holds until a later step changes the same panel, needs it open, or
+needs its space. A plan without the starting step does not use it.
+
+`StepLayoutFile` writes `step-layouts.yaml` in the folder you give it. Use the
+folder you pass as `user_folder`. It stores which panels to show, hide, collapse
+or expand and an optional `next_to`. Scenario files stay as they are, and search
+and planning give the same results. For other storage, supply an object with
+`load()` and `save(layouts)`.
+
+To save positions, report the panels the user moved by hand in
+`ObservedState.placed`, each with one panel beside it. Without that, only
+visibility is saved.
+
+Pins and panels the user changed during the current run come before a saved
+layout. A pin itself is never saved. If you change a step's targets or layout in an
+update, ClewKit uses your new version and `show_plan` marks the step with
+`layout_outdated`. A step you raise above `USER_PRIORITY` with
+[`priorities`](#optional--put-the-users-scenarios-first) keeps its shipped layout.
+
+With `layouts=`, the MCP server also offers these tools:
+
+| Tool | Arguments | What it does |
+|---|---|---|
+| `review_layout` | None | Lists the user's changes and the step where each one starts. Saves nothing. |
+| `prefer_layout` | `changes`: a list of `{"widget": "notes", "step": 3}`. `step` is optional. Omit `changes` to save everything reviewed, or pass `[]` to close the review. | Saves the changes for every later run, until they are removed. |
+| `use_original_layout` | `step`: a step number | Removes the saved changes that cover the step. The screen stays as it is. |
+
+A review closes when the plan moves to another step. Call `prefer_layout` and
+`use_original_layout` only when the user asks. In `show_plan`, `preferred_panels`
+lists the saved panels for each step.
 
 ### Configure step navigation over MCP
 

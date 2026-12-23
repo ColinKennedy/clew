@@ -871,3 +871,38 @@ def test_route_review_and_permutation_plot_spans(tmp_path: Path) -> None:
     write_json(report, rows)
     plot(report, tmp_path / "permutations.png")
     assert {"clew.evaluate.route_judge", "clew.write.permutation_plot"} <= set(names())
+
+
+def test_settling_priorities_is_traced(tmp_path: Path) -> None:
+    from clew import Planner
+
+    shipped = Path(__file__).parent / "fixtures" / "ranking" / "scenarios"
+    mine = tmp_path / "mine"
+    mine.mkdir()
+    for file in shipped.glob("open_shot.*"):
+        (mine / file.name).write_bytes(file.read_bytes())
+    _EXPORTER.clear()
+    Planner.from_paths(shipped, user_folder=mine)
+    (settled,) = [span for span in finished() if span.name == "clew.priority.apply"]
+    assert settled.attributes is not None and settled.attributes["clew.copy.count"] == 6
+
+
+def test_saving_a_step_layout_is_traced(tmp_path: Path) -> None:
+    from test_step_layouts import Run
+
+    run = Run(tmp_path).advance(3)
+    run.driver.user(show=["notes"])
+    _EXPORTER.clear()
+    run.tools.call("review_layout")
+    run.tools.call("prefer_layout", {})
+    run.tools.call("use_original_layout", {"step": 3})
+    assert {
+        "clew.layout.review", "clew.layout.prefer", "clew.layout.forget",
+        "clew.load.step_layouts", "clew.write.step_layouts",
+    } <= set(names())
+    (prefer,) = [span for span in finished() if span.name == "clew.layout.prefer"]
+    (change,) = [e for e in prefer.events if e.name == "clew.state.change"]
+    assert change.attributes is not None
+    assert (change.attributes["clew.state.before"], change.attributes["clew.state.after"]) == (
+        0, 1,
+    )

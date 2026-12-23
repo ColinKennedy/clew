@@ -322,12 +322,7 @@ class PlanTools:
             meaning = config.use_meaning and old.index.embeddings is not None
             if not any(w > 0 for name, w in chosen.items() if name != "meaning" or meaning):
                 raise ToolFailure("Select at least one available category with a positive weight")
-            planner = Planner(
-                old.lib.scenarios, old.index, config, itemizer=old.itemizer, judge=old.judge,
-                batch_judge=old.batch_judge, resolve_phrase=old.resolve_phrase,
-                text_slots=old.text_slots, ui_surfaces=old.ui_surfaces,
-            )
-            self.session.use_planner(planner)
+            self.session.use_planner(old.with_config(config))
             return {
                 "categories": list(config.categories),
                 "weights": {**chosen, "ui_preference": config.weights.ui_preference},
@@ -523,6 +518,69 @@ class PlanTools:
         """Where the running plan is: each step's progress, and any open question."""
         return self._run([])
 
+    def review_layout(self) -> dict[str, object]:
+        """List the panels the user opened, closed or moved during this plan. Saves nothing."""
+        try:
+            self.session.layouts.open_review()
+        except ValueError as error:
+            raise ToolFailure(str(error)) from error
+        return self._layout_review() or {}
+
+    def prefer_layout(
+        self, changes: Sequence[Mapping[str, object]] | None = None
+    ) -> dict[str, object]:
+        """Save the reviewed panels for the next time. Pass [] to close the review unsaved."""
+        review = self.session.layouts.review
+        if review is None:
+            raise ToolFailure("Call review_layout first.")
+        starts = {c.widget: i for i, found in review.changes.items() for c in found}
+        if changes is not None:
+            chosen: dict[str, int] = {}
+            for item in changes:
+                if not isinstance(item, Mapping) or item.get("widget") not in starts:
+                    raise ToolFailure(f"Not in the reviewed layout: {item!r}")
+                widget, step = str(item["widget"]), item.get("step")
+                if step is not None and type(step) is not int:
+                    raise ToolFailure("step must be a step number")
+                chosen[widget] = starts[widget] if step is None else step - 1
+            starts = chosen
+        try:
+            return {"saved": self.session.layouts.prefer(starts)}
+        except (OSError, ValueError) as error:
+            raise ToolFailure(f"Not saved: {error}") from error
+
+    def use_original_layout(self, step: int) -> dict[str, object]:
+        """Remove the saved layout from a step. The screen stays as it is now."""
+        try:
+            return {"removed": self.session.layouts.forget(step - 1)}
+        except (OSError, ValueError) as error:
+            raise ToolFailure(str(error)) from error
+
+    def _layout_review(self) -> dict[str, object] | None:
+        review = self.session.layouts.review
+        if review is None:
+            return None
+        return {
+            "changes": [
+                {
+                    "widget": change.widget, "change": change.kind.value,
+                    "next_to": change.next_to, "step": i + 1,
+                }
+                for i, found in review.changes.items() for change in found
+            ],
+            "steps": [i + 1 for i in review.steps],
+            "notes": list(review.notes),
+        }
+
+    def _mark_layouts(self, items: list[dict[str, object]], steps: Sequence[PlannedStep]) -> None:
+        """Say which steps use a saved layout, and which have one that no longer fits."""
+        layouts = self.session.layouts
+        if not layouts.supported:
+            return
+        for i, (item, planned) in enumerate(zip(items, steps, strict=True)):
+            item["preferred_panels"] = sorted(c.widget for c in layouts.at(steps, i))
+            item["layout_outdated"] = layouts.outdated(planned)
+
     def show_plan(self) -> dict[str, object]:
         """The plan as the user sees it now: a proposal under review, or the running plan with
         each step's progress. Changes nothing."""
@@ -539,6 +597,7 @@ class PlanTools:
             "explanation_mode": session.explanation_mode,
             "previous_step_action": session.previous_step_action,
             "auto_continue_after_wait": self._auto_continue_after_wait,
+            "supports_layouts": session.layouts.supported,
         }
         if proposal is not None:
             result = _proposal_json(proposal)
@@ -546,6 +605,7 @@ class PlanTools:
                 i = step["number"] - 1
                 default = StepProgress.RAN if i in proposal.done else StepProgress.PENDING
                 step["progress"] = proposal.progress.get(i, default).value
+            self._mark_layouts(result["steps"], proposal.plan.steps)  # type: ignore[arg-type]
             return {
                 "phase": "proposal", **previews, **result,
                 "status": state.status.value if state else None,
@@ -563,6 +623,7 @@ class PlanTools:
             item = _step_json(i + 1, tracked.planned, state.bindings)
             item["progress"] = tracked.progress.value
             plan_steps.append(item)
+        self._mark_layouts(plan_steps, [tracked.planned for tracked in state.steps])
         readiness = {i: state.deferred[step.key] for i, step in enumerate(state.steps)
                      if step.key in state.deferred}
         if state.current is not None and state.waiting_for:
@@ -573,6 +634,7 @@ class PlanTools:
             "request": session.request,
             **({"reapproved_plan": reapproved} if reapproved is not None else {}),
             **({"saved_views": session.views.saved} if session.views.supported else {}),
+            "layout_review": self._layout_review(),
             **self._position(),
             "intents": list(state.intents),
             "steps": plan_steps,
@@ -778,6 +840,18 @@ class PlanTools:
                 definitions.append(
                     tool("restore_step_view", self.restore_step_view, ["step"], {"step": number})
                 )
+        if self.session.layouts.supported:
+            definitions += [
+                tool("review_layout", self.review_layout, [], {}),
+                tool("prefer_layout", self.prefer_layout, [], {"changes": {
+                    "type": "array",
+                    "items": {
+                        "type": "object", "required": ["widget"],
+                        "properties": {"widget": text, "step": {**number, "minimum": 1}},
+                    },
+                }}),
+                tool("use_original_layout", self.use_original_layout, ["step"], {"step": number}),
+            ]
         if self.session.explanation_mode is not None:
             definitions.append(tool(
                 "set_explanation_mode", self.set_explanation_mode, ["enabled"], {"enabled": boolean}

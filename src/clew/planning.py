@@ -31,7 +31,7 @@ import time
 import warnings
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from functools import cached_property
+from functools import cached_property, partial
 from pathlib import Path
 from typing import NotRequired, TypedDict, cast, get_args
 
@@ -70,6 +70,7 @@ from clew.plugins import (
     JudgeBatch,
     JudgeQuestion,
 )
+from clew.priority import apply_priorities
 from clew.ranking import (
     Library,
     StepKey,
@@ -81,6 +82,7 @@ from clew.ranking import (
     pin_violations,
     screen_changes,
 )
+from clew.step_layouts import StepLayout, step_fingerprint
 from clew.telemetry import annotate, traced
 from clew.telemetry import span as otel_span
 from clew.typed import contradicts, fixed_names, typed_names
@@ -114,6 +116,10 @@ __all__ = [
 ]
 
 TRACE_VERSION = 1
+
+_PRIORITY_BONUS = 0.005
+"""Added for the highest priority in the library. It settles near ties and no more: 0.01 already
+moved a request to the wrong scenario. It is fixed here since users can edit the ranking config."""
 
 
 class StepKind(enum.StrEnum):
@@ -556,6 +562,13 @@ class _Evaluation:
     fused: float = 0.0
 
 
+def _without_preferred(
+    sources: tuple[Mapping[str, Scenario], frozenset[str], Mapping[str, int]],
+    pinned: frozenset[str],
+) -> Mapping[str, Scenario]:
+    return apply_priorities(*sources, pinned=pinned).scenarios
+
+
 class Planner:
     """Plans requests against one library + index + config. Reuse it across requests.
 
@@ -564,6 +577,8 @@ class Planner:
     ``judge_margin``). One object may be passed as both. With no judge, ties are settled by the
     local ranking.
     ``ui_surfaces`` maps authored widget IDs to the host's surface names for UI preferences.
+    ``user_scenarios`` names the scenarios from the user's folder, which have a fixed priority.
+    ``priorities`` can raise shipped scenarios or steps above them (see ``clew.priority``).
     """
 
     def __init__(
@@ -578,6 +593,8 @@ class Planner:
         resolve_phrase: PhraseResolver | None = None,
         text_slots: Iterable[str] = (),
         ui_surfaces: Mapping[str, str] | None = None,
+        user_scenarios: Iterable[str] = (),
+        priorities: Mapping[str, int] | None = None,
     ) -> None:
         self.config = config if config is not None else RankingConfig()
         self.index = index
@@ -586,7 +603,14 @@ class Planner:
         self.batch_judge = batch_judge
         if self.batch_judge is None and isinstance(self.judge, BatchJudge):
             self.batch_judge = self.judge
-        self.lib = Library(library)
+        self._sources = library, frozenset(user_scenarios), dict(priorities or {})
+        self._settled = apply_priorities(*self._sources)
+        self.lib = Library(
+            self._settled.scenarios,
+            preferred_widgets=self._settled.widgets,
+            # Not a lambda: a planner is pickled when work is spread over processes.
+            without_preferred=partial(_without_preferred, self._sources),
+        )
         searchable = visible_to(library, Feature.SEARCH)
         self._search_steps = {
             key: step for key, step in self.lib.steps.items() if key[0] in searchable
@@ -645,16 +669,21 @@ class Planner:
         resolve_phrase: PhraseResolver | None = None,
         text_slots: Iterable[str] = (),
         ui_surfaces: Mapping[str, str] | None = None,
+        user_folder: Path | str | None = None,
+        priorities: Mapping[str, int] | None = None,
     ) -> Planner:
         """A planner over any mix of scenario folders and prebuilt indexes (see ``load_libraries``).
 
         A folder with no index is indexed in memory, so users can add scenarios with no build step.
+        ``user_folder`` holds the user's own scenarios and may be missing. They win over shipped
+        copies unless ``priorities`` gives the shipped one more than ``clew.USER_PRIORITY``.
         """
         from clew.libraries import load_libraries
 
         config = config if config is not None else RankingConfig()
         libraries = load_libraries(
             *paths,
+            user_folder=user_folder,
             vocabulary=vocabulary,
             use_meaning=config.use_meaning,
             model_cache_dir=config.model_cache_dir,
@@ -674,9 +703,48 @@ class Planner:
             resolve_phrase=resolve_phrase,
             text_slots=text_slots,
             ui_surfaces=ui_surfaces,
+            user_scenarios=libraries.user_scenarios,
+            priorities=priorities,
         )
 
     # ------------------------------------------------------------------ public
+
+    def copies(self, ref: str) -> set[str]:
+        """``scenario/step`` of the steps that do the same as this one, itself included."""
+        scenario, _, step = ref.rpartition("/")
+        return {"/".join(key) for key in self._settled.copies.get((scenario, step), ())} | {ref}
+
+    def accepts_layout(self, ref: str) -> bool:
+        """False if the host ranked this step above the user's own scenarios."""
+        scenario, _, step = ref.rpartition("/")
+        return (scenario, step) not in self._settled.fixed
+
+    def use_layouts(self, layouts: Mapping[str, StepLayout]) -> None:
+        """Use the screens the user saved. This never changes which steps are planned."""
+        active: dict[StepKey, StepLayout] = {}
+        outdated = set()
+        for saved_ref, layout in layouts.items():
+            for ref in sorted(self.copies(saved_ref), key=lambda ref: ref == saved_ref):
+                scenario, _, step_id = ref.rpartition("/")
+                step = self.lib.steps.get((scenario, step_id))
+                if step is None or not self.accepts_layout(ref):
+                    continue
+                if layout.saved_for == step_fingerprint(step):
+                    active[scenario, step_id] = layout
+                else:
+                    outdated.add(ref)
+        self.lib.step_layouts = active
+        self.lib.outdated_layouts = frozenset(outdated)
+
+    def with_config(self, config: RankingConfig) -> Planner:
+        """The same planner with other ranking settings. Priorities stay as the host set them."""
+        library, user_scenarios, priorities = self._sources
+        return Planner(
+            library, self.index, config, itemizer=self.itemizer, judge=self.judge,
+            batch_judge=self.batch_judge, resolve_phrase=self.resolve_phrase,
+            text_slots=self.text_slots, ui_surfaces=self.ui_surfaces,
+            user_scenarios=user_scenarios, priorities=priorities,
+        )
 
     def check_matching(self, matching: Matching) -> None:
         """Check a session default or a one-call override before changing any state."""
@@ -1223,7 +1291,11 @@ class Planner:
             described.append(_describe(planned))
             if planned.step is not None:
                 served = dict.fromkeys(plan.intents[k] for k in planned.intent_indices)
-                bans.append(Rejection(planned.ref, tuple(served)))
+                scenario, _, step_id = planned.ref.rpartition("/")
+                key = scenario, step_id
+                # A copy would bring the same step straight back.
+                for copy in sorted(self._settled.copies.get(key, {key})):
+                    bans.append(Rejection("/".join(copy), tuple(served)))
         ran = frozenset(ran)
         unlocked = set(bad)
         preferences = (
@@ -1665,6 +1737,7 @@ class _PhraseRoute:
 
     def __init__(self, planner: Planner, state: ObservedState) -> None:
         self.planner = planner
+        self.lib = planner.lib.under(state.pins)
         self.state = state
         self.steps: list[PlannedStep] = []
         self.bindings: dict[str, str] = {}
@@ -1681,7 +1754,7 @@ class _PhraseRoute:
         if not slot or not index or not self.planner.resolve_phrase:
             return False
         scenario, _, name = first.ref.rpartition("/")
-        pick = self.planner.lib.steps[scenario, name]
+        pick = self.lib.steps[scenario, name]
         guard: dict[str, str | None] = {}
         parent = None
         for requirement in pick.requires:
@@ -1703,14 +1776,14 @@ class _PhraseRoute:
                     if parent or value != f"<{kind}>":
                         return False
                     parent = index.selection(kind, scenario)
-                    if not parent or not self.planner.lib.scenarios[scenario].visibility.allows(
+                    if not parent or not self.lib.scenarios[scenario].visibility.allows(
                         Feature.FILL
                     ):
                         return False
                     guard[kind] = None
         if parent:
             key = parent.ref.rsplit("/", 1)
-            template = self.planner.lib.steps[key[0], key[1]]
+            template = self.lib.steps[key[0], key[1]]
             if missing_facts(template.requires, observed_facts(self.state)):
                 return False
         ordered = ([parent] if parent else []) + list(matches)
@@ -1718,7 +1791,7 @@ class _PhraseRoute:
         subject = slot
         for i, match in enumerate(ordered):
             owner, _, sid = match.ref.rpartition("/")
-            step = self.planner.lib.steps[owner, sid]
+            step = self.lib.steps[owner, sid]
             if match is not parent and match is not first:
                 # The next action must select a child of the preceding record
                 # or inspect it. A delegated selection never authorizes a write.
@@ -1733,7 +1806,7 @@ class _PhraseRoute:
                     subject = result.args[0][0]
                 elif i != len(ordered) - 1:
                     return False
-            lib = self.planner.lib
+            lib = self.lib
             changes = screen_changes(view, step, lib.targets[owner, sid], frozenset())
             if pin_violations(
                 step, changes, self.state.pins, lib.content_widgets,
@@ -1782,7 +1855,7 @@ class _PhraseRoute:
             # A row is also a binding. Replace any stale value the caller
             # supplied as context, even when the template has no slot for it.
             scenario, _, name = match.ref.rpartition("/")
-            template = self.planner.lib.steps[scenario, name]
+            template = self.lib.steps[scenario, name]
             kind = selection_kind(template.results_in)
             if not kind or not template.blue or not selection_only(template):
                 return False
@@ -1847,7 +1920,7 @@ class _PhraseRoute:
         ):
             return False
         scenario, _, step_id = match.ref.rpartition("/")
-        step = self.planner.lib.steps[scenario, step_id]
+        step = self.lib.steps[scenario, step_id]
         owner = selection_kind(step.requires)
         if (
             not owner or not selection_only(step)
@@ -1877,7 +1950,7 @@ class _PhraseRoute:
             return False
         name = next(iter(conflicts))
         scenario, _, step_id = match.ref.rpartition("/")
-        step = self.planner.lib.steps[scenario, step_id]
+        step = self.lib.steps[scenario, step_id]
         return (
             name in match.values and name in checked.selections and not step.user_input
             and step.results_in == {Fact.of("selected", **{name: f"<{name}>"})}
@@ -1886,7 +1959,7 @@ class _PhraseRoute:
     def _append(self, i: int, match: PhraseMatch, ref: str, checked: PhraseResolution) -> bool:
         scenario, _, name = ref.rpartition("/")
         key = scenario, name
-        lib, state = self.planner.lib, self.state
+        lib, state = self.lib, self.state
         template = lib.steps.get(key)
         if template is None:
             return False
@@ -2026,7 +2099,7 @@ class _Run:
         keep_authored_intents: bool = False,
         requested: tuple[PhraseMatch, ...] = (),
     ) -> None:
-        self.ran = frozenset((s, k) for s, _, k in (ref.partition("/") for ref in ran))
+        self.ran = frozenset((s, k) for s, _, k in (ref.rpartition("/") for ref in ran))
         # ref -> intents it may not serve; None means every intent.
         self.banned: dict[str, set[str] | None] = {}
         for rejection in rejections:
@@ -2039,7 +2112,7 @@ class _Run:
         self.locks = tuple(locks)
         self.p = planner
         self.cfg = planner.config
-        self.lib = planner.lib
+        self.lib = planner.lib.under(state.pins)
         self.surface_scores = _surface_scores(ui_preferences)
         self.intents = intents
         self.authored: dict[int, PhraseMatch] = dict(enumerate(requested))
@@ -2419,6 +2492,10 @@ class _Run:
                 "requirement_gaps": -cfg.requirement_gap_penalty * len(e.gaps),
                 "repeats": -cfg.repeat_penalty * e.repeats,
             }
+            if levels := self.p._settled.levels:
+                e.adjust["priority"] = _PRIORITY_BONUS * float(
+                    np.mean([levels[e.spec.scenario, s] for s in e.spec.step_ids])
+                )
             e.fused = base + sum(e.adjust.values())
         valid.sort(key=lambda e: (-e.fused, e.spec.doc, e.spec.span))
         if lock is None or self._matching == "classic":
@@ -2923,7 +3000,7 @@ def banned_keys(rejections: Iterable[Rejection], intent: str) -> frozenset[StepK
         (scenario, step)
         for r in rejections
         if not r.intents or intent in r.intents
-        for scenario, _, step in [r.ref.partition("/")]
+        for scenario, _, step in [r.ref.rpartition("/")]
     )
 
 
