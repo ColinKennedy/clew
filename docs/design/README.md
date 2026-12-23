@@ -20,7 +20,7 @@ commands and animation timings belong to that app.
 - [Agent attempts in pytest](pytest-agentic.md) covers discovery, selection and
   [traversal grading](pytest-agentic.md#traversal-grading-and-the-gap-judge).
   The [per-turn scoring plan](turn-scoring-plan.md) covers offline grading,
-  tagged evaluation batches and optional independent review.
+  tagged evaluation batches and [formatted independent reviews](turn-scoring-plan.md#review-text-in-the-dashboard).
 
 - [Names in ranked search](ranked-names.md) keep a requested record from
   being replaced by the example. Ambiguous choices pause for review.
@@ -33,7 +33,8 @@ commands and animation timings belong to that app.
 - [Refine scenario files](scenario-refinement.md) with incremental lint,
   fixed evaluation cases, and exact snapshots for review and apply.
   [Worked agentic dashboard commands](../evaluation.md#worked-agentic-dashboard-examples)
-  compare several cases or several versions of one case.
+  compare several cases or several versions of one case, with tooltips
+  explaining changes against the reference.
 - [Optional host integration](optional-host.md) explains local and CI setup.
 - [Conversational requests](conversational-handoff.md) finished locally
   in 64 of 88 clear cases, up from 36. All 72 uncertain messages went

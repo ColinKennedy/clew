@@ -284,10 +284,19 @@ grading threshold still applies to the route and declared end requirements.
 Supply `route_judge=` to `evaluate` or `run_matrix`, or pass
 `--route-judge MODULE:ATTR` to `clew evaluate` or `clew grade`. The
 callback receives a frozen evidence dictionary with the request, selected
-guidance, reference, actual route and host observations. Return fulfillment
-and efficiency from 0 to 1, a reason and optional zero-based event indices.
-Return `{"abstain": true, "reason": "..."}` if evidence is insufficient.
-The report preserves the assessment when review fails.
+guidance, reference, actual route and host observations. Ask the judge to
+return a JSON object with `fulfillment` and `efficiency` from 0 to 1,
+`summary` as a one-line verdict, `explanation` as short paragraphs, and
+`events` as zero-based indices of supporting events. Put the observed
+outcome first in the explanation, then describe efficiency and any
+uncertainty that affected the scores.
+
+    {"fulfillment": 0.92, "efficiency": 1, "summary": "The agent selected the playback control.", "explanation": "The click succeeded, but the trace contains no playback state.\n\nThe agent proceeded directly to the expected control.", "events": [0]}
+
+If evidence is insufficient, return `abstain: true` with the same text fields
+and omit the scores. The dashboard shows the summary, then a blank line and
+the explanation. Existing judges can keep returning a `reason` string.
+The report preserves the deterministic assessment when review fails.
 
 ### Agentic dashboard
 
@@ -300,9 +309,11 @@ and prompt variants. Refinement comparisons open this same dashboard.
 
 Under **All attempts**, choose a reference run tag or evaluator condition.
 The table colors gains and regressions in pass rate, median route score,
-and median review fulfillment. Each comparison holds the scenario,
-guidance and other axis fixed. Select a table row to open an attempt, or
-select a specific **Repeat** in that row.
+and median review fulfillment. Hover over a badge or focus it with Tab to
+see the reference and both values. The matching metric column also highlights
+a regression. Each comparison holds the scenario, guidance and other axis
+fixed. Select a table row to open an attempt, or select a specific **Repeat**
+in that row.
 
 Run `clew plot matrix.json --agentic --output views.html` to regenerate it
 from saved attempts, including any existing judge results.

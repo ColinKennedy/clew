@@ -159,6 +159,22 @@ abstention. Permit review retries from saved evidence without rerunning
 traversal. For long traces, summarize unchanged observations losslessly and
 retain event IDs. Flag omitted evidence explicitly.
 
+### Review text in the dashboard
+
+The reviewer previously returned one free-form reason. A typical playback
+review put the route match, outcome caveat and efficiency evidence in one
+long paragraph. The result should lead with a one-line verdict, leave a
+blank line, and then show evidence in short paragraphs. Use separate
+`summary` and `explanation` fields for new reviews and preserve the text
+in previously saved reports.
+
+The callback accepts both forms and stores a combined reason alongside
+the structured fields for consumers that already read it. The
+[structured review test](../../tests/test_turn_scoring.py) covers a scored
+review, an abstention, and rejection of a multiline summary. A live review
+of saved playback evidence returned the two fields, and Chromium
+verified the summary and explanation spacing and the legacy reason view.
+
 ## 5. Expose the reports
 
 Proposed entry points, pending implementation and CLI tests.

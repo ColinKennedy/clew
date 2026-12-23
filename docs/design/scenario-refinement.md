@@ -192,6 +192,19 @@ Chromium verification used tagged review results to check both reference
 types, gain and regression badges, and selection by row. A separate
 multi-repeat report verified keyboard selection of the second repeat.
 
+The comparison badges compress the units and metric names. For example,
+`+100 pp pass` leaves readers guessing whether the pass rate changed by
+100 percentage points or whether 100 more attempts passed. Each badge
+should explain its meaning on hover and keyboard focus. A comparison
+badge should also show the reference and the values on both sides.
+
+The dashboard now explains pass, route and review fulfillment changes
+on hover and keyboard focus. A regression highlights the corresponding
+metric in the same colors as the badge. Chromium verified matching
+colors and comparison text for both reference types. One saved row
+showed review fulfillment falling from 0.95 to 0.92 while the route and
+pass rate held steady, so the tooltip and highlight point to fulfillment.
+
 A local MCP harness can configure a study during an existing connection
 through `configure_refinement`. Selecting a study by ID lets a harness
 switch projects without restarting the server. The inline configuration

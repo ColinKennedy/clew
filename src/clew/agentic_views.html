@@ -50,11 +50,12 @@ td,th{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}th{
 @media(min-width:1600px){
   #summary td:not([data-column="scenario"]):not([data-column="tag"]){white-space:nowrap}
 }
-.bad-cell{background:var(--warn-bg);color:var(--warm)}
+.bad-cell{background:var(--loss-bg);color:var(--loss)}
 .compare-controls{display:flex;align-items:end;flex-wrap:wrap;gap:7px 14px;margin:12px 0}
 .compare-controls[hidden]{display:none}
 .change-list,.attempt-list{display:flex;flex-wrap:wrap;gap:4px}
 .change-badge{display:inline-block;border-radius:5px;padding:2px 6px;font-size:12px;font-weight:650;white-space:nowrap}
+.badge-help:focus-visible{outline:3px solid #8eb9d3;outline-offset:2px}
 .gain{color:var(--gain);background:var(--gain-bg)}.loss{color:var(--loss);background:var(--loss-bg)}
 .attempt-button{padding:3px 7px;font-size:12px;white-space:nowrap}
 #summary tr[data-attempts]{cursor:pointer}
@@ -85,6 +86,7 @@ td,th{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}th{
   font-size:13px;font-weight:400;white-space:pre-wrap;overflow-wrap:anywhere}
 .gherkin{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
 .tag{display:inline-block;border-radius:5px;background:var(--soft);padding:1px 7px;font-size:12px;color:var(--accent)}
+.route-review{white-space:pre-wrap}.route-review strong{display:block;margin-bottom:1lh}
 .warn{color:var(--warm);background:var(--warn-bg)}.timeline{margin-top:12px;display:grid;gap:8px}
 .node{border-left:3px solid var(--accent);padding:6px 10px;background:var(--soft)}
 .node.host{border-color:#7993a4;background:var(--host)}.node details,.node ul{margin:6px 0 0}
@@ -145,7 +147,8 @@ svg text{fill:var(--ink);font:11px system-ui,sans-serif}svg .better{fill:var(--a
 </div>
 <div class="compare-controls" id="compare-controls" hidden>
 <label for="compare-reference">Compare with <select id="compare-reference"></select></label>
-<span class="change-badge gain">↑ Improved</span><span class="change-badge loss">↓ Regressed</span>
+<span id="improved-badge" class="change-badge gain">↑ Improved</span>
+<span id="regressed-badge" class="change-badge loss">↓ Regressed</span>
 </div>
 <p>Select a row to open an attempt, or choose a repeat in that row. Bold cells flag issues.</p>
 <div class="scroll"><table id="summary"></table></div>
@@ -323,8 +326,17 @@ function attachTooltip(node,message,{describe=false,sourceCode=false}={}){
   });
   node.addEventListener("pointerleave",()=>hideTooltip(node));
 }
+function badgeTooltip(node,message){
+  node.classList.add("badge-help");
+  node.tabIndex=0;
+  attachTooltip(node,message,{describe:true});
+  node.addEventListener("focus",()=>scheduleTooltip(node,floatingTip,{message,describe:true}));
+  node.addEventListener("blur",()=>hideTooltip(node));
+}
+badgeTooltip(el("improved-badge"),"This metric is higher than the selected reference.");
+badgeTooltip(el("regressed-badge"),"This metric is lower than the selected reference. Other metrics can still improve or stay the same.");
 document.addEventListener("keydown",event=>{if(event.key==="Escape")hideTooltip()});
-document.addEventListener("scroll",()=>hideTooltip(),true);
+document.addEventListener("scroll",()=>{if(!floatingTip.hidden)hideTooltip()},true);
 window.addEventListener("resize",()=>hideTooltip());
 function setOptions(select,values){select.replaceChildren(...values.map(([value,label])=>new Option(label,value)))}
 function axes(parent,w,h,label){
@@ -539,17 +551,31 @@ function changesFromReference(group){
   const baseline=summaryGroups.get(key);
   if(!baseline)return {label:"No matching reference",scores:[]};
   if(baseline===group)return {label:"Reference",scores:[]};
+  const referenceText="Compared with "+(reference.by==="tag"?reference.label:"condition "+reference.label)+
+    (reference.by==="tag"?" for the same scenario, guidance and condition.":" for the same scenario, guidance and run tag.");
+  const passRate=row=>100*row.passed/row.attempts;
+  const passDetails=(row,value)=>Number(value.toFixed(1))+"% ("+row.passed+" of "+row.attempts+" attempts passed)";
   const scores=[];
-  for(const [label,current,previous,precision] of [
-    ["pp pass",100*group.passed/group.attempts,100*baseline.passed/baseline.attempts,1],
-    ["route",group.route_median,baseline.route_median,2],
-    ["review",group.fulfillment_median,baseline.fulfillment_median,2]
+  for(const [column,label,metric,current,previous,precision,help] of [
+    ["passed","pp pass rate","Pass rate",passRate(group),passRate(baseline),1,
+      "Percentage points measure the difference between the two pass rates."],
+    ["route","route","Median route score",group.route_median,baseline.route_median,2,
+      "This score measures how closely the recorded route matched the expected steps on a scale from 0 to 1."],
+    ["fulfillment","review fulfillment","Median review fulfillment",group.fulfillment_median,baseline.fulfillment_median,2,
+      "The independent judge scores how fully the attempt achieved the request on a scale from 0 to 1. Pass rate, route score and review efficiency are separate metrics."]
   ]){
     if(!Number.isFinite(current)||!Number.isFinite(previous))continue;
     const change=Number((current-previous).toFixed(precision));
     if(!change)continue;
     const gain=change>0;
-    scores.push({text:(gain?"↑ +":"↓ −")+Math.abs(change)+" "+label,style:gain?"gain":"loss"});
+    const isPass=column==="passed";
+    const before=isPass?passDetails(baseline,previous):number(previous);
+    const after=isPass?passDetails(group,current):number(current);
+    const delta=Math.abs(change)+(isPass?" percentage "+(Math.abs(change)===1?"point":"points"):"");
+    scores.push({
+      column,text:(gain?"↑ +":"↓ −")+Math.abs(change)+" "+label,style:gain?"gain":"loss",
+      help:metric+(gain?" rose by ":" fell by ")+delta+", from "+before+" to "+after+".\n\n"+help+"\n\n"+referenceText
+    });
   }
   return {label:scores.length?"":"No change",scores};
 }
@@ -576,8 +602,9 @@ function summaryTable(){
   for(const g of groups){
     const attempts=attemptsByGroup.get(groupKey(g))??[];
     const cells=summaryCells(g,attempts),changes=changesFromReference(g);
+    const regressions=changes.scores.filter(score=>score.style==="loss");
     const flagged=columns.some(id=>cells[id]?.[1])||
-      (columns.includes("change")&&changes.scores.some(score=>score.style==="loss"));
+      regressions.some(score=>columns.includes("change")||columns.includes(score.column));
     if(el("bad-only").checked&&!flagged)continue;
     visible++;
     const tr=tag(body,"tr");
@@ -591,7 +618,9 @@ function summaryTable(){
     };
     if(!columns.includes("attempts")){
       tr.tabIndex=0;
-      tr.onkeydown=event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();openRow()}};
+      tr.onkeydown=event=>{
+        if(event.target===tr&&(event.key==="Enter"||event.key===" ")){event.preventDefault();openRow()}
+      };
     }
     for(const id of columns){
       if(id==="change"||id==="attempts"){
@@ -599,25 +628,31 @@ function summaryTable(){
         if(id==="change"){
           if(changes.label)tag(cell,"span",changes.label,"muted");
           const badges=tag(cell,"div",null,"change-list");
-          for(const score of changes.scores)tag(badges,"span",score.text,"change-badge "+score.style);
+          for(const score of changes.scores){
+            badgeTooltip(tag(badges,"span",score.text,"change-badge "+score.style),score.help);
+          }
         }else{
           const buttons=tag(cell,"div",null,"attempt-list");
           for(const row of attempts){
             const button=tag(buttons,"button","Repeat "+row.repeat,"attempt-button");
             button.type="button";button.dataset.attempt=runIndices.get(row);
             button.setAttribute("aria-label","Open "+title(row));
+            badgeTooltip(button,"Open the recorded route and timeline for "+title(row)+".");
             button.onclick=()=>chooseAttempt(row);
           }
         }
         continue;
       }
       const [value,reason]=cells[id];
-      const cell=tag(tr,"td",reason?null:value,reason?"bad-cell":null);
+      const regression=regressions.find(score=>score.column===id);
+      const flaggedCell=reason||regression;
+      const cell=tag(tr,"td",flaggedCell?null:value,flaggedCell?"bad-cell":null);
       cell.dataset.column=id;
       const [name,help]=summaryColumns[id];
-      const detail=name+": "+(value==="—"?"Unavailable":value)+". "+help+(reason?"\n\n"+reason:"");
+      const detail=[name+": "+(value==="—"?"Unavailable":value)+". "+help,reason,regression?.help]
+        .filter(Boolean).join("\n\n");
       attachTooltip(cell,detail);
-      if(reason)tag(cell,"strong",value);
+      if(flaggedCell)tag(cell,"strong",value);
     }
   }
   if(!visible)tag(tag(body,"tr"),"td",el("bad-only").checked?
@@ -693,6 +728,8 @@ function comparisonPlot(id,noteId,selected,horizontal,vertical){
     control.setAttribute("aria-pressed",String(!hiddenModes.has(mode)));
     tag(control,"span",glyph).style.color=color;
     control.append(" "+mode);
+    badgeTooltip(control,(hiddenModes.has(mode)?"Show":"Hide")+" attempts with "+mode+
+      " guidance. "+(guidanceHelp[mode]??""));
     control.onclick=()=>{
       if(hiddenModes.has(mode))hiddenModes.delete(mode);
       else hiddenModes.add(mode);
@@ -776,6 +813,7 @@ function traceTarget(node,id){
 function traceLink(parent,label,target,extra=false){
   const button=tag(parent,"button",label,extra?"trace-link extra":"trace-link");
   button.type="button";
+  badgeTooltip(button,"Jump to "+label+(extra?". This step is outside the expected route.":"."));
   button.onclick=()=>{
     const node=el(target);
     if(!node)return;
@@ -799,7 +837,12 @@ function route(r){
     if(i!==null)traceTarget(row,"route-step-"+i);
     tag(tag(row,"td"),"span",wanted,wanted==="—"?"step empty":"step");
     tag(tag(row,"td"),"span",found,found==="—"?"step empty":relation==="Extra"?"step extra":"step");
-    tag(tag(row,"td"),"span",relation,relation==="Matched"?"tag":"tag warn");
+    const match=tag(tag(row,"td"),"span",relation,relation==="Matched"?"tag":"tag warn");
+    badgeTooltip(match,{
+      Matched:"This observed step aligns with the expected route in order.",
+      Extra:"This observed step was outside the aligned expected route.",
+      Missing:"This expected step was absent from the aligned observed route."
+    }[relation]);
     const cell=tag(row,"td");
     if(i===null){cell.textContent="—";continue}
     const link=links[i];
@@ -812,7 +855,12 @@ function route(r){
     if(!cell.children.length)cell.textContent="No action linked";
   }
   if(!pairs.length)tag(tag(body,"tr"),"td","No step IDs recorded for either route.").colSpan=4;
-  if(r.review?.reason)tag(tag(body,"tr"),"td",r.review.reason).colSpan=4;
+  if(r.review?.summary&&r.review?.explanation){
+    const review=tag(tag(body,"tr"),"td",null,"route-review");
+    review.colSpan=4;
+    tag(review,"strong",r.review.summary);
+    review.append(r.review.explanation);
+  }else if(r.review?.reason)tag(tag(body,"tr"),"td",r.review.reason,"route-review").colSpan=4;
   else if(r.review_error)tag(tag(body,"tr"),"td","Review error · "+r.review_error).colSpan=4;
 }
 function timeline(r){
@@ -836,7 +884,8 @@ function timeline(r){
   nodes.sort((a,b)=>a.at-b.at);
   function showPoints(parent,value){
     const text=value+" points";
-    if(value<0)tag(parent,"strong",text,"point-loss");
+    if(value<0)badgeTooltip(tag(parent,"strong",text,"point-loss"),
+      "This "+Math.abs(value)+"-point penalty reduced the net score for the attempt.");
     else parent.append(text);
   }
   function describeEvent(parent,e,i){
