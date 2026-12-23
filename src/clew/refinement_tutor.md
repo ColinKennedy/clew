@@ -87,16 +87,16 @@ like `chat/foo` or `gui/foo`, the part before the slash is the widget
 ID the host maps to a surface. The part after it is the element within
 that widget. Use those spellings if the host exposes them.
 
-For example, qml_test maps the `chat` widget to `chat` and its docked
-widgets to `standalone`. Its frame-range route uses
-`orange: shot_detail/details` for the standalone panel. Its planning
-test supplies an equivalent route with `orange: chat/messages` for chat.
-Use the host's exact names. Layout changes such as `show` open a widget.
-The ranker takes surface evidence from action and look targets.
+For example, a host can map the `chat` widget to `chat` and
+`shot_detail` to `standalone`. Equivalent routes can then use
+`orange: chat/messages` and `orange: shot_detail/details` to present the
+same information. Use the host's exact names. The ranker takes surface
+evidence from action and look targets.
 
 On a new request, pass the user's preferred surfaces in
-`propose_plan.ui_preferences`, favorite first. For example, qml_test
-uses `["chat", "standalone"]` for chat first and standalone as a fallback.
+`propose_plan.ui_preferences`, favorite first. Use
+`["chat", "standalone"]` for chat first and standalone as a fallback
+when those are the host's surface names.
 Keep the task text in `request`. For a surface-only change to an existing
 plan, use `revise_plan` with `rejected_steps: []` and the replacement
 list. Omitting the list keeps the current preference and `[]` clears it.

@@ -67,10 +67,9 @@ including timings for one changed pair in a large multi-root fixture.
 
 ## Evaluation and review
 
-Use `~/repositories/qml_test` for live testing with its existing
-`qmltest-check` evaluation harness. Compare a baseline and each candidate
-on the same requests, starting states and grading criteria. Report
-changes by case in routes, verified outcomes and unsupported actions.
+Compare a baseline and each candidate on the same requests, starting
+states and grading criteria. Report changes by case in routes, verified
+outcomes and unsupported actions.
 When step IDs change, keep the original expected outcomes and record
 explicit route correspondences for review. Hold weights fixed by
 default and allow independent and combined scenario and weight trials.
@@ -88,10 +87,8 @@ the same validation, evaluation and artifact format. Document the opt-in
 configuration and include offline tests for lint, snapshots, iteration
 feedback and apply.
 
-Reviewing the [qml_test adapter](https://github.com/ColinKennedy/qml_test)
-showed that its default evaluation cases come from replaying the scenario
-library, while its explicit request file provides independent cases. Freeze
-replay-derived cases from the baseline or use explicit cases. Host code can
+Freeze replay-derived cases from the baseline or use explicit request
+cases that stay fixed across iterations. Host code can
 also branch on step IDs, as the [external-save example](../../examples/external_save/host.py)
 does. A syntactically valid rename still needs to pass host replay.
 
@@ -106,10 +103,9 @@ specified. The core loader and baseline setup still accept legacy pairs
 to keep existing projects runnable during migration.
 
 The [existing UI preference contract](../planning.md#prefer-a-ui-route)
-scores mapped widget IDs from action and look targets. The qml_test
-planning test uses `chat/messages` and `shot_detail/details` for
-equivalent routes. The tutor describes host-specific target names and
-tests both new and revised preferences. Six focused core tests passed
+scores mapped widget IDs from action and look targets. The tutor explains
+how to author equivalent routes with host-specific target names and check
+both new and revised preferences. Six focused core tests passed
 with `python -m pytest -q tests/test_plan_review.py tests/test_batch_matching.py -k "ui_preference or preferred_surface or surface_preferences"`.
 
 ## Implementation and measurements
@@ -126,16 +122,6 @@ repeats. Passing one edited pair by path took 5.66 ms over 25 repeats.
 Both timings run in an already-started interpreter and include validation
 without a host, index or model. Full lint covers 300 pairs, while the
 second measurement covers one pair.
-
-The first live attempts against the pre-rebase worktree failed because
-the current qml_test adapter imports newer evaluation and request APIs.
-After rebasing onto `a890a21`, an isolated `qmltest-check` matrix run
-used explicit requests, the fake ACP agent, one repeat, and
-`blue-orange` guidance. The baseline and a candidate adding “show me
-playback” both passed the fixed “Play the active version” request at
-route score 1.0, with the expected selected record and visible preview.
-That verifies plumbing on one case. It supplies no evidence for a
-wording gain or the quality of model-authored edits.
 
 The CLI now accepts a mix of directories and scenario files in one lint
 invocation. Refinement accepts either one scenario directory or a list
