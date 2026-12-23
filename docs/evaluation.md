@@ -364,7 +364,7 @@ automatic loop, `agent` to an argument list for your authoring adapter.
 For example, `{"scenarios":"scenarios","output":".local/refinement","evaluator":["python","evaluate.py"],"agent":["python","author.py"]}`.
 
 The evaluator gets JSON on standard input with the run ID, snapshot
-directory, output directory, changed stems and the optional
+directory, output directory, changed stems, optional `tag`, and the
 `evaluation` configuration object. Commands run from the parent of the
 scenario directory. Standalone `{scenarios}` and `{output}` arguments
 are replaced with the corresponding absolute paths.
@@ -379,6 +379,11 @@ file-producing evaluator may exit 1 to indicate graded failures. Include
 a fixed `case` and `expected` route for each row, with `grade.passed`
 and `grade.end_state_ok` for outcome comparisons. Runs record each edit,
 the exact scenario bytes, outcome rows, and changes to discovery.
+If the adapter calls `run_matrix`, pass through the requested `tag`
+so the evaluator's own reports use it. ClewKit also labels its saved
+attempts with that tag. Prompt, weight, threshold, and guidance labels
+remain separate conditions. A changed batch tag does not change which
+baseline attempt a candidate is compared against.
 
 The authoring command gets JSON with `system_prompt`, project tutor
 context, the candidate files, non-holdout results with weaker cases
@@ -392,16 +397,21 @@ instructions to any model or agent. Set optional `catalog`,
 factory. `ui_surfaces` can supply widget-to-surface names to the tutor.
 
 - `clew refine tutor CONFIG` displays the authoring instructions.
-- `clew refine start CONFIG` saves the baseline and returns the tutor.
-- `clew refine iterate CONFIG edits.json --parent baseline` checks and
+- `clew refine start CONFIG --tag "01 Baseline"` saves the baseline and returns the tutor.
+- `clew refine iterate CONFIG edits.json --parent baseline --tag "02 Candidate"` checks and
   evaluates an edit. Use a saved run ID to build on that candidate.
-- `clew refine run CONFIG --iterations 3` runs up to three agent proposals.
+- `clew refine run CONFIG --iterations 3 --tag-prefix refined` runs up to
+  three proposals and labels them `refined-01`, `refined-02`, and `refined-03`.
 - `clew refine report CONFIG RUN` reads a saved report.
-- `clew refine compare CONFIG baseline RUN --before-tag "1 Before" --after-tag "2 After"`
-  writes an interactive matrix and its evaluation JSON. Use the returned
-  `html` path to view both Run tags
-  side by side, or pass the returned `results` path to `clew plot`.
-  Exporting a comparison keeps the original runs intact.
+- `clew refine compare CONFIG baseline RUN_A RUN_B` writes an interactive
+  matrix and its evaluation JSON. Pass any two or more run IDs. Add
+  `--tagged "Display name" RUN` to include a run with a different label.
+  The export uses saved tags where available and leaves the runs intact.
+  In the returned `html`, choose **Run tag** and **System prompt** to
+  compare scenario snapshots and traversal prompts. If the evaluator
+  wrote matrix plans, expand **Resolved settings and system prompt variants**
+  to read the original prompt texts and settings. Pass the returned
+  `results` path to `clew plot` for a static chart.
 - `clew refine apply CONFIG RUN` applies a reviewed snapshot to the
   original directories after checking affected pairs for intervening edits.
 
@@ -416,21 +426,34 @@ to lint pairs that have neither declaration.
 
 ### Enable refinement over MCP
 
-Run `python -m clew.mcp_server --refinement-config CONFIG` to enable
-refinement for the server process. The setting accepts a path to the
-JSON configuration above. It defaults to unset, with refinement tools
-disabled. Embedded hosts can pass the equivalent configuration object
-through `build_server(refinement=...)`.
+The local stdio server advertises `configure_refinement` even when
+started without a refinement file. Call it with a `config` object using
+the same keys as the JSON file above. Optional `directory` sets the base
+for relative paths and defaults to the server's working directory. The
+tool returns a `refinement_id` and the tutor without running the baseline.
+The study stays available for the server process. Pass its
+`refinement_id` to later refinement calls or omit it to use the most
+recently configured study.
+
+`--refinement-config CONFIG` optionally preconfigures an initial study
+from a file for the life of the server. It defaults to unset.
+`--no-inline-refinement` disables inline configuration for the server
+process. Embedded hosts can use `build_server(refinement=...)` to
+provide a study or opt into inline configuration with
+`allow_inline_refinement=True`, which defaults to false for embedded hosts.
 
 Call `start_refinement` to get the `clewkit-tutor` payload and the
 baseline evidence. `clewkit_tutor` returns the instructions again on
 demand. `refine_scenarios` evaluates an edit map against its parent
 snapshot. `refinement_report` reads a saved run and `run_refinement`
 drives the configured agent for the requested number of iterations.
-Call `compare_refinement` with the `before` and `after` run IDs to export
-the same interactive matrix. Its `before_tag` and `after_tag` settings
-accept distinct nonblank strings and default to `01 Before` and `02 After`.
-They label only that comparison export.
+The optional `tag` on `start_refinement` and `refine_scenarios` is a
+nonblank string and applies to the individual run. The optional
+`tag_prefix` on `run_refinement` labels its candidates in proposal order.
+All three default to no explicit tag. Call `compare_refinement` with
+`runs: [{"id": "baseline"}, {"id": "RUN_A"}, {"id": "RUN_B", "tag": "Revised"}]`
+to export the same interactive matrix. The optional `tag` on a selected
+run overrides its label for that export only.
 Applying an evaluated snapshot is an explicit CLI operation.
 
 ## Collect agent attempts in pytest

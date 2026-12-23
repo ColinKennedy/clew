@@ -136,9 +136,21 @@ one directory and a deletion in another.
 The per-run evaluator reports are useful for inspecting a single
 candidate. The `compare` subcommand and `compare_refinement` MCP tool
 write a separate evaluation JSON and use the existing matrix renderer.
-The export labels two saved runs without rewriting their evidence,
-so a reader can compare route scores, pass rates, and verified outcomes
-by run tag.
+The export accepts any number of distinct saved runs without rewriting
+their evidence. It preserves each run's tag and each attempt's prompt
+condition, so a reader can compare route scores by **Run tag** and
+**System prompt**. Previously, native batch tags entered the attempt
+identity and changed coverage even when only the batch label differed.
+The [CLI and MCP tests](../../tests/test_refinement.py) pair attempts by
+case and condition while ignoring the batch tag. A
+[three-run MCP test](../../tests/test_refinement_mcp.py) checks that both
+prompt conditions survive in every tagged batch.
+
+A local MCP harness can configure a study during an existing connection
+through `configure_refinement`. Selecting a study by ID lets a harness
+switch projects without restarting the server. The inline configuration
+test verifies that connecting and configuring a study requires no
+evaluation and that calls to one study do not create artifacts in another.
 
 ## Threshold report controls
 

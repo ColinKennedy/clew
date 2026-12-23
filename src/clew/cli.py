@@ -148,15 +148,19 @@ def _build_parser() -> argparse.ArgumentParser:
         if name in {"report", "apply"}:
             operation.add_argument("run_id", metavar="RUN", help="saved run ID")
         elif name == "compare":
-            operation.add_argument("before", metavar="BEFORE")
-            operation.add_argument("after", metavar="AFTER")
-            operation.add_argument("--before-tag", default="01 Before")
-            operation.add_argument("--after-tag", default="02 After")
+            operation.add_argument("runs", nargs="*", metavar="RUN")
+            operation.add_argument("--tagged", action="append", nargs=2, metavar=("TAG", "RUN"))
+            operation.add_argument("--before-tag", help="override the first of two positional runs")
+            operation.add_argument("--after-tag", help="override the second of two positional runs")
         elif name == "iterate":
             operation.add_argument("edits", type=Path)
             operation.add_argument("--parent", default="baseline", help="snapshot to edit")
+            operation.add_argument("--tag", help="tag for the candidate's evaluation attempts")
         elif name == "run":
             operation.add_argument("--iterations", type=int, default=1, help="maximum proposals")
+            operation.add_argument("--tag-prefix", help="prefix for numbered candidate tags")
+        elif name == "start":
+            operation.add_argument("--tag", help="tag for the baseline's evaluation attempts")
 
     audit_parser = sub.add_parser(
         "audit-duplicates",
@@ -676,23 +680,27 @@ def _refine(args: argparse.Namespace) -> int:
     if args.operation == "tutor":
         report = refinement.tutor()
     elif args.operation == "start":
-        report = refinement.start()
+        report = refinement.start(tag=args.tag)
     elif args.operation == "iterate":
         with span("clew.refinement.read_edits", clew_path=str(args.edits)):
             edits = json.loads(args.edits.read_text(encoding="utf-8"))
             if not isinstance(edits, dict):
                 raise ValueError("expected a JSON map of scenario edits")
-        report = refinement.iterate(args.parent, edits)
+        report = refinement.iterate(args.parent, edits, tag=args.tag)
     elif args.operation == "report":
         report = refinement.report(args.run_id)
     elif args.operation == "compare":
-        report = refinement.compare(
-            args.before, args.after, before_tag=args.before_tag, after_tag=args.after_tag,
-        )
+        selections = [(run, None) for run in args.runs]
+        if args.before_tag is not None or args.after_tag is not None:
+            if len(selections) != 2 or args.tagged:
+                raise ValueError("tag overrides require exactly two positional runs")
+            selections = list(zip(args.runs, (args.before_tag, args.after_tag), strict=True))
+        selections.extend((run, tag) for tag, run in args.tagged or [])
+        report = refinement.compare(selections)
     elif args.operation == "apply":
         report = refinement.apply(args.run_id)
     else:
-        report = refinement.run_loop(args.iterations)
+        report = refinement.run_loop(args.iterations, tag_prefix=args.tag_prefix)
     print(json.dumps(report, ensure_ascii=True, indent=2))
     return int(bool(report.get("diagnostics")))
 

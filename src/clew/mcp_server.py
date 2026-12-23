@@ -7,9 +7,9 @@ Two ways to use the same tools:
 - **Run ClewKit's:** ``build_server(tools)`` returns a server; ``python -m clew.mcp_server --save-to
   DIR`` runs one over stdio that saves scenarios into ``DIR``.
 
-Install with ``pip install clewkit[mcp]``. The tools and their behaviour live in
-``clew.authoring``; nothing here adds logic. Failures come back as tool errors with a message the
-caller can act on.
+Install with ``pip install clewkit[mcp]``. The local server can also configure refinement studies
+on request. Authoring and evaluation use ``clew.authoring`` and ``clew.refinement``.
+Failures come back as tool errors with a message the caller can act on.
 """
 
 from __future__ import annotations
@@ -18,7 +18,9 @@ import argparse
 import asyncio
 from collections.abc import Callable, Mapping
 from pathlib import Path
+from threading import Lock
 from typing import Annotated
+from uuid import uuid4
 
 from mcp.server.mcpserver import (  # type: ignore[import-not-found,unused-ignore]
     Context,
@@ -27,7 +29,7 @@ from mcp.server.mcpserver import (  # type: ignore[import-not-found,unused-ignor
 from mcp.server.mcpserver.exceptions import (  # type: ignore[import-not-found,unused-ignore]
     ToolError,
 )
-from pydantic import Field, StrictBool, StrictFloat  # type: ignore[import-not-found,unused-ignore]
+from pydantic import BaseModel, Field, StrictBool, StrictFloat  # type: ignore[import-not-found,unused-ignore]
 
 from clew.authoring import AuthoringTools, ToolFailure, folder_sink
 from clew.config import DEFAULT_CATEGORIES, EXPERIMENTAL_CATEGORIES, Matching
@@ -35,7 +37,7 @@ from clew.handoff import PlanningBusy
 from clew.plan_tools import PlanTools, planning_guide
 from clew.refinement import Refinement
 from clew.session import PreviousStepAction
-from clew.telemetry import configure_from_env, extract_context, span
+from clew.telemetry import configure_from_env, extract_context, span, state_change
 
 __all__ = ["build_server", "main", "register", "register_planning"]
 
@@ -379,54 +381,126 @@ def register_planning(
         return await run("show_plan", ctx, tools.show_plan)
 
 
-def _register_refinement(mcp: MCPServer[None], refinement: Refinement) -> None:
+class _RefinementRun(BaseModel):
+    id: str
+    tag: str | None = None
+
+
+def _register_refinement(
+    mcp: MCPServer[None], refinement: Refinement | None, *, allow_inline: bool,
+) -> None:
+    studies = {"default": refinement} if refinement is not None else {}
+    active_id = "default" if refinement is not None else None
+    lock = Lock()
+
+    def study(refinement_id: str | None) -> Refinement:
+        with lock:
+            lookup = active_id if refinement_id is None else refinement_id
+            if lookup is None:
+                raise ValueError("call configure_refinement before starting a refinement")
+            if lookup not in studies:
+                raise ValueError(f"unknown refinement_id {lookup!r}")
+            return studies[lookup]
+
     async def run(name: str, ctx: Context, call: Callable[[], _Result]) -> _Result:
         try:
             return await asyncio.to_thread(_run, name, ctx, call)
-        except (OSError, ValueError, KeyError) as error:
+        except (OSError, ValueError, KeyError, ImportError, AttributeError) as error:
             raise ToolError(str(error)) from error
 
-    @mcp.tool()
-    async def clewkit_tutor(ctx: Context) -> _Result:  # noqa: DC02 - MCP tool
-        """Read ClewKit's scenario authoring tutor and the configured host context."""
-        return await run("clewkit_tutor", ctx, refinement.tutor)
+    if allow_inline:
+        @mcp.tool()
+        async def configure_refinement(  # noqa: DC02 - MCP tool
+            config: dict[str, object], ctx: Context, *, directory: str | None = None,
+        ) -> _Result:
+            """Configure refinement with an inline object. Relative paths use directory or CWD.
+
+            Set scenarios to a directory or list of directories, output to the run directory,
+            and evaluator to an argv list such as ["python", "evaluate.py"]. Set agent to an
+            argv list to let run_refinement request edits. Optional evaluation settings and
+            result_file use the same format as the CLI configuration. Returns a refinement_id
+            and the tutor before running any evaluator or authoring command.
+            """
+            def configure() -> _Result:
+                nonlocal active_id
+                base = Path(directory) if directory is not None else Path.cwd()
+                configured = Refinement.from_settings(config, directory=base)
+                tutor = configured.tutor()
+                refinement_id = uuid4().hex
+                with lock:
+                    studies[refinement_id] = configured
+                    state_change("refinement.active_id", active_id, refinement_id)
+                    active_id = refinement_id
+                return {"refinement_id": refinement_id, "clewkit-tutor": tutor}
+
+            return await run("configure_refinement", ctx, configure)
 
     @mcp.tool()
-    async def start_refinement(ctx: Context) -> _Result:  # noqa: DC02 - MCP tool
+    async def clewkit_tutor(  # noqa: DC02 - MCP tool
+        ctx: Context, *, refinement_id: str | None = None,
+    ) -> _Result:
+        """Read ClewKit's scenario authoring tutor and the configured host context."""
+        return await run("clewkit_tutor", ctx, lambda: study(refinement_id).tutor())
+
+    @mcp.tool()
+    async def start_refinement(  # noqa: DC02 - MCP tool
+        ctx: Context, *, tag: str | None = None, refinement_id: str | None = None,
+    ) -> _Result:
         """Get the authoring tutor and run the fixed baseline before submitting edits."""
-        return await run("start_refinement", ctx, refinement.start)
+        return await run("start_refinement", ctx, lambda: study(refinement_id).start(tag=tag))
 
     @mcp.tool()
     async def refine_scenarios(  # noqa: DC02 - MCP tool
         parent: str, edits: dict[str, tuple[str, str] | None], ctx: Context,
+        *, tag: str | None = None, refinement_id: str | None = None,
     ) -> _Result:
         """Evaluate edits keyed by relative stem, with [feature, layout] or null for deletion."""
-        return await run("refine_scenarios", ctx, lambda: refinement.iterate(parent, edits))
+        return await run(
+            "refine_scenarios", ctx, lambda: study(refinement_id).iterate(parent, edits, tag=tag),
+        )
 
     @mcp.tool()
-    async def refinement_report(run_id: str, ctx: Context) -> _Result:  # noqa: DC02 - MCP tool
+    async def refinement_report(  # noqa: DC02 - MCP tool
+        run_id: str, ctx: Context, *, refinement_id: str | None = None,
+    ) -> _Result:
         """Read the saved comparison for one refinement run."""
-        return await run("refinement_report", ctx, lambda: refinement.report(run_id))
+        return await run("refinement_report", ctx, lambda: study(refinement_id).report(run_id))
 
     @mcp.tool()
     async def compare_refinement(  # noqa: DC02 - MCP tool
-        before: str, after: str, ctx: Context, *,
-        before_tag: str = "01 Before", after_tag: str = "02 After",
+        ctx: Context, *, runs: list[_RefinementRun] | None = None,
+        refinement_id: str | None = None, before: str | None = None, after: str | None = None,
+        before_tag: str | None = None, after_tag: str | None = None,
     ) -> _Result:
-        """Export two saved runs with distinct tags as interactive HTML and evaluation JSON."""
-        return await run("compare_refinement", ctx, lambda: refinement.compare(
-            before, after, before_tag=before_tag, after_tag=after_tag,
-        ))
+        """Export two or more saved runs as HTML and JSON. Each run can override its tag."""
+        def compare() -> _Result:
+            if runs is not None:
+                if any(value is not None for value in (before, after, before_tag, after_tag)):
+                    raise ValueError("use runs or the before/after pair")
+                selections = [(entry.id, entry.tag) for entry in runs]
+            elif before is not None and after is not None:
+                selections = [(before, before_tag), (after, after_tag)]
+            else:
+                raise ValueError("supply at least two entries in runs")
+            return study(refinement_id).compare(selections)
+
+        return await run("compare_refinement", ctx, compare)
 
     @mcp.tool()
-    async def run_refinement(iterations: int, ctx: Context) -> _Result:  # noqa: DC02 - MCP tool
+    async def run_refinement(  # noqa: DC02 - MCP tool
+        iterations: int, ctx: Context, *,
+        tag_prefix: str | None = None, refinement_id: str | None = None,
+    ) -> _Result:
         """Give the configured authoring agent the tutor and run up to this many proposals."""
-        return await run("run_refinement", ctx, lambda: refinement.run_loop(iterations))
+        return await run(
+            "run_refinement", ctx,
+            lambda: study(refinement_id).run_loop(iterations, tag_prefix=tag_prefix),
+        )
 
 
 def build_server(
     tools: AuthoringTools, *, name: str = "clewkit", plan: PlanTools | None = None,
-    refinement: Refinement | None = None,
+    refinement: Refinement | None = None, allow_inline_refinement: bool = False,
 ) -> MCPServer[None]:
     """ClewKit's own server with the authoring tools registered, plus the plan-review tools
     when the host passes ``plan`` (they need a live ``Session``)."""
@@ -446,9 +520,14 @@ def build_server(
                 else ""
             )
             + (
+                "\n\nCall configure_refinement with an inline configuration to start a new study. "
+                "Keep its refinement_id to select that study in later calls."
+                if allow_inline_refinement else ""
+            )
+            + (
                 "\n\nCall start_refinement before editing scenario pairs. It returns the "
                 "ClewKit tutor and baseline. Use clewkit_tutor to reread the instructions."
-                if refinement is not None else ""
+                if refinement is not None or allow_inline_refinement else ""
             )
         ),
         log_level="WARNING",
@@ -456,8 +535,8 @@ def build_server(
     register(mcp, tools)
     if plan is not None:
         register_planning(mcp, plan)
-    if refinement is not None:
-        _register_refinement(mcp, refinement)
+    if refinement is not None or allow_inline_refinement:
+        _register_refinement(mcp, refinement, allow_inline=allow_inline_refinement)
     return mcp
 
 
@@ -467,11 +546,17 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--refinement-config", type=Path, help="enable refinement tools for this JSON configuration",
     )
+    parser.add_argument(
+        "--no-inline-refinement", action="store_true", help="disable inline refinement configuration",
+    )
     args = parser.parse_args(argv)
     configure_from_env("clewkit-mcp")
     sink = folder_sink(args.save_to) if args.save_to else None
     refinement = Refinement.from_config(args.refinement_config) if args.refinement_config else None
-    build_server(AuthoringTools(sink=sink), refinement=refinement).run("stdio")
+    build_server(
+        AuthoringTools(sink=sink), refinement=refinement,
+        allow_inline_refinement=not args.no_inline_refinement,
+    ).run("stdio")
 
 
 if __name__ == "__main__":

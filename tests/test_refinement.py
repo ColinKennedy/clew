@@ -76,7 +76,12 @@ def test_cli_evaluates_and_applies_explicitly(tmp_path, capsys):
     original = (source / "shot.feature").read_bytes()
     assert main(["refine", "start", str(config)]) == 0
     start = json.loads(capsys.readouterr().out)
-    assert "Author routes for user-preferred surfaces" in start["clewkit-tutor"]["instructions"]
+    instructions = start["clewkit-tutor"]["instructions"]
+    assert "Author routes for user-preferred surfaces" in instructions
+    wait_lifecycle = instructions.split("## How a `perform: wait` step resumes", 1)[1]
+    steps = wait_lifecycle.strip().split("\n\n", 1)[0].splitlines()
+    assert [line.partition(". ")[0] for line in steps] == list("123456")
+    assert "The host notifies ClewKit that the state changed." in steps[3]
     assert (output / "baseline/scenarios/shot.feature").read_bytes() == original
 
     edits = tmp_path / "edits.json"
@@ -203,6 +208,42 @@ def test_disappearing_case_is_coverage_loss(tmp_path):
     result = runner.iterate("baseline", {"shot": (candidate, LAYOUT)})
     assert result["coverage"] == {"missing": ["open shot"], "added": []}
     assert result["recommended"] is False
+
+
+def test_native_tags_preserve_prompt_conditions_in_multi_run_export(tmp_path, capsys):
+    source, output, config = make_study(tmp_path)
+    evaluator = source.parent / "evaluate.py"
+    evaluator.write_text(
+        evaluator.read_text(encoding="utf-8").replace(
+            "    'case': 'open shot'",
+            "    'label': {'tag': request['tag'], 'prompt': prompt},\n    'case': 'open shot'",
+        ).replace("}]))", "} for prompt in ('default', 'direct')]))"),
+        encoding="utf-8",
+    )
+    assert main(["refine", "start", str(config), "--tag", "01 Baseline"]) == 0
+    capsys.readouterr()
+    runner = Refinement.from_config(config)
+    first = runner.iterate("baseline", {"shot": (FEATURE, LAYOUT)}, tag="02 First")
+    first_id = str(first["run_id"])
+    second = runner.iterate(first_id, {"shot": (FEATURE, LAYOUT)}, tag="03 Second")
+    second_id = str(second["run_id"])
+    assert second["coverage"] == {"added": [], "missing": []}
+    assert len(second["cases"]) == 2
+    (output / second_id / "matrix-plan.json").write_text(
+        json.dumps({"conditions": [{"prompt": "Use the direct route."}]}), encoding="utf-8",
+    )
+    assert main(["refine", "compare", str(config), "baseline", first_id, second_id]) == 0
+    exported = json.loads(capsys.readouterr().out)
+    assert exported["runs"] == {
+        "01 Baseline": "baseline", "02 First": first_id, "03 Second": second_id,
+    }
+    rows = json.loads(Path(exported["results"]).read_text(encoding="utf-8"))
+    assert {(row["label"]["tag"], row["label"]["prompt"]) for row in rows} == {
+        (tag, prompt) for tag in exported["runs"] for prompt in ("default", "direct")
+    }
+    assert "Use the direct route." in Path(exported["html"]).read_text(encoding="utf-8")
+    receipt = json.loads((output / second_id / "inputs.json").read_text(encoding="utf-8"))
+    assert receipt["tag"] == "03 Second"
 
 
 def test_mcp_refinement_is_opt_in(tmp_path):
