@@ -9,12 +9,13 @@ import importlib
 import json
 import sys
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from statistics import mean
 from typing import TYPE_CHECKING, cast
 
 from clew.evaluation import FactorPoint, RankerWeightPoint, Result, SweepResult
+from clew.run_tags import ordered_tags
 from clew.telemetry import span
 
 if TYPE_CHECKING:
@@ -52,7 +53,8 @@ def _name(row: Result | SweepResult) -> str:
     return cast(SweepResult, row)["model"] if "model" in row else label_name(label)
 
 
-def plot(source: Path, output: Path, *, case: str | None = None) -> None:
+def plot(source: Path | Sequence[Result], output: Path, *, case: str | None = None) -> None:
+    """Plot a saved report or a collection of evaluation attempts."""
     try:
         importlib.import_module("matplotlib")
         from matplotlib.backends.backend_agg import FigureCanvasAgg
@@ -60,8 +62,12 @@ def plot(source: Path, output: Path, *, case: str | None = None) -> None:
     except ImportError as exc:
         raise PlottingUnavailable(PLOT_HINT) from exc
 
-    with span("clew.load.results", clew_path=source.as_posix()):
-        rows = cast(list[Result | SweepResult], json.loads(source.read_text(encoding="utf-8")))
+    if isinstance(source, Path):
+        with span("clew.load.results", clew_path=source.as_posix()):
+            data = json.loads(source.read_text(encoding="utf-8-sig"))
+            rows = cast(Sequence[Result | SweepResult], data)
+    else:
+        rows = source
     if not rows:
         raise ValueError("the evaluation report has no rows")
     if "tuning" in rows[0] and "kind" in rows[0]:
@@ -80,16 +86,27 @@ def plot(source: Path, output: Path, *, case: str | None = None) -> None:
             output.parent.mkdir(parents=True, exist_ok=True)
             figure.savefig(output)
         return
-    if case is not None:
-        raise ValueError("case selection requires a ranker weight report")
     figure = Figure(figsize=(8, 4.5), layout="constrained")
     FigureCanvasAgg(figure)
     axis = figure.subplots()
-    if "thresholds" in (rows[0].get("label") or {}) and "guidance" in rows[0]:
-        _matrix_chart(figure, axis, cast(list[Result], rows))
-        output.parent.mkdir(parents=True, exist_ok=True)
-        figure.savefig(output)
+    if (
+        not isinstance(source, Path)
+        or ("thresholds" in (rows[0].get("label") or {}) and "guidance" in rows[0])
+        or any(
+            "assessment" in row or ("case" in row and "tag" in row.get("label", {}))
+            for row in rows
+        )
+    ):
+        attempts = [row for row in cast(list[Result], rows) if case is None or row["case"] == case]
+        if not attempts:
+            raise ValueError(f"no evaluation attempts for case {case!r}")
+        _permutation_chart(figure, attempts)
+        with span("clew.write.permutation_plot", clew_path=output.as_posix()):
+            output.parent.mkdir(parents=True, exist_ok=True)
+            figure.savefig(output)
         return
+    if case is not None:
+        raise ValueError("case selection requires a ranker weight or permutation report")
     if "factor" in rows[0]:
         _factor_lines(axis, cast(list[FactorPoint], rows))
         output.parent.mkdir(parents=True, exist_ok=True)
@@ -251,61 +268,52 @@ def _ranker_lines(figure: "Figure", rows: list[RankerWeightPoint], case: str | N
     figure.suptitle(f"Ranking weight effects · {title}")
 
 
-def _matrix_chart(figure: "Figure", axis: "Axes", rows: list[Result]) -> None:
-    """Keep prompt and model separate, with a common scale across guidance columns."""
-    groups: dict[tuple[str, ...], dict[str, list[Result]]] = {}
-    modes = list(dict.fromkeys(row["guidance"] for row in rows))
-    for row in rows:
-        label = row["label"]
-        key = (
-            label["agent"],
-            label["model"],
-            label["prompt"],
-            label["weights"],
-            label["thresholds"],
-            "holdout" if row["holdout"] else "tune",
-        )
-        groups.setdefault(key, {}).setdefault(row["guidance"], []).append(row)
-    names = ["agent", "model", "prompt", "weights", "thresholds", "set"]
-    fixed, varying = [], []
-    for i, name in enumerate(names):
-        values = {key[i] for key in groups}
-        if len(values) == 1:
-            fixed.append(f"{name}={next(iter(values))}")
-        else:
-            varying.append(i)
-    labels = ["  |  ".join(f"{names[i]}={key[i]}" for i in varying) or "All" for key in groups]
-    grid: list[list[float]] = []
-    for group in groups.values():
-        line = []
-        for mode in modes:
-            runs = group.get(mode, [])
-            line.append(
-                mean(r["grade"]["route_score"] if "grade" in r else 0.0 for r in runs)
-                if runs
-                else float("nan")
+def _permutation_chart(figure: "Figure", rows: list[Result]) -> None:
+    groups: dict[str, list[Result]] = {}
+    tags = ordered_tags(row.get("label", {}).get("tag") for row in rows)
+    tag_order = {tag: index for index, tag in enumerate(tags)}
+    for row in sorted(rows, key=lambda value: tag_order[value.get("label", {}).get("tag")]):
+        labels = row.get("label", {})
+        settings = ", ".join(f"{k}={v}" for k, v in sorted(labels.items()) if k != "tag")
+        guidance = row.get("guidance", str(row["level"]))
+        tag = labels.get("tag", "Untagged") if tags != [None] else ""
+        name = " · ".join(filter(None, (tag, row["case"], guidance, settings)))
+        groups.setdefault(name, []).append(row)
+    figure.clear()
+    axes = figure.subplots(1, 6, sharey=True)
+    metrics = (
+        ("Pass rate", "grade", "passed"), ("Route score", "grade", "route_score"),
+        ("Outcome score", "assessment", "outcome_score"), ("Net points", "assessment", "points"),
+        ("Review fulfillment", "review", "fulfillment"),
+        ("Review efficiency", "review", "efficiency"),
+    )
+    figure.set_size_inches(20, max(4, 1.5 + 0.42 * len(groups)))
+    for axis, (title, section, key) in zip(axes, metrics, strict=True):
+        for index, runs in enumerate(groups.values()):
+            samples = []
+            for row in runs:
+                data = row.get(section)
+                value = data.get(key) if isinstance(data, dict) else None
+                if value is None and section == "grade":
+                    assessment = row.get("assessment", {})
+                    value = assessment.get("exact_route_and_outcome" if key == "passed" else key)
+                if key == "passed" and "error" in row:
+                    value = False
+                if isinstance(value, (int, float)):
+                    samples.append(float(value))
+            if samples:
+                axis.scatter(samples, [index] * len(samples), s=12, alpha=0.45)
+                axis.scatter([mean(samples)], [index], marker="|", s=90)
+            axis.text(
+                1.02, index, f"{len(samples)}/{len(runs)}",
+                transform=axis.get_yaxis_transform(), va="center", fontsize=7,
             )
-        grid.append(line)
-    figure.set_size_inches(max(10, 6 + 1.8 * len(modes)), max(3.8, 2.8 + 0.47 * len(grid)))
-    image = axis.imshow(grid, vmin=0, vmax=1, aspect="auto", cmap="viridis")
-    axis.set_yticks(range(len(groups)), labels)
-    axis.set_xticks(range(len(modes)), modes, rotation=20, ha="right")
-    axis.set_title("Mean route score by guidance  |  errors count as zero\n" + "  |  ".join(fixed))
-    for y, group in enumerate(groups.values()):
-        for x, mode in enumerate(modes):
-            runs = group.get(mode, [])
-            if runs:
-                errors = sum("error" in r for r in runs)
-                text = f"{grid[y][x]:.1%}" + (f" ({errors} err)" if errors else "")
-                axis.text(
-                    x,
-                    y,
-                    text,
-                    ha="center",
-                    va="center",
-                    color="white" if grid[y][x] < 0.55 else "black",
-                )
-    figure.colorbar(image, ax=axis)
+        if key != "points":
+            axis.set_xlim(-0.04, 1.04)
+        axis.set_title(title)
+        axis.grid(axis="x", alpha=0.2)
+    axes[0].set_yticks(range(len(groups)), list(groups), fontsize=8)
+    axes[0].invert_yaxis()
 
 
 def _threshold_panels(figure: "Figure", rows: "list[ThresholdRow]") -> None:

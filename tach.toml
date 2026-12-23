@@ -59,6 +59,8 @@ expose = [
     "RankerCaseResult",
     "RankerWeightPoint",
     "Result",
+    "RouteJudge",
+    "review_routes",
     "SweepResult",
     "evaluate",
     "factor_effects",
@@ -72,7 +74,7 @@ expose = [
 # Compare agents, prompts, ranking settings and guidance across the same cases.
 [[interfaces]]
 from = ["clew.matrix"]
-expose = ["Condition", "conditions", "run_matrix"]
+expose = ["Condition", "conditions", "run_matrix", "write_matrix_html"]
 
 # Discover agent attempts in Python and collect each as a selectable pytest case.
 [[interfaces]]
@@ -262,7 +264,12 @@ expose = ["MissingRequirementHook", "ReplayReport", "replay"]
 # Records and scores a saved UI run, whatever app or agent made it.
 [[interfaces]]
 from = ["clew.run_scoring"]
-expose = ["RunEvent", "RunRecord", "RunState", "grade_run", "record_state"]
+expose = ["RunEvent", "RunRecord", "RunState", "RunTurn", "grade_run", "record_state"]
+
+# Orders evaluation batch tags for reports and host dashboards.
+[[interfaces]]
+from = ["clew.run_tags"]
+expose = ["ordered_tags"]
 
 # Runs a plan across chat turns, mixing guided steps and gap fills.
 [[interfaces]]

@@ -78,6 +78,9 @@ def test_labels_are_recorded_on_results_and_cached_traces(
     label = {"agent": "fake", "model": "small"}
     [row] = evaluate(load_cases(cases_file), planner, label=label)
     assert row["label"] == label and row["cache"]
+    [tagged] = evaluate(load_cases(cases_file), planner, label=label, tag="2026-12-22")
+    assert tagged["label"] == {**label, "tag": "2026-12-22"}
+    assert "tag" not in label
     assert "label" not in evaluate(load_cases(cases_file), planner)[0]
     assert label_name(label) == "fake:small"
     assert label_name({"model": "m", "region": "eu"}) == "m:eu"
@@ -205,11 +208,13 @@ def test_cli_evaluate_label_and_grid_sweep(
             "agent=fake",
             "--model",
             "small",
+            "--tag",
+            "v0.2.1",
         ]
     )
     assert code == 0
     data = json.loads(results.read_text(encoding="utf-8"))
-    assert data[0]["label"] == {"agent": "fake", "model": "small"}
+    assert data[0]["label"] == {"agent": "fake", "model": "small", "tag": "v0.2.1"}
     # A second model's results join the same file, as a host would merge them.
     other = [{**row, "label": {"agent": "fake", "model": "large"}} for row in data]
     results.write_text(json.dumps(data + other), encoding="utf-8")
@@ -233,7 +238,7 @@ def test_cli_evaluate_label_and_grid_sweep(
     )
     assert code == 0
     rows = json.loads(report.read_text(encoding="utf-8"))
-    assert {row["model"] for row in rows} == {"fake:small", "fake:large"}
+    assert {row["model"] for row in rows} == {"fake:small:v0.2.1", "fake:large"}
     per_model = len(rows) // 2
     assert 3 <= per_model <= 4  # the 3 grid points plus the base config unless it is one of them
     assert chart.is_file()  # matplotlib is in the dev group: the model x weights heatmap

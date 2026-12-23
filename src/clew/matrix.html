@@ -25,54 +25,66 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere}p{color:#47586c}#table{overflow:
 <script>
 "use strict";
 const by=id=>document.getElementById(id);
-const {rows,plan}=JSON.parse(by("data").textContent);
+const {rows,plan,tags}=JSON.parse(by("data").textContent);
 by("plan").textContent=JSON.stringify(plan,null,2);
-const names=["Scenario","Occlusion","Weights","Thresholds","Model","System prompt","Split"];
-const entries=rows.map(r=>({row:r,d:[r.case,r.guidance,r.label.weights,r.label.thresholds,
-  r.label.agent+" / "+r.label.model,r.label.prompt,r.holdout?"Holdout":"Tuning"]}));
+const names=["Scenario","Occlusion","Weights","Thresholds","Model","System prompt","Split","Repeat","Run tag"];
+const tagAxis=names.indexOf("Run tag");
+const entries=rows.map(r=>({row:r,d:[r.case,r.guidance??String(r.level),r.label?.weights??"base",r.label?.thresholds??"base",
+  (r.label?.agent??"Unlabelled")+" / "+(r.label?.model??"default"),r.label?.prompt??"base",r.holdout?"Holdout":"Tuning",String(r.repeat),r.label?.tag??null]}));
 const unique=a=>[...new Set(a)];
+const display=value=>value??"(untagged)";
+function axisValues(data,i){
+ const values=unique(data.map(e=>e.d[i]));
+ return i===tagAxis?tags.filter(tag=>values.includes(tag)):values;
+}
 function add(parent,tag,text){const el=document.createElement(tag);parent.append(el);if(text!=null)el.textContent=text;return el}
 function choice(parent,title,values,selected){
  const select=add(add(by(parent),"label",title),"select");
- values.forEach((v,i)=>select.add(new Option(v,String(i))));select.selectedIndex=selected;
+ values.forEach((v,i)=>select.add(new Option(display(v),String(i))));select.selectedIndex=selected;
  select.onchange=()=>render(select);return select;
 }
 const varying=names.map((_,i)=>i).filter(i=>unique(entries.map(e=>e.d[i])).length>1);
-const a=varying.includes(3)?3:(varying.find(i=>i!==1)??0);
-const b=varying.includes(1)?1:(varying.find(i=>i!==a)??1);
+const compareTags=varying.includes(tagAxis);
+const a=compareTags?(varying.find(i=>i!==tagAxis)??0):(varying.includes(3)?3:(varying.find(i=>i!==1)??0));
+const b=compareTags?tagAxis:(varying.includes(1)?1:(varying.find(i=>i!==a)??1));
 const y=choice("axes","Rows",names,a),x=choice("axes","Columns",names,b);
-const metric=choice("axes","Metric",["Route score","Pass rate","Exact route","End state met","Error rate","Duration"],0);
-const filters=names.map((n,i)=>choice("filters",n,["All",...unique(entries.map(e=>e.d[i]))],0));
+const metric=choice("axes","Metric",["Route score","Pass rate","Exact route","End state met","Error rate","Duration","Outcome score","Net points","Review fulfillment","Review efficiency"],0);
+const filterValues=names.map((_,i)=>axisValues(entries,i));
+const filters=names.map((n,i)=>choice("filters",n,["All",...filterValues[i]],0));
 function score(r,k){
+ if(k>=6)return [r.assessment?.outcome_score,r.assessment?.points,r.review?.fulfillment,r.review?.efficiency][k-6];
  if(k===5)return r.duration_seconds;
  if(k===4)return Number("error" in r);
  if(k===3)return r.grade?.end_state_ok==null?null:Number(r.grade.end_state_ok);
  if("error" in r)return 0;
- return [r.grade.route_score,Number(r.grade.passed),Number(r.distance===0)][k];
+ const passed=r.grade?.passed??r.assessment?.exact_route_and_outcome;
+ return [r.grade?.route_score??r.assessment?.route_score,passed==null?null:Number(passed),Number(r.distance===0)][k];
 }
 function render(changed){
  if(x.value===y.value)(changed===x?y:x).selectedIndex=(x.selectedIndex+1)%names.length;
- const data=entries.filter(e=>filters.every((f,i)=>!f.selectedIndex||f.selectedOptions[0].text===e.d[i]));
- const k=metric.selectedIndex,cols=unique(data.map(e=>e.d[x.value])),groups=new Map();
+ const data=entries.filter(e=>filters.every((f,i)=>!f.selectedIndex||filterValues[i][f.selectedIndex-1]===e.d[i]));
+ const k=metric.selectedIndex,cols=axisValues(data,Number(x.value)),groups=new Map();
  for(const e of data){
   const key=e.d[y.value],col=e.d[x.value];
   if(!groups.has(key))groups.set(key,new Map());
   const group=groups.get(key);if(!group.has(col))group.set(col,[]);group.get(col).push(e.row);
  }
  by("summary").textContent=data.length+" attempts | "+data.filter(e=>"error" in e.row).length+" errors | "+metric.selectedOptions[0].text;
- by("note").textContent=k===3?"Only attempts with a checked end state are included.":k>=4?"Lower is better.":"Higher is better. Errors count as zero.";
+ by("note").textContent="Each cell shows scored attempts over total attempts. Select a cell to inspect individual scores and events.";
  by("drill").hidden=true;by("table").replaceChildren();
  const table=add(by("table"),"table"),header=add(table,"tr");add(header,"th",names[y.value]+" / "+names[x.value]);
- for(const col of cols)add(header,"th",col);
- for(const [key,group] of groups){
-  const tr=add(table,"tr");add(tr,"th",key);
+ for(const col of cols)add(header,"th",display(col));
+ for(const key of axisValues(data,Number(y.value))){
+  const group=groups.get(key);
+  const tr=add(table,"tr");add(tr,"th",display(key));
   for(const col of cols){
    const runs=group.get(col)||[],scores=runs.map(r=>score(r,k)).filter(v=>v!=null),td=add(tr,"td");
    if(!runs.length){td.textContent="-";continue}
-   const avg=scores.reduce((a,b)=>a+b,0)/scores.length,good=k===4?1-avg:k===5?0:avg;
+   const avg=scores.reduce((a,b)=>a+b,0)/scores.length,good=k===4?1-avg:k===5||k===7?0:avg;
    if(scores.length){td.style.background="hsl(170 54% "+(96-good*68)+"%)";td.style.color=good>.58?"white":"#143342"}
-   const btn=add(td,"button",scores.length?(k===5?avg.toFixed(2)+" s":(avg*100).toFixed(1)+"%"):"N/A");add(btn,"span","n = "+scores.length);
-   btn.onclick=()=>{by("title").textContent=key+" / "+col;by("drill").hidden=false;
+   const btn=add(td,"button",scores.length?(k===5?avg.toFixed(2)+" s":k===7?avg.toFixed(1):(avg*100).toFixed(1)+"%"):"N/A");
+   add(btn,"span",k===1?scores.reduce((a,b)=>a+b,0)+" passed / "+runs.length:"n = "+scores.length+" / "+runs.length);
+   btn.onclick=()=>{by("title").textContent=display(key)+" / "+display(col);by("drill").hidden=false;
     by("routes").textContent=JSON.stringify(runs,null,2);by("drill").scrollIntoView({block:"start"})};
   }
  }

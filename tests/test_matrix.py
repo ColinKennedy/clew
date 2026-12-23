@@ -1,11 +1,27 @@
 import json
 
+from clew.cli import main
 from clew.config import RankingConfig
 from clew.evaluation import AgentRun, Case, Guidance
 from clew.index import SearchIndex
 from clew.matrix import conditions, run_matrix
-from clew.model import Scenario, Step
+from clew.model import ObservedState, Scenario, Step
 from clew.planning import Planner
+from clew.plotting import plot
+from clew.run_scoring import record_state
+from clew.run_tags import ordered_tags
+
+
+def test_run_tags_sort_dates_versions_and_natural_text():
+    ordered = [
+        "2026-02-03", "2026-12-22",
+        "v0.1.0-beta.1", "v0.1.0-beta.2", "v0.1.0-beta.10", "v0.1.0",
+        "v0.2.0", "v0.2.1", "v0.10.0", "batch 2", "batch 10", None,
+    ]
+    assert ordered_tags([*reversed(ordered), "v0.2.0"]) == ordered
+    assert ordered_tags(["1.0.0-a", "1.0.0-9", "1.0.0-1", "1.0.0"]) == [
+        "1.0.0-1", "1.0.0-9", "1.0.0-a", "1.0.0",
+    ]
 
 
 def test_matrix_crosses_selected_axes_and_holds_others_fixed():
@@ -50,16 +66,57 @@ def test_matrix_preview_and_reports_use_same_cases(tmp_path):
             return AgentRun(case.expected)
         return act
 
-    assert run_matrix(cases, planner, cells, adapter, tmp_path, preview=True) == []
+    tag = "v0.1.0-beta.1"
+    assert run_matrix(cases, planner, cells, adapter, tmp_path, preview=True, tag=tag) == []
     assert not attempts
     plan = json.loads((tmp_path / "matrix-preview.json").read_text(encoding="utf-8"))
     assert plan["attempts"] == 4
-    rows = run_matrix(cases, planner, cells, adapter, tmp_path)
+    assert {cell["label"]["tag"] for cell in plan["conditions"]} == {tag}
+    rows = run_matrix(cases, planner, cells, adapter, tmp_path, tag=tag)
     assert len(rows) == len(attempts) == 4
     assert all("duration_seconds" in row for row in rows)
     assert all(row["grade"]["passed"] for row in rows[:3])
     assert rows[-1]["error"] == "session failed"
+    assert {row["label"]["tag"] for row in rows} == {tag}
     assert json.loads((tmp_path / "matrix.json").read_text(encoding="utf-8")) == rows
     html = (tmp_path / "matrix.html").read_text(encoding="utf-8")
     data = html.split('id="data">')[1].split("</script>")[0]
     assert json.loads(data)["plan"]["conditions"][1]["prompt"] == "</script>"
+    assert json.loads(data)["tags"] == [tag]
+    raw = tmp_path / "matrix.json"
+    report = tmp_path / "comparison.html"
+    assert main([
+        "plot", str(raw), "--tagged", "v0.2.1", str(raw),
+        "--tagged", "2026-12-22", str(raw), "--output", str(report),
+    ]) == 0
+    embedded = report.read_text(encoding="utf-8").split('id="data">')[1].split("</script>")[0]
+    payload = json.loads(embedded)
+    assert payload["tags"] == ["2026-12-22", tag, "v0.2.1"]
+    assert len(payload["rows"]) == 12
+    assert json.loads(raw.read_text(encoding="utf-8")) == rows
+
+
+def test_permutation_plots_keep_failed_and_unreviewed_attempts(tmp_path):
+    library = {"sample": Scenario("Example", (Step("show", action="Show the example"),))}
+    planner = Planner(library, SearchIndex.build(library))
+    cells = conditions(
+        {"prompts": {"default": "", "short": "Be brief"}, "weights": {"base": {}, "ui": {"ui": 1}}},
+        planner.config, [("fake", "a")], [Guidance.INTENT, Guidance.BLUE],
+    )
+    case = Case("example", "Show the example", ("show",), ("sample/show",))
+    state = record_state(ObservedState())
+
+    def make_agent(cell):
+        def act(case, _hints):
+            if cell.prompt and cell.guidance == Guidance.BLUE:
+                raise RuntimeError("interrupted")
+            return AgentRun(case.expected, record={"start": state, "end": state, "events": []})
+        return act
+
+    rows = run_matrix([case], planner, cells, make_agent, tmp_path, repeats=2)
+    assert len(rows) == 16
+    assert sum("error" in row for row in rows) == 4
+    assert sum("assessment" in row for row in rows) == 12
+    assert (tmp_path / "matrix.png").is_file()
+    plot(tmp_path / "matrix.json", tmp_path / "selected.png", case=case.name)
+    assert (tmp_path / "selected.png").is_file()

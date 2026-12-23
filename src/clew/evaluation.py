@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
-from copy import copy
+from copy import copy, deepcopy
 from dataclasses import asdict, dataclass, field, replace
 from enum import StrEnum
 from multiprocessing import get_context
@@ -35,6 +35,7 @@ from clew.run_scoring import (
 from clew.telemetry import annotate, extract_context, span, trace_carrier, traced
 from clew.testing import ScenarioTest
 from clew.tracking import TrackingConfig
+from clew.turn_scoring import ReferenceEnd, ReferenceStep, assess, freeze_end, reference_steps
 
 
 @dataclass(frozen=True)
@@ -284,6 +285,16 @@ class AgentRun:
 
 Agent: TypeAlias = Callable[[Case, Sequence[object]], Sequence[str] | AgentRun]
 GapJudge: TypeAlias = Callable[[Case, str], float]
+RouteJudge: TypeAlias = Callable[[dict[str, object]], object]
+
+
+class RouteReference(TypedDict):
+    request: str
+    steps: list[ReferenceStep]
+    outcome: list[str]
+    guidance: list[object]
+    end: ReferenceEnd | None
+    reject: bool
 
 
 class CandidateNorm(TypedDict, total=False):
@@ -328,6 +339,10 @@ class Result(TypedDict):
     guidance: NotRequired[str]
     record: NotRequired[RunRecord]
     allowed_widgets: NotRequired[list[str]]
+    reference: NotRequired[RouteReference]
+    assessment: NotRequired[dict[str, object]]  # noqa: DC06 - serialized evaluation report
+    review: NotRequired[dict[str, object]]
+    review_error: NotRequired[str]  # noqa: DC06 - serialized evaluation report
     error: NotRequired[str]  # noqa: DC06 - JSON field
     duration_seconds: NotRequired[float]  # noqa: DC06 - JSON field
     grade: NotRequired[RunGrade]  # noqa: DC06 - key of a JSON record, read by name from stored data
@@ -381,6 +396,52 @@ def _cache_steps(case: Case, planner: Planner) -> list[CachedStep]:
     return cache
 
 
+def review_routes(rows: Sequence[Result], judge: RouteJudge) -> None:
+    """Review frozen evidence without sharing grades or traverser identity."""
+    for row in rows:
+        row.pop("review", None)
+        row.pop("review_error", None)
+        try:
+            with span("clew.evaluate.route_judge"):
+                record, reference = row.get("record"), row.get("reference")
+                if record is None or reference is None:
+                    raise ValueError("route review requires a recorded attempt and reference")
+                review = judge(deepcopy({
+                    "record": record, "reference": reference, "actual": row["actual"],
+                    "expected": row["expected"],
+                }))
+                if not isinstance(review, dict):
+                    raise ValueError("expected a review object")
+                if review.get("abstain") is True and isinstance(review.get("reason"), str):
+                    row["review"] = {"abstain": True, "reason": review["reason"]}
+                    if "reviewer" in review:
+                        row["review"]["reviewer"] = review["reviewer"]
+                    continue
+                for name in ("fulfillment", "efficiency"):
+                    value = review.get(name)
+                    if (
+                        not isinstance(value, (int, float))
+                        or isinstance(value, bool)
+                        or not 0 <= value <= 1
+                    ):
+                        raise ValueError(f"expected {name} between 0 and 1")
+                events = review.get("events", [])
+                if not isinstance(events, list) or any(
+                    type(i) is not int or not 0 <= i < len(record["events"]) for i in events
+                ):
+                    raise ValueError("invalid review event indices")
+                if not isinstance(review.get("reason"), str) or not review["reason"].strip():
+                    raise ValueError("expected a review reason")
+                row["review"] = {
+                    name: review[name] for name in ("fulfillment", "efficiency", "reason")
+                }
+                row["review"]["events"] = events
+                if "reviewer" in review:
+                    row["review"]["reviewer"] = review["reviewer"]
+        except Exception as exc:
+            row["review_error"] = str(exc)
+
+
 def evaluate(
     cases: Sequence[Case],
     planner: Planner,
@@ -391,14 +452,16 @@ def evaluate(
     min_route_score: float | None = None,
     agent: Agent | None = None,
     gap_judge: GapJudge | None = None,
+    route_judge: RouteJudge | None = None,
     label: Mapping[str, str] | None = None,
+    tag: str | None = None,
     cache_steps: bool = True,
 ) -> list[Result]:
     """Run every case at each information level.
 
     ``label`` is an opaque host-supplied description of what produced the results (for
     example ``{"agent": "claude", "model": "sonnet"}``). It is stored on every result, whose
-    cached traces then belong to that label. clewkit never chooses or runs models.
+    cached traces then belong to that label. ``tag`` adds batch metadata to that label.
     """
     if repeats < 1:
         raise ValueError("repeats must be positive")
@@ -410,11 +473,16 @@ def evaluate(
     else:
         modes = list(Guidance)
         variants = [(modes.index(mode) + 1, mode) for mode in map(Guidance, guidance)]
-    stored = dict(label) if label else None
+    stored = dict(label or {})
+    if tag is not None:
+        if not tag.strip():
+            raise ValueError("run tag cannot be blank")
+        stored["tag"] = tag
     results: list[Result] = []
     for case in cases:
         cache = _cache_steps(case, planner) if cache_steps else []
-        allowed = route_widgets(_expected_steps(case, planner))
+        steps = _expected_steps(case, planner)
+        allowed = route_widgets(steps)
         if case.end is not None:
             allowed |= case.end.open | case.end.collapsed | case.end.hidden
         for level, mode in variants:
@@ -442,13 +510,28 @@ def evaluate(
                     "cache": cache,
                     "gap_scores": gap_scores,
                 }
-                if stored is not None:
+                if stored:
                     row["label"] = stored
                 if mode is not None:
                     row["guidance"] = mode.value
                 if isinstance(response, AgentRun) and response.record is not None:
                     row["record"] = response.record
                     row["allowed_widgets"] = sorted(allowed)
+                    stop = response.record.get("stop", "end_turn")
+                    if stop != "end_turn":
+                        row["error"] = (
+                            response.record.get("failure") or f"Traversal stopped with {stop}"
+                        )
+                    row["reference"] = {
+                        "request": case.request, "steps": reference_steps(steps),
+                        "outcome": case.end.descriptions() if case.end else [],
+                        "guidance": list(context),
+                        "end": freeze_end(case.end), "reject": case.reject,
+                    }
+                    row["assessment"] = assess(
+                        response.record, row["reference"]["steps"], case.expected,
+                        case.graded_path(actual), case.end, sorted(allowed),
+                    )
                 if min_route_score is not None:
                     row["grade"] = grade_run(
                         case.expected,
@@ -459,6 +542,8 @@ def evaluate(
                         allowed_widgets=allowed,
                     )
                 results.append(row)
+    if route_judge is not None:
+        review_routes(results, route_judge)
     return results
 
 

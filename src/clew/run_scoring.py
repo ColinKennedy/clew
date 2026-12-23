@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
-from typing import TypedDict
+from typing import NotRequired, TypedDict
 
 from clew.model import Fact, ObservedState, Step
 
@@ -15,6 +15,9 @@ class RecordedFact(TypedDict):
 
 
 class RunState(TypedDict):
+    rows: NotRequired[dict[str, list[str]]]
+    row_counts: NotRequired[dict[str, int]]  # noqa: DC06 - serialized observation
+    generated_ui: NotRequired[list[dict[str, str | None]]]  # noqa: DC06 - serialized observation
     visible: list[str]
     collapsed: list[str]
     selection: dict[str, str]
@@ -24,13 +27,35 @@ class RunState(TypedDict):
 
 
 class RunEvent(TypedDict):
+    id: NotRequired[str]
+    turn: NotRequired[str]
+    tool: NotRequired[str]
+    origin: NotRequired[str]
+    before: NotRequired[RunState]
     action: str
     target: str | None
     ok: bool
     after: RunState
 
 
+class RunTurn(TypedDict):
+    id: str
+    role: str
+    stop: str
+    tools: list[dict[str, str]]
+    reply: str
+    start_event: NotRequired[int]  # noqa: DC06 - serialized observation
+    end_event: NotRequired[int]  # noqa: DC06 - serialized observation
+    reply_truncated: NotRequired[bool]  # noqa: DC06 - serialized observation
+
+
 class RunRecord(TypedDict):
+    version: NotRequired[int]
+    turns: NotRequired[list[RunTurn]]
+    choices: NotRequired[dict[str, list[str]]]
+    stop: NotRequired[str]
+    isolation: NotRequired[str]  # noqa: DC06 - serialized observation
+    failure: NotRequired[str]
     start: RunState
     events: list[RunEvent]
     end: RunState
@@ -128,6 +153,7 @@ def grade_run(
     if record is not None:
         before = record["start"]
         for index, event in enumerate(record["events"]):
+            before = event.get("before", before)
             after = event["after"]
             opened = set(after["visible"]).difference(before["visible"], allowed_widgets)
             new_surfaces = set(after["surfaces"]).difference(before["surfaces"])
