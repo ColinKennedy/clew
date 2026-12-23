@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterator, Sequence
 
+from clew._quotes import BACKTICKS
 from clew.binding import step_texts
 from clew.model import Step
 
@@ -20,7 +21,9 @@ _NAME = re.compile(r"[^\W_]+(?:[_.-][^\W_]+)*")
 _PART = re.compile(r"[^\W_]+")
 _SLOT = re.compile(r"<[^<>]*>")
 # A quoted message may mention another record.
-_QUOTED = re.compile(r"\"[^\"]*\"|“[^”]*”|\u2018[^\u2019]*\u2019|(?<!\w)'[^']*'(?!\w)")
+_QUOTED = re.compile(
+    BACKTICKS.pattern + r"""|"[^"]*"|“[^”]*”|\u2018[^\u2019]*\u2019|(?<!\w)'[^']*'(?!\w)"""
+)
 
 
 def _form(name: str) -> str | None:
@@ -35,12 +38,37 @@ def _is_code(name: str) -> bool:
 
 
 def _outside_messages(text: str, kind: str) -> str:
-    """Keep a quoted identifier immediately after its kind, e.g. shot "sh0060"."""
+    """Keep named records and alternatives, excluding quoted message contents."""
+    last_record: int | None = None
+
     def replacement(match: re.Match[str]) -> str:
-        value = match[0][1:-1]
-        if kind and _NAME.fullmatch(value) and re.search(
-            rf"\b{re.escape(kind)}\s+$", text[:match.start()], re.IGNORECASE
+        nonlocal last_record
+        value = match["content"] if match["fence"] else match[0][1:-1]
+        if not _NAME.fullmatch(value):
+            return " "
+        before = text[:match.start()]
+        if kind and re.search(rf"\b{re.escape(kind)}\s+$", before, re.I):
+            last_record = match.end()
+            return value
+        # In "album ROCK or `JAZZ`" the second code inherits the first kind.
+        alternative = r"\s*(?:,|\bor\b|\band\b)\s*"
+        if (
+            last_record is not None and re.fullmatch(alternative, before[last_record:], re.I)
+        ) or (
+            kind and re.search(
+                rf"\b{re.escape(kind)}\s+{_NAME.pattern}{alternative}$", before, re.I
+            )
         ):
+            last_record = match.end()
+            return f"{kind} {value}"
+        if match["fence"] and (
+            (kind and re.match(rf"\s+{re.escape(kind)}\b", text[match.end():], re.I))
+            or re.search(
+                r"\b(?:open|select|choose|pick|read|show|view|play|inspect|from|for|of)\s+$",
+                before, re.I,
+            )
+        ):
+            last_record = match.end()
             return value
         return " "
 

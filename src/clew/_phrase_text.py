@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Collection, Iterator
 
+from clew._quotes import BACKTICKS
 from clew.model import Step
 
 # Substitute a leading verb only in the presence of an entire matching example.
@@ -135,7 +136,7 @@ ENDINGS = (
     "please",
     "for me",
 )
-QUOTES = {'"': '"', "'": "'", "“": "”", "\u2018": "\u2019"}
+QUOTES = {'"': '"', "'": "'", "“": "”", "\u2018": "\u2019", "`": "`"}
 
 
 RankSteps = Callable[[str], Collection[str]]
@@ -163,17 +164,24 @@ def tokens(text: str) -> list[str]:
         elif c.isspace():
             i += 1
         elif c in QUOTES:
-            end = text.find(QUOTES[c], i + 1)
-            if end < 0:
-                return []
-            tokens.append(text[i : end + 1])
-            i = end + 1
+            if c == "`":
+                if not (match := BACKTICKS.match(text, i)):
+                    return []
+                end = match.end()
+                if text[end:end + 2].casefold() in ("'s", "\u2019s"):
+                    end += 2
+            else:
+                end = text.find(QUOTES[c], i + 1) + 1
+                if not end:
+                    return []
+            tokens.append(text[i:end])
+            i = end
             if i < len(text) and not text[i].isspace() and text[i] not in ",.;?!":
                 return []
         else:
             start = i
             while i < len(text) and not text[i].isspace():
-                if text[i] in '"“”\u2018':
+                if text[i] in '"“”\u2018`':
                     return []
                 i += 1
             tokens.append(text[start:i])
@@ -228,6 +236,11 @@ def trim(tokens: list[str], phrases: tuple[str, ...], *, start: bool) -> list[st
         if " ".join(edge).casefold().rstrip(",") == phrase:
             if start:
                 return tokens[size:]
+            if (
+                len(tokens) > size + 1 and tokens[-size - 1] == ","
+                and tokens[-size - 2].startswith("`")
+            ):
+                return tokens[:-size - 1]
             return [*tokens[: -size - 1], tokens[-size - 1].rstrip(",")]
     return tokens
 

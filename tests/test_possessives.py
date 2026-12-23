@@ -316,3 +316,12 @@ def test_compact_latest_version_keeps_the_record_and_rejects_an_unknown_id():
     assert [str(s.blue) for s in driver.executed] == ["work/artist42"]
     selected = ObservedState(selection={"artist": "artist42"})
     assert_handoff(p, "show artist43 latest version", start=selected)
+
+
+@pytest.mark.parametrize("apostrophe", ["'", "\u2019"])
+def test_backtick_owner(apostrophe):
+    p = make_planner(VERSION, resolve=verify)
+    text = f"Open `O'Neil`{apostrophe}s latest shot version"
+    _, _, result = proposal_for(p, text)
+    assert result["bindings"] == {"artist": "O'Neil"}
+    assert_handoff(p, f"Open `unknown`{apostrophe}s latest shot version")

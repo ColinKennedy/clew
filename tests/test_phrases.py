@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -346,3 +347,29 @@ def test_review_cannot_change_a_verified_id_or_replay_a_rejected_step() -> None:
     changed = session.revise([], revised_intents=["open song Ab3", "play the preview"])
     assert changed.plan.path == ["music/pick", "music/play"]
     assert not driver.executed
+
+
+@pytest.mark.parametrize("matching", ["classic", "batched"])
+@pytest.mark.parametrize(
+    ("delimiter", "snippet"),
+    [
+        ("`", 'call("and",  then); // please!'),
+        ("``", "use `sh0060` and then `sh0040` here"),
+        ("```", "if ready and ok: save('file.py')"),
+    ],
+)
+def test_backtick_code_is_one_value(matching, delimiter, snippet):
+    note = Step("note", action="Save <text>", blue=Target("music"), phrases=("save <text>",))
+    p = planner(note, PLAY, text=("text",), check=resolve)
+    p.batch_judge = SimpleNamespace(judge_batch=lambda batch: pytest.fail("unexpected judge"))
+    request = f"Save {delimiter}{snippet}{delimiter}. Then play the preview."
+    plan = p.plan_request(request, SCREEN, matching=matching)
+    assert plan.path == ["music/note", "music/play"]
+    assert plan.bindings == {"text": snippet}
+
+
+@pytest.mark.parametrize("name", ["src/clew/typed.py", "user_id", "v1.2.3", "O'Neil", "北 风"])
+def test_backtick_identifier_spelling(name):
+    p = planner(PICK, check=lambda match, state: PhraseResolution(match.values))
+    plan = p.plan_request(f"Open song `{name}`!", SCREEN)
+    assert plan.bindings == {"song": name}
