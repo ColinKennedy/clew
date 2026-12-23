@@ -76,6 +76,11 @@ expose = [
 from = ["clew.matrix"]
 expose = ["Condition", "conditions", "run_matrix", "write_matrix_html"]
 
+# Configures scenario refinement for hosts that opt in to the MCP tools.
+[[interfaces]]
+from = ["clew.refinement"]
+expose = ["Refinement"]
+
 # Discover agent attempts in Python and collect each as a selectable pytest case.
 [[interfaces]]
 from = ["clew.pytest_plugin"]
@@ -119,6 +124,7 @@ expose = ["QmlDiagnostic", "QmlScheme"]  # needs the qtpy extra
 [[interfaces]]
 from = ["clew.loader"]
 expose = [
+    "SCENARIO_SCHEMA_VERSION",  # the current scenario pair schema
     "find_scenarios",  # lists a folder's scenario files without loading them
     "load_library",
     "parse_library",  # benchmark-only: builds a library from text; not for hosts

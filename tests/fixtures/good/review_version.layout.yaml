@@ -1,4 +1,4 @@
-version: 1
+__version__: "1.0.0"
 feature: review_version.feature
 scenario: Play a version of a shot
 chunks:

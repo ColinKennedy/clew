@@ -21,6 +21,7 @@ def test_root_help_map_lists_all_commands(capsys: pytest.CaptureFixture[str]) ->
         "index",
         "lint",
         "plot",
+        "refine",
         "sweep",
         "thresholds",
     ]

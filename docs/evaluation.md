@@ -340,6 +340,76 @@ The promptfoo provider accepts a `matrixCommand` array to use the host's scenari
 The provider also accepts `guidance`, `weights`, and `thresholds`. Use the matrix
 API or host command directly to collect all selected prompts in one report.
 
+## Refine a scenario library
+
+`clew refine` evaluates candidate scenario files against a fixed request
+suite. Keep your request suite and grading rules outside the scenario
+directory. If the host derives cases from scenario replay, freeze its
+baseline cases before allowing edits. To try weight settings, configure
+the same weight conditions for both baseline and candidate.
+
+Create a JSON configuration with `scenarios` and `output` paths relative
+to the configuration file. Point `scenarios` at the root of your scenario
+library. It can contain nested folders. Put `output` outside that library.
+Set `evaluator` to an argument list for your evaluator and, for an
+automatic loop, `agent` to an argument list for your authoring adapter.
+For example, `{"scenarios":"scenarios","output":".local/refinement","evaluator":["python","evaluate.py"],"agent":["python","author.py"]}`.
+
+The evaluator gets JSON on standard input with the run ID, snapshot
+directory, output directory, changed stems and the optional
+`evaluation` configuration object. Commands run from the parent of the
+scenario directory. Standalone `{scenarios}` and `{output}` arguments
+are replaced with the corresponding absolute paths. Return a JSON array
+of ClewKit evaluation rows on standard output, or set `result_file` to a
+relative path inside the output directory, such as `matrix.json`. A
+file-producing evaluator may exit 1 to indicate graded failures. Include
+a fixed `case` and `expected` route for each row, with `grade.passed`
+and `grade.end_state_ok` for outcome comparisons. Runs record each edit,
+the exact scenario bytes, outcome rows, and changes to discovery.
+
+The authoring command gets JSON with `system_prompt`, project tutor
+context, the candidate files, non-holdout results with weaker cases
+first, and any recent static diagnostics. Return an object with an
+`edits` map. Each key is a scenario stem relative to the library and
+each value is `[feature_text, layout_text]` or `null` to delete the
+pair. Return an empty map to stop. The adapter can pass the supplied
+instructions to any model or agent. Set optional `catalog`,
+`project_root` and `vocabulary_adapter` for project-specific checks.
+`vocabulary_adapter` uses `MODULE:ATTR` and may be a vocabulary or a
+factory. `ui_surfaces` can supply widget-to-surface names to the tutor.
+
+- `clew refine CONFIG --tutor` displays the authoring instructions.
+- `clew refine CONFIG --start` saves the baseline and returns the tutor.
+- `clew refine CONFIG --edits edits.json --parent baseline` checks and
+  evaluates an edit. Use a saved run ID to build on that candidate.
+- `clew refine CONFIG --iterations 3` runs up to three agent proposals.
+- `clew refine CONFIG --report RUN` reads a saved report. `--apply RUN`
+  applies a reviewed snapshot and checks affected source pairs for edits
+  since the baseline.
+
+Edited pairs must declare `# __version__: 1.0.0` before the Feature and
+`__version__: "1.0.0"` at the top level of the sidecar. Replace any old
+sidecar `version: 1` when upgrading a pair. Legacy pairs remain readable
+for existing hosts and as baseline inputs. Use
+`clew lint path/to/example.feature` to check syntax and both declarations
+without traversing the library. During migration, pass `--allow-legacy`
+to lint pairs that have neither declaration.
+
+### Enable refinement over MCP
+
+Run `python -m clew.mcp_server --refinement-config CONFIG` to enable
+refinement for the server process. The setting accepts a path to the
+JSON configuration above. It defaults to unset, with refinement tools
+disabled. Embedded hosts can pass the equivalent configuration object
+through `build_server(refinement=...)`.
+
+Call `start_refinement` to get the `clewkit-tutor` payload and the
+baseline evidence. `clewkit_tutor` returns the instructions again on
+demand. `refine_scenarios` evaluates an edit map against its parent
+snapshot. `refinement_report` reads a saved run and `run_refinement`
+drives the configured agent for the requested number of iterations.
+Applying an evaluated snapshot is an explicit CLI operation.
+
 ## Collect agent attempts in pytest
 
 Install `pip install "clewkit[pytest]"`. Save **`test_agents.py`** next to

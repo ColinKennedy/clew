@@ -30,6 +30,8 @@ commands and animation timings belong to that app.
   and inline snippets.
 - [Compare two scenario directories](../README.md#check-a-scenario-edit)
   to see which search text, example values and actions changed.
+- [Refine scenario files](scenario-refinement.md) with incremental lint,
+  fixed evaluation cases, and exact snapshots for review and apply.
 - [Optional host integration](optional-host.md) explains local and CI setup.
 - [Conversational requests](conversational-handoff.md) finished locally
   in 64 of 88 clear cases, up from 36. All 72 uncertain messages went

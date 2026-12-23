@@ -107,7 +107,10 @@ def _build_parser() -> argparse.ArgumentParser:
     compare.add_argument("--vocabulary", help="fact vocabulary for both directories (MODULE:ATTR)")
 
     lint_parser = sub.add_parser("lint", add_help=False, help="check a directory of scenarios")
-    lint_parser.add_argument("directory", help="directory holding *.feature + *.layout.yaml")
+    lint_parser.add_argument("directory", help="scenario directory or a single file from a pair")
+    lint_parser.add_argument(
+        "--allow-legacy", action="store_true", help="accept pairs without schema declarations"
+    )
     lint_parser.add_argument("--catalog", help="widget catalog file (JSON or YAML)")
     lint_parser.add_argument(
         "--root",
@@ -127,6 +130,21 @@ def _build_parser() -> argparse.ArgumentParser:
         help="fact vocabulary to use instead of the default: a clew.vocabulary.Vocabulary "
         "(or a function returning one)",
     )
+
+    refine = sub.add_parser(
+        "refine", add_help=False, help="evaluate isolated edits to a scenario library"
+    )
+    refine.add_argument("config", type=Path, help="refinement configuration (JSON)")
+    operation = refine.add_mutually_exclusive_group()
+    operation.add_argument("--tutor", action="store_true", help="print the authoring tutor")
+    operation.add_argument(
+        "--start", action="store_true", help="run the baseline and show the tutor"
+    )
+    operation.add_argument("--edits", type=Path, help="evaluate a JSON map of scenario edits")
+    operation.add_argument("--report", metavar="RUN", help="read a saved run report")
+    operation.add_argument("--apply", metavar="RUN", help="apply a reviewed snapshot")
+    refine.add_argument("--parent", default="baseline", help="snapshot to edit")
+    refine.add_argument("--iterations", type=int, default=1, help="maximum agent proposals")
 
     audit_parser = sub.add_parser(
         "audit-duplicates",
@@ -563,6 +581,7 @@ def _lint(args: argparse.Namespace) -> int:
         vocabulary=vocabulary,
         root=args.root,
         import_paths=args.import_path,
+        require_version=not args.allow_legacy,
     )
     for diagnostic in report.diagnostics:
         print(diagnostic)
@@ -638,6 +657,30 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _dispatch(parser, args)
 
 
+def _refine(args: argparse.Namespace) -> int:
+    from clew.refinement import Refinement
+
+    refinement = Refinement.from_config(args.config)
+    if args.tutor:
+        report = refinement.tutor()
+    elif args.start:
+        report = refinement.start()
+    elif args.edits:
+        with span("clew.refinement.read_edits", clew_path=str(args.edits)):
+            edits = json.loads(args.edits.read_text(encoding="utf-8"))
+            if not isinstance(edits, dict):
+                raise ValueError("expected a JSON map of scenario edits")
+        report = refinement.iterate(args.parent, edits)
+    elif args.report:
+        report = refinement.report(args.report)
+    elif args.apply:
+        report = refinement.apply(args.apply)
+    else:
+        report = refinement.run_loop(args.iterations)
+    print(json.dumps(report, ensure_ascii=True, indent=2))
+    return int(bool(report.get("diagnostics")))
+
+
 def _dispatch(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
     if args.command == "lint":
         return _lint(args)
@@ -652,6 +695,7 @@ def _dispatch(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
         "sweep": _sweep,
         "plot": _plot,
         "thresholds": _thresholds,
+        "refine": _refine,
     }
     if command := local_commands.get(args.command):
         from clew.index import IndexFormatError

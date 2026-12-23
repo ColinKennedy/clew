@@ -38,6 +38,7 @@ from clew.vocabulary import UnknownPhrase, Vocabulary, default_vocabulary
 
 __all__ = [
     "LAYOUT_SUFFIX",
+    "SCENARIO_SCHEMA_VERSION",
     "Diagnostic",
     "LoadResult",
     "ScenarioError",
@@ -52,13 +53,15 @@ __all__ = [
 ]
 
 LAYOUT_SUFFIX = ".layout.yaml"
+SCENARIO_SCHEMA_VERSION = "1.0.0"
+_VERSION_COMMENT = re.compile(r"^#\s*__version__:\s*(.*?)\s*$")
 _LOOK_PREFIX = "the user looks at "
 
 _ANCHOR = re.compile(r"^#\s*step:\s*(.*?)\s*$")
 _STEP_ID = re.compile(r"^[\w.-]+$")
 _SLOT = re.compile(r"<([^<>\s]+)>")
 _NULL_TAG = "tag:yaml.org,2002:null"
-_TOP_KEYS = {"version", "feature", "scenario", "widgets", "chunks", "start", "steps"}
+_TOP_KEYS = {"version", "__version__", "feature", "scenario", "widgets", "chunks", "start", "steps"}
 _STEP_KEYS = {"perform", "blue", "orange", *(kind.value for kind in WidgetChangeKind)}
 
 
@@ -135,6 +138,7 @@ class _Feature:
     steps: list[_StepText]
     visibility: Visibility
     example_visibility: tuple[Visibility, ...]
+    version: tuple[str, int] | None = None
 
 
 class _Collector:
@@ -283,9 +287,19 @@ def _parse_feature(
                 out.error(path, line, "Gherkin step before the first '# step:' anchor")
             continue
         _add_line(path, owner, gherkin_step, previous_kind, vocab, out)
+    version = None
+    for comment in doc["comments"]:
+        if match := _VERSION_COMMENT.fullmatch(comment["text"].strip()):
+            line = comment["location"]["line"]
+            if version is not None:
+                out.error(path, line, "duplicate __version__ declaration")
+            elif line >= feature["location"]["line"]:
+                out.error(path, line, "__version__ must appear before Feature")
+            else:
+                version = (match[1], line)
     return _Feature(
         scenario["name"], scenario_line, outline, columns, columns_line, rows, steps, visibility,
-        tuple(row_visibility) if any(rule.features for rule in row_visibility) else (),
+        tuple(row_visibility) if any(rule.features for rule in row_visibility) else (), version,
     )
 
 
@@ -355,6 +369,8 @@ class _LayoutStep:
 
 @dataclass
 class _Layout:
+    version: tuple[str, int] | None = None
+    legacy_version_line: int | None = None
     feature: tuple[str, int] | None = None
     scenario: tuple[str, int] | None = None
     chunks: list[tuple[str, int, list[tuple[str, int]]]] = field(default_factory=list)
@@ -433,8 +449,11 @@ def _parse_layout(path: Path, out: _Collector, text: str | None = None) -> _Layo
         if key not in _TOP_KEYS:
             out.error(path, line, f"unknown key {key!r} (expected one of {sorted(_TOP_KEYS)})")
         elif key == "version":
+            layout.legacy_version_line = line
             if not (isinstance(value, yaml.ScalarNode) and value.value == "1"):
                 out.error(path, line, "unsupported layout version (expected 1)")
+        elif key == "__version__":
+            layout.version = _string(path, value, key, out)
         elif key in ("feature", "scenario"):
             setattr(layout, key, _string(path, value, key, out))
         elif key == "widgets":
@@ -569,6 +588,7 @@ def check_scenario(
     layout_path: Path | str | None = None,
     *,
     vocabulary: Vocabulary | None = None,
+    require_version: bool = False,
 ) -> LoadResult:
     """Load one scenario, collecting every problem instead of stopping at the first.
 
@@ -576,7 +596,7 @@ def check_scenario(
     """
     feature_path = Path(feature_path)
     layout_path = Path(layout_path) if layout_path else _layout_for(feature_path)
-    return _check(feature_path, layout_path, vocabulary)
+    return _check(feature_path, layout_path, vocabulary, require_version=require_version)
 
 
 def check_scenario_text(
@@ -585,6 +605,7 @@ def check_scenario_text(
     *,
     name: str = "scenario",
     vocabulary: Vocabulary | None = None,
+    require_version: bool = False,
 ) -> LoadResult:
     """Like ``check_scenario`` but from the two texts, for hosts that don't keep files.
 
@@ -592,7 +613,10 @@ def check_scenario_text(
     of the layout text must name ``name.feature`` if it has one.
     """
     feature_path = Path(f"{name}.feature")
-    return _check(feature_path, _layout_for(feature_path), vocabulary, feature_text, layout_text)
+    return _check(
+        feature_path, _layout_for(feature_path), vocabulary, feature_text, layout_text,
+        require_version=require_version,
+    )
 
 
 def parse_scenario(
@@ -640,6 +664,8 @@ def _check(
     vocabulary: Vocabulary | None,
     feature_text: str | None = None,
     layout_text: str | None = None,
+    *,
+    require_version: bool = False,
 ) -> LoadResult:
     vocab = vocabulary if vocabulary is not None else default_vocabulary()
     out = _Collector()
@@ -654,6 +680,18 @@ def _check(
         return result
 
     lp, fp = layout_path, feature_path
+    if require_version or feature.version is not None or layout.version is not None:
+        for path, declaration in ((fp, feature.version), (lp, layout.version)):
+            if declaration is None:
+                out.error(path, None, f"missing __version__ (expected {SCENARIO_SCHEMA_VERSION})")
+            elif declaration[0] != SCENARIO_SCHEMA_VERSION:
+                out.error(
+                    path, declaration[1],
+                    f"unsupported __version__ {declaration[0]!r} "
+                    f"(expected {SCENARIO_SCHEMA_VERSION})",
+                )
+        if layout.legacy_version_line is not None:
+            out.error(lp, layout.legacy_version_line, "use __version__ in place of version")
     if layout.feature and layout.feature[0] != fp.name:
         out.error(lp, layout.feature[1], f"feature: {layout.feature[0]!r} but file is {fp.name!r}")
     if layout.scenario and layout.scenario[0] != feature.name:

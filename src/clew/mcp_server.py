@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 from collections.abc import Callable, Mapping
+from pathlib import Path
 from typing import Annotated
 
 from mcp.server.mcpserver import (  # type: ignore[import-not-found,unused-ignore]
@@ -32,6 +33,7 @@ from clew.authoring import AuthoringTools, ToolFailure, folder_sink
 from clew.config import DEFAULT_CATEGORIES, EXPERIMENTAL_CATEGORIES, Matching
 from clew.handoff import PlanningBusy
 from clew.plan_tools import PlanTools, planning_guide
+from clew.refinement import Refinement
 from clew.session import PreviousStepAction
 from clew.telemetry import configure_from_env, extract_context, span
 
@@ -377,8 +379,44 @@ def register_planning(
         return await run("show_plan", ctx, tools.show_plan)
 
 
+def _register_refinement(mcp: MCPServer[None], refinement: Refinement) -> None:
+    async def run(name: str, ctx: Context, call: Callable[[], _Result]) -> _Result:
+        try:
+            return await asyncio.to_thread(_run, name, ctx, call)
+        except (OSError, ValueError, KeyError) as error:
+            raise ToolError(str(error)) from error
+
+    @mcp.tool()
+    async def clewkit_tutor(ctx: Context) -> _Result:  # noqa: DC02 - MCP tool
+        """Read ClewKit's scenario authoring tutor and the configured host context."""
+        return await run("clewkit_tutor", ctx, refinement.tutor)
+
+    @mcp.tool()
+    async def start_refinement(ctx: Context) -> _Result:  # noqa: DC02 - MCP tool
+        """Get the authoring tutor and run the fixed baseline before submitting edits."""
+        return await run("start_refinement", ctx, refinement.start)
+
+    @mcp.tool()
+    async def refine_scenarios(  # noqa: DC02 - MCP tool
+        parent: str, edits: dict[str, tuple[str, str] | None], ctx: Context,
+    ) -> _Result:
+        """Evaluate edits keyed by relative stem, with [feature, layout] or null for deletion."""
+        return await run("refine_scenarios", ctx, lambda: refinement.iterate(parent, edits))
+
+    @mcp.tool()
+    async def refinement_report(run_id: str, ctx: Context) -> _Result:  # noqa: DC02 - MCP tool
+        """Read the saved comparison for one refinement run."""
+        return await run("refinement_report", ctx, lambda: refinement.report(run_id))
+
+    @mcp.tool()
+    async def run_refinement(iterations: int, ctx: Context) -> _Result:  # noqa: DC02 - MCP tool
+        """Give the configured authoring agent the tutor and run up to this many proposals."""
+        return await run("run_refinement", ctx, lambda: refinement.run_loop(iterations))
+
+
 def build_server(
-    tools: AuthoringTools, *, name: str = "clewkit", plan: PlanTools | None = None
+    tools: AuthoringTools, *, name: str = "clewkit", plan: PlanTools | None = None,
+    refinement: Refinement | None = None,
 ) -> MCPServer[None]:
     """ClewKit's own server with the authoring tools registered, plus the plan-review tools
     when the host passes ``plan`` (they need a live ``Session``)."""
@@ -397,22 +435,33 @@ def build_server(
                 if plan is not None
                 else ""
             )
+            + (
+                "\n\nCall start_refinement before editing scenario pairs. It returns the "
+                "ClewKit tutor and baseline. Use clewkit_tutor to reread the instructions."
+                if refinement is not None else ""
+            )
         ),
         log_level="WARNING",
     )
     register(mcp, tools)
     if plan is not None:
         register_planning(mcp, plan)
+    if refinement is not None:
+        _register_refinement(mcp, refinement)
     return mcp
 
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="ClewKit scenario-authoring MCP server (stdio)")
     parser.add_argument("--save-to", help="folder where saved scenarios are written")
+    parser.add_argument(
+        "--refinement-config", type=Path, help="enable refinement tools for this JSON configuration",
+    )
     args = parser.parse_args(argv)
     configure_from_env("clewkit-mcp")
     sink = folder_sink(args.save_to) if args.save_to else None
-    build_server(AuthoringTools(sink=sink)).run("stdio")
+    refinement = Refinement.from_config(args.refinement_config) if args.refinement_config else None
+    build_server(AuthoringTools(sink=sink), refinement=refinement).run("stdio")
 
 
 if __name__ == "__main__":

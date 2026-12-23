@@ -50,6 +50,7 @@ exists and associate it with the real record after creation. See
 [binding records during a plan](planning.md#bind-records-that-will-be-created-during-the-plan).
 
 ```gherkin scenarios/open_shot.feature
+# __version__: 1.0.0
 Feature: Shot browser
   Scenario Outline: Open a shot
     # step: pick-shot
@@ -86,7 +87,7 @@ open. The blue target tells the app where to act. If you add a separate
 “Then the user looks at …” line, give it an orange target to direct attention.
 
 ```yaml scenarios/open_shot.layout.yaml
-version: 1
+__version__: "1.0.0"
 feature: open_shot.feature
 scenario: Open a shot
 start: [shot_list]

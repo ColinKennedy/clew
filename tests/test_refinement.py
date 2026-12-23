@@ -1,0 +1,186 @@
+"""Offline tests for refinement, replay artifacts, and the version gate."""
+
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+from clew.cli import main
+from clew.loader import check_scenario_text
+from clew.refinement import Refinement
+
+FEATURE = """# __version__: 1.0.0
+Feature: Shot browser
+  Scenario: Open a shot
+    # step: open
+    When the user opens the shot
+"""
+LAYOUT = '__version__: "1.0.0"\nsteps:\n  open:\n    blue: shot_list\n'
+
+
+def make_study(tmp_path: Path) -> tuple[Path, Path, Path]:
+    source = tmp_path / "scenarios"
+    source.mkdir()
+    (source / "shot.feature").write_bytes(FEATURE.replace("\n", "\r\n").encode())
+    (source / "shot.layout.yaml").write_text(LAYOUT, encoding="utf-8")
+    evaluate = tmp_path / "evaluate.py"
+    evaluate.write_text(
+        """
+import json
+import sys
+from pathlib import Path
+
+request = json.load(sys.stdin)
+root = Path(request['scenario_directory'])
+improved = '# example:' in (root / 'shot.feature').read_text(encoding='utf-8')
+print(json.dumps([{
+    'case': 'open shot', 'expected': ['shot/open'], 'actual': ['shot/open'],
+    'grade': {'route_score': 1, 'passed': improved, 'end_state_ok': improved},
+}]))
+""",
+        encoding="utf-8",
+    )
+    output = tmp_path / "runs"
+    config = tmp_path / "run.json"
+    config.write_text(json.dumps({
+        "scenarios": "scenarios", "output": "runs", "evaluator": [sys.executable, str(evaluate)],
+    }), encoding="utf-8")
+    return source, output, config
+
+
+def test_schema_declaration_and_pair_lint(tmp_path):
+    assert check_scenario_text(FEATURE, LAYOUT, require_version=True).scenario is not None
+    for feature, layout in [
+        (FEATURE.split("\n", 1)[1], LAYOUT),
+        (FEATURE, LAYOUT.replace("1.0.0", "2.0.0")),
+        ("# __version__: 1.0.0\n" + FEATURE, LAYOUT),
+        (FEATURE, '__version__: "1.0.0"\n' + LAYOUT),
+    ]:
+        result = check_scenario_text(feature, layout, require_version=True)
+        assert result.scenario is None
+        assert any("__version__" in problem.message for problem in result.diagnostics)
+    source, _, _ = make_study(tmp_path)
+    (source / "unrelated.feature").write_text("invalid", encoding="utf-8")
+    assert main(["lint", str(source / "shot.layout.yaml")]) == 0
+    assert main(["lint", str(source)]) == 1
+    (source / "shot.feature").write_text(FEATURE.split("\n", 1)[1], encoding="utf-8")
+    (source / "shot.layout.yaml").write_text(LAYOUT.split("\n", 1)[1], encoding="utf-8")
+    assert main(["lint", str(source / "shot.feature")]) == 1
+    assert main(["lint", str(source / "shot.feature"), "--allow-legacy"]) == 0
+
+
+def test_cli_evaluates_and_applies_explicitly(tmp_path, capsys):
+    source, output, config = make_study(tmp_path)
+    original = (source / "shot.feature").read_bytes()
+    assert main(["refine", str(config), "--start"]) == 0
+    start = json.loads(capsys.readouterr().out)
+    assert "Author routes for user-preferred surfaces" in start["clewkit-tutor"]["instructions"]
+    assert (output / "baseline/scenarios/shot.feature").read_bytes() == original
+
+    edits = tmp_path / "edits.json"
+    edits.write_text(json.dumps({"shot": ["invalid", LAYOUT]}), encoding="utf-8")
+    assert main(["refine", str(config), "--edits", str(edits)]) == 1
+    assert json.loads(capsys.readouterr().out)["diagnostics"]
+    assert {path.name for path in output.iterdir()} == {"baseline"}
+
+    edited = FEATURE.replace("    When", "    # example: pull up the shot\n    When")
+    edits.write_text(json.dumps({"shot": [edited, LAYOUT]}), encoding="utf-8")
+    assert main(["refine", str(config), "--edits", str(edits)]) == 0
+    report = json.loads(capsys.readouterr().out)
+    run_id = report["run_id"]
+    assert report["improved_outcomes"] == 1
+    assert report["recommended"] is True
+    assert (source / "shot.feature").read_bytes() == original
+    assert main(["refine", str(config), "--apply", run_id]) == 0
+    assert (source / "shot.feature").read_bytes() == edited.encode()
+    assert Refinement.from_config(config).apply(run_id)["applied"] == []
+
+
+def test_apply_reports_conflicts_before_writing(tmp_path):
+    source, _, config = make_study(tmp_path)
+    runner = Refinement.from_config(config)
+    runner.start()
+    report = runner.iterate("baseline", {"shot": (FEATURE, LAYOUT)})
+    original = "uncommitted edit"
+    (source / "shot.feature").write_text(original, encoding="utf-8")
+    with pytest.raises(ValueError, match="changed since baseline"):
+        runner.apply(str(report["run_id"]))
+    assert (source / "shot.feature").read_text(encoding="utf-8") == original
+
+
+def test_loop_repairs_invalid_edits_and_reports_visibility(tmp_path):
+    _, _, config = make_study(tmp_path)
+    settings = json.loads(config.read_text(encoding="utf-8"))
+    agent = tmp_path / "agent.py"
+    agent.write_text(
+        r"""
+import json
+import sys
+
+request = json.load(sys.stdin)
+assert 'preferred surfaces' in request['system_prompt']
+feature, layout = request['scenarios']['shot']
+if not request['diagnostics']:
+    feature = 'invalid'
+else:
+    feature = feature.replace('Feature:', '@hide:agent\nFeature:', 1)
+    feature = feature.replace('    When', '    # example: open this shot\n    When', 1)
+print(json.dumps({'edits': {'shot': [feature, layout]}}))
+""",
+        encoding="utf-8",
+    )
+    settings["agent"] = [sys.executable, str(agent)]
+    config.write_text(json.dumps(settings), encoding="utf-8")
+    results = Refinement.from_config(config).run_loop(2)
+    rejected, accepted = results["iterations"]
+    assert rejected["diagnostics"]
+    assert accepted["recommended"]
+    visibility = accepted["visibility"]["shot"]
+    assert visibility["before"]["agent"] == [0]
+    assert "agent" not in visibility["after"]
+    assert visibility["after"]["test"] == [0]
+
+
+def test_disappearing_case_is_coverage_loss(tmp_path):
+    source, _, config = make_study(tmp_path)
+    evaluator = source.parent / "evaluate.py"
+    evaluator.write_text(
+        evaluator.read_text(encoding="utf-8").replace(
+            "improved = ", "if '@hide:agent' in (root / 'shot.feature').read_text():\n"
+            "    print('[]')\n    raise SystemExit\nimproved = ",
+        ),
+        encoding="utf-8",
+    )
+    runner = Refinement.from_config(config)
+    runner.start()
+    candidate = FEATURE.replace("Feature:", "@hide:agent\nFeature:")
+    result = runner.iterate("baseline", {"shot": (candidate, LAYOUT)})
+    assert result["coverage"] == {"missing": ["open shot"], "added": []}
+    assert result["recommended"] is False
+
+
+def test_mcp_refinement_is_opt_in(tmp_path):
+    pytest.importorskip("mcp")
+    import asyncio
+
+    from clew.authoring import AuthoringTools
+    from clew.mcp_server import build_server
+
+    _, _, config = make_study(tmp_path)
+    default = build_server(AuthoringTools())
+    enabled = build_server(AuthoringTools(), refinement=Refinement.from_config(config))
+
+    async def run():
+        assert "start_refinement" not in {tool.name for tool in await default.list_tools()}
+        assert {"clewkit_tutor", "start_refinement", "refine_scenarios", "run_refinement"} <= {
+            tool.name for tool in await enabled.list_tools()
+        }
+        start = await enabled.call_tool("start_refinement", {})
+        assert "clewkit-tutor" in str(start)
+        invalid = await enabled.call_tool(
+            "refine_scenarios", {"parent": "baseline", "edits": {"shot": ["invalid", LAYOUT]}},
+        )
+        assert "diagnostics" in str(invalid)
+
+    asyncio.run(run())

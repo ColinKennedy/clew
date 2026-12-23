@@ -1,3 +1,4 @@
+# __version__: 1.0.0
 Feature: Review a version
 
   Scenario Outline: Play a version of a shot

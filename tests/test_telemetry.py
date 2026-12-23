@@ -138,6 +138,26 @@ def test_compare_identical_screens_and_actions(tmp_path, monkeypatch) -> None:
     assert not (tmp_path / "invalid.tsv").exists()
 
 
+def test_refinement_traces_validation_and_evaluation(tmp_path) -> None:
+    from clew.refinement import Refinement
+    from test_refinement import FEATURE, LAYOUT, make_study
+
+    _, _, config = make_study(tmp_path)
+    _EXPORTER.clear()
+    runner = Refinement.from_config(config)
+    runner.start()
+    report = runner.iterate("baseline", {"shot": (FEATURE, LAYOUT)})
+    runner.apply(str(report["run_id"]))
+    assert {
+        "clew.refinement.load_config", "clew.refinement.read_inventory",
+        "clew.refinement.read_results", "clew.refinement.start", "clew.refinement.lint",
+        "clew.refinement.snapshot", "clew.refinement.write_pair", "clew.refinement.command",
+        "clew.refinement.collect_results", "clew.refinement.iterate", "clew.refinement.apply",
+        "clew.refinement.apply_files", "clew.refinement.tutor", "clew.refinement.read_tutor",
+        "clew.refinement.lock", "clew.refinement.visibility", "clew.refinement.read_inputs",
+    } <= set(names())
+
+
 def test_span_records_attributes_and_errors() -> None:
     _EXPORTER.clear()
     with pytest.raises(ValueError), span("clew.test.work", clew_item_count=3, clew_skip=None):
