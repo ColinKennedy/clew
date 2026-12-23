@@ -86,7 +86,7 @@ The sets overlap. Compare before and after within a row.
 
 ## AI calls and automatic completion
 
-- [Individual chat commands in QMLTest](individual-chat-comparison.md) compares
+- [Individual chat commands](individual-chat-comparison.md) compares
   three consecutive messages using ClewKit and full A2UI.
 
 [`classic` remains the default](../planning.md#choose-matching-over-mcp).
