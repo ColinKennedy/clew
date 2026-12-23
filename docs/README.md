@@ -28,7 +28,7 @@ Each code block gives the full contents of the named file. Create the
 | Add Next, Previous and autoplay | [Playback](playback.md) |
 | Display controls in Qt or a browser | [Qt and browser overlays](overlays.md) |
 | Embed a plan card in a QML chat | [QML plan card](overlays.md#qml-plan-card) |
-| Compare agents, routes and weights | [Agent evaluation](evaluation.md) |
+| Tune ranking thresholds or compare agentic runs | [Choose an evaluation report](evaluation.md#choose-an-evaluation-report) |
 
 ## Required 1. Describe what should happen
 

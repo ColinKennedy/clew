@@ -162,6 +162,24 @@ Chromium, three text-tagged runs with two prompt conditions retained
 their review markers and timelines. Scenario and condition filtering
 changed the attempt counts and the enabled marker selected its saved route.
 
+The public guide previously named the threshold dashboard and the
+evaluation matrix. The companion dashboard was described in design
+history, where readers had no output filename or command to find it.
+The [report chooser](../evaluation.md#choose-an-evaluation-report) now
+names both dashboards, their inputs and outputs, and where each report
+fits alongside the matrix grid.
+
+The attempt table exposed aggregate scores without showing which groups
+improved relative to a chosen run or prompt, and inspecting a repeat
+required the selector above the table. The table now shows signed
+changes against a reference under the same case and guidance. A run
+reference holds the evaluator condition fixed, and a condition reference
+holds the run tag fixed. Select a row to open an attempt or use its
+repeat buttons to open an exact trace.
+Chromium verification used tagged review results to check both reference
+types, gain and regression badges, and selection by row. A separate
+multi-repeat report verified keyboard selection of the second repeat.
+
 A local MCP harness can configure a study during an existing connection
 through `configure_refinement`. Selecting a study by ID lets a harness
 switch projects without restarting the server. The inline configuration

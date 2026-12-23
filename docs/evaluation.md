@@ -1,8 +1,19 @@
-# Optional · Test an agent against a known route
+# Evaluate planning and agentic runs
 
 Use [the planning lesson](planning.md) to create `shot-index` and
 `ranking.yaml`. This lesson checks two different things. Did the agent
 take the expected route? Did the app actually select the right shot?
+
+## Choose an evaluation report
+
+| Report | Use it to answer | How to open it |
+|---|---|---|
+| [Threshold dashboard](#test-settings-models-and-prompts-in-ci) | How do ranking weights or cutoffs affect which routes the planner picks? The graphs show setting sweeps, right and wrong routes, and which requests changed. | Run `clew thresholds CONFIG --output REPORT` and open `REPORT/thresholds.html`. |
+| [Agentic dashboard](#agentic-dashboard) | Which scenarios pass reliably across recorded attempts? The dot plots show individual scores and optional AI reviews. Select a dot for the route and action timeline. | Open `views.html` from an agentic matrix run or a refinement comparison. For saved results, run `clew plot matrix.json --agentic --output views.html`. |
+
+Agentic runs also produce `matrix.html`, a grid for comparing two axes
+at a time, such as run tag and system prompt. Use `views.html` for the
+per-scenario pass counts, dot plots, and attempt timelines.
 
 ## Required for evaluation · Describe the expected result
 
@@ -274,15 +285,31 @@ and efficiency from 0 to 1, a reason and optional zero-based event indices.
 Return `{"abstain": true, "reason": "..."}` if evidence is insufficient.
 The report preserves the assessment when review fails.
 
+### Agentic dashboard
+
+Open `views.html` for the agentic dashboard. It reports passes over
+attempts for each scenario and condition, plots the score for each
+repeat, and opens the recorded route and action timeline when you select
+a dot. An optional route judge adds the **Route score vs. review
+fulfillment** plot. Use **Run tag** and **Condition** to compare batches
+and prompt variants. Refinement comparisons open this same dashboard.
+
+Under **All attempts**, choose a reference run tag or evaluator condition.
+The table colors gains and regressions in pass rate, median route score,
+and median review fulfillment. Each comparison holds the scenario,
+guidance and other axis fixed. Select a table row to open an attempt, or
+select a specific **Repeat** in that row.
+
+Run `clew plot matrix.json --agentic --output views.html` to regenerate it
+from saved attempts, including any existing judge results.
+
 With `clewkit[ci]`, run `clew plot matrix.json --output matrix.png` to
 regenerate a chart from saved results. The chart plots each attempted case
 and condition, shows individual scores and means, and prints available
 scores over total attempts. Matrix HTML offers selectable metrics and each
 cell links to its recorded attempts.
-Use an `.html` output path with `clew plot` to rebuild the interactive
-matrix from saved results without the plotting extra. Add `--agentic` to
-write the companion dashboard with linked score dots, pass counts,
-review fulfillment, and recorded action timelines.
+Run `clew plot matrix.json --output matrix.html` to rebuild that grid.
+Both HTML reports work without the plotting extra.
 
 ### Tag batches for comparison
 

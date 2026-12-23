@@ -6,9 +6,11 @@
 <link rel="icon" href="data:,">
 <style>
 :root{color-scheme:dark;--canvas:#101921;--surface:#17232c;--soft:#1d3039;--host:#222e39;--ink:#e6eff4;--muted:#afc3ce;
-  --line:#3b4e59;--accent:#80d8d6;--warm:#ffc08c;--warn-bg:#39261e;--tooltip-bg:#22323e;--tooltip-shadow:#0008}
+  --line:#3b4e59;--accent:#80d8d6;--warm:#ffc08c;--warn-bg:#39261e;--tooltip-bg:#22323e;--tooltip-shadow:#0008;
+  --gain:#a5e9bd;--gain-bg:#183b30;--loss:#ffb6aa;--loss-bg:#462d31}
 :root[data-theme="light"]{color-scheme:light;--canvas:#f3f7f8;--surface:#fff;--soft:#eaf4f5;--host:#f3f6f9;--ink:#112635;
-  --muted:#415a6a;--line:#ccdbe3;--accent:#006a70;--warm:#793b1b;--warn-bg:#fff0df;--tooltip-bg:#f5fafc;--tooltip-shadow:#11263526}
+  --muted:#415a6a;--line:#ccdbe3;--accent:#006a70;--warm:#793b1b;--warn-bg:#fff0df;--tooltip-bg:#f5fafc;--tooltip-shadow:#11263526;
+  --gain:#175637;--gain-bg:#def4e6;--loss:#8b3028;--loss-bg:#fbe6e2}
 *{box-sizing:border-box}body{margin:0;background:var(--canvas);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
 main{max-width:2440px;margin:auto;padding:clamp(16px,2vw,32px) clamp(16px,2.5vw,56px)}
 h1,h2,h3,h4,p{margin:0}h1{font-size:clamp(28px,4vw,44px);letter-spacing:-.04em}
@@ -49,6 +51,16 @@ td,th{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}th{
   #summary td:not([data-column="scenario"]):not([data-column="tag"]){white-space:nowrap}
 }
 .bad-cell{background:var(--warn-bg);color:var(--warm)}
+.compare-controls{display:flex;align-items:end;flex-wrap:wrap;gap:7px 14px;margin:12px 0}
+.compare-controls[hidden]{display:none}
+.change-list,.attempt-list{display:flex;flex-wrap:wrap;gap:4px}
+.change-badge{display:inline-block;border-radius:5px;padding:2px 6px;font-size:12px;font-weight:650;white-space:nowrap}
+.gain{color:var(--gain);background:var(--gain-bg)}.loss{color:var(--loss);background:var(--loss-bg)}
+.attempt-button{padding:3px 7px;font-size:12px;white-space:nowrap}
+#summary tr[data-attempts]{cursor:pointer}
+#summary tr[data-attempts]:hover,#summary tr[data-attempts]:focus-visible{background:var(--soft)}
+#summary tr.selected-attempt{box-shadow:inset 3px 0 var(--accent);background:var(--soft)}
+.attempt-button[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
 .point-loss{background:var(--warn-bg);color:var(--warm);border-radius:4px;padding:1px 4px}
 .legend-item{padding:2px 6px;margin:4px 4px 0 0}
 .legend-item[aria-pressed="false"]{text-decoration:line-through;border-style:dashed}
@@ -131,7 +143,11 @@ svg text{fill:var(--ink);font:11px system-ui,sans-serif}svg .better{fill:var(--a
 <div class="column-list" id="column-list"></div>
 </details>
 </div>
-<p>Bold cells flag a failure or a drop compared with other attempts of the same case. Hover over a cell for its reason.</p>
+<div class="compare-controls" id="compare-controls" hidden>
+<label for="compare-reference">Compare with <select id="compare-reference"></select></label>
+<span class="change-badge gain">↑ Improved</span><span class="change-badge loss">↓ Regressed</span>
+</div>
+<p>Select a row to open an attempt, or choose a repeat in that row. Bold cells flag issues.</p>
 <div class="scroll"><table id="summary"></table></div>
 <p id="paired"></p></section>
 <section class="panel" id="tag-panel" hidden><h3>Route score by run tag</h3>
@@ -174,6 +190,25 @@ function conditionText(row){
     .map(([key,value])=>(conditionNames[key]??key)+": "+(value||"default")).join(" · ")||"Default condition";
 }
 const conditions=new Map(rows.map(row=>[conditionOf(row),conditionText(row)]));
+const comparisonReference=el("compare-reference");
+const references=new Map();
+if(tags.length>1)for(const runTag of tags){
+  references.set("tag:"+JSON.stringify(runTag),{by:"tag",value:runTag,label:"Run tag: "+(runTag??"Untagged")});
+}
+if(conditions.size>1)for(const [condition,label] of conditions){
+  references.set("condition:"+condition,{by:"condition",value:condition,label});
+}
+const defaultReference=references.keys().next().value??"";
+const groupKey=(row,runTag=tagOf(row),condition=conditionOf(row))=>
+  JSON.stringify([row.case,row.guidance,runTag,condition]);
+const summaryGroups=new Map(summary.map(group=>[groupKey(group),group]));
+const runIndices=new Map(rows.map((row,index)=>[row,index]));
+const attemptsByGroup=new Map();
+for(const row of rows){
+  const key=groupKey(row);
+  if(!attemptsByGroup.has(key))attemptsByGroup.set(key,[]);
+  attemptsByGroup.get(key).push(row);
+}
 const title=r=>r.case+" · "+r.guidance+" · repeat "+r.repeat+
   (tagOf(r)?" · "+tagOf(r):tags.length>1?" · Untagged":"")+
   (conditions.size>1?" · "+conditionText(r):"");
@@ -320,6 +355,8 @@ setOptions(el("case"),[["","All scenarios"],...distinct(rows.map(r=>r.case)).sor
 setOptions(el("guidance"),[["","All guidance"],...modes.map(v=>[v,v])]);
 setOptions(el("run-tag"),[["","All tags"],...tags.map(v=>[JSON.stringify(v),v??"Untagged"])]);
 setOptions(el("condition"),[["","All conditions"],...[...conditions].sort((a,b)=>alphabetical(a[1],b[1]))]);
+setOptions(comparisonReference,[...references].map(([key,reference])=>[key,reference.label]));
+el("compare-controls").hidden=!references.size;
 const guidanceHelp={
   intent:"Request only. The agent gets the task as written.",
   "intent-outcome":"Request and any declared end requirements.",
@@ -354,9 +391,7 @@ const matches=r=>(!el("case").value||el("case").value===r.case)&&
 function range(group,key){
   const n=group[key+"_n"];return n ? number(group[key+"_median"])+" ["+number(group[key+"_min"])+", "+number(group[key+"_max"])+"]" : "—";
 }
-function summaryCells(g){
-  const attempts=rows.filter(row=>row.case===g.case&&row.guidance===g.guidance&&
-    tagOf(row)===tagOf(g)&&conditionOf(row)===conditionOf(g));
+function summaryCells(g,attempts){
   const routeBelow=attempts.some(row=>
     (row.grade?.route_score<row.grade?.threshold)
     ||belowPeers(row,peer=>peer.grade?.route_score,0.2));
@@ -388,9 +423,11 @@ function summaryCells(g){
 }
 const summaryColumns={
   scenario:["Scenario","The Gherkin scenario exercised by these attempts."],
+  attempts:["Attempts","Open an individual repeat and inspect its route and timeline."],
   guidance:["Guidance","The information provided with the agent's request."],
   tag:["Run tag","The batch label, such as a date or release version."],
   condition:["Condition","The agent, prompt and ranking settings that distinguish these attempts."],
+  change:["Change vs. reference","Pass-rate change in percentage points, plus median route and review changes where scored."],
   passed:["Passed","Attempts passing the route cutoff and any required end-state checks, over all attempts."],
   end:["End checks","Attempts meeting all declared end requirements over attempts with such requirements."],
   route:["Route median [range]","Median route score, followed by the lowest and highest recorded scores. Scores run from 0 to 1."],
@@ -404,7 +441,7 @@ const summaryColumns={
 };
 const defaultOrder=Object.keys(summaryColumns);
 const defaultVisibility=defaultOrder.filter(id=>!["outcome","efficiency","seconds"].includes(id)&&
-  (id!=="condition"||conditions.size>1));
+  (id!=="condition"||conditions.size>1)&&(id!=="change"||references.size>0));
 let columnOrder=[...defaultOrder],visibleColumns=new Set(defaultVisibility),movingColumn=null,menuColumn=null;
 const shownColumns=()=>columnOrder.filter(id=>visibleColumns.has(id));
 function closeColumnMenu(){
@@ -494,6 +531,37 @@ for(const id of defaultOrder){
     updateUrl();
   };
 }
+function changesFromReference(group){
+  const reference=references.get(comparisonReference.value);
+  if(!reference)return {label:"—",scores:[]};
+  const key=reference.by==="tag"?groupKey(group,reference.value):
+    groupKey(group,tagOf(group),reference.value);
+  const baseline=summaryGroups.get(key);
+  if(!baseline)return {label:"No matching reference",scores:[]};
+  if(baseline===group)return {label:"Reference",scores:[]};
+  const scores=[];
+  for(const [label,current,previous,precision] of [
+    ["pp pass",100*group.passed/group.attempts,100*baseline.passed/baseline.attempts,1],
+    ["route",group.route_median,baseline.route_median,2],
+    ["review",group.fulfillment_median,baseline.fulfillment_median,2]
+  ]){
+    if(!Number.isFinite(current)||!Number.isFinite(previous))continue;
+    const change=Number((current-previous).toFixed(precision));
+    if(!change)continue;
+    const gain=change>0;
+    scores.push({text:(gain?"↑ +":"↓ −")+Math.abs(change)+" "+label,style:gain?"gain":"loss"});
+  }
+  return {label:scores.length?"":"No change",scores};
+}
+function highlightSummary(){
+  const active=el("attempt").value;
+  for(const row of el("summary").querySelectorAll("tr[data-attempts]")){
+    row.classList.toggle("selected-attempt",row.dataset.attempts.split(" ").includes(active));
+  }
+  for(const button of el("summary").querySelectorAll("button[data-attempt]")){
+    button.setAttribute("aria-pressed",String(button.dataset.attempt===active));
+  }
+}
 function summaryTable(){
   hideTooltip();
   closeColumnMenu();
@@ -506,11 +574,43 @@ function summaryTable(){
   let visible=0;
   const groups=summary.filter(matches);
   for(const g of groups){
-    const cells=summaryCells(g);
-    if(el("bad-only").checked&&!columns.some(id=>cells[id][1]))continue;
+    const attempts=attemptsByGroup.get(groupKey(g))??[];
+    const cells=summaryCells(g,attempts),changes=changesFromReference(g);
+    const flagged=columns.some(id=>cells[id]?.[1])||
+      (columns.includes("change")&&changes.scores.some(score=>score.style==="loss"));
+    if(el("bad-only").checked&&!flagged)continue;
     visible++;
     const tr=tag(body,"tr");
+    tr.dataset.attempts=attempts.map(row=>runIndices.get(row)).join(" ");
+    const openRow=()=>{
+      const current=rows[Number(el("attempt").value)];
+      chooseAttempt(attempts.includes(current)?current:attempts[0]);
+    };
+    tr.onclick=event=>{
+      if(!event.target.closest("button")&&(window.getSelection()?.isCollapsed??true))openRow();
+    };
+    if(!columns.includes("attempts")){
+      tr.tabIndex=0;
+      tr.onkeydown=event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();openRow()}};
+    }
     for(const id of columns){
+      if(id==="change"||id==="attempts"){
+        const cell=tag(tr,"td");cell.dataset.column=id;
+        if(id==="change"){
+          if(changes.label)tag(cell,"span",changes.label,"muted");
+          const badges=tag(cell,"div",null,"change-list");
+          for(const score of changes.scores)tag(badges,"span",score.text,"change-badge "+score.style);
+        }else{
+          const buttons=tag(cell,"div",null,"attempt-list");
+          for(const row of attempts){
+            const button=tag(buttons,"button","Repeat "+row.repeat,"attempt-button");
+            button.type="button";button.dataset.attempt=runIndices.get(row);
+            button.setAttribute("aria-label","Open "+title(row));
+            button.onclick=()=>chooseAttempt(row);
+          }
+        }
+        continue;
+      }
       const [value,reason]=cells[id];
       const cell=tag(tr,"td",reason?null:value,reason?"bad-cell":null);
       cell.dataset.column=id;
@@ -522,6 +622,7 @@ function summaryTable(){
   }
   if(!visible)tag(tag(body,"tr"),"td",el("bad-only").checked?
     "No flagged result rows match these filters.":"No result rows match these filters.").colSpan=columns.length;
+  highlightSummary();
   const pairs=new Map();
   for(const r of rows.filter(r=>(!el("case").value||el("case").value===r.case)&&
     (!el("run-tag").value||el("run-tag").value===JSON.stringify(tagOf(r)))&&
@@ -841,7 +942,7 @@ function selectedPanels(){
     el("selected-request").textContent=row.reference?.request??"";
     el("selected-start").textContent=describeStart(row);
   }
-  route(row);timeline(row);
+  route(row);timeline(row);highlightSummary();
 }
 function render(previous=el("attempt").value){
   hideTooltip();
@@ -867,6 +968,9 @@ function updateUrl(replace=false){
   if(columns.join()!==defaultVisibility.join())params.set("columns",columns.join());
   for(const id of ["case","guidance","metric","condition"])params.set(id,el(id).value);
   if(el("run-tag").value)params.set("tag",el("run-tag").value);
+  if(comparisonReference.value&&comparisonReference.value!==defaultReference){
+    params.set("reference",comparisonReference.value);
+  }
   if(el("bad-only").checked)params.set("bad","1");
   for(const mode of modes)if(hiddenModes.has(mode))params.append("hide",mode);
   if(el("attempt").value!==""){
@@ -887,6 +991,8 @@ function restoreUrl(){
   const columns=validIds("columns");
   visibleColumns=new Set(columns.length?columns:defaultVisibility);
   el("bad-only").checked=params.get("bad")==="1";
+  const reference=params.get("reference");
+  comparisonReference.value=references.has(reference)?reference:defaultReference;
   hiddenModes.clear();
   for(const mode of params.getAll("hide"))if(modes.includes(mode))hiddenModes.add(mode);
   for(const id of ["case","guidance","metric","run-tag","condition"]){
@@ -909,6 +1015,7 @@ el("theme-toggle").onclick=()=>{
   updateUrl();
 };
 for(const id of ["case","guidance","run-tag","condition"])el(id).onchange=()=>{render();updateUrl()};
+comparisonReference.onchange=()=>{summaryTable();updateUrl()};
 el("metric").onchange=()=>{dotPlot(rows.filter(matches));updateUrl()};
 const comboLabels={case:"Scenario",guidance:"Guidance","run-tag":"Run tag",condition:"Condition",
   attempt:"Attempt",metric:"Horizontal score"};
@@ -1083,7 +1190,7 @@ el("attempt").onchange=()=>{selectedPanels();updateUrl()};
 el("bad-only").onchange=()=>{summaryTable();updateUrl()};
 window.addEventListener("popstate",restoreUrl);
 window.addEventListener("hashchange",restoreUrl);
-for(const select of document.querySelectorAll("select"))initCombo(select);
+for(const select of document.querySelectorAll("select"))if(select!==comparisonReference)initCombo(select);
 document.addEventListener("pointerdown",event=>{
   if(openCombo&&!openCombo.control.contains(event.target))openCombo.close();
   if(!el("column-order-menu").contains(event.target)&&!event.target.closest(".column-handle"))closeColumnMenu();
