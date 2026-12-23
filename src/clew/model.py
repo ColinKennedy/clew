@@ -12,6 +12,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 
 from clew.schemes import parse_reference
+from clew.visibility import Visibility
 
 __all__ = [
     "WILDCARD",
@@ -288,6 +289,9 @@ class Scenario:
     start: frozenset[str] = frozenset()
     examples: tuple[Mapping[str, str], ...] = ()
     feature: str | None = None
+    visibility: Visibility = field(default_factory=Visibility)
+    example_visibility: tuple[Visibility, ...] = ()
+    """Visibility in original row order, or empty when every row uses the default."""
 
     def step(self, step_id: str) -> Step:
         for step in self.steps:

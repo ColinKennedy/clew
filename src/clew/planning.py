@@ -83,6 +83,7 @@ from clew.ranking import (
 from clew.telemetry import annotate, traced
 from clew.telemetry import span as otel_span
 from clew.typed import contradicts, fixed_names, typed_names
+from clew.visibility import Feature, visible_to
 from clew.vocabulary import Vocabulary
 
 __all__ = [
@@ -585,6 +586,10 @@ class Planner:
         if self.batch_judge is None and isinstance(self.judge, BatchJudge):
             self.batch_judge = self.judge
         self.lib = Library(library)
+        searchable = visible_to(library, Feature.SEARCH)
+        self._search_steps = {
+            key: step for key, step in self.lib.steps.items() if key[0] in searchable
+        }
         self.ui_surfaces = dict(ui_surfaces or {})
         self._experimental = not set(EXPERIMENTAL_CATEGORIES).isdisjoint(self.config.categories)
         self._chunk_pairs = {
@@ -597,9 +602,9 @@ class Planner:
         self.text_slots = frozenset(text_slots)
         self._phrases = (
             self._phrase_index
-            if any(step.phrases for step in self.lib.steps.values()) else None
+            if any(step.phrases for step in self._search_steps.values()) else None
         )
-        self._all_have_phrases = all(step.phrases for step in self.lib.steps.values())
+        self._all_have_phrases = all(step.phrases for step in self._search_steps.values())
         if problems := index.verify(library):
             warnings.warn(
                 "clew: index is out of sync with the library: " + "; ".join(problems),
@@ -609,7 +614,7 @@ class Planner:
         # Docs whose steps all exist in the library, and the step doc of each step.
         self._usable = np.array(
             [
-                doc.scenario in library
+                doc.scenario in searchable
                 and all((doc.scenario, s) in self.lib.steps for s in doc.step_ids)
                 for doc in index.docs
             ],
@@ -619,13 +624,13 @@ class Planner:
         self._step_doc = {
             (doc.scenario, doc.step_ids[0]): i
             for i, doc in enumerate(index.docs)
-            if doc.level == "step"
+            if doc.level == "step" and self._usable[i]
         }
 
     @cached_property
     def _phrase_index(self) -> PhraseIndex:
         """A lone authored action can name its owner even without alternate phrases."""
-        return CommandIndex(self.lib.steps, self.text_slots)
+        return CommandIndex(self._search_steps, self.text_slots)
 
     @classmethod
     def from_paths(
@@ -655,6 +660,8 @@ class Planner:
             model_path=config.model_path,
         )
         if libraries.index is None:
+            if libraries.scenarios:
+                raise ValueError("no scenarios are visible to search in the given paths")
             raise ValueError("no scenarios found in the given paths")
         return cls(
             libraries.scenarios,
@@ -1667,7 +1674,9 @@ class _PhraseRoute:
                     if parent or value != f"<{kind}>":
                         return False
                     parent = index.selection(kind, scenario)
-                    if not parent:
+                    if not parent or not self.planner.lib.scenarios[scenario].visibility.allows(
+                        Feature.FILL
+                    ):
                         return False
                     guard[kind] = None
         if parent:
@@ -1860,6 +1869,8 @@ class _PhraseRoute:
             slots=unbound,
         )
         primary = ref == match.ref
+        if not primary and not lib.scenarios[scenario].visibility.allows(Feature.FILL):
+            return False
         if primary and match.qualifier:
             # Never leave the generic relative key on a scoped selection.
             # Match the actual row in both the action and the observed result.

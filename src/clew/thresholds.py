@@ -37,7 +37,7 @@ import yaml
 from numpy.typing import NDArray
 
 from clew.config import Matching, RankingConfig
-from clew.evaluation import Case, load_cases, write_json
+from clew.evaluation import Case, check_expected_visibility, load_cases, write_json
 from clew.index import DEFAULT_MODEL, Embedder, SearchIndex
 from clew.loader import load_library
 from clew.model import ObservedState, Scenario, Step
@@ -578,6 +578,8 @@ def run_thresholds(
             with span("clew.thresholds.observe", clew_cases=len(cases)):
                 cases = [replace(case, state=host.observe(case)) for case in cases]
         library = load_library(test.scenarios, vocabulary=host.vocabulary)
+        for case in cases:
+            check_expected_visibility(case, library)
         embedder = Embedder(DEFAULT_MODEL) if test.embeddings else None
         if embedder is not None and not embedder.available:
             raise ValueError(f"the embedding model is unavailable: {embedder.failure}")

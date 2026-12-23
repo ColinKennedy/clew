@@ -76,6 +76,31 @@ Expected output for the first lesson:
 
 A parse problem is reported for every file at once, with the file and line.
 
+## Choose where a scenario appears
+
+Add `@only:picker` above the Gherkin Feature or Scenario to make a walkthrough
+appear only in the scenario picker. Use `@hide:search,agent` to keep it out of
+search and agent test discovery while allowing other features to discover it.
+Use one visibility tag per scenario file, either on the Feature or the
+Scenario. Untagged scenarios are visible everywhere.
+
+| Name | Where the scenario is discoverable |
+| --- | --- |
+| `search` | Keyword search, the vector index and alternate request phrases |
+| `fill` | Curated steps that repair missing requirements in plans |
+| `guide` | The task list in the planning prompt |
+| `picker` | The playback scenario list and downstream scenario widgets |
+| `test` | Pytest and unittest scenario replays |
+| `agent` | Agent test discovery |
+| `x-<name>` | A feature defined by the host, such as `x-docs` |
+| `all` | All features. Use `@hide:all` for a draft |
+
+Tag an individual Examples table with `test` or `agent` to narrow discovery
+for its rows within the scenario's existing visibility. Explicitly loading a
+scenario by name still works. Lint and comparison can inspect every scenario.
+If a prebuilt index is missing a scenario you just made searchable, rebuild
+it with `clew index`.
+
 ## Everyday commands
 
 | Command | Use it to |

@@ -23,6 +23,7 @@ from clew.planning import Plan, PlannedStep, Planner, RevisionNeedsGuidance
 from clew.session import PreviousStepAction, Proposal, Session
 from clew.telemetry import span, state_change, traced
 from clew.tracking import GapRequest, StepProgress, TrackerEvent
+from clew.visibility import Feature, visible_to
 
 __all__ = ["PlanTools", "planning_guide"]
 
@@ -37,7 +38,7 @@ def planning_guide(planner: Planner) -> str:
     Add it to the prompt of an agent that has the planning tools. Build it again after the
     scenarios change. The list is capped so a large library cannot flood the prompt.
     """
-    scenarios = list(planner.lib.scenarios.values())
+    scenarios = list(visible_to(planner.lib.scenarios, Feature.GUIDE).values())
     lines = []
     for scenario in scenarios[:_GUIDE_TASKS]:
         examples = [step.phrases[0] for step in scenario.steps if step.phrases][:_GUIDE_EXAMPLES]

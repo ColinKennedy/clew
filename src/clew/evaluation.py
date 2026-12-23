@@ -36,6 +36,7 @@ from clew.telemetry import annotate, extract_context, span, trace_carrier, trace
 from clew.testing import ScenarioTest
 from clew.tracking import TrackingConfig
 from clew.turn_scoring import ReferenceEnd, ReferenceStep, assess, freeze_end, reference_steps
+from clew.visibility import Feature
 
 
 @dataclass(frozen=True)
@@ -213,11 +214,23 @@ class _ContextStep(TypedDict):
     layout: NotRequired[list[_ContextChange]]
 
 
+def check_expected_visibility(case: Case, library: Mapping[str, Scenario]) -> None:
+    """Check that an explicit benchmark route can be found by search or repair."""
+    for ref in case.expected:
+        name, _, _ = ref.rpartition("/")
+        scenario = library.get(name)
+        if scenario is not None and not any(
+            scenario.visibility.allows(feature) for feature in (Feature.SEARCH, Feature.FILL)
+        ):
+            raise ValueError(f"{case.name}: expected step {ref!r} is hidden from search and fill")
+
+
 def _expected_steps(case: Case, planner: Planner | None) -> list[Step]:
     if case.steps:
         return list(case.steps)
     if planner is None:
         raise ValueError("a request fixture needs a planner to resolve its steps")
+    check_expected_visibility(case, planner.lib.scenarios)
     return [
         planner.lib.steps[(scenario, step)]
         for scenario, _, step in (ref.rpartition("/") for ref in case.expected)
@@ -480,8 +493,8 @@ def evaluate(
         stored["tag"] = tag
     results: list[Result] = []
     for case in cases:
-        cache = _cache_steps(case, planner) if cache_steps else []
         steps = _expected_steps(case, planner)
+        cache = _cache_steps(case, planner) if cache_steps else []
         allowed = route_widgets(steps)
         if case.end is not None:
             allowed |= case.end.open | case.end.collapsed | case.end.hidden

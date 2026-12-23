@@ -9,6 +9,7 @@ current code. See the [layout and playback checklist](docs/design/layout-regress
 
 - **Host** — Application that owns the UI and decides how to act on steps.
 - **Scenario** — Human-written workflow that supplies reusable steps.
+- **Scenario visibility** — Gherkin rules that control which ClewKit or host features discover a scenario.
 - **Step** — One authored action or observation with optional checks.
 - **Target** — Stable address that tells the host which control or row to use.
 - **Blue** — Action target that identifies where the user should interact.

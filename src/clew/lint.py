@@ -12,6 +12,7 @@ import yaml
 from clew.loader import Diagnostic, WidgetRef, check_scenario, find_scenarios
 from clew.schemes import SchemeDiagnostic, check_target, handler, split_scheme
 from clew.telemetry import span
+from clew.visibility import Feature
 from clew.vocabulary import Vocabulary
 
 __all__ = ["Catalog", "LintReport", "lint"]
@@ -142,6 +143,10 @@ def lint(
     for path in features:
         result = check_scenario(path, vocabulary=vocabulary)
         diagnostics.extend(result.diagnostics)
+        if result.scenario is not None:
+            rule = result.scenario.visibility
+            if rule.allows(Feature.GUIDE) and not rule.allows(Feature.SEARCH):
+                warnings.append(Diagnostic(path, None, "visible to guide but hidden from search"))
         if catalog is not None:
             diagnostics.extend(catalog.check(result.widget_refs))
         for ref in result.widget_refs:

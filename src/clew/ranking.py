@@ -39,6 +39,7 @@ from clew.model import (
     WidgetChangeKind,
 )
 from clew.templates import RunTemplates
+from clew.visibility import Feature
 
 __all__ = [
     "FACTORS",
@@ -192,6 +193,7 @@ class Library:
         content: dict[tuple[str, str], set[str]] = defaultdict(set)
         for key in sorted(self.scenarios):
             scenario = self.scenarios[key]
+            can_fill = scenario.visibility.allows(Feature.FILL)
             screens = scenario.screens()
             for i, step in enumerate(scenario.steps):
                 sk = (key, step.id)
@@ -199,7 +201,8 @@ class Library:
                 self.position[sk] = i
                 self.targets[sk] = screens[i + 1]
                 for fact in step.results_in:
-                    producers[fact.name].append(sk)
+                    if can_fill:
+                        producers[fact.name].append(sk)
                     if step.blue is not None:
                         for arg, _ in fact.args:
                             content[(fact.name, arg)].add(step.blue.widget)
