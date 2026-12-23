@@ -350,7 +350,12 @@ the same weight conditions for both baseline and candidate.
 
 Create a JSON configuration with `scenarios` and `output` paths relative
 to the configuration file. Point `scenarios` at the root of your scenario
-library. It can contain nested folders. Put `output` outside that library.
+library, typically the original Git-tracked directory. It can contain nested
+folders. Put `output` outside that library. Evaluation uses snapshots under
+`output` and leaves the original files untouched until you explicitly apply a run.
+For several non-overlapping libraries, use a map such as
+`"scenarios": {"editor": "apps/editor/scenarios", "viewer": "apps/viewer/scenarios"}`.
+The edit key `editor/open_shot` then identifies the pair in the editor root.
 Set `evaluator` to an argument list for your evaluator and, for an
 automatic loop, `agent` to an argument list for your authoring adapter.
 For example, `{"scenarios":"scenarios","output":".local/refinement","evaluator":["python","evaluate.py"],"agent":["python","author.py"]}`.
@@ -359,7 +364,12 @@ The evaluator gets JSON on standard input with the run ID, snapshot
 directory, output directory, changed stems and the optional
 `evaluation` configuration object. Commands run from the parent of the
 scenario directory. Standalone `{scenarios}` and `{output}` arguments
-are replaced with the corresponding absolute paths. Return a JSON array
+are replaced with the corresponding absolute paths.
+For named roots, `scenario_directories` maps each name to its saved copy and
+`{scenarios:editor}` can pass one directly. Commands for named roots run from
+the configuration file's directory.
+
+Return a JSON array
 of ClewKit evaluation rows on standard output, or set `result_file` to a
 relative path inside the output directory, such as `matrix.json`. A
 file-producing evaluator may exit 1 to indicate graded failures. Include
@@ -378,21 +388,22 @@ instructions to any model or agent. Set optional `catalog`,
 `vocabulary_adapter` uses `MODULE:ATTR` and may be a vocabulary or a
 factory. `ui_surfaces` can supply widget-to-surface names to the tutor.
 
-- `clew refine CONFIG --tutor` displays the authoring instructions.
-- `clew refine CONFIG --start` saves the baseline and returns the tutor.
-- `clew refine CONFIG --edits edits.json --parent baseline` checks and
+- `clew refine tutor CONFIG` displays the authoring instructions.
+- `clew refine start CONFIG` saves the baseline and returns the tutor.
+- `clew refine iterate CONFIG edits.json --parent baseline` checks and
   evaluates an edit. Use a saved run ID to build on that candidate.
-- `clew refine CONFIG --iterations 3` runs up to three agent proposals.
-- `clew refine CONFIG --report RUN` reads a saved report. `--apply RUN`
-  applies a reviewed snapshot and checks affected source pairs for edits
-  since the baseline.
+- `clew refine run CONFIG --iterations 3` runs up to three agent proposals.
+- `clew refine report CONFIG RUN` reads a saved report.
+- `clew refine apply CONFIG RUN` applies a reviewed snapshot to the
+  original directories after checking affected pairs for intervening edits.
 
 Edited pairs must declare `# __version__: 1.0.0` before the Feature and
 `__version__: "1.0.0"` at the top level of the sidecar. Replace any old
 sidecar `version: 1` when upgrading a pair. Legacy pairs remain readable
 for existing hosts and as baseline inputs. Use
 `clew lint path/to/example.feature` to check syntax and both declarations
-without traversing the library. During migration, pass `--allow-legacy`
+without traversing the library. Pass multiple paths to check files and
+directories together. During migration, pass `--allow-legacy`
 to lint pairs that have neither declaration.
 
 ### Enable refinement over MCP

@@ -106,8 +106,10 @@ def _build_parser() -> argparse.ArgumentParser:
     compare.add_argument("after", type=Path, help="edited scenario directory")
     compare.add_argument("--vocabulary", help="fact vocabulary for both directories (MODULE:ATTR)")
 
-    lint_parser = sub.add_parser("lint", add_help=False, help="check a directory of scenarios")
-    lint_parser.add_argument("directory", help="scenario directory or a single file from a pair")
+    lint_parser = sub.add_parser("lint", add_help=False, help="check scenario directories or files")
+    lint_parser.add_argument(
+        "paths", nargs="+", metavar="PATH", help="scenario directories or files"
+    )
     lint_parser.add_argument(
         "--allow-legacy", action="store_true", help="accept pairs without schema declarations"
     )
@@ -134,17 +136,21 @@ def _build_parser() -> argparse.ArgumentParser:
     refine = sub.add_parser(
         "refine", add_help=False, help="evaluate isolated edits to a scenario library"
     )
-    refine.add_argument("config", type=Path, help="refinement configuration (JSON)")
-    operation = refine.add_mutually_exclusive_group()
-    operation.add_argument("--tutor", action="store_true", help="print the authoring tutor")
-    operation.add_argument(
-        "--start", action="store_true", help="run the baseline and show the tutor"
-    )
-    operation.add_argument("--edits", type=Path, help="evaluate a JSON map of scenario edits")
-    operation.add_argument("--report", metavar="RUN", help="read a saved run report")
-    operation.add_argument("--apply", metavar="RUN", help="apply a reviewed snapshot")
-    refine.add_argument("--parent", default="baseline", help="snapshot to edit")
-    refine.add_argument("--iterations", type=int, default=1, help="maximum agent proposals")
+    operations = refine.add_subparsers(dest="operation", required=True)
+    for name, description in (
+        ("tutor", "print the authoring tutor"), ("start", "evaluate the baseline"),
+        ("iterate", "evaluate a JSON map of edits"), ("run", "run an agent-driven loop"),
+        ("report", "read a saved run report"), ("apply", "apply a reviewed snapshot"),
+    ):
+        operation = operations.add_parser(name, add_help=False, help=description)
+        operation.add_argument("config", type=Path, help="refinement configuration (JSON)")
+        if name in {"report", "apply"}:
+            operation.add_argument("run_id", metavar="RUN", help="saved run ID")
+        elif name == "iterate":
+            operation.add_argument("edits", type=Path)
+            operation.add_argument("--parent", default="baseline", help="snapshot to edit")
+        elif name == "run":
+            operation.add_argument("--iterations", type=int, default=1, help="maximum proposals")
 
     audit_parser = sub.add_parser(
         "audit-duplicates",
@@ -575,23 +581,23 @@ def _lint(args: argparse.Namespace) -> int:
     except (OSError, ValueError, ImportError, AttributeError) as exc:
         print(f"clew lint: {exc}", file=sys.stderr)
         return 2
-    report = lint(
-        args.directory,
-        catalog,
-        vocabulary=vocabulary,
-        root=args.root,
-        import_paths=args.import_path,
-        require_version=not args.allow_legacy,
-    )
-    for diagnostic in report.diagnostics:
-        print(diagnostic)
-    for diagnostic in report.warnings:
-        print(diagnostic, file=sys.stderr)
-    summary = f"{report.scenario_count} scenario(s), {len(report.diagnostics)} error(s)"
+    checked = errors = 0
+    for path in args.paths:
+        report = lint(
+            path, catalog, vocabulary=vocabulary, root=args.root,
+            import_paths=args.import_path, require_version=not args.allow_legacy,
+        )
+        checked += report.scenario_count
+        errors += len(report.diagnostics)
+        for diagnostic in report.diagnostics:
+            print(diagnostic)
+        for diagnostic in report.warnings:
+            print(diagnostic, file=sys.stderr)
+    summary = f"{checked} scenario(s), {errors} error(s)"
     if catalog is None:
         summary += " (widget ids not checked: no --catalog)"
     print(summary, file=sys.stderr)
-    return 0 if report.ok else 1
+    return int(errors > 0)
 
 
 def _compare(args: argparse.Namespace) -> int:
@@ -661,20 +667,20 @@ def _refine(args: argparse.Namespace) -> int:
     from clew.refinement import Refinement
 
     refinement = Refinement.from_config(args.config)
-    if args.tutor:
+    if args.operation == "tutor":
         report = refinement.tutor()
-    elif args.start:
+    elif args.operation == "start":
         report = refinement.start()
-    elif args.edits:
+    elif args.operation == "iterate":
         with span("clew.refinement.read_edits", clew_path=str(args.edits)):
             edits = json.loads(args.edits.read_text(encoding="utf-8"))
             if not isinstance(edits, dict):
                 raise ValueError("expected a JSON map of scenario edits")
         report = refinement.iterate(args.parent, edits)
-    elif args.report:
-        report = refinement.report(args.report)
-    elif args.apply:
-        report = refinement.apply(args.apply)
+    elif args.operation == "report":
+        report = refinement.report(args.run_id)
+    elif args.operation == "apply":
+        report = refinement.apply(args.run_id)
     else:
         report = refinement.run_loop(args.iterations)
     print(json.dumps(report, ensure_ascii=True, indent=2))

@@ -62,7 +62,8 @@ def test_schema_declaration_and_pair_lint(tmp_path):
         assert any("__version__" in problem.message for problem in result.diagnostics)
     source, _, _ = make_study(tmp_path)
     (source / "unrelated.feature").write_text("invalid", encoding="utf-8")
-    assert main(["lint", str(source / "shot.layout.yaml")]) == 0
+    assert main(["lint", str(source / "shot.layout.yaml"), str(source / "shot.feature")]) == 0
+    assert main(["lint", str(source / "shot.layout.yaml"), str(source)]) == 1
     assert main(["lint", str(source)]) == 1
     (source / "shot.feature").write_text(FEATURE.split("\n", 1)[1], encoding="utf-8")
     (source / "shot.layout.yaml").write_text(LAYOUT.split("\n", 1)[1], encoding="utf-8")
@@ -73,26 +74,26 @@ def test_schema_declaration_and_pair_lint(tmp_path):
 def test_cli_evaluates_and_applies_explicitly(tmp_path, capsys):
     source, output, config = make_study(tmp_path)
     original = (source / "shot.feature").read_bytes()
-    assert main(["refine", str(config), "--start"]) == 0
+    assert main(["refine", "start", str(config)]) == 0
     start = json.loads(capsys.readouterr().out)
     assert "Author routes for user-preferred surfaces" in start["clewkit-tutor"]["instructions"]
     assert (output / "baseline/scenarios/shot.feature").read_bytes() == original
 
     edits = tmp_path / "edits.json"
     edits.write_text(json.dumps({"shot": ["invalid", LAYOUT]}), encoding="utf-8")
-    assert main(["refine", str(config), "--edits", str(edits)]) == 1
+    assert main(["refine", "iterate", str(config), str(edits)]) == 1
     assert json.loads(capsys.readouterr().out)["diagnostics"]
     assert {path.name for path in output.iterdir()} == {"baseline"}
 
     edited = FEATURE.replace("    When", "    # example: pull up the shot\n    When")
     edits.write_text(json.dumps({"shot": [edited, LAYOUT]}), encoding="utf-8")
-    assert main(["refine", str(config), "--edits", str(edits)]) == 0
+    assert main(["refine", "iterate", str(config), str(edits)]) == 0
     report = json.loads(capsys.readouterr().out)
     run_id = report["run_id"]
     assert report["improved_outcomes"] == 1
     assert report["recommended"] is True
     assert (source / "shot.feature").read_bytes() == original
-    assert main(["refine", str(config), "--apply", run_id]) == 0
+    assert main(["refine", "apply", str(config), run_id]) == 0
     assert (source / "shot.feature").read_bytes() == edited.encode()
     assert Refinement.from_config(config).apply(run_id)["applied"] == []
 
@@ -107,6 +108,34 @@ def test_apply_reports_conflicts_before_writing(tmp_path):
     with pytest.raises(ValueError, match="changed since baseline"):
         runner.apply(str(report["run_id"]))
     assert (source / "shot.feature").read_text(encoding="utf-8") == original
+
+
+def test_named_roots_apply_to_the_matching_original_directories(tmp_path):
+    source, output, config = make_study(tmp_path)
+    other = tmp_path / "viewer"
+    other.mkdir()
+    for path in source.iterdir():
+        (other / path.name).write_bytes(path.read_bytes())
+    evaluator = tmp_path / "evaluate.py"
+    evaluator.write_text(
+        evaluator.read_text(encoding="utf-8").replace(
+            "request['scenario_directory']", "request['scenario_directories']['editor']"
+        ),
+        encoding="utf-8",
+    )
+    settings = json.loads(config.read_text(encoding="utf-8"))
+    settings["scenarios"] = {"editor": "scenarios", "viewer": "viewer"}
+    config.write_text(json.dumps(settings), encoding="utf-8")
+    runner = Refinement.from_config(config)
+    runner.start()
+    edited = FEATURE.replace("    When", "    # example: pull up the shot\n    When")
+    report = runner.iterate("baseline", {"editor/shot": (edited, LAYOUT), "viewer/shot": None})
+    run_id = str(report["run_id"])
+    assert (other / "shot.feature").exists()
+    assert (output / run_id / "scenarios/editor/shot.feature").read_bytes() == edited.encode()
+    assert runner.apply(run_id)["applied"] == ["editor/shot", "viewer/shot"]
+    assert (source / "shot.feature").read_bytes() == edited.encode()
+    assert not (other / "shot.feature").exists()
 
 
 def test_loop_repairs_invalid_edits_and_reports_visibility(tmp_path):

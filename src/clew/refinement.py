@@ -164,16 +164,33 @@ class Refinement:
 
     def __init__(
         self,
-        source: Path,
+        source: Path | Mapping[str, Path],
         output: Path,
         settings: Mapping[str, object],
         *,
         catalog: Catalog | None = None,
         vocabulary: Vocabulary | None = None,
+        workdir: Path | None = None,
     ) -> None:
-        self.source = source.resolve()
+        self.sources = (
+            {"": source.resolve()} if isinstance(source, Path)
+            else {name: path.resolve() for name, path in source.items()}
+        )
+        if not self.sources or (
+            isinstance(source, Mapping)
+            and any(not name.replace("-", "_").isidentifier() for name in self.sources)
+        ):
+            raise ValueError("scenarios must provide roots named with letters, digits, _ or -")
+        if len({name.casefold() for name in self.sources}) != len(self.sources):
+            raise ValueError("scenario root names must differ by more than letter case")
+        roots = list(self.sources.values())
+        if any(a.is_relative_to(b) or b.is_relative_to(a)
+               for index, a in enumerate(roots) for b in roots[index + 1:]):
+            raise ValueError("scenario roots must be distinct and must not overlap")
+        self.source = roots[0]
+        self.workdir = workdir or self.source.parent
         self.output = output.resolve()
-        if self.output.is_relative_to(self.source):
+        if any(self.output.is_relative_to(path) for path in roots):
             raise ValueError("refinement output must be outside the scenario directory")
         self.settings = dict(settings)
         self.catalog = catalog
@@ -201,10 +218,15 @@ class Refinement:
                 raise ValueError("vocabulary_adapter must resolve to a Vocabulary")
         else:
             vocab = None
+        scenarios = settings["scenarios"]
+        source = (
+            {name: path.parent / str(root) for name, root in _object(scenarios).items()}
+            if isinstance(scenarios, dict) else path.parent / str(scenarios)
+        )
         return cls(
-            path.parent / str(settings["scenarios"]), path.parent / str(settings["output"]),
+            source, path.parent / str(settings["output"]),
             settings, catalog=Catalog.load(path.parent / str(catalog)) if catalog else None,
-            vocabulary=vocab,
+            vocabulary=vocab, workdir=path.parent if isinstance(source, dict) else None,
         )
 
     @traced("clew.refinement.tutor")
@@ -215,6 +237,7 @@ class Refinement:
             "name": "clewkit-tutor", "schema_version": SCENARIO_SCHEMA_VERSION,
             "instructions": text.split("<!-- Prompt begins below this line. -->", 1)[-1].strip(),
             "scenario_root": str(self.source),
+            "scenario_roots": {name: str(path) for name, path in self.sources.items()},
             "ui_surfaces": self.settings.get("ui_surfaces", {}),
             "vocabulary": self.settings.get("vocabulary", {}),
             "targets": (
@@ -229,6 +252,25 @@ class Refinement:
         ):
             raise ValueError("invalid refinement run ID")
         return _path(self.output, run_id)
+
+    def _source_pair(self, key: str) -> tuple[Path, str]:
+        if "" in self.sources:
+            return self.source, key
+        name, _, stem = key.partition("/")
+        if name not in self.sources or not stem:
+            raise ValueError(f"scenario stem must start with a configured root name: {key!r}")
+        return self.sources[name], stem
+
+    def _source_inventory(self) -> _Files:
+        return {
+            f"{name}/{stem}" if name else stem: pair
+            for name, root in self.sources.items()
+            for stem, pair in _inventory(root).items()
+        }
+
+    def _write_source(self, key: str, pair: _Pair | None) -> None:
+        root, stem = self._source_pair(key)
+        _write_pair(root, stem, pair)
 
     @contextmanager
     def _exclusive(self, operation: str) -> Iterator[None]:
@@ -259,10 +301,11 @@ class Refinement:
 
     def _diagnostics(self, files: Mapping[str, _Pair], *, strict: bool) -> list[str]:
         diagnostics: list[str] = []
-        checked: set[str] = set()
-        root = Path(str(self.settings.get("project_root", self.source.parent))).resolve()
+        checked: set[tuple[str, str]] = set()
         with span("clew.refinement.lint", clew_pair_count=len(files)):
             for key, pair in files.items():
+                source, _ = self._source_pair(key)
+                root = Path(str(self.settings.get("project_root", source.parent))).resolve()
                 result = check_scenario_text(
                     pair[0].decode("utf-8"), pair[1].decode("utf-8"), name=key,
                     vocabulary=self.vocabulary, require_version=strict,
@@ -271,9 +314,9 @@ class Refinement:
                 if self.catalog:
                     diagnostics.extend(map(str, self.catalog.check(result.widget_refs)))
                 for ref in result.widget_refs:
-                    if ref.reference is None or ref.reference in checked:
+                    if ref.reference is None or (str(root), ref.reference) in checked:
                         continue
-                    checked.add(ref.reference)
+                    checked.add((str(root), ref.reference))
                     for item in check_target(ref.reference, root=root):
                         if item.severity != "warning":
                             diagnostics.append(f"{ref.path}:{ref.line}: {item.message}")
@@ -291,7 +334,7 @@ class Refinement:
             try:
                 result = subprocess.run(
                     argv, input=json.dumps(payload), capture_output=True,
-                    encoding="utf-8", cwd=self.source.parent, timeout=1800, check=False,
+                    encoding="utf-8", cwd=self.workdir, timeout=1800, check=False,
                 )
             except subprocess.TimeoutExpired as error:
                 raise ValueError(f"{key} timed out after {error.timeout} seconds") from error
@@ -320,6 +363,9 @@ class Refinement:
         inputs = {
             "run_id": run_id, "parent": parent, "changed": list(changed),
             "scenario_directory": str(snapshot), "output": str(directory),
+            "scenario_directories": {
+                name: str(snapshot / name) for name in self.sources
+            },
             "evaluation": evaluation,
         }
         if parent:
@@ -333,11 +379,14 @@ class Refinement:
             if directory.exists():
                 directory.rename(self._run_path(uuid4().hex))
             snapshot.mkdir(parents=True)
+            for name in self.sources:
+                (snapshot / name).mkdir(exist_ok=True)
             for key, pair in files.items():
                 _write_pair(snapshot, key, pair)
         write_json(directory / "inputs.json", {**inputs, **signature})
         stdout = self._run_command("evaluator", inputs, {
             "{scenarios}": str(snapshot), "{output}": str(directory),
+            **{f"{{scenarios:{name}}}": str(snapshot / name) for name in self.sources if name},
         }, result_file=result_file)
         with span("clew.refinement.collect_results"):
             rows = json.loads(result_file.read_text(encoding="utf-8") if result_file else stdout)
@@ -365,7 +414,7 @@ class Refinement:
             try:
                 self._get_results("baseline")
             except FileNotFoundError:
-                files = _inventory(self.source)
+                files = self._source_inventory()
                 if not files:
                     raise ValueError("no scenario pairs found") from None
                 if problems := self._diagnostics(files, strict=False):
@@ -388,7 +437,8 @@ class Refinement:
             files = previous.copy()
             changed = {}
             for key, pair in edits.items():
-                _paths(self.source, key)
+                source, stem = self._source_pair(key)
+                _paths(source, stem)
                 if pair is None:
                     if key not in files:
                         raise ValueError(f"cannot remove unknown scenario {key!r}")
@@ -486,7 +536,7 @@ class Refinement:
             self._get_results(run_id)
             baseline = self._get_files("baseline")
             candidate = self._get_files(run_id)
-            current = _inventory(self.source)
+            current = self._source_inventory()
             changed = sorted(
                 key for key in baseline.keys() | candidate.keys()
                 if baseline.get(key) != candidate.get(key)
@@ -499,10 +549,10 @@ class Refinement:
             try:
                 for key in changed:
                     applied.append(key)
-                    _write_pair(self.source, key, candidate.get(key))
+                    self._write_source(key, candidate.get(key))
             except OSError:
                 for key in reversed(applied):
-                    _write_pair(self.source, key, current.get(key))
+                    self._write_source(key, current.get(key))
                 raise
             state_change("refinement.applied", None, run_id)
             return {"run_id": run_id, "applied": changed}
