@@ -39,6 +39,18 @@ adapters to understand what the app can actually do.
   Check that the host can resolve the runtime record and that example
   values stay in the replay fixture.
 
+## How a `perform: wait` step resumes
+
+1. ClewKit pauses if any required result is missing.
+2. The host detects a change through SSE, a file watcher, or polling.
+3. The host refreshes the facts it reports to ClewKit.
+4. The host notifies ClewKit that the state changed.
+5. ClewKit checks that all required results are now visible together.
+6. ClewKit offers to resume or continues automatically if enabled.
+
+Before adding a wait, verify that the host can observe the results and
+notify ClewKit. If either capability is missing, report it first.
+
 ## Write and test wording
 
 For each step users might request, add one or more `# example:` comments
