@@ -15,6 +15,10 @@ Agentic runs also produce `matrix.html`, a grid for comparing two axes
 at a time, such as run tag and system prompt. Use `views.html` for the
 per-scenario pass counts, dot plots, and attempt timelines.
 
+For the agentic dashboard, follow the commands to
+[compare several scenarios](#compare-several-scenarios) or
+[compare runs for one scenario](#compare-runs-for-one-scenario).
+
 ## Required for evaluation · Describe the expected result
 
 Save **`requests.feature`** outside the scenarios directory. This file
@@ -552,3 +556,40 @@ For example, `guidance=["blue", "orange"], repeats=3` gives six attempts per row
 Alternatively pass `cells=` from [conditions](#compare-selected-axes), which
 already includes guidance. Use `clew_attempt.condition` in your host to configure
 the agent, model, prompt and ranking settings for that attempt.
+
+## Worked agentic dashboard examples
+
+Run these commands from your project root. Replace `my_host.evaluation:run_agent`
+with your [host's agent adapter](#optional--connect-an-agent-and-record-what-happened).
+Use the same evaluation cases and grading settings across runs you want to compare.
+
+### Compare several scenarios
+
+Use a `requests.feature` with several named evaluation cases. Leaving out
+`--case` runs every case. This example runs three attempts per case with
+one guidance setting and saves them under the `Baseline` tag.
+
+    clew evaluate requests.feature scenarios --index shot-index --agent my_host.evaluation:run_agent --guidance blue --repeats 3 --min-route-score 0.8 --config ranking.yaml --tag Baseline --output matrix.json
+    clew plot matrix.json --agentic --output scenario-reliability.html
+
+Open `scenario-reliability.html` and compare the pass counts in **All
+attempts** to see which scenarios completed most reliably. Select a row
+or a dot to inspect an individual attempt.
+
+### Compare runs for one scenario
+
+Suppose `before/scenarios` and `after/scenarios` hold two versions of the
+scenario library. Build an index for each version and run the same named
+case against both. `--case` takes the name in `requests.feature`.
+
+    clew index before/scenarios --output before/index --no-embeddings
+    clew index after/scenarios --output after/index --no-embeddings
+    clew evaluate requests.feature before/scenarios --index before/index --agent my_host.evaluation:run_agent --guidance blue --repeats 3 --min-route-score 0.8 --case "Select a specific shot" --config ranking.yaml --tag Before --output before.json
+    clew evaluate requests.feature after/scenarios --index after/index --agent my_host.evaluation:run_agent --guidance blue --repeats 3 --min-route-score 0.8 --case "Select a specific shot" --config ranking.yaml --tag After --output after.json
+    clew plot before.json after.json --case "Select a specific shot" --agentic --output shot-comparison.html
+
+Open `shot-comparison.html`. Under **All attempts**, choose `Before` as
+the reference run tag to see the signed changes for `After`. Include more
+tagged JSON files in the same `clew plot` command to compare additional runs.
+If you already ran a [refinement study](#refine-a-scenario-library), its comparison
+command and MCP tool open this same dashboard from the saved runs.

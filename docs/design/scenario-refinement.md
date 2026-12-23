@@ -169,6 +169,18 @@ The [report chooser](../evaluation.md#choose-an-evaluation-report) now
 names both dashboards, their inputs and outputs, and where each report
 fits alongside the matrix grid.
 
+The report chooser gives a rendering command for saved attempts. Readers
+still have to piece together how to measure repeatability across cases or
+compare one case across scenario edits. The public guide should link to a
+complete command sequence for each workflow and show where to read the
+comparison in the dashboard.
+
+The chooser links to the [worked CLI examples](../evaluation.md#worked-agentic-dashboard-examples).
+Running those commands with the tutorial's deterministic agent produced a
+dashboard with three attempts each for two cases and another with three
+attempts each for two versions of one case. The HTML contained the expected
+case names and run tags, and `pytest -q tests/test_docs.py` passed all 30 tests.
+
 The attempt table exposed aggregate scores without showing which groups
 improved relative to a chosen run or prompt, and inspecting a repeat
 required the selector above the table. The table now shows signed

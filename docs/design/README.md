@@ -32,7 +32,8 @@ commands and animation timings belong to that app.
   to see which search text, example values and actions changed.
 - [Refine scenario files](scenario-refinement.md) with incremental lint,
   fixed evaluation cases, and exact snapshots for review and apply.
-  Tagged comparisons use the agentic dashboard and the evaluation matrix.
+  [Worked agentic dashboard commands](../evaluation.md#worked-agentic-dashboard-examples)
+  compare several cases or several versions of one case.
 - [Optional host integration](optional-host.md) explains local and CI setup.
 - [Conversational requests](conversational-handoff.md) finished locally
   in 64 of 88 clear cases, up from 36. All 72 uncertain messages went
