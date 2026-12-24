@@ -878,8 +878,10 @@ def test_mcp_rejection_and_correction_replace_the_selected_steps(library, index,
     itemizer = GuidedSplitter() if guided else SimpleNamespace(itemize=lambda r: INTENTS)
     planner = make_planner(library, index, itemizer=itemizer)
     session = Session(planner, PlanTracker(driver), SimpleNamespace())
+    tools = PlanTools(session)
     server: MCPServer[None] = MCPServer(name="t")
-    register_planning(server, PlanTools(session))
+    published = []
+    register_planning(server, tools, lambda: published.append(tools.show_plan()))
 
     async def run() -> None:
         await server.call_tool("propose_plan", {"request": "open a shot, show versions, then play"})
@@ -904,14 +906,21 @@ def test_mcp_rejection_and_correction_replace_the_selected_steps(library, index,
             assert result["revision_applied"] is False
             assert "revised_intents" in result["guidance"]
             assert session.proposal is first
+            assert len(published) == 1  # Only the original proposal was published.
+            assert result["revision"] == published[0]["revision"]
+            assert result["intents"] == published[0]["intents"] == INTENTS
+            assert result["steps"] == published[0]["steps"]
             result = await revise({**args, "revised_intents": replacement[-1:]})
             assert result["revision_status"] == "needs_guidance"
             assert "accepted step" in result["guidance"]
             assert session.proposal is first
+            assert len(published) == 1
             result = await revise({**args, "revised_intents": replacement})
         assert result["revision_status"] == "revised"
         assert result["revision_applied"] is True
         assert result["intents"] == replacement
+        assert len(published) == 2 and published[-1]["revision"] == 1
+        assert published[-1]["intents"] == replacement
         assert [step["ref"] for step in result["steps"]] == [*accepted, "update_task/open-tasks"]
         assert all(replacement[-1] in ban.intents for ban in session.proposal.plan.rejections)
         assert not driver.executed
