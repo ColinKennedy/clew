@@ -29,6 +29,50 @@ The owner's notes, kept close to their own words. Prose only: `tests/test_docs.p
 - The plan is only useful if the user can give feedback on its steps and clewkit gets another
   chance at a better run.
 
+### Browsing plan versions
+
+When a correction replaces “Open panel 2” with “Open panel 3”, the card shows only the
+replacement. The user should be able to compare both versions in the same card. Show `Plan v1`
+for the initial plan, reveal both arrows after a revision, and disable the arrow at each end.
+Browsing an earlier version should leave the current plan available to resume.
+
+QMLTest retains the last `show_plan` snapshot for each replaced version with its chat row.
+The shared `PlanCard` takes those snapshots in `earlierVersions`, ordered oldest first, and
+continues to take the current payload in `plan`. Earlier versions show their own steps,
+progress, bindings, guidance, and questions. Their controls cannot submit changes. The
+latest editors stay mounted while the user browses, so a correction or value in progress
+is still there on return. Applying a revision selects the new version. A binding change,
+approval, progress update, or a request for clarification creates no extra version.
+
+The [shared QML test](../../tests/test_qml_plan_card.py) clicks through three versions and
+checks arrow boundaries, snapshot fields, and draft isolation. The host's
+`test_chat_retains_revisions_in_their_own_plan_row` checks the chat model and real QML card
+with published plan payloads. It covers a repeated proposal, approval, discarding a
+revision of a running plan, and browsing an older row after a new plan arrives.
+
+`uv run pytest tests/test_qml_plan_card.py tests/test_docs.py -q` passed all 61 tests.
+The focused host test passed. The full host planning flow could not start with this
+checkout pair. Its play-version sidecar uses `__version__`, and a temporary copy with
+`version: 1` reached a second setup blocker because the host imports `is_withdrawal`
+from a ClewKit checkout that does not export it.
+
+For the desktop restart, the symptom was a missing ClewKit toggle and `/plan` asking for
+an index even though the previous session used one. ClewKit master `402b7cb` has both
+the withdrawal parser and the sidecar schema that the current QMLTest master expects.
+The desktop preview uses that commit with the version-navigation card applied in a
+separate worktree. The keyword index was rebuilt from QMLTest's current `scenarios/`
+with `clew index scenarios --output .local/plan-version-master-index --no-embeddings`.
+The desktop opened with the ClewKit checkbox visible and checked. The same master
+preview passed the host's version-history test and its typed-correction flow. Both
+variants of `test_correct_one_shot_in_a_two_version_plan` timed out waiting for an
+initial card for the two-shot ORBIT request.
+
+After rebasing to `b3a1d41`, the preview runs directly from the rebased checkout.
+The shared card and host tests now browse v1 while v2 is current, apply a revision,
+and assert that v3 immediately replaces the displayed steps. All 33 shared QML card
+tests and the four focused host cases passed, including both previously failing
+two-shot corrections. A fresh desktop window opened with ClewKit checked.
+
 ## Typing values straight into the plan (minor, the host only)
 
 - If a step requires a value such as a shot name, the first step that needs it should show a field.
