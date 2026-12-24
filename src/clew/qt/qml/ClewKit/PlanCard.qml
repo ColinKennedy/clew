@@ -383,7 +383,7 @@ Pane {
             }
             ControlHelp {
                 control: explanation
-                text: root.unavailable || qsTr("Show blue action and orange look guidance as the plan proceeds.")
+                text: root.unavailable || qsTr("Show action and explanation guidance as the plan proceeds.")
             }
         }
 

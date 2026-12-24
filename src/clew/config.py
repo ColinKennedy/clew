@@ -261,7 +261,7 @@ class RankingConfig:
     # Pins.
     pin_content_facts: tuple[str, ...] = ("selected",)
     """Fact names whose change counts as a content change of the widget that sets them
-    (learned from the library: the blue target widget of steps resulting in such facts)."""
+    (learned from the library: the action target widget of steps resulting in such facts)."""
 
     # Meaning model (runtime query embedding).
     model_cache_dir: str | None = None

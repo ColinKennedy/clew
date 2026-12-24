@@ -45,8 +45,8 @@ def open_shot() -> Scenario:
                 id="pick-project",
                 requires=frozenset({Fact.of("logged_in")}),
                 results_in=frozenset({Fact.of("selected", project="ORBIT")}),
-                blue=Target.parse("project_picker/item[ORBIT]"),
-                orange=Target.parse("shot_list"),
+                action_target=Target.parse("project_picker/item[ORBIT]"),
+                explanation_target=Target.parse("shot_list"),
                 changes=(WidgetChange(SHOW, "shot_list"),),
                 slots=frozenset({"project"}),
             ),
@@ -54,8 +54,8 @@ def open_shot() -> Scenario:
                 id="pick-shot",
                 requires=frozenset({Fact.of("selected", project="ORBIT")}),
                 results_in=frozenset({Fact.of("selected", shot="sh0040")}),
-                blue=Target.parse("shot_list/row[sh0040]"),
-                orange=Target.parse("shot_detail"),
+                action_target=Target.parse("shot_list/row[sh0040]"),
+                explanation_target=Target.parse("shot_detail"),
                 changes=(
                     WidgetChange(SHOW, "shot_detail", next_to="shot_list"),
                     WidgetChange(SHOW, "version_list", next_to="shot_detail"),
@@ -65,7 +65,7 @@ def open_shot() -> Scenario:
             Step(
                 id="check-status",
                 requires=frozenset({Fact.of("selected", version="*")}),
-                orange=Target.parse("version_preview/status_badge"),
+                explanation_target=Target.parse("version_preview/status_badge"),
             ),
         ),
     )
@@ -110,9 +110,9 @@ def test_fact_and_target_basics() -> None:
 
 def test_scenario_lookup_and_look_target() -> None:
     scenario = open_shot()
-    assert scenario.step("pick-shot").blue == Target("shot_list", "row[sh0040]")
+    assert scenario.step("pick-shot").action_target == Target("shot_list", "row[sh0040]")
     check = scenario.step("check-status")
-    assert check.blue is None and check.look_target == check.orange
+    assert check.action_target is None and check.look_target == check.explanation_target
     with pytest.raises(KeyError):
         scenario.step("nope")
 

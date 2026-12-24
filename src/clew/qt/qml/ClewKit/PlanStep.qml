@@ -244,7 +244,7 @@ Pane {
         }
 
         Label {
-            id: blue
+            id: actionNote
             objectName: "actionTip_" + root.step.number
             Layout.fillWidth: true
             visible: root.explanation && !!root.step.action_tip
@@ -253,11 +253,11 @@ Pane {
             wrapMode: Text.Wrap
             color: root.dark ? "#9ac8ff" : "#215c9b"
             leftPadding: 8
-            background: Rectangle { width: 2; color: blue.color }
+            background: Rectangle { width: 2; color: actionNote.color }
         }
-        ControlHelp { control: blue; text: qsTr("Action guidance") }
+        ControlHelp { control: actionNote; text: qsTr("Action guidance") }
         Label {
-            id: orange
+            id: lookNote
             objectName: "lookTip_" + root.step.number
             Layout.fillWidth: true
             visible: root.explanation && !!(root.step.look_tip || root.step.look)
@@ -267,9 +267,9 @@ Pane {
             wrapMode: Text.Wrap
             color: root.attention
             leftPadding: 8
-            background: Rectangle { width: 2; color: orange.color }
+            background: Rectangle { width: 2; color: lookNote.color }
         }
-        ControlHelp { control: orange; text: qsTr("Where to look") }
+        ControlHelp { control: lookNote; text: qsTr("Where to look") }
 
         GapFiller {
             Layout.fillWidth: true

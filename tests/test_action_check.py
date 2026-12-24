@@ -168,14 +168,14 @@ def test_rebuild_only_the_prerequisites_the_host_authorizes(check):
     pick = Step(
         "pick",
         action="open a folder",
-        blue=Target("folders"),
+        action_target=Target("folders"),
         phrases=("open the work folder",),
         results_in=frozenset({selected}),
     )
     read = Step(
         "read",
         look="the folder details",
-        orange=Target("details"),
+        explanation_target=Target("details"),
         phrases=("read the folder details",),
         requires=frozenset({selected}),
     )

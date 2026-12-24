@@ -30,14 +30,14 @@ EMPTY = ObservedState(visible=frozenset({"projects", "shots", "versions"}))
 PROJECT = Step(
     "project",
     action="Select project <project>",
-    blue=Target("projects", "<project>"),
+    action_target=Target("projects", "<project>"),
     results_in=frozenset({Fact.of("selected", project="<project>")}),
     phrases=("select project <project>",),
 )
 SHOT = Step(
     "shot",
     action="Select shot <shot>",
-    blue=Target("shots", "<shot>"),
+    action_target=Target("shots", "<shot>"),
     requires=PROJECT.results_in,
     results_in=frozenset({Fact.of("selected", shot="<shot>")}),
     phrases=("open <shot> from <project>", "open <shot>"),
@@ -45,7 +45,7 @@ SHOT = Step(
 LATEST = Step(
     "latest",
     action="Show the latest version",
-    blue=Target("versions", "latest"),
+    action_target=Target("versions", "latest"),
     requires=frozenset({Fact.of("selected", shot="*")}),
     results_in=frozenset({Fact.of("selected", version="*")}),
     phrases=("show the latest version",),
@@ -53,7 +53,7 @@ LATEST = Step(
 NOTES = Step(
     "notes",
     look="Look at the notes for this version",
-    orange=Target("notes"),
+    explanation_target=Target("notes"),
     requires=frozenset({Fact.of("selected", version="*")}),
     phrases=("open the notes for this version",),
 )
@@ -113,7 +113,7 @@ def test_numbered_shots_have_distinct_targets_and_execute_in_order():
     assert all(s.guard["project"] == "ORBIT" for s in proposal.plan.steps[1:])
     session.approve()
     assert session.state.status == PlanStatus.DONE
-    assert [str(s.blue) for s in driver.executed] == [
+    assert [str(s.action_target) for s in driver.executed] == [
         "projects/ORBIT",
         "shots/sh0060",
         "versions/latest",
@@ -197,7 +197,7 @@ def test_invalid_inspections_never_run_the_prefix(old, new):
 
 def test_another_authored_property_and_id_family_work_without_new_examples():
     credits = replace(
-        NOTES, look="View the credits", orange=Target("credits"),
+        NOTES, look="View the credits", explanation_target=Target("credits"),
         phrases=("open the credits for this version",),
     )
     p = planner(records=("AB11", "AB13", "AB15", "AB18"), notes=credits)
@@ -212,7 +212,7 @@ def test_another_authored_property_and_id_family_work_without_new_examples():
 @pytest.mark.parametrize(
     "notes",
     [
-        replace(NOTES, action="Save notes", blue=Target("save")),
+        replace(NOTES, action="Save notes", action_target=Target("save")),
         replace(NOTES, results_in=frozenset({Fact.of("changed")})),
         replace(NOTES, requires=frozenset({Fact.of("selected", task="*")})),
         replace(NOTES, phrases=("open the notes for another version",)),
@@ -323,7 +323,7 @@ def test_no_shorthand_after_a_different_step_or_for_actions_with_extra_effects()
     assert planner(shot=change).plan_request(REQUEST, EMPTY).path == ["GAP"]
     other = planner(("AB11", "AB13", "AB15"))
     plan = other.plan_request("open AB11 from ORBIT then 13 and 15", EMPTY)
-    assert [str(s.step.blue) for s in plan.steps] == [
+    assert [str(s.step.action_target) for s in plan.steps] == [
         "projects/ORBIT",
         "shots/AB11",
         "shots/AB13",
@@ -335,7 +335,7 @@ def test_literal_selection_keeps_priority_unless_one_template_can_handle_the_lis
     fixed = Step(
         "featured",
         action="Select shot sh0150",
-        blue=Target("shots", "sh0150"),
+        action_target=Target("shots", "sh0150"),
         requires=frozenset({Fact.of("selected", project="ORBIT")}),
         results_in=frozenset({Fact.of("selected", shot="sh0150")}),
         phrases=("open sh0150",),
@@ -352,8 +352,8 @@ def test_literal_selection_keeps_priority_unless_one_template_can_handle_the_lis
     assert matches and [m.ref for m in matches] == ["test/shot", "test/shot"]
     assert [m.values for m in matches] == [{"shot": "sh0150"}, {"shot": "sh0130"}]
     for incompatible in (
-        replace(fixed, blue=Target("other", "sh0150")),
-        replace(fixed, blue=Target("shots", "another")),
+        replace(fixed, action_target=Target("other", "sh0150")),
+        replace(fixed, action_target=Target("shots", "another")),
         replace(fixed, requires=fixed.requires | {Fact.of("approved")}),
         replace(fixed, requires=frozenset({Fact.of("selected", folder="ORBIT")})),
         replace(fixed, results_in=fixed.results_in | {Fact.of("edited")}),
@@ -365,7 +365,7 @@ def test_literal_selection_keeps_priority_unless_one_template_can_handle_the_lis
 def test_backtick_numbered_selections_preserve_leading_zeros():
     request = "Open `sh0060` from `ORBIT`, then open `sh0150` and `0130` and `0010`"
     plan = planner().plan_request(request, EMPTY)
-    assert [str(s.step.blue) for s in plan.steps] == [
+    assert [str(s.step.action_target) for s in plan.steps] == [
         "projects/ORBIT", "shots/sh0060", "shots/sh0150", "shots/sh0130", "shots/sh0010",
     ]
     assert planner(records=(*SHOTS, "0130")).plan_request(request, EMPTY).gaps

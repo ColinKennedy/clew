@@ -62,10 +62,10 @@ def step_texts(step: Step) -> Iterable[str]:
         for key, value in fact.args:
             yield key
             yield value
-    for text in (step.action, step.look, step.blue_tip, step.orange_tip):
+    for text in (step.action, step.look, step.action_tip, step.explanation_tip):
         if text is not None:
             yield text
-    for target in (step.blue, step.orange):
+    for target in (step.action_target, step.explanation_target):
         if target is not None:
             yield str(target)
     for change in step.changes:
@@ -123,10 +123,10 @@ def bind_step(step: Step, values: Mapping[str, str]) -> Step:
         results_in=frozenset(bind_fact(f, values) for f in step.results_in),
         action=_fill_opt(step.action, values),
         look=_fill_opt(step.look, values),
-        blue=_fill_target(step.blue, values),
-        orange=_fill_target(step.orange, values),
-        blue_tip=_fill_opt(step.blue_tip, values),
-        orange_tip=_fill_opt(step.orange_tip, values),
+        action_target=_fill_target(step.action_target, values),
+        explanation_target=_fill_target(step.explanation_target, values),
+        action_tip=_fill_opt(step.action_tip, values),
+        explanation_tip=_fill_opt(step.explanation_tip, values),
         changes=tuple(
             WidgetChange(c.kind, _fill(c.widget, values), _fill_opt(c.next_to, values))
             for c in step.changes

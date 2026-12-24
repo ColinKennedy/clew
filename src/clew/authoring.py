@@ -190,8 +190,8 @@ class AuthoringTools:
     def edit_step(
         self, draft_id: str, step_id: str, changes: Mapping[str, object]
     ) -> dict[str, object]:
-        """Change a step: ``action``, ``look``, ``orange``, ``blue_tip``, ``orange_tip``, ``id``."""
-        allowed = {"action", "look", "orange", "blue_tip", "orange_tip", "id"}
+        """Change a step: ``action``, ``look``, ``explanation_target``, ``action_tip``, ``explanation_tip``, ``id``."""
+        allowed = {"action", "look", "explanation_target", "action_tip", "explanation_tip", "id"}
         if unknown := set(changes) - allowed:
             raise ToolFailure(f"can't change {sorted(unknown)}; choose from {sorted(allowed)}")
         return self._update(draft_id, lambda d: d.edit(step_id, **changes), step_id)

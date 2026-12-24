@@ -87,7 +87,7 @@ def replay(case, lib, driver, plan, *, bindings=BINDINGS):
         if name in ("open-latest", "select-latest-version") and plan[3]:
             step = replace(step, results_in=frozenset({Fact.of("selected", version=plan[3])}))
         if name == "write-note":
-            step = replace(step, blue=replace(step.blue, element=f"input[{body}]"))
+            step = replace(step, action_target=replace(step.action_target, element=f"input[{body}]"))
         steps.append(PlannedStep(StepKind.GUIDED, StepRole.MATCH, case.request, (0,), key[0], step))
     tracker = PlanTracker(driver, library=lib)
     state = tracker.start(Plan((case.request,), tuple(steps), score), bindings)

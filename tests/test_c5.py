@@ -105,8 +105,8 @@ def test_gap_verifies_the_bound_fact_even_when_the_agent_reports_failure():
     ids=["first-example", "host-value"],
 )
 def test_slot_value_stays_consistent_across_scenarios(bindings, expected):
-    first = Step("open", blue=Target("shots", "row[<shot>]"))
-    second = Step("review", blue=Target("versions", "row[<shot>]"))
+    first = Step("open", action_target=Target("shots", "row[<shot>]"))
+    second = Step("review", action_target=Target("versions", "row[<shot>]"))
     scenarios = {
         "open_shot": Scenario("Open", (first,), examples=({"shot": "test0010"},)),
         "review_shot": Scenario("Review", (second,), examples=({"shot": "test0020"},)),
@@ -124,7 +124,7 @@ def test_slot_value_stays_consistent_across_scenarios(bindings, expected):
     session = Session(planner, PlanTracker(driver), None, use_example_defaults=True)
     session.start_plan(plan, bindings)
 
-    assert [str(step.blue) for step in driver.executed] == [
+    assert [str(step.action_target) for step in driver.executed] == [
         f"shots/row[{expected}]",
         f"versions/row[{expected}]",
     ]

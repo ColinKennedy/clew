@@ -6,6 +6,6 @@ chunks:
   review-job: [submit-review, check-review]
 steps:
   submit-review:
-    blue: job_monitor/submit[pass]
+    action: job_monitor/submit[pass]
   check-review:
-    orange: job_monitor
+    explanation: job_monitor

@@ -58,7 +58,7 @@ A host that omits the provider keeps its existing tool list and responses.
 ## C0. Skeleton and interfaces
 
 - `uv` project, `src/clew/`, pytest, lint/format config, `clew` CLI entry point.
-- Core data model: `Scenario`, `Chunk`, `Step`, `Fact` (requires / results in), `Target` (blue / orange),
+- Core data model: `Scenario`, `Chunk`, `Step`, `Fact` (requires / results in), `Target` (action / explanation),
   `ObservedState` (visible and collapsed widgets, pins, selection, facts), `Pin` (`layout` | `all`).
 - Plugin interfaces (typing Protocols, no implementations beyond test fakes):
   - `Driver`: execute a step or adapted step, and observe state.
@@ -74,15 +74,15 @@ The optional cross-repo scenario tests run when the reference app checkout is pr
 
 ## C1. Scenario loading and `clew lint`
 
-- Parse `.feature` with step anchors (`# step: <id>`), doc-string tips, optional blue and orange.
-- Parse `.layout.yaml`: `chunks`, `start`, per-step `blue` / `orange` / `show` / `hide` / `collapse` / `expand`,
+- Parse `.feature` with step anchors (`# step: <id>`), doc-string tips, optional action and explanation.
+- Parse `.layout.yaml`: `chunks`, `start`, per-step `action` / `explanation` / `show` / `hide` / `collapse` / `expand`,
   and `next_to` hints.
 - Fact vocabulary: pattern-based step definitions that turn `shot "<shot>" is selected` into
   `selected(shot=<shot>)`. Unknown phrasing is a lint error.
 - Data slots from `Examples`, kept as placeholders until bound.
 - Visible-set replay: `start` + changes gives the visible and collapsed sets for every step.
 - `clew lint`: anchor ↔ sidecar match, widget ids exist in the app's catalog (catalog passed in as a file),
-  blue ↔ `When` and orange ↔ "looks at" agreement, slots match `Examples`, chunks consecutive, facts parse.
+  `action` ↔ `When` and `explanation` ↔ "looks at" agreement, slots match `Examples`, chunks consecutive, facts parse.
 
 **Done when:** the host's `scenarios/` loads and lints clean, and broken fixtures produce the right errors.
 

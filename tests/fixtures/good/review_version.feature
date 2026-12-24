@@ -4,7 +4,7 @@ Feature: Review a version
   Scenario Outline: Play a version of a shot
 
     # step: filter-shots
-    # Blue only: where you act is also where you look.
+    # Action only: where you act is also where you look.
     Given the user is logged in
     And project "<project>" is selected
     When the user types "<shot>" in the shot list filter
@@ -22,7 +22,7 @@ Feature: Review a version
     And version "<version>" is selected
 
     # step: read-status
-    # Orange only.
+    # Look only.
     Given a version is selected
     Then the user looks at the status badge
       """

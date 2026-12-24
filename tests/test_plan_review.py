@@ -489,7 +489,7 @@ def test_mcp_ui_preference_changes_route_without_rejecting_steps() -> None:
     scenarios = {
         widget: Scenario(
             name=widget,
-            steps=(Step("open", action="open the shot", blue=Target(widget)),),
+            steps=(Step("open", action="open the shot", action_target=Target(widget)),),
         )
         for widget in ("chat", "shot_list")
     }
@@ -936,11 +936,11 @@ def test_revising_an_uncovered_request_preserves_each_explicit_record(rejected: 
         "reports",
         steps=(
             Step("pick", action="open the <area> area", phrases=("open area <area>",),
-                 blue=Target.parse("areas/row[<area>]"), results_in=frozenset({selected_area})),
-            Step("latest", action="open the latest report", blue=Target("reports"),
+                 action_target=Target.parse("areas/row[<area>]"), results_in=frozenset({selected_area})),
+            Step("latest", action="open the latest report", action_target=Target("reports"),
                  requires=frozenset({selected_area}), results_in=frozenset({selected_report})),
             Step("read", look="the report summary", phrases=("read the summary",),
-                 orange=Target("summary"), requires=frozenset({selected_report})),
+                 explanation_target=Target("summary"), requires=frozenset({selected_report})),
         ),
         examples=({"area": "sample"},),
     )

@@ -184,7 +184,7 @@ def test_host_can_clarify_a_ramble_and_retry_once(row):
 def test_long_text_inside_a_quoted_value_stays_local(text):
     """A quoted line is data. Line breaks must survive a handoff unchanged."""
     write = Step(
-        "note", action="Save <text>", blue=Target("music", "note[<text>]"),
+        "note", action="Save <text>", action_target=Target("music", "note[<text>]"),
         phrases=("save <text>",),
     )
     p = planner(write, PLAY, check=resolve, text=("text",))
@@ -278,7 +278,7 @@ def test_mentioning_a_stop_is_not_itself_a_cancellation(text):
 
 def test_authored_action_or_quoted_content_takes_priority_over_politeness():
     thanks = Step(
-        "thank", action="Send a thank you", blue=Target("music", "thank"),
+        "thank", action="Send a thank you", action_target=Target("music", "thank"),
         phrases=("thank you",),
     )
     p = planner(PICK, PLAY, thanks, check=resolve)
@@ -288,7 +288,7 @@ def test_authored_action_or_quoted_content_takes_priority_over_politeness():
         text = f"Hey there, open song Ab3, {extra}, then play the preview."
         assert p.plan_request(text, SCREEN).path == ["GAP"]
     write = Step(
-        "note", action="Save <text>", blue=Target("music", "note[<text>]"),
+        "note", action="Save <text>", action_target=Target("music", "note[<text>]"),
         phrases=("save <text>",),
     )
     p = planner(PICK, write, check=resolve, text=("text",))
@@ -301,7 +301,7 @@ def test_authored_action_or_quoted_content_takes_priority_over_politeness():
 @pytest.mark.parametrize("command", ["Stop playback", "Cancel the recording"])
 def test_named_stop_actions_are_ordinary_commands(command):
     step = Step(
-        "transport", action=command, blue=Target("music", "button"),
+        "transport", action=command, action_target=Target("music", "button"),
         phrases=(command,),
     )
     plan = planner(step).plan_request(command, SCREEN)

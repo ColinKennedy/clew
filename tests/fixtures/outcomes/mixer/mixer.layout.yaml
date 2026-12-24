@@ -4,10 +4,10 @@ scenario: Manage the selected channel
 start: [list, details]
 steps:
   select:
-    blue: list/row[<channel>]
+    action: list/row[<channel>]
   silence:
-    blue: details/mode[muted]
+    action: details/mode[muted]
   isolate:
-    blue: details/mode[solo]
+    action: details/mode[solo]
   meter:
-    orange: details/meter
+    explanation: details/meter

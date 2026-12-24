@@ -117,9 +117,9 @@ a test app as one consumer alongside toolkit-independent tests.
     - app / session (e.g. "logged in")
     - waiting on a result (e.g. "the job finished")
   - **results in:** what becomes true after the step.
-  - **action (blue box):** what the user does: click, type, drag.
-  - **look (orange box):** where the user should look.
-  - **tips:** explanatory text for the blue and orange parts.
+  - **action:** what the user does: click, type, drag.
+  - **look (explanation):** where the user should look.
+  - **tips:** explanatory text for the action and explanation parts.
   - **widget metadata:** which widgets are visible, expanded or collapsed, and where they sit.
   - **data slots:** named placeholders for the fake data (e.g. `<shot>`) that get replaced with real data at runtime.
 
@@ -140,13 +140,13 @@ has neither declaration during migration.
 - `# step: <id>` comment = step anchor. Gherkin can't tag single steps, but parsers keep comments with line numbers,
   so the anchor marks where a step starts and links it to the sidecar.
 - `Given` = requires
-- `When` = action (blue). Its doc string (`"""`) is the blue tip.
-- `Then the user looks at ...` = look (orange). Its doc string is the orange tip.
+- `When` = action. Its doc string (`"""`) is the action tip.
+- `Then the user looks at ...` = look. Its doc string is the explanation tip.
 - Other `Then` / `And` lines = results in
 - `Scenario Outline` + `Examples` = data slots (`<shot>`)
 - **Every part is optional.** Gherkin doesn't require Given, When or Then, and steps are found by their anchors,
-  not by keywords. Orange-only (explanatory) steps have no `When`. Blue-only steps (where you act is also where you
-  look) have no "looks at" line. A step with no orange means "look at the blue target".
+  not by keywords. Explanation-only steps have no `When`. Action-only steps (where you act is also where you
+  look) have no "looks at" line. A step with no explanation target means "look at the action target".
 - *requires* and *results in* lines are turned into structured facts by step definitions (patterns, as in
   behave or pytest-bdd), e.g. `shot "<shot>" is selected` → `selected(shot=<shot>)`. Keep a small, shared
   vocabulary.
@@ -156,7 +156,7 @@ has neither declaration during migration.
 - `chunks`: named runs of consecutive step ids. They're here rather than in Gherkin because `Rule` can't split one
   scenario's steps.
 - `start`: the widgets visible before the first step.
-- per step, all optional: `blue` and `orange` targets (`widget` or `widget/element`, slots allowed), and the widget
+- per step, all optional: `action` and `explanation` targets (`widget` or `widget/element`, slots allowed), and the widget
   changes `show`, `hide`, `collapse`, `expand`.
 - Optional placement hint for widgets the user may not have open: `show: {shot_detail: {next_to: shot_list}}`.
   Without one, the app uses the widget's default spot.
@@ -166,7 +166,7 @@ has neither declaration during migration.
 - Widget ids come from the app's widget catalog.
 
 **Lint check** (`clew lint`, planned): every anchor has a sidecar entry and every sidecar entry has an anchor; widget
-ids exist in the catalog; a step has `blue` exactly when it has a `When`, and `orange` exactly when it has a "looks
+ids exist in the catalog; a step has `action` exactly when it has a `When`, and `explanation` exactly when it has a "looks
 at" line; slots match the `Examples` columns; chunk steps are consecutive; facts parse.
 
 ## Runtime pipeline
@@ -335,7 +335,7 @@ An evaluation case can specify its expected route with `Then path` and optionall
 requirements, its grade uses the route threshold alone.
 
 Use `clew evaluate --guidance` with one or more of `intent`, `intent-outcome`,
-`intent-steps-outcome`, `blue`, `orange`, and `blue-orange`. The last three include the
+`intent-steps-outcome`, `action`, `explanation`, and `action-explanation`. The last three include the
 request, steps, and configured outcome, and add the chosen targets and tips. Use
 `--case "Case name"` to select one case. The numbered `--levels` remain available for older
 evaluation runs.
@@ -361,8 +361,8 @@ See [the evaluation guide](docs/evaluation.md).
 - **Information ladder:** run the same task giving the agent progressively more:
   1. intent only
   2. intent + expected output
-  3. steps without blue/orange tips
-  4. steps with blue/orange tips
+  3. steps without action and explanation tips
+  4. steps with action and explanation tips
   5. everything (tips, explanations, widget layouts)
 - **Deviation score:** edit distance between the agent's step-ID sequence and the expected one. It's exact and free.
   Use an AI judge only for AI-generated steps.

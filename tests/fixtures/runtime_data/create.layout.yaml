@@ -4,6 +4,6 @@ scenario: Create and approve an asset
 start: [assets]
 steps:
   create:
-    blue: assets/create[<ref>]
+    action: assets/create[<ref>]
   approve:
-    blue: assets/approve[<ref>]
+    action: assets/approve[<ref>]

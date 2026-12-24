@@ -1,16 +1,16 @@
-Feature: Blue and orange disagree
+Feature: Action and explanation disagree
 
   Scenario: Targets
-    # step: when-no-blue
+    # step: when-no-action
     When the user clicks something
 
-    # step: blue-no-when
+    # step: action-no-when
     Then the user looks at the list
 
-    # step: look-no-orange
+    # step: look-no-explanation
     Then the user looks at the detail
 
-    # step: orange-no-look
+    # step: explanation-no-look
     Given the user is logged in
 
     # step: two-whens

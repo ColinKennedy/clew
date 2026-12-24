@@ -14,8 +14,8 @@ from clew.telemetry import traced
 class ReferenceStep(TypedDict):
     action: str | None
     look: str | None
-    blue: str | None
-    orange: str | None
+    action_target: str | None
+    explanation_target: str | None
     requires: list[RecordedFact]
     effects: list[RecordedFact]
     layout: dict[str, str]
@@ -52,8 +52,8 @@ def reference_steps(steps: Sequence[Step]) -> list[ReferenceStep]:
         {
             "action": step.action,
             "look": step.look,
-            "blue": str(step.blue) if step.blue else None,
-            "orange": str(step.look_target) if step.look_target else None,
+            "action_target": str(step.action_target) if step.action_target else None,
+            "explanation_target": str(step.look_target) if step.look_target else None,
             "requires": [{"name": f.name, "args": f.kwargs} for f in sorted(step.requires)],
             "effects": [{"name": f.name, "args": f.kwargs} for f in sorted(step.results_in)],
             "layout": {change.widget: change.kind.value for change in step.changes},
@@ -149,7 +149,7 @@ def assess(
         candidates = [
             i
             for i in sorted(pending)
-            if _matches(target, steps[i]["orange"] if inspection else steps[i]["blue"])
+            if _matches(target, steps[i]["explanation_target"] if inspection else steps[i]["action_target"])
             or (target is not None and steps[i]["layout"].get(target) == action)
             or (goals[i].missing(before) and not goals[i].missing(after))
         ]
@@ -162,9 +162,9 @@ def assess(
         if position in off_route:
             reasons["off_route"] = 5
         if step is not None and matched is not None:
-            cue = step["orange"] if inspection else step["blue"]
+            cue = step["explanation_target"] if inspection else step["action_target"]
             if _matches(target, cue):
-                reasons["orange" if inspection else "blue"] = 0
+                reasons["explanation" if inspection else "action"] = 0
             elif (
                 cue
                 and "<" not in cue
@@ -186,13 +186,13 @@ def assess(
             if (
                 requirements.missing(before)
                 and not inspection
-                and ("blue" in reasons or target in step["layout"])
+                and ("action" in reasons or target in step["layout"])
             ):
                 reasons["missing_prerequisite"] = 3
         key = (action, target)
         mutation = action in {"select", "show", "hide", "collapse", "expand"}
         if before == after and (
-            key in seen_noops or (mutation and "blue" not in reasons)
+            key in seen_noops or (mutation and "action" not in reasons)
         ):
             reasons["redundant"] = 1
         if before == after:
@@ -214,7 +214,7 @@ def assess(
             goal = goals[matched]
             proven = bool(goal.descriptions()) and not goal.missing(after)
             cue_only = not goal.descriptions() and (
-                "blue" in reasons or (step["blue"] is None and "orange" in reasons)
+                "action" in reasons or (step["action_target"] is None and "explanation" in reasons)
             )
             if proven or cue_only:
                 pending.discard(matched)
@@ -250,7 +250,7 @@ def assess(
                 "turn": turn,
                 "origin": event.get("origin"),
                 "reference_step": matched,
-                "expected_target": step["blue"] if step else None,
+                "expected_target": step["action_target"] if step else None,
                 "target": target,
                 "reasons": list(reasons) or ["unassessed"],
                 "credit": current_credit,

@@ -15,7 +15,7 @@ Feature: Open a shot
     # step: open
     When the user opens the shot
 """
-LAYOUT = '__version__: "1.0.0"\nsteps:\n  open:\n    blue: shot_list\n'
+LAYOUT = '__version__: "1.0.0"\nsteps:\n  open:\n    action: shot_list\n'
 
 
 def test_inline_studies_are_discoverable_and_can_compare_tagged_runs(tmp_path: Path) -> None:

@@ -1,5 +1,5 @@
 steps:
   one:
-    blue: shot_list
+    action: shot_list
   ghost:
-    orange: shot_list
+    explanation: shot_list

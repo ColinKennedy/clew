@@ -6,12 +6,12 @@ chunks:
 start: [shot_list, shot_detail, chat]
 steps:
   open-tasks:
-    blue: shot_detail/tabs
+    action: shot_detail/tabs
     show:
       task_list: {next_to: shot_detail}
   pick-task:
-    blue: task_list/row[<task>]
-    orange: task_detail
+    action: task_list/row[<task>]
+    explanation: task_detail
     show: [task_detail]
   set-status:
-    blue: task_detail/status_menu
+    action: task_detail/status_menu

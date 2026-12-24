@@ -16,7 +16,7 @@ Feature: Shot browser
     # step: open
     When the user opens the shot
 """
-LAYOUT = '__version__: "1.0.0"\nsteps:\n  open:\n    blue: shot_list\n'
+LAYOUT = '__version__: "1.0.0"\nsteps:\n  open:\n    action: shot_list\n'
 
 
 def make_study(tmp_path: Path) -> tuple[Path, Path, Path]:

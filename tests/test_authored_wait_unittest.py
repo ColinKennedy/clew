@@ -23,7 +23,7 @@ steps:
   wait-for-save:
     perform: wait
   register:
-    blue: asset/register
+    action: asset/register
 """
 SAVED = Fact.of("saved_texture")
 THUMBNAIL = Fact.of("texture_thumbnail")

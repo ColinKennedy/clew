@@ -526,7 +526,7 @@ def _selection(step: Step, phrase: str) -> str | None:
         or not words[1].isalpha()
         or _slot(words[2]) != words[1]
         or step.user_input
-        or not step.blue
+        or not step.action_target
         or len(step.results_in) != 1
     ):
         return None
@@ -922,7 +922,7 @@ class PhraseIndex:
             step = self._steps[hit.ref]
             if (
                 not hit.values and not hit.choice and not hit._names_record()
-                and step.blue and step.blue.element_address[1] in _RELATIVE_KEYS
+                and step.action_target and step.action_target.element_address[1] in _RELATIVE_KEYS
                 and selection_only(step) and selection_kind(step.results_in)
             ):
                 matches.append(replace(hit, text=text, qualifier=qualifier))
@@ -941,7 +941,7 @@ class PhraseIndex:
         fixed = self._steps[match.ref]
         if (
             match.values or match.choice or match.approximate or fixed.user_input
-            or not fixed.blue or len(fixed.results_in) != 1
+            or not fixed.action_target or len(fixed.results_in) != 1
         ):
             return None
         result = next(iter(fixed.results_in))
@@ -966,9 +966,9 @@ class PhraseIndex:
         generic = self._steps[pattern.ref]
         parent = selection_kind(fixed.requires)
         if (
-            not generic.blue or generic.blue.widget != fixed.blue.widget
-            or not generic.blue.element or slot not in generic.blue.element
-            or generic.blue.element.replace(slot, value) != fixed.blue.element
+            not generic.action_target or generic.action_target.widget != fixed.action_target.widget
+            or not generic.action_target.element or slot not in generic.action_target.element
+            or generic.action_target.element.replace(slot, value) != fixed.action_target.element
         ):
             return None
         if fixed.requires != generic.requires and not (
@@ -986,7 +986,7 @@ class PhraseIndex:
             return None
         step = self._steps[previous.ref]
         if (
-            previous._names_record() or not step.blue or not selection_only(step)
+            previous._names_record() or not step.action_target or not selection_only(step)
             or step.requires != {Fact.of("selected", **{parent: WILDCARD})}
             or not any(
                 f" {word} " in f" {previous.phrase} "
@@ -1011,7 +1011,7 @@ class PhraseIndex:
                         and selection_only(step)
                         and (
                             (_read_only(step) and not step.results_in)
-                            or (not read_only and step.blue)
+                            or (not read_only and step.action_target)
                         )
                     ):
                         yield hit
@@ -1055,7 +1055,7 @@ class PhraseIndex:
             parent = selection_kind(pick.results_in)
             if (
                 not parent or owner.values.get(parent) != name or len(owner.values) != len(records)
-                or not pick.blue or pick.user_input
+                or not pick.action_target or pick.user_input
                 or pick.results_in != {Fact.of("selected", **{parent: f"<{parent}>"})}
                 or parent in self._free
             ):
@@ -1098,7 +1098,7 @@ class PhraseIndex:
         # next number. Require the same width and preserve every typed digit.
         if (
             len(tokens) == 1 and not previous.approximate and not previous.choice
-            and step.blue and not step.user_input and subject not in self._free
+            and step.action_target and not step.user_input and subject not in self._free
             and step.results_in == {Fact.of("selected", **{subject: f"<{subject}>"})}
             and (value := previous.values.get(subject))
         ):

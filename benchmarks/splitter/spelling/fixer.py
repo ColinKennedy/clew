@@ -128,7 +128,7 @@ def library_vocabulary(
             names.append(chunk.name)
         for step in scenario.steps:
             names.append(step.id)
-            texts += [step.action, step.look, step.blue_tip or "", step.orange_tip or ""]
+            texts += [step.action, step.look, step.action_tip or "", step.explanation_tip or ""]
             for fact in (*step.requires, *step.results_in):
                 texts.append(fact.name)
                 texts += [

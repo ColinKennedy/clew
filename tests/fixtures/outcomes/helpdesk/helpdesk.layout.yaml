@@ -4,10 +4,10 @@ scenario: Manage the selected ticket
 start: [list, details]
 steps:
   select:
-    blue: list/row[<ticket>]
+    action: list/row[<ticket>]
   investigate:
-    blue: details/status[under_investigation]
+    action: details/status[under_investigation]
   wait:
-    blue: details/status[waiting_for_customer]
+    action: details/status[waiting_for_customer]
   assignee:
-    orange: details/assignee
+    explanation: details/assignee

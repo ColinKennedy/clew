@@ -75,7 +75,7 @@ def test_custom_widget_plays_a_scenario_through_the_controller_only() -> None:
     assert controller.view().primary_label in ("Next", "Restart")
 
 
-def test_current_step_is_expanded_with_blue_and_orange_cues() -> None:
+def test_current_step_is_expanded_with_action_and_explanation_cues() -> None:
     _host, controller = make()
     controller.load_match("demo")
     controller.primary()
@@ -84,7 +84,7 @@ def test_current_step_is_expanded_with_blue_and_orange_cues() -> None:
     assert len(current) == 1 and current[0].expanded
     assert all(not row.expanded for row in view.steps if not row.current)
     cue = current[0].cues[0]
-    assert (cue.kind, cue.label, cue.color) == ("blue", "Do", CUE_COLORS["blue"])
+    assert (cue.kind, cue.label, cue.color) == ("action", "Do", CUE_COLORS["action"])
     assert cue.text and cue.target
 
 

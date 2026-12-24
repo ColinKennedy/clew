@@ -156,7 +156,7 @@ def test_replay_every_measured_plan_and_target(planners, local):
             actual = dict(
                 path=plan.path, bindings=plan.bindings, review=plan.requires_review, calls=calls,
                 targets=[
-                    [str(s.step.blue or s.step.orange), s.answer, s.guard]
+                    [str(s.step.action_target or s.step.explanation_target), s.answer, s.guard]
                     for s in plan.steps if s.step
                 ],
             )

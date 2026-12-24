@@ -6,11 +6,11 @@ chunks:
 start: [version_list, version_preview]
 steps:
   open-notes:
-    blue: version_preview
+    action: version_preview
     show:
       notes_panel: {next_to: version_preview}
   write-note:
-    blue: notes_panel/editor
+    action: notes_panel/editor
   send-note:
-    blue: notes_panel/send_button
-    orange: notes_panel/list
+    action: notes_panel/send_button
+    explanation: notes_panel/list

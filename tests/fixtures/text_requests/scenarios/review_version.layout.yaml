@@ -6,8 +6,8 @@ chunks:
   review: [open-latest, read-status]
 steps:
   open-latest:
-    blue: version_list/row[latest]
-    orange: version_preview
+    action: version_list/row[latest]
+    explanation: version_preview
     show: [version_preview]
   read-status:
-    orange: version_preview/status_badge
+    explanation: version_preview/status_badge

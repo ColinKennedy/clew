@@ -84,7 +84,7 @@ def test_result_still_requires_the_correct_record_and_respects_pins(catalog, pre
     state = replace(state, selection={**state.selection, "task": task})
     cmd = planner.plan_request(change, state, ui_preferences=preferences)
     assert cmd.path == START[1:]
-    widget = cmd.steps[0].step.blue.widget
+    widget = cmd.steps[0].step.action_target.widget
     blocked = replace(state, pins=frozenset({Pin(Target(widget))}))
     assert planner.plan_request(change, blocked, ui_preferences=preferences).path == ["GAP"]
     for text in (
@@ -125,7 +125,7 @@ def test_authored_operation_and_result_agree(catalog, wording):
 PUMP = Step(
     "engage",
     action="the user engages the pump",
-    blue=Target("pumps", "engage"),
+    action_target=Target("pumps", "engage"),
     requires=frozenset({Fact.of("selected", pump="P7")}),
     results_in=frozenset({Fact.of("mode", pump="P7", mode="active")}),
     phrases=("start the pump", "begin flow on the pump", "set the pump mode to active"),
@@ -150,7 +150,7 @@ def test_equivalence_depends_on_examples_for_the_same_operation(command, needed)
     for i in needed:
         fewer = replace(PUMP, phrases=PUMP.phrases[:i] + PUMP.phrases[i + 1:])
         assert workshop(fewer).plan_request(command, SELECTED).path == ["GAP"]
-    other = replace(PUMP, id="alternate", blue=Target("pumps", "other"))
+    other = replace(PUMP, id="alternate", action_target=Target("pumps", "other"))
     for steps in ((PUMP, other), (other, PUMP)):
         assert workshop(*steps).plan_request(command, SELECTED).path == ["GAP"]
 

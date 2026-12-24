@@ -7,6 +7,6 @@ chunks:
 steps:
   pick-task:
     perform: user
-    blue: task_list/row[<task>]
+    action: task_list/row[<task>]
   start-task:
-    blue: task_list/status[in_progress]
+    action: task_list/status[in_progress]

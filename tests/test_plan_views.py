@@ -209,7 +209,7 @@ def test_step_preview_adapts_after_a_detour_and_restores_the_first_view():
     plan = chain_plan()
     first, *rest = plan.steps
     assert first.step
-    step = replace(first.step, blue=Target("details"), changes=(
+    step = replace(first.step, action_target=Target("details"), changes=(
         WidgetChange(WidgetChangeKind.HIDE, "detour"),
     ))
     plan = replace(plan, steps=(replace(first, step=step), *rest))
@@ -258,7 +258,7 @@ def test_viewing_a_completed_step_only_reapplies_a_compatible_selection(detour):
         results.add(Fact.of("status", version="v002", status="approved"))
     row = Target("version_list", "row[v002]")
     step = replace(
-        planned.step, blue=row, orange=Target("version_preview"),
+        planned.step, action_target=row, explanation_target=Target("version_preview"),
         requires=frozenset({Fact.of("selected", shot="*")}), results_in=frozenset(results),
     )
     plan = replace(plan, steps=(replace(planned, step=step, guard={"shot": "sh0060"}),))

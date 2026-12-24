@@ -46,8 +46,8 @@ feature: notes.feature
 scenario: Read the notes of a shot
 start: [shot_list, notes]
 steps:
-  pick-shot: {blue: shot_list}
-  read-notes: {orange: notes}
+  pick-shot: {action: shot_list}
+  read-notes: {explanation: notes}
 ```
 
 A line also covers other spacing, particles, polite endings and common verbs

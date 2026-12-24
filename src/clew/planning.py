@@ -538,7 +538,7 @@ def _surface_scores(preferences: tuple[str, ...]) -> dict[str, float]:
 def _step_preference(
     step: Step, surfaces: Mapping[str, str], scores: Mapping[str, float]
 ) -> float:
-    targets = [t for t in (step.blue, step.orange) if t is not None]
+    targets = [t for t in (step.action_target, step.explanation_target) if t is not None]
     return sum(scores.get(surfaces.get(t.widget, ""), 0.0) for t in targets) / max(len(targets), 1)
 
 
@@ -1069,7 +1069,7 @@ class Planner:
             # Until a parent is selected, offer only a chain of selections.
             # In particular, never change data on an unverified record.
             return all(
-                not match.approximate and not step.user_input and step.blue is not None
+                not match.approximate and not step.user_input and step.action_target is not None
                 and len(step.results_in) == 1 and selection_kind(step.results_in) is not None
                 and (not match.values or set(match.values) == {selection_kind(step.results_in)})
                 for match, step in zip(matches, steps, strict=True)
@@ -2013,9 +2013,9 @@ class _PhraseRoute:
             scenario, _, name = match.ref.rpartition("/")
             template = self.lib.steps[scenario, name]
             kind = selection_kind(template.results_in)
-            if not kind or not template.blue or not selection_only(template):
+            if not kind or not template.action_target or not selection_only(template):
                 return False
-            element, relative = template.blue.element_address
+            element, relative = template.action_target.element_address
             row = checked.selections.get(kind)
             if (
                 not element or not relative or not row or row in {relative, WILDCARD}
@@ -2133,15 +2133,15 @@ class _PhraseRoute:
             # Never leave the generic relative key on a scoped selection.
             # Match the actual row in both the action and the observed result.
             kind = selection_kind(step.results_in)
-            assert kind and step.blue
-            element, _ = step.blue.element_address
-            target = replace(step.blue, element=f"{element}[{checked.selections[kind]}]")
+            assert kind and step.action_target
+            element, _ = step.action_target.element_address
+            target = replace(step.action_target, element=f"{element}[{checked.selections[kind]}]")
             step = replace(
-                step, blue=target, action=match.text, blue_tip=None,
-                orange=target if step.orange == step.blue else step.orange,
+                step, action_target=target, action=match.text, action_tip=None,
+                explanation_target=target if step.explanation_target == step.action_target else step.explanation_target,
             )
         answer = checked.answer if primary else None
-        if answer is not None and (not step.look or step.action or step.blue or step.user_input):
+        if answer is not None and (not step.look or step.action or step.action_target or step.user_input):
             return False
         # A wildcard result (e.g. selecting the newest row) needs the actual
         # destination. Otherwise the tracker could skip it for any current row.

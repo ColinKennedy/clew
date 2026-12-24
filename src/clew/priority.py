@@ -66,7 +66,7 @@ def _step_priorities(
 
 def _operation(step: Step) -> Step:
     """What the step does, without how the screen looks or how it is described."""
-    return replace(step, id="", changes=(), blue_tip=None, orange_tip=None, phrases=())
+    return replace(step, id="", changes=(), action_tip=None, explanation_tip=None, phrases=())
 
 
 def _phrase_key(phrase: str) -> str:
@@ -116,7 +116,7 @@ def apply_priorities(
             if changed.isdisjoint(pinned):
                 steps[key] = replace(
                     steps[key], changes=winner.changes,
-                    blue_tip=winner.blue_tip, orange_tip=winner.orange_tip,
+                    action_tip=winner.action_tip, explanation_tip=winner.explanation_tip,
                 )
             priority[key] = top
         # One phrase on two copies would look like two different answers. The host checks a match

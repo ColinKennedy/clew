@@ -153,7 +153,7 @@ class JudgeBatch:
                 }
                 if not question.phrases or len(set(question.phrases)) < len(question.phrases):
                     # Two actions can have identical wording on different widgets.
-                    option["targets"] = [str(step.blue or step.orange or step.id) for step in run]
+                    option["targets"] = [str(step.action_target or step.explanation_target or step.id) for step in run]
                 if question.phrases:
                     option["wording"] = question.phrases[i]
                 choices.append(option)

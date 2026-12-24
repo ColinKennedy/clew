@@ -7,19 +7,19 @@ chunks:
 start: [project_picker]
 steps:
   pick-project:
-    blue: project_picker/item[<project>]
-    orange: shot_list
+    action: project_picker/item[<project>]
+    explanation: shot_list
     show: [shot_list]
   pick-shot:
-    blue: shot_list/row[<shot>]
-    orange: shot_detail
+    action: shot_list/row[<shot>]
+    explanation: shot_detail
     show:
       shot_detail: {next_to: shot_list}
       version_list: {next_to: shot_detail}
     collapse: [project_picker]
   pick-version:
-    blue: version_list/row[latest]
-    orange: version_preview
+    action: version_list/row[latest]
+    explanation: version_preview
     show: [version_preview]
-  check-status:          # orange only
-    orange: version_preview/status_badge
+  check-status:          # look only
+    explanation: version_preview/status_badge

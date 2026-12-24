@@ -22,7 +22,7 @@ from clew.tracking import PlanStatus, PlanTracker
 
 SCENARIO = Scenario(
     name="Open",
-    steps=(Step("open", action="open the shot", blue=Target("shots"),
+    steps=(Step("open", action="open the shot", action_target=Target("shots"),
                 results_in=frozenset({Fact.of("opened")})),),
 )
 

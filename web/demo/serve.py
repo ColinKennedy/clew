@@ -31,28 +31,28 @@ def demo_scenarios() -> list[Scenario]:
         "pick",
         results_in=frozenset({SHOT}),
         action="Select a shot in the list",
-        blue=Target.parse("shot_list"),
+        action_target=Target.parse("shot_list"),
     )
     open_ = Step(
         "open",
         requires=frozenset({SHOT}),
         results_in=frozenset({OPENED}),
         action="Open the shot detail",
-        blue=Target.parse("shot_detail"),
+        action_target=Target.parse("shot_detail"),
     )
     note = Step(
         "note",
         requires=frozenset({OPENED}),
         results_in=frozenset({Fact.of("noted", shot="sh010")}),
         action="Type a note",
-        blue=Target.parse("notes"),
+        action_target=Target.parse("notes"),
     )
     approve = Step(
         "approve",
         requires=frozenset({OPENED}),
         results_in=frozenset({Fact.of("approved", shot="sh010")}),
         action="Approve the version",
-        blue=Target.parse("notes"),
+        action_target=Target.parse("notes"),
     )
     start = frozenset({"shot_list", "shot_detail", "notes"})
     return [

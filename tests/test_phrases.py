@@ -35,13 +35,13 @@ SCREEN = ObservedState(visible=frozenset({"music"}), selection={"album": "collec
 PLAY = Step(
     "play",
     action="Play the selected song",
-    blue=Target("music", "play"),
+    action_target=Target("music", "play"),
     phrases=("play the selected song", "watch the selected song", "play the preview"),
 )
 PICK = Step(
     "pick",
     action="Open song <song>",
-    blue=Target("music", "song[<song>]"),
+    action_target=Target("music", "song[<song>]"),
     requires=frozenset({Fact.of("selected", album="*")}),
     results_in=frozenset({Fact.of("selected", song="<song>")}),
     phrases=("open song <song>",),
@@ -49,7 +49,7 @@ PICK = Step(
 READ = Step(
     "read",
     look="the title",
-    orange=Target("music", "title"),
+    explanation_target=Target("music", "title"),
     requires=frozenset({Fact.of("selected", song="*")}),
     phrases=("read the title", "show the title", "read the track name"),
 )
@@ -83,7 +83,7 @@ def test_examples_load_from_saved_files_and_indexes(tmp_path: Path) -> None:
     for p in (first, second):
         plan = p.plan_request("Could you navigate to song Ab3 please?", SCREEN)
         assert plan.path == ["music/pick"] and plan.bindings == {"song": "Ab3"}
-        assert plan.steps[0].step and str(plan.steps[0].step.blue) == "music/song[Ab3]"
+        assert plan.steps[0].step and str(plan.steps[0].step.action_target) == "music/song[Ab3]"
         assert p.plan_request("open song ZZ", SCREEN).path == ["GAP"]
 
 
@@ -103,7 +103,7 @@ def test_invalid_example_in_feature(comment: str, error: str) -> None:
     # example: {comment}
     When the user plays
 """
-    layout = "version: 1\nscenario: Songs\nsteps:\n  play:\n    blue: music/play\n"
+    layout = "version: 1\nscenario: Songs\nsteps:\n  play:\n    action: music/play\n"
     with pytest.raises(ScenarioError, match=error):
         parse_library({"music": (feature, layout)})
 
@@ -244,7 +244,7 @@ def test_explicit_reselections_bind_each_step_to_its_own_record() -> None:
     proposed = session.propose(request)
     assert proposed.plan.path == ["music/pick"] * 3
     assert "song" not in proposed.bindings
-    assert [str(planned.step.blue) for planned in proposed.plan.steps if planned.step] == [
+    assert [str(planned.step.action_target) for planned in proposed.plan.steps if planned.step] == [
         "music/song[Ab3]", "music/song[Cd4]", "music/song[Ab3]",
     ]
     assert p.plan_request("open song Ab3 then open song unknown", SCREEN).path == ["GAP"]
@@ -254,7 +254,7 @@ def test_keep_quoted_text_exactly_and_require_explicit_free_text_slots() -> None
     write = Step(
         "note",
         action="Save <text>",
-        blue=Target("music", "note[<text>]"),
+        action_target=Target("music", "note[<text>]"),
         phrases=("save <text>",),
     )
     p = planner(write, PLAY, check=resolve)
@@ -278,7 +278,7 @@ def test_keep_quoted_text_exactly_and_require_explicit_free_text_slots() -> None
 def test_specific_prerequisite_and_owner_guard_survive_detour_and_restore() -> None:
     latest = replace(
         PICK,
-        blue=Target("music", "newest"),
+        action_target=Target("music", "newest"),
         action="Choose newest song",
         results_in=frozenset({Fact.of("selected", song="*")}),
         phrases=(),
@@ -359,7 +359,7 @@ def test_review_cannot_change_a_verified_id_or_replay_a_rejected_step() -> None:
     ],
 )
 def test_backtick_code_is_one_value(matching, delimiter, snippet):
-    note = Step("note", action="Save <text>", blue=Target("music"), phrases=("save <text>",))
+    note = Step("note", action="Save <text>", action_target=Target("music"), phrases=("save <text>",))
     p = planner(note, PLAY, text=("text",), check=resolve)
     p.batch_judge = SimpleNamespace(judge_batch=lambda batch: pytest.fail("unexpected judge"))
     request = f"Save {delimiter}{snippet}{delimiter}. Then play the preview."

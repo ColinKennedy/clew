@@ -19,7 +19,7 @@ def build(judge):
     for item in ITEMS:
         for kind in ("local", "remote"):
             name = f"{kind}-{item}"
-            step = Step(name, action=f"open the {item}", blue=Target(name))
+            step = Step(name, action=f"open the {item}", action_target=Target(name))
             library[name] = Scenario(name, (step,))
     return Planner(
         library, SearchIndex.build(library), RankingConfig(use_meaning=False), reasoner=judge

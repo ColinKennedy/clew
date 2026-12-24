@@ -64,7 +64,7 @@ def _same_view(index, first, second):
         not first.approximate and not first.values and not first.choice
         and _read_only(overview) and _read_only(detail)
         and not overview.results_in and not detail.results_in
-        and overview.orange is not None and overview.orange == detail.orange
+        and overview.explanation_target is not None and overview.explanation_target == detail.explanation_target
         and overview.requires == detail.requires
         and words.startswith(("look at ", "peek at "))
         and words in _instructions(overview)

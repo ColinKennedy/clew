@@ -6,7 +6,7 @@ chunks:
   workflow: [open-orbit-shot, read-shot-frames]
 steps:
   open-orbit-shot:
-    blue: shot_list/row[sh0040]
+    action: shot_list/row[sh0040]
     show: [shot_detail]
   read-shot-frames:
-    orange: shot_detail/details
+    explanation: shot_detail/details

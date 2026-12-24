@@ -173,7 +173,7 @@ def test_fact_satisfied_handles_wildcards_and_slots() -> None:
 def test_screen_changes_never_force_the_users_layout() -> None:
     step = Step(
         "s",
-        blue=Target("version_list", "row[<v>]"),
+        action_target=Target("version_list", "row[<v>]"),
         changes=(WidgetChange(WidgetChangeKind.HIDE, "chat"),),
     )
     current = Screen(frozenset({"chat", "extra", "version_list"}), frozenset({"version_list"}))
@@ -191,7 +191,7 @@ def test_screen_changes_never_force_the_users_layout() -> None:
 def test_pin_violations_scopes_and_elements() -> None:
     step = Step(
         "s",
-        blue=Target("version_list", "row[<v>]"),
+        action_target=Target("version_list", "row[<v>]"),
         results_in=frozenset({Fact.of("selected", version="<v>")}),
     )
     show_preview = (WidgetChange(WidgetChangeKind.SHOW, "version_preview"),)
@@ -211,7 +211,7 @@ def test_pin_violations_scopes_and_elements() -> None:
 def test_pinning_one_row_allows_actions_on_other_rows() -> None:
     pin = Pin(Target.parse_address("version_list/row[v001]"))
     for row, blocked in (("v001", True), ("v002", False), ("<version>", True)):
-        step = Step("select", blue=Target("version_list", f"row[{row}]"))
+        step = Step("select", action_target=Target("version_list", f"row[{row}]"))
         assert bool(pin_violations(step, (), [pin], {}, ())) is blocked
 
 
@@ -383,7 +383,7 @@ def test_pins_filter_steps(planner) -> None:
     )
     result = planner.plan(["add a note to version v003"], pinned, trace=True)
     assert all(
-        s.step is None or s.step.blue is None or s.step.blue.widget != "version_list"
+        s.step is None or s.step.action_target is None or s.step.action_target.widget != "version_list"
         for s in result.steps
     )
     # The curated fill is blocked too, so the missing selection becomes a gap.

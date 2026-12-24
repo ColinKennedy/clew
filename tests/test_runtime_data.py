@@ -89,8 +89,8 @@ class AssetStore:
         return PhraseResolution(values)
 
     def execute(self, step: Step) -> None:
-        assert step.blue is not None
-        operation, ref = step.blue.element_address
+        assert step.action_target is not None
+        operation, ref = step.action_target.element_address
         assert ref is not None and "<" not in ref
         if operation == "create":
             row_id = self.insert(ref)

@@ -1,11 +1,11 @@
 steps:
-  when-no-blue:
-    orange: shot_list
-  blue-no-when:
-    blue: shot_list
-    orange: shot_list
-  look-no-orange: {}
-  orange-no-look:
-    orange: shot_detail
+  when-no-action:
+    explanation: shot_list
+  action-no-when:
+    action: shot_list
+    explanation: shot_list
+  look-no-explanation: {}
+  explanation-no-look:
+    explanation: shot_detail
   two-whens:
-    blue: shot_list
+    action: shot_list

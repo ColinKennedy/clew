@@ -48,7 +48,7 @@ Feature: Open a shot
     And a version is selected
 
     # step: check-status
-    # Orange only: nothing to do, just something to look at.
+    # Look only: nothing to do, just something to look at.
     Given a version is selected
     Then the user looks at the version status badge
       """

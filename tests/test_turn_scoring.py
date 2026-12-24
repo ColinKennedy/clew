@@ -13,7 +13,7 @@ def shot(value: str) -> Fact:
     return Fact.of("selected", shot=value)
 
 
-STEP = Step("pick", blue=Target.parse("shots/row[sh0010]"), results_in=frozenset({shot("sh0010")}))
+STEP = Step("pick", action_target=Target.parse("shots/row[sh0010]"), results_in=frozenset({shot("sh0010")}))
 ROUTE = ("shots/pick",)
 END = ExpectedEnd(facts=STEP.results_in)
 
@@ -83,14 +83,14 @@ def test_transport_replay_and_linked_failure_count_once() -> None:
 
 
 def test_cue_only_click_can_be_valid_without_an_observed_change() -> None:
-    step = Step("play", blue=Target.parse("preview/play_button"))
+    step = Step("play", action_target=Target.parse("preview/play_button"))
     state = record_state(ObservedState(visible=frozenset({"preview"})))
     click = RunEvent(action="select", target="preview/play_button", ok=True, after=state)
     record = RunRecord(start=state, end=state, events=[click, click])
     route = ("preview/play",)
     report = assess(record, reference_steps([step]), route, route, None, ["preview"])
     assert report["points"] == -1
-    assert report["counts"] == {"blue": 1, "redundant": 1}
+    assert report["counts"] == {"action": 1, "redundant": 1}
 
 
 def test_review_after_attempts_and_only_receives_frozen_evidence() -> None:

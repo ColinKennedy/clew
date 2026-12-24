@@ -326,7 +326,7 @@ class _SavedPlugin:
         return cast("list[str] | None", self._answer("itemize", request, request)) or [request]
 
     def judge(self, intent: str, candidates: Sequence[Sequence[Step]]) -> list[int]:
-        runs = [[[s.action, s.look, str(s.blue), str(s.orange)] for s in run] for run in candidates]
+        runs = [[[s.action, s.look, str(s.action_target), str(s.explanation_target)] for s in run] for run in candidates]
         question = {"intent": intent, "candidates": runs}
         return cast("list[int] | None", self._answer("judge", question, intent, candidates)) or []
 

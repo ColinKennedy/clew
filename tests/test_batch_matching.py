@@ -71,7 +71,7 @@ def sample(judge, *, phrases=True, items=("album", "folder"), **options):
             step = Step(
                 name,
                 action=f"open the {item}",
-                blue=Target(name),
+                action_target=Target(name),
                 phrases=(f"open the {item}", f"open the {kind} {item}") if phrases else (),
             )
             library[name] = Scenario(name, (step,))
