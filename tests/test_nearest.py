@@ -1,0 +1,195 @@
+"""Korean requests matched by similar wording, when no example line explains every word."""
+
+import io
+import sys
+from dataclasses import replace
+from pathlib import Path
+from typing import ClassVar
+
+import pytest
+
+from clew import (
+    ObservedState,
+    PhraseMatch,
+    PhraseResolution,
+    Planner,
+    PlanTracker,
+    RankingConfig,
+    SearchIndex,
+    Step,
+)
+from clew.cli import main
+from clew.loader import parse_library
+from clew.session import Session
+
+FEATURE = """# __version__: 1.0.0
+Feature: Shots
+  Scenario Outline: Review a shot
+    # step: open-shot
+    # example: open shot <shot>
+    # example(ko): <shot> 샷 열어줘
+    When the user opens shot "<shot>"
+    Then shot "<shot>" is selected
+
+    # step: approve
+    # example: approve the shot
+    # example(ko): 이 샷 승인해줘
+    Given shot "<shot>" is selected
+    When the user approves the shot
+
+    # step: read-status
+    # example(ko): 이 샷 상태 보여줘
+    Given shot "<shot>" is selected
+    Then the user looks at the status
+
+    # step: write-note
+    # example(ko): <body>라고 노트 남겨줘
+    When the user writes the note "<body>"
+
+    Examples:
+      | shot   | body  |
+      | sh0040 | Light |
+"""
+LAYOUT = """__version__: "1.0.0"
+feature: shots.feature
+scenario: Review a shot
+start: [shots]
+steps:
+  open-shot: {blue: shots}
+  approve: {blue: shots}
+  read-status: {orange: shots}
+  write-note: {blue: shots}
+"""
+LIBRARY = parse_library({"shots": (FEATURE, LAYOUT)})
+REFUSED = ("샷 삭제해줘", "샷 이름 바꿔줘")
+STATE = ObservedState(visible=frozenset({"shots"}), selection={"shot": "sh0010"})
+ANYTHING = {
+    "near_run": 0.0, "near_run_lead": 0.0, "near_ask": 0.0, "near_ask_lead": 0.0,
+    "refused_requests": ("날씨",),
+}
+"""Cutoffs that accept any score, so that only the fixed rules can stop a request."""
+
+
+def resolve(match: PhraseMatch, state: ObservedState) -> PhraseResolution:
+    """Like a real host, say which record "this shot" is."""
+    if match.ref == "shots/write-note":
+        return PhraseResolution(match.values)
+    return PhraseResolution({"shot": state.selection["shot"], **match.values})
+
+
+def planner(**settings: object) -> Planner:
+    config = RankingConfig(use_meaning=False, refused_requests=REFUSED)
+    return Planner(
+        LIBRARY, SearchIndex.build(LIBRARY), replace(config, **settings),
+        text_slots=frozenset({"body"}), resolve_phrase=resolve,
+    )
+
+
+def outcome(request: str, **settings: object) -> tuple[list[str], bool]:
+    plan = planner(**settings).plan_request(request, STATE)
+    return [ref.removeprefix("shots/") for ref in plan.path], plan.requires_review
+
+
+def test_a_close_request_runs_and_a_less_certain_one_asks() -> None:
+    assert outcome("이 샷 바로 승인해줘") == (["approve"], False)
+    assert outcome("이 샷 바로 승인해줘", near_run=0.99) == (["approve"], True)
+    assert outcome("이 샷 바로 승인해줘", near_run_lead=0.99) == (["approve"], True)
+    assert outcome("이 샷 바로 승인해줘", near_ask=0.99)[0] == ["GAP"]
+    assert outcome("이 샷 바로 승인해줘", near_ask_lead=0.99)[0] == ["GAP"]
+
+
+def test_refused_requests_and_similar_ones_are_refused() -> None:
+    for request in (*REFUSED, "이 샷 삭제해줘", "이 샷 바로 삭제해 주세요"):
+        assert outcome(request)[0] == ["GAP"], request
+
+
+def test_without_refused_requests_every_word_needs_an_example() -> None:
+    assert outcome("이 샷 바로 승인해줘", refused_requests=())[0] == ["GAP"]
+    assert outcome("이 샷 승인해 주세요", refused_requests=()) == (["approve"], False)
+
+
+def test_free_text_without_quotes_asks() -> None:
+    assert outcome('"승인됨"이라고 새 노트 남겨줘', near_run=0.5) == (["write-note"], False)
+    assert outcome("승인됨이라고 새 노트 남겨줘", near_run=0.5) == (["write-note"], True)
+
+
+@pytest.mark.parametrize(
+    "request_text",
+    [
+        "지금 이 샷 승인하지 마",  # do not
+        "지금 이 샷 승인 안 해줘",  # not
+        "지금 이 샷 승인 취소해줘",  # undo
+        "모든 이 샷 승인해줘",  # all
+        "준비되면 이 샷 승인해줘",  # if
+        "내일 이 샷 승인해줘",  # tomorrow
+        "지금 이 샷 승인해줘 ZX81",  # a name nothing takes
+        "지금 asset_77 샷 열어줘",  # not shaped like a shot
+    ],
+)
+def test_words_that_letters_cannot_judge_stop_the_request(request_text: str) -> None:
+    assert outcome(request_text, **ANYTHING)[0] == ["GAP"]
+
+
+def test_showing_and_changing_are_never_exchanged() -> None:
+    assert outcome("지금 이 샷 승인됐어?", **ANYTHING)[0] == ["read-status"]
+    assert outcome("지금 이 샷 상태 바꿔줘", **ANYTHING)[0] != ["read-status"]
+
+
+def test_a_named_record_reaches_the_host() -> None:
+    seen = []
+
+    def select_first(match: PhraseMatch, state: ObservedState) -> PhraseResolution:
+        seen.append((match.ref, dict(match.values)))
+        return PhraseResolution(match.values, before=("shots/open-shot",))
+
+    near = planner()
+    near.resolve_phrase = select_first
+    plan = near.plan_request("sh0020 이 샷 바로 승인해줘", STATE)
+    assert seen[-1] == ("shots/approve", {"shot": "sh0020"})
+    assert plan.path == ["shots/open-shot", "shots/approve"]
+
+
+def test_joined_commands_each_need_an_example() -> None:
+    assert outcome("이 샷 바로 승인하고 이 샷 상태 바로 보여줘")[0] == ["approve", "read-status"]
+    assert outcome("이 샷 바로 승인하고 이 샷 삭제해줘")[0] == ["GAP"]
+
+
+def test_an_unsure_match_waits_for_approval_and_can_be_rejected() -> None:
+    class App:
+        ran: ClassVar[list[str]] = []
+
+        def observe(self) -> ObservedState:
+            return STATE
+
+        def execute(self, step: Step) -> None:
+            self.ran.append(step.id)
+
+    near = planner(near_run=0.99)
+    session = Session(near, PlanTracker(App(), library=near.lib), filler=None)
+    assert session.propose("이 샷 바로 승인해줘").plan.requires_review
+    assert not App.ran
+    assert "shots/approve" not in session.revise([0]).plan.path
+    session.propose("이 샷 바로 승인해줘")
+    session.approve()
+    assert App.ran == ["approve"]
+
+
+def test_settings_are_checked() -> None:
+    config = RankingConfig.from_mapping({"refused_requests": ["샷 삭제해줘"]})
+    assert config.refused_requests == ("샷 삭제해줘",)
+    assert RankingConfig.from_mapping(config.to_dict()) == config
+    with pytest.raises(ValueError, match="refused_requests"):
+        RankingConfig(refused_requests="샷 삭제해줘")  # type: ignore[arg-type]
+
+
+def test_lint_prints_korean_to_a_console_that_cannot_show_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    text = FEATURE.replace("Then shot", "Then 샷이 열린다\n    And shot")
+    (tmp_path / "shots.feature").write_text(text, encoding="utf-8")
+    (tmp_path / "shots.layout.yaml").write_text(LAYOUT, encoding="utf-8")
+    console = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+    monkeypatch.setattr(sys, "stdout", console)
+    main(["lint", str(tmp_path)])
+    console.flush()
+    assert rb"\uc0f7" in console.buffer.getvalue()

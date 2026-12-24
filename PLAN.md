@@ -110,7 +110,8 @@ detour during it, and a pinned widget blocking a step.
 
 ## C4. Retrieval and ranking
 
-- **Index build** (`clew index`): keyword index (bm25s) + embeddings (fastembed) over scenarios, chunks and steps,
+- **Index build** (`clew index`): keyword index (bm25s), plus embeddings (fastembed) when a model is
+  [asked for](docs/offline.md), over scenarios, chunks and steps,
   written as one versioned artifact per release. Loaded at runtime, never rebuilt there.
 - Itemize via `Itemizer`. Retrieve at three levels (scenario, chunk, step) and prefer the longest good match.
 - Requirement filter: *requires* vs previous *results in* (+ observed state). Gaps first try a curated step whose

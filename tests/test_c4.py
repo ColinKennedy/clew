@@ -536,7 +536,7 @@ def test_meaning_factor_degrades_gracefully(library, tmp_path) -> None:
     index.embeddings = np.zeros((len(index.docs), 4), dtype=np.float32)
     index.embedder = Embedder("no-such-org/no-such-model", cache_dir=tmp_path)
     planner = Planner(library, index, RankingConfig())  # meaning requested
-    with pytest.warns(RuntimeWarning, match="meaning factor disabled"):
+    with pytest.warns(RuntimeWarning, match="continues without it"):
         result = planner.plan(["compare two versions"], SHOT_OPEN, trace=True)
     assert result.path == ["compare_versions/open-versions", "compare_versions/pick-pair"]
     assert result.trace is not None

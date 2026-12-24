@@ -10,6 +10,8 @@ says what to do and links to the page with the full steps.
 - Python 3.11 or newer and the `clewkit` package (imported as `clew`). In a
   uv project next to the checkout: `uv add --editable ../clewkit`.
 - An app that can select things and report its state. Any toolkit works.
+- No internet connection and no model files. The few optional features that
+  need a model are listed in [Run without internet](offline.md).
 
 ## The pieces
 

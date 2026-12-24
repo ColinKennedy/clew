@@ -123,6 +123,9 @@ def main() -> int:
             str(args.scenarios),
             "--output",
             str(index),
+            "--model",
+            "BAAI/bge-small-en-v1.5",
+            "--download",
         ]
     )
     matrix = args.output / "matrix"

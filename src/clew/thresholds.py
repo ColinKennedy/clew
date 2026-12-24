@@ -36,9 +36,10 @@ import numpy as np
 import yaml
 from numpy.typing import NDArray
 
+from clew._nearest import prepare
 from clew.config import Matching, RankingConfig
 from clew.evaluation import Case, check_expected_visibility, load_cases, write_json
-from clew.index import DEFAULT_MODEL, Embedder, SearchIndex
+from clew.index import DEFAULT_MODEL, Embedder, ExampleVectors, SearchIndex
 from clew.loader import load_library
 from clew.model import ObservedState, Scenario, Step
 from clew.phrases import PhraseResolver
@@ -193,7 +194,7 @@ class ThresholdTest:
     holdout: tuple[Path, ...] = ()
     host: str | None = None
     replies: Path | None = None
-    embeddings: bool = True
+    embeddings: bool | str = False
     models: tuple[str, ...] = ("",)
     prompts: Mapping[str, str] = field(default_factory=lambda: {"base": ""})
     matching: tuple[Matching, ...] = ("classic",)
@@ -232,13 +233,16 @@ class ThresholdTest:
                 or not 0 <= cast(float, limit) <= 1
             ):
                 raise ValueError("limits are min_right and max_wrong, as fractions from 0 to 1")
+        embeddings = data.get("embeddings", False)
+        if not isinstance(embeddings, bool | str):
+            raise ValueError("embeddings must be true, false or a model name")
         return cls(
             scenarios=root / str(data["scenarios"]),
             cases=tuple(root / name for name in cases),
             holdout=tuple(root / name for name in _strings(data, "holdout", ())),
             host=str(host) if host else None,
             replies=root / str(replies) if replies else None,
-            embeddings=bool(data.get("embeddings", True)),
+            embeddings=embeddings,
             models=_strings(data, "models", ("",)),
             prompts=cast(dict[str, str], prompts),
             matching=cast(tuple[Matching, ...], matching),
@@ -340,8 +344,8 @@ class _WholeRequest:
 class _SavedVectors(Embedder):
     """Reuse vectors across worker processes. The model loads only for text nobody embedded."""
 
-    def __init__(self, vectors: dict[str, NDArray[np.float32]]) -> None:
-        super().__init__(DEFAULT_MODEL)
+    def __init__(self, vectors: dict[str, NDArray[np.float32]], model: str) -> None:
+        super().__init__(model)
         self.vectors = vectors
 
     def embed_queries(self, texts: Sequence[str]) -> NDArray[np.float32] | None:
@@ -373,7 +377,8 @@ class _Lab:
         plugin = saved if host.connect else None
         itemizer: Itemizer | None = plugin
         if itemizer is None and not any(
-            step.phrases for scenario in self.library.values() for step in scenario.steps
+            step.phrases or step.examples
+            for scenario in self.library.values() for step in scenario.steps
         ):
             itemizer = _WholeRequest()
         planner = Planner(
@@ -580,10 +585,16 @@ def run_thresholds(
         library = load_library(test.scenarios, vocabulary=host.vocabulary)
         for case in cases:
             check_expected_visibility(case, library)
-        embedder = Embedder(DEFAULT_MODEL) if test.embeddings else None
+        model = test.embeddings if isinstance(test.embeddings, str) else DEFAULT_MODEL
+        embedder = Embedder(model) if test.embeddings else None
         if embedder is not None and not embedder.available:
-            raise ValueError(f"the embedding model is unavailable: {embedder.failure}")
-        index = SearchIndex.build(library, embedder=embedder)
+            raise ValueError(
+                f"the embedding model {model} is not on this computer: {embedder.failure}. "
+                "Set embeddings: false to test without it."
+            )
+        index = SearchIndex.build(
+            library, embedder=embedder, examples=_example_vectors(test, setups, library, cases)
+        )
         vectors: dict[str, NDArray[np.float32]] = {}
         workers = max(1, min(jobs or (os.cpu_count() or 2) // 2, len(setups) // 4, 24))
         asked = 0
@@ -594,7 +605,7 @@ def run_thresholds(
                 if fresh and (found := embedder.embed_queries(fresh)) is not None:
                     vectors.update(zip(fresh, found, strict=True))
                 index = copy(index)
-                index.embedder = _SavedVectors(vectors)
+                index.embedder = _SavedVectors(vectors, model)
             lab = _Lab(test, library, index, cases, replies, trace_carrier())
             if workers == 1:
                 scored = [lab.score(setup, host) for setup in setups]
@@ -627,6 +638,28 @@ def run_thresholds(
         report = ThresholdReport(rows, _problems(test, rows[0]))
         _write(report, output)
         return report
+
+
+def _example_vectors(
+    test: ThresholdTest, setups: Sequence[_Setup], library: Mapping[str, Scenario],
+    cases: Sequence[Case],
+) -> ExampleVectors | None:
+    """Read every line and request with the optional model once, for all worker processes."""
+    configs = [test.config(setup.changes) for setup in setups]
+    names = sorted({config.example_model for config in configs if config.example_model})
+    if not names:
+        return None
+    if len(names) > 1:
+        raise ValueError(f"test one example_model at a time, not {names}")
+    vectors = ExampleVectors(Embedder(names[0], cache_dir=test.config().model_cache_dir))
+    lists = {config.refused_requests: config for config in configs if config.example_model}
+    for config in lists.values():
+        if not prepare(library, config, vectors, [case.request for case in cases]):
+            raise ValueError(
+                f"the example_model {names[0]} is not on this computer: "
+                f"{vectors.embedder.failure}. Remove it from the settings to test without it."
+            )
+    return vectors
 
 
 def _problems(test: ThresholdTest, start: ThresholdRow) -> list[str]:

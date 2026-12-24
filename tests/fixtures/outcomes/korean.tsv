@@ -1,0 +1,193 @@
+case	request
+newsroom-01	기사 교열로 보내줘
+newsroom-02	기사 인쇄 준비 완료로 표시해줘
+newsroom-03	기사 S32 열어줘
+newsroom-04	마감 시간 보여줘
+newsroom-05	이거 교열로 옮겨줘
+newsroom-06	단계를 인쇄 준비 완료로 설정해줘
+newsroom-07	이 기사 교열로 좀 넣어주세요
+newsroom-08	S31 교열로 표시해줘
+newsroom-09	이 기사 인쇄 준비 완료로 해줘
+newsroom-10	교열로 설정
+newsroom-11	인쇄 준비 완료로 표시
+newsroom-12	기사 단계 교열로 설정
+newsroom-13	이 기사 마감이 언제예요?
+newsroom-14	기사 마감 보여줘
+newsroom-15	이제 인쇄 들어갈 수 있게 해두자
+newsroom-16	기사 S32 선택한 다음 인쇄 준비 완료로 표시해줘
+newsroom-17	기사 S32 열고 단계를 교열로 설정해줘
+newsroom-18	기사 S32 교열로 옮겨줘
+newsroom-19	S32 인쇄 준비 완료로 설정해줘
+newsroom-20	기사 S32 불러와서 마감 시간 알려줘
+newsroom-21	이 기사 인쇄 넘겨도 된다고 해줘
+newsroom-22	지금 선택한 기사 교열팀으로 넘기고 싶어
+newsroom-23	이거 언제까지야?
+newsroom-24	기사 S32 좀 띄워줄 수 있어?
+newsroom-25	이 기사 교열로 옮기지 마
+newsroom-26	이거 교열에서 빼줘
+newsroom-27	전부 교열로 옮겨줘
+newsroom-28	이 기사 인쇄 준비 완료로 표시됐어?
+newsroom-29	편집장이 반대하지 않으면 이 기사 인쇄 준비 완료로 표시해줘
+newsroom-30	기사 교열로 보내고 초안은 삭제해줘
+newsroom-31	기사 S77 선택하고 인쇄 준비 완료로 표시해줘
+newsroom-32	내일 이 기사 인쇄 준비 완료로 표시해줘
+newsroom-33	이 기사 보류해줘
+newsroom-34	이 기사 인쇄 준비 안 됨으로 표시해줘
+newsroom-35	기사 인쇄 준비 완료로 표시하거나 교열로 보내줘
+newsroom-36	이 기사 발행해줘
+newsroom-37	기사 S32 선택한 다음 S31을 교열로 설정해줘
+newsroom-38	이거 교열로 설정해줘
+newsroom-39	마감 시간 바꿔줘
+newsroom-40	헤드라인 읽어줘
+newsroom-41	이 기사 인쇄해줘
+newsroom-42	기사 인쇄 준비 완료로 표시해줘, 아니 잠깐만
+newsroom-43	기사 S32랑 S31 교열로 설정해줘
+newsroom-44	기사 S32에 헤드라인 있으면 교열로 설정해줘
+newsroom-45	기사 S3Z 교열로 옮겨줘
+newsroom-46	기사 단계를 카피로 설정해줘
+newsroom-47	인쇄 준비 완료된 기사들 보여줘
+newsroom-48	기사 S32 열고 다른 건 인쇄 준비 완료로 표시해줘
+dispatch-01	택배 보류해줘
+dispatch-02	택배 수령 가능으로 표시해줘
+dispatch-03	택배 P41 선택해줘
+dispatch-04	보관함 번호 확인해줘
+dispatch-05	이거 보류로 해줘
+dispatch-06	상태를 수령 가능으로 설정해줘
+dispatch-07	이 택배 보류 중으로 표시해줘
+dispatch-08	보류로 설정
+dispatch-09	택배 수령 가능하게 해줘
+dispatch-10	택배 상태 보류로 설정
+dispatch-11	이 택배 수령 가능 상태로 바꿔줘
+dispatch-12	이거 수령 가능으로 표시해줄 수 있어?
+dispatch-13	이 택배 보관함 번호가 뭐야?
+dispatch-14	택배 보관함 번호 읽어줘
+dispatch-15	보관함 번호 보여줘
+dispatch-16	이건 좀 잡아둬
+dispatch-17	택배 P41 골라서 수령 가능으로 표시해줘
+dispatch-18	택배 P41 선택하고 보류로 바꿔줘
+dispatch-19	택배 P41 수령 가능으로 표시해줘
+dispatch-20	P41 보류로 설정해줘
+dispatch-21	택배 P41 찾아서 보관함 번호 확인해줘
+dispatch-22	이건 찾으러 오면 바로 줄 수 있게 해둬
+dispatch-23	이 택배 배송 잠깐 멈춰줘
+dispatch-24	택배 P41로 가주세요
+dispatch-25	이 택배 보류 중이야?
+dispatch-26	택배 보류 풀어줘
+dispatch-27	상태를 발송 준비 완료로 설정해줘
+dispatch-28	이 택배 보류하지 마
+dispatch-29	택배들 보류해줘
+dispatch-30	택배 P490 수령 가능으로 표시해줘
+dispatch-31	택배 P4I 수령 가능으로 표시해줘
+dispatch-32	택배 P41 열고 반송해줘
+dispatch-33	택배 P41 선택한 다음 택배 P40 보류해줘
+dispatch-34	금요일까지 택배 보류해줘
+dispatch-35	상태를 수령 불가로 설정해줘
+dispatch-36	보류 중인 택배 보여줘
+dispatch-37	준비로 설정해줘
+dispatch-38	이미 찾아간 게 아니면 이 택배 보류해줘
+dispatch-39	택배 P41 수령 가능으로 표시해야 돼?
+dispatch-40	수령 시간 내일로 잡아줘
+dispatch-41	이거 수령 가능으로 표시해줘
+dispatch-42	택배 송장 번호 읽어줘
+dispatch-43	보관함 번호 바꿔줘
+dispatch-44	보류로 설정했다가 취소해줘
+dispatch-45	모든 택배 보류해줘
+dispatch-46	상태를 보류랑 수령 가능으로 설정해줘
+dispatch-47	택배 P41 열고 둘 다 수령 가능으로 표시해줘
+dispatch-48	보류 중이면 수령 가능으로 표시해줘
+helpdesk-01	티켓 조사 중으로 설정해줘
+helpdesk-02	티켓 고객 대기로 표시해줘
+helpdesk-03	티켓 T20 열어줘
+helpdesk-04	담당자 보여줘
+helpdesk-05	이 티켓 조사 중으로 해줘
+helpdesk-06	이거 고객 대기로 옮겨줘
+helpdesk-07	이거 조사 중으로 표시해줘
+helpdesk-08	상태를 고객 대기로 설정해줘
+helpdesk-09	티켓 상태 조사 중으로 설정
+helpdesk-10	고객 대기로 설정
+helpdesk-11	선택한 티켓 조사 시작해줘
+helpdesk-12	지금 고객 답변 기다리는 중이니까 티켓 업데이트해줘
+helpdesk-13	조사 중으로 전환해줘
+helpdesk-14	이 티켓 누가 맡고 있어?
+helpdesk-15	티켓 담당자 읽어줘
+helpdesk-16	이 티켓 담당자 좀 보여주세요
+helpdesk-17	티켓 T20 불러와서 조사 중으로 설정해줘
+helpdesk-18	티켓 T20 고른 다음 고객 대기로 표시해줘
+helpdesk-19	티켓 T20 고객 대기로 설정해줘
+helpdesk-20	T20 조사 중으로 표시해줘
+helpdesk-21	티켓 T20 선택하고 담당자 알려줘
+helpdesk-22	이거 고객 대기 상태로 옮겨줘
+helpdesk-23	이 티켓 조사 쪽으로 넘겨줘
+helpdesk-24	티켓 T20으로 이동해줘
+helpdesk-25	이 티켓 조사 중이야?
+helpdesk-26	상담원 대기로 설정해줘
+helpdesk-27	티켓 T200 고객 대기로 표시해줘
+helpdesk-28	열린 티켓 전부 조사 중으로 바꿔줘
+helpdesk-29	티켓을 고객한테 다시 배정해줘
+helpdesk-30	티켓 T20 닫아줘
+helpdesk-31	이거 고객 대기에서 빼줘
+helpdesk-32	티켓 T20 열고 T19를 조사 중으로 표시해줘
+helpdesk-33	상태를 고객 대기로 설정하고 고객한테 알려줘
+helpdesk-34	티켓 T2O 조사 중으로 바꿔줘
+helpdesk-35	티켓 조사 중으로 설정하지 마
+helpdesk-36	티켓을 고객 대기로 표시하려면 어떻게 해?
+helpdesk-37	담당자 바꿔줘
+helpdesk-38	이거 검토하게 표시해줘
+helpdesk-39	해결된 게 아니면 티켓 조사 중으로 표시해줘
+helpdesk-40	상태를 중으로 설정해줘
+helpdesk-41	티켓 둘 다 고객 대기로 설정해줘
+helpdesk-42	6시에 고객 대기로 표시해줘
+helpdesk-43	이거 조사 중으로 해줘
+helpdesk-44	이 고객의 다른 티켓을 조사 중으로 옮겨줘
+helpdesk-45	티켓 T20 선택하고 삭제해줘
+helpdesk-46	고객 대기 중인 티켓 보여줘
+helpdesk-47	티켓 T20 조사 중 아님으로 표시해줘
+helpdesk-48	티켓을 조사 중이나 고객 대기로 바꿔줘
+mixer-01	채널 음소거해줘
+mixer-02	채널을 솔로로 설정해줘
+mixer-03	채널 C8 열어줘
+mixer-04	게인 보여줘
+mixer-05	이 채널 솔로로 해줘
+mixer-06	이거 음소거로 설정해줘
+mixer-07	채널 모드를 솔로로 바꿔줘
+mixer-08	이 채널 음소거 상태로 해줘
+mixer-09	이거 솔로 모드로 해줘
+mixer-10	채널 모드 음소거로 설정
+mixer-11	솔로로 설정
+mixer-12	이거 음소거해줄 수 있어?
+mixer-13	이 채널 게인이 얼마야?
+mixer-14	채널 게인이 뭐야?
+mixer-15	채널 게인 보여줘
+mixer-16	이 채널만 들려줘
+mixer-17	선택한 채널 소리 꺼줘
+mixer-18	채널 C8 열고 음소거해주세요
+mixer-19	채널 C8 선택한 다음 솔로로 해줘
+mixer-20	C8 솔로로 설정해줘
+mixer-21	채널 C8 음소거해줘
+mixer-22	채널 C8로 가서 게인 보여줘
+mixer-23	채널 C8 가져와줘
+mixer-24	이 채널 소리 안 듣고 싶어
+mixer-25	채널 C7 음소거 해제해줘
+mixer-26	솔로 꺼줘
+mixer-27	모든 채널 음소거해줘
+mixer-28	이 채널만 빼고 전부 음소거해줘
+mixer-29	이 채널은 음소거된 채로 놔둬
+mixer-30	채널 음소거돼 있어?
+mixer-31	솔로에서 스테레오로 바꿔줘
+mixer-32	재생 끝나면 음소거로 설정해줘
+mixer-33	채널 C8 열고 C7 음소거해줘
+mixer-34	채널 C9 솔로로 설정해줘
+mixer-35	C08 솔로로 설정해줘
+mixer-36	두 채널 다 솔로로 설정해줘
+mixer-37	이거 음소거하지 마
+mixer-38	음소거된 채널들 보여줘
+mixer-39	게인을 0으로 설정해줘
+mixer-40	이거 솔로나 음소거로 바꿔줘
+mixer-41	채널 C8 선택하고 녹음해줘
+mixer-42	채널 모드를 모노로 설정해줘
+mixer-43	누가 말하고 있는 게 아니면 C7 음소거해줘
+mixer-44	이 채널 음소거해줘
+mixer-45	솔로 재생해줘
+mixer-46	채널 음소거해줘, 아니 됐어
+mixer-47	다른 채널 솔로로 해줘
+mixer-48	10초만 음소거해줘

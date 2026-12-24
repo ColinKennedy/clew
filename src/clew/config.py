@@ -137,6 +137,16 @@ class _RankingOptions(TypedDict, total=False):
     pin_content_facts: tuple[str, ...]
     model_cache_dir: str | None
     model_path: str | None
+    near_run: float
+    near_run_lead: float
+    near_ask: float
+    near_ask_lead: float
+    example_model: str | None
+    example_model_run: float
+    example_model_run_lead: float
+    example_model_ask: float
+    example_model_ask_lead: float
+    refused_requests: tuple[str, ...]
 
 
 class FactorWeightsData(TypedDict):
@@ -184,6 +194,16 @@ class RankingConfigData(TypedDict):
     pin_content_facts: list[str]
     model_cache_dir: str | None
     model_path: str | None
+    near_run: float
+    near_run_lead: float
+    near_ask: float
+    near_ask_lead: float
+    example_model: str | None
+    example_model_run: float
+    example_model_run_lead: float
+    example_model_ask: float
+    example_model_ask_lead: float
+    refused_requests: list[str]
 
 
 @dataclass(frozen=True)
@@ -249,6 +269,27 @@ class RankingConfig:
     model_path: str | None = None
     """A local model directory to load directly (fastembed ``specific_model_path``)."""
 
+    # Korean requests that no example line explains fully. See docs/languages.md.
+    refused_requests: tuple[str, ...] = ()
+    """Requests the app cannot do, such as "delete the shot". Listing them turns on matching by
+    similar wording. Without any, an example line must explain every word."""
+    near_run: float = 0.6
+    """Run the most similar example without asking when its similarity is at least this."""
+    near_run_lead: float = 0.4
+    """It must also beat the most similar refused request by this much."""
+    near_ask: float = 0.35
+    """Ask the user to approve the most similar example when its similarity is at least this."""
+    near_ask_lead: float = 0.04
+    """It must also beat the most similar refused request by this much."""
+    example_model: str | None = None
+    """An embedding model that reads English and Korean, to compare meaning as well as letters.
+    Its files must be on this computer. If they are not, letters decide alone."""
+    example_model_run: float = 0.75
+    """Like ``near_run``, for the model's similarity."""
+    example_model_run_lead: float = 0.12
+    example_model_ask: float = 0.75
+    example_model_ask_lead: float = 0.02
+
     categories: tuple[str, ...] = DEFAULT_CATEGORIES
     """Complete set of fused signals. A judge remains a separate host-supplied tiebreaker."""
     async_facts: tuple[str, ...] = ("finished",)
@@ -274,6 +315,13 @@ class RankingConfig:
         ):
             raise ValueError("async_facts must contain fact names")
         object.__setattr__(self, "async_facts", tuple(self.async_facts))
+        if not isinstance(self.refused_requests, (list, tuple)) or not all(
+            isinstance(text, str) and text.strip() for text in self.refused_requests
+        ):
+            raise ValueError("refused_requests must be a list of requests")
+        object.__setattr__(self, "refused_requests", tuple(self.refused_requests))
+        if self.example_model and not self.refused_requests:
+            raise ValueError("example_model needs refused_requests, which lists what to refuse")
         for kind, cost in self.ui_costs.items():
             _nonnegative(f"ui_{kind}_cost", cost)
         object.__setattr__(self, "fusion", Fusion(self.fusion))
@@ -341,6 +389,7 @@ class RankingConfig:
         data["pin_content_facts"] = list(self.pin_content_facts)
         data["categories"] = list(self.categories)
         data["async_facts"] = list(self.async_facts)
+        data["refused_requests"] = list(self.refused_requests)
         return cast(RankingConfigData, data)
 
     def report_weights(self) -> FactorWeightsData:

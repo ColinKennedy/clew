@@ -1,0 +1,32 @@
+newsroom	기사 삭제해줘
+newsroom	기사 복제해줘
+newsroom	기사 제목 바꿔줘
+newsroom	기사 공유해줘
+newsroom	기사 파일로 내보내줘
+newsroom	새 기사 만들어줘
+newsroom	기사 목록 보여줘
+newsroom	기자 이름 알려줘
+dispatch	택배 삭제해줘
+dispatch	택배 주소 바꿔줘
+dispatch	택배 기사한테 전화해줘
+dispatch	택배 배송 추적해줘
+dispatch	택배 분실 신고해줘
+dispatch	새 택배 등록해줘
+dispatch	택배 목록 보여줘
+dispatch	받는 사람 이름 알려줘
+helpdesk	티켓 삭제해줘
+helpdesk	티켓 제목 바꿔줘
+helpdesk	티켓 합쳐줘
+helpdesk	티켓 우선순위 올려줘
+helpdesk	고객한테 답장 보내줘
+helpdesk	새 티켓 만들어줘
+helpdesk	티켓 목록 보여줘
+helpdesk	고객 이름 알려줘
+mixer	채널 삭제해줘
+mixer	채널 이름 바꿔줘
+mixer	채널 볼륨 올려줘
+mixer	채널에 리버브 걸어줘
+mixer	채널 녹음해줘
+mixer	새 채널 추가해줘
+mixer	채널 목록 보여줘
+mixer	채널 팬 값 알려줘
