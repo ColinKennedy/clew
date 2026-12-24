@@ -1204,6 +1204,8 @@ def _carry_over(
         for j, after in enumerate(new.steps):
             if j in used or after.ref != before.ref:
                 continue
+            if before.facts != after.facts or before.guard != after.guard:
+                continue  # The same action on a different record still needs to run.
             if after.step is None and after.intent != before.intent:
                 continue
             used.add(j)

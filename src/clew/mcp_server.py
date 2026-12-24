@@ -177,14 +177,14 @@ def register_planning(
     Each tool runs in a worker thread, so a plugin that calls back into the server's own event
     loop (an AI itemizer, say) cannot deadlock it. A tool called while the session waits for a
     plugin or driver is refused (see ``clew.handoff``). ``on_change`` is called, in that thread,
-    after each tool finishes (a host can refresh its plan view there)."""
+    after each tool finishes, except when a revision was declined and left the plan unchanged."""
 
     async def run(name: str, ctx: Context, call: Callable[[], _Result]) -> _Result:
         def work() -> _Result:
             def locked() -> _Result:
                 with tools.session.lock:
                     result = call()
-                    if on_change is not None:
+                    if on_change is not None and result.get("revision_applied") is not False:
                         on_change()
                     return result
 
