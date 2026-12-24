@@ -25,7 +25,9 @@ This uses keyword search, which needs no model. The CLI equivalent is
 > ⚠ **Meaning search needs a model file.** It is optional and off by default.
 > `clew index --model`, or an `Embedder` passed to `SearchIndex.build`, needs
 > the file on every computer that uses the index. ClewKit does not
-> download it for you. See [Run without internet](offline.md).
+> download it for you. See [Run without internet](offline.md). Older versions
+> added a model by default. See
+> [how to get that back](offline.md#upgrading--clew-index-no-longer-adds-a-model).
 
 ## Optional · Run a route from known intents
 

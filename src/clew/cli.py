@@ -175,7 +175,10 @@ def _build_parser() -> argparse.ArgumentParser:
     index_parser = sub.add_parser(
         "index",
         add_help=False,
-        help="build the search index artifact (keyword + embeddings) for a library",
+        help="build the search index for a library (keyword search, no model unless --model)",
+        description="Build the search index for a library. It uses keyword search and no model. "
+        "Older versions downloaded an English model and added meaning search by default. To get "
+        "that back, add --model BAAI/bge-small-en-v1.5 --download.",
     )
     index_parser.add_argument("directory", help="directory holding *.feature + *.layout.yaml")
     index_parser.add_argument("--output", required=True, help="artifact directory to write")

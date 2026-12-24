@@ -26,6 +26,24 @@ Without example phrases it got 48 right and 46 wrong. Keyword search
 alone got 44 right and 42 wrong. [Writing example phrases](planning.md#write-alternative-phrases)
 helps far more.
 
+## Upgrading · `clew index` no longer adds a model
+
+`clew index` used to download `BAAI/bge-small-en-v1.5` and add meaning search
+unless you passed `--no-embeddings`. It now builds a keyword index.
+
+- **Scenarios with example phrases:** English results did not change in our tests.
+- **Scenarios without them:** results can change. In the test above, right answers
+  went from 48 to 44 of 107, and wrong ones from 46 to 42.
+
+To get the old behavior back, name the model:
+
+    clew index scenarios --output shot-index --model BAAI/bge-small-en-v1.5 --download
+
+You need `--download` only the first time on each computer. An index you built
+earlier still has its model, but a computer without the model file now warns and
+uses keyword search instead of downloading it. Threshold tests changed too. Set
+`embeddings: true` to score with the model.
+
 ## Check it yourself
 
 Save **`offline_check.py`**. It refuses every network connection, then plans

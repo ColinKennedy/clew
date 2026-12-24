@@ -62,6 +62,14 @@ def test_index_and_planner_need_no_model(
     assert not lookups
 
 
+def test_index_help_says_how_to_get_the_model_back(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as stopped:
+        main(["index", "--help"])
+    text = " ".join(capsys.readouterr().out.split())
+    assert stopped.value.code == 0
+    assert f"add --model {DEFAULT_MODEL} --download" in text
+
+
 def test_threshold_tests_need_no_model(
     scenarios: Path, tmp_path: Path, lookups: list[str]
 ) -> None:
