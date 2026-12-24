@@ -243,6 +243,8 @@ class Step:
     user_input: bool = False
     """In a walkthrough, only observed results can complete this personal action."""
     phrases: tuple[str, ...] = ()
+    examples: tuple[tuple[str, str], ...] = ()
+    """``(language, phrase)`` for each ``# example(<language>):`` line."""
     """Plain requests written as # example: comments under this step's anchor."""
     wait_for_result: bool = False
     """Complete by observing external results without calling the driver to execute."""

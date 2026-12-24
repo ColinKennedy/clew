@@ -19,9 +19,15 @@ index.save("shot-index")
 assert not SearchIndex.load("shot-index").verify(library)
 ```
 
-This uses keyword search. For optional meaning search, supply an `Embedder`
-to `SearchIndex.build` and make its model available at runtime. The CLI
-equivalent for keyword search is `clew index scenarios --output shot-index --no-embeddings`.
+This uses keyword search, which needs no model. The CLI equivalent is
+`clew index scenarios --output shot-index`.
+
+> ⚠ **Meaning search needs a model file.** It is optional and off by default.
+> `clew index --model`, or an `Embedder` passed to `SearchIndex.build`, needs
+> the file on every computer that uses the index. ClewKit does not
+> download it for you. See [Run without internet](offline.md). Older versions
+> added a model by default. See
+> [how to get that back](offline.md#upgrading--clew-index-no-longer-adds-a-model).
 
 ## Optional · Run a route from known intents
 
@@ -71,7 +77,7 @@ Put one `# example:` comment per phrase under the step's `# step:` line
 as in the [first lesson](README.md). Use a separate `<shot>` word where
 the value varies. The spelling of a real ID matters. A phrase needs no
 regular expression, extra file or model. A step with no examples continues
-to use ordinary ranking.
+to use ordinary ranking. `# example(ko):` marks a [Korean phrase](languages.md).
 
 In the [first study](design/fast-path-plan.md#which-words-helped), one
 example per action covered 17 of 75 supported requests. Several covered 37.

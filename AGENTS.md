@@ -18,6 +18,12 @@ pitfalls. It does this by stitching together **human-written scenarios** instead
 
 New features that do not rely on LLMs must include regression tests that run without an LLM.
 
+ClewKit must work on computers with no internet connection. No feature may need a downloaded
+model, and no code may download one unless the user asks for it explicitly. Prefer a solution
+without a model. If a feature can use one, keep it optional and off by default, add it to the
+table in [Run without internet](docs/offline.md), and put a notice where the docs describe the
+feature. `tests/test_offline.py` runs with the network blocked.
+
 Document every new or changed MCP configuration setting in the user-facing docs. Name the tool
 and setting, explain what it changes, list its accepted values and default, and state how long
 the setting applies.
@@ -178,6 +184,7 @@ at" line; slots match the `Examples` columns; chunk steps are consecutive; facts
 4. **Rank** valid candidates with weighted factors:
    - **Keyword match** (BM25) between intent step and step text.
    - **Meaning match** (small embedding model), which catches different words with the same meaning.
+     Optional and off by default, because it needs a [model file](docs/offline.md).
    - **UI continuity:** how many widgets would need to show, hide, collapse or expand to go from the user's
      *actual* screen to the step's visible set. The user's layout is never forced to match a scenario's layout.
      Any change to a pinned widget is not allowed at all (see below).

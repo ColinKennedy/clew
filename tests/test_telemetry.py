@@ -720,6 +720,34 @@ def test_phrase_matching_and_host_lookup_are_traced() -> None:
     ] == [True, False]
 
 
+def test_matching_a_korean_request_by_similar_wording_is_traced() -> None:
+    from test_nearest import REFUSED, STATE, planner
+
+    _EXPORTER.clear()
+    assert planner().plan_request("이 샷 바로 승인해줘", STATE).path == ["shots/approve"]
+    spans = {s.name: s for s in finished()}
+    nearest = spans["clew.phrases.nearest"]
+    assert nearest.parent == spans["clew.phrases.match"].context
+    assert nearest.attributes and nearest.attributes["clew.decision"] == "run"
+    assert nearest.attributes["clew.score"] > nearest.attributes["clew.lead"] > 0
+    _EXPORTER.clear()
+    planner().plan_request(REFUSED[0], STATE)
+    attributes = {s.name: s for s in finished()}["clew.phrases.nearest"].attributes
+    assert attributes and attributes["clew.decision"] == "refused"
+
+
+def test_the_optional_korean_model_is_traced() -> None:
+    from test_example_model import Missing, StandIn, planner
+    from test_nearest import STATE
+
+    for model, name in ((StandIn(), "stand-in"), (Missing(), "unavailable")):
+        _EXPORTER.clear()
+        planner(model).plan_request("이 샷 바로 승인해줘", STATE)
+        attributes = {s.name: s for s in finished()}["clew.phrases.nearest"].attributes
+        assert attributes and attributes["clew.model"] == name
+        assert ("clew.meaning.score" in attributes) == (name == "stand-in")
+
+
 def test_filler_and_verification_of_a_choice_have_separate_spans() -> None:
     from clew import (
         Fact,

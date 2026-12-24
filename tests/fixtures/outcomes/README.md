@@ -30,6 +30,22 @@ may stop or succeed, but every new success must pass the same checks.
 Add successful IDs to the list after verifying a gain. Keep requests,
 scenario wording and expected outcomes frozen during an experiment.
 
+## Korean requests
+
+`korean.tsv` has a Korean version of all 192 requests, by case ID. They are
+machine translated into wording a person would type and have not been reviewed
+by a Korean speaker. `korean-refused.txt` lists other things each app cannot
+do, for `refused_requests`. None of them is also a test request. The requests
+and the `# example(ko):` lines were written before any result was seen.
+Newsroom and dispatch helped choose the rules and cutoffs. Helpdesk and mixer
+did not.
+
+[test_korean_apps.py](../../test_korean_apps.py) runs them with the example
+lines alone and with [similar wording](../../../docs/languages.md) turned on.
+Neither needs a model. A third test adds the [optional
+model](../../../docs/languages.md#optional--add-a-model) and is skipped if
+its file is not on this computer. CI downloads it in a job of its own.
+
 ## Conversation variants
 
 Each row of `conversation.tsv` points to one successful case above.

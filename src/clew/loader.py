@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import cast
 
 import yaml
+from gherkin.dialect import DIALECTS
 from gherkin.errors import CompositeParserException, ParserException
 from gherkin.parser import Parser
 from gherkin.parser_types import BackgroundEnvelope, RuleEnvelope, ScenarioEnvelope, Tag
@@ -59,6 +60,7 @@ _LOOK_PREFIX = "the user looks at "
 
 _ANCHOR = re.compile(r"^#\s*step:\s*(.*?)\s*$")
 _STEP_ID = re.compile(r"^[\w.-]+$")
+_EXAMPLE = re.compile(r"example(?:\(\s*([^()\s]*)\s*\))?")
 _SLOT = re.compile(r"<([^<>\s]+)>")
 _NULL_TAG = "tag:yaml.org,2002:null"
 _TOP_KEYS = {"version", "__version__", "feature", "scenario", "widgets", "chunks", "start", "steps"}
@@ -125,6 +127,7 @@ class _StepText:
     orange_tip: str | None = None
     slots: set[str] = field(default_factory=set)
     phrases: dict[str, int] = field(default_factory=dict)
+    examples: dict[tuple[str, str], int] = field(default_factory=dict)
 
 
 @dataclass
@@ -265,16 +268,23 @@ def _parse_feature(
     steps = [_StepText(step_id, line) for line, step_id in anchors]
     for comment in doc.get("comments", []):
         tag, sep, value = comment["text"].strip().removeprefix("#").partition(":")
-        if tag.strip() != "example" or not sep:
+        example = _EXAMPLE.fullmatch(tag.strip())
+        if not example or not sep:
             continue
-        line = comment["location"]["line"]
+        line, language = comment["location"]["line"], example[1]
+        if language is not None and language not in DIALECTS:
+            out.error(path, line, f"unknown language {language!r} in a request example")
+            continue
         owner = next((s for s in reversed(steps) if s.line < line), None)
         if owner is None or (examples_line is not None and line >= examples_line):
             out.error(path, line, "request example must follow a step anchor before Examples")
         elif not value.strip():
             out.error(path, line, "empty request example")
         else:
-            owner.phrases.setdefault(value.strip(), line)
+            if language is None:
+                owner.phrases.setdefault(value.strip(), line)
+            else:
+                owner.examples.setdefault((language, value.strip()), line)
     previous_kind: dict[str, str] = {}
     for gherkin_step in scenario["steps"]:
         line = gherkin_step["location"]["line"]
@@ -793,6 +803,11 @@ def _check(
                     out.error(fp, line, "use a separate <slot> word in a request example")
                 elif name not in slots:
                     out.error(fp, line, f"request example uses unknown slot <{name}> on {text.id}")
+        for (_, phrase), line in text.examples.items():
+            # Some languages attach an ending to the value, as in "<shot>을".
+            for name in _SLOT.findall(phrase):
+                if name not in slots:
+                    out.error(fp, line, f"request example uses unknown slot <{name}> on {text.id}")
         steps.append(
             Step(
                 id=text.id,
@@ -809,6 +824,7 @@ def _check(
                 changes=tuple(change for change, _ in entry.changes),
                 slots=frozenset(slots),
                 phrases=tuple(text.phrases),
+                examples=tuple(text.examples),
             )
         )
 

@@ -18,6 +18,8 @@ Each code block gives the full contents of the named file. Create the
 |---|---|
 | Run a known workflow | Complete the three required steps below |
 | Recognize different ways to ask for the same action | [Write alternative phrases](planning.md#write-alternative-phrases) |
+| Accept requests in Korean | [Korean requests](languages.md) |
+| Run on a computer with no internet | [Run without internet](offline.md) |
 | Handle “pick a shot, any shot” | [Let the app choose a record](planning.md#let-the-app-choose-a-record) |
 | Map widget ids to your real controls (needed for any UI work) | [Widgets and the catalog](widgets.md) |
 | Check widget names and every example row | [Scenario tests](testing.md) |

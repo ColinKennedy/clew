@@ -174,7 +174,7 @@ candidate is scored as a single setup with those changes applied together.
 |---|---|---|
 | `scenarios`, `cases` | Scenario folder and request files, relative to this file | Required |
 | `holdout` | Request files reported separately. Do not choose settings from them. `@holdout` marks a single case. | None |
-| `embeddings` | Score meaning with the local embedding model | `true` |
+| `embeddings` | `false` tests without meaning search. ⚠ `true` **needs a [model file](offline.md)**, and a fastembed model name uses that model. | `false` |
 | `settings` | Changes to the shipped settings that every setup starts from | None |
 | `sweeps` | Setting name to values, tried one at a time. `weights.ui` names a weight. Any `RankingConfig` field works. | None |
 | `candidates` | Name to a group of settings tried together | None |
@@ -208,9 +208,11 @@ contains the request texts, so keep private requests out of it.
 
 In GitHub Actions, run the same command without `--live`. It exits 1 when a
 limit is missed and 2 when the test could not run, and adds its summary to the
-job page. Use `--only compare`, or `--only min_coverage`, to run one part. The
-embedding model downloads on first use, so cache it or set `embeddings: false`.
-For a fully offline check, set `embeddings: false` and use a host without
+job page. Use `--only compare`, or `--only min_coverage`, to run one part. With `embeddings: true`, put the [model file](offline.md) in the job's cache
+first. The test stops if it is missing and never downloads it. The same goes for
+an [`example_model`](languages.md#optional--add-a-model) under `settings`,
+`candidates` or `sweeps`. Put it under `candidates` to compare it with no model.
+For a check with no model and no AI, keep `embeddings: false` and use a host without
 `connect`. The host can still supply observations and resolve authored phrases.
 
 ## Choose ranking categories
@@ -595,8 +597,8 @@ Suppose `before/scenarios` and `after/scenarios` hold two versions of the
 scenario library. Build an index for each version and run the same named
 case against both. `--case` takes the name in `requests.feature`.
 
-    clew index before/scenarios --output before/index --no-embeddings
-    clew index after/scenarios --output after/index --no-embeddings
+    clew index before/scenarios --output before/index
+    clew index after/scenarios --output after/index
     clew evaluate requests.feature before/scenarios --index before/index --agent my_host.evaluation:run_agent --guidance blue --repeats 3 --min-route-score 0.8 --case "Select a specific shot" --config ranking.yaml --tag Before --output before.json
     clew evaluate requests.feature after/scenarios --index after/index --agent my_host.evaluation:run_agent --guidance blue --repeats 3 --min-route-score 0.8 --case "Select a specific shot" --config ranking.yaml --tag After --output after.json
     clew plot before.json after.json --case "Select a specific shot" --agentic --output shot-comparison.html

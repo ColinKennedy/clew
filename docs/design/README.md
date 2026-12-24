@@ -35,6 +35,9 @@ commands and animation timings belong to that app.
   [Worked agentic dashboard commands](../evaluation.md#worked-agentic-dashboard-examples)
   compare several cases or several versions of one case. The badges and
   matching metric cells use the same colors for gains and regressions.
+- [Offline use](offline-use.md): nothing needs a model or a network, and
+  ClewKit downloads a model only when told to. The English model made no
+  difference where scenarios have example phrases.
 - [Optional host integration](optional-host.md) explains local and CI setup.
 - [Conversational requests](conversational-handoff.md) finished locally
   in 64 of 88 clear cases, up from 36. All 72 uncertain messages went
@@ -178,6 +181,14 @@ host data. Some short or indirect requests still lack a unique match.
 The test host now keeps a full shot ID during inspection. It still
 cannot confirm that [“shot 30” means `sh0030`](outcome-matching.md#what-still-fails).
 The host needs to verify the short form within the intended project.
+
+[Korean requests](korean-requests.md) match `# example(ko):` lines, and
+[similar wording](korean-requests.md#the-shipped-matcher) once a host lists what
+it cannot do. On 677 held-back requests that got 208 of 309 supported ones
+right, 111 after asking, and ran nothing wrong. A host can [add a 197 MB
+model](korean-requests.md#the-optional-model). Together they got 248 right and
+ran 2 wrong. Without the file, letters decide alone. No Korean speaker has
+reviewed the requests.
 
 The [final experiment's 16 misses](matching-trials.md#where-the-16-misses-remain)
 need different fixes. Nine lack a project, a failure reason or a duration.

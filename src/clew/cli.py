@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import importlib
+import io
 import json
 import os
 import sys
@@ -174,21 +175,36 @@ def _build_parser() -> argparse.ArgumentParser:
     index_parser = sub.add_parser(
         "index",
         add_help=False,
-        help="build the search index artifact (keyword + embeddings) for a library",
+        help="build the search index for a library (keyword search, no model unless --model)",
+        description="Build the search index for a library. It uses keyword search and no model. "
+        "Older versions downloaded an English model and added meaning search by default. To get "
+        "that back, add --model BAAI/bge-small-en-v1.5 --download.",
     )
     index_parser.add_argument("directory", help="directory holding *.feature + *.layout.yaml")
     index_parser.add_argument("--output", required=True, help="artifact directory to write")
     index_parser.add_argument(
-        "--model", default=None, help="fastembed model name (default: BAAI/bge-small-en-v1.5)"
+        "--model",
+        help="add meaning search with this fastembed model, such as BAAI/bge-small-en-v1.5. "
+        "The model files must be on every computer that uses the index (default: no model)",
     )
     index_parser.add_argument(
-        "--model-cache-dir", help="fastembed cache directory (download target / offline copy)"
+        "--download", action="store_true",
+        help="allow downloading the model from the internet. Without it, only local files are used",
     )
     index_parser.add_argument(
-        "--no-embeddings", action="store_true", help="keyword index only (no meaning factor)"
+        "--model-cache-dir", help="directory holding the model files (fastembed cache)"
+    )
+    index_parser.add_argument(
+        "--no-embeddings", action="store_true",
+        help="ignore --model. An index has no model by default",
     )
     index_parser.add_argument(
         "--vocabulary", metavar="MODULE:ATTR", help="fact vocabulary (see 'clew lint')"
+    )
+    index_parser.add_argument(
+        "--config", type=Path,
+        help="ranking settings. If they set example_model, its data for the example lines is "
+        "saved in the index",
     )
     evaluate_parser = sub.add_parser(
         "evaluate", add_help=False, help="score local Gherkin request fixtures"
@@ -542,11 +558,14 @@ def _plot(args: argparse.Namespace) -> int:
 
 
 def _index(args: argparse.Namespace) -> int:
-    from clew.index import DEFAULT_MODEL, Embedder, IndexFormatError, SearchIndex
+    from clew._nearest import prepare
+    from clew.config import RankingConfig
+    from clew.index import Embedder, ExampleVectors, IndexFormatError, SearchIndex
     from clew.loader import ScenarioError, load_library
     from clew.visibility import Feature, visible_to
 
     try:
+        config = RankingConfig.load(args.config) if args.config else RankingConfig()
         vocabulary = _load_vocabulary(args.vocabulary) if args.vocabulary else None
         library = visible_to(load_library(args.directory, vocabulary=vocabulary), Feature.SEARCH)
     except ScenarioError as exc:
@@ -559,22 +578,51 @@ def _index(args: argparse.Namespace) -> int:
         print(f"clew index: no scenarios visible to search in {args.directory}", file=sys.stderr)
         return 1
     embedder = None
-    if not args.no_embeddings:
-        embedder = Embedder(args.model or DEFAULT_MODEL, cache_dir=args.model_cache_dir)
+    if args.model and not args.no_embeddings:
+        embedder = Embedder(
+            args.model, cache_dir=args.model_cache_dir, download=args.download
+        )
         if not embedder.available:
             print(
-                f"clew index: embedding model unavailable ({embedder.failure}); use "
-                "--no-embeddings to build a keyword-only index",
+                f"clew index: model {args.model} is unavailable ({embedder.failure}). Leave out "
+                "--model for an index that needs no model, or add --download on a computer "
+                "with internet access.",
                 file=sys.stderr,
             )
             return 2
-    index = SearchIndex.build(library, embedder=embedder)
+    examples = None
+    if config.example_model:
+        examples = ExampleVectors(Embedder(
+            config.example_model, cache_dir=args.model_cache_dir or config.model_cache_dir,
+            download=args.download,
+        ))
+        if not prepare(library, config, examples):
+            print(
+                f"clew index: example_model {config.example_model} is unavailable "
+                f"({examples.embedder.failure}). Leave out --config for an index that needs no "
+                "model, or add --download on a computer with internet access.",
+                file=sys.stderr,
+            )
+            return 2
+    index = SearchIndex.build(library, embedder=embedder, examples=examples)
     try:
         path = index.save(args.output)
     except (OSError, IndexFormatError) as exc:
         print(f"clew index: {exc}", file=sys.stderr)
         return 2
     model = index.model_name or "none (keyword only)"
+    if index.model_name:
+        print(
+            f"clew index: every computer that uses this index needs the files of {model}. "
+            "Without them, meaning search is off.",
+            file=sys.stderr,
+        )
+    if config.example_model:
+        print(
+            f"clew index: Korean requests use {config.example_model} on computers that have its "
+            "files. On others, they are matched without a model.",
+            file=sys.stderr,
+        )
     print(
         f"{len(library)} scenario(s), {len(index.docs)} doc(s), model {model} -> {path}",
         file=sys.stderr,
@@ -676,6 +724,10 @@ and report the edited locations and any unresolved cases.""")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):
+            # A Windows console may be unable to print the text of a scenario, such as Korean.
+            stream.reconfigure(errors="backslashreplace")
     parser = _build_parser()
     args = parser.parse_args(argv)
     with span(f"clew.cli.{args.command}", clew_cli_command=args.command):

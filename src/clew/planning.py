@@ -29,7 +29,7 @@ import enum
 import json
 import time
 import warnings
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cached_property, partial
 from pathlib import Path
@@ -39,11 +39,13 @@ import numpy as np
 import numpy.typing as npt
 
 from clew._commands import CommandIndex
+from clew._korean import is_korean
+from clew._nearest import Nearest
 from clew._phrase_text import withdrawn
 from clew.binding import bind_step, slots_of
 from clew.config import EXPERIMENTAL_CATEGORIES, Matching, RankingConfig, RankingConfigData
 from clew.handoff import outside
-from clew.index import SearchIndex
+from clew.index import Embedder, ExampleVectors, SearchIndex
 from clew.model import WILDCARD, Fact, ObservedState, Pin, Scenario, Screen, Step, WidgetChange
 from clew.phrases import (
     Inspection,
@@ -569,6 +571,13 @@ def _without_preferred(
     return apply_priorities(*sources, pinned=pinned).scenarios
 
 
+def _has_lines(step: Step, request: str) -> bool:
+    """The step has example lines in the request's language, so only one of them may run it."""
+    return bool(step.phrases) or (
+        is_korean(request) and any(language == "ko" for language, _ in step.examples)
+    )
+
+
 class Planner:
     """Plans requests against one library + index + config. Reuse it across requests.
 
@@ -627,9 +636,9 @@ class Planner:
         self.text_slots = frozenset(text_slots)
         self._phrases = (
             self._phrase_index
-            if any(step.phrases for step in self._search_steps.values()) else None
+            if any(step.phrases or step.examples for step in self._search_steps.values())
+            else None
         )
-        self._all_have_phrases = all(step.phrases for step in self._search_steps.values())
         if problems := index.verify(library):
             warnings.warn(
                 "clew: index is out of sync with the library: " + "; ".join(problems),
@@ -655,7 +664,24 @@ class Planner:
     @cached_property
     def _phrase_index(self) -> PhraseIndex:
         """A lone authored action can name its owner even without alternate phrases."""
-        return CommandIndex(self._search_steps, self.text_slots)
+        return CommandIndex(self._search_steps, self.text_slots, self._nearest)
+
+    @cached_property
+    def _nearest(self) -> Callable[[str], tuple[PhraseMatch, ...] | None] | None:
+        """Korean matching by similar wording. A list of refused requests turns it on.
+
+        The optional model loads on the first request that needs it.
+        """
+        if not self.config.refused_requests:
+            return None
+        name, vectors = self.config.example_model, None
+        if name:
+            vectors = self.index.examples
+            if vectors is None or vectors.embedder.model_name != name:
+                vectors = ExampleVectors(Embedder(name, cache_dir=self.config.model_cache_dir))
+        return Nearest(
+            self._search_steps, self.lib.scenarios, self.text_slots, self.config, vectors
+        ).match
 
     @classmethod
     def from_paths(
@@ -964,7 +990,10 @@ class Planner:
                         )
             if (
                 checked and matches is None and self.itemizer is not None
-                and (self._all_have_phrases or checked.overlaps(request))
+                and (
+                    all(_has_lines(step, request) for step in self._search_steps.values())
+                    or checked.overlaps(request)
+                )
             ):
                 # An itemizer can drop a condition, scope or negation. A nearby
                 # step must still explain the user's complete original words.
@@ -1015,7 +1044,7 @@ class Planner:
             intents, state, trace=trace,
             ui_preferences=ui_preferences, matching=matching, request=request,
         )
-        if checked and any(s.step and s.step.phrases for s in result.steps):
+        if checked and any(s.step and _has_lines(s.step, request) for s in result.steps):
             annotate(clew_unverified_request=True)
             return replace(
                 self._local((), state, request, trace), ui_preferences=_preferences(ui_preferences),

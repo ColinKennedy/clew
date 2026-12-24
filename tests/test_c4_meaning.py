@@ -1,4 +1,6 @@
-"""C4 with the meaning factor on. Skipped when the embedding model can't be loaded/downloaded.
+"""C4 with the meaning factor on. Skipped when the embedding model is not on this computer.
+
+Only CI downloads it. ClewKit itself never does so unless asked.
 
 The model cache is fastembed's default location unless ``CLEW_TEST_MODEL_CACHE`` is set,
 passed explicitly so the ``cache_dir`` path (used on offline VMs) is exercised.
@@ -36,7 +38,7 @@ SHOT_OPEN = ObservedState(
 def artifact(tmp_path_factory) -> Path:
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        embedder = Embedder(DEFAULT_MODEL, cache_dir=CACHE)
+        embedder = Embedder(DEFAULT_MODEL, cache_dir=CACHE, download="CI" in os.environ)
         if not embedder.available:
             pytest.skip(f"embedding model unavailable: {embedder.failure}")
     path = tmp_path_factory.mktemp("meaning") / "index"

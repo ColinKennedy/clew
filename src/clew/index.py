@@ -7,6 +7,8 @@ never rebuilt there. The artifact is a directory::
     docs.json         the indexed texts: one per scenario, chunk and step
     bm25/             bm25s index files (vocabulary + sparse matrix)
     embeddings.npy    float32 [docs x dim], L2-normalized (absent if built without a model)
+    examples.json     example lines and refused requests (absent without an example model)
+    examples.npy      float32 [examples x dim], L2-normalized, in the same order
 
 Documents (three levels, see AGENTS.md "Runtime pipeline"):
 
@@ -48,10 +50,12 @@ from clew.visibility import Feature, visible_to
 
 __all__ = [
     "DEFAULT_MODEL",
+    "EXAMPLE_MODEL",
     "FORMAT_NAME",
     "FORMAT_VERSION",
     "Doc",
     "Embedder",
+    "ExampleVectors",
     "IndexFormatError",
     "Level",
     "SearchIndex",
@@ -63,7 +67,13 @@ __all__ = [
 FORMAT_NAME = "clew-index"
 FORMAT_VERSION = 1
 DEFAULT_MODEL = "BAAI/bge-small-en-v1.5"
+EXAMPLE_MODEL = "google/embeddinggemma-300m-q4"
+"""The ``RankingConfig.example_model`` its cutoffs were measured with. It is a 197 MB download."""
 _TOKENIZER = "words-snowball-english-v1"
+_FULL_EXAMPLE_MODEL = "google/embeddinggemma-300m"
+_SIMILARITY_PROMPTS = dict.fromkeys(
+    (EXAMPLE_MODEL, _FULL_EXAMPLE_MODEL), "task: sentence similarity | query: "
+)
 
 Level = Literal["scenario", "chunk", "step"]
 
@@ -171,6 +181,7 @@ class _Manifest(TypedDict):
     created: str  # noqa: DC06 - key of a JSON schema, read by name from stored data
     tokenizer: str  # noqa: DC06 - key of a JSON schema, read by name from stored data
     model: _ModelData | None
+    examples: NotRequired[_ModelData | None]
     doc_count: int  # noqa: DC06 - key of a JSON schema, read by name from stored data
     scenarios: dict[str, str]
 
@@ -298,6 +309,8 @@ class Embedder:
     """Lazy wrapper around a fastembed ``TextEmbedding`` model.
 
     ``available`` is False (with a warning issued once) if fastembed or the model can't load.
+    Only files already on this computer are used, so nothing waits for a network that may not
+    exist. ``download=True`` allows fetching the model from the internet.
     """
 
     def __init__(
@@ -306,8 +319,10 @@ class Embedder:
         *,
         cache_dir: str | Path | None = None,
         model_path: str | Path | None = None,
+        download: bool = False,
     ) -> None:
         self.model_name = model_name
+        self.download = download
         self.cache_dir = str(cache_dir) if cache_dir else None
         self.model_path = str(model_path) if model_path else None
         self._model: TextEmbedding | None = None
@@ -327,16 +342,19 @@ class Embedder:
         try:
             from fastembed import TextEmbedding
 
+            if self.model_name == EXAMPLE_MODEL:
+                _register_example_model()
             self._model = TextEmbedding(
                 self.model_name,
                 cache_dir=self.cache_dir,
                 specific_model_path=self.model_path,
+                local_files_only=not self.download,
             )
         except Exception as exc:  # any failure (import, network, files) disables meaning
             self._failed = f"{type(exc).__name__}: {exc}"
             warnings.warn(
-                f"clew: embedding model {self.model_name!r} unavailable, meaning factor "
-                f"disabled ({self._failed})",
+                f"clew: embedding model {self.model_name!r} is not available, so matching "
+                f"continues without it ({self._failed}). clew does not download models by itself.",
                 RuntimeWarning,
                 stacklevel=3,
             )
@@ -359,6 +377,73 @@ class Embedder:
         if model is None:
             return None
         return _normalize(np.asarray(list(model.query_embed(list(texts))), dtype=np.float32))
+
+    def embed_similar(self, texts: Sequence[str]) -> NDArray[np.float32] | None:
+        """Unit vectors for comparing short texts with each other, or None without the model."""
+        with span(
+            "clew.index.embed_similar", clew_text_count=len(texts), clew_model=self.model_name
+        ):
+            model = self._ensure()
+            if model is None:
+                return None
+            prompt = _SIMILARITY_PROMPTS.get(self.model_name, "")
+            vectors = list(model.embed([prompt + text for text in texts]))
+            return _normalize(np.asarray(vectors, dtype=np.float32))
+
+    def __getstate__(self) -> dict[str, object]:
+        """A copy in another process loads the model again if it needs it."""
+        return {**self.__dict__, "_model": None}
+
+
+def _register_example_model() -> None:
+    from fastembed import TextEmbedding
+    from fastembed.common.model_description import ModelSource, PoolingType
+
+    if any(model["model"] == EXAMPLE_MODEL for model in TextEmbedding.list_supported_models()):
+        return
+    TextEmbedding.add_custom_model(
+        model=EXAMPLE_MODEL, pooling=PoolingType.DISABLED, normalization=True,
+        sources=ModelSource(hf="onnx-community/embeddinggemma-300m-ONNX"), dim=768,
+        model_file="onnx/model_q4.onnx", additional_files=["onnx/model_q4.onnx_data"],
+        output_name="sentence_embedding", license="gemma", size_in_gb=0.2,
+    )
+
+
+class ExampleVectors:
+    """Vectors of example lines and recent requests, by text. Missing ones are computed once."""
+
+    _MAX_REQUESTS = 512
+
+    def __init__(
+        self, embedder: Embedder, saved: Mapping[str, NDArray[np.float32]] | None = None
+    ) -> None:
+        self.embedder = embedder
+        self.saved = dict(saved or {})
+        self._requests: dict[str, NDArray[np.float32]] = {}
+
+    def lines(self, texts: Sequence[str]) -> NDArray[np.float32] | None:
+        """One row per text, or None if the model is unavailable."""
+        if not self._add(texts, self.saved):
+            return None
+        rows = [self.saved[text] for text in texts]
+        return np.stack(rows) if rows else np.zeros((0, 0), dtype=np.float32)
+
+    def requests(self, texts: Sequence[str]) -> NDArray[np.float32] | None:
+        """Like ``lines``, for text a user typed. Only recent ones are kept."""
+        if len(self._requests) > self._MAX_REQUESTS:
+            self._requests.clear()
+        if not self._add([text for text in texts if text not in self.saved], self._requests):
+            return None
+        return np.stack([self.saved.get(t, self._requests.get(t)) for t in texts])
+
+    def _add(self, texts: Sequence[str], store: dict[str, NDArray[np.float32]]) -> bool:
+        missing = [text for text in dict.fromkeys(texts) if text not in store]
+        if missing:
+            found = self.embedder.embed_similar(missing)
+            if found is None:
+                return False
+            store.update(zip(missing, found, strict=True))
+        return True
 
 
 def _normalize(matrix: NDArray[np.float32]) -> NDArray[np.float32]:
@@ -386,6 +471,7 @@ class SearchIndex:
         self.embeddings = embeddings
         self.manifest = manifest.copy()
         self.embedder = embedder
+        self.examples: ExampleVectors | None = None
         self._doc_tokens = [frozenset(tokenize(doc.text)) for doc in self.docs]
 
     @property
@@ -401,13 +487,19 @@ class SearchIndex:
         library: Mapping[str, Scenario],
         *,
         embedder: Embedder | None = None,
+        examples: ExampleVectors | None = None,
     ) -> SearchIndex:
-        """Index a library. Without an embedder (or if it can't load), no embeddings are stored."""
+        """Index a library. Without an embedder (or if it can't load), no embeddings are stored.
+
+        ``examples`` stores the vectors of its example lines too.
+        """
         with span("clew.index.build", clew_scenario_count=len(library)):
             searchable = visible_to(library, Feature.SEARCH)
             if library and not searchable:
                 raise ValueError("cannot index a library with no scenarios visible to search")
-            return cls._build(searchable, embedder)
+            index = cls._build(searchable, embedder)
+            index.examples = examples
+            return index
 
     @classmethod
     def _build(
@@ -465,7 +557,13 @@ class SearchIndex:
         manifest["doc_count"] = len(docs)
         manifest["scenarios"] = {k: v for i in indexes for k, v in i.manifest["scenarios"].items()}
         manifest["model"] = indexes[0].manifest["model"] if embeddings is not None else None
-        return cls(docs, bm25, embeddings, manifest, embedder)
+        combined = cls(docs, bm25, embeddings, manifest, embedder)
+        examples = [i.examples for i in indexes if i.examples is not None]
+        if len({e.embedder.model_name for e in examples}) == 1:
+            combined.examples = ExampleVectors(
+                examples[0].embedder, {t: v for e in examples for t, v in e.saved.items()}
+            )
+        return combined
 
     @staticmethod
     def is_artifact(path: Path | str) -> bool:
@@ -490,6 +588,15 @@ class SearchIndex:
         )
         if self.embeddings is not None:
             np.save(path / "embeddings.npy", self.embeddings)
+        if self.examples is not None and (saved := self.examples.saved):
+            vectors = np.stack(list(saved.values()))
+            np.save(path / "examples.npy", vectors)
+            (path / "examples.json").write_text(
+                json.dumps(list(saved), ensure_ascii=False, indent=1), encoding="utf-8"
+            )
+            self.manifest["examples"] = {
+                "name": self.examples.embedder.model_name, "dim": int(vectors.shape[1]),
+            }
         (path / "manifest.json").write_text(json.dumps(self.manifest, indent=2), encoding="utf-8")
         return path
 
@@ -536,7 +643,14 @@ class SearchIndex:
         if use_meaning and model and (path / "embeddings.npy").exists():
             embeddings = np.load(path / "embeddings.npy")
             embedder = Embedder(model["name"], cache_dir=model_cache_dir, model_path=model_path)
-        return cls(docs, bm25, embeddings, manifest, embedder)
+        index = cls(docs, bm25, embeddings, manifest, embedder)
+        if examples := manifest.get("examples"):
+            texts = json.loads((path / "examples.json").read_text(encoding="utf-8"))
+            index.examples = ExampleVectors(
+                Embedder(examples["name"], cache_dir=model_cache_dir),
+                dict(zip(texts, np.load(path / "examples.npy"), strict=True)),
+            )
+        return index
 
     def verify(self, library: Mapping[str, Scenario]) -> list[str]:
         """Problems between this index and the runtime library (empty list = in sync)."""

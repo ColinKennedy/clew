@@ -10,6 +10,8 @@ says what to do and links to the page with the full steps.
 - Python 3.11 or newer and the `clewkit` package (imported as `clew`). In a
   uv project next to the checkout: `uv add --editable ../clewkit`.
 - An app that can select things and report its state. Any toolkit works.
+- No internet connection and no model files. The few optional features that
+  need a model are listed in [Run without internet](offline.md).
 
 ## The pieces
 
@@ -107,12 +109,18 @@ it with `clew index`.
 |---|---|
 | `clew lint scenarios --catalog ui_catalog.yaml` | Check anchors, sidecars, widget ids and slots |
 | `clew audit-duplicates scenarios extra/example.feature` | Print an AI review prompt for near-duplicate wording across the listed files and folders |
-| `clew index` | Build the search index for planning ([Planning](planning.md)) |
+| `clew index` | Build the search index for planning ([Planning](planning.md)). ⚠ It no longer adds a model by default, see below. |
 | `clew evaluate` | Score request fixtures ([Evaluation](evaluation.md)) |
 | `clew sweep`, `clew plot` | Re-rank cached traces and draw charts |
 | `uv run pytest tests/test_docs.py` | Check that every example in these docs still runs |
 
 Run `clew --help` for the full list and each command's options.
+
+> ⚠ **`clew index` changed.** It used to download an English model and add
+> meaning search. Now it uses no model unless you ask for one. If your scenarios
+> have no example phrases, English requests can match differently. To get the
+> old behavior back, add `--model BAAI/bge-small-en-v1.5 --download`.
+> [Details and test results](offline.md#upgrading--clew-index-no-longer-adds-a-model).
 
 ## Rules that matter in any host
 

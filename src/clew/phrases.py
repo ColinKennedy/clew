@@ -12,6 +12,7 @@ from dataclasses import dataclass, field, replace
 from functools import cached_property
 from itertools import combinations
 
+from clew._korean import KoreanIndex, is_korean
 from clew._phrase_text import ENDINGS as _ENDINGS
 from clew._phrase_text import OPEN as _OPEN
 from clew._phrase_text import PREFIXES as _PREFIXES
@@ -732,12 +733,25 @@ class PhraseIndex:
     """Planner-local index. Never mutate the source examples or learn from requests."""
 
     @traced("clew.phrases.build")
-    def __init__(self, steps: Mapping[StepKey, Step], text_slots: frozenset[str]) -> None:
+    def __init__(
+        self, steps: Mapping[StepKey, Step], text_slots: frozenset[str],
+        nearest: Callable[[str], tuple[PhraseMatch, ...] | None] | None = None,
+    ) -> None:
+        """``nearest`` reads a Korean request that the example lines do not explain."""
+        self._nearest = nearest
         self._patterns: dict[str | tuple[str, ...], list[_Pattern]] = defaultdict(list)
         self._owners: dict[tuple[str, ...], dict[tuple[str, str], str]] = defaultdict(dict)
         self._evidence: dict[tuple[str, int], list[_Pattern]] = defaultdict(list)
         self._steps = {"/".join(key): step for key, step in steps.items()}
         self._free = text_slots
+        self._korean = KoreanIndex(
+            (
+                (ref, phrase, _read_only(step), any(f.name == "selected" for f in step.results_in))
+                for ref, step in self._steps.items()
+                for language, phrase in step.examples if language == "ko"
+            ),
+            text_slots,
+        )
         self._choices: dict[str, dict[str, tuple[str, str]]] = defaultdict(dict)
         owners: dict[str, set[StepKey]] = defaultdict(set)
         for key, step in steps.items():
@@ -1122,6 +1136,17 @@ class PhraseIndex:
         """None is an unrelated miss. An empty tuple means the whole request must stop."""
         if len(request) > _MAX_LENGTH or any(c in request for c in "<>"):
             return ()
+        if is_korean(request):
+            found = self._korean.match(request)
+            annotate(clew_language="ko", clew_matched=len(found or ()))
+            hits = None if found is None else tuple(
+                PhraseMatch(m.ref, m.text, m.phrase, m.values) for m in found
+            )
+            if not hits and self._nearest and (near := self._nearest(request)):
+                # Two lines fit equally well, so the user decides.
+                hits = near if hits is None else tuple(replace(m, approximate=True) for m in near)
+            if hits is not None:
+                return None if len(hits) > 1 and not split else hits
         tokens = _tokens(request.strip().rstrip(".?!").rstrip())
         if not tokens:
             return ()
@@ -1211,6 +1236,8 @@ class PhraseIndex:
         for clause in clauses:
             tokens = _tokens(clause)
             hits = self._one(tokens)
+            if not hits and is_korean(clause):
+                hits = self.match(clause, split=False) or ()
             if not hits and groups and len(groups[-1]) == 1:
                 hits = self._reference(groups[-1][0], tokens)
             if not hits and not groups:

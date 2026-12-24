@@ -34,9 +34,35 @@ jobs:
           uv run --no-sync pytest -q
           tests/test_outcome_projects.py
           tests/test_conversation_handoff.py
+          tests/test_korean_apps.py
+          tests/test_offline.py
       - name: Check matching, selection and refusal regressions
         run: >-
           uv run --no-sync pytest -q
           tests/test_outcome_matching.py
           tests/test_qualified_selections.py
           tests/test_request_regressions.py
+
+  korean-model:
+    # Runs beside the other jobs. The model is downloaded and cached, never committed.
+    name: Korean requests with the optional model
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      FASTEMBED_CACHE_PATH: ${{ github.workspace }}/.models
+      CLEW_TEST_EXAMPLE_MODEL: "1"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.12.5"
+      - uses: actions/cache@v4
+        with:
+          path: .models
+          key: embeddinggemma-300m-q4-v1
+      - name: Install ClewKit and pytest
+        run: uv sync --locked --no-default-groups --group test --python 3.14
+      - name: Test the example apps in Korean
+        run: uv run --no-sync pytest -q tests/test_korean_apps.py

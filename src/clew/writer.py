@@ -86,10 +86,12 @@ def render_feature(scenario: Scenario, vocab: Vocabulary | None = None) -> str:
     ]
     for step in scenario.steps:
         lines.append(f"    # step: {step.id}")
-        for phrase in step.phrases:
+        tagged = [("example", phrase) for phrase in step.phrases]
+        tagged += [(f"example({language})", phrase) for language, phrase in step.examples]
+        for tag, phrase in tagged:
             if not phrase.strip() or phrase.splitlines() != [phrase]:
                 problems.append(f"step {step.id!r} needs one non-empty line per request example")
-            lines.append(f"    # example: {phrase.strip()}")
+            lines.append(f"    # {tag}: {phrase.strip()}")
         first = True
 
         def add(keyword: str, text: str, *, lines: list[str] = lines) -> None:
