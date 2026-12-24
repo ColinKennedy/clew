@@ -62,7 +62,10 @@ def test_replay_guidance_contains_only_what_its_mode_allows(mode):
     steps = hints[1]["steps"]
     assert [step["action"] for step in steps] == [step.action for step in case.steps]
     assert all(("action_target" in s) == (mode in (Guidance.ACTION, Guidance.BOTH)) for s in steps)
-    assert all(("explanation_target" in s) == (mode in (Guidance.EXPLANATION, Guidance.BOTH)) for s in steps)
+    assert all(
+        ("explanation_target" in s) == (mode in (Guidance.EXPLANATION, Guidance.BOTH))
+        for s in steps
+    )
 
 
 def test_factor_report_uses_baseline_and_marks_missing_signals():

@@ -154,7 +154,10 @@ class _Change:
     @classmethod
     def from_step(cls, ref: str, step: Step, free: frozenset[str]) -> _Change | None:
         if (
-            not step.action or not step.action_target or step.user_input or len(step.results_in) != 1
+            not step.action
+            or not step.action_target
+            or step.user_input
+            or len(step.results_in) != 1
             or step.slots & free
         ):
             return None

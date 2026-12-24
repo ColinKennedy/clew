@@ -120,7 +120,11 @@ def route_widgets(steps: Sequence[Step]) -> frozenset[str]:
         widget
         for step in steps
         for widget in (
-            *(target.widget for target in (step.action_target, step.look_target) if target is not None),
+            *(
+                target.widget
+                for target in (step.action_target, step.look_target)
+                if target is not None
+            ),
             *(change.widget for change in step.changes),
         )
     )

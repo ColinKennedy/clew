@@ -582,13 +582,22 @@ def test_driver_gets_exact_row_addresses_for_every_kind_of_step(library, planner
     # combined: action row plus a look target elsewhere
     assert by_id["open-shot"].action_target == Target.parse("shot_list/row[sh0040]")
     assert by_id["open-shot"].explanation_target == Target("shot_detail")
-    assert all("<" not in str(t) for st in driver.executed for t in (st.action_target, st.explanation_target) if t)
-    # look only: no action target, the explanation row is where the host should scroll without selecting
+    assert all(
+        "<" not in str(t)
+        for st in driver.executed
+        for t in (st.action_target, st.explanation_target)
+        if t
+    )
+    # look only: no action target; the explanation row is where to scroll without selecting
     result = planner.plan(["pick version v003", "read the status"], SHOT_OPEN)
     look_driver = FakeDriver(SHOT_OPEN)
     look_tracker = PlanTracker(look_driver, library=library)
     look_tracker.run(look_tracker.start(result, BINDINGS))
-    look_only = next(st for st in look_driver.executed if st.action_target is None and st.explanation_target is not None)
+    look_only = next(
+        st
+        for st in look_driver.executed
+        if st.action_target is None and st.explanation_target is not None
+    )
     assert look_only.look_target == look_only.explanation_target
     assert state.to_dict()  # observations stay free of any scroll position
     assert not hasattr(ObservedState(), "scroll")

@@ -72,7 +72,9 @@ class RunTemplates:
     def _without_tips(step: Step) -> Step:
         if step.action_tip is None and step.explanation_tip is None and not step.phrases:
             return step
-        operation = replace(step, action_tip=None, explanation_tip=None, phrases=(), slots=frozenset())
+        operation = replace(
+            step, action_tip=None, explanation_tip=None, phrases=(), slots=frozenset()
+        )
         tip_only_slots = slots_of(replace(step, slots=frozenset())) - slots_of(operation)
         return replace(operation, slots=step.slots - tip_only_slots)
 

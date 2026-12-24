@@ -43,7 +43,9 @@ LATEST = Fact.of("latest_open", shot="<shot>")
 @pytest.fixture
 def workflow():
     project = Step(
-        "project", action_target=Target.parse("projects/row[active]"), results_in=frozenset({PROJECT})
+        "project",
+        action_target=Target.parse("projects/row[active]"),
+        results_in=frozenset({PROJECT}),
     )
     pick = Step(
         "pick",

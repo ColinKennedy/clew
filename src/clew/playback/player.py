@@ -33,7 +33,8 @@ Shared command/state schema (JSON-serializable; the browser bridge implements th
 
 ``action`` is what the user does on that step (the action target and its tip, falling back to
 the action text); ``explanation`` is where to look (falling back to the look text). Either is
-null when the step has none. An action-only step has no ``explanation`` entry: look at the action target.
+null when the step has none. An action-only step has no ``explanation`` entry: look at
+the action target.
 
 Time is host-driven: call ``tick(dt)`` periodically (seconds). It drives autoplay and polls
 animation progress; the player never sleeps or owns a timer.
@@ -433,7 +434,9 @@ class Player:
                         "action": _cue(step.action_target, step.action_tip, step.action)
                         if step is not None
                         else None,
-                        "explanation": _cue(step.explanation_target, step.explanation_tip, step.look)
+                        "explanation": _cue(
+                            step.explanation_target, step.explanation_tip, step.look
+                        )
                         if step is not None
                         else None,
                     }
@@ -621,7 +624,7 @@ def _float(value: object) -> float:
 
 
 def _cue(target: object, tip: str | None, fallback: str | None) -> CueData | None:
-    """One action or explanation cue for the state schema, or None when the step has no such target."""
+    """One action or explanation cue for the state schema, or None without a target."""
     if target is None:
         return None
     return {"target": str(target), "tip": tip or fallback or ""}

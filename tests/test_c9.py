@@ -95,9 +95,13 @@ def test_guidance_permutations_keep_grading_the_same(
     [case] = load_cases(cases_file)
     original = planner.lib.steps[("quick_play", "play-latest")]
     planner.lib.steps[("quick_play", "play-latest")] = replace(
-        original, action="open latest", look="look at preview",
-        action_target=Target("version_list", "row[latest]"), explanation_target=Target("version_preview"),
-        action_tip="action instruction", explanation_tip="explanation instruction",
+        original,
+        action="open latest",
+        look="look at preview",
+        action_target=Target("version_list", "row[latest]"),
+        explanation_target=Target("version_preview"),
+        action_tip="action instruction",
+        explanation_tip="explanation instruction",
     )
     received = []
 

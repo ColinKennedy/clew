@@ -267,7 +267,9 @@ class Step:
     @property
     def look_target(self) -> Target | None:  # noqa: DC08 - read by the host (drivers.py)
         """Where the user should look: the explanation target if given, else the action target."""
-        return self.explanation_target if self.explanation_target is not None else self.action_target
+        return (
+            self.explanation_target if self.explanation_target is not None else self.action_target
+        )
 
 
 @dataclass(frozen=True)

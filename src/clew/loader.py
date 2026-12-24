@@ -6,7 +6,8 @@ The format is described in AGENTS.md ("Scenario format"). In short:
   anchor belongs to it.
 - ``# example: ...`` comments under an anchor give plain ways to request that step.
 - ``Given`` lines are *requires*, ``When`` is the action (doc string = action tip),
-  ``Then the user looks at ...`` is the look (doc string = explanation tip), and other ``Then`` lines
+  ``Then the user looks at ...`` is the look (doc string = explanation tip), and other
+  ``Then`` lines
   are *results in*. ``And`` / ``But`` / ``*`` continue the previous keyword of the same step.
 - *requires* / *results in* lines are turned into facts by a ``Vocabulary``.
 - One ``Scenario`` or ``Scenario Outline`` per file; ``Examples`` columns are the data slots.
@@ -558,9 +559,9 @@ def _parse_layout_step(
     step = _LayoutStep(line)
     for key, key_line, value in _items(path, node, f"step {step_id!r}", out):
         if key not in _STEP_KEYS:
-            renamed = _RENAMED_STEP_KEYS.get(key)
-            hint = f"; it was renamed to {renamed!r}" if renamed else ""
-            out.error(path, key_line, f"unknown key {key!r} in step {step_id!r}{hint}")
+            new_key = _RENAMED_STEP_KEYS.get(key)
+            renamed = f"; it was renamed to {new_key!r}" if new_key else ""
+            out.error(path, key_line, f"unknown key {key!r} in step {step_id!r}{renamed}")
         elif key == "perform":
             who = _string(path, value, f"{step_id}.perform", out)
             if who:
@@ -769,19 +770,27 @@ def _check(
             out.error(lp, entry.line, "perform: wait needs only observable Then results")
         if (entry.action_target is None) != (text.action is None):
             if text.action is not None:
-                out.error(fp, text.action_line, f"step {text.id!r} has a When but no 'action' target")
+                out.error(
+                    fp, text.action_line, f"step {text.id!r} has a When but no 'action' target"
+                )
             else:
                 assert entry.action_target is not None
-                out.error(lp, entry.action_target[1], f"step {text.id!r} has 'action' but no When line")
+                out.error(
+                    lp, entry.action_target[1], f"step {text.id!r} has 'action' but no When line"
+                )
         if (entry.explanation_target is None) != (text.look is None):
             if text.look is not None:
                 out.error(
-                    fp, text.look_line, f"step {text.id!r} has a 'looks at' line but no 'explanation'"
+                    fp,
+                    text.look_line,
+                    f"step {text.id!r} has a 'looks at' line but no 'explanation'",
                 )
             else:
                 assert entry.explanation_target is not None
                 out.error(
-                    lp, entry.explanation_target[1], f"step {text.id!r} has 'explanation' but no 'looks at' line"
+                    lp,
+                    entry.explanation_target[1],
+                    f"step {text.id!r} has 'explanation' but no 'looks at' line",
                 )
 
         for change, line in entry.changes:

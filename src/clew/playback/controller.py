@@ -19,7 +19,8 @@ Nothing here imports a UI toolkit or any host code::
     my_timer.every(0.1, controller.tick)     # autoplay and animations need a clock
 
 ``view()`` is a plain frozen dataclass, so a widget can be tested without a display. The action and
-explanation cues on each step (what to do, where to look) are in ``StepRow.cues``; ``CUE_COLORS`` holds
+explanation cues on each step (what to do, where to look) are in ``StepRow.cues``;
+``CUE_COLORS`` holds
 the colours the default widgets use for them, and the current step is the row with
 ``expanded=True``.
 """

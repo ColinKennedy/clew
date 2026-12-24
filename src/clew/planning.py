@@ -2137,11 +2137,18 @@ class _PhraseRoute:
             element, _ = step.action_target.element_address
             target = replace(step.action_target, element=f"{element}[{checked.selections[kind]}]")
             step = replace(
-                step, action_target=target, action=match.text, action_tip=None,
-                explanation_target=target if step.explanation_target == step.action_target else step.explanation_target,
+                step,
+                action_target=target,
+                action=match.text,
+                action_tip=None,
+                explanation_target=target
+                if step.explanation_target == step.action_target
+                else step.explanation_target,
             )
         answer = checked.answer if primary else None
-        if answer is not None and (not step.look or step.action or step.action_target or step.user_input):
+        if answer is not None and (
+            not step.look or step.action or step.action_target or step.user_input
+        ):
             return False
         # A wildcard result (e.g. selecting the newest row) needs the actual
         # destination. Otherwise the tracker could skip it for any current row.

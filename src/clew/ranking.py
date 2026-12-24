@@ -108,7 +108,8 @@ def screen_changes(
     """The widget changes needed to do ``step`` from ``current``.
 
     ``target`` is the scenario's screen after the step (``Scenario.screens()[i + 1]``). Every
-    widget it shows (expanded ones must be expanded), plus the step's action and explanation widgets, must
+    widget it shows (expanded ones must be expanded), plus the step's action and explanation
+    widgets, must
     be visible. Hides and collapses count only when the step itself does them: the user's
     other widgets are never forced to match the scenario's layout.
 

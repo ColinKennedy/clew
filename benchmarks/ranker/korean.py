@@ -155,7 +155,9 @@ def bigrams(text: str) -> list[str]:
 def translated(library):
     def step(key, old):
         action, look, action_tip, explanation_tip = STEPS[f"{key}/{old.id}"]
-        return replace(old, action=action, look=look, action_tip=action_tip, explanation_tip=explanation_tip)
+        return replace(
+            old, action=action, look=look, action_tip=action_tip, explanation_tip=explanation_tip
+        )
 
     return {
         key: replace(s, name=NAMES[key], steps=tuple(step(key, old) for old in s.steps))

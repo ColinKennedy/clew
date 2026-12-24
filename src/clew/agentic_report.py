@@ -77,7 +77,12 @@ def _route_evidence(row: Result) -> list[_Link]:
                 links[index]["turns"].append(turn["id"])
                 anchors[index].append(at)
     for index, step in enumerate(steps):
-        if step is None or anchors[index] or step["action_target"] or not step["explanation_target"]:
+        if (
+            step is None
+            or anchors[index]
+            or step["action_target"]
+            or not step["explanation_target"]
+        ):
             continue
         before = max((max(group) for group in anchors[:index] if group), default=None)
         after = min((min(group) for group in anchors[index + 1:] if group), default=None)

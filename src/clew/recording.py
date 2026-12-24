@@ -286,8 +286,10 @@ class Draft:
         return replace(self, name=name)
 
     def edit(self, step_id: str, **fields: object) -> Draft:
-        """Change wording or targets of one step: ``action``, ``look``, ``explanation_target``, ``action_tip``,
-        ``explanation_tip``, ``requires``, ``results_in``, ``id``. ``explanation_target`` takes an address string."""
+        """Change wording or targets of one step: ``action``, ``look``, ``explanation_target``,
+        ``action_tip``,
+        ``explanation_tip``, ``requires``, ``results_in``, ``id``.
+        ``explanation_target`` takes an address string."""
         allowed = {
             "action",
             "look",

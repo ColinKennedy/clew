@@ -296,7 +296,9 @@ def test_references_do_not_cross_record_types_or_enable_a_write() -> None:
 
 
 def test_reference_preserves_a_body_and_requires_the_same_selected_id_after_a_detour() -> None:
-    note = Step("note", action="note", action_target=Target("songs", "note"), phrases=("write <body>",))
+    note = Step(
+        "note", action="note", action_target=Target("songs", "note"), phrases=("write <body>",)
+    )
     matches = index(PICK, note, text_slots=("body",)).match(
         'open song B then write "it and its title"'
     )

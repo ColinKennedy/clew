@@ -383,7 +383,9 @@ def test_pins_filter_steps(planner) -> None:
     )
     result = planner.plan(["add a note to version v003"], pinned, trace=True)
     assert all(
-        s.step is None or s.step.action_target is None or s.step.action_target.widget != "version_list"
+        s.step is None
+        or s.step.action_target is None
+        or s.step.action_target.widget != "version_list"
         for s in result.steps
     )
     # The curated fill is blocked too, so the missing selection becomes a gap.

@@ -149,7 +149,9 @@ def assess(
         candidates = [
             i
             for i in sorted(pending)
-            if _matches(target, steps[i]["explanation_target"] if inspection else steps[i]["action_target"])
+            if _matches(
+                target, steps[i]["explanation_target"] if inspection else steps[i]["action_target"]
+            )
             or (target is not None and steps[i]["layout"].get(target) == action)
             or (goals[i].missing(before) and not goals[i].missing(after))
         ]

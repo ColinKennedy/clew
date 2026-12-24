@@ -935,12 +935,27 @@ def test_revising_an_uncovered_request_preserves_each_explicit_record(rejected: 
     scenario = Scenario(
         "reports",
         steps=(
-            Step("pick", action="open the <area> area", phrases=("open area <area>",),
-                 action_target=Target.parse("areas/row[<area>]"), results_in=frozenset({selected_area})),
-            Step("latest", action="open the latest report", action_target=Target("reports"),
-                 requires=frozenset({selected_area}), results_in=frozenset({selected_report})),
-            Step("read", look="the report summary", phrases=("read the summary",),
-                 explanation_target=Target("summary"), requires=frozenset({selected_report})),
+            Step(
+                "pick",
+                action="open the <area> area",
+                phrases=("open area <area>",),
+                action_target=Target.parse("areas/row[<area>]"),
+                results_in=frozenset({selected_area}),
+            ),
+            Step(
+                "latest",
+                action="open the latest report",
+                action_target=Target("reports"),
+                requires=frozenset({selected_area}),
+                results_in=frozenset({selected_report}),
+            ),
+            Step(
+                "read",
+                look="the report summary",
+                phrases=("read the summary",),
+                explanation_target=Target("summary"),
+                requires=frozenset({selected_report}),
+            ),
         ),
         examples=({"area": "sample"},),
     )

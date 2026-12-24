@@ -210,8 +210,16 @@ EXPECTED_BROKEN = [
     ("targets.feature", 5, "step 'when-no-action' has a When but no 'action' target"),
     ("targets.layout.yaml", 3, "step 'when-no-action' has 'explanation' but no 'looks at' line"),
     ("targets.layout.yaml", 5, "step 'action-no-when' has 'action' but no When line"),
-    ("targets.feature", 11, "step 'look-no-explanation' has a 'looks at' line but no 'explanation'"),
-    ("targets.layout.yaml", 9, "step 'explanation-no-look' has 'explanation' but no 'looks at' line"),
+    (
+        "targets.feature",
+        11,
+        "step 'look-no-explanation' has a 'looks at' line but no 'explanation'",
+    ),
+    (
+        "targets.layout.yaml",
+        9,
+        "step 'explanation-no-look' has 'explanation' but no 'looks at' line",
+    ),
     ("widgets.layout.yaml", 7, "unknown key 'sideways' in step 'only'"),
     ("widgets.layout.yaml", 1, "unknown widget 'gizmo_panel'"),
     ("widgets.layout.yaml", 4, "widget 'shot_list' has no element 'cell'"),
@@ -297,6 +305,9 @@ def test_renamed_target_key_names_its_replacement(old: str, new: str) -> None:
     from clew.loader import parse_scenario
 
     layout = f'__version__: "1.0.0"\nsteps:\n  go: {{{old}: toolbar}}\n'
-    feature = "# __version__: 1.0.0\nFeature: F\n\n  Scenario: S\n    # step: go\n    When the user clicks go\n"
+    feature = (
+        "# __version__: 1.0.0\nFeature: F\n\n  Scenario: S\n"
+        "    # step: go\n    When the user clicks go\n"
+    )
     with pytest.raises(ScenarioError, match=f"unknown key '{old}'.*renamed to '{new}'"):
         parse_scenario(feature, layout, name="renamed")

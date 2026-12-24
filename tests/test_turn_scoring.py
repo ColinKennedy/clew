@@ -13,7 +13,9 @@ def shot(value: str) -> Fact:
     return Fact.of("selected", shot=value)
 
 
-STEP = Step("pick", action_target=Target.parse("shots/row[sh0010]"), results_in=frozenset({shot("sh0010")}))
+STEP = Step(
+    "pick", action_target=Target.parse("shots/row[sh0010]"), results_in=frozenset({shot("sh0010")})
+)
 ROUTE = ("shots/pick",)
 END = ExpectedEnd(facts=STEP.results_in)
 

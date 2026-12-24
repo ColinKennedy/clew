@@ -70,7 +70,9 @@ def make_session(phrases: bool, defaults: bool = True, verify: bool = True) -> S
     )
     library = {
         "open": Scenario("open", (pick,), examples=({"asset": "chair"},)),
-        "other": Scenario("other", (Step("erase", action="delete song", action_target=Target("songs")),)),
+        "other": Scenario(
+            "other", (Step("erase", action="delete song", action_target=Target("songs")),)
+        ),
     }
     planner = Planner(
         library,

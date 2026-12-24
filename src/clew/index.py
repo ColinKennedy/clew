@@ -292,7 +292,10 @@ def scenario_fingerprint(scenario: Scenario) -> str:
                 "requires": fact_list(s.requires),
                 "results_in": fact_list(s.results_in),
                 "text": [s.action, s.look, s.action_tip, s.explanation_tip],
-                "targets": [str(s.action_target) if s.action_target else None, str(s.explanation_target) if s.explanation_target else None],
+                "targets": [
+                    str(s.action_target) if s.action_target else None,
+                    str(s.explanation_target) if s.explanation_target else None,
+                ],
                 "changes": [[c.kind.value, c.widget, c.next_to] for c in s.changes],
             }
             for s in scenario.steps

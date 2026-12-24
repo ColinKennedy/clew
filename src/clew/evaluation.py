@@ -256,7 +256,9 @@ def _context(case: Case, planner: Planner, level: int) -> Sequence[object]:
         if level == 5:
             item["requirements"] = sorted(map(str, step.requires))
             item["action_target"] = str(step.action_target) if step.action_target else None
-            item["explanation_target"] = str(step.explanation_target) if step.explanation_target else None
+            item["explanation_target"] = (
+                str(step.explanation_target) if step.explanation_target else None
+            )
             item["layout"] = [cast(_ContextChange, asdict(change)) for change in step.changes]
         details.append(item)
     return details
@@ -278,11 +280,15 @@ def _guided_context(case: Case, planner: Planner | None, guidance: Guidance) -> 
             "look": step.look if step.action is None else None,
         }
         if guidance in (Guidance.ACTION, Guidance.BOTH):
-            item["action_target"] = str(step.action_target) if step.action_target is not None else None
+            item["action_target"] = (
+                str(step.action_target) if step.action_target is not None else None
+            )
             item["action_tip"] = step.action_tip
         if guidance in (Guidance.EXPLANATION, Guidance.BOTH):
             item["look"] = step.look
-            item["explanation_target"] = str(step.look_target) if step.look_target is not None else None
+            item["explanation_target"] = (
+                str(step.look_target) if step.look_target is not None else None
+            )
             item["explanation_tip"] = step.explanation_tip
         steps.append(item)
     details.append({"steps": steps})

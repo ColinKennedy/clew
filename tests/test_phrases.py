@@ -359,7 +359,9 @@ def test_review_cannot_change_a_verified_id_or_replay_a_rejected_step() -> None:
     ],
 )
 def test_backtick_code_is_one_value(matching, delimiter, snippet):
-    note = Step("note", action="Save <text>", action_target=Target("music"), phrases=("save <text>",))
+    note = Step(
+        "note", action="Save <text>", action_target=Target("music"), phrases=("save <text>",)
+    )
     p = planner(note, PLAY, text=("text",), check=resolve)
     p.batch_judge = SimpleNamespace(judge_batch=lambda batch: pytest.fail("unexpected judge"))
     request = f"Save {delimiter}{snippet}{delimiter}. Then play the preview."
