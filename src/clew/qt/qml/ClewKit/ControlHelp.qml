@@ -15,7 +15,7 @@ HoverHandler {
 
     property ToolTip balloon: ToolTip {
         parent: root.control
-        visible: root.enabled && (root.overControl || root.control.activeFocus)
+        visible: root.enabled && root.overControl
         delay: 600
         text: root.text
     }
