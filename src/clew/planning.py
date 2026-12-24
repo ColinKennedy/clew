@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import enum
 import json
+import re
 import time
 import warnings
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -1313,6 +1314,15 @@ class Planner:
         bad = sorted(set(rejected))
         if bad and not 0 <= bad[0] <= bad[-1] < len(plan.steps):
             raise IndexError(f"plan has {len(plan.steps)} steps; cannot reject step index {bad}")
+        retargeted = False
+        if not fresh and matching == "classic" and ui_preferences is None:
+            correction = revised_intents
+            if correction is None:
+                correction = self._owner_correction(plan, note, bad)
+            if correction is not None:
+                affected = self._retargeted_steps(plan, correction, bad)
+                if affected is not None:
+                    revised_intents, bad, retargeted = correction, affected, True
         bans = list(plan.rejections)
         described: list[str] = []
         for i in bad:
@@ -1411,6 +1421,7 @@ class Planner:
             result = self._revise_phrases(
                 plan, state, intents, set(bad) if owned else unlocked, tuple(bans),
                 trace, completed, matching, feedback, preferences,
+                retargeted=retargeted,
             )
             return replace(result, ui_preferences=preferences)
         if new_text := tuple(dict.fromkeys(text for text in intents if text not in plan.intents)):
@@ -1473,6 +1484,87 @@ class Planner:
             deferred_slots=plan.deferred_slots,
         )
 
+    def _owner_correction(
+        self, plan: Plan, note: str, rejected: list[int],
+    ) -> tuple[str, ...] | None:
+        """Interpret a correction that names a replacement record."""
+        correction = re.fullmatch(
+            r"(?:actually,?\s+)?(?:use|i (?:want|wanted)) ([\w-]+)(?:,\s+not ([\w-]+))?[.!]?",
+            note.strip(),
+            re.IGNORECASE,
+        )
+        if correction is None:
+            return None
+        new, old = correction.groups()
+        if old is not None:
+            old_word = re.compile(rf"(?<![\w-]){re.escape(old)}(?![\w-])", re.IGNORECASE)
+            indices = {i for i, intent in enumerate(plan.intents) if old_word.search(intent)}
+        else:
+            indices = {i for step in rejected for i in plan.steps[step].intent_indices}
+        if len(indices) != 1:
+            return None
+        index, = indices
+        original = plan.intents[index]
+        before = self._phrase_index.match(original, split=False)
+        if not before or not isinstance(first := before[0], Inspection) or first.record is None:
+            return None
+        scenario, _, step_id = first.record.ref.rpartition("/")
+        kind = selection_kind(self.lib.steps[scenario, step_id].results_in)
+        if kind is None or not (record := first.record.values.get(kind)):
+            return None
+        if new.casefold() == record.casefold() or (
+            old is not None and old.casefold() != record.casefold()
+        ):
+            return None
+        word = re.compile(rf"(?<![\w-]){re.escape(record)}(?![\w-])", re.IGNORECASE)
+        if len(word.findall(original)) != 1:
+            return None
+        updated = word.sub(new, original)
+        return (*plan.intents[:index], updated, *plan.intents[index + 1 :])
+
+    def _retargeted_steps(
+        self, plan: Plan, intents: Sequence[str], rejected: list[int],
+    ) -> list[int] | None:
+        """Reopen the dependent actions when only their verified owner changes."""
+        if isinstance(intents, str) or len(intents) != len(plan.intents):
+            return None
+        changed = [i for i, (old, new) in enumerate(zip(plan.intents, intents, strict=True))
+                   if old != new]
+        if len(changed) != 1:
+            return None
+        index, = changed
+        updated = intents[index]
+        if not isinstance(updated, str):
+            return None
+        before = self._phrase_index.match(plan.intents[index], split=False)
+        after = self._phrase_index.match(updated, split=False)
+        if not before or not after:
+            return None
+        first, second = before[0], after[0]
+        if (
+            not isinstance(first, Inspection) or first.record is None
+            or not isinstance(second, Inspection) or second.record is None
+            or first.ref != second.ref or first.record.ref != second.record.ref
+            or first.child != second.child or first.qualifier != second.qualifier
+            or first.values != second.values
+        ):
+            return None
+        scenario, _, step_id = first.record.ref.rpartition("/")
+        kind = selection_kind(self.lib.steps[scenario, step_id].results_in)
+        if kind is None or not (new := second.record.values.get(kind)):
+            return None
+        if new == first.record.values.get(kind) or (
+            second.record.values != {**first.record.values, kind: new}
+        ):
+            return None
+        affected = [
+            i for i, step in enumerate(plan.steps)
+            if step.intent_indices == (index,) and step.ref in {first.ref, first.record.ref}
+        ]
+        if not affected or not set(rejected).issubset(affected):
+            return None
+        return affected
+
     def _revise_phrases(
         self,
         plan: Plan,
@@ -1485,6 +1577,8 @@ class Planner:
         matching: Matching,
         feedback: Feedback,
         preferences: tuple[str, ...],
+        *,
+        retargeted: bool = False,
     ) -> Plan:
         """Preserve verified values and selection guards across a review."""
         phrases = self._phrase_index
@@ -1564,8 +1658,41 @@ class Planner:
                 intents=intents[cutoff:], feedback=feedback,
                 banned=frozenset(b.ref for b in bans),
             )
-        if result.gaps or any(s.ref == b.ref for s in result.steps for b in bans):
+        if retargeted:
+            # Reuse a selection action for the replacement record. The rejected
+            # action remains banned for the original wording and its repairs.
+            blocked = any(
+                s.ref == ban.ref and (
+                    not ban.intents
+                    or any(result.intents[i] in ban.intents for i in s.intent_indices)
+                )
+                for s in result.steps for ban in bans
+            )
+        else:
+            blocked = any(s.ref == ban.ref for s in result.steps for ban in bans)
+        if result.gaps or blocked:
             raise RevisionNeedsGuidance("The revised request needs a different verified step.")
+        if retargeted:
+            # An owner change can leave a completed container selection in
+            # place. Keep it in the card when the route can use it as-is.
+            prerequisites = []
+            ready = observed_facts(state)
+            planned_refs = frozenset(result.path)
+            for i, step in enumerate(plan.steps):
+                if max(step.intent_indices) < cutoff:
+                    continue
+                if (
+                    i not in retained or step.intent_indices != (cutoff,)
+                    or step.role is not StepRole.FILL
+                ):
+                    break
+                if (
+                    step.ref not in planned_refs and step.facts
+                    and not missing_facts(step.facts, ready)
+                ):
+                    prerequisites.append(replace(step, intent_indices=(0,)))
+            if prerequisites:
+                result = replace(result, steps=(*prerequisites, *result.steps), trace=None)
         if any(s.pending for s in plan.steps) and any(s.pending for s in result.steps):
             supplied = {**plan.bindings, **plan.pending_values}
             if supplied:

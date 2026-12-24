@@ -290,6 +290,22 @@ def test_one_possessive_can_also_select_a_record_and_then_its_child():
     assert_handoff(p, "Open POD11's transcript")
 
 
+def test_correction_uses_the_marked_record_and_preserves_the_other_record():
+    planner = podcast("open the transcript")
+    request = "Show POD11's newest episode, then show POD13's newest episode"
+    tools, driver, original = proposal_for(planner, request)
+    assert original["covered"] and len(original["steps"]) == 4
+
+    ambiguous = tools.revise_plan([], "Actually I wanted POD15")
+    assert not ambiguous["revision_applied"]
+    revised = tools.revise_plan([3], "Actually I wanted POD15")
+    assert revised["revision_applied"]
+    assert revised["steps"][:2] == original["steps"][:2]
+    assert revised["steps"][2]["action_target"] == "stations/POD15"
+    assert tools.session.proposal.plan.steps[-1].facts == {Fact.of("selected", episode="ca-165")}
+    assert not driver.executed
+
+
 def test_distinct_read_targets_cannot_be_resolved_by_word_order():
     alt = Step(
         "alternative", look="View transcript", orange=Target("alternate"),

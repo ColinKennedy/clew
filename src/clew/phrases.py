@@ -6,6 +6,7 @@ against live data. No example row, inferred spelling or user history supplies ID
 
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -465,9 +466,31 @@ def _compact_owner_index(words: list[str]) -> int | None:
 def has_named_owner(request: str) -> bool:
     """Protect clauses from rewrites that could silently lose their named record."""
     return any(
-        _owner_index(part) is not None or _compact_owner_index(part) is not None
+        _owner_index(part) is not None
+        or _compact_owner_index(part) is not None
+        or _of_owner(part) is not None
         for part in _parts(_tokens(request))
     )
+
+
+def _of_owner(words: list[str]) -> tuple[list[str], list[str], list[str]] | None:
+    """Recognize a field followed by a container and explicit record ID."""
+    words = _trim(_trim(words, _PREFIXES, start=True), _ENDINGS, start=False)
+    lowered = [word.casefold() for word in words]
+    if lowered.count("of") != 1:
+        return None
+    separator = lowered.index("of")
+    record = words[separator + 1 :]
+    if len(record) != 2 or not re.fullmatch(
+        r"[a-z][a-z0-9_-]*[0-9][a-z0-9_-]*", _identifier(record[-1]), re.I,
+    ):
+        return None
+    for end in range(min(3, separator - 1), 0, -1):
+        if " ".join(lowered[:end]) in _OPEN + _READ:
+            start = end + (lowered[end] == "the")
+            if start < separator:
+                return words[:end], words[start:separator], record
+    return None
 
 
 def _owner_pattern(words: tuple[str, ...]) -> tuple[tuple[str, ...], str] | None:
@@ -999,30 +1022,40 @@ class PhraseIndex:
         """Keep every word except the possessive ending and require one complete interpretation."""
         possessive = _owner_index(tokens)
         i = possessive if possessive is not None else _compact_owner_index(tokens)
-        if i is None:
+        of_owner = _of_owner(tokens) if i is None else None
+        if i is None and of_owner is None:
             return ()
         text = " ".join(tokens)
-        head = _trim(tokens[:i], _PREFIXES, start=True)
-        record = tokens[i][:-2] if possessive is not None else tokens[i]
+        if of_owner is not None:
+            head, field, records = of_owner
+        else:
+            assert i is not None
+            head = _trim(tokens[:i], _PREFIXES, start=True)
+            records = [tokens[i][:-2] if possessive is not None else tokens[i]]
+            field = _trim(tokens[i + 1 :], _ENDINGS, start=False)
+        record = records[-1]
         name = _identifier(record)
-        field = _trim(tokens[i + 1 :], _ENDINGS, start=False)
         verb = " ".join(head).casefold()
         if verb not in _OPEN + _READ or not name.strip() or name == WILDCARD:
             return ()
         key = tuple(w.casefold() for w in (*head, "", *field))
         choices = [
             Inspection(ref, text, phrase, {slot: name})
-            for (ref, slot), phrase in self._owners.get(key, {}).items()
+            for (ref, slot), phrase in self._owners.get(key, {}).items() if len(records) == 1
         ]
         # A single authored slot is sufficient. An alternative route can instead
         # select the named record and follow the declared selection requirements.
         selection = head if verb in _OPEN else ["open"]
-        for hit in self._one([*selection, record]):
+        selection_words = [*selection, record]
+        if len(records) == 2:
+            selection_words.extend(("from", records[0]))
+        for hit in self._one(selection_words):
             owner = self._list_head(hit) or hit
             pick = self._steps[owner.ref]
             parent = selection_kind(pick.results_in)
             if (
-                not parent or owner.values != {parent: name} or not pick.blue or pick.user_input
+                not parent or owner.values.get(parent) != name or len(owner.values) != len(records)
+                or not pick.blue or pick.user_input
                 or pick.results_in != {Fact.of("selected", **{parent: f"<{parent}>"})}
                 or parent in self._free
             ):
@@ -1052,7 +1085,10 @@ class PhraseIndex:
             if len(options) == 1 and isinstance(options[0], ShortSelection):
                 return (replace(previous, text=tokens[0], record=options[0]),)
             return ()
-        if _owner_index(tokens) is not None or _compact_owner_index(tokens) is not None:
+        if (
+            _owner_index(tokens) is not None or _compact_owner_index(tokens) is not None
+            or _of_owner(tokens)
+        ):
             return self._possessive(tokens, previous)
         step = self._steps[previous.ref]
         subject = selection_kind(step.results_in or step.requires)
