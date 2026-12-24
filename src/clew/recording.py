@@ -218,13 +218,13 @@ class Recorder:
 class DraftStep:
     id: str
     records: tuple[int, ...]
-    blue: Target
+    action_target: Target
     value: str | None = None
     action: str | None = None
     look: str | None = None
-    orange: Target | None = None
-    blue_tip: str | None = None
-    orange_tip: str | None = None
+    explanation_target: Target | None = None
+    action_tip: str | None = None
+    explanation_tip: str | None = None
     requires: frozenset[Fact] = frozenset()
     results_in: frozenset[Fact] = frozenset()
     changes: tuple[WidgetChange, ...] = ()
@@ -238,10 +238,10 @@ class DraftStep:
             results_in=self.results_in,
             action=self.action,
             look=self.look,
-            blue=self.blue,
-            orange=self.orange,
-            blue_tip=self.blue_tip,
-            orange_tip=self.orange_tip,
+            action_target=self.action_target,
+            explanation_target=self.explanation_target,
+            action_tip=self.action_tip,
+            explanation_tip=self.explanation_tip,
             changes=self.changes,
         )
 
@@ -286,14 +286,16 @@ class Draft:
         return replace(self, name=name)
 
     def edit(self, step_id: str, **fields: object) -> Draft:
-        """Change wording or targets of one step: ``action``, ``look``, ``orange``, ``blue_tip``,
-        ``orange_tip``, ``requires``, ``results_in``, ``id``. ``orange`` takes an address string."""
+        """Change wording or targets of one step: ``action``, ``look``, ``explanation_target``,
+        ``action_tip``,
+        ``explanation_tip``, ``requires``, ``results_in``, ``id``.
+        ``explanation_target`` takes an address string."""
         allowed = {
             "action",
             "look",
-            "orange",
-            "blue_tip",
-            "orange_tip",
+            "explanation_target",
+            "action_tip",
+            "explanation_tip",
             "requires",
             "results_in",
             "id",
@@ -301,8 +303,8 @@ class Draft:
         if unknown := set(fields) - allowed:
             raise ValueError(f"can't edit {sorted(unknown)}; choose from {sorted(allowed)}")
         index = self._index(step_id)
-        if isinstance(fields.get("orange"), str):
-            fields["orange"] = Target.parse_address(str(fields["orange"]))
+        if isinstance(fields.get("explanation_target"), str):
+            fields["explanation_target"] = Target.parse_address(str(fields["explanation_target"]))
         steps = list(self.steps)
         steps[index] = replace(steps[index], **fields)  # type: ignore[arg-type]
         return replace(self, steps=tuple(steps))
@@ -332,12 +334,12 @@ class Draft:
         steps = tuple(
             replace(
                 s,
-                blue=target(s.blue) or s.blue,
-                orange=target(s.orange),
+                action_target=target(s.action_target) or s.action_target,
+                explanation_target=target(s.explanation_target),
                 action=sub(s.action),
                 look=sub(s.look),
-                blue_tip=sub(s.blue_tip),
-                orange_tip=sub(s.orange_tip),
+                action_tip=sub(s.action_tip),
+                explanation_tip=sub(s.explanation_tip),
                 requires=frozenset(map(fact, s.requires)),
                 results_in=frozenset(map(fact, s.results_in)),
             )
@@ -476,7 +478,7 @@ def _build_draft(records: Sequence[Record], name: str, chosen: bool = False) -> 
             DraftStep(
                 id=_step_id(target, taken),
                 records=(record.id,),
-                blue=target,
+                action_target=target,
                 value=record.value,
                 action=_default_action(target, record.value),
                 requires=previous_results,

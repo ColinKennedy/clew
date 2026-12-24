@@ -85,8 +85,8 @@ let the user review the choice before anything changes.
 
 Create **`scenarios/open_shot.layout.yaml`** beside it. The matching
 `pick-shot` ID connects the sentence to a control. Here the list is already
-open. The blue target tells the app where to act. If you add a separate
-“Then the user looks at …” line, give it an orange target to direct attention.
+open. The `action` target tells the app where to act. If you add a separate
+“Then the user looks at …” line, give it an `explanation` target to direct attention.
 
 ```yaml scenarios/open_shot.layout.yaml
 __version__: "1.0.0"
@@ -95,7 +95,7 @@ scenario: Open a shot
 start: [shot_list]
 steps:
   pick-shot:
-    blue: shot_list/row[<shot>]
+    action: shot_list/row[<shot>]
 ```
 
 ## Required 2. Connect two methods to your app
@@ -118,7 +118,7 @@ class ShotList:
         self.pins: set[Pin] = set()
 
     def execute(self, step: Step) -> None:
-        target = step.blue
+        target = step.action_target
         if target is None or target.widget != "shot_list" or step.changes:
             raise DriverError("This example only selects rows in the open shot list")
         element, key = target.element_address

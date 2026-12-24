@@ -15,12 +15,12 @@ def test_discovery_expands_each_row_and_matrix():
     attempts = discover_agent_tests(FIXTURES)
     assert len(attempts) == 18
     assert [a.guidance for a in attempts[:6]] == list(Guidance)
-    assert attempts[-1].id == "review_version-example-1-blue-orange-run-1"
+    assert attempts[-1].id == "review_version-example-1-action-explanation-run-1"
     cells = conditions(
         {"prompts": {"first": "Hello", "second": "Start"}},
         RankingConfig(),
         [("fake", "A"), ("fake", "B")],
-        ["blue", "orange"],
+        ["action", "explanation"],
     )
     selected = discover_agent_tests(FIXTURES, pattern="review_*", cells=cells, repeats=2)
     assert len({a.id for a in selected}) == 32
@@ -30,8 +30,8 @@ def test_discovery_expands_each_row_and_matrix():
     for invalid in (
         dict(guidance=[]),
         dict(repeats=0),
-        dict(guidance=["blue", "blue"]),
-        dict(cells=cells, guidance=["blue"]),
+        dict(guidance=["action", "action"]),
+        dict(cells=cells, guidance=["action"]),
     ):
         with pytest.raises(ValueError):
             discover_agent_tests(FIXTURES, **invalid)
@@ -46,7 +46,7 @@ def test_plugin_collect_and_select(pytester, monkeypatch):
 
         @pytest.mark.clew_agentic({str(FIXTURES)!r}, repeats=2)
         def test_agent(clew_attempt):
-            assert clew_attempt.id == "review_version-example-1-orange-run-2"
+            assert clew_attempt.id == "review_version-example-1-explanation-run-2"
 
         def test_unrelated():
             pass
@@ -59,6 +59,6 @@ def test_plugin_collect_and_select(pytester, monkeypatch):
     ]
     assert result.stdout.lines[:36] == expected
     result = pytester.runpytest_subprocess(
-        "test_agent.py::test_agent[review_version-example-1-orange-run-2]"
+        "test_agent.py::test_agent[review_version-example-1-explanation-run-2]"
     )
     result.assert_outcomes(passed=1)

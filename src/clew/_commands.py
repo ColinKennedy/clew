@@ -154,7 +154,10 @@ class _Change:
     @classmethod
     def from_step(cls, ref: str, step: Step, free: frozenset[str]) -> _Change | None:
         if (
-            not step.action or not step.blue or step.user_input or len(step.results_in) != 1
+            not step.action
+            or not step.action_target
+            or step.user_input
+            or len(step.results_in) != 1
             or step.slots & free
         ):
             return None
@@ -335,7 +338,7 @@ def _abbreviations(step: Step, phrase: str) -> Iterator[str]:
     """A repeated subject can precede an already complete operation on it."""
     subject = selection_kind(step.requires)
     if (
-        not subject or not step.blue or not step.action or step.results_in
+        not subject or not step.action_target or not step.action or step.results_in
         or step.user_input or "<" in phrase or _literals(phrase.split())
     ):
         return
@@ -360,7 +363,7 @@ def _abbreviations(step: Step, phrase: str) -> Iterator[str]:
 def _transfer(step: Step, phrase: str) -> Iterator[str]:
     """A handover needs an explicit recipient or purpose and matching declared result."""
     subject = selection_kind(step.requires)
-    if not subject or not step.blue or not step.action or step.user_input or "<" in phrase:
+    if not subject or not step.action_target or not step.action or step.user_input or "<" in phrase:
         return
     # Keep the entire object of the submission and its selected parent.
     # Never reverse the arguments of a command that accepts user text.
@@ -454,7 +457,7 @@ class CommandIndex(PhraseIndex):
             # offered for review. Never remove a condition or other argument.
             kind = selection_kind(step.results_in)
             if (
-                kind and step.blue and step.action and step.phrases
+                kind and step.action_target and step.action and step.phrases
                 and step.results_in == {Fact.of("selected", **{kind: f"<{kind}>"})}
             ):
                 for line in _instructions(step):
@@ -522,7 +525,7 @@ class CommandIndex(PhraseIndex):
                 step = self._steps[hit.ref]
                 kind = selection_kind(step.results_in)
                 if (
-                    not kind or not step.blue or step.user_input or kind in self._free
+                    not kind or not step.action_target or step.user_input or kind in self._free
                     or step.results_in != {Fact.of("selected", **{kind: f"<{kind}>"})}
                     or kind not in hit.values or kind not in hit.phrase.split()
                 ):
@@ -631,7 +634,7 @@ class CommandIndex(PhraseIndex):
         kind, value = next(iter(pick.values.items()))
         step = self._steps[pick.ref]
         if (
-            kind in self._free or not step.blue or step.user_input
+            kind in self._free or not step.action_target or step.user_input
             or step.results_in != {Fact.of("selected", **{kind: f"<{kind}>"})}
         ):
             return None

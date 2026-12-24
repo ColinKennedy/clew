@@ -63,14 +63,16 @@ def make_session(phrases: bool, defaults: bool = True, verify: bool = True) -> S
     pick = Step(
         "pick",
         action='open asset "<asset>"',
-        blue=Target("assets", "<asset>"),
+        action_target=Target("assets", "<asset>"),
         slots=frozenset({"asset"}),
         results_in=frozenset({Fact.of("selected", asset="<asset>")}),
         phrases=("open asset <asset>",) if phrases else (),
     )
     library = {
         "open": Scenario("open", (pick,), examples=({"asset": "chair"},)),
-        "other": Scenario("other", (Step("erase", action="delete song", blue=Target("songs")),)),
+        "other": Scenario(
+            "other", (Step("erase", action="delete song", action_target=Target("songs")),)
+        ),
     }
     planner = Planner(
         library,
@@ -120,7 +122,7 @@ def test_ranked_target_reaches_driver(text: str, name: str) -> None:
     session.approve()
     driver = session.tracker.driver
     assert isinstance(driver, FakeDriver)
-    assert [step.blue for step in driver.executed] == [Target("assets", name)]
+    assert [step.action_target for step in driver.executed] == [Target("assets", name)]
     assert Fact.of("selected", asset=name) in driver.observe().facts
 
 

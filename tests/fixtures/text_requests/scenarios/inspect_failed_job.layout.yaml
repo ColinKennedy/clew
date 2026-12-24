@@ -6,6 +6,6 @@ chunks:
   workflow: [simulate-review-failure, inspect-failed-review]
 steps:
   simulate-review-failure:
-    blue: job_monitor/submit[fail]
+    action: job_monitor/submit[fail]
   inspect-failed-review:
-    orange: job_monitor
+    explanation: job_monitor

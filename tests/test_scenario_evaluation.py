@@ -18,8 +18,8 @@ def replayed():
     before = ObservedState()
     selected = Fact.of("selected", item="A")
     after = ObservedState(facts=frozenset({selected}))
-    pick = Step("pick", action="Pick A", blue=Target("items"), results_in=after.facts)
-    read = Step("read", look="Read A", orange=Target("detail"))
+    pick = Step("pick", action="Pick A", action_target=Target("items"), results_in=after.facts)
+    read = Step("read", look="Read A", explanation_target=Target("detail"))
     scenario = Scenario("Inspect <item>", (pick, read))
     test = ScenarioTest("items", scenario, 1)
     report = ReplayReport(scenario, {"item": "A"}, (
@@ -40,8 +40,8 @@ def test_bound_replay_keeps_observations_and_hides_cues():
     assert case.expected == ("items/pick", "items/read")
     assert case.end.facts == after.facts
     assert case.guidance(Guidance.INTENT) == []
-    assert case.guidance(Guidance.ORANGE)[1]["steps"][1]["orange"] == "detail"
-    assert "blue" not in case.guidance(Guidance.ORANGE)[1]["steps"][0]
+    assert case.guidance(Guidance.EXPLANATION)[1]["steps"][1]["explanation_target"] == "detail"
+    assert "action_target" not in case.guidance(Guidance.EXPLANATION)[1]["steps"][0]
     with pytest.raises(ValueError, match="incomplete"):
         Case.from_replay(test, ReplayReport(scenario, {}, (), ("pick", "read")))
 
@@ -61,8 +61,11 @@ def test_replay_guidance_contains_only_what_its_mode_allows(mode):
         return
     steps = hints[1]["steps"]
     assert [step["action"] for step in steps] == [step.action for step in case.steps]
-    assert all(("blue" in s) == (mode in (Guidance.BLUE, Guidance.BOTH)) for s in steps)
-    assert all(("orange" in s) == (mode in (Guidance.ORANGE, Guidance.BOTH)) for s in steps)
+    assert all(("action_target" in s) == (mode in (Guidance.ACTION, Guidance.BOTH)) for s in steps)
+    assert all(
+        ("explanation_target" in s) == (mode in (Guidance.EXPLANATION, Guidance.BOTH))
+        for s in steps
+    )
 
 
 def test_factor_report_uses_baseline_and_marks_missing_signals():

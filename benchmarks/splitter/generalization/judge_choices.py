@@ -73,7 +73,8 @@ def check(judge, size):
         questions = []
         for intent, options, _ in subset:
             candidates = tuple(
-                (Step(str(j), action=s, blue=Target("files")),) for j, s in enumerate(options)
+                (Step(str(j), action=s, action_target=Target("files")),)
+                for j, s in enumerate(options)
             )
             questions.append(JudgeQuestion(intent, candidates, tuple(options)))
         batch = JudgeBatch(" then ".join(q.intent for q in questions), tuple(questions))

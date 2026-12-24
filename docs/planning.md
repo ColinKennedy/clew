@@ -523,7 +523,7 @@ user request. It checks the actual screen, handles at most one step and returns.
 An inserted repair can become the next step. Refresh the card after every call, even
 when approval returns no events. The default tracker still runs until blocked or done.
 
-To reserve a step for the person, add `perform: user` alongside its `blue` target
+To reserve a step for the person, add `perform: user` alongside its `action` target
 in the layout sidecar. Include a `When` and a result the host can observe. In a stepwise
 session the driver never performs that action. The user does it, then requests a check.
 The tracker holds the step until the observed facts satisfy the result. A jump cannot
@@ -925,7 +925,7 @@ For example, call `configure_ranking` while idle with
 The list activates the category and the weight determines its influence.
 Set the weight to zero to remove its influence.
 
-ClewKit uses the `blue` and `orange` targets to favor matching surfaces when
+ClewKit uses the `action` and `explanation` targets to favor matching surfaces when
 shortlisting relevant candidates and when scoring the proposed route.
 Unlisted or unmapped surfaces earn zero in this category. Search relevance
 thresholds and pin checks still apply. This is a soft preference, so a

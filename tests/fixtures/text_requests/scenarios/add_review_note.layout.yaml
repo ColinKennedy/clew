@@ -4,5 +4,5 @@ scenario: Add a review note
 start: [notes]
 steps:
   write-note:
-    blue: notes/input[<body>]
-    orange: notes
+    action: notes/input[<body>]
+    explanation: notes

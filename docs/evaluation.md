@@ -65,7 +65,7 @@ def run_agent(case: Case, context: Sequence[object]) -> AgentRun:
     before = record_state(app.observe())
     key = next(word for word in case.request.split() if word.startswith("sh00"))
     target = Target.parse(f"shot_list/row[{key}]")
-    app.execute(Step("click", blue=target))
+    app.execute(Step("click", action_target=target))
     after = record_state(app.observe())
     record: RunRecord = {
         "start": before,
@@ -80,7 +80,7 @@ results = evaluate(
     cases,
     planner,
     agent=run_agent,
-    guidance=[Guidance.BLUE, Guidance.ORANGE],
+    guidance=[Guidance.ACTION, Guidance.EXPLANATION],
     repeats=2,
     min_route_score=1.0,
     label={"agent": "local", "model": "example"},
@@ -543,7 +543,7 @@ def test_agent(clew_attempt: AgentTest) -> None:
         start = record_state(app.observe())
         shot = scenario.example_bindings["shot"]
         target = Target.parse(f"shot_list/row[{shot}]")
-        app.execute(Step("click", blue=target))
+        app.execute(Step("click", action_target=target))
         end = record_state(app.observe())
         path = ("open_shot/pick-shot",) if app.selected == shot else ()
         return AgentRun(path, record={
@@ -557,7 +557,7 @@ def test_agent(clew_attempt: AgentTest) -> None:
 
 Run `pytest --collect-only -q test_agents.py` to see 12 attempts without
 starting a session. Run `pytest test_agents.py` for all of them or
-`pytest "test_agents.py::test_agent[open_shot-example-1-orange-run-1]"`
+`pytest "test_agents.py::test_agent[open_shot-example-1-explanation-run-1]"`
 for one. A failed replay, route score below `min_route_score` (default 1.0)
 or missing expected end state fails that test. A passing `run` returns the
 evaluation result.
@@ -566,8 +566,8 @@ For Python discovery, import `discover_agent_tests` from `clew.pytest_plugin`.
 Calling `discover_agent_tests("scenarios")` returns the same attempts as the
 marker with that directory. Both accept `pattern` (default `"*"`), `vocabulary`,
 `repeats` (default 1) and `guidance` (default all six modes, in order
-`intent`, `intent-outcome`, `intent-steps-outcome`, `blue`, `orange`, `blue-orange`).
-For example, `guidance=["blue", "orange"], repeats=3` gives six attempts per row.
+`intent`, `intent-outcome`, `intent-steps-outcome`, `action`, `explanation`, `action-explanation`).
+For example, `guidance=["action", "explanation"], repeats=3` gives six attempts per row.
 Alternatively pass `cells=` from [conditions](#compare-selected-axes), which
 already includes guidance. Use `clew_attempt.condition` in your host to configure
 the agent, model, prompt and ranking settings for that attempt.
@@ -584,7 +584,7 @@ Use a `requests.feature` with several named evaluation cases. Leaving out
 `--case` runs every case. This example runs three attempts per case with
 one guidance setting and saves them under the `Baseline` tag.
 
-    clew evaluate requests.feature scenarios --index shot-index --agent my_host.evaluation:run_agent --guidance blue --repeats 3 --min-route-score 0.8 --config ranking.yaml --tag Baseline --output matrix.json
+    clew evaluate requests.feature scenarios --index shot-index --agent my_host.evaluation:run_agent --guidance action --repeats 3 --min-route-score 0.8 --config ranking.yaml --tag Baseline --output matrix.json
     clew plot matrix.json --agentic --output scenario-reliability.html
 
 Open `scenario-reliability.html` and compare the **Pass rate** column in
@@ -599,8 +599,8 @@ case against both. `--case` takes the name in `requests.feature`.
 
     clew index before/scenarios --output before/index
     clew index after/scenarios --output after/index
-    clew evaluate requests.feature before/scenarios --index before/index --agent my_host.evaluation:run_agent --guidance blue --repeats 3 --min-route-score 0.8 --case "Select a specific shot" --config ranking.yaml --tag Before --output before.json
-    clew evaluate requests.feature after/scenarios --index after/index --agent my_host.evaluation:run_agent --guidance blue --repeats 3 --min-route-score 0.8 --case "Select a specific shot" --config ranking.yaml --tag After --output after.json
+    clew evaluate requests.feature before/scenarios --index before/index --agent my_host.evaluation:run_agent --guidance action --repeats 3 --min-route-score 0.8 --case "Select a specific shot" --config ranking.yaml --tag Before --output before.json
+    clew evaluate requests.feature after/scenarios --index after/index --agent my_host.evaluation:run_agent --guidance action --repeats 3 --min-route-score 0.8 --case "Select a specific shot" --config ranking.yaml --tag After --output after.json
     clew plot before.json after.json --case "Select a specific shot" --agentic --output shot-comparison.html
 
 Open `shot-comparison.html`. Under **All attempts**, choose `Before` as

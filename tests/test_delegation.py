@@ -27,7 +27,7 @@ from fakes import FakeDriver, FakeGapFiller, FakeReasoner
 PICK = Step(
     "pick",
     action="Select a song",
-    blue=Target("songs", "row[<song>]"),
+    action_target=Target("songs", "row[<song>]"),
     requires=frozenset({Fact.of("selected", album="*")}),
     results_in=frozenset({Fact.of("selected", song="<song>")}),
     phrases=("select song <song>", "open song <song>"),
@@ -35,7 +35,7 @@ PICK = Step(
 READ = Step(
     "title",
     look="the title",
-    orange=Target("songs", "title"),
+    explanation_target=Target("songs", "title"),
     requires=frozenset({Fact.of("selected", song="*")}),
     phrases=("show the title",),
 )
@@ -147,7 +147,7 @@ def test_choice_is_pending_until_approval_and_never_uses_an_example() -> None:
     assert filler.picks == [("song", "pick a song")]
     assert session.state and session.state.status is PlanStatus.DONE
     assert session.state.bindings == {"song": "B"}
-    assert str(driver.executed[0].blue) == "songs/row[B]"
+    assert str(driver.executed[0].action_target) == "songs/row[B]"
     assert session.state.steps[1].planned.guard == {"song": "B"}
     assert session.state.steps[1].planned.answer == "title"
     assert not any(s.planned.pending for s in session.state.steps)
@@ -169,7 +169,7 @@ def test_review_accepts_only_verified_records_and_can_discard() -> None:
     assert chosen.plan.bindings == {"song": "C"} and not driver.executed
     session.approve()
     assert session.state and session.state.status is PlanStatus.DONE
-    assert not filler.picks and str(driver.executed[0].blue) == "songs/row[C]"
+    assert not filler.picks and str(driver.executed[0].action_target) == "songs/row[C]"
 
 
 def test_pending_choice_cannot_be_skipped_after_loading_or_jump() -> None:
@@ -216,7 +216,7 @@ def test_missing_invalid_or_wildcard_choice_asks_then_checks_reply(unavailable: 
     assert session.state.question and not driver.executed
     session.supply_gap_input("C")
     assert session.state.status is PlanStatus.DONE
-    assert str(driver.executed[0].blue) == "songs/row[C]"
+    assert str(driver.executed[0].action_target) == "songs/row[C]"
     assert len(filler.picks) == 1
 
 
@@ -279,7 +279,7 @@ def test_references_do_not_cross_record_types_or_enable_a_write() -> None:
         READ,
         id="edit",
         action="Change title",
-        blue=Target("songs", "edit"),
+        action_target=Target("songs", "edit"),
         phrases=("change the title",),
     )
     phrases = index(PICK, READ, cover, edit)
@@ -296,7 +296,9 @@ def test_references_do_not_cross_record_types_or_enable_a_write() -> None:
 
 
 def test_reference_preserves_a_body_and_requires_the_same_selected_id_after_a_detour() -> None:
-    note = Step("note", action="note", blue=Target("songs", "note"), phrases=("write <body>",))
+    note = Step(
+        "note", action="note", action_target=Target("songs", "note"), phrases=("write <body>",)
+    )
     matches = index(PICK, note, text_slots=("body",)).match(
         'open song B then write "it and its title"'
     )
@@ -316,7 +318,7 @@ def test_examples_can_teach_a_selection_verb_across_scoped_record_types() -> Non
         PICK,
         id="album",
         requires=frozenset(),
-        blue=Target("albums", "row[<album>]"),
+        action_target=Target("albums", "row[<album>]"),
         results_in=frozenset({Fact.of("selected", album="<album>")}),
         phrases=("pick album <album>", "select album <album>"),
     )
@@ -446,7 +448,7 @@ def test_shorter_message_form_never_edits_a_suffix_inside_free_text() -> None:
     step = Step(
         "note",
         action="note",
-        blue=Target("songs", "notes"),
+        action_target=Target("songs", "notes"),
         phrases=("write a short note about <body>",),
     )
     phrases = index(step, text_slots=("body",))
@@ -466,7 +468,7 @@ def empty_session(driver: FakeDriver, filler: FakeGapFiller) -> Session:
     album = Step(
         "album",
         action="Select the album",
-        blue=Target("songs", "album[<album>]"),
+        action_target=Target("songs", "album[<album>]"),
         results_in=frozenset({Fact.of("selected", album="<album>")}),
         phrases=("select album <album>",),
     )
@@ -600,7 +602,7 @@ def test_review_can_name_a_child_before_a_parent_but_never_substitute_either() -
     assert filler.picks == [("album", "select album")]
     assert session.state and session.state.status is PlanStatus.DONE
     assert session.state.bindings == {"album": "A", "song": "B"}
-    assert str(driver.executed[1].blue) == "songs/row[B]"
+    assert str(driver.executed[1].action_target) == "songs/row[B]"
 
 
 def test_second_search_only_adds_complete_requests() -> None:
@@ -750,7 +752,7 @@ def test_revision_can_reference_the_original_selection_in_a_new_clause() -> None
 
 def test_rejecting_a_completed_reference_keeps_the_verified_choice_after_a_detour() -> None:
     artist = replace(
-        READ, id="artist", look="the artist", orange=Target("songs", "artist"),
+        READ, id="artist", look="the artist", explanation_target=Target("songs", "artist"),
         phrases=("show the artist",),
     )
     driver = FakeDriver(SCREEN)

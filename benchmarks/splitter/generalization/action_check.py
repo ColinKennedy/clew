@@ -110,7 +110,7 @@ def _supports(planner, step, clause, words):
             return " over for " in text
     # A more specific action may reuse a sibling's verb. Require shared
     # object terms and a distinguishing term from the requested variant.
-    if step.action and step.blue and not step.results_in:
+    if step.action and step.action_target and not step.results_in:
         # Keep unrecognized conditions, times and repetitions out. Only
         # these meaning-preserving changes may accompany a borrowed verb.
         normalized = text.removesuffix(" on purpose").replace(" fake ", " simulated ")
@@ -119,8 +119,8 @@ def _supports(planner, step, clause, words):
         for sibling in planner.lib.steps.values():
             if (
                 sibling.action
-                and sibling.blue
-                and sibling.blue.widget == step.blue.widget
+                and sibling.action_target
+                and sibling.action_target.widget == step.action_target.widget
                 and sibling.requires == step.requires
                 and not sibling.results_in
                 and any(head & _head(p) for p in sibling.phrases)

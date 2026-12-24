@@ -20,8 +20,8 @@ adapters to understand what the app can actually do.
   removing IDs. Hosts and evaluation cases may refer to them directly.
   Use only tags with a documented meaning in this project.
 - Write `Given` for facts the step needs. Write one `When` when there is
-  an action and pair it with a `blue` target. Use
-  `Then the user looks at ...` with an `orange` target when attention
+  an action and pair it with an `action` target. Use
+  `Then the user looks at ...` with an `explanation` target when attention
   should go somewhere specific. Other `Then` lines describe facts the
   host can verify after the step. Continue a clause with `And` within
   the same anchor. Put optional triple-quoted tips on the action or look
@@ -87,13 +87,13 @@ __version__: "1.0.0"
 start: [shot_list]
 steps:
   pick-shot:
-    blue: shot_list/row[<shot>]
+    action: shot_list/row[<shot>]
 ```
 
 ## Author routes for user-preferred surfaces
 
 Check the host's target catalog and its `ui_surfaces` mapping. Author
-equivalent routes with distinct `blue` or `orange` targets when the host
+equivalent routes with distinct `action` or `explanation` targets when the host
 offers the same action or answer on different surfaces. In a target
 like `chat/foo` or `gui/foo`, the part before the slash is the widget
 ID the host maps to a surface. The part after it is the element within
@@ -101,7 +101,7 @@ that widget. Use those spellings if the host exposes them.
 
 For example, a host can map the `chat` widget to `chat` and
 `shot_detail` to `standalone`. Equivalent routes can then use
-`orange: chat/messages` and `orange: shot_detail/details` to present the
+`explanation: chat/messages` and `explanation: shot_detail/details` to present the
 same information. Use the host's exact names. The ranker takes surface
 evidence from action and look targets.
 

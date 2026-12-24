@@ -82,7 +82,7 @@ def project(tmp_path: Path):
     (tmp_path / "scenarios").mkdir()
     (tmp_path / "scenarios/notes.feature").write_text(FEATURE, encoding="utf-8")
     (tmp_path / "scenarios/notes.layout.yaml").write_text(
-        "start: [notes]\nsteps:\n  open-notes: {blue: notes}\n  save-note: {blue: notes}\n",
+        "start: [notes]\nsteps:\n  open-notes: {action: notes}\n  save-note: {action: notes}\n",
         encoding="utf-8",
     )
     (tmp_path / "cases.feature").write_text(CASES, encoding="utf-8")

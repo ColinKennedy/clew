@@ -86,9 +86,9 @@ class ExternalSaveTest(TestCase):
             "start: [asset]\n"
             "steps:\n"
             "  open-photoshop:\n"
-            "    blue: asset/open_photoshop\n"
+            "    action: asset/open_photoshop\n"
             "  register-texture:\n"
-            "    blue: asset/register_texture\n",
+            "    action: asset/register_texture\n",
             encoding="utf-8",
         )
         vocabulary = Vocabulary()

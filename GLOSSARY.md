@@ -12,8 +12,8 @@ current code. See the [layout and playback checklist](docs/design/layout-regress
 - **Scenario visibility** — Gherkin rules that control which ClewKit or host features discover a scenario.
 - **Step** — One authored action or observation with optional checks.
 - **Target** — Stable address that tells the host which control or row to use.
-- **Blue** — Action target that identifies where the user should interact.
-- **Orange** — Look target that directs attention after an action.
+- **Action target** — Target that identifies where the user should interact.
+- **Explanation target** — Target that directs attention after an action.
 - **Fact** — Structured statement the host reports so ClewKit can check it.
 - **Requires** — Facts that must hold before a step can run.
 - **Results in** — Facts checked after a step to confirm its effect.

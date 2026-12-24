@@ -44,10 +44,10 @@ feature: shots.feature
 scenario: Review a shot
 start: [shots]
 steps:
-  open-shot: {blue: shots}
-  play: {blue: shots}
-  read-status: {orange: shots}
-  write-note: {blue: shots}
+  open-shot: {action: shots}
+  play: {action: shots}
+  read-status: {explanation: shots}
+  write-note: {action: shots}
 """
 
 
@@ -147,8 +147,8 @@ feature: shots.feature
 scenario: 샷 검토하기
 start: [shots]
 steps:
-  open-shot: {blue: shots}
-  read-status: {orange: shots}
+  open-shot: {action: shots}
+  read-status: {explanation: shots}
 """
 
 

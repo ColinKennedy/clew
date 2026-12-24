@@ -148,7 +148,7 @@ def normal(text: str) -> str:
 
 
 def read_only(step: Step) -> bool:
-    return bool(step.look and not step.action and not step.blue and not step.user_input)
+    return bool(step.look and not step.action and not step.action_target and not step.user_input)
 
 
 def tokens(text: str) -> list[str]:

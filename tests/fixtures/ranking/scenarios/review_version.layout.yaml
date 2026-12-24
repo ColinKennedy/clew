@@ -6,15 +6,15 @@ chunks:
 start: [shot_list, shot_detail, chat]
 steps:
   open-versions:
-    blue: shot_detail/tabs
+    action: shot_detail/tabs
     show:
       version_list: {next_to: shot_detail}
   pick-version:
-    blue: version_list/row[<version>]
-    orange: version_preview
+    action: version_list/row[<version>]
+    explanation: version_preview
     show:
       version_preview: {next_to: version_list}
   read-status:
-    orange: version_preview/status_badge
+    explanation: version_preview/status_badge
   play-version:
-    blue: version_preview/play_button
+    action: version_preview/play_button

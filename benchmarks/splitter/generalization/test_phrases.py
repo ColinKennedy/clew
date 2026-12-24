@@ -67,7 +67,10 @@ def catalog():
 
 def fake_library():
     reads = NS(
-        id="read-status", look="status badge", action=None, orange=NS(element="status_badge")
+        id="read-status",
+        look="status badge",
+        action=None,
+        explanation_target=NS(element="status_badge"),
     )
     return NS(steps={"read": reads})
 

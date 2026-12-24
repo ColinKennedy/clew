@@ -96,7 +96,7 @@ def main():
                     review=plan.requires_review,
                     bindings=plan.bindings,
                     targets=[
-                        (str(s.step.blue or s.step.orange), s.answer, s.guard)
+                        (str(s.step.action_target or s.step.explanation_target), s.answer, s.guard)
                         for s in plan.steps
                         if s.step
                     ],

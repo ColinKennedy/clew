@@ -108,19 +108,20 @@ def screen_changes(
     """The widget changes needed to do ``step`` from ``current``.
 
     ``target`` is the scenario's screen after the step (``Scenario.screens()[i + 1]``). Every
-    widget it shows (expanded ones must be expanded), plus the step's blue/orange widgets, must
+    widget it shows (expanded ones must be expanded), plus the step's action and explanation
+    widgets, must
     be visible. Hides and collapses count only when the step itself does them: the user's
     other widgets are never forced to match the scenario's layout.
 
     Widgets in ``keep`` (pinned ones) are left alone unless the step itself needs them (its
     targets or its own changes); those are the changes a pin check must reject.
     """
-    own = {t.widget for t in (step.blue, step.orange) if t is not None}
+    own = {t.widget for t in (step.action_target, step.explanation_target) if t is not None}
     own |= {change.widget for change in step.changes}
     skip = set(keep) - own
     needed = set(target.visible) - skip
     must_expand = set(target.visible - target.collapsed) - skip
-    for t in (step.blue, step.orange):
+    for t in (step.action_target, step.explanation_target):
         if t is not None:
             needed.add(t.widget)
             must_expand.add(t.widget)
@@ -150,7 +151,7 @@ def pin_violations(
     """Why ``step`` (with these screen ``changes``) would change a pinned widget; [] if not.
 
     - Any pin: a show / hide / collapse / expand of the pinned widget.
-    - Scope ``all`` also: the blue target is inside the pinned widget (or pinned element), or
+    - Scope ``all`` also: the action target is inside the pinned widget (or pinned element), or
       the step results in a content fact (e.g. ``selected(version=...)``) that the library ties
       to the pinned widget.
     """
@@ -163,9 +164,9 @@ def pin_violations(
                 reasons.append(f"{change.kind.value} {widget} (pinned)")
         if pin.scope is not PinScope.ALL:
             continue
-        blue = step.blue
-        if blue is not None and pin.blocks_content(blue):
-            reasons.append(f"acts on {blue} (pinned {pin.target})")
+        action = step.action_target
+        if action is not None and pin.blocks_content(action):
+            reasons.append(f"acts on {action} (pinned {pin.target})")
         if pin.target.element is None:
             for fact in step.results_in:
                 if fact.name not in content_facts:
@@ -219,9 +220,9 @@ class Library:
                 for fact in step.results_in:
                     if can_fill:
                         producers[fact.name].append(sk)
-                    if step.blue is not None:
+                    if step.action_target is not None:
                         for arg, _ in fact.args:
-                            content[(fact.name, arg)].add(step.blue.widget)
+                            content[(fact.name, arg)].add(step.action_target.widget)
         self.producers = dict(producers)
         self.content_widgets = {k: frozenset(v) for k, v in content.items()}
 
@@ -252,7 +253,7 @@ class Library:
             scenario, _, step_id = planned.ref.rpartition("/")
             if saved := self.step_layouts.get((scenario, step_id)):
                 held.update({change.widget: (i, change) for change in saved.changes})
-            for target in (planned.step.blue, planned.step.orange):
+            for target in (planned.step.action_target, planned.step.explanation_target):
                 if target and target.widget in held and held[target.widget][1].kind in (
                     WidgetChangeKind.HIDE, WidgetChangeKind.COLLAPSE,
                 ):

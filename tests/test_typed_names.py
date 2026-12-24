@@ -23,23 +23,23 @@ def selected(**names: str) -> frozenset[Fact]:
 LIBRARY = {
     # Written for one album and one song. Listed first, so ties favor it.
     "fixed": Scenario("fixed", (
-        Step("album", action='choose the album "ROCK"', blue=Target("albums"),
+        Step("album", action='choose the album "ROCK"', action_target=Target("albums"),
              results_in=selected(album="ROCK")),
-        Step("song", action='open song "tr0040"', blue=Target("songs"),
+        Step("song", action='open song "tr0040"', action_target=Target("songs"),
              results_in=selected(song="tr0040")),
     )),
     "open": Scenario("open", (
-        Step("album", action='pick album "<album>"', blue=Target("albums"),
+        Step("album", action='pick album "<album>"', action_target=Target("albums"),
              results_in=selected(album="<album>"), slots=frozenset({"album"})),
-        Step("song", action='open song "<song>"', blue=Target("songs"),
+        Step("song", action='open song "<song>"', action_target=Target("songs"),
              results_in=selected(song="<song>"), slots=frozenset({"song"})),
     ), examples=({"album": "ROCK", "song": "tr0040"},)),
     "lyrics": Scenario("lyrics", (
-        Step("read", look="the lyrics of the song", orange=Target("lyrics"),
+        Step("read", look="the lyrics of the song", explanation_target=Target("lyrics"),
              requires=selected(song="*")),
     )),
     "comment": Scenario("comment", (
-        Step("write", action='write the comment "<body>"', blue=Target("comments"),
+        Step("write", action='write the comment "<body>"', action_target=Target("comments"),
              requires=selected(song="*"), slots=frozenset({"body"})),
     ), examples=({"body": "Sample words"},)),
 }

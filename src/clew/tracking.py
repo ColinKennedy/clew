@@ -26,7 +26,7 @@ At most one step is executed per tick (skips, inserted fills and gap checks are 
 **Adapted step.** Same id, action, look, targets and facts; only its widget changes differ:
 
 - *only what's missing*: ``show`` / ``expand`` for the step's own shown widgets and for its
-  blue / orange target widgets that aren't open and expanded on the user's current screen;
+  action and explanation target widgets that aren't open and expanded on the user's current screen;
 - *the user's layout is kept*: the step's own ``hide`` / ``collapse`` changes are dropped, and
   scenario context widgets are never restored (no snap-back to the scenario's layout);
 - *placement hints*: never a tracker decision. The counted ``changes`` carry no ``next_to``;
@@ -110,7 +110,7 @@ __all__ = [
     "TrackingConfigData",
 ]
 
-_STATE_VERSION = 1
+_STATE_VERSION = 2
 
 
 # --------------------------------------------------------------------------- config
@@ -793,7 +793,7 @@ class PlanTracker:
                     # The selection or write can already be done even if its view is gone.
                     step, preferred = self._prefer(state, i, step, observed)
                     view = replace(
-                        step, action=None, blue=None, blue_tip=None, user_input=False,
+                        step, action=None, action_target=None, action_tip=None, user_input=False,
                         requires=frozenset(), results_in=frozenset(),
                         changes=tuple(
                             c for c in step.changes
@@ -1029,7 +1029,7 @@ class PlanTracker:
             for c in step.changes
             if c.kind in (WidgetChangeKind.SHOW, WidgetChangeKind.EXPAND)
         ]
-        targets = [t.widget for t in (step.blue, step.orange) if t is not None]
+        targets = [t.widget for t in (step.action_target, step.explanation_target) if t is not None]
         if shows and all(
             _open(w, observed.visible, observed.collapsed) for w in (*shows, *targets)
         ):
@@ -1468,7 +1468,7 @@ class PlanTracker:
         after = screen.apply(step.changes)
         targets_open = all(
             _open(t.widget, after.visible, after.collapsed)
-            for t in (step.blue, step.orange)
+            for t in (step.action_target, step.explanation_target)
             if t is not None
         )
         closing = tuple(
@@ -1504,7 +1504,7 @@ class PlanTracker:
             for c in step.changes
             if c.kind in (WidgetChangeKind.SHOW, WidgetChangeKind.EXPAND)
         ]
-        wanted += [t.widget for t in (step.blue, step.orange) if t is not None]
+        wanted += [t.widget for t in (step.action_target, step.explanation_target) if t is not None]
         needed = [w for w in dict.fromkeys(wanted) if not _open(w, visible, collapsed)]
         changes: list[WidgetChange] = []
 
@@ -1556,7 +1556,7 @@ class PlanTracker:
             return None
         step = _bind(planned.step, bindings)
         if (
-            step.blue is None or step.user_input or not step.results_in
+            step.action_target is None or step.user_input or not step.results_in
             or any(fact.name != "selected" for fact in step.results_in)
         ):
             return None
@@ -1683,7 +1683,7 @@ def _without_declined(step: Step, observed: ObservedState) -> Step:
     """Drop optional hide / collapse changes of widgets the user keeps open (never targets)."""
     if not observed.kept_open:
         return step
-    targets = {t.widget for t in (step.blue, step.orange) if t is not None}
+    targets = {t.widget for t in (step.action_target, step.explanation_target) if t is not None}
     kept = tuple(
         c
         for c in step.changes
@@ -1809,10 +1809,10 @@ class _StepData(TypedDict):
     results_in: list[_FactData]
     action: str | None
     look: str | None
-    blue: list[str | None] | None
-    orange: list[str | None] | None
-    blue_tip: str | None
-    orange_tip: str | None
+    action_target: list[str | None] | None
+    explanation_target: list[str | None] | None
+    action_tip: str | None
+    explanation_tip: str | None
     changes: list[_ChangeData]
     slots: list[str]
 
@@ -1938,12 +1938,12 @@ def _step_to(step: Step) -> _StepData:
         "results_in": _facts_to(step.results_in),
         "action": step.action,
         "look": step.look,
-        "blue": _target_to(step.blue),
-        "orange": _target_to(step.orange),
+        "action_target": _target_to(step.action_target),
+        "explanation_target": _target_to(step.explanation_target),
         "user_input": step.user_input,
         "wait_for_result": step.wait_for_result,
-        "blue_tip": step.blue_tip,
-        "orange_tip": step.orange_tip,
+        "action_tip": step.action_tip,
+        "explanation_tip": step.explanation_tip,
         "changes": [_change_to(c) for c in step.changes],
         "slots": sorted(step.slots),
     }
@@ -1956,12 +1956,12 @@ def _step_from(data: _StepData) -> Step:
         results_in=_facts_from(data["results_in"]),
         action=data["action"],
         look=data["look"],
-        blue=_target_from(data["blue"]),
-        orange=_target_from(data["orange"]),
+        action_target=_target_from(data["action_target"]),
+        explanation_target=_target_from(data["explanation_target"]),
         user_input=data.get("user_input", False),
         wait_for_result=data.get("wait_for_result", False),
-        blue_tip=data["blue_tip"],
-        orange_tip=data["orange_tip"],
+        action_tip=data["action_tip"],
+        explanation_tip=data["explanation_tip"],
         changes=tuple(_change_from(c) for c in data["changes"]),
         slots=frozenset(data["slots"]),
         phrases=tuple(data.get("phrases", ())),

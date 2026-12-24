@@ -227,9 +227,9 @@ const modes=distinct(rows.map(r=>r.guidance)).sort(alphabetical);
 const hiddenModes=new Set();
 const markerStyles={
   intent:{color:"#8356ac",glyph:"●",kind:"circle"},
-  blue:{color:"#397fcb",glyph:"■",kind:"square"},
-  orange:{color:"#d46d19",glyph:"◆",kind:"diamond"},
-  "blue-orange":{color:"#397fcb",outline:"#d46d19",glyph:"◩",kind:"diamond"}
+  action:{color:"#397fcb",glyph:"■",kind:"square"},
+  explanation:{color:"#d46d19",glyph:"◆",kind:"diamond"},
+  "action-explanation":{color:"#397fcb",outline:"#d46d19",glyph:"◩",kind:"diamond"}
 };
 const markerStyle=mode=>markerStyles[mode]??{color:"#7362a8",glyph:"●",kind:"circle"};
 function median(values){
@@ -373,9 +373,9 @@ const guidanceHelp={
   intent:"Request only. The agent gets the task as written.",
   "intent-outcome":"Request and any declared end requirements.",
   "intent-steps-outcome":"Request, any declared end requirements, and authored step descriptions.",
-  blue:"Request, any declared end requirements, step descriptions, and blue cues showing where to act, with their tips.",
-  orange:"Request, any declared end requirements, step descriptions, and orange cues showing where to look, with their tips.",
-  "blue-orange":"Request, any declared end requirements, step descriptions, and both cues and tips for where to act and where to look."
+  action:"Request, any declared end requirements, step descriptions, and action cues showing where to act, with their tips.",
+  explanation:"Request, any declared end requirements, step descriptions, and explanation cues showing where to look, with their tips.",
+  "action-explanation":"Request, any declared end requirements, step descriptions, and both cues and tips for where to act and where to look."
 };
 const metrics={
   "Net points":{
@@ -673,10 +673,10 @@ function summaryTable(){
     if(!pairs.has(key))pairs.set(key,{});
     if(!r.error&&r.grade)pairs.get(key)[r.guidance]=r.grade.route_score;
   }
-  const changes=[...pairs.values()].filter(p=>"intent" in p&&"blue" in p).map(p=>p.blue-p.intent);
+  const changes=[...pairs.values()].filter(p=>"intent" in p&&"action" in p).map(p=>p.action-p.intent);
   const average=changes.length?changes.reduce((a,b)=>a+b,0)/changes.length:null;
   el("paired").textContent=changes.length
-    ? "Blue minus intent route score across "+changes.length+" matched case and repeat pairs · mean "+
+    ? "Action minus intent route score across "+changes.length+" matched case and repeat pairs · mean "+
       number(average)+" · range "+number(Math.min(...changes))+" to "+number(Math.max(...changes))
     : "";
 }
@@ -974,10 +974,10 @@ function describeStart(row){
     if(selections.length)parts.push("Selected · "+list.format(selections.map(([key,value])=>words(key)+" "+value))+".");
   }
   if(step){
-    const target=step.blue??step.orange;
+    const target=step.action_target??step.explanation_target;
     if(target){
       const [widget,...element]=target.split("/");
-      parts.push((step.blue?"First action":"First cue")+" · "+words(widget)+
+      parts.push((step.action_target?"First action":"First cue")+" · "+words(widget)+
         (element.length?" / "+element.join("/"):"")+".");
     }
     if(step.requires.length)parts.push("Requires "+list.format(step.requires.map(describeRequirement))+".");

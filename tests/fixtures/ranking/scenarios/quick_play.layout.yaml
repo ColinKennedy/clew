@@ -4,6 +4,6 @@ scenario: Play the latest version straight away
 start: [shot_list, shot_detail]
 steps:
   play-latest:
-    blue: shot_detail/tabs
+    action: shot_detail/tabs
     show: [player]
     collapse: [shot_list]

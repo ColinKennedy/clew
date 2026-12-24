@@ -25,7 +25,7 @@ def without(library, phrase):
 
 def label(plan):
     return [
-        (s.ref, s.answer, dict(s.guard), sorted(map(str, s.facts)), str(s.step.blue))
+        (s.ref, s.answer, dict(s.guard), sorted(map(str, s.facts)), str(s.step.action_target))
         for s in plan.steps
         if s.step
     ], dict(plan.bindings)
@@ -69,7 +69,7 @@ def run():
                 same_target = (
                     len(found.steps) == len(known.steps) == 1
                     and not found.gaps
-                    and found.steps[0].step.blue is not None
+                    and found.steps[0].step.action_target is not None
                     and label(found)[0][0][1:] == label(known)[0][0][1:]
                 )
                 yield dict(

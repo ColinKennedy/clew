@@ -91,21 +91,21 @@ class Driver:
         )
 
     def execute(self, step: Step) -> None:
-        if step.blue:
-            target, value = step.blue.element_address
+        if step.action_target:
+            target, value = step.action_target.element_address
             assert value is not None
             if target == "row":
-                assert step.blue.widget == "list" and value in self.data
+                assert step.action_target.widget == "list" and value in self.data
                 self.selected = value
                 self.actions.append((value, "select"))
             else:
-                assert step.blue.widget == "details" and target == self.project.field
+                assert step.action_target.widget == "details" and target == self.project.field
                 assert self.selected in self.data
                 self.data[self.selected] = value
                 self.actions.append((self.selected, value))
         else:
-            assert step.orange and step.orange.widget == "details"
-            assert step.orange.element_address == (self.project.display, None)
+            assert step.explanation_target and step.explanation_target.widget == "details"
+            assert step.explanation_target.element_address == (self.project.display, None)
             assert self.selected in self.data
             self.actions.append((self.selected, "read"))
 

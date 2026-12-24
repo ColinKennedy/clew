@@ -210,7 +210,12 @@ def question_index(lib):
         "it",
     )
     step = available.get("read-status")
-    if step and "status" in step.look and step.orange and step.orange.element == "status_badge":
+    if (
+        step
+        and "status" in step.look
+        and step.explanation_target
+        and step.explanation_target.element == "status_badge"
+    ):
         add(step.id, "approved", ("is",), versions, ("approved", "approved yet"))
         add(step.id, "review", ("is",), versions, ("pending review", "in review"))
         add(step.id, "status", ("where does",), versions, ("stand in review", "stand"))
@@ -231,7 +236,12 @@ def question_index(lib):
             versions,
         )
     step = available.get("check-review")
-    if step and "job monitor" in step.look and step.orange and "passed" in (step.orange_tip or ""):
+    if (
+        step
+        and "job monitor" in step.look
+        and step.explanation_target
+        and "passed" in (step.explanation_tip or "")
+    ):
         jobs = ("the job", "this job", "the review job", "the review run", "it")
         add(step.id, "done", ("is",), jobs, ("done", "done yet", "finished", "complete"))
         add(step.id, "done", ("did",), jobs, ("finish", "complete"))

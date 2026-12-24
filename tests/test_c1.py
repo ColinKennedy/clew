@@ -117,29 +117,29 @@ def test_load_good_scenario() -> None:
         {"project": "ORBIT", "shot": "sh0050", "version": "v001"},
     )
 
-    blue_only = scenario.step("filter-shots")
-    assert blue_only.requires == {Fact.of("logged_in"), Fact.of("selected", project="<project>")}
-    assert blue_only.action == 'the user types "<shot>" in the shot list filter'
-    assert blue_only.blue_tip == "Narrow the list down to one shot."
-    assert blue_only.orange is None and blue_only.look is None
-    assert blue_only.look_target == Target("shot_list", "filter")
-    assert blue_only.slots == {"project", "shot"}
+    action_only = scenario.step("filter-shots")
+    assert action_only.requires == {Fact.of("logged_in"), Fact.of("selected", project="<project>")}
+    assert action_only.action == 'the user types "<shot>" in the shot list filter'
+    assert action_only.action_tip == "Narrow the list down to one shot."
+    assert action_only.explanation_target is None and action_only.look is None
+    assert action_only.look_target == Target("shot_list", "filter")
+    assert action_only.slots == {"project", "shot"}
 
     pick = scenario.step("pick-version")
     assert pick.results_in == {Fact.of("selected", version="<version>")}
     assert pick.look == "the user looks at the version preview"
-    assert pick.orange_tip == "The preview opens next to the list."
-    assert pick.blue == Target("version_list", "row[<version>]")
+    assert pick.explanation_tip == "The preview opens next to the list."
+    assert pick.action_target == Target("version_list", "row[<version>]")
     assert pick.changes == (
         WidgetChange(WidgetChangeKind.SHOW, "version_preview", next_to="version_list"),
         WidgetChange(WidgetChangeKind.SHOW, "shot_detail"),
         WidgetChange(WidgetChangeKind.HIDE, "chat"),
     )
 
-    orange_only = scenario.step("read-status")
-    assert orange_only.action is None and orange_only.blue is None
-    assert orange_only.requires == {Fact.of("selected", version="*")}
-    assert orange_only.orange == Target("version_preview", "status_badge")
+    look_only = scenario.step("read-status")
+    assert look_only.action is None and look_only.action_target is None
+    assert look_only.requires == {Fact.of("selected", version="*")}
+    assert look_only.explanation_target == Target("version_preview", "status_badge")
 
     play = scenario.step("play")
     assert play.results_in == {Fact.of("finished", job="playback")}
@@ -207,11 +207,19 @@ EXPECTED_BROKEN = [
     ("slots.feature", 9, "Examples column 'unused' is not used"),
     ("syntax.feature", 6, "Gherkin syntax error"),
     ("targets.feature", 18, "step 'two-whens' has more than one When line"),
-    ("targets.feature", 5, "step 'when-no-blue' has a When but no 'blue' target"),
-    ("targets.layout.yaml", 3, "step 'when-no-blue' has 'orange' but no 'looks at' line"),
-    ("targets.layout.yaml", 5, "step 'blue-no-when' has 'blue' but no When line"),
-    ("targets.feature", 11, "step 'look-no-orange' has a 'looks at' line but no 'orange'"),
-    ("targets.layout.yaml", 9, "step 'orange-no-look' has 'orange' but no 'looks at' line"),
+    ("targets.feature", 5, "step 'when-no-action' has a When but no 'action' target"),
+    ("targets.layout.yaml", 3, "step 'when-no-action' has 'explanation' but no 'looks at' line"),
+    ("targets.layout.yaml", 5, "step 'action-no-when' has 'action' but no When line"),
+    (
+        "targets.feature",
+        11,
+        "step 'look-no-explanation' has a 'looks at' line but no 'explanation'",
+    ),
+    (
+        "targets.layout.yaml",
+        9,
+        "step 'explanation-no-look' has 'explanation' but no 'looks at' line",
+    ),
     ("widgets.layout.yaml", 7, "unknown key 'sideways' in step 'only'"),
     ("widgets.layout.yaml", 1, "unknown widget 'gizmo_panel'"),
     ("widgets.layout.yaml", 4, "widget 'shot_list' has no element 'cell'"),
@@ -227,7 +235,7 @@ def test_lint_broken_fixtures_report_each_error() -> None:
         assert any(n == name and ln == line and text in m for n, ln, m in found), (
             f"missing {name}:{line}: {text}\nfound:\n" + "\n".join(map(str, report.diagnostics))
         )
-    assert len(found) == len(EXPECTED_BROKEN) + 1  # + 'two' has a looks-at line but no orange
+    assert len(found) == len(EXPECTED_BROKEN) + 1  # + 'two' has a looks-at line but no explanation
     assert not report.ok and report.scenario_count == 8
 
 
@@ -290,3 +298,16 @@ def test_host_scenarios_load_and_lint_clean() -> None:
         "version_list",
         "version_preview",
     }
+
+
+@pytest.mark.parametrize("old,new", [("blue", "action"), ("orange", "explanation")])
+def test_renamed_target_key_names_its_replacement(old: str, new: str) -> None:
+    from clew.loader import parse_scenario
+
+    layout = f'__version__: "1.0.0"\nsteps:\n  go: {{{old}: toolbar}}\n'
+    feature = (
+        "# __version__: 1.0.0\nFeature: F\n\n  Scenario: S\n"
+        "    # step: go\n    When the user clicks go\n"
+    )
+    with pytest.raises(ScenarioError, match=f"unknown key '{old}'.*renamed to '{new}'"):
+        parse_scenario(feature, layout, name="renamed")

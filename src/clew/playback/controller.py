@@ -18,8 +18,9 @@ Nothing here imports a UI toolkit or any host code::
     my_step_row.on_click(lambda i: controller.jump_to_step(i))
     my_timer.every(0.1, controller.tick)     # autoplay and animations need a clock
 
-``view()`` is a plain frozen dataclass, so a widget can be tested without a display. The blue and
-orange cues on each step (what to do, where to look) are in ``StepRow.cues``; ``CUE_COLORS`` holds
+``view()`` is a plain frozen dataclass, so a widget can be tested without a display. The action and
+explanation cues on each step (what to do, where to look) are in ``StepRow.cues``;
+``CUE_COLORS`` holds
 the colours the default widgets use for them, and the current step is the row with
 ``expanded=True``.
 """
@@ -33,15 +34,15 @@ from clew.playback.player import AutoplayCommand, Player, PlayerState, StepData
 
 __all__ = ["CUE_COLORS", "CUE_LABELS", "Cue", "OverlayController", "OverlayView", "StepRow"]
 
-# Blue: what the user does. Orange: where to look. Matches the outlines hosts draw on widgets.
-CUE_COLORS = {"blue": "#3278cc", "orange": "#d97c23"}
-CUE_LABELS = {"blue": "Do", "orange": "Look"}
+# Action: what the user does. Explanation: where to look. Colors match the outlines hosts draw.
+CUE_COLORS = {"action": "#3278cc", "explanation": "#d97c23"}
+CUE_LABELS = {"action": "Do", "explanation": "Look"}
 _PRE_START = ("idle", "ready", "done")
 
 
 @dataclass(frozen=True)
 class Cue:
-    """One blue (``kind="blue"``, the action) or orange (``kind="orange"``, where to look) cue."""
+    """One action (``kind="action"``) or explanation (``kind="explanation"``, where to look) cue."""
 
     kind: str
     label: str
@@ -194,8 +195,8 @@ def _primary_label(status: str) -> str:
 
 def _row(index: int, entry: StepData, current: int) -> StepRow:
     cues: list[Cue] = []
-    for kind in ("blue", "orange"):
-        cue = entry["blue"] if kind == "blue" else entry["orange"]
+    for kind in ("action", "explanation"):
+        cue = entry["action"] if kind == "action" else entry["explanation"]
         if cue is not None:
             cues.append(
                 Cue(

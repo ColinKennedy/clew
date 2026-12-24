@@ -5,8 +5,9 @@ The format is described in AGENTS.md ("Scenario format"). In short:
 - ``# step: <id>`` comments in the ``.feature`` start a step; every Gherkin line until the next
   anchor belongs to it.
 - ``# example: ...`` comments under an anchor give plain ways to request that step.
-- ``Given`` lines are *requires*, ``When`` is the action (doc string = blue tip),
-  ``Then the user looks at ...`` is the look (doc string = orange tip), and other ``Then`` lines
+- ``Given`` lines are *requires*, ``When`` is the action (doc string = action tip),
+  ``Then the user looks at ...`` is the look (doc string = explanation tip), and other
+  ``Then`` lines
   are *results in*. ``And`` / ``But`` / ``*`` continue the previous keyword of the same step.
 - *requires* / *results in* lines are turned into facts by a ``Vocabulary``.
 - One ``Scenario`` or ``Scenario Outline`` per file; ``Examples`` columns are the data slots.
@@ -22,6 +23,7 @@ import re
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
+from types import MappingProxyType
 from typing import cast
 
 import yaml
@@ -64,7 +66,8 @@ _EXAMPLE = re.compile(r"example(?:\(\s*([^()\s]*)\s*\))?")
 _SLOT = re.compile(r"<([^<>\s]+)>")
 _NULL_TAG = "tag:yaml.org,2002:null"
 _TOP_KEYS = {"version", "__version__", "feature", "scenario", "widgets", "chunks", "start", "steps"}
-_STEP_KEYS = {"perform", "blue", "orange", *(kind.value for kind in WidgetChangeKind)}
+_RENAMED_STEP_KEYS = MappingProxyType({"blue": "action", "orange": "explanation"})
+_STEP_KEYS = {"perform", "action", "explanation", *(kind.value for kind in WidgetChangeKind)}
 
 
 @dataclass(frozen=True)
@@ -121,10 +124,10 @@ class _StepText:
     results_in: list[Fact] = field(default_factory=list)
     action: str | None = None
     action_line: int | None = None
-    blue_tip: str | None = None
+    action_tip: str | None = None
     look: str | None = None
     look_line: int | None = None
-    orange_tip: str | None = None
+    explanation_tip: str | None = None
     slots: set[str] = field(default_factory=set)
     phrases: dict[str, int] = field(default_factory=dict)
     examples: dict[tuple[str, str], int] = field(default_factory=dict)
@@ -349,9 +352,9 @@ def _add_line(
             out.error(path, line, f"step {step.id!r} has more than one {role} line")
             return
         if kind == "Action":
-            step.action, step.action_line, step.blue_tip = text, line, tip
+            step.action, step.action_line, step.action_tip = text, line, tip
         else:
-            step.look, step.look_line, step.orange_tip = text, line, tip
+            step.look, step.look_line, step.explanation_tip = text, line, tip
         return
 
     if tip is not None:
@@ -372,8 +375,8 @@ class _LayoutStep:
     line: int
     user_input: bool = False
     wait_for_result: bool = False
-    blue: tuple[str, int] | None = None
-    orange: tuple[str, int] | None = None
+    action_target: tuple[str, int] | None = None
+    explanation_target: tuple[str, int] | None = None
     changes: list[tuple[WidgetChange, int]] = field(default_factory=list)
 
 
@@ -556,7 +559,9 @@ def _parse_layout_step(
     step = _LayoutStep(line)
     for key, key_line, value in _items(path, node, f"step {step_id!r}", out):
         if key not in _STEP_KEYS:
-            out.error(path, key_line, f"unknown key {key!r} in step {step_id!r}")
+            new_key = _RENAMED_STEP_KEYS.get(key)
+            renamed = f"; it was renamed to {new_key!r}" if new_key else ""
+            out.error(path, key_line, f"unknown key {key!r} in step {step_id!r}{renamed}")
         elif key == "perform":
             who = _string(path, value, f"{step_id}.perform", out)
             if who:
@@ -564,8 +569,8 @@ def _parse_layout_step(
                     out.error(path, key_line, "perform must be 'user' or 'wait' when specified")
                 step.user_input = who[0] == "user"
                 step.wait_for_result = who[0] == "wait"
-        elif key in ("blue", "orange"):
-            setattr(step, key, _string(path, value, f"{step_id}.{key}", out))
+        elif key in ("action", "explanation"):
+            setattr(step, f"{key}_target", _string(path, value, f"{step_id}.{key}", out))
         elif key == "show" and isinstance(value, yaml.MappingNode):
             for widget, widget_line, hint in _items(path, value, f"{step_id}.show", out):
                 next_to = None
@@ -734,9 +739,9 @@ def _check(
         for slot in text.slots:
             slots_used.setdefault(slot, (fp, text.line))
 
-        targets: dict[str, Target | None] = {"blue": None, "orange": None}
-        for role in ("blue", "orange"):
-            written: tuple[str, int] | None = getattr(entry, role)
+        targets: dict[str, Target | None] = {"action": None, "explanation": None}
+        for role in ("action", "explanation"):
+            written: tuple[str, int] | None = getattr(entry, f"{role}_target")
             if written is None:
                 continue
             try:
@@ -763,21 +768,29 @@ def _check(
             not text.results_in or text.requires or text.action or text.look or entry.changes
         ):
             out.error(lp, entry.line, "perform: wait needs only observable Then results")
-        if (entry.blue is None) != (text.action is None):
+        if (entry.action_target is None) != (text.action is None):
             if text.action is not None:
-                out.error(fp, text.action_line, f"step {text.id!r} has a When but no 'blue' target")
-            else:
-                assert entry.blue is not None
-                out.error(lp, entry.blue[1], f"step {text.id!r} has 'blue' but no When line")
-        if (entry.orange is None) != (text.look is None):
-            if text.look is not None:
                 out.error(
-                    fp, text.look_line, f"step {text.id!r} has a 'looks at' line but no 'orange'"
+                    fp, text.action_line, f"step {text.id!r} has a When but no 'action' target"
                 )
             else:
-                assert entry.orange is not None
+                assert entry.action_target is not None
                 out.error(
-                    lp, entry.orange[1], f"step {text.id!r} has 'orange' but no 'looks at' line"
+                    lp, entry.action_target[1], f"step {text.id!r} has 'action' but no When line"
+                )
+        if (entry.explanation_target is None) != (text.look is None):
+            if text.look is not None:
+                out.error(
+                    fp,
+                    text.look_line,
+                    f"step {text.id!r} has a 'looks at' line but no 'explanation'",
+                )
+            else:
+                assert entry.explanation_target is not None
+                out.error(
+                    lp,
+                    entry.explanation_target[1],
+                    f"step {text.id!r} has 'explanation' but no 'looks at' line",
                 )
 
         for change, line in entry.changes:
@@ -817,10 +830,10 @@ def _check(
                 results_in=frozenset(text.results_in),
                 action=text.action,
                 look=text.look,
-                blue=targets["blue"],
-                orange=targets["orange"],
-                blue_tip=text.blue_tip,
-                orange_tip=text.orange_tip,
+                action_target=targets["action"],
+                explanation_target=targets["explanation"],
+                action_tip=text.action_tip,
+                explanation_tip=text.explanation_tip,
                 changes=tuple(change for change, _ in entry.changes),
                 slots=frozenset(slots),
                 phrases=tuple(text.phrases),

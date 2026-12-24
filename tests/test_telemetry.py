@@ -60,7 +60,7 @@ def test_compiling_field_names_is_nested_in_matching() -> None:
     from clew import ObservedState, Planner, Scenario, SearchIndex, Step, Target
 
     step = Step(
-        "look", look="the user looks at pressure", orange=Target("meter"),
+        "look", look="the user looks at pressure", explanation_target=Target("meter"),
         phrases=("check the ambient pressure",),
     )
     library = {"gauge": Scenario("Telemetry gauge", (step,))}
@@ -417,7 +417,7 @@ def test_slot_gap_waits_for_live_data_and_preserves_its_choice_after_a_detour() 
     concrete = Fact.of("selected", shot="live-shot")
     opened = Fact.of("opened", shot="<shot>")
     choose = Step(
-        "choose", blue=Target.parse("shots/row[<shot>]"), results_in=frozenset({selected})
+        "choose", action_target=Target.parse("shots/row[<shot>]"), results_in=frozenset({selected})
     )
     review = Step("review", requires=frozenset({selected}), results_in=frozenset({opened}))
     plan = Plan(
@@ -448,7 +448,7 @@ def test_slot_gap_waits_for_live_data_and_preserves_its_choice_after_a_detour() 
     assert len(calls) == 1 and not driver.executed
     driver.user(add=[ready])
     tracker.tick(state)
-    assert driver.executed[0].blue == Target.parse("shots/row[live-shot]")
+    assert driver.executed[0].action_target == Target.parse("shots/row[live-shot]")
     assert state.bindings == {"shot": "live-shot"}
     tracker.pause(state)
     driver.user(remove=[concrete])
@@ -768,7 +768,7 @@ def test_filler_and_verification_of_a_choice_have_separate_spans() -> None:
             return {slot: "B"}
 
     song = Step(
-        "pick", action="open song <song>", blue=Target("songs", "row[<song>]"),
+        "pick", action="open song <song>", action_target=Target("songs", "row[<song>]"),
         phrases=("open song <song>",),
         results_in=frozenset({Fact.of("selected", song="<song>")}),
     )
@@ -791,7 +791,7 @@ def test_secondary_search_runs_only_on_a_miss_and_never_calls_a_model() -> None:
     from clew import ObservedState, Planner, RankingConfig, Scenario, SearchIndex, Step, Target
 
     read = Step(
-        "inspect", look="the user looks at the album title", orange=Target("album"),
+        "inspect", look="the user looks at the album title", explanation_target=Target("album"),
         phrases=("inspect this record",),
     )
     lib = {"music": Scenario("Album details", (read,), start=frozenset({"album"}))}
@@ -852,7 +852,7 @@ def test_agent_attempt_spans_and_grading() -> None:
     function.fixturenames = ["clew_attempt"]
     marker = function.definition.get_closest_marker.return_value
     marker.args = (Path(__file__).parent / "fixtures" / "good",)
-    marker.kwargs = dict(pattern="plain", guidance=["blue"], repeats=2)
+    marker.kwargs = dict(pattern="plain", guidance=["action"], repeats=2)
     pytest_generate_tests(function)
     _, attempt = function.parametrize.call_args.args[1]
     library = {"plain": attempt.scenario.scenario}
@@ -865,8 +865,8 @@ def test_agent_attempt_spans_and_grading() -> None:
         ("plain/open-chat",), record={"start": start, "events": [], "end": end}
     ))
     result = attempt.run(planner, report, agent)
-    assert result["repeat"] == 2 and result["guidance"] == "blue"
-    assert agent.call_args.args[1][-1]["steps"][0]["blue"] == "chat"
+    assert result["repeat"] == 2 and result["guidance"] == "action"
+    assert agent.call_args.args[1][-1]["steps"][0]["action_target"] == "chat"
     assert {
         "clew.pytest.collect", "clew.pytest.discover", "clew.pytest.run", "clew.pytest.agent",
         "clew.evaluate.assess",

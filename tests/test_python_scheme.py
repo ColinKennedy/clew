@@ -184,8 +184,8 @@ scenario: Open a shot
 start: [app.shots.ShotList]
 steps:
   pick:
-    blue: app.shots.ShotList/row
-    orange: app.shots.ShotList/nope
+    action: app.shots.ShotList/row
+    explanation: app.shots.ShotList/nope
 """
     report = lint(_scenario_dir(project, layout), root=project)
     messages = [str(d) for d in report.diagnostics]
@@ -203,8 +203,8 @@ widgets:
 start: [shots]
 steps:
   pick:
-    blue: shots/row
-    orange: shots
+    action: shots/row
+    explanation: shots
 """
     from clew import load_scenario
 
@@ -212,7 +212,7 @@ steps:
     assert lint(scenarios, root=project).ok
     scenario = load_scenario(scenarios / "open.feature")
     assert scenario.start == frozenset({"shots"})
-    assert str(scenario.steps[0].blue) == "shots/row"
+    assert str(scenario.steps[0].action_target) == "shots/row"
 
 
 def test_alias_target_is_checked_through_its_reference(project: Path) -> None:
@@ -224,8 +224,8 @@ widgets:
   shots: app.shots.ShotList
 steps:
   pick:
-    blue: shots/missing
-    orange: shots
+    action: shots/missing
+    explanation: shots
 """
     report = lint(_scenario_dir(project, layout), root=project)
     assert any('no element "missing"' in d.message for d in report.diagnostics)
@@ -242,8 +242,8 @@ widgets:
   "bad-name": app.shots.ShotList
 steps:
   pick:
-    blue: plain_id
-    orange: plain_id
+    action: plain_id
+    explanation: plain_id
 """
     messages = [d.message for d in lint(_scenario_dir(project, layout), root=project).diagnostics]
     assert any("neither a 'scheme:location'" in m for m in messages)
@@ -258,8 +258,8 @@ feature: open.feature
 scenario: Open a shot
 steps:
   pick:
-    blue: qmlx:a/B.qml#w
-    orange: qmlx:a/B.qml#w
+    action: qmlx:a/B.qml#w
+    explanation: qmlx:a/B.qml#w
 """
     messages = [d.message for d in lint(_scenario_dir(project, layout), root=project).diagnostics]
     assert 'unknown scheme "qmlx"' in messages[0]
@@ -272,8 +272,8 @@ feature: open.feature
 scenario: Open a shot
 steps:
   pick:
-    blue: shot_list/row
-    orange: shot_list
+    action: shot_list/row
+    explanation: shot_list
 """
     from clew import Catalog
 
@@ -304,8 +304,8 @@ widgets:
 start: [shot_list]
 steps:
   pick:
-    blue: shot_list/row[<shot>]
-    orange: qml:qml/Panels.qml#shot_list/missing
+    action: shot_list/row[<shot>]
+    explanation: qml:qml/Panels.qml#shot_list/missing
 """
     # <shot> is not a column here, so lint also reports the slot; only the QML result matters.
     messages = [d.message for d in lint(_scenario_dir(project, layout), root=project).diagnostics]

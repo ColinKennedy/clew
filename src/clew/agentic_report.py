@@ -53,8 +53,8 @@ def _route_evidence(row: Result) -> list[_Link]:
         candidates = [
             offset for offset, step in enumerate(steps)
             if step is not None and (
-                (action == "select" and _matches_target(target, step["blue"]))
-                or (action == "reveal" and _matches_target(target, step["orange"]))
+                (action == "select" and _matches_target(target, step["action_target"]))
+                or (action == "reveal" and _matches_target(target, step["explanation_target"]))
                 or (target is not None and step["layout"].get(target) == action)
             )
         ]
@@ -77,7 +77,12 @@ def _route_evidence(row: Result) -> list[_Link]:
                 links[index]["turns"].append(turn["id"])
                 anchors[index].append(at)
     for index, step in enumerate(steps):
-        if step is None or anchors[index] or step["blue"] or not step["orange"]:
+        if (
+            step is None
+            or anchors[index]
+            or step["action_target"]
+            or not step["explanation_target"]
+        ):
             continue
         before = max((max(group) for group in anchors[:index] if group), default=None)
         after = min((min(group) for group in anchors[index + 1:] if group), default=None)
@@ -91,7 +96,7 @@ def _route_evidence(row: Result) -> list[_Link]:
             position = after - 0.25
         else:
             continue
-        links[index]["look"] = {"target": step["orange"], "at": position}
+        links[index]["look"] = {"target": step["explanation_target"], "at": position}
     return links
 
 

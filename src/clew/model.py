@@ -110,7 +110,7 @@ _TARGET_ADDRESS = re.compile(r"(\w+)(?:/(\w+)(?:\[([^\[\]]+)\])?)?")
 
 @dataclass(frozen=True)
 class Target:
-    """A blue (action) or orange (look) target: a widget id plus an optional element path.
+    """An action or explanation target: a widget id plus an optional element path.
 
     Written as ``widget`` or ``widget/element``, e.g. ``shot_list/row[<shot>]``.
     """
@@ -220,8 +220,9 @@ class Step:
     """One move in a scenario. Every part except ``id`` is optional.
 
     - ``action`` / ``look``: the Gherkin ``When`` and "looks at" text (indexed for search).
-    - ``blue`` / ``orange``: action and look targets. No orange means "look at the blue target".
-    - ``blue_tip`` / ``orange_tip``: explanatory text for each.
+    - ``action_target`` / ``explanation_target``: where to act and where to look. No explanation
+      target means "look at the action target".
+    - ``action_tip`` / ``explanation_tip``: explanatory text for each.
     - ``slots``: data-slot placeholder names (without angle brackets) used by this step.
     """
 
@@ -230,10 +231,10 @@ class Step:
     results_in: frozenset[Fact] = frozenset()
     action: str | None = None
     look: str | None = None
-    blue: Target | None = None
-    orange: Target | None = None
-    blue_tip: str | None = None
-    orange_tip: str | None = None
+    action_target: Target | None = None
+    explanation_target: Target | None = None
+    action_tip: str | None = None
+    explanation_tip: str | None = None
     changes: tuple[WidgetChange, ...] = ()
     slots: frozenset[str] = frozenset()
     allow_moves: bool = False  # noqa: DC06 - read by the host driver
@@ -265,8 +266,10 @@ class Step:
 
     @property
     def look_target(self) -> Target | None:  # noqa: DC08 - read by the host (drivers.py)
-        """Where the user should look: orange if given, else blue."""
-        return self.orange if self.orange is not None else self.blue
+        """Where the user should look: the explanation target if given, else the action target."""
+        return (
+            self.explanation_target if self.explanation_target is not None else self.action_target
+        )
 
 
 @dataclass(frozen=True)

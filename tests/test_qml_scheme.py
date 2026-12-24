@@ -524,7 +524,7 @@ def test_lint_checks_a_sidecars_widget_alias_against_the_qml(
     (scenarios / "read.layout.yaml").write_text(
         "version: 1\nfeature: read.feature\nscenario: Read a row\n"
         "widgets:\n  shot_list: qml:qml/Panels.qml#shot_list\n"
-        f"start: [shot_list]\nsteps:\n  read:\n    orange: shot_list/{element}\n",
+        f"start: [shot_list]\nsteps:\n  read:\n    explanation: shot_list/{element}\n",
         encoding="utf-8",
     )
     report = lint(scenarios, Catalog({"shot_list": frozenset({"row"})}), root=app)

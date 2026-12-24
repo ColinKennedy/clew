@@ -29,7 +29,7 @@ EMPTY = ObservedState()
 VERSION = Step(
     "latest",
     action="Open the latest shot version by <artist>",
-    blue=Target("work", "<artist>"),
+    action_target=Target("work", "<artist>"),
     results_in=frozenset({Fact.of("selected", version="*")}),
     phrases=("open the latest shot version by <artist>",),
 )
@@ -95,18 +95,18 @@ def test_first_and_only_step_captures_the_exact_owner(phrase, apostrophe, name, 
     assert step.facts == {Fact.of("selected", version=version)}
     tools.approve_plan()
     assert tools.session.state.status == PlanStatus.DONE
-    assert [str(s.blue) for s in driver.executed] == ["work/" + name]
+    assert [str(s.action_target) for s in driver.executed] == ["work/" + name]
 
 
 def test_different_kind_of_owner_and_a_read_only_step():
     report = Step(
-        "hours", look="Read the opening hours", orange=Target("directory", "<branch>"),
+        "hours", look="Read the opening hours", explanation_target=Target("directory", "<branch>"),
         phrases=("show the opening hours of <branch>",),
     )
     p = make_planner(report, resolve=lambda match, state: PhraseResolution(match.values))
     plan = p.plan_request("Show Dover's opening hours", EMPTY)
     assert plan.bindings == {"branch": "Dover"}
-    assert [str(s.step.orange) for s in plan.steps] == ["directory/Dover"]
+    assert [str(s.step.explanation_target) for s in plan.steps] == ["directory/Dover"]
 
 
 @pytest.mark.parametrize("mode", ["classic", "batched", "ai"])
@@ -149,13 +149,13 @@ def test_gherkin_one_step_never_substitutes_the_example_owner(comment):
       | artist |
       | Jo     |
 '''
-    layout = "version: 1\nscenario: Work\nsteps:\n  latest:\n    blue: work/<artist>\n"
+    layout = "version: 1\nscenario: Work\nsteps:\n  latest:\n    action: work/<artist>\n"
     library = parse_library({"work": (feature, layout)})
     p = Planner(library, SearchIndex.build(library), resolve_phrase=verify, itemizer=UnexpectedAI())
     tools, driver, result = proposal_for(p, BOB)
     assert result["bindings"] == {"artist": "Bob"} and not result["example_defaults"]
     tools.approve_plan()
-    assert [str(s.blue) for s in driver.executed] == ["work/Bob"]
+    assert [str(s.action_target) for s in driver.executed] == ["work/Bob"]
     assert_handoff(p, BOB.replace("Bob", "Unverified"))
 
 
@@ -163,7 +163,7 @@ def test_gherkin_one_step_never_substitutes_the_example_owner(comment):
 @pytest.mark.parametrize("preferences", [[], ["work"]])
 def test_unverified_owner_never_falls_back_to_the_current_record(matching, preferences):
     current = replace(
-        VERSION, action="Open the latest shot version", blue=Target("work", "latest"),
+        VERSION, action="Open the latest shot version", action_target=Target("work", "latest"),
         phrases=("open the latest shot version",),
     )
     # Both plugins would happily discard the owner. Neither can authorize that.
@@ -196,7 +196,7 @@ def test_unmatched_words_or_unknown_records_return_the_whole_request(text):
 def test_multiple_distinct_relationships_require_the_host_to_decide():
     assigned = replace(
         VERSION, id="assigned", phrases=("open the latest shot version for <assignee>",),
-        action="Find work assigned to <assignee>", blue=Target("assigned", "<assignee>"),
+        action="Find work assigned to <assignee>", action_target=Target("assigned", "<assignee>"),
     )
     assert_handoff(make_planner(VERSION, assigned, resolve=verify))
 
@@ -219,7 +219,7 @@ def test_changing_surfaces_cannot_lose_an_owner_and_the_host_can_correct_it(phra
     fixed = tools.revise_plan([1], revised_intents=[BOB])
     assert fixed["revision_applied"] and fixed["bindings"] == {"artist": "Bob"}
     tools.approve_plan()
-    assert [str(step.blue) for step in driver.executed] == ["work/Bob"]
+    assert [str(step.action_target) for step in driver.executed] == ["work/Bob"]
 
 
 def test_switching_surfaces_keeps_the_verified_record():
@@ -229,23 +229,23 @@ def test_switching_surfaces_keeps_the_verified_record():
     assert updated["covered"] and updated["bindings"] == {"artist": "Bob"}
     assert not updated["gaps"] and not driver.executed
     tools.approve_plan()
-    assert [str(step.blue) for step in driver.executed] == ["work/Bob"]
+    assert [str(step.action_target) for step in driver.executed] == ["work/Bob"]
 
 
 def podcast(phrase, *others):
     station = Step(
-        "station", action="Choose <station>", blue=Target("stations", "<station>"),
+        "station", action="Choose <station>", action_target=Target("stations", "<station>"),
         results_in=frozenset({Fact.of("selected", station="<station>")}),
         phrases=("open <station>",),
     )
     episode = Step(
-        "episode", action="Select newest episode", blue=Target("episodes", "newest"),
+        "episode", action="Select newest episode", action_target=Target("episodes", "newest"),
         requires=frozenset({Fact.of("selected", station="*")}),
         results_in=frozenset({Fact.of("selected", episode="*")}),
         phrases=("show the newest episode",),
     )
     view = Step(
-        "transcript", look="View transcript", orange=Target("text"),
+        "transcript", look="View transcript", explanation_target=Target("text"),
         requires=frozenset({Fact.of("selected", episode="*")}), phrases=(phrase,),
     )
     episodes = {"POD11": "eu-657", "POD13": "uk-793", "POD15": "ca-165", "POD18": "us-215"}
@@ -308,7 +308,7 @@ def test_correction_uses_the_marked_record_and_preserves_the_other_record():
 
 def test_distinct_read_targets_cannot_be_resolved_by_word_order():
     alt = Step(
-        "alternative", look="View transcript", orange=Target("alternate"),
+        "alternative", look="View transcript", explanation_target=Target("alternate"),
         requires=frozenset({Fact.of("selected", episode="*")}),
         phrases=("open its transcript",),
     )
@@ -329,7 +329,7 @@ def test_compact_latest_version_keeps_the_record_and_rejects_an_unknown_id():
     tools, driver, result = proposal_for(p, "show artist42 latest version")
     assert result["bindings"] == {"artist": "artist42"}
     tools.approve_plan()
-    assert [str(s.blue) for s in driver.executed] == ["work/artist42"]
+    assert [str(s.action_target) for s in driver.executed] == ["work/artist42"]
     selected = ObservedState(selection={"artist": "artist42"})
     assert_handoff(p, "show artist43 latest version", start=selected)
 

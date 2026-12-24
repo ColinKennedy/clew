@@ -67,7 +67,7 @@ library = load_library("scenarios")
 for key, scenario in library.items():
     print(key, "-", scenario.name)
     for step, screen in zip(scenario.steps, scenario.screens()[1:], strict=True):
-        target = step.blue or step.orange
+        target = step.action_target or step.explanation_target
         print("  ", step.id, "->", target, sorted(screen.visible))
 ```
 

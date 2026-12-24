@@ -202,4 +202,4 @@ def test_typing_collapses_and_a_chosen_no_change_record_is_kept() -> None:
     assert [r["target"] for r in recorder.describe()] == ["shot_list/filter[sh00]"]
     assert recorder.draft().steps == ()  # automatic: changed nothing
     kept = recorder.draft([recorder.records()[0].id])
-    assert [s.blue.element for s in kept.steps] == ["filter[sh00]"]
+    assert [s.action_target.element for s in kept.steps] == ["filter[sh00]"]

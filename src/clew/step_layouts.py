@@ -60,7 +60,7 @@ class StepLayoutStore(Protocol):
 def step_fingerprint(step: Step) -> str:
     """Identify what a saved layout depends on: the step's targets and its own layout."""
     data = [
-        str(step.blue), str(step.orange),
+        str(step.action_target), str(step.explanation_target),
         [[c.kind.value, c.widget, c.next_to] for c in step.changes],
     ]
     return hashlib.sha256(json.dumps(data).encode("utf-8")).hexdigest()[:16]

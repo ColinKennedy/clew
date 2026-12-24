@@ -236,7 +236,7 @@ def test_dragging_the_grip_resizes_and_respects_minimum(setup, qtbot) -> None:
     assert overlay.size() == overlay.minimumSize()
 
 
-def test_current_step_expands_with_blue_and_orange_cues(setup) -> None:
+def test_current_step_expands_with_action_and_explanation_cues(setup) -> None:
     from clew.overlay.qt.overlay import CUE_COLORS
 
     _host, player, overlay = setup
@@ -248,14 +248,14 @@ def test_current_step_expands_with_blue_and_orange_cues(setup) -> None:
     assert item.isExpanded()
     cues = [item.child(i) for i in range(item.childCount())]
     step = state["steps"][current]
-    assert len(cues) == sum(1 for k in ("blue", "orange") if step[k])
+    assert len(cues) == sum(1 for k in ("action", "explanation") if step[k])
     for child in cues:
         text = child.text(0)
         colour = child.foreground(0).color().name()
         if text.startswith("Do:"):
-            assert colour == CUE_COLORS["blue"]
+            assert colour == CUE_COLORS["action"]
         else:
-            assert text.startswith("Look:") and colour == CUE_COLORS["orange"]
+            assert text.startswith("Look:") and colour == CUE_COLORS["explanation"]
     # Other steps stay collapsed.
     assert all(
         not overlay.steps.topLevelItem(i).isExpanded()

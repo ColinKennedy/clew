@@ -43,19 +43,21 @@ LATEST = Fact.of("latest_open", shot="<shot>")
 @pytest.fixture
 def workflow():
     project = Step(
-        "project", blue=Target.parse("projects/row[active]"), results_in=frozenset({PROJECT})
+        "project",
+        action_target=Target.parse("projects/row[active]"),
+        results_in=frozenset({PROJECT}),
     )
     pick = Step(
         "pick",
         action="Select <shot>",
-        blue=Target.parse("shots/row[<shot>]"),
+        action_target=Target.parse("shots/row[<shot>]"),
         requires=frozenset({PROJECT}),
         results_in=frozenset({SHOT}),
     )
     latest = Step(
         "latest",
         action="Open the latest version of <shot>",
-        blue=Target.parse("versions/latest"),
+        action_target=Target.parse("versions/latest"),
         requires=frozenset({SHOT}),
         results_in=frozenset({LATEST}),
         phrases=CHOICE_REQUESTS,
@@ -101,7 +103,7 @@ def test_authored_choice_uses_the_live_shot_once(workflow, wording):
     tools.advance_plan()
     assert tools.advance_plan()["status"] == "done"
     assert [step.id for step in driver.executed] == ["project", "pick", "latest"]
-    assert driver.executed[1].blue == Target.parse("shots/row[live-shot]")
+    assert driver.executed[1].action_target == Target.parse("shots/row[live-shot]")
     assert driver.executed[2].results_in == {Fact.of("latest_open", shot="live-shot")}
     filler.resolve_slots.assert_called_once()
     assert PROJECT in filler.resolve_slots.call_args.args[0].observed.facts
@@ -118,7 +120,7 @@ def test_eager_binding_skips_the_runtime_lookup(workflow):
     for _ in range(3):
         status = tools.advance_plan()
     assert status["status"] == "done"
-    assert driver.executed[1].blue == Target.parse("shots/row[chosen-in-advance]")
+    assert driver.executed[1].action_target == Target.parse("shots/row[chosen-in-advance]")
     assert driver.executed[2].results_in == {Fact.of("latest_open", shot="chosen-in-advance")}
     filler.resolve_slots.assert_not_called()
     filler.fill.assert_not_called()
@@ -154,7 +156,7 @@ def test_delayed_lookup_after_detour_recovers_scope_and_keeps_the_chosen_shot(wo
     driver.user(add=[LIST_READY])
     assert tools.advance_plan()["bindings"] == {"shot": "live-shot"}
     assert tools.show_plan()["gaps"] == []
-    assert driver.executed[-1].blue == Target.parse("shots/row[live-shot]")
+    assert driver.executed[-1].action_target == Target.parse("shots/row[live-shot]")
     assert LIST_READY in filler.resolve_slots.call_args.args[0].observed.facts
 
     driver.user(
@@ -165,7 +167,7 @@ def test_delayed_lookup_after_detour_recovers_scope_and_keeps_the_chosen_shot(wo
     tools.continue_at_step(last_step)
     tools.advance_plan()
     assert tools.advance_plan()["status"] == "done"
-    assert driver.executed[-2].blue == Target.parse("shots/row[live-shot]")
+    assert driver.executed[-2].action_target == Target.parse("shots/row[live-shot]")
     assert driver.executed[-1].results_in == {Fact.of("latest_open", shot="live-shot")}
     assert filler.resolve_slots.call_count == 2
     filler.fill.assert_not_called()

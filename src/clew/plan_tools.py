@@ -82,13 +82,13 @@ def _step_json(
         "intent": planned.intent,
         "action": fill(step.action) if step else None,
         "look": fill(step.look) if step else None,
-        "action_tip": fill(step.blue_tip) if step else None,
-        "look_tip": fill(step.orange_tip) if step else None,
+        "action_tip": fill(step.action_tip) if step else None,
+        "look_tip": fill(step.explanation_tip) if step else None,
         "text": fill((step.action or step.look) if step else None) or planned.intent,
         "slots": sorted(slots_of(step)) if step else [],
         "needs_host_help": step is None or bool(planned.pending and planned.pending.choice),
         "user_input": bool(step and step.user_input),
-        "action_target": fill(str(step.blue)) if step and step.blue else None,
+        "action_target": fill(str(step.action_target)) if step and step.action_target else None,
         "look_target": fill(str(step.look_target)) if step and step.look_target else None,
     }
 

@@ -6,7 +6,7 @@ chunks:
   workflow: [select-latest-version, read-version-notes]
 steps:
   select-latest-version:
-    blue: version_list/row[latest]
+    action: version_list/row[latest]
     show: [notes]
   read-version-notes:
-    orange: notes
+    explanation: notes

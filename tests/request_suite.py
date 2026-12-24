@@ -128,7 +128,7 @@ def check_steps(steps, expected):
         assert item.step is not None, item.ref
         look = item.step.look_target
         fields = {
-            "target": str(item.step.blue) if item.step.blue else None,
+            "target": str(item.step.action_target) if item.step.action_target else None,
             "look": str(look) if look else None,
             "guard": item.guard,
             "answer": item.answer,

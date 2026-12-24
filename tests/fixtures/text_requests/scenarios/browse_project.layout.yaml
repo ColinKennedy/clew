@@ -6,7 +6,7 @@ chunks:
   workflow: [choose-project, inspect-shot-list]
 steps:
   choose-project:
-    blue: project_picker/item[ORBIT]
+    action: project_picker/item[ORBIT]
     show: [shot_list]
   inspect-shot-list:
-    orange: shot_list
+    explanation: shot_list

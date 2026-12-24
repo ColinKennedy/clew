@@ -32,10 +32,10 @@ GO = Step(
     results_in=frozenset({Fact.of("started", task="<task-1>")}),
     action="Click Go for <task-1>",
     look="Look at progress for <task-1>",
-    blue=Target("tasks", "go/<task-1>"),
-    orange=Target("progress", "<task-1>"),
-    blue_tip="Start <task-1>",
-    orange_tip="Check progress for <task-1>",
+    action_target=Target("tasks", "go/<task-1>"),
+    explanation_target=Target("progress", "<task-1>"),
+    action_tip="Start <task-1>",
+    explanation_tip="Check progress for <task-1>",
     changes=(SHOW,),
 )
 
@@ -74,10 +74,10 @@ def test_loaded_steps_share_a_template_before_binding(tmp_path: Path) -> None:
         ("results_in", frozenset({Fact.of("started", task="A")})),
         ("action", "Click Queue for <task-1>"),
         ("look", "Look at elapsed time for <task-1>"),
-        ("blue", Target("toolbar", "go/<task-1>")),
-        ("blue", Target("tasks", "queue/<task-1>")),
-        ("orange", Target("summary", "<task-1>")),
-        ("orange", Target("progress", "elapsed/<task-1>")),
+        ("action_target", Target("toolbar", "go/<task-1>")),
+        ("action_target", Target("tasks", "queue/<task-1>")),
+        ("explanation_target", Target("summary", "<task-1>")),
+        ("explanation_target", Target("progress", "elapsed/<task-1>")),
         ("changes", (replace(SHOW, kind=WidgetChangeKind.HIDE),)),
         ("changes", (replace(SHOW, widget="history/<task-1>"),)),
         ("changes", (replace(SHOW, next_to="summary"),)),
@@ -95,10 +95,10 @@ def test_loaded_steps_share_a_template_before_binding(tmp_path: Path) -> None:
         "result-value",
         "action",
         "look",
-        "blue-widget",
-        "blue-element",
-        "orange-widget",
-        "orange-element",
+        "action-widget",
+        "action-element",
+        "explanation-widget",
+        "explanation-element",
         "change-kind",
         "change-widget",
         "placement-hint",
@@ -114,7 +114,7 @@ def test_each_step_field_can_make_a_template_unique(field: str, value: object) -
     assert library.template("tasks", ("go",)) is not library.template("tasks", ("variant",))
 
 
-@pytest.mark.parametrize("field", ["blue_tip", "orange_tip"])
+@pytest.mark.parametrize("field", ["action_tip", "explanation_tip"])
 def test_tips_and_tip_only_slots_do_not_change_template(field: str) -> None:
     variant = replace(GO, id="variant", slots=frozenset({"hint"}), **{field: "Hint <hint>"})
     library = Library({"tasks": Scenario("Start tasks", (GO, variant))})
@@ -134,7 +134,7 @@ def test_step_template_matches_every_consistent_slot_renaming(slots: tuple[str, 
         id="transfer",
         requires=frozenset({Fact.of("selected", task="<a>"), Fact.of("ready", task="<b>")}),
         action="Copy <a> to <b>",
-        blue=Target("tasks", "<c>"),
+        action_target=Target("tasks", "<c>"),
         results_in=frozenset({Fact.of("copied", source="<a>", destination="<b>", owner="<c>")}),
     )
     renamed = replace(bind_step(transfer, dict(zip("abc", slots, strict=True))), id="other")
@@ -262,7 +262,7 @@ def test_duplicate_templates_share_retrieval_slots() -> None:
     scenarios = {
         f"copy-{i}": Scenario("Click Go", (Step(id="go", action="Click Go"),)) for i in range(5)
     }
-    other = Step(id="launch", action="Click Go", blue=Target("other"))
+    other = Step(id="launch", action="Click Go", action_target=Target("other"))
     scenarios["variant"] = Scenario("Variant", (other,))
     config = RankingConfig(use_meaning=False, min_keyword=0.01, retrieve_top_k=2)
     result = Planner(scenarios, SearchIndex.build(scenarios), config).plan(

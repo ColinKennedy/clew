@@ -132,7 +132,7 @@ def register(mcp: MCPServer[None], tools: AuthoringTools) -> None:
     def edit_step(
         draft_id: str, step_id: str, changes: Mapping[str, object], *, ctx: Context
     ) -> _Result:
-        """Change a step's wording or targets: action, look, orange, blue_tip, orange_tip, id."""
+        """Change a step's wording or targets: action, look, explanation_target, action_tip, explanation_tip, id."""
         return _run("edit_step", ctx, lambda: tools.edit_step(draft_id, step_id, changes))
 
     @mcp.tool()

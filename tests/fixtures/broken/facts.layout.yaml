@@ -1,4 +1,4 @@
 steps:
   only:
-    orange: shot_list
+    explanation: shot_list
   tip-on-fact: {}

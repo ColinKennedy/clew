@@ -51,7 +51,7 @@ NAMES = {
 VERSIONS = (
     "사용자가 샷의 버전 탭을 연다", None,
     "샷의 모든 퍼블리시된 버전이 여기에 나열된다.", None)
-# step: (action, look, blue tip, orange tip)
+# step: (action, look, action tip, explanation tip)
 STEPS = {
     "add_note/open-notes": (
         "사용자가 버전의 노트 패널을 연다", None, "노트는 팀 전체와 공유된다.", None),
@@ -154,8 +154,10 @@ def bigrams(text: str) -> list[str]:
 
 def translated(library):
     def step(key, old):
-        action, look, blue_tip, orange_tip = STEPS[f"{key}/{old.id}"]
-        return replace(old, action=action, look=look, blue_tip=blue_tip, orange_tip=orange_tip)
+        action, look, action_tip, explanation_tip = STEPS[f"{key}/{old.id}"]
+        return replace(
+            old, action=action, look=look, action_tip=action_tip, explanation_tip=explanation_tip
+        )
 
     return {
         key: replace(s, name=NAMES[key], steps=tuple(step(key, old) for old in s.steps))

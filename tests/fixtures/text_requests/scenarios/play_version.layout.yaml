@@ -4,4 +4,4 @@ scenario: Play the selected version
 start: [version_preview]
 steps:
   play-preview:
-    blue: version_preview/play_button
+    action: version_preview/play_button

@@ -250,13 +250,13 @@ def test_priority_settles_a_tie_between_different_steps(tmp_path: Path, name: st
     """The user's step reads the same but opens the shot from another widget, so it is no copy."""
 
     def moved(layout: str) -> str:
-        return layout.replace("blue: shot_list/row[<shot>]", "blue: chat/row[<shot>]")
+        return layout.replace("action: shot_list/row[<shot>]", "action: chat/row[<shot>]")
 
     mine = _save(tmp_path / name, layout=moved)
     for priorities, widget in (({}, "chat"), ({"open_shot": USER_PRIORITY + 1}, "shot_list")):
         plan = _planner(SHIPPED, mine, priorities=priorities).plan(ACTION, START)
         (step,) = [s.step for s in plan.steps if s.step and s.step.id == "open-shot"]
-        assert step.blue is not None and step.blue.widget == widget
+        assert step.action_target is not None and step.action_target.widget == widget
 
 
 @pytest.mark.parametrize("pinned", [False, True])

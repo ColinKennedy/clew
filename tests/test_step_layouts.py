@@ -47,7 +47,7 @@ START = ObservedState(visible=frozenset({"projects", "chat"}))
 
 def _step(i: int, *changes: WidgetChange, requires: frozenset[Fact] = frozenset()) -> Step:
     return Step(
-        f"s{i + 1}", action=VERBS[i], blue=Target(PANELS[i]), requires=requires,
+        f"s{i + 1}", action=VERBS[i], action_target=Target(PANELS[i]), requires=requires,
         results_in=frozenset({Fact.of("selected", stage=str(i + 1))}),
         changes=(WidgetChange(SHOW, PANELS[i]), *changes) if i else changes,
     )
@@ -270,7 +270,7 @@ def test_going_back_to_a_step_uses_its_layout_again(tmp_path: Path) -> None:
 def test_a_saved_collapse_ends_where_a_step_needs_the_panel(tmp_path: Path) -> None:
     library = _library()
     steps = list(library["review"].steps)
-    steps[3] = replace(steps[3], blue=Target("projects"))
+    steps[3] = replace(steps[3], action_target=Target("projects"))
     library = {"review": replace(library["review"], steps=tuple(steps))}
     run = Run(tmp_path, library).advance(2)
     run.driver.user(collapse=["projects"])

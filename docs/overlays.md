@@ -118,7 +118,7 @@ falling back to the first preview before completion. `restore_plan_view` also
 supports the starting view.
 
 Pass `explain=` to `Session` to enable `set_explanation_mode`. The callback
-receives a boolean. Use it to toggle blue action and orange look outlines
+receives a boolean. Use it to toggle action and explanation outlines
 and tips in your host while continuing to execute the same steps. The card
 also shows the available tips when that mode is enabled.
 

@@ -4,6 +4,6 @@ scenario: Create and approve a new version
 start: [assets]
 steps:
   create-version:
-    blue: assets/create_version[<parent>]
+    action: assets/create_version[<parent>]
   approve-version:
-    blue: assets/approve[<ref>]
+    action: assets/approve[<ref>]

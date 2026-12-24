@@ -1,6 +1,6 @@
 # Map scenario widgets to your UI
 
-Every `blue`, `orange`, `show`, `hide`, `collapse` and `expand` entry in a
+Every `action`, `explanation`, `show`, `hide`, `collapse` and `expand` entry in a
 layout file names a widget by id. ClewKit never draws anything. It plans in
 those ids, and **your app** turns each id into a real control. So any host
 that shows steps on screen needs three things, kept in step with each other:
@@ -132,7 +132,7 @@ print(sorted(shell.observe().visible))
 
 Your driver's `execute` then reads the step:
 
-- `step.blue.widget` and `step.blue.element_address` pick the control to act
+- `step.action_target.widget` and `step.action_target.element_address` pick the control to act
   on. Raise a `DriverError` for anything the catalog does not list.
 - `step.changes` holds `WidgetChange(kind, widget, next_to)` entries. Apply
   them in order. `show` calls `show_panel(widget, next_to)`. Check pins first.

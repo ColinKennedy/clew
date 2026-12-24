@@ -24,8 +24,8 @@ from test_batch_matching import Recorder
 DRAFT = Step(
     "open",
     action="the user opens the latest draft",
-    blue=Target("drafts", "row[latest]"),
-    blue_tip="Pick the first row",
+    action_target=Target("drafts", "row[latest]"),
+    action_tip="Pick the first row",
     requires=frozenset({Fact.of("selected", folder="*")}),
     results_in=frozenset({Fact.of("selected", draft="*")}),
     phrases=("open the latest draft", "open the newest draft", "open the most recent draft"),
@@ -60,7 +60,7 @@ def check(plan, wording=REQUEST):
     assert plan.steps[0].guard == {"folder": "F1"}
     assert plan.steps[0].facts == {Fact.of("selected", draft="D2")}
     step = plan.steps[0].step
-    assert step.action == wording and step.blue == EXACT and step.blue_tip is None
+    assert step.action == wording and step.action_target == EXACT and step.action_tip is None
     assert step.results_in == plan.steps[0].facts
     assert plan.bindings == {"draft": "D2"}
 
@@ -144,8 +144,8 @@ def test_matching_keeps_live_rows_and_authored_template_separate():
     p = planner()
     check(p.plan_request(REQUEST, FOLDER))
     generic = p.plan_request("open the latest draft", FOLDER)
-    assert generic.steps[0].step.blue == DRAFT.blue
-    assert generic.steps[0].step.blue_tip == DRAFT.blue_tip
+    assert generic.steps[0].step.action_target == DRAFT.action_target
+    assert generic.steps[0].step.action_tip == DRAFT.action_tip
     assert generic.steps[0].facts == {Fact.of("selected", draft="D9")}
 
 
@@ -157,7 +157,7 @@ def test_preserve_original_wording_when_a_host_has_already_dropped_the_restricti
 
 @pytest.mark.parametrize("target", ["row[D9]", "row", "other/row[latest]"])
 def test_never_rewrite_a_fixed_or_nested_authored_control(target):
-    p = planner(step=replace(DRAFT, blue=Target("drafts", target)))
+    p = planner(step=replace(DRAFT, action_target=Target("drafts", target)))
     assert p.plan_request(REQUEST, FOLDER).path == ["GAP"]
 
 
@@ -167,7 +167,7 @@ def test_never_rewrite_a_fixed_or_nested_authored_control(target):
 ])
 def test_named_parent_cannot_drop_the_restriction(wording):
     folder = Step(
-        "folder", action="open <folder>", blue=Target("folders", "row[<folder>]"),
+        "folder", action="open <folder>", action_target=Target("folders", "row[<folder>]"),
         results_in=frozenset({Fact.of("selected", folder="<folder>")}),
         phrases=("open <folder>",),
     )
@@ -183,7 +183,7 @@ def test_named_parent_cannot_drop_the_restriction(wording):
     )
     result = p.plan_request(wording, ObservedState())
     assert result.path == ["files/folder", "files/open"]
-    assert result.steps[-1].step.blue == EXACT
+    assert result.steps[-1].step.action_target == EXACT
     assert result.steps[-1].guard == {"folder": "F1"}
     assert result.bindings == {"folder": "F1", "draft": "D2"}
     assert p.plan_request(wording.replace("F1", "F2"), FOLDER).path == ["GAP"]

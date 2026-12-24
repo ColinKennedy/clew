@@ -55,10 +55,10 @@ feature: shots.feature
 scenario: Review a shot
 start: [shots]
 steps:
-  open-shot: {blue: shots}
-  approve: {blue: shots}
-  read-status: {orange: shots}
-  write-note: {blue: shots}
+  open-shot: {action: shots}
+  approve: {action: shots}
+  read-status: {explanation: shots}
+  write-note: {action: shots}
 """
 LIBRARY = parse_library({"shots": (FEATURE, LAYOUT)})
 REFUSED = ("샷 삭제해줘", "샷 이름 바꿔줘")

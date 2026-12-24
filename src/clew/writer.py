@@ -102,18 +102,18 @@ def render_feature(scenario: Scenario, vocab: Vocabulary | None = None) -> str:
             first = False
         if step.action is not None:
             add("When", step.action)
-            lines.extend(_doc_string(step.blue_tip, problems, step.id))
-        elif step.blue_tip:
-            problems.append(f"step {step.id!r}: a blue tip needs an action line")
+            lines.extend(_doc_string(step.action_tip, problems, step.id))
+        elif step.action_tip:
+            problems.append(f"step {step.id!r}: an action tip needs an action line")
         outcomes = _phrases(step.results_in, vocab, step.id, problems)
         if step.look is not None:
             outcomes.append(step.look)  # the full line, "the user looks at ..." included
-        elif step.orange_tip:
-            problems.append(f"step {step.id!r}: an orange tip needs a look line")
+        elif step.explanation_tip:
+            problems.append(f"step {step.id!r}: an explanation tip needs a look line")
         for index, text in enumerate(outcomes):
             add("Then" if index == 0 else "And", text)
             if step.look is not None and text == outcomes[-1] and index == len(outcomes) - 1:
-                lines.extend(_doc_string(step.orange_tip, problems, step.id))
+                lines.extend(_doc_string(step.explanation_tip, problems, step.id))
     if outline:
         columns = list(dict.fromkeys(key for row in scenario.examples for key in row))
         rules = scenario.example_visibility or (Visibility(),) * len(scenario.examples)
@@ -145,10 +145,10 @@ def render_layout(scenario: Scenario, feature_name: str) -> str:
             body["perform"] = "user"
         elif step.wait_for_result:
             body["perform"] = "wait"
-        if step.blue is not None:
-            body["blue"] = str(step.blue)
-        if step.orange is not None:
-            body["orange"] = str(step.orange)
+        if step.action_target is not None:
+            body["action"] = str(step.action_target)
+        if step.explanation_target is not None:
+            body["explanation"] = str(step.explanation_target)
         for kind in WidgetChangeKind:
             changes = [c for c in step.changes if c.kind is kind]
             if changes:

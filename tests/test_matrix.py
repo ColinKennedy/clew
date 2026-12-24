@@ -112,14 +112,14 @@ def test_permutation_plots_keep_failed_and_unreviewed_attempts(tmp_path):
     planner = Planner(library, SearchIndex.build(library))
     cells = conditions(
         {"prompts": {"default": "", "short": "Be brief"}, "weights": {"base": {}, "ui": {"ui": 1}}},
-        planner.config, [("fake", "a")], [Guidance.INTENT, Guidance.BLUE],
+        planner.config, [("fake", "a")], [Guidance.INTENT, Guidance.ACTION],
     )
     case = Case("example", "Show the example", ("show",), ("sample/show",))
     state = record_state(ObservedState())
 
     def make_agent(cell):
         def act(case, _hints):
-            if cell.prompt and cell.guidance == Guidance.BLUE:
+            if cell.prompt and cell.guidance == Guidance.ACTION:
                 raise RuntimeError("interrupted")
             return AgentRun(case.expected, record={"start": state, "end": state, "events": []})
         return act

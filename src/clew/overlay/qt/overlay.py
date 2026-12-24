@@ -214,7 +214,7 @@ class PlayerOverlay(QWidget):
         self.start_button.clicked.connect(self.controller.primary)
         self.previous_button = QPushButton("Previous")
         self.previous_button.clicked.connect(self.controller.previous)
-        # One row per step; the current step expands to show its blue and orange cues.
+        # One row per step; the current step expands to show its action and explanation cues.
         self.steps = QTreeWidget()
         self.steps.setHeaderHidden(True)
         self.steps.setColumnCount(1)
@@ -225,7 +225,7 @@ class PlayerOverlay(QWidget):
         self.autoplay_box.toggled.connect(self._autoplay_changed)
         self.explanations_box = QCheckBox("Show explanations")
         self.explanations_box.setObjectName("scenarioExplanations")
-        self.explanations_box.setToolTip("Show the blue action and orange look explanations")
+        self.explanations_box.setToolTip("Show the action and explanation tips")
         self.explanations_box.toggled.connect(self._cues_toggled)
         self.speed = QDoubleSpinBox()
         self.speed.setRange(0.25, 8.0)

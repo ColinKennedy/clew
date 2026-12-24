@@ -6,12 +6,12 @@ chunks:
 start: [project_picker, shot_list, chat]
 steps:
   pick-project:
-    blue: project_picker/item[<project>]
+    action: project_picker/item[<project>]
   filter-shots:
-    blue: shot_list/filter
+    action: shot_list/filter
   open-shot:
-    blue: shot_list/row[<shot>]
-    orange: shot_detail
+    action: shot_list/row[<shot>]
+    explanation: shot_detail
     show:
       shot_detail: {next_to: shot_list}
     collapse: [project_picker]

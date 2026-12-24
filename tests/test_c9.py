@@ -95,9 +95,13 @@ def test_guidance_permutations_keep_grading_the_same(
     [case] = load_cases(cases_file)
     original = planner.lib.steps[("quick_play", "play-latest")]
     planner.lib.steps[("quick_play", "play-latest")] = replace(
-        original, action="open latest", look="look at preview",
-        blue=Target("version_list", "row[latest]"), orange=Target("version_preview"),
-        blue_tip="blue instruction", orange_tip="orange instruction",
+        original,
+        action="open latest",
+        look="look at preview",
+        action_target=Target("version_list", "row[latest]"),
+        explanation_target=Target("version_preview"),
+        action_tip="action instruction",
+        explanation_tip="explanation instruction",
     )
     received = []
 
@@ -117,8 +121,8 @@ def test_guidance_permutations_keep_grading_the_same(
     encoded = json.dumps(received)
     assert ("version_preview is open" in encoded) == (mode is not Guidance.INTENT)
     assert ("open latest" in encoded) == (mode not in (Guidance.INTENT, Guidance.OUTCOME))
-    assert ("blue instruction" in encoded) == (mode in (Guidance.BLUE, Guidance.BOTH))
-    assert ("orange instruction" in encoded) == (mode in (Guidance.ORANGE, Guidance.BOTH))
+    assert ("action instruction" in encoded) == (mode in (Guidance.ACTION, Guidance.BOTH))
+    assert ("explanation instruction" in encoded) == (mode in (Guidance.EXPLANATION, Guidance.BOTH))
 
 
 def test_outcome_is_optional_and_route_is_checked_independently():

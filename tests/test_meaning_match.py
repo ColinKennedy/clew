@@ -128,17 +128,17 @@ def card_library(*, duplicate=False):
         "freeze", requires=frozenset({selected}),
         results_in=frozenset({Fact.of("mode", card="C091", mode="temporarily_frozen")}),
         phrases=("set the card mode to temporarily frozen",),
-        action="the user freezes the card", blue=Target("freeze"),
+        action="the user freezes the card", action_target=Target("freeze"),
     )
     balance = Step(
         "balance", requires=frozenset({selected}), look="the user looks at the credit summary",
-        orange=Target("credit"),
+        explanation_target=Target("credit"),
         phrases=("check the library card balance", "show the library card balance"),
     )
     replace = Step(
         "replace", requires=frozenset({selected}),
         phrases=("submit a replacement request for this card",),
-        action="the user requests a replacement", blue=Target("replace"),
+        action="the user requests a replacement", action_target=Target("replace"),
     )
     library = {"cards": Scenario("cards", (freeze, balance, replace))}
     if duplicate:

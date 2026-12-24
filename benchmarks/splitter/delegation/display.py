@@ -28,7 +28,7 @@ def display(*, judge=None):
         keys = dict(transfer.examples(group))
         layout = ["version: 1", f"scenario: {name}", "start: [display]", "steps:"]
         for key in keys:
-            role = "orange" if key in readings else "blue"
+            role = "explanation" if key in readings else "action"
             layout.extend((f"  {key}:", f"    {role}: display/{key}"))
         library[name] = parse_scenario(
             heading + "  Scenario: " + group, "\n".join(layout), name=name

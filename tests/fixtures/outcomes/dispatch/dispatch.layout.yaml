@@ -4,10 +4,10 @@ scenario: Manage the selected parcel
 start: [list, details]
 steps:
   select:
-    blue: list/row[<parcel>]
+    action: list/row[<parcel>]
   hold:
-    blue: details/status[on_hold]
+    action: details/status[on_hold]
   release:
-    blue: details/status[ready_for_pickup]
+    action: details/status[ready_for_pickup]
   locker:
-    orange: details/locker
+    explanation: details/locker

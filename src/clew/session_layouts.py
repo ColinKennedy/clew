@@ -115,7 +115,7 @@ class SessionLayouts:
                 change = panel_change(widget, now, observed.placed.get(widget))
                 if change.kind in (WidgetChangeKind.HIDE, WidgetChangeKind.COLLAPSE) and any(
                     target is not None and target.widget == widget
-                    for target in (step.blue, step.orange)
+                    for target in (step.action_target, step.explanation_target)
                 ):
                     messages.append(f"{widget} stays open because step {before[-1] + 1} uses it.")
                     continue

@@ -25,15 +25,16 @@ Shared command/state schema (JSON-serializable; the browser bridge implements th
       {"scenarios": [str], "scenario": str | null,
        "steps": [{"id": str, "title": str,
                   "status": "pending|running|animating|done|skipped|adapted|error",
-                  "blue": {"target": str, "tip": str} | null,
-                  "orange": {"target": str, "tip": str} | null}],
+                  "action": {"target": str, "tip": str} | null,
+                  "explanation": {"target": str, "tip": str} | null}],
        "index": int,
        "status": "idle|ready|playing|animating|waiting|asking|done|error",
        "autoplay": bool, "speed": float, "question": str | null, "message": str | null}
 
-``blue`` is what the user does on that step (the action target and its tip, falling back to
-the action text); ``orange`` is where to look (falling back to the look text). Either is
-null when the step has none. A blue-only step has no ``orange`` entry: look at the blue target.
+``action`` is what the user does on that step (the action target and its tip, falling back to
+the action text); ``explanation`` is where to look (falling back to the look text). Either is
+null when the step has none. An action-only step has no ``explanation`` entry: look at
+the action target.
 
 Time is host-driven: call ``tick(dt)`` periodically (seconds). It drives autoplay and polls
 animation progress; the player never sleeps or owns a timer.
@@ -110,8 +111,8 @@ class StepData(TypedDict):
     id: str
     title: str
     status: StepStatus
-    blue: CueData | None
-    orange: CueData | None
+    action: CueData | None
+    explanation: CueData | None
 
 
 class PlayerState(TypedDict):
@@ -430,10 +431,12 @@ class Player:
                         "id": planned.step_id or planned.ref,
                         "title": title,
                         "status": self._step_status(i, tracked.progress, failing),
-                        "blue": _cue(step.blue, step.blue_tip, step.action)
+                        "action": _cue(step.action_target, step.action_tip, step.action)
                         if step is not None
                         else None,
-                        "orange": _cue(step.orange, step.orange_tip, step.look)
+                        "explanation": _cue(
+                            step.explanation_target, step.explanation_tip, step.look
+                        )
                         if step is not None
                         else None,
                     }
@@ -621,7 +624,7 @@ def _float(value: object) -> float:
 
 
 def _cue(target: object, tip: str | None, fallback: str | None) -> CueData | None:
-    """One blue or orange cue for the state schema, or None when the step has no such target."""
+    """One action or explanation cue for the state schema, or None without a target."""
     if target is None:
         return None
     return {"target": str(target), "tip": tip or fallback or ""}

@@ -127,13 +127,13 @@ def test_detour_mid_plan_adapts_and_keeps_the_users_layout(library, planner) -> 
 
     assert event.kind is EventKind.ADAPTED
     assert event.step == 2 and event.ref == "open_shot/open-shot"
-    # Only what's missing: the blue target's widget first (the hint's anchor), then the
+    # Only what's missing: the action target's widget first (the hint's anchor), then the
     # step's own widget next to it. The authored collapse would undo the user's layout.
     assert event.changes == (WidgetChange(SHOW, "shot_list"), WidgetChange(SHOW, "shot_detail"))
     assert driver.executed[-1].placements == (Placement("shot_detail", "shot_list"),)
     assert event.dropped == (WidgetChange(COLLAPSE, "project_picker"),)
     assert event.executed is not None and event.executed.id == "open-shot"
-    assert event.executed.blue == Target("shot_list", "row[sh0040]")
+    assert event.executed.action_target == Target("shot_list", "row[sh0040]")
     assert {"task_list", "project_picker", "shot_detail"} <= driver.state.visible
     assert "project_picker" not in driver.state.collapsed
     assert "adapted to your screen" in str(event) and "left out collapse" in str(event)
@@ -152,9 +152,9 @@ def test_restore_the_view_without_repeating_an_already_done_action(library, plan
     assert restored.kind is EventKind.RAN and restored.ref == "review_version/pick-version"
     assert restored.changes == (WidgetChange(SHOW, "version_preview"),)
     assert restored.executed is not None
-    assert restored.executed.blue is None and restored.executed.action is None
+    assert restored.executed.action_target is None and restored.executed.action is None
     assert not restored.executed.results_in
-    assert restored.executed.orange == Target("version_preview")
+    assert restored.executed.explanation_target == Target("version_preview")
     assert VERSION in driver.state.facts
 
     assert kinds(tracker.run(state)) == [EventKind.RAN, EventKind.RAN, EventKind.DONE]
@@ -170,7 +170,7 @@ def test_retry_restores_the_missing_view_after_a_partial_step(library, planner) 
     class LimitedRoom(FakeDriver):
         def execute(self, step: Step) -> None:
             if step.id == "pick-version" and not step.allow_moves:
-                assert step.blue is not None
+                assert step.action_target is not None
                 self.user(add=step.results_in)
                 raise NoRoom("version_preview doesn't fit")
             super().execute(step)
@@ -187,7 +187,7 @@ def test_retry_restores_the_missing_view_after_a_partial_step(library, planner) 
 
     assert kinds(tracker.answer(state, True)) == [EventKind.RAN, EventKind.DONE]
     (executed,) = driver.executed
-    assert executed.allow_moves and executed.blue is None
+    assert executed.allow_moves and executed.action_target is None
     assert executed.changes == (WidgetChange(SHOW, "version_preview"),)
     assert "version_preview" in driver.state.visible
 
@@ -223,7 +223,7 @@ def render_and_review_plan(planner) -> Plan:
         "review-render",
         requires=frozenset({RENDERED}),
         action="the user opens the rendered frames in the player",
-        blue=Target("player", "controls"),
+        action_target=Target("player", "controls"),
         changes=(WidgetChange(SHOW, "player", "job_monitor"),),
     )
     extra = PlannedStep(
@@ -305,7 +305,7 @@ def test_detour_breaking_a_requirement_is_resatisfied_with_a_curated_step(librar
     inserted = state.steps[1]
     assert inserted.planned.role is StepRole.FILL and inserted.fill_for == state.steps[2].key
     assert inserted.planned.step is not None
-    assert inserted.planned.step.blue == Target("version_list", "row[v003]")
+    assert inserted.planned.step.action_target == Target("version_list", "row[v003]")
     assert ran.kind is EventKind.RAN and ran.step == 1
     assert VERSION in driver.state.facts
     state = round_trip(state)
@@ -576,20 +576,29 @@ def test_driver_gets_exact_row_addresses_for_every_kind_of_step(library, planner
     tracker = PlanTracker(driver, library=library)
     tracker.run(state := tracker.start(open_shot_plan(planner), BINDINGS))
     by_id = {step.id: step for step in driver.executed}
-    # action only: the blue row, slots filled in, no pixel or index information anywhere
-    assert by_id["pick-project"].blue == Target.parse("project_picker/item[ORBIT]")
-    assert by_id["pick-project"].look_target == by_id["pick-project"].blue
+    # action only: the action row, slots filled in, no pixel or index information anywhere
+    assert by_id["pick-project"].action_target == Target.parse("project_picker/item[ORBIT]")
+    assert by_id["pick-project"].look_target == by_id["pick-project"].action_target
     # combined: action row plus a look target elsewhere
-    assert by_id["open-shot"].blue == Target.parse("shot_list/row[sh0040]")
-    assert by_id["open-shot"].orange == Target("shot_detail")
-    assert all("<" not in str(t) for st in driver.executed for t in (st.blue, st.orange) if t)
-    # look only: no blue, the orange row is where the host should scroll without selecting
+    assert by_id["open-shot"].action_target == Target.parse("shot_list/row[sh0040]")
+    assert by_id["open-shot"].explanation_target == Target("shot_detail")
+    assert all(
+        "<" not in str(t)
+        for st in driver.executed
+        for t in (st.action_target, st.explanation_target)
+        if t
+    )
+    # look only: no action target; the explanation row is where to scroll without selecting
     result = planner.plan(["pick version v003", "read the status"], SHOT_OPEN)
     look_driver = FakeDriver(SHOT_OPEN)
     look_tracker = PlanTracker(look_driver, library=library)
     look_tracker.run(look_tracker.start(result, BINDINGS))
-    look_only = next(st for st in look_driver.executed if st.blue is None and st.orange is not None)
-    assert look_only.look_target == look_only.orange
+    look_only = next(
+        st
+        for st in look_driver.executed
+        if st.action_target is None and st.explanation_target is not None
+    )
+    assert look_only.look_target == look_only.explanation_target
     assert state.to_dict()  # observations stay free of any scroll position
     assert not hasattr(ObservedState(), "scroll")
 
@@ -639,7 +648,7 @@ def test_declining_leaves_a_targets_own_changes_to_the_normal_rules(library, pla
 
     step = Step(
         id="s",
-        blue=Target("project_picker", "item"),
+        action_target=Target("project_picker", "item"),
         changes=(WidgetChange(COLLAPSE, "project_picker"), WidgetChange(HIDE, "chat")),
     )
     observed = replace(START, kept_open=frozenset({"project_picker", "chat"}))
@@ -783,7 +792,7 @@ def test_pin_conflicts_names_layout_and_content_pins_on_the_live_ui(library, pla
     tracker = PlanTracker(FakeDriver(START), library=library)
     step = Step(
         id="s",
-        blue=Target.parse("shot_list/row[sh0040]"),
+        action_target=Target.parse("shot_list/row[sh0040]"),
         changes=(WidgetChange(COLLAPSE, "project_picker"),),
     )
     assert tracker.pin_conflicts(step, START) == []

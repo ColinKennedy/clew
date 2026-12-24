@@ -4,11 +4,11 @@ scenario: Compare two versions side by side
 start: [shot_list, shot_detail, chat]
 steps:
   open-versions:
-    blue: shot_detail/tabs
+    action: shot_detail/tabs
     show:
       version_list: {next_to: shot_detail}
   pick-pair:
-    blue: version_list/row[<first>]
-    orange: compare_view
+    action: version_list/row[<first>]
+    explanation: compare_view
     show: [compare_view]
     hide: [chat]

@@ -55,19 +55,19 @@ def test_bind_substitutes_everything(open_shot: Scenario) -> None:
 
     assert pick_project.results_in == {Fact.of("selected", project="ORBIT")}
     assert pick_project.action == 'the user picks "ORBIT" in the project picker'
-    assert pick_project.blue == Target("project_picker", "item[ORBIT]")
+    assert pick_project.action_target == Target("project_picker", "item[ORBIT]")
     assert pick_shot.requires == {Fact.of("selected", project="ORBIT")}
-    assert pick_shot.blue == Target("shot_list", "row[sh0040]")
+    assert pick_shot.action_target == Target("shot_list", "row[sh0040]")
     # Wildcards and slot-free steps are left alone.
     assert bound.step("check-status").requires == {Fact.of("selected", version="*")}
     assert not slots_of(bound.steps) and all(not s.slots for s in bound.steps)
     # The original stays a template.
-    assert open_shot.step("pick-shot").blue == Target("shot_list", "row[<shot>]")
+    assert open_shot.step("pick-shot").action_target == Target("shot_list", "row[<shot>]")
 
 
 def test_bind_from_examples_resolver_and_precedence(open_shot: Scenario) -> None:
     by_row = bind_scenario(open_shot, example=0)
-    assert by_row.step("pick-shot").blue == Target("shot_list", "row[sh0040]")
+    assert by_row.step("pick-shot").action_target == Target("shot_list", "row[sh0040]")
 
     seen: list[frozenset[str]] = []
 
@@ -78,8 +78,8 @@ def test_bind_from_examples_resolver_and_precedence(open_shot: Scenario) -> None
     # Explicit values win; the resolver is only asked for what's still unbound.
     bound = bind_scenario(open_shot, {"project": "APOLLO"}, resolver=resolver, example=0)
     assert seen == [frozenset({"shot"})]
-    assert bound.step("pick-project").blue == Target("project_picker", "item[APOLLO]")
-    assert bound.step("pick-shot").blue == Target("shot_list", "row[sh0100]")
+    assert bound.step("pick-project").action_target == Target("project_picker", "item[APOLLO]")
+    assert bound.step("pick-shot").action_target == Target("shot_list", "row[sh0100]")
 
     with pytest.raises(IndexError):
         bind_scenario(open_shot, example=5)
@@ -114,7 +114,7 @@ def test_replay_open_shot_end_to_end(open_shot: Scenario) -> None:
     assert report.ok, str(report)
     assert [o.status for o in report.outcomes] == [StepStatus.OK] * 4
     assert [s.id for s in driver.executed] == [s.id for s in open_shot.steps]
-    assert driver.executed[1].blue == Target("shot_list", "row[sh0040]")
+    assert driver.executed[1].action_target == Target("shot_list", "row[sh0040]")
     assert dict(report.bindings) == REAL
     state = driver.observe()
     assert state.has(Fact.of("selected", shot="sh0040"))

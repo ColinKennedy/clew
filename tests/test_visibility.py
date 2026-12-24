@@ -23,7 +23,7 @@ from clew.visibility import Feature, Visibility, visible_to
 from clew.writer import render_feature, render_layout
 from fakes_playback import FakeHost
 
-LAYOUT = "steps:\n  open: {blue: panel}\n"
+LAYOUT = "steps:\n  open: {action: panel}\n"
 OUTLINE = """Feature: Items
   Scenario Outline: Items
     # step: open

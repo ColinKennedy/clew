@@ -6,17 +6,17 @@ chunks:
 start: [shot_list, project_picker, chat]
 steps:
   filter-shots:
-    blue: shot_list/filter
+    action: shot_list/filter
     collapse: [project_picker]
   pick-version:
-    blue: version_list/row[<version>]
-    orange: version_preview
+    action: version_list/row[<version>]
+    explanation: version_preview
     show:
       version_preview: {next_to: version_list}
       shot_detail:
     hide: [chat]
   read-status:
-    orange: version_preview/status_badge
+    explanation: version_preview/status_badge
   play:
-    blue: version_preview/play_button
+    action: version_preview/play_button
     expand: [project_picker]

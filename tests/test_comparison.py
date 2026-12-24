@@ -10,12 +10,12 @@ GOOD = Path(__file__).parent / "fixtures" / "good"
 
 
 @pytest.mark.parametrize(("old", "new", "field"), [
-    ("# Orange only.", "# A comment.", ""),
+    ("# Look only.", "# A comment.", ""),
     ("# step: play", "# step: play\n    # example: start playback", "steps/play/phrases"),
     ("presses play", "starts playback", "steps/play/action"),
-    ("Narrow the list", "Filter the list", "steps/filter-shots/blue_tip"),
+    ("Narrow the list", "Filter the list", "steps/filter-shots/action_tip"),
     ("sh0040", "sh0060", "examples"),
-    ("play_button", "pause_button", "steps/play/blue"),
+    ("play_button", "pause_button", "steps/play/action_target"),
 ])
 def test_compare_edits(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], old: str, new: str, field: str
@@ -33,7 +33,7 @@ def test_compare_edits(
         return
     changes = report["review_version"]
     assert changes[field]["before"] != changes[field]["after"]
-    if field.endswith(("action", "blue_tip")):
+    if field.endswith(("action", "action_tip")):
         assert any(key.startswith("search/step:") for key in changes)
 
 

@@ -192,9 +192,9 @@ class Guidance(StrEnum):
     INTENT = "intent"
     OUTCOME = "intent-outcome"
     STEPS = "intent-steps-outcome"  # noqa: DC06 - Guidance choice, selected by value
-    BLUE = "blue"
-    ORANGE = "orange"
-    BOTH = "blue-orange"
+    ACTION = "action"
+    EXPLANATION = "explanation"
+    BOTH = "action-explanation"
 
 
 class _ContextChange(TypedDict):
@@ -206,11 +206,11 @@ class _ContextChange(TypedDict):
 class _ContextStep(TypedDict):
     action: str | None
     look: str | None
-    blue_tip: NotRequired[str | None]
-    orange_tip: NotRequired[str | None]
+    action_tip: NotRequired[str | None]
+    explanation_tip: NotRequired[str | None]
     requirements: NotRequired[list[str]]  # noqa: DC06 - key of a JSON record, read by name from stored data
-    blue: NotRequired[str | None]
-    orange: NotRequired[str | None]
+    action_target: NotRequired[str | None]
+    explanation_target: NotRequired[str | None]
     layout: NotRequired[list[_ContextChange]]
 
 
@@ -251,12 +251,14 @@ def _context(case: Case, planner: Planner, level: int) -> Sequence[object]:
     for step in steps:
         item: _ContextStep = {"action": step.action, "look": step.look}
         if level >= 4:
-            item["blue_tip"] = step.blue_tip
-            item["orange_tip"] = step.orange_tip
+            item["action_tip"] = step.action_tip
+            item["explanation_tip"] = step.explanation_tip
         if level == 5:
             item["requirements"] = sorted(map(str, step.requires))
-            item["blue"] = str(step.blue) if step.blue else None
-            item["orange"] = str(step.orange) if step.orange else None
+            item["action_target"] = str(step.action_target) if step.action_target else None
+            item["explanation_target"] = (
+                str(step.explanation_target) if step.explanation_target else None
+            )
             item["layout"] = [cast(_ContextChange, asdict(change)) for change in step.changes]
         details.append(item)
     return details
@@ -277,13 +279,17 @@ def _guided_context(case: Case, planner: Planner | None, guidance: Guidance) -> 
             "action": step.action,
             "look": step.look if step.action is None else None,
         }
-        if guidance in (Guidance.BLUE, Guidance.BOTH):
-            item["blue"] = str(step.blue) if step.blue is not None else None
-            item["blue_tip"] = step.blue_tip
-        if guidance in (Guidance.ORANGE, Guidance.BOTH):
+        if guidance in (Guidance.ACTION, Guidance.BOTH):
+            item["action_target"] = (
+                str(step.action_target) if step.action_target is not None else None
+            )
+            item["action_tip"] = step.action_tip
+        if guidance in (Guidance.EXPLANATION, Guidance.BOTH):
             item["look"] = step.look
-            item["orange"] = str(step.look_target) if step.look_target is not None else None
-            item["orange_tip"] = step.orange_tip
+            item["explanation_target"] = (
+                str(step.look_target) if step.look_target is not None else None
+            )
+            item["explanation_tip"] = step.explanation_tip
         steps.append(item)
     details.append({"steps": steps})
     return details

@@ -73,13 +73,13 @@ class NativeQtDriver:
         self.status.setText(self._versions().get(version, ""))
 
     def execute(self, step: Step) -> None:
-        if step.blue is not None:
-            element, _, key = (step.blue.element or "").rstrip("]").partition("[")
-            if (step.blue.widget, element) == ("project_picker", "item"):
+        if step.action_target is not None:
+            element, _, key = (step.action_target.element or "").rstrip("]").partition("[")
+            if (step.action_target.widget, element) == ("project_picker", "item"):
                 self.projects.setCurrentText(key)
-            elif step.blue.widget == "shot_list":
+            elif step.action_target.widget == "shot_list":
                 self.shots.setCurrentItem(self.shots.findItems(key, Qt.MatchFlag.MatchExactly)[0])
-            elif step.blue.widget == "version_list" and key == "latest":
+            elif step.action_target.widget == "version_list" and key == "latest":
                 self.versions.setCurrentRow(0)
         for change in step.changes:
             dock = self.docks[change.widget]
@@ -89,7 +89,7 @@ class NativeQtDriver:
         if target := step.look_target:
             dock = self.docks[target.widget]
             dock.raise_()
-            dock.setToolTip(step.orange_tip or step.blue_tip or "")
+            dock.setToolTip(step.explanation_tip or step.action_tip or "")
 
     def observe(self) -> ObservedState:
         facts = {Fact.of("logged_in")}

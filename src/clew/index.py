@@ -234,7 +234,7 @@ def _fact_words(fact: Fact) -> str:
 
 
 def _step_text(step: Step) -> str:
-    parts = [_words(step.id), step.action, step.look, step.blue_tip, step.orange_tip]
+    parts = [_words(step.id), step.action, step.look, step.action_tip, step.explanation_tip]
     parts += [_fact_words(f) for f in sorted(step.results_in)]
     return ". ".join(p for p in parts if p)
 
@@ -291,8 +291,11 @@ def scenario_fingerprint(scenario: Scenario) -> str:
                 "id": s.id,
                 "requires": fact_list(s.requires),
                 "results_in": fact_list(s.results_in),
-                "text": [s.action, s.look, s.blue_tip, s.orange_tip],
-                "targets": [str(s.blue) if s.blue else None, str(s.orange) if s.orange else None],
+                "text": [s.action, s.look, s.action_tip, s.explanation_tip],
+                "targets": [
+                    str(s.action_target) if s.action_target else None,
+                    str(s.explanation_target) if s.explanation_target else None,
+                ],
                 "changes": [[c.kind.value, c.widget, c.next_to] for c in s.changes],
             }
             for s in scenario.steps
