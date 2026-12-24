@@ -163,11 +163,12 @@ Pane {
             ToolButton {
                 id: disclosure
                 objectName: "expandPlan"
+                readonly property bool helpVisible: disclosureHint.balloon.visible
                 text: root.expanded ? "▴" : "▾"
                 Accessible.name: root.expanded ? qsTr("Collapse plan") : qsTr("Expand plan")
                 onClicked: root.expanded = !root.expanded
             }
-            ControlHelp { control: disclosure; text: disclosure.Accessible.name }
+            ControlHelp { id: disclosureHint; control: disclosure; text: disclosure.Accessible.name }
         }
 
         Label {
@@ -556,6 +557,8 @@ Pane {
     component ActionButton: Button {
         id: action
         required property string help
-        ControlHelp { control: action; text: action.help }
+        readonly property bool helpVisible: hint.balloon.visible
+        Accessible.description: help
+        ControlHelp { id: hint; control: action; text: action.help }
     }
 }

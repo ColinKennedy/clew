@@ -164,13 +164,22 @@ Pane {
                 padding: 4
                 text: "⋯"
                 Accessible.name: qsTr("Actions for step %1").arg(root.step.number)
-                onClicked: menu.popup(actions, 0, actions.height)
+                onClicked: {
+                    if (menu.visible)
+                        menu.close()
+                    else
+                        menu.open()
+                }
             }
             ControlHelp { control: actions; text: actions.Accessible.name }
 
             Menu {
                 id: menu
+                parent: actions
+                y: actions.height
                 popupType: Popup.Item
+                // Let the button handle clicks on itself before dismissing the menu.
+                closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
                 MenuItem {
                     id: rejectAction
                     text: root.rejectLabel

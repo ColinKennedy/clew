@@ -8,7 +8,7 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 
-from PySide6.QtCore import QPointF, Qt, QUrl
+from PySide6.QtCore import QPoint, QPointF, Qt, QUrl
 from PySide6.QtQml import QJSValue
 from PySide6.QtQuickWidgets import QQuickWidget
 
@@ -315,6 +315,28 @@ def test_an_already_satisfied_step_shows_as_ran(qtbot, card):
     assert not ran
 
 
+@pytest.mark.parametrize("card", [True], indirect=True)
+@pytest.mark.parametrize("dismiss_with", ["outside click", "menu button"])
+def test_step_menu_dismisses_on_first_open(qtbot, card, dismiss_with):
+    view, root, calls = card
+    root.setProperty("plan", shown_plan("pending", current=1))
+    window = view.quickWindow().contentItem()
+
+    click(qtbot, view, "stepMenu_1")
+    qtbot.waitUntil(lambda: find(window, "view_1") is not None)
+    if dismiss_with == "outside click":
+        qtbot.mouseClick(view, Qt.MouseButton.LeftButton, pos=QPoint(5, view.height() - 5))
+    else:
+        click(qtbot, view, "stepMenu_1")
+    qtbot.waitUntil(lambda: find(window, "view_1") is None)
+    assert not calls
+
+    click(qtbot, view, "stepMenu_1")
+    click(qtbot, view, "view_1")
+    assert calls == [("view_plan_step", {"step": 1})]
+    qtbot.waitUntil(lambda: find(window, "view_1") is None)
+
+
 def test_collapsed_plan_hides_explanation_controls_and_step_text(qtbot, card):
     view, root, calls = card
     plan = shown_plan("ran", "ran", "pending", current=3)
@@ -468,6 +490,26 @@ def test_collapsed_proposal_shows_the_request_until_expanded(qtbot, card):
     click(qtbot, view, "expandPlan")
     assert find(root, "step_1") is not None and find(root, "reject_1") is not None
     assert not calls
+
+
+@pytest.mark.parametrize("button_name", ["approveButton", "expandPlan"])
+def test_plan_button_help_requires_hover_even_when_focused(qtbot, card, button_name):
+    view, root, _ = card
+    root.setProperty("controlClickRunsPlan", True)
+    root.setProperty("plan", {**shown_plan("pending"), "phase": "proposal"})
+    button = find(root, button_name)
+    away = QPoint(5, view.height() - 5)
+    qtbot.mouseMove(view, pos=away)
+    view.setFocus()
+    button.forceActiveFocus()
+    qtbot.waitUntil(lambda: button.hasActiveFocus())
+
+    centre = button.mapToScene(QPointF(button.width() / 2, button.height() / 2)).toPoint()
+    qtbot.mouseMove(view, pos=centre)
+    qtbot.waitUntil(lambda: button.property("helpVisible"))
+    qtbot.mouseMove(view, pos=away)
+    qtbot.waitUntil(lambda: not button.property("helpVisible"))
+    assert button.hasActiveFocus()
 
 
 def test_restore_without_a_saved_view_is_disabled_and_explains_why_on_hover(qtbot, card):
