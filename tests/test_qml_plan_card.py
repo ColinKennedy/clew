@@ -559,6 +559,72 @@ def test_correction_is_kept_until_a_revision_is_applied(qtbot, card):
     assert find(root, "approveButton").isEnabled()
 
 
+def test_version_arrows_switch_the_whole_card(qtbot, card):
+    view, root, calls = card
+    gaps = [{"step": 1, "slots": ["panel"]}]
+    first = {
+        **shown_plan("pending"), "phase": "proposal", "guidance": "Choose a panel.",
+        "gaps": gaps, "bindings": {"panel": "First panel"},
+    }
+    second = {**shown_plan("ran", "pending", current=2), "question": "Is the panel open?"}
+    third = {
+        **shown_plan("ran", "ran", "pending", current=3), "auto_continue_after_wait": False,
+        "gaps": gaps, "bindings": {"panel": "Third panel"},
+    }
+
+    root.setProperty("plan", first)
+    assert find(root, "planVersion").property("text") == "Plan v1"
+    assert find(root, "previousPlanVersion") is None
+    assert find(root, "nextPlanVersion") is None
+
+    root.setProperty("plan", second)
+    root.setProperty("earlierVersions", [first])
+    assert find(root, "planVersion").property("text") == "Plan v2"
+    click(qtbot, view, "previousPlanVersion")
+    assert find(root, "planVersion").property("text") == "Plan v1"
+
+    root.setProperty("plan", third)
+    root.setProperty("earlierVersions", [first, second])
+    assert find(root, "planVersion").property("text") == "Plan v3"
+    assert find(root, "stepTitle_3") is not None
+    assert find(root, "autoContinueAfterWait") is not None
+    assert not find(root, "nextPlanVersion").isEnabled()
+    find(root, "planNote").setProperty("text", "Keep this correction")
+    find(root, "slot_panel").setProperty("text", "Unsubmitted panel")
+
+    click(qtbot, view, "previousPlanVersion")
+    assert find(root, "planVersion").property("text") == "Plan v2"
+    assert find(root, "stepTitle_3") is None
+    assert find(root, "progress_1").property("statusText") == "Ran"
+    assert find(root, "planQuestion").property("text") == "Is the panel open?"
+    assert find(root, "answerPlanYes") is None
+    assert find(root, "autoContinueAfterWait") is None
+
+    click(qtbot, view, "previousPlanVersion")
+    assert find(root, "planVersion").property("text") == "Plan v1"
+    assert not find(root, "previousPlanVersion").isEnabled()
+    assert find(root, "stepTitle_2") is None
+    assert find(root, "planGuidance").property("text") == "Choose a panel."
+    assert find(root, "approveButton") is None
+    assert not find(root, "reject_1").isEnabled()
+    assert find(root, "planNote") is None
+    assert find(root, "slot_panel").property("text") == "First panel"
+    assert not find(root, "slot_panel").isEnabled()
+
+    click(qtbot, view, "nextPlanVersion")
+    click(qtbot, view, "nextPlanVersion")
+    assert find(root, "planVersion").property("text") == "Plan v3"
+    assert find(root, "stepTitle_3") is not None
+    assert find(root, "planNote").property("text") == "Keep this correction"
+    assert find(root, "slot_panel").property("text") == "Unsubmitted panel"
+    assert find(root, "advanceButton").isEnabled()
+
+    click(qtbot, view, "previousPlanVersion")
+    root.setProperty("plan", {**third, "current_step": 2})
+    assert find(root, "planVersion").property("text") == "Plan v2"
+    assert not calls
+
+
 def chosen_plan(deferred=frozenset()):
     """Two steps that both use ``shot``, after a first step that does not."""
     original = chain_plan()

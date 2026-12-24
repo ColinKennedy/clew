@@ -7,6 +7,7 @@ Pane {
     objectName: "planReview"
 
     property var plan: ({})
+    property var earlierVersions: []
     property var rejected: []
     property bool live: true
     property bool controlClickRunsPlan: false
@@ -16,36 +17,43 @@ Pane {
     signal toolRequested(string name, var arguments)
     signal rejectionRequested(int step)
 
-    readonly property var steps: plan.steps || []
-    readonly property var gaps: plan.gaps || []
-    readonly property int current: plan.current_step || 0
+    property int browsedVersion: -1
+    readonly property int latestVersion: earlierVersions.length
+    readonly property bool showingLatest: browsedVersion < 0 || browsedVersion >= latestVersion
+    readonly property int version: showingLatest ? latestVersion : browsedVersion
+    readonly property var shownPlan: showingLatest ? plan : earlierVersions[version]
+    readonly property bool active: live && showingLatest
+    readonly property var shownRejections: showingLatest ? rejected : []
+    readonly property var steps: shownPlan.steps || []
+    readonly property var gaps: shownPlan.gaps || []
+    readonly property int current: shownPlan.current_step || 0
     property int browsedStep: 0
     readonly property string planKey: JSON.stringify([plan.request, plan.phase, plan.revision])
-    readonly property bool needsAttention: !!plan.question || !!plan.requires_user_input
-        || plan.status === "waiting" || plan.status === "needs_gap" || plan.status === "error"
+    readonly property bool needsAttention: !!shownPlan.question || !!shownPlan.requires_user_input
+        || shownPlan.status === "waiting" || shownPlan.status === "needs_gap" || shownPlan.status === "error"
     // The tracker points to the next action. The bar shows the last step the user ran,
     // unless a pending step needs their attention now.
     readonly property int executionStep: current > 1 && !needsAttention ? current - 1 : current
     readonly property int selectedStep: Math.min(steps.length, browsedStep || executionStep
-        || (plan.status === "done" ? steps.length : 1))
+        || (shownPlan.status === "done" ? steps.length : 1))
     readonly property var selectedStepData: steps[selectedStep - 1] || ({})
     readonly property string selectedStepText: selectedStepData.text || selectedStepData.intent || ""
-    readonly property bool proposing: plan.phase === "proposal"
-    readonly property bool running: plan.phase === "running"
-    readonly property bool denied: plan.phase === "denied"
-    readonly property bool canActOnDenied: denied && allowDeniedActions && !busy
-    readonly property bool executing: live && running && current > 0
+    readonly property bool proposing: shownPlan.phase === "proposal"
+    readonly property bool running: shownPlan.phase === "running"
+    readonly property bool denied: shownPlan.phase === "denied"
+    readonly property bool canActOnDenied: showingLatest && denied && allowDeniedActions && !busy
+    readonly property bool executing: active && running && current > 0
     readonly property bool viewing: executing && selectedStep !== executionStep
-    readonly property bool explaining: plan.explanation_mode === true
-    readonly property bool canAct: live && !busy
-    readonly property bool canReview: live && steps.length > 0 && (proposing || running)
+    readonly property bool explaining: shownPlan.explanation_mode === true
+    readonly property bool canAct: active && !busy
+    readonly property bool canReview: active && steps.length > 0 && (proposing || running)
     readonly property bool needsInput: gaps.some(gap => gap.awaiting_reply || (gap.slots || []).length > 0)
     readonly property bool needsAgent: gaps.some(gap => gap.needs_agent && !(gap.waiting_for || []).length)
     readonly property bool deferred: gaps.some(gap => (gap.deferred_slots || []).length || (gap.waiting_for || []).length)
-    readonly property bool recheckDeferred: plan.status === "waiting"
+    readonly property bool recheckDeferred: shownPlan.status === "waiting"
         && gaps.some(gap => gap.step === current && (gap.waiting_for || []).length > 0)
     // Comparing text keeps the user's choices when the host sends the same review again.
-    readonly property string layoutReviewKey: JSON.stringify(live && running && plan.layout_review || null)
+    readonly property string layoutReviewKey: JSON.stringify(live && plan.phase === "running" && plan.layout_review || null)
     readonly property var layoutReview: JSON.parse(layoutReviewKey)
     readonly property bool dark: palette.window.hslLightness < 0.45
     readonly property color cardColor: dark ? "#1d2837" : "#f5f8fc"
@@ -53,33 +61,35 @@ Pane {
     readonly property color line: dark ? "#465467" : "#d4deeb"
     readonly property color attention: dark ? "#f8ca83" : "#864800"
     readonly property color danger: dark ? "#ffaaa0" : "#ae332a"
+    onLatestVersionChanged: browsedVersion = -1
+    onVersionChanged: browsedStep = 0
     onCurrentChanged: browsedStep = 0
     onPlanKeyChanged: browsedStep = 0
 
-    readonly property string unavailable: !live ? qsTr("This card is from an earlier plan.")
+    readonly property string unavailable: !active ? qsTr("This version is read-only.")
                                                    : busy ? qsTr("Wait for the current action to finish.") : ""
     readonly property string retryUnavailable: unavailable
-        || (rejected.length > 0 ? qsTr("Revise or accept the rejected steps first.") : "")
+        || (shownRejections.length > 0 ? qsTr("Revise or accept the rejected steps first.") : "")
     readonly property string advanceUnavailable: retryUnavailable
-        || (plan.question ? qsTr("Answer the open question first.")
-            : plan.status === "waiting" && !recheckDeferred ? qsTr("This step is waiting for a result.") : "")
+        || (shownPlan.question ? qsTr("Answer the open question first.")
+            : shownPlan.status === "waiting" && !recheckDeferred ? qsTr("This step is waiting for a result.") : "")
     readonly property string stage: denied ? qsTr("Denied")
-        : !live && plan.background ? (plan.ready ? qsTr("Ready in background") : qsTr("Waiting in background"))
-        : !live ? qsTr("Earlier plan")
+        : !active && shownPlan.background ? (shownPlan.ready ? qsTr("Ready in background") : qsTr("Waiting in background"))
+        : showingLatest && !live ? qsTr("Earlier plan")
         : proposing ? qsTr("Proposal")
-        : plan.status === "done" ? qsTr("Complete")
-        : plan.status === "waiting" ? qsTr("Waiting")
-        : plan.status === "offered" ? qsTr("Ready to resume")
-        : plan.status === "paused" ? qsTr("Paused")
-        : plan.status === "error" ? qsTr("Stopped")
-        : plan.question ? qsTr("Needs a response")
-        : current && plan.requires_user_input ? qsTr("Your action needed")
+        : shownPlan.status === "done" ? qsTr("Complete")
+        : shownPlan.status === "waiting" ? qsTr("Waiting")
+        : shownPlan.status === "offered" ? qsTr("Ready to resume")
+        : shownPlan.status === "paused" ? qsTr("Paused")
+        : shownPlan.status === "error" ? qsTr("Stopped")
+        : shownPlan.question ? qsTr("Needs a response")
+        : current && shownPlan.requires_user_input ? qsTr("Your action needed")
         : current === 1 && !needsAttention ? qsTr("Ready")
         : running ? qsTr("In progress") : qsTr("Plan closed")
-    readonly property string summary: plan.request || (plan.intents || []).join(" · ") || qsTr("Plan")
-    readonly property string issue: plan.status === "error" ? qsTr("Action failed")
+    readonly property string summary: shownPlan.request || (shownPlan.intents || []).join(" · ") || qsTr("Plan")
+    readonly property string issue: shownPlan.status === "error" ? qsTr("Action failed")
         : needsInput ? qsTr("Needs input") : needsAgent ? qsTr("Needs agent help")
-        : plan.question ? qsTr("Needs a response")
+        : shownPlan.question ? qsTr("Needs a response")
         : deferred ? qsTr("Values will be filled later") : ""
 
     function requestStepTool(name, args) {
@@ -91,15 +101,15 @@ Pane {
     }
 
     function navigationTool(number, preferRestore) {
-        if (!live || !running || number < 1 || number > steps.length)
+        if (!active || !running || number < 1 || number > steps.length)
             return ""
-        if (!preferRestore && plan.supports_previews)
+        if (!preferRestore && shownPlan.supports_previews)
             return "view_plan_step"
-        if ((plan.saved_views || []).indexOf(number) >= 0)
+        if ((shownPlan.saved_views || []).indexOf(number) >= 0)
             return "restore_plan_view"
-        if ((plan.viewed_steps || []).indexOf(number) >= 0)
+        if ((shownPlan.viewed_steps || []).indexOf(number) >= 0)
             return "restore_step_view"
-        return plan.supports_previews ? "view_plan_step" : ""
+        return shownPlan.supports_previews ? "view_plan_step" : ""
     }
 
     function navigate(number, tool) {
@@ -137,14 +147,47 @@ Pane {
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 3
-                Label {
-                    objectName: "planStage"
+                RowLayout {
                     Layout.fillWidth: true
-                    text: root.stage + (root.proposing ? (root.steps.length === 1 ? qsTr(" · 1 step")
-                        : qsTr(" · %1 steps").arg(root.steps.length)) : "")
-                    textFormat: Text.PlainText
-                    color: root.muted
-                    font.pixelSize: 11
+                    spacing: 4
+
+                    ToolButton {
+                        id: previousVersion
+                        objectName: "previousPlanVersion"
+                        visible: root.latestVersion > 0
+                        enabled: root.version > 0
+                        text: "<"
+                        Accessible.name: qsTr("Previous plan version")
+                        onClicked: root.browsedVersion = root.version - 1
+                    }
+                    ControlHelp { control: previousVersion; text: previousVersion.Accessible.name }
+                    Label {
+                        objectName: "planVersion"
+                        text: qsTr("Plan v%1").arg(root.version + 1)
+                        color: root.muted
+                        font.pixelSize: 11
+                        font.bold: true
+                    }
+                    ToolButton {
+                        id: nextVersion
+                        objectName: "nextPlanVersion"
+                        visible: root.latestVersion > 0
+                        enabled: root.version < root.latestVersion
+                        text: ">"
+                        Accessible.name: qsTr("Next plan version")
+                        onClicked: root.browsedVersion = root.version + 1
+                    }
+                    ControlHelp { control: nextVersion; text: nextVersion.Accessible.name }
+                    Label {
+                        objectName: "planStage"
+                        Layout.fillWidth: true
+                        text: root.stage + (root.proposing ? (root.steps.length === 1 ? qsTr(" · 1 step")
+                            : qsTr(" · %1 steps").arg(root.steps.length)) : "")
+                        textFormat: Text.PlainText
+                        elide: Text.ElideRight
+                        color: root.muted
+                        font.pixelSize: 11
+                    }
                 }
                 Label {
                     id: title
@@ -176,11 +219,11 @@ Pane {
             objectName: "planGapStatus"
             Layout.fillWidth: true
             visible: root.issue !== ""
-            text: (root.needsInput || root.needsAgent || root.plan.question || root.plan.status === "error"
+            text: (root.needsInput || root.needsAgent || root.shownPlan.question || root.shownPlan.status === "error"
                   ? "⚠  " : "◷  ")
                   + root.issue
             wrapMode: Text.Wrap
-            color: root.plan.status === "error" ? root.danger : root.attention
+            color: root.shownPlan.status === "error" ? root.danger : root.attention
             font.bold: true
             font.pixelSize: 11
         }
@@ -190,15 +233,15 @@ Pane {
         }
 
         RowLayout {
-            visible: root.live && root.proposing
+            visible: root.active && root.proposing
             spacing: 5
             ActionButton {
                 objectName: "approveButton"
                 text: qsTr("Approve")
                 highlighted: true
-                enabled: root.canAct && !root.rejected.length && root.plan.covered !== false
-                help: root.unavailable || (root.rejected.length ? qsTr("Revise or accept the rejected steps first.")
-                    : root.plan.covered === false ? qsTr("No guided steps are available to approve.")
+                enabled: root.canAct && !root.shownRejections.length && root.shownPlan.covered !== false
+                help: root.unavailable || (root.shownRejections.length ? qsTr("Revise or accept the rejected steps first.")
+                    : root.shownPlan.covered === false ? qsTr("No guided steps are available to approve.")
                     : root.controlClickRunsPlan ? qsTr("Approve the steps. Ctrl-click to run until blocked.")
                     : qsTr("Approve the steps and start the plan."))
                 onClicked: root.toolRequested("approve_plan", {})
@@ -232,7 +275,7 @@ Pane {
                 z: stickyOffset > 0 ? 1 : 0
 
                 readonly property real stickyOffset: {
-                    if (!root.live || !root.running || !root.expanded)
+                    if (!root.active || !root.running || !root.expanded)
                         return 0
 
                     let top = 0
@@ -269,9 +312,9 @@ Pane {
                             Accessible.name: qsTr("Previous")
                             readonly property int destination: root.selectedStep - 1
                             readonly property string viewTool: root.navigationTool(
-                                destination, root.plan.previous_step_action !== "view")
+                                destination, root.shownPlan.previous_step_action !== "view")
                             readonly property var previousStepData: root.steps[destination - 1] || ({})
-                            readonly property bool retry: root.live && root.running && previousStepData.progress === "skipped"
+                            readonly property bool retry: root.active && root.running && previousStepData.progress === "skipped"
                                 && !previousStepData.user_input && (!root.current || destination < root.current)
                             enabled: !root.proposing && destination > 0
                                 && (retry ? root.retryUnavailable === "" : !viewTool || root.canAct)
@@ -326,7 +369,7 @@ Pane {
                                 : !advancing ? (destination > root.steps.length ? qsTr("This is the last step.")
                                     : root.navigationHelp(destination, viewTool))
                                 : root.advanceUnavailable || (root.recheckDeferred ? qsTr("Check whether the deferred input is ready.")
-                                  : root.plan.requires_user_input ? qsTr("Check your action before continuing.")
+                                  : root.shownPlan.requires_user_input ? qsTr("Check your action before continuing.")
                                   : qsTr("Run step %1 using the current screen.").arg(root.current))
                             onClicked: {
                                 if (advancing)
@@ -356,23 +399,23 @@ Pane {
         Flow {
             id: primaryActions
             Layout.fillWidth: true
-            visible: root.live && ((root.running && root.current > 0 && root.plan.requires_user_input)
-                || (root.expanded && root.plan.explanation_mode != null))
+            visible: root.active && ((root.running && root.current > 0 && root.shownPlan.requires_user_input)
+                || (root.expanded && root.shownPlan.explanation_mode != null))
             spacing: 5
 
             ActionButton {
                 objectName: "locateButton"
-                visible: root.running && root.current > 0 && !!root.plan.requires_user_input
+                visible: root.running && root.current > 0 && !!root.shownPlan.requires_user_input
                 text: qsTr("Show me where")
-                enabled: root.canAct && !!root.plan.supports_previews
-                help: root.unavailable || (root.plan.supports_previews ? qsTr("Show where to do the current action.")
+                enabled: root.canAct && !!root.shownPlan.supports_previews
+                help: root.unavailable || (root.shownPlan.supports_previews ? qsTr("Show where to do the current action.")
                     : qsTr("This host does not provide step previews."))
                 onClicked: root.requestStepTool("view_plan_step", { step: root.current })
             }
             CheckBox {
                 id: explanation
                 objectName: "explanationMode"
-                visible: root.expanded && root.plan.explanation_mode != null
+                visible: root.expanded && root.shownPlan.explanation_mode != null
                 enabled: root.canAct
                 checked: root.explaining
                 nextCheckState: function() {
@@ -394,9 +437,9 @@ Pane {
             CheckBox {
                 id: autoContinue
                 objectName: "autoContinueAfterWait"
-                visible: root.live && root.plan.auto_continue_after_wait != null
+                visible: root.active && root.shownPlan.auto_continue_after_wait != null
                 enabled: root.canAct
-                checked: root.plan.auto_continue_after_wait === true
+                checked: root.shownPlan.auto_continue_after_wait === true
                 text: qsTr("Auto-Continue")
                 nextCheckState: function() {
                     root.toolRequested("configure_auto_continue", { auto_continue_after_wait: !checked })
@@ -413,7 +456,7 @@ Pane {
                 objectName: "planGuidance"
                 Layout.fillWidth: true
                 visible: text !== ""
-                text: root.plan.guidance || ""
+                text: root.shownPlan.guidance || ""
                 color: root.attention
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
@@ -421,26 +464,26 @@ Pane {
             Label {
                 objectName: "planQuestion"
                 Layout.fillWidth: true
-                visible: root.live && text !== ""
-                text: root.plan.question || ""
+                visible: (root.active || !root.showingLatest) && text !== ""
+                text: root.shownPlan.question || ""
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
                 color: root.attention
             }
             Flow {
                 Layout.fillWidth: true
-                visible: root.live && !!root.plan.question
+                visible: root.active && !!root.shownPlan.question
                 spacing: 5
                 ActionButton {
                     objectName: "answerPlanYes"
-                    visible: !root.plan.pending_choice
-                    text: root.plan.question_kind === "gap_unverified" ? qsTr("Skip step") : qsTr("Yes")
+                    visible: !root.shownPlan.pending_choice
+                    text: root.shownPlan.question_kind === "gap_unverified" ? qsTr("Skip step") : qsTr("Yes")
                     enabled: root.canAct
                     help: root.unavailable || qsTr("Answer yes to the plan question.")
                     onClicked: root.toolRequested("answer_plan", { yes: true })
                 }
                 ActionButton {
-                    text: root.plan.pending_choice ? qsTr("Pause") : qsTr("No")
+                    text: root.shownPlan.pending_choice ? qsTr("Pause") : qsTr("No")
                     enabled: root.canAct
                     help: root.unavailable || qsTr("Pause the plan while this question is open.")
                     onClicked: root.toolRequested("answer_plan", { yes: false })
@@ -448,33 +491,32 @@ Pane {
             }
 
             Repeater {
-                model: root.steps.length
-                PlanStep {
+                model: (root.plan.steps || []).length
+                StepDetails {
                     required property int index
-                    Layout.fillWidth: true
-                    step: root.steps[index]
-                    gap: root.gaps.find(item => item.step === step.number) || ({})
+                    visible: root.showingLatest
+                    step: root.plan.steps[index]
                     plan: root.plan
-                    current: root.running && root.current === step.number
-                    selected: root.selectedStep === step.number
-                    explanation: root.explaining
                     rejected: root.rejected.indexOf(step.number) >= 0
                     hasRejections: root.rejected.length > 0
-                    unavailable: root.unavailable
-                    retryUnavailable: root.retryUnavailable
-                    muted: root.muted
-                    line: root.line
-                    accent: root.palette.highlight
-                    attention: root.attention
-                    dark: root.dark
                     onToolRequested: (name, args) => root.requestStepTool(name, args)
                     onRejectionRequested: root.rejectionRequested(step.number)
                 }
             }
 
+            Repeater {
+                // Keep the latest version's editors mounted while browsing saved snapshots.
+                model: root.showingLatest ? [] : root.steps
+                StepDetails {
+                    required property var modelData
+                    step: modelData
+                    plan: root.shownPlan
+                }
+            }
+
             RowLayout {
                 Layout.fillWidth: true
-                visible: root.canReview || root.denied
+                visible: root.canReview || (root.showingLatest && root.denied)
                 spacing: 5
                 TextField {
                     id: note
@@ -496,11 +538,11 @@ Pane {
                 ActionButton {
                     objectName: "reviseButton"
                     visible: root.canReview
-                    text: root.rejected.length ? qsTr("Revise (%1 rejected)").arg(root.rejected.length) : qsTr("Revise")
-                    enabled: root.canAct && (root.rejected.length > 0 || note.text.trim() !== "")
+                    text: root.shownRejections.length ? qsTr("Revise (%1 rejected)").arg(root.shownRejections.length) : qsTr("Revise")
+                    enabled: root.canAct && (root.shownRejections.length > 0 || note.text.trim() !== "")
                     help: root.unavailable || (enabled ? qsTr("Revise from the current screen. Previous actions stay applied.")
                                                        : qsTr("Reject a step or enter a correction first."))
-                    onClicked: root.toolRequested("revise_plan", { rejected_steps: root.rejected, note: note.text.trim() })
+                    onClicked: root.toolRequested("revise_plan", { rejected_steps: root.shownRejections, note: note.text.trim() })
                 }
                 ActionButton {
                     objectName: "reviseDeniedButton"
@@ -509,26 +551,26 @@ Pane {
                     enabled: root.canActOnDenied && note.text.trim() !== ""
                     help: qsTr("Use the correction to create a separate proposal.")
                     onClicked: root.toolRequested("revise_plan", {
-                        denied_plan: root.plan.denied_plan, rejected_steps: [], note: note.text.trim()
+                        denied_plan: root.shownPlan.denied_plan, rejected_steps: [], note: note.text.trim()
                     })
                 }
             }
         }
         LayoutReview {
             Layout.fillWidth: true
-            visible: root.layoutReview !== null
+            visible: root.showingLatest && root.layoutReview !== null
             review: root.layoutReview
-            steps: root.steps
+            steps: root.plan.steps || []
             unavailable: root.unavailable
             muted: root.muted
             onToolRequested: (name, args) => root.toolRequested(name, args)
         }
         RowLayout {
             Layout.fillWidth: true
-            visible: (root.live && root.running) || root.denied
+            visible: (root.active && root.running) || (root.showingLatest && root.denied)
             ActionButton {
                 objectName: "denyApprovedButton"
-                visible: root.live && root.running
+                visible: root.active && root.running
                 text: qsTr("Deny")
                 enabled: root.canAct
                 help: root.unavailable || qsTr("Stop this plan. Actions already applied stay in place.")
@@ -536,7 +578,7 @@ Pane {
             }
             ActionButton {
                 objectName: "preferLayoutButton"
-                visible: root.live && root.running && root.plan.supports_layouts === true
+                visible: root.active && root.running && root.shownPlan.supports_layouts === true
                     && root.layoutReview === null
                 text: qsTr("Prefer layout")
                 enabled: root.canAct
@@ -549,9 +591,24 @@ Pane {
                 text: qsTr("Re-Approve")
                 enabled: root.canActOnDenied
                 help: qsTr("Resume this plan from the current workspace.")
-                onClicked: root.toolRequested("reapprove_plan", { denied_plan: root.plan.denied_plan })
+                onClicked: root.toolRequested("reapprove_plan", { denied_plan: root.shownPlan.denied_plan })
             }
         }
+    }
+
+    component StepDetails: PlanStep {
+        Layout.fillWidth: true
+        gap: (plan.gaps || []).find(item => item.step === step.number) || ({})
+        current: plan.phase === "running" && plan.current_step === step.number
+        selected: root.selectedStep === step.number
+        explanation: plan.explanation_mode === true
+        unavailable: root.unavailable
+        retryUnavailable: root.retryUnavailable
+        muted: root.muted
+        line: root.line
+        accent: root.palette.highlight
+        attention: root.attention
+        dark: root.dark
     }
 
     component ActionButton: Button {
