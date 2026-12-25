@@ -105,6 +105,11 @@ it with `clew index`.
 
 ## Ask before repeating an action
 
+Consider what a second execution would do. Posting to a third-party
+service, submitting an asynchronous job or starting a subprocess that
+publishes files can duplicate work. Protect the step that starts it.
+A read-only lookup, status check or wait can run again safely.
+
 For steps that can create duplicate work, put `# repeatable: false`
 under the step anchor before the Gherkin lines. Use schema `1.1.0` on
 both files so earlier readers reject the pair instead of silently

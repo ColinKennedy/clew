@@ -711,7 +711,12 @@ in the scope includes its scenario pair. Read the project's fact vocabulary
 where needed to determine what Given and Then lines mean.
 
 Compare requirements, actions, results, look targets, action targets, widget
-changes, placement hints, and execution rules.
+changes, placement hints, and execution rules. Preserve # repeatable: false,
+# repeat-message: and # repeat-confirm: with their step. Different repeat
+policies or consequences require review. Flag unprotected third-party writes,
+asynchronous submissions and subprocesses that could duplicate work. A
+read-only check or wait is different from the action that starts a job.
+Report missing protection without changing policy in this wording audit.
 For chunks, also check step order and which steps refer to the same slot.
 Different slot names can describe the same role. Preserve their original names,
 relationships and Examples values when editing.

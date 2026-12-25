@@ -52,7 +52,7 @@ print(json.dumps([
             "directory": str(tmp_path), "config": {**config, "output": "first"},
         })
         assert first.structured_content
-        assert "clewkit-tutor" in first.structured_content
+        assert "# repeatable: false" in first.structured_content["clewkit-tutor"]["instructions"]
         first_id = first.structured_content["refinement_id"]
         assert not (tmp_path / "first").exists()
         started = await server.call_tool("start_refinement", {"tag": "01 Baseline"})

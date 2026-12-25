@@ -21,6 +21,9 @@ def test_audit_prompt_accepts_multiple_paths(tmp_path: Path, capsys: pytest.Capt
         assert output.out.count(json.dumps(path.resolve().as_posix())) == 1
     assert "Review these scopes together" in output.out
     assert "Preserve their original names" in output.out
+    assert "Preserve # repeatable: false" in output.out
+    assert "# repeat-message:" in output.out and "# repeat-confirm:" in output.out
+    assert "without changing policy" in output.out
     assert feature.read_text(encoding="utf-8") == "Feature: Task review\n"
 
 

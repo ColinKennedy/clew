@@ -20,19 +20,14 @@ pairs, or consolidate redundant scenarios. ClewKit supplies a system
 prompt with authoring guidance and returns the weakest cases and their
 diagnostics to the agent after each iteration.
 
-Use the [draft system prompt](scenario-refinement-prompt.md) as the shared
-authoring tutor. The CLI passes it to the selected authoring agent. On MCP,
-the first response of each refinement session includes a `clewkit-tutor`
-payload before accepting edits. The full-loop tool supplies the same
-instructions to its authoring agent before its first proposal. Expose the
-tutor on demand so a harness can read it again. Include the supported
-schema version and available host vocabulary, target catalog, and
-scenario roots alongside the shared instructions. Include the host's
-widget-to-surface mapping so the agent can author equivalent routes for
-the user's preferred surface and test them via `ui_preferences`.
+The CLI and MCP share the [authoring tutor](scenario-refinement-prompt.md).
+The CLI supplies its instructions to the configured agent. MCP returns
+the tutor with the baseline and exposes it through `clewkit_tutor`.
+The payload includes the supported schema version, host vocabulary,
+target catalog, scenario roots and widget-to-surface mapping. The
+agent uses that mapping to check equivalent routes with `ui_preferences`.
 
-The tutor follows [PR #8](https://github.com/ColinKennedy/clewkit/pull/8)
-for discovery tags. Visibility can preserve a walkthrough in the picker
+The tutor covers discovery tags. Visibility can preserve a walkthrough in the picker
 or a fixture in replay tests while excluding it from unrelated consumers.
 Record changes in discovery by consumer and keep the original case set
 when comparing candidates. A case disappearing from discovery is a
@@ -45,14 +40,11 @@ syntax. ClewKit's lint checks cover the matching sidecar and the
 relationships between the files. A second Gherkin linter would duplicate
 syntax parsing and still leave those checks to ClewKit.
 
-Require one schema declaration in each file, starting at `1.0.0`.
-Use `# __version__: 1.0.0` as a file-level Gherkin comment and
-`__version__: "1.0.0"` as a top-level sidecar key. The shared validator
-must report missing, duplicate, mismatched, and unsupported declarations
-with the file and line where available. Migrate the existing optional
-sidecar `version: 1` and unversioned pairs to explicit declarations before
-enabling required-version validation in the loader. Update authoring
-templates and examples to generate both declarations.
+Protected actions and generated outputs require `# __version__: 1.1.0`
+in the feature and `__version__: "1.1.0"` in the sidecar. Ordinary pairs
+can use `1.0.0`. The tutor distinguishes submitting a job from observing
+its result. Only the action that could duplicate work needs
+[`# repeatable: false`](../getting_started.md#ask-before-repeating-an-action).
 
 Lint is a gate on every edit. Discover scenario roots with the normal
 loader at startup and validate the baseline. During refinement, lint only

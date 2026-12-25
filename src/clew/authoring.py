@@ -125,6 +125,15 @@ def folder_sink(directory: Path | str, *, vocabulary: Vocabulary | None = None) 
     return save
 
 
+_REPEAT_REVIEW = (
+    "Review actions that could duplicate work, such as a third-party write, asynchronous "
+    "job submission or subprocess that publishes files. For these actions, flag the draft "
+    "before saving. Add # repeatable: false under the step anchor in the feature and use "
+    "schema 1.1.0 in both files. edit_step cannot set this policy. Read-only checks and "
+    "waits need no protection."
+)
+
+
 class AuthoringTools:
     """A running memory of what the user did, plus the drafts built from it."""
 
@@ -191,7 +200,7 @@ class AuthoringTools:
     def draft_scenario(
         self, name: str = "Recorded scenario", record_ids: list[int] | None = None
     ) -> dict[str, object]:
-        """Make a reviewable draft from the chosen records (default: all). Nothing is saved."""
+        """Return a draft_id and preview for the chosen records (default all). Nothing is saved."""
         try:
             draft = self.recorder.draft(record_ids, name=name)
         except ValueError as error:
@@ -225,7 +234,7 @@ class AuthoringTools:
         return self._update(draft_id, lambda d: d.rename(name))
 
     def preview_scenario(self, draft_id: str) -> dict[str, object]:
-        """The exact files that would be saved, and any problems. Saves nothing."""
+        """Show the files, problems and dropped records without saving."""
         return {"draft_id": draft_id, **self._show(self._draft(draft_id))}
 
     def save_scenario(self, draft_id: str, name: str | None = None) -> dict[str, object]:
@@ -289,6 +298,11 @@ class AuthoringTools:
             props: Mapping[str, object] | None = None,
         ) -> ToolDef:
             doc = (handler.__doc__ or tool_name).strip().splitlines()[0]
+
+            if tool_name == "preview_scenario":
+                doc = f"{doc} {_REPEAT_REVIEW}"
+            elif tool_name in {"draft_scenario", "save_scenario"}:
+                doc += " Review # repeatable: false guidance in preview_scenario before saving."
 
             def traced_handler(*args: object, **kwargs: object) -> dict[str, object]:
                 with span(f"clew.tool.{tool_name}", clew_tool_name=tool_name):

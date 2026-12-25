@@ -93,6 +93,8 @@ def test_definitions_cover_every_tool_and_dispatch(tmp_path: Path) -> None:
     for definition in tools.definitions():
         assert definition.schema["type"] == "object"
         assert definition.description
+        if definition.name in {"draft_scenario", "preview_scenario", "save_scenario"}:
+            assert "# repeatable: false" in definition.description
     tools.call("start_recording", {"state": START})
     tools.call("record_action", {"target": "project_picker/item[ORBIT]", "state": AFTER_1})
     with pytest.raises(ToolFailure, match="no tool"):
@@ -114,7 +116,12 @@ def test_mcp_server_serves_the_same_tools(tmp_path: Path) -> None:
     server = build_server(tools)
 
     async def run() -> tuple[set[str], object]:
-        listed = {tool.name for tool in await server.list_tools()}
+        assert "# repeatable: false" in str(server.instructions)
+        descriptions = {tool.name: tool.description for tool in await server.list_tools()}
+        for definition in tools.definitions():
+            if definition.name in {"draft_scenario", "preview_scenario", "save_scenario"}:
+                assert descriptions[definition.name] == definition.description
+        listed = set(descriptions)
         await server.call_tool("start_recording", {"state": START})
         result = await server.call_tool(
             "record_action", {"target": "project_picker/item[ORBIT]", "state": AFTER_1}
