@@ -198,7 +198,7 @@ and a bound shot of `sh0030`, the host receives a question like this.
     "ref": "render_shot/submit-render",
     "next": "ask_user",
     "yes_effect": "repeat_once",
-    "guidance": "Pause here unless the user explicitly requests another submission."
+    "guidance": "You already submitted a job for sh0030. Repeating this step could create another job."
   }]
 }
 ```
@@ -214,13 +214,27 @@ If the result is uncertain, the card offers **Check again** through
 job succeeded could mislead the user.
 
 ```json examples/recovery/held.json
-{"status":"asking","question":"The submit action ran but I cannot confirm the job. Submit again?","question_kind":"confirm_retry","issues":[{"code":"result_unverified","step":3,"dispatch":"attempted","next":"ask_user","yes_effect":"retry_once","guidance":"Check the job list first. A second submission could create a duplicate."}]}
+{
+  "status": "asking",
+  "question": "The app could not confirm the result of step 3. Trying again could duplicate its effects. Try again?",
+  "question_kind": "confirm_retry",
+  "issues": [
+    {
+      "code": "result_unverified",
+      "step": 3,
+      "dispatch": "attempted",
+      "next": "ask_user",
+      "yes_effect": "retry_once",
+      "guidance": "The app could not confirm the result of step 3. Trying again could duplicate its effects. Try again?"
+    }
+  ]
+}
 ```
 
 ## Response examples
 
-These excerpts show the evidence and recommended host response for each
-case. The values of `next` describe decisions the host can make. The
+Each JSON excerpt shows ClewKit’s issue fields. The example chatbot
+response below it illustrates what the host might say using that evidence. The values of `next` describe decisions the host can make. The
 [planning guide](../planning.md) describes the corresponding tools.
 
 ### Execution and verification
@@ -246,11 +260,15 @@ A step returned but an expected fact is absent.
         "source": "host.widgets.RenderPanel"
       },
       "next": "recheck",
-      "guidance": "Check the job list before submitting again."
+      "guidance": "Check the result before retrying. This action may have taken effect."
     }
   ]
 }
 ```
+
+**Example chatbot response**
+
+> I can’t verify the submission. I’ll check the job list before trying again.
 
 #### `observation_failed`
 
@@ -264,11 +282,15 @@ The screen could not be read before the step.
       "step": 3,
       "dispatch": "not_attempted",
       "next": "observe",
-      "guidance": "Reconnect to the app and read the screen again."
+      "guidance": "Reconnect and read the screen again."
     }
   ]
 }
 ```
+
+**Example chatbot response**
+
+> I couldn’t read the screen. I’ll reconnect before continuing.
 
 #### `outcome_unknown`
 
@@ -283,17 +305,25 @@ Execution raised or the read immediately after it failed. A write may have succe
       "dispatch": "attempted",
       "failed_operation": "observe",
       "next": "recheck",
-      "guidance": "Look for the submitted job. Ask before repeating the action if its outcome remains unknown."
+      "guidance": "Check the result before retrying. This action may have taken effect."
     }
   ]
 }
 ```
 
+**Example chatbot response**
+
+> The job may already exist. I’ll check before submitting again.
+
 ### Matching and pins
 
 #### `blocked_by_pin`
 
-A verified route needs a locked control and no equivalent route survived.
+A pin blocks the requested route and no equivalent route is available.
+During planning, [ClewKit supplies a fixed instruction](../../src/clew/_route_issues.py).
+The pin identifies the locked widget. The target identifies the control
+the step needs. Neither the gap filler nor `repeat-message` supplies
+this guidance.
 
 ```json examples/recovery/blocked_by_pin.json
 {
@@ -310,11 +340,30 @@ A verified route needs a locked control and no equivalent route survived.
         "source": "qml:src/host/qml/ShotList.qml#shot_list"
       },
       "next": "ask_user",
-      "guidance": "The shot filter is pinned. Would you like to change the filter yourself or unpin it?"
+      "guidance": "Keep the pin. Ask the user to do the blocked action or unpin the control.",
+      "intent": "open the shot in the shot list",
+      "ref": "open_shot/filter-shots"
     }
   ]
 }
 ```
+
+**Example chatbot response**
+
+> The shot list is pinned, so I can’t change its filter. Would you like to change the filter yourself or unpin the shot list?
+
+The host can produce that sentence with a simple template. Here,
+`shot_list` becomes “shot list” and `filter` names the affected control.
+The whole list is pinned. A pin on just `shot_list/filter` would leave
+other controls available. In a target such as `shot_list/row[<shot>]`,
+a verified binding can supply a value like `sh0030`. An unresolved slot
+or opaque ID gives the host no reliable display name. The generic
+instruction still works in that case.
+
+During execution the [tracker](../../src/clew/tracking.py) builds an
+unpin question from the step, pins and conflict reasons. The issue
+uses the question text as guidance and reports `yes_effect: recheck_pin`.
+Answering yes checks the current state without removing a pin.
 
 #### `unverified_route`
 
@@ -326,13 +375,16 @@ The steps could not be verified on this screen, or the surviving route changes t
     {
       "code": "unverified_route",
       "intent": "open the shot in the shot list",
-      "cause": "goal_mismatch",
       "next": "observe",
-      "guidance": "Check for another way to open the shot. Do not submit a render."
+      "guidance": "Check the current screen and prerequisites before trying another route. Do not run a partial or uncertain route."
     }
   ]
 }
 ```
+
+**Example chatbot response**
+
+> I can’t verify a route that just opens the shot. I’ll check the current screen.
 
 #### `no_match`
 
@@ -345,11 +397,15 @@ No curated route was found and there is no more specific blocker.
       "code": "no_match",
       "intent": "export a contact sheet",
       "next": "host_fallback",
-      "guidance": "Check whether the app supports exporting a contact sheet. Preserve the requested scope and pins."
+      "guidance": "Check whether the host can handle the whole request while preserving its scope, pins and rejected steps. Ask the user if any part is unclear."
     }
   ]
 }
 ```
+
+**Example chatbot response**
+
+> I’ll check whether this app can export a contact sheet another way.
 
 ### Wording, identity and choice
 
@@ -364,11 +420,15 @@ The wording could not be interpreted in full.
       "code": "unverified_request",
       "request": "Open A and B if approved",
       "next": "clarify",
-      "guidance": "Does the approval condition apply to both shots?"
+      "guidance": "Check the entire request in context. Clarify any uncertain owner, condition or correction before acting. Never execute a prefix or a withdrawn action."
     }
   ]
 }
 ```
+
+**Example chatbot response**
+
+> Does the approval condition apply to both shots?
 
 #### `unverified_target`
 
@@ -385,11 +445,15 @@ The host could not verify the record or its relationship to the owner.
         "project": "A"
       },
       "next": "verify_target",
-      "guidance": "Check whether sh0030 belongs to Project A before opening it."
+      "guidance": "Check the requested ID, owner and restrictions with the app. Do not substitute another record or an example. Ask if the intended record is unclear."
     }
   ]
 }
 ```
+
+**Example chatbot response**
+
+> I couldn’t verify that sh0030 belongs to Project A. Which project should I check?
 
 #### `ambiguous_target`
 
@@ -400,18 +464,21 @@ A specific choice is pending. Only include options the host has verified and aut
   "issues": [
     {
       "code": "ambiguous_target",
-      "step": 2,
       "slot": "project",
       "choices": [
         "A",
         "B"
       ],
       "next": "supply_choice",
-      "guidance": "Which project should I use for sh0030?"
+      "guidance": "Which project did you mean? Verify the chosen ID in the original request before proposing it again."
     }
   ]
 }
 ```
+
+**Example chatbot response**
+
+> Which project did you mean, A or B?
 
 ### Coverage, prerequisites and gaps
 
@@ -428,11 +495,15 @@ Only part of the request has guided steps.
       "intent": "export a contact sheet",
       "step": 4,
       "next": "handle_gap",
-      "guidance": "Keep the opened shot. Handle only the contact sheet export."
+      "guidance": "Handle only the uncovered part: export a contact sheet. Keep completed work."
     }
   ]
 }
 ```
+
+**Example chatbot response**
+
+> The plan covers opening the shot. I’ll handle the contact sheet export separately.
 
 #### `missing_requirement`
 
@@ -451,11 +522,15 @@ A fact or binding is missing after checking for a curated repair.
         "version"
       ],
       "next": "supply_input",
-      "guidance": "Select a version before continuing."
+      "guidance": "Could not verify a value for version. Skip this step?"
     }
   ]
 }
 ```
+
+**Example chatbot response**
+
+> Which version should I select?
 
 #### `gap_unverified`
 
@@ -470,11 +545,16 @@ The filler could not establish success. Show the actual effect of answering yes.
       "question_kind": "gap_unverified",
       "yes_effect": "skip_if_still_unverified",
       "next": "ask_user",
-      "guidance": "I could not confirm the export. Do you want to skip it?"
+      "guidance": "Could not verify export a contact sheet. Skip this step?",
+      "intent": "export a contact sheet"
     }
   ]
 }
 ```
+
+**Example chatbot response**
+
+> I couldn’t confirm the export. Would you like to skip it?
 
 ### User decisions and revision
 
@@ -495,6 +575,10 @@ The user withdrew the request.
 }
 ```
 
+**Example chatbot response**
+
+> I’ve stopped working on that request.
+
 #### `step_rejected`
 
 A correction needs more detail. Keep the original numbering until the revision applies.
@@ -509,11 +593,15 @@ A correction needs more detail. Keep the original numbering until the revision a
         3
       ],
       "next": "revise",
-      "guidance": "What should replace step 3? Keep the first two steps."
+      "guidance": "ClewKit needs more detail to apply the correction. Ask what should replace the rejected steps, or call revise_plan with the same step numbers and the full ordered revised_intents, including the accepted intents."
     }
   ]
 }
 ```
+
+**Example chatbot response**
+
+> What should replace step 3?
 
 #### `plan_denied`
 
@@ -532,6 +620,10 @@ The user stopped an approved plan.
 }
 ```
 
+**Example chatbot response**
+
+> I’ve stopped this plan.
+
 ### Waiting and tool failures
 
 #### `waiting`
@@ -548,28 +640,42 @@ A declared asynchronous result is still pending. This is normal progress.
         "finished(job=42)"
       ],
       "next": "wait",
-      "guidance": "Wait for the existing render job to finish."
+      "guidance": "Wait for the pending result. Do not start the action again."
     }
   ]
 }
 ```
+
+**Example chatbot response**
+
+> I’m waiting for render job 42 to finish.
 
 For manual submission the host associates the user's click with this
 attempt. Recheck when the receipt arrives. Never dispatch a second click.
 
 ```json examples/recovery/manual-wait.json
 {
-  "issues": [{
-    "code": "waiting",
-    "step": 5,
-    "ref": "render/submit",
-    "attempt_id": "a17",
-    "target": {"widget": "render", "element": "submit", "source": "app.Render"},
-    "next": "wait",
-    "guidance": "Wait for the user's action and check its receipt. Do not run it."
-  }]
+  "issues": [
+    {
+      "code": "waiting",
+      "step": 5,
+      "ref": "render/submit",
+      "attempt_id": "a17",
+      "target": {
+        "widget": "render",
+        "element": "submit",
+        "source": "app.Render"
+      },
+      "next": "wait",
+      "guidance": "Wait for the user's action and check its receipt. Do not run it."
+    }
+  ]
 }
 ```
+
+**Example chatbot response**
+
+> I’ll wait for you to click Submit.
 
 #### `planning_busy`
 
@@ -582,11 +688,15 @@ The session is waiting for host code.
       "code": "planning_busy",
       "operation": "gap_filler",
       "next": "finish_plugin",
-      "guidance": "Finish the current gap fill with the host tools before calling planning tools again."
+      "guidance": "ClewKit is waiting for its gap filler step to finish, so planning tools are unavailable. If you are doing that step, finish it with your other tools. Do not call a planning tool again until it is done."
     }
   ]
 }
 ```
+
+**Example chatbot response**
+
+> I’ll finish the current task before asking ClewKit to continue.
 
 #### `invalid_input`
 
@@ -605,8 +715,12 @@ A tool argument is invalid for the current plan.
         4
       ],
       "next": "correct_input",
-      "guidance": "Refresh the plan and choose an existing step."
+      "guidance": "Refresh the plan and choose a step from 1 to 4."
     }
   ]
 }
 ```
+
+**Example chatbot response**
+
+> This plan has four steps. Which one did you mean?
