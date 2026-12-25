@@ -331,6 +331,8 @@ class _Attempt(TypedDict):
     id: str
     inputs: dict[str, str]
     issue: dict[str, object] | None
+    manual: NotRequired[bool]  # noqa: DC06 - optional key in saved attempts
+    awaiting_transition: NotRequired[bool]  # noqa: DC06 - optional key in saved attempts
 
 
 @dataclass
@@ -673,6 +675,8 @@ class PlanTracker:
             if self._reuse(state, i, tracked.planned.step, attempt, observed, events):
                 if state.current is None:
                     self._finish(state, events)
+            elif attempt.get("manual"):
+                return events
             elif state.status is PlanStatus.ERROR or (
                 state.question_id and state.question
                 and state.question.bindings != tuple(sorted(state.bindings.items()))
@@ -848,6 +852,9 @@ class PlanTracker:
                     if self.stepwise:
                         return
                     continue
+                if attempt.get("manual"):
+                    events.append(_event(EventKind.WAITING, state, i, "Waiting for your action."))
+                    return
                 if permitted != tracked.key:
                     self._confirm(state, i, template, attempt, events, asked)
                     return
@@ -940,6 +947,16 @@ class PlanTracker:
                 observed = after
                 continue
             if (self.stepwise or state.require_user_input) and step.user_input:
+                if not step.repeatable or step.output_slots:
+                    # Associate a manual action with this occurrence, not a previous job.
+                    state.attempts[tracked.key] = {
+                        "id": uuid.uuid4().hex,
+                        "inputs": {k: v for k, v in state.bindings.items()
+                                   if k not in step.output_slots},
+                        "issue": None, "manual": True,
+                        "awaiting_transition": bool(missing_facts(step.results_in, facts)),
+                    }
+                    state_change(f"plan.attempt.{tracked.key}", None, "awaiting_user")
                 text = f"Still waiting for your action: {step.action or step.id}"
                 events.append(_event(EventKind.WAITING, state, i, text))
                 return
@@ -1143,7 +1160,11 @@ class PlanTracker:
         else:
             # Preserve ordinary re-observation for an interrupted, repeatable selection.
             # A protected action or generated ID always needs occurrence-specific proof.
-            if not template.repeatable or template.output_slots or not template.results_in:
+            observed_change = attempt.get("manual") and attempt.get("awaiting_transition")
+            if (
+                (not template.repeatable and not observed_change)
+                or template.output_slots or not template.results_in
+            ):
                 return False
             facts = _bind(template, state.bindings).results_in
             if not facts.issubset(observed_facts(observed)):
@@ -1155,7 +1176,7 @@ class PlanTracker:
         if template.repeatable and not template.output_slots:
             state.attempts.pop(key)
         else:
-            state.attempts[key] = {**attempt, "issue": None}
+            state.attempts[key] = {**attempt, "issue": None, "manual": False}
         state_change(f"plan.attempt.{key}", "recorded", "verified")
         state.seen |= facts
         self._mark(state, i, StepProgress.VERIFIED)

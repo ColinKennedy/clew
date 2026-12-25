@@ -599,7 +599,17 @@ A pending result appears in the plan's `issues` with code `waiting`,
 the observed facts still needed in `waiting_for` and a one-based step
 number when known. Wait for the existing work. A detour may leave the
 plan paused while those facts are outstanding. Once they arrive, respect
-any offer to resume.
+any offer to resume. When a target is known, `target` identifies the
+widget and includes its authored source and element when available.
+
+For a protected manual action or one producing a generated ID, use the
+`attempt_id` on the waiting issue to associate the user's action with
+its result. Call `recheck_plan` when the host has evidence. This checks
+the result without clicking the button. With no generated ID, the tracker
+can also accept all declared results becoming true if at least one was
+missing when the wait began. A result already present at the start of
+the wait cannot prove a new submission. For generated IDs, provide a
+[verified receipt](#verify-a-previous-result).
 
 A failed call leaves the plan unchanged when the session is busy or an
 argument is rejected before execution. In Python, inspect `issues` on

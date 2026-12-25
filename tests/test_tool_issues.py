@@ -10,7 +10,7 @@ import pytest
 
 from clew import AuthoringTools, Fact, PlanTools, handoff
 from clew.authoring import ToolFailure
-from clew.model import Step
+from clew.model import Step, Target
 from clew.plan_tools import _waiting_issues
 from clew.planning import Plan, PlannedStep, StepKind, StepRole
 from clew.tracking import PlanStatus
@@ -21,7 +21,10 @@ def test_pending_wait_clears_on_arrival_after_a_detour():
     host = Host()
     session = make_session(host)
     ready = Fact.of("finished", job="42")
-    step = Step("wait", results_in=frozenset({ready}), wait_for_result=True)
+    step = Step(
+        "wait", results_in=frozenset({ready}), wait_for_result=True,
+        explanation_target=Target("jobs", "status", "qml:Jobs.qml#jobs"),
+    )
     planned = PlannedStep(StepKind.GUIDED, StepRole.MATCH, "wait", (0,), "jobs", step)
     session.start_plan(Plan(("wait",), (planned,), 1.0))
     state = session.state
@@ -30,6 +33,7 @@ def test_pending_wait_clears_on_arrival_after_a_detour():
     (issue,) = tools.plan_status()["issues"]
     assert tools.show_plan()["issues"] == [issue]
     assert issue["code"] == "waiting" and issue["next"] == "wait"
+    assert issue["target"] == {"widget": "jobs", "element": "status", "source": "qml:Jobs.qml#jobs"}
     assert issue["step"] == 1 and issue["waiting_for"] == ["finished(job=42)"]
     session.tracker.pause(state)
     assert _waiting_issues(state) == [issue]

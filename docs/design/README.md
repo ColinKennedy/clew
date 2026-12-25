@@ -225,8 +225,8 @@ a splitter or judge. It still required review.
 
 | Problem | Decision and limits |
 |---|---|
-| Authors may want to require specific warnings before repeating an action. | [Proposed Gherkin repeat policy](host-recovery-plan.md#strict-lint-for-repeat-prompts) allows a generic warning by default. `clew lint --strict` would require the message and confirmation label on protected actions. |
-| A chatbot can lose the reason a plan stopped or repeat a step. | [Review the proposed recovery contract and six PRs](host-recovery-plan.md). [Offline experiments](host-recovery-plan.md#offline-experiment-results) favor exact prerequisites and host-verified results over a second YAML input list. See the [original investigation](host-rejections.md). |
+| Authors may want to require specific warnings before repeating an action. | [Gherkin repeat policy](host-recovery-plan.md#strict-lint-for-repeat-prompts) allows a generic warning by default. `clew lint --strict` requires the message and confirmation label on protected actions. |
+| A chatbot can lose the reason a plan stopped or repeat a step. | [Recovery contract and examples](host-recovery-plan.md) and [results by PR](host-recovery-plan.md#implementation-results). [Offline experiments](host-recovery-plan.md#offline-experiment-results) favor exact prerequisites and host-verified results over a second YAML input list. See the [original investigation](host-rejections.md). |
 | Reviewing a shot could disrupt a user’s layout or repeat an action. | [Layout and playback regression checklist](layout-regressions.md) covers placement, visibility, row scrolling and Next during animation. |
 | A user may want only part of a walkthrough. | [Write one scenario per user goal](scenario-scope.md) and name reusable chunks in longer workflows. The effect of scenario length on matching remains unmeasured. |
 | Some scenarios should reach only certain features, such as the picker or tests. | [Tag a scenario with `@only:` or `@hide:`](scenario-visibility.md). See the [implementation and regression checks](scenario-visibility-plan.md#implementation-results). |

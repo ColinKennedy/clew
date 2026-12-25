@@ -392,6 +392,22 @@ def _gaps_json(
 
 def _waiting_issues(state: TrackerState) -> list[dict[str, object]]:
     """Report a pending observation while waiting or on a detour, never after arrival."""
+    def location(index: int) -> dict[str, object]:
+        planned = state.steps[index].planned
+        details: dict[str, object] = {"step": index + 1, "ref": planned.ref}
+        if planned.step and (target := planned.step.action_target or planned.step.look_target):
+            details["target"] = target_details(target, state.bindings)
+        return details
+
+    if state.current is not None and state.status in (PlanStatus.ACTIVE, PlanStatus.PAUSED):
+        tracked = state.steps[state.current]
+        attempt = state.attempts.get(tracked.key)
+        if attempt and attempt.get("manual"):
+            return [{
+                "code": "waiting", "next": "wait", **location(state.current),
+                "attempt_id": attempt["id"],
+                "guidance": "Wait for the user's action and check its receipt. Do not run it.",
+            }]
     if not state.waiting_for or state.status not in (PlanStatus.WAITING, PlanStatus.PAUSED):
         return []
     issue: dict[str, object] = {
@@ -406,7 +422,7 @@ def _waiting_issues(state: TrackerState) -> list[dict[str, object]]:
         key = state.last_done
         index = next((i for i, step in enumerate(state.steps) if step.key == key), None)
     if index is not None:
-        issue.update(step=index + 1, ref=state.steps[index].planned.ref)
+        issue.update(location(index))
     return [issue]
 
 
