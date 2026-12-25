@@ -494,6 +494,17 @@ Check the result of `PlanTools.propose_plan` in this order.
 
 For Python callers the same fields are `plan.cancelled` and
 `plan.handoff`. Check them before calling `Session.start_plan`.
+
+When a plan has no guided steps, use the issue code to decide how to continue.
+For `blocked_by_pin`, the handoff's `pin` identifies the conflicting lock,
+`ref` names the step, and `target` identifies the control. Its optional
+`source` is the Python class or QML reference from the scenario. The full
+`pins` list includes other locks that may be unrelated. Ask the user to do
+the action or release the lock. Do not use the source to bypass a pin.
+For `unverified_route`, check the current screen before trying another
+route. For `no_match`, check which other host tools can handle the request
+within the same constraints.
+
 If the host accepts replies during a review, check
 `clew.is_withdrawal(message)` before treating a reply as a slot value
 or a correction. Call `session.discard()` to close that review.
