@@ -119,6 +119,8 @@ class PhraseResolution:
     """Selection kinds the matched action leaves intact for subsequent phrases."""
     qualifier: str | None = field(default=None, kw_only=True)
     """Confirm a recognized selection qualifier and supply its exact row ID in selections."""
+    display_choices: Mapping[str, tuple[str, ...]] = field(default_factory=dict, kw_only=True)
+    """Decline the match and offer only host-verified IDs safe to show for a requested slot."""
 
 
 PhraseResolver = Callable[[PhraseMatch, ObservedState], PhraseResolution | None]

@@ -492,6 +492,23 @@ Check the result of `PlanTools.propose_plan` in this order.
    `guidance` describe only the missing parts. A known step missing a
    value can still use the normal gap filler.
 
+For an uncertain request, read the first entry in `issues` before
+offering a replacement. An `unverified_request` keeps the full original
+wording for clarification. An `unverified_target` asks the host to
+verify a record. When available, `slot` and `value` describe the requested
+ID and `parent` gives the relevant selection context. Never assume
+that an ID belongs to that parent merely because the two appear together.
+
+If two records share a name, the host resolver can decline the match
+with `PhraseResolution(display_choices={"song": ("song-12", "song-27")})`.
+Only include verified IDs that this user may see. This returns an
+`ambiguous_target` issue with `next` set to `supply_choice` and the
+approved `choices`. Ask the user and propose the full request again
+with the selected ID. Nothing in the declined route runs. A reviewed
+delegated choice can also have this issue, with a step number and no
+list of suggestions. Supply the missing parent first if requested.
+The agent must never promote a sample or an inferred spelling to a choice.
+
 For Python callers the same fields are `plan.cancelled` and
 `plan.handoff`. Check them before calling `Session.start_plan`.
 

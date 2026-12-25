@@ -43,6 +43,7 @@ from clew._commands import CommandIndex
 from clew._korean import is_korean
 from clew._nearest import Nearest
 from clew._phrase_text import withdrawn
+from clew._request_issues import TargetCheck, failed_check
 from clew._route_issues import target_details
 from clew.binding import bind_step, slots_of
 from clew.config import EXPERIMENTAL_CATEGORIES, Matching, RankingConfig, RankingConfigData
@@ -380,6 +381,8 @@ class Plan:
     """Slot values read from the user's words by ranked search. They can change in review."""
     unsafe_samples: frozenset[str] = field(default=frozenset(), kw_only=True)
     """Slots whose sample value would go against a name the user typed. Ask instead."""
+    target_check: TargetCheck | None = field(default=None, kw_only=True, repr=False)
+    """Evidence for a refused record check. These values are never executable bindings."""
     trace: RankingTrace | None = None
     """Ranking trace (JSON-serializable) when planned with ``trace=True``."""
     request: str = ""
@@ -409,6 +412,8 @@ class Plan:
         pins = {(str(p.target), p.scope.value) for s in self.steps for p in s.pins}
         return {
             "request": self.request or " then ".join(self.intents),
+            **(self.target_check.evidence() if self.target_check and reason == "unverified_target"
+               else {}),
             "reason": reason,
             "detail": _HANDOFF_REASONS[reason],
             "pins": [{"target": t, "scope": scope} for t, scope in sorted(pins)],
@@ -1050,6 +1055,8 @@ class Planner:
                 )
             if matches is not None or self.itemizer is None:
                 local = self._local(matches or (), state, request, trace)
+                if local.target_check and local.target_check.choice_required:
+                    return replace(local, ui_preferences=_preferences(ui_preferences))
                 if (
                     checked and matches and local.gaps and not owned
                     and self._needs_context(matches, state)
@@ -1318,6 +1325,14 @@ class Planner:
                     planned, step=checked.step, facts=checked.facts, guard=checked.guard
                 )
                 return replace(plan, steps=(bound,), bindings=route.bindings)
+            if route.target_check and route.target_check.choice_required:
+                gap = PlannedStep(
+                    StepKind.GAP, StepRole.INTENT, request, (0,), pins=state.pins,
+                )
+                return replace(
+                    plan, steps=(gap,), handoff_reason=route.failure,
+                    target_check=route.target_check, score=self.config.gap_score,
+                )
         return replace(plan, unsafe_samples=frozenset({kind}))
 
     @traced("clew.planner.replan")
@@ -1917,6 +1932,7 @@ class Planner:
             detail,
             request,
             bindings=route.bindings if complete else {},
+            target_check=route.target_check,
             deferred_slots=frozenset(route.deferred_slots) if complete else frozenset(),
             requires_review=complete and any(m.approximate for m in matches),
             handoff_reason=reason,
@@ -1943,6 +1959,7 @@ class _PhraseRoute:
         self.bindings: dict[str, str] = {}
         self._current_bindings: dict[str, str] = {}
         self._varying_slots: set[str] = set()
+        self.target_check: TargetCheck | None = None
         self.deferred_slots: set[str] = set()
         self.failure = "unverified_route"
         self.block: _PinBlock | None = None
@@ -2039,17 +2056,15 @@ class _PhraseRoute:
                     literal = resolve(match.literal, self.state)
                     annotate(clew_resolved=literal is not None)
                 if literal is not None:
-                    self.failure = "unverified_target"
-                    return False
+                    return self._refuse_target(match.literal, literal)
             with outside("clew.plugin.resolve_phrase", clew_step=match.ref):
                 checked = resolve(match, self.state)
                 annotate(clew_resolved=checked is not None)
         if (
-            checked is None or checked.qualifier != match.qualifier
+            checked is None or checked.display_choices or checked.qualifier != match.qualifier
             or any(checked.bindings.get(k) != v for k, v in match.values.items())
         ):
-            self.failure = "unverified_target"
-            return False
+            return self._refuse_target(match, checked)
         if checked.answer is not None and not final:
             return False
         if match.qualifier:
@@ -2112,6 +2127,15 @@ class _PhraseRoute:
                 return False
             needed.update(step.requires)
         return True
+
+    def _refuse_target(self, match: PhraseMatch, checked: PhraseResolution | None) -> bool:
+        """Keep diagnostics without allowing any part of the refused route to execute."""
+        scenario, _, name = match.ref.rpartition("/")
+        self.failure = "unverified_target"
+        self.target_check = failed_check(
+            self.lib.steps[scenario, name], match, self.state, checked, self.planner.text_slots,
+        )
+        return False
 
     def _new_owner(self, match: PhraseMatch, checked: PhraseResolution) -> bool:
         """Repeat a child selection or look only after selecting a different owner."""
