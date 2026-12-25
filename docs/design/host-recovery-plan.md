@@ -1222,3 +1222,13 @@ tracker and contract run passed 229 tests. The [QML suite](../../tests/test_qml_
 passed 38 tests. A host must still attest the complete inputs and exact
 operation. The test host uses in-memory records. No guarantee survives
 an unrecorded crash or an unrelated write outside the driver.
+
+### PR 2 — route selection
+
+The single shot-list pin now reports the blocked filter instead of
+offering a render. The same request with three pins also stops. An
+explicit render and a valid second surface still work. See [pinned
+routes](pinned-route-recovery.md) and [host checks](../../tests/test_route_issues.py).
+The combined route, handoff and receipt check passed 486 tests.
+The guard checks authored terminal outcomes. Equivalent results do
+not prove that all intermediate effects are equal.

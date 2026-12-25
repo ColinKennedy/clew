@@ -122,3 +122,18 @@ def test_unrelated_pin_is_not_the_reason_for_a_miss_or_unverified_route():
         issue, = route_issues(plan)
         assert issue["code"] == code and issue["next"] == action
         assert "pin" not in issue and "target" not in issue
+
+
+def test_host_sees_why_the_route_stopped_without_parsing_a_trace():
+    from clew import PlanTools, PlanTracker
+    from clew.session import Session
+    from fakes import FakeDriver
+
+    driver = FakeDriver(replace(START, pins=frozenset({Pin(Target("shot_list"))})))
+    search = ranked(load_library(SCENARIOS))
+    tools = PlanTools(Session(search, PlanTracker(driver), SimpleNamespace()))
+    result = tools.propose_plan(OPEN)
+    assert result["issues"] == tools.show_plan()["issues"] == tools.plan_status()["issues"]
+    assert result["issues"][0]["code"] == "blocked_by_pin"
+    assert "unpin" in result["guidance"] and "your own tools" not in result["guidance"]
+    assert not driver.executed
