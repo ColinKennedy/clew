@@ -73,6 +73,16 @@ def _decision(session: Session, state: TrackerState) -> dict[str, object]:
         if planned.step and (target := planned.step.action_target or planned.step.look_target):
             choice["target"] = target_details(target, state.bindings)
         issues.append(choice)
+    if question and question.pins and not issues:
+        current = state.steps[question.step].planned
+        conflict: dict[str, object] = {
+            "code": "blocked_by_pin", "next": "ask_user", "guidance": question.text,
+            "step": question.step + 1, "ref": current.ref, "yes_effect": "recheck_pin",
+            "pins": [{"target": str(p.target), "scope": p.scope.value} for p in question.pins],
+        }
+        if current.step and (target := current.step.action_target or current.step.look_target):
+            conflict["target"] = target_details(target, state.bindings)
+        issues.append(conflict)
     pending = remaining(
         state.intents, [s.planned for s in state.steps],
         frozenset(i for i, s in enumerate(state.steps) if s.done),
@@ -84,12 +94,18 @@ def _decision(session: Session, state: TrackerState) -> dict[str, object]:
         if step and (target := step.action_target or step.look_target):
             issue["target"] = target_details(target, state.bindings)
         issues.append(issue)
+    effect = issues[0].get("yes_effect") if issues and question else None
+    if question and not effect:
+        effect = {
+            "resume_offer": "resume", "resume": "approve_changes",
+            "no_room": "allow_temporary_move",
+        }.get(question.kind.value)
     issues.extend(p for p in pending if not gap or p["step"] != gap.step + 1)
     return {
         "issues": issues,
         "uncovered_intents": [p["intent"] for p in pending],
         "guidance": issues[0]["guidance"] if issues else None,
-        "yes_effect": issues[0].get("yes_effect") if issues and question else None,
+        "yes_effect": effect,
         "question": question.text if question else None,
         "question_kind": question.kind.value if question else None,
         "question_step": question.step + 1 if question else None,

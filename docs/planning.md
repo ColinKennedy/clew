@@ -1156,3 +1156,18 @@ Keep the provider available for generated IDs. Without it a protected
 action can still use confirmation, but an unverified output blocks
 progress. No YAML reuse fields are needed. See the
 [authoring guide](getting_started.md#ask-before-repeating-an-action).
+
+## Recover a partially covered plan
+
+Keep the ordered `uncovered_intents` on the proposal and on running status
+reads. Each `partial_coverage` issue identifies the one-based intent and
+the step that needs host help. Two identical requests can occupy different
+positions. Do not repeat the guided prefix. After a gap is resolved or
+explicitly skipped, refresh the list before doing more work.
+
+When a gap is active, use its more specific issue. A `missing_requirement`
+lists the slots or facts to supply. A `gap_unverified` means success could
+not be established. Check `yes_effect` before calling `answer_plan`.
+`skip_if_still_unverified` can skip unfinished work, while `recheck_only`
+requires the actual choice or user action. A pin question asks for a
+fresh check and does not grant permission to remove the lock.

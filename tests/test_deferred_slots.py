@@ -185,6 +185,8 @@ def test_failed_lookups_can_be_recovered_with_a_manual_binding(workflow, binding
     tools.advance_plan()
     blocked = tools.advance_plan()
     assert blocked["status"] == "asking" and blocked["bindings"] == {}
+    assert blocked["issues"][0]["slots"] == ["shot"]
+    assert blocked["issues"][0]["code"] == "missing_requirement"
     [gap] = tools.show_plan()["gaps"]
     assert gap["step"] == 2 and gap["slots"] == ["shot"] and gap["awaiting_reply"]
     assert [s.id for s in driver.executed] == ["project"]

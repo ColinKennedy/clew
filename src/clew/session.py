@@ -1142,8 +1142,8 @@ class Session:
                     if not filled.ok and filled.defer_until:
                         return filled
                     values = self._observed_choice(slot, self._observe()) if filled.ok else None
-        except Exception as error:
-            self._fill_detail = str(error)
+        except Exception:
+            self._fill_detail = "The host could not resolve the requested choice."
             return None
         if not values or not isinstance(values, Mapping):
             return None
