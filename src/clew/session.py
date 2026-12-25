@@ -14,7 +14,7 @@ from clew.config import Matching
 from clew.handoff import SessionLock, outside
 from clew.model import Fact, ObservedState, Step
 from clew.phrases import is_withdrawal, selected_ids
-from clew.planning import Plan, PlannedStep, Planner
+from clew.planning import Plan, PlannedStep, Planner, RevisionNeedsGuidance
 from clew.plugins import (
     DriverError,
     GapFiller,
@@ -78,6 +78,14 @@ class Proposal:
     """Indexes of completed steps retained from an earlier run of this plan."""
     progress: Mapping[int, StepProgress] = field(default_factory=dict)
     """Execution outcomes of retained steps, indexed by their position in this proposal."""
+
+
+@dataclass(frozen=True)
+class RevisionFeedback:
+    """Rejected indexes belong to the old plan. A reason means it is still current."""
+
+    rejected: tuple[int, ...]
+    reason: str | None = None
 
 
 _P = ParamSpec("_P")
@@ -359,6 +367,7 @@ class Session:
         self._fill_detail = ""
         self._pending_gap: GapRequest | None = None
         self.proposal: Proposal | None = None
+        self.revision_feedback: RevisionFeedback | None = None
         self._typed: dict[str, str] = {}
         self._plan: Plan | None = None  # the plan that is running now
         self._resume: TrackerState | None = None  # a running plan that is being revised
@@ -525,7 +534,14 @@ class Session:
             # Selections passed by the chat are context, not an answer.
             self._typed = {}
         self._resume, self._carry = None, {}
-        return self._propose(plan, 0)
+        proposal = self._propose(plan, 0)
+        self._review_feedback(None)
+        return proposal
+
+    def _review_feedback(self, feedback: RevisionFeedback | None) -> None:
+        """Keep feedback with this request, including when the host binds a slot."""
+        state_change("session.revision_feedback", self.revision_feedback, feedback)
+        self.revision_feedback = feedback
 
     @traced("clew.session.revise")
     @_serialized
@@ -559,7 +575,7 @@ class Session:
             denied_plan = self.latest_denied_plan
         if denied_plan is not None:
             archived, _ = self._denied_plan(denied_plan)
-            return self._new_proposal(
+            fresh = self._new_proposal(
                 self.planner.replan(
                     archived, rejected, self._observe(), note=note, fresh=True,
                     revised_intents=revised_intents, require_guidance=require_guidance,
@@ -568,6 +584,8 @@ class Session:
                 ),
                 None,
             )
+            self._review_feedback(RevisionFeedback(tuple(sorted(set(rejected)))))
+            return fresh
         if proposal is not None:
             base, done, revision = proposal.plan, proposal.done, proposal.revision + 1
             carry = self._carry
@@ -584,12 +602,17 @@ class Session:
         else:
             raise ValueError("there is no plan to revise")
         ran = [base.steps[i].ref for i in done if base.steps[i].step is not None]
-        plan = self.planner.replan(
-            base, rejected, self._observe(), note=note, ran=ran,
-            revised_intents=revised_intents, require_guidance=require_guidance,
-            ui_preferences=ui_preferences, completed=done,
-            matching=self.default_matching if matching is None else matching,
-        )
+        feedback = RevisionFeedback(tuple(sorted(set(rejected))))
+        try:
+            plan = self.planner.replan(
+                base, rejected, self._observe(), note=note, ran=ran,
+                revised_intents=revised_intents, require_guidance=require_guidance,
+                ui_preferences=ui_preferences, completed=done,
+                matching=self.default_matching if matching is None else matching,
+            )
+        except RevisionNeedsGuidance as error:
+            self._review_feedback(replace(feedback, reason=str(error)))
+            raise
         if proposal is None and state is not None:
             self._typed = {**state.bindings, **self._typed}
             if state.status is not PlanStatus.DONE:
@@ -601,7 +624,9 @@ class Session:
         for slot, value in plan.typed_values.items():
             if base.typed_values.get(slot) != value:
                 self._typed.pop(slot, None)  # the correction names a newer record
-        return self._propose(plan, revision)
+        revised = self._propose(plan, revision)
+        self._review_feedback(feedback)
+        return revised
 
     @property
     def latest_denied_plan(self) -> int | None:
@@ -635,6 +660,7 @@ class Session:
         self.state, self._plan, self._pending_gap = None, None, None
         self._reapproved = None
         self._typed.clear()
+        self._review_feedback(None)
         self.views.clear()
         state_change(f"session.denied_plan.{number}", "approved", "denied")
         return number
@@ -670,6 +696,7 @@ class Session:
         if self.proposal is not None:
             state_change("session.proposal", self.proposal.revision, "discarded")
         self.proposal, self._resume, self._carry = None, None, {}
+        self._review_feedback(None)
         self.views._prune()
 
     @traced("clew.session.approve")
@@ -681,6 +708,9 @@ class Session:
             raise ValueError("there is no proposed plan to approve")
         if proposal.plan.cancelled:
             raise ValueError("The request was cancelled. There is nothing to approve.")
+        if self.revision_feedback and self.revision_feedback.reason:
+            raise ValueError("Resolve the pending correction before approving this plan.")
+        self._review_feedback(None)
         state_change("session.proposal", proposal.revision, "approved")
         if proposal.plan.requires_review:
             proposal = replace(proposal, plan=replace(proposal.plan, requires_review=False))
@@ -837,6 +867,7 @@ class Session:
                         values.setdefault(slot, scenario.examples[0][slot])
             bindings = values
         preserve_previews = self.proposal is not None and self.proposal.plan is plan
+        self._review_feedback(None)
         self.proposal, self._resume, self._carry = None, None, {}
         self._plan = plan
         self._reapproved = None

@@ -396,6 +396,44 @@ def test_tools_round_trip_with_one_based_numbers(library, index) -> None:
     assert tools.plan_status()["steps"]
 
 
+def test_pending_rejection_uses_original_numbers_until_corrected(library, index) -> None:
+    session = make_session(library, index)
+    tools = PlanTools(session)
+    tools.propose_plan("open a shot, show versions, then play")
+    original = session.proposal
+    assert original is not None
+    rejected = [i for i, step in enumerate(original.plan.steps, 1) if 2 in step.intent_indices]
+    note = "Open the task list instead of playing the version."
+    result = tools.revise_plan(rejected, note)
+    assert session.proposal is original
+    for reply in [result, tools.show_plan(), tools.plan_status(), tools.set_slots({"shot": "sh1"})]:
+        assert reply["revision_applied"] is False
+        issue = reply["issues"][0]
+        assert issue["code"] == "step_rejected" and issue["next"] == "revise"
+        assert issue["rejected_steps"] == rejected
+        assert "revised_intents" in issue["guidance"]
+    with pytest.raises(ValueError, match="pending correction"):
+        session.approve()
+    revised = tools.revise_plan(rejected, note, [*INTENTS[:2], "open the task list"])
+    assert revised["revision_applied"] is True
+    assert not any(i["code"] == "step_rejected" for i in tools.show_plan()["issues"])
+
+
+def test_failed_revision_of_denied_plan_stays_with_its_id(library, index) -> None:
+    tools = PlanTools(make_session(library, index))
+    tools.propose_plan("open a shot, show versions, then play")
+    tools.approve_plan()
+    denied = tools.deny_plan()["denied_plan"]
+    tools.propose_plan("another request")
+    before = tools.show_plan()
+    tools.session.planner.itemizer = SimpleNamespace(itemize=lambda text: [text])
+    failed = tools.revise_plan([3], "Synchronize the quantum toaster.", denied_plan=denied)
+    assert failed["revision_applied"] is False and failed["denied_plan"] == denied
+    assert failed["issues"][0]["code"] == "step_rejected"
+    assert failed["steps"] == []
+    assert tools.show_plan() == before
+
+
 def test_revision_reports_the_corrected_intent_when_no_scenario_covers_it(library, index) -> None:
     session = make_session(library, index)
     tools = PlanTools(session)
@@ -412,6 +450,14 @@ def test_revision_reports_the_corrected_intent_when_no_scenario_covers_it(librar
     assert result["revision"] == 1
     assert result["uncovered_intents"] == [replacement]
     assert isinstance(result["guidance"], str) and replacement in result["guidance"]
+    for reply in (result, tools.show_plan(), tools.plan_status()):
+        assert reply["revision_applied"] is True
+        issue = reply["issues"][0]
+        assert issue["code"] == "step_rejected" and "rejected_steps" not in issue
+        assert issue["previous_rejected_steps"] == rejected
+        assert issue["uncovered_intents"] == [replacement]
+    tools.approve_plan()
+    assert not any(i["code"] == "step_rejected" for i in tools.show_plan()["issues"])
 
 
 def test_tool_errors_are_tool_failures(library, index) -> None:
