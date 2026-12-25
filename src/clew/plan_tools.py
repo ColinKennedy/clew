@@ -13,6 +13,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import NotRequired, TypedDict, get_args
 
+from clew._request_issues import request_issues
 from clew._route_issues import route_issues, target_details
 from clew.authoring import Handler, ToolDef, ToolFailure
 from clew.binding import bind_text, slots_of
@@ -57,11 +58,22 @@ def _running_issues(state: TrackerState) -> list[dict[str, object]]:
     return [issue]
 
 
-def _decision(state: TrackerState) -> dict[str, object]:
+def _decision(session: Session, state: TrackerState) -> dict[str, object]:
     """Keep tool responses and both status reads consistent."""
     question = state.question
+    issues = _running_issues(state)
+    if not issues and session.pending_choice and question:
+        planned = state.steps[question.step].planned
+        choice: dict[str, object] = {
+            "code": "ambiguous_target", "next": "supply_choice", "slot": session.pending_choice,
+            "step": question.step + 1, "ref": planned.ref, "guidance": question.text,
+            "yes_effect": "recheck_only",
+        }
+        if planned.step and (target := planned.step.action_target or planned.step.look_target):
+            choice["target"] = target_details(target, state.bindings)
+        issues.append(choice)
     return {
-        "issues": _running_issues(state),
+        "issues": issues,
         "question": question.text if question else None,
         "question_kind": question.kind.value if question else None,
         "question_step": question.step + 1 if question else None,
@@ -176,7 +188,7 @@ def _plan_json(plan: Plan, values: Mapping[str, object] | None = None) -> dict[s
     missing = _uncovered_intents(plan)
     packet = plan.handoff
     return {
-        "issues": route_issues(plan),
+        "issues": route_issues(plan) or request_issues(plan),
         "covered": len(missing) < len(plan.intents),
         "uncovered_intents": missing,
         "guidance": _guidance(plan, missing, packet),
@@ -707,7 +719,7 @@ class PlanTools:
                 choice,
             ),
             "status": state.status.value,
-            **_decision(state),
+            **_decision(session, state),
             "pending_choice": choice,
             "rejected": [r.ref for r in state.rejections],
             "covered": any(s.planned.step is not None for s in state.steps),
@@ -752,7 +764,7 @@ class PlanTools:
             **result,
             **self._position(),
             "status": state.status.value,
-            **_decision(state),
+            **_decision(self.session, state),
             "bindings": dict(state.bindings),
             "deferred_slots": sorted(state.deferred_slots - state.bindings.keys()),
             "steps": [

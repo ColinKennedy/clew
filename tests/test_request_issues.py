@@ -55,6 +55,8 @@ def test_host_approved_duplicate_names_never_auto_select():
     tools = PlanTools(Session(p, PlanTracker(driver, library=p.lib), FakeGapFiller(driver)))
     tools.configure_auto_run(10)
     refusal = tools.propose_plan("open song Echo then play the preview")
+    assert refusal["issues"] == tools.plan_status()["issues"] == tools.show_plan()["issues"]
+    assert refusal["issues"][0]["choices"] == ["Ab3", "Ab4"]
     assert not refusal["auto_started"] and not refusal["bindings"] and not driver.executed
     assert tools.session.proposal
     [issue] = request_issues(tools.session.proposal.plan)
