@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from threading import Lock
@@ -29,7 +30,8 @@ from mcp.server.mcpserver import (  # type: ignore[import-not-found,unused-ignor
 from mcp.server.mcpserver.exceptions import (  # type: ignore[import-not-found,unused-ignore]
     ToolError,
 )
-from pydantic import BaseModel, Field, StrictBool, StrictFloat  # type: ignore[import-not-found,unused-ignore]
+from mcp_types import CallToolResult, InputRequiredResult  # type: ignore[import-not-found,unused-ignore]
+from pydantic import BaseModel, Field, StrictBool, StrictFloat, StrictInt, ValidationError  # type: ignore[import-not-found,unused-ignore]
 
 from clew.authoring import AuthoringTools, ToolFailure, folder_sink
 from clew.config import DEFAULT_CATEGORIES, EXPERIMENTAL_CATEGORIES, Matching
@@ -42,6 +44,10 @@ from clew.telemetry import configure_from_env, extract_context, span, state_chan
 __all__ = ["build_server", "main", "register", "register_planning"]
 
 _Result = dict[str, object]
+
+
+class _IssueError(ToolError):
+    """A deliberate ClewKit refusal with a JSON body for the MCP error channel."""
 
 _Category = Annotated[str, Field(json_schema_extra={
     "enum": [*DEFAULT_CATEGORIES, *EXPERIMENTAL_CATEGORIES]
@@ -80,6 +86,8 @@ def _run(name: str, ctx: Context | None, call: Callable[[], _Result]) -> _Result
         try:
             return call()
         except (ToolFailure, PlanningBusy) as error:
+            if error.issues:
+                raise _IssueError(json.dumps({"issues": error.issues}, ensure_ascii=False)) from error
             raise ToolError(str(error)) from error
 
 
@@ -277,7 +285,7 @@ def register_planning(
 
     @mcp.tool()
     async def revise_plan(
-        rejected_steps: list[int], note: str = "", revised_intents: list[str] | None = None,
+        rejected_steps: list[StrictInt], note: str = "", revised_intents: list[str] | None = None,
         *, ui_preferences: list[str] | None = None, matching: Matching | None = None,
         denied_plan: int | None = None, ctx: Context,
     ) -> _Result:
@@ -350,7 +358,7 @@ def register_planning(
         return await run("supply_gap_input", ctx, lambda: tools.supply_gap_input(text))
 
     @mcp.tool()
-    async def continue_at_step(step: int, *, ctx: Context) -> _Result:
+    async def continue_at_step(step: StrictInt, *, ctx: Context) -> _Result:
         """Continue the plan at step `step` from wherever the user is now, even after a detour.
         Only what that step needs is fixed; the user's screen is never forced back."""
         return await run("continue_at_step", ctx, lambda: tools.continue_at_step(step))
@@ -358,21 +366,21 @@ def register_planning(
     if tools.session.views.supported:
 
         @mcp.tool()
-        async def restore_plan_view(step: int, *, ctx: Context) -> _Result:
+        async def restore_plan_view(step: StrictInt, *, ctx: Context) -> _Result:
             """Restore a saved view from show_plan (0 for start). Leave progress unchanged."""
             return await run("restore_plan_view", ctx, lambda: tools.restore_plan_view(step))
 
     if tools.session.views.previews_supported:
 
         @mcp.tool()
-        async def view_plan_step(step: int, *, ctx: Context) -> _Result:
+        async def view_plan_step(step: StrictInt, *, ctx: Context) -> _Result:
             """Show a numbered step from the live screen without executing the step."""
             return await run("view_plan_step", ctx, lambda: tools.view_plan_step(step))
 
         if tools.session.views.supported:
 
             @mcp.tool()
-            async def restore_step_view(step: int, *, ctx: Context) -> _Result:
+            async def restore_step_view(step: StrictInt, *, ctx: Context) -> _Result:
                 """Restore the first preview of a numbered step. Leave progress unchanged."""
                 return await run("restore_step_view", ctx, lambda: tools.restore_step_view(step))
 
@@ -533,13 +541,38 @@ def _register_refinement(
         )
 
 
+class _ClewServer(MCPServer[None]):
+    """Normalize SDK validation failures that occur before any tool handler runs."""
+
+    async def call_tool(
+        self, name: str, arguments: dict[str, object], context: Context[None] | None = None,
+    ) -> CallToolResult | InputRequiredResult:
+        try:
+            return await super().call_tool(name, arguments, context)
+        except ToolError as error:
+            # The SDK adds a prose prefix around handler errors. Keep our JSON parseable.
+            if isinstance(error.__cause__, _IssueError):
+                raise ToolError(str(error.__cause__)) from error
+            if not isinstance(error.__cause__, ValidationError):
+                raise
+            # Only the field path is safe to return. The SDK message can echo rejected values.
+            problem = error.__cause__.errors(include_input=False)[0]
+            argument = ".".join(map(str, problem["loc"]))
+            issue = {
+                "code": "invalid_input", "tool": name, "argument": argument,
+                "next": "correct_input",
+                "guidance": f"Check {argument} against the {name} input schema.",
+            }
+            raise ToolError(json.dumps({"issues": [issue]})) from error
+
+
 def build_server(
     tools: AuthoringTools, *, name: str = "clewkit", plan: PlanTools | None = None,
     refinement: Refinement | None = None, allow_inline_refinement: bool = False,
 ) -> MCPServer[None]:
     """ClewKit's own server with the authoring tools registered, plus the plan-review tools
     when the host passes ``plan`` (they need a live ``Session``)."""
-    mcp: MCPServer[None] = MCPServer(
+    mcp: MCPServer[None] = _ClewServer(
         name=name,
         title="ClewKit scenario authoring",
         instructions=(

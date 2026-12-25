@@ -19,6 +19,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from clew.handoff import PlanningBusy
 from clew.lint import Catalog
 from clew.model import Fact, ObservedState
 from clew.recording import Draft, Recorder
@@ -37,7 +38,20 @@ Sink = Callable[[str, str, str], str]
 
 
 class ToolFailure(ValueError):
-    """A tool call that can't be done. The message says what to change."""
+    """A tool call that can't be done. Structured issues apply only to this call."""
+
+    def __init__(self, message: str, *, issue: dict[str, object] | None = None) -> None:
+        super().__init__(message)
+        self._issue = issue
+
+    @property
+    def issues(self) -> list[dict[str, object]]:
+        """Preserve a refusal raised by a nested session even through a tool wrapper."""
+        if self._issue:
+            return [dict(self._issue)]
+        if isinstance(self.__cause__, PlanningBusy | ToolFailure):
+            return self.__cause__.issues
+        return []
 
 
 @dataclass(frozen=True)

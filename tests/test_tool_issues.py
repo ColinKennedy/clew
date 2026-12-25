@@ -1,0 +1,119 @@
+"""A failed call explains how to recover without mutating the plan."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from dataclasses import replace
+
+import pytest
+
+from clew import AuthoringTools, Fact, PlanTools, handoff
+from clew.authoring import ToolFailure
+from clew.model import Step
+from clew.plan_tools import _waiting_issues
+from clew.planning import Plan, PlannedStep, StepKind, StepRole
+from clew.tracking import PlanStatus
+from test_reentry import Host, drive, make_session
+
+
+def test_pending_wait_clears_on_arrival_after_a_detour():
+    host = Host()
+    session = make_session(host)
+    ready = Fact.of("finished", job="42")
+    step = Step("wait", results_in=frozenset({ready}), wait_for_result=True)
+    planned = PlannedStep(StepKind.GUIDED, StepRole.MATCH, "wait", (0,), "jobs", step)
+    session.start_plan(Plan(("wait",), (planned,), 1.0))
+    state = session.state
+    assert state.status == PlanStatus.WAITING
+    (issue,) = _waiting_issues(state)
+    assert issue["code"] == "waiting" and issue["next"] == "wait"
+    assert issue["step"] == 1 and issue["waiting_for"] == ["finished(job=42)"]
+    session.tracker.pause(state)
+    assert _waiting_issues(state) == [issue]
+    host.facts.add(ready)
+    session.external_update()
+    assert state.status == PlanStatus.OFFERED
+    assert not _waiting_issues(state)
+    assert "execute" not in host.calls
+
+
+def test_async_last_step_reports_position_instead_of_its_internal_key():
+    session = make_session(Host())
+    step = Step("submit", action="submit")
+    planned = PlannedStep(StepKind.GUIDED, StepRole.MATCH, "submit", (0,), "jobs", step)
+    state = session.tracker.start(Plan(("submit",), (planned,), 1.0))
+    state.steps[0] = replace(state.steps[0], key=17)
+    session.tracker.run(state)
+    state.waiting_for = frozenset({Fact.of("finished", job="42")})
+    state.status = PlanStatus.WAITING
+    assert _waiting_issues(state)[0]["step"] == 1
+
+
+@pytest.mark.parametrize("arguments", [
+    {}, {"step": True}, {"step": "1"}, {"step": -1}, {"step": 1.9},
+    {"step": 8}, {"step": 1, "extra": True},
+])
+def test_invalid_calls_never_dispatch_or_change_progress(arguments):
+    host = Host()
+    session = make_session(host)
+    drive(session, "execute")
+    tools = PlanTools(session)
+    before = session.state.to_dict()
+    with pytest.raises(ToolFailure) as caught:
+        tools.call("continue_at_step", arguments)
+    (issue,) = caught.value.issues
+    assert issue["code"] == "invalid_input"
+    assert issue["next"] == "correct_input"
+    assert issue["tool"] == "continue_at_step"
+    if arguments.get("step") == 8:
+        assert issue["received"] == 8 and issue["allowed_range"] == [1, 1]
+    assert session.state.to_dict() == before
+    assert host.calls.count("execute") == 1
+
+
+def test_busy_is_a_call_failure_and_the_same_tool_works_after_the_plugin_finishes():
+    host = Host("fill")
+    session = make_session(host)
+    tools = PlanTools(session)
+
+    def recurse():
+        with pytest.raises(ToolFailure) as refused:
+            tools.call("propose_plan", {"request": "open the shot"})
+        (issue,) = refused.value.issues
+        assert issue["code"] == "planning_busy" and issue["operation"] == "gap_filler"
+        assert issue["next"] == "finish_plugin"
+
+    host.during = recurse
+    drive(session, "fill")
+    assert session.proposal is None
+    assert tools.propose_plan("open the shot")["steps"]
+
+
+def test_mcp_errors_are_json_text_without_rejected_strings(monkeypatch):
+    pytest.importorskip("mcp")
+    from mcp.server.mcpserver.exceptions import ToolError
+
+    from clew.mcp_server import build_server
+
+    monkeypatch.setattr(handoff, "_GRACE", 0.01)
+    host = Host()
+    session = make_session(host)
+    drive(session, "execute")
+    server = build_server(AuthoringTools(), plan=PlanTools(session))
+
+    async def error(name, args):
+        with pytest.raises(ToolError) as rejected:
+            await server.call_tool(name, args)
+        assert "private-content" not in str(rejected.value)
+        (issue,) = json.loads(str(rejected.value))["issues"]
+        return issue
+
+    for args in ({}, {"step": True}, {"step": "private-content"}, {"step": 8}):
+        issue = asyncio.run(error("continue_at_step", args))
+        assert issue["code"] == "invalid_input" and issue["argument"] == "step"
+    with session.lock, handoff.outside("clew.plugin.gap_filler"):
+        issue = asyncio.run(error("show_plan", {}))
+        assert issue["code"] == "planning_busy"
+    assert not asyncio.run(server.call_tool("show_plan", {})).is_error
+    assert host.calls.count("execute") == 1
