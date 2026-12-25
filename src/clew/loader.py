@@ -22,6 +22,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field, replace
+from difflib import get_close_matches
 from pathlib import Path
 from types import MappingProxyType
 from typing import cast
@@ -56,13 +57,14 @@ __all__ = [
 ]
 
 LAYOUT_SUFFIX = ".layout.yaml"
-SCENARIO_SCHEMA_VERSION = "1.0.0"
+SCENARIO_SCHEMA_VERSION = "1.1.0"
 _VERSION_COMMENT = re.compile(r"^#\s*__version__:\s*(.*?)\s*$")
 _LOOK_PREFIX = "the user looks at "
 
 _ANCHOR = re.compile(r"^#\s*step:\s*(.*?)\s*$")
 _STEP_ID = re.compile(r"^[\w.-]+$")
 _EXAMPLE = re.compile(r"example(?:\(\s*([^()\s]*)\s*\))?")
+_REPEAT = ("repeatable", "repeat-message", "repeat-confirm")
 _SLOT = re.compile(r"<([^<>\s]+)>")
 _NULL_TAG = "tag:yaml.org,2002:null"
 _TOP_KEYS = {"version", "__version__", "feature", "scenario", "widgets", "chunks", "start", "steps"}
@@ -129,8 +131,15 @@ class _StepText:
     look_line: int | None = None
     explanation_tip: str | None = None
     slots: set[str] = field(default_factory=set)
+    inputs: dict[str, int] = field(default_factory=dict)
+    outputs: dict[str, int] = field(default_factory=dict)
+    directives: dict[str, tuple[str, int]] = field(default_factory=dict)
     phrases: dict[str, int] = field(default_factory=dict)
     examples: dict[tuple[str, str], int] = field(default_factory=dict)
+
+    def directive(self, tag: str) -> str | None:
+        """Return the value without its source line once diagnostics are complete."""
+        return self.directives[tag][0] if tag in self.directives else None
 
 
 @dataclass
@@ -169,6 +178,54 @@ def _visibility(
     except ValueError as exc:
         out.error(path, tag["location"]["line"], str(exc))
         return Visibility()
+
+
+def _repeat_directive(tag: str, colon: str) -> bool:
+    """Catch near-miss directives without treating ordinary comments as settings."""
+    if tag.lower().startswith(("repeatable", "repeat-", "repeat_")):
+        return True
+    return bool(colon and get_close_matches(tag.lower(), _REPEAT, n=1, cutoff=0.82))
+
+
+def _check_repeat(
+    step: _StepText, columns: list[str], path: Path, out: _Collector, strict: bool,
+) -> None:
+    """A prompt belongs to one protected action. Only strict lint requires wording."""
+    fields = step.directives
+    if not fields:
+        return
+    policy, line = fields.get("repeatable", ("true", step.line))
+    prefix = f"step {step.id!r}: "
+    if policy not in {"true", "false"}:
+        out.error(path, line, prefix + f"repeatable expects true or false, got {policy!r}")
+    if policy == "false" and not step.action:
+        out.error(path, line, prefix + "repeatable: false requires a When action")
+    prompts = _REPEAT[1:]
+    if policy == "false" and (strict or any(tag in fields for tag in prompts)):
+        missing = [f"# {tag}:" for tag in prompts if tag not in fields]
+        if missing:
+            mode = " with --strict" if strict else ""
+            out.error(path, line, prefix + f"requires {' and '.join(missing)}{mode}")
+    for tag in prompts:
+        if tag not in fields:
+            continue
+        value, line = fields[tag]
+        if policy != "false":
+            out.error(path, line, prefix + f"{tag} requires # repeatable: false")
+        if not value:
+            out.error(path, line, prefix + f"{tag} requires nonblank text")
+        if tag == "repeat-confirm":
+            if "<" in value or ">" in value:
+                out.error(path, line, prefix + "repeat-confirm must be literal text without slots")
+            continue
+        if any(c in _SLOT.sub("", value) for c in "<>"):
+            out.error(path, line, prefix + "repeat-message expects <slot> placeholders")
+        for name in _SLOT.findall(value):
+            if name not in columns:
+                out.error(
+                    path, line,
+                    prefix + f"repeat-message uses unknown input <{name}>, expected {columns}",
+                )
 
 
 def _parse_feature(
@@ -271,10 +328,25 @@ def _parse_feature(
     steps = [_StepText(step_id, line) for line, step_id in anchors]
     for comment in doc.get("comments", []):
         tag, sep, value = comment["text"].strip().removeprefix("#").partition(":")
-        example = _EXAMPLE.fullmatch(tag.strip())
+        tag = tag.strip()
+        line = comment["location"]["line"]
+        if _repeat_directive(tag, sep):
+            owner = next((s for s in reversed(steps) if s.line < line), None)
+            if not sep or tag not in _REPEAT:
+                out.error(path, line, f"bad directive {tag!r}, expected one of {_REPEAT} and ':'")
+            elif owner is None or (examples_line is not None and line >= examples_line):
+                out.error(path, line, f"{tag} must follow a step anchor before Examples")
+            elif any(owner.line < s["location"]["line"] < line for s in scenario["steps"]):
+                out.error(path, line, f"put {tag} directly under # step: {owner.id}")
+            elif tag in owner.directives:
+                out.error(path, line, f"step {owner.id!r}: duplicate {tag} directive")
+            else:
+                owner.directives[tag] = value.strip(), line
+            continue
+        example = _EXAMPLE.fullmatch(tag)
         if not example or not sep:
             continue
-        line, language = comment["location"]["line"], example[1]
+        language = example[1]
         if language is not None and language not in DIALECTS:
             out.error(path, line, f"unknown language {language!r} in a request example")
             continue
@@ -341,12 +413,15 @@ def _add_line(
     tip = doc_string["content"] if doc_string else None
     if gherkin_step.get("dataTable"):
         out.error(path, line, "data tables are not supported in scenario steps")
-    step.slots |= set(_SLOT.findall(text))
+    slots = set(_SLOT.findall(text))
     if tip:
-        step.slots |= set(_SLOT.findall(tip))
+        slots.update(_SLOT.findall(tip))
+    step.slots.update(slots)
 
     is_look = kind == "Outcome" and text.startswith(_LOOK_PREFIX)
     if kind == "Action" or is_look:
+        for slot in slots:
+            step.inputs.setdefault(slot, line)
         role = "When" if kind == "Action" else "'the user looks at'"
         if (step.action if kind == "Action" else step.look) is not None:
             out.error(path, line, f"step {step.id!r} has more than one {role} line")
@@ -360,10 +435,24 @@ def _add_line(
     if tip is not None:
         out.error(path, line, "doc strings (tips) belong on When or 'the user looks at' lines only")
     try:
-        fact = vocab.parse(text)
-    except UnknownPhrase:
-        out.error(path, line, f"unknown fact phrasing: {text!r} (no vocabulary pattern matches)")
+        fact, outputs = vocab.parse_result(text)
+    except UnknownPhrase as exc:
+        out.error(path, line, f"unknown fact phrasing: {text!r} ({exc})")
         return
+    if kind == "Outcome":
+        for key in sorted(outputs):
+            value = fact.kwargs[key]
+            match = _SLOT.fullmatch(value)
+            if not match:
+                out.error(path, line, f"output {key!r} requires a <slot>, got {value!r}")
+                continue
+            name = match[1]
+            if name in step.outputs:
+                out.error(path, line, f"duplicate output <{name}> in step {step.id!r}")
+            step.outputs[name] = line
+            slots.discard(name)
+    for slot in slots:
+        step.inputs.setdefault(slot, line)
     (step.requires if kind == "Context" else step.results_in).append(fact)
 
 
@@ -604,6 +693,7 @@ def check_scenario(
     *,
     vocabulary: Vocabulary | None = None,
     require_version: bool = False,
+    strict: bool = False,
 ) -> LoadResult:
     """Load one scenario, collecting every problem instead of stopping at the first.
 
@@ -611,7 +701,9 @@ def check_scenario(
     """
     feature_path = Path(feature_path)
     layout_path = Path(layout_path) if layout_path else _layout_for(feature_path)
-    return _check(feature_path, layout_path, vocabulary, require_version=require_version)
+    return _check(
+        feature_path, layout_path, vocabulary, require_version=require_version, strict=strict,
+    )
 
 
 def check_scenario_text(
@@ -621,6 +713,7 @@ def check_scenario_text(
     name: str = "scenario",
     vocabulary: Vocabulary | None = None,
     require_version: bool = False,
+    strict: bool = False,
 ) -> LoadResult:
     """Like ``check_scenario`` but from the two texts, for hosts that don't keep files.
 
@@ -630,7 +723,7 @@ def check_scenario_text(
     feature_path = Path(f"{name}.feature")
     return _check(
         feature_path, _layout_for(feature_path), vocabulary, feature_text, layout_text,
-        require_version=require_version,
+        require_version=require_version, strict=strict,
     )
 
 
@@ -681,6 +774,7 @@ def _check(
     layout_text: str | None = None,
     *,
     require_version: bool = False,
+    strict: bool = False,
 ) -> LoadResult:
     vocab = vocabulary if vocabulary is not None else default_vocabulary()
     out = _Collector()
@@ -695,16 +789,22 @@ def _check(
         return result
 
     lp, fp = layout_path, feature_path
-    if require_version or feature.version is not None or layout.version is not None:
+    # Readers predating 1.1 silently ignore Gherkin comments, including repeat protection.
+    needs_current = any(s.directive("repeatable") == "false" or s.outputs for s in feature.steps)
+    if require_version or needs_current or feature.version or layout.version:
         for path, declaration in ((fp, feature.version), (lp, layout.version)):
             if declaration is None:
                 out.error(path, None, f"missing __version__ (expected {SCENARIO_SCHEMA_VERSION})")
-            elif declaration[0] != SCENARIO_SCHEMA_VERSION:
+            elif declaration[0] != SCENARIO_SCHEMA_VERSION and (
+                needs_current or declaration[0] != "1.0.0"
+            ):
                 out.error(
                     path, declaration[1],
                     f"unsupported __version__ {declaration[0]!r} "
                     f"(expected {SCENARIO_SCHEMA_VERSION})",
                 )
+        if feature.version and layout.version and feature.version[0] != layout.version[0]:
+            out.error(lp, layout.version[1], "__version__ must match the feature")
         if layout.legacy_version_line is not None:
             out.error(lp, layout.legacy_version_line, "use __version__ in place of version")
     if layout.feature and layout.feature[0] != fp.name:
@@ -730,8 +830,22 @@ def _check(
             )
 
     slots_used: dict[str, tuple[Path, int]] = {}
+    producers: dict[str, str] = {}
+    columns = feature.columns or []
     steps: list[Step] = []
     for text in feature.steps:
+        _check_repeat(text, columns, fp, out, strict)
+        if text.outputs and not text.action:
+            out.error(fp, text.line, f"step {text.id!r} needs a When to generate outputs")
+        for name, line in text.outputs.items():
+            if name in producers:
+                out.error(fp, line, f"output <{name}> already produced by {producers[name]!r}")
+            elif name in slots_used or name in text.inputs:
+                path, first = slots_used.get(name, (fp, text.inputs.get(name, line)))
+                out.error(path, first, f"output <{name}> used before step {text.id!r} produces it")
+            if name in columns:
+                out.error(fp, feature.columns_line, f"output <{name}> cannot be an Examples input")
+            producers[name] = text.id
         entry = layout.steps.get(text.id)
         if entry is None:
             out.error(fp, text.line, f"step {text.id!r} has no entry under 'steps:' in {lp.name}")
@@ -760,6 +874,11 @@ def _check(
                 )
             )
             for slot in _SLOT.findall(written[0]):
+                if slot in text.outputs:
+                    out.error(
+                        lp, written[1],
+                        f"target uses output <{slot}> before step {text.id!r} produces it",
+                    )
                 slots_used.setdefault(slot, (lp, written[1]))
 
         if entry.user_input and (not text.results_in or not text.action):
@@ -826,6 +945,10 @@ def _check(
                 id=text.id,
                 user_input=entry.user_input,
                 wait_for_result=entry.wait_for_result,
+                repeatable=text.directive("repeatable") != "false",
+                repeat_message=text.directive("repeat-message"),
+                repeat_confirm=text.directive("repeat-confirm"),
+                output_slots=frozenset(text.outputs),
                 requires=frozenset(text.requires),
                 results_in=frozenset(text.results_in),
                 action=text.action,
@@ -842,9 +965,8 @@ def _check(
         )
 
     # Slots <-> Examples columns.
-    columns = feature.columns or []
     for slot, (path, line) in sorted(slots_used.items()):
-        if slot not in columns:
+        if slot not in columns and slot not in producers:
             where = (
                 "the Examples columns" if feature.outline else "Examples (not a Scenario Outline)"
             )

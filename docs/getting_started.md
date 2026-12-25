@@ -103,11 +103,70 @@ scenario by name still works. Lint and comparison can inspect every scenario.
 If a prebuilt index is missing a scenario you just made searchable, rebuild
 it with `clew index`.
 
+## Ask before repeating an action
+
+For steps that can create duplicate work, put `# repeatable: false`
+under the step anchor before the Gherkin lines. Use schema `1.1.0` on
+both files so earlier readers reject the pair instead of silently
+ignoring the protection. Ordinary `1.0.0` pairs still load.
+
+```gherkin protected/render.feature
+# __version__: 1.1.0
+Feature: Render a shot
+  Scenario Outline: Submit a render
+    # step: submit
+    # repeatable: false
+    # repeat-message: Another render for <shot> could duplicate the job.
+    # repeat-confirm: Submit another job
+    Given shot "<shot>" is selected
+    When the user clicks Submit Render
+
+    Examples:
+      | shot   |
+      | sh0010 |
+```
+
+```yaml protected/render.layout.yaml
+__version__: "1.1.0"
+start: [render_panel]
+steps:
+  submit:
+    action: render_panel/submit
+```
+
+Omitting `repeatable` or setting it to `true` preserves ordinary replay.
+Use lowercase `true` or `false`. On a protected action, supply both
+wording lines or omit both for a generic prompt. The message may use
+input placeholders. The confirmation label is literal text on the button
+that authorizes one repeat of the original action through the host driver.
+Keep ordinary tips in the action's doc string.
+
+Run `clew lint --strict protected` to require both lines on every
+protected step for that invocation. Plain `clew lint` accepts the generic
+prompt. Both modes reject incomplete pairs, unknown input placeholders
+and wording on an unprotected step. Run either command on a directory
+or on either file of a pair. `--allow-legacy` permits unversioned older
+scenarios but cannot waive the version required for a protected step.
+
+### Declare a generated result
+
+For an ID assigned by the application, the host can register
+`vocabulary.define('render job "{id}" is created', "created(job={id})", outputs=("job",))`.
+The output name identifies a **fact argument**. A result line such as
+`Then render job "<ticket>" is created` now produces `<ticket>`.
+Only later steps can consume that slot, for example in
+`monitor/row[<ticket>]`. Keep generated slots out of Examples. Define
+each output once and use schema `1.1.0` on both files. Supply the host
+vocabulary to lint with `--vocabulary MODULE:ATTR` and use the same
+vocabulary when loading and writing. The host must also provide verified
+results. Naming an output alone cannot establish which job ran.
+
 ## Everyday commands
 
 | Command | Use it to |
 |---|---|
 | `clew lint scenarios --catalog ui_catalog.yaml` | Check anchors, sidecars, widget ids and slots |
+| `clew lint --strict scenarios` | Require authored wording on protected actions |
 | `clew audit-duplicates scenarios extra/example.feature` | Print an AI review prompt for near-duplicate wording across the listed files and folders |
 | `clew index` | Build the search index for planning ([Planning](planning.md)). ⚠ It no longer adds a model by default, see below. |
 | `clew evaluate` | Score request fixtures ([Evaluation](evaluation.md)) |

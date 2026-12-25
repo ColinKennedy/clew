@@ -63,6 +63,13 @@ def _doc_string(tip: str | None, problems: list[str], step: str) -> list[str]:
     ]
 
 
+def _schema(scenario: Scenario) -> str:
+    """Keep ordinary layouts compatible with existing 1.0.0 feature files."""
+    if any(not step.repeatable or step.output_slots for step in scenario.steps):
+        return SCENARIO_SCHEMA_VERSION
+    return "1.0.0"
+
+
 def render_feature(scenario: Scenario, vocab: Vocabulary | None = None) -> str:
     """The ``.feature`` text. Raises :class:`WriteError` if it can't be expressed."""
     vocab = vocab if vocab is not None else default_vocabulary()
@@ -78,7 +85,7 @@ def render_feature(scenario: Scenario, vocab: Vocabulary | None = None) -> str:
     outline = bool(scenario.examples)
     tag = scenario.visibility.to_tag()
     lines = [
-        f"# __version__: {SCENARIO_SCHEMA_VERSION}",
+        f"# __version__: {_schema(scenario)}",
         *([tag] if tag else []),
         f"Feature: {scenario.name}",
         "",
@@ -86,6 +93,20 @@ def render_feature(scenario: Scenario, vocab: Vocabulary | None = None) -> str:
     ]
     for step in scenario.steps:
         lines.append(f"    # step: {step.id}")
+        if not step.repeatable:
+            if not step.action:
+                problems.append(f"step {step.id!r}: repeatable: false requires an action")
+            lines.append("    # repeatable: false")
+        if step.repeat_message is not None or step.repeat_confirm is not None:
+            if step.repeatable:
+                problems.append(f"step {step.id!r}: repeat wording requires repeatable: false")
+            for field, value in (
+                ("repeat-message", step.repeat_message), ("repeat-confirm", step.repeat_confirm),
+            ):
+                if not value or not value.strip() or value.splitlines() != [value]:
+                    problems.append(f"step {step.id!r}: {field} needs one nonblank line")
+                else:
+                    lines.append(f"    # {field}: {value.strip()}")
         tagged = [("example", phrase) for phrase in step.phrases]
         tagged += [(f"example({language})", phrase) for language, phrase in step.examples]
         for tag, phrase in tagged:
@@ -159,7 +180,7 @@ def render_layout(scenario: Scenario, feature_name: str) -> str:
                 )
         steps[step.id] = body
     document: dict[str, object] = {
-        "__version__": SCENARIO_SCHEMA_VERSION,
+        "__version__": _schema(scenario),
         "feature": feature_name,
         "scenario": scenario.name,
     }
