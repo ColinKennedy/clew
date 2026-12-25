@@ -1,0 +1,256 @@
+"""A jump or failed write must not silently authorize a second submission."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import replace
+
+import pytest
+
+from clew.model import (
+    Fact,
+    ObservedState,
+    Pin,
+    Scenario,
+    Step,
+    Target,
+    WidgetChange,
+    WidgetChangeKind,
+)
+from clew.planning import Plan, PlannedStep, StepKind, StepRole
+from clew.plugins import DriverError, StepReceipt
+from clew.tracking import (
+    EventKind,
+    PlanStatus,
+    PlanTracker,
+    QuestionKind,
+    StepProgress,
+    TrackerState,
+)
+from fakes import FakeDriver
+
+TARGET = Target("render", "submit", "host.widgets.RenderPanel")
+SUBMIT = Step(
+    "submit",
+    action="Submit <shot>",
+    action_target=TARGET,
+    repeatable=False,
+    repeat_message="Already submitted <shot>.",
+    repeat_confirm="Submit another",
+)
+PANEL = ObservedState(visible=frozenset({"render"}))
+JOB = Fact.of("created", job="42")
+INSPECT = Step(
+    "inspect", look="Inspect job <job>", explanation_target=Target("render", "row[<job>]")
+)
+
+
+def plan(*steps: Step) -> Plan:
+    return Plan(
+        tuple(step.id for step in steps),
+        tuple(
+            PlannedStep(StepKind.GUIDED, StepRole.MATCH, step.id, (i,), "jobs", step)
+            for i, step in enumerate(steps)
+        ),
+        1.0,
+    )
+
+
+def restore(state: TrackerState) -> TrackerState:
+    return TrackerState.from_dict(json.loads(json.dumps(state.to_dict())))
+
+
+class Jobs(FakeDriver):
+    """Only the driver knows which job belongs to the original click."""
+
+    def __init__(self, fault=None):
+        super().__init__(PANEL)
+        self.fault = fault
+        self.receipt = None
+
+    def execute(self, step):
+        self.executed.append(step)
+        if self.fault == "execute":
+            self.fault = None
+            raise DriverError("application error")
+
+    def observe(self):
+        if self.fault == "before" or (self.fault == "after" and self.executed):
+            self.fault = None
+            raise DriverError("read failed")
+        return self.state
+
+    def lookup_result(self, attempt_id, step, bindings):
+        return self.receipt
+
+
+@pytest.mark.parametrize("stepwise", [False, True])
+def test_repeat_after_detour_restoration_and_rejection(stepwise):
+    driver = Jobs()
+    tracker = PlanTracker(driver, stepwise=stepwise)
+    state = tracker.start(plan(SUBMIT), {"shot": "sh10"})
+    tracker.run(state)
+    assert len(driver.executed) == 1
+    tracker.pause(state)
+    state = restore(state)
+    assert state.steps[0].planned.step.action_target.source == TARGET.source
+    tracker.jump(state, 0)
+    assert state.question.kind == QuestionKind.CONFIRM_REPEAT
+    assert state.question.text == "Already submitted sh10."
+    assert state.confirm_label == "Submit another"
+    token = state.question_id
+    state = restore(state)
+    tracker.tick(state)
+    assert state.question_id == token
+    with pytest.raises(ValueError, match="question_id"):
+        tracker.answer(state, True)
+    tracker.answer(state, False, question_id=token)
+    assert state.status == PlanStatus.PAUSED
+    tracker.resume(state)
+    assert state.question_id != token
+    with pytest.raises(ValueError, match="question_id"):
+        tracker.answer(state, True, question_id=token)
+    assert len(driver.executed) == 1
+    current = state.question_id
+    tracker.answer(state, True, question_id=current)
+    assert len(driver.executed) == 2
+    assert driver.executed[0].attempt_id != driver.executed[1].attempt_id
+    assert state.issue is None
+    with pytest.raises(ValueError):
+        tracker.answer(state, True, question_id=current)
+    assert len(driver.executed) == 2
+
+
+def test_changed_bindings_and_pin_invalidate_consent():
+    driver = Jobs()
+    tracker = PlanTracker(driver)
+    state = tracker.start(plan(SUBMIT), {"shot": "sh10"})
+    tracker.run(state)
+    tracker.jump(state, 0)
+    state.bindings["shot"] = "sh20"
+    with pytest.raises(ValueError, match="changed"):
+        tracker.answer(state, True, question_id=state.question_id)
+    tracker.tick(state)
+    assert state.confirm_label is None and "sh10" not in state.question.text
+    driver.user(pins=[Pin(TARGET)])
+    tracker.answer(state, True, question_id=state.question_id)
+    assert state.question.kind == QuestionKind.UNPIN
+    driver.user(pins=[])
+    tracker.answer(state, True)
+    assert state.question.kind == QuestionKind.CONFIRM_REPEAT
+    assert len(driver.executed) == 1
+
+
+@pytest.mark.parametrize("fault", ["before", "execute", "after", "missing"])
+def test_failed_attempt_survives_status_rechecks_without_redispatch(fault):
+    driver = Jobs(fault)
+    tracker = PlanTracker(driver)
+    step = replace(SUBMIT, results_in=frozenset({JOB}), repeatable=True)
+    state = tracker.start(plan(step), {"shot": "sh20"})
+    tracker.tick(state)
+    state = restore(state)
+    assert state.status == PlanStatus.ERROR
+    assert "application error" not in str(state.issue)
+    if fault == "before":
+        assert state.issue["code"] == "observation_failed"
+        assert state.issue["dispatch"] == "not_attempted"
+        tracker.recheck(state)
+        assert not driver.executed and state.issue is None
+        return
+    if fault == "missing":
+        assert state.issue["missing_facts"] == [str(JOB)]
+        assert state.issue["code"] == "result_unverified"
+    else:
+        assert state.issue["failed_operation"] == ("execute" if fault == "execute" else "observe")
+        assert state.issue["code"] == "outcome_unknown"
+    tracker.recheck(state)
+    assert state.question.kind == QuestionKind.CONFIRM_RETRY
+    assert state.confirm_label is None
+    tracker.jump(state, 0)
+    tracker.resume(state)
+    assert len(driver.executed) == 1
+    driver.user(add=[JOB])
+    tracker.recheck(state)
+    assert state.status == PlanStatus.DONE and state.issue is None
+    assert len(driver.executed) == 1
+
+
+def test_protected_write_requires_attempt_proof_even_with_open_panel_and_old_job():
+    step = replace(
+        SUBMIT,
+        changes=(WidgetChange(WidgetChangeKind.SHOW, "render"),),
+        results_in=frozenset({Fact.of("created", job="<job>")}),
+        output_slots=frozenset({"job"}),
+    )
+    driver = Jobs()
+    driver.user(add=[JOB])
+    tracker = PlanTracker(driver)
+    state = tracker.start(plan(step, INSPECT), {"shot": "sh20"})
+    tracker.tick(state)
+    assert len(driver.executed) == 1 and state.issue["missing_outputs"] == ["job"]
+    with pytest.raises(ValueError, match="uncertain"):
+        tracker.jump(state, 1)
+    original = driver.executed[0].attempt_id
+    for attempt, shot in (("other", "sh20"), (original, "sh30")):
+        driver.receipt = StepReceipt(attempt, {"shot": shot}, frozenset({JOB}), {"job": "42"})
+        tracker.recheck(state)
+        assert state.question.kind == QuestionKind.CONFIRM_RETRY and "job" not in state.bindings
+    driver.receipt = StepReceipt(original, {"shot": "sh20"}, frozenset({JOB}), {"job": "42"})
+    (event,) = tracker.recheck(state)
+    assert event.outputs == {"job": "42"} and event.reason == "result_reused"
+    assert state.question is None and state.current == 1 and len(driver.executed) == 1
+    tracker.run(state)
+    assert str(driver.executed[-1].explanation_target) == "render/row[42]"
+    state = restore(state)
+    tracker.jump(state, 0)
+    assert sum(s.id == "submit" for s in driver.executed) == 1
+
+
+def test_late_receipt_wins_over_a_confirmed_repeat():
+    driver = Jobs()
+    tracker = PlanTracker(driver)
+    state = tracker.start(plan(SUBMIT), {"shot": "sh20"})
+    tracker.run(state)
+    tracker.jump(state, 0)
+    driver.receipt = StepReceipt(driver.executed[0].attempt_id, {"shot": "sh20"}, frozenset())
+    events = tracker.answer(state, True, question_id=state.question_id)
+    assert events[0].kind == EventKind.SKIPPED and len(driver.executed) == 1
+
+
+def test_skips_and_separate_occurrences_do_not_count_as_previous_writes():
+    driver = Jobs()
+    tracker = PlanTracker(driver)
+    state = tracker.start(plan(SUBMIT, SUBMIT))
+    tracker.jump(state, 1)
+    assert state.steps[0].progress == StepProgress.SKIPPED
+    tracker.jump(state, 0)
+    assert len(driver.executed) == 2
+    tracker.run(state)
+    assert state.question.kind == QuestionKind.CONFIRM_REPEAT
+
+
+def test_repair_of_completed_action_keeps_its_repeat_guard():
+    driver = FakeDriver(PANEL)
+    submit = replace(SUBMIT, results_in=frozenset({JOB}))
+    inspect = replace(INSPECT, requires=frozenset({JOB}))
+    tracker = PlanTracker(driver, library={"jobs": Scenario("jobs", (submit, inspect))})
+    state = tracker.start(plan(submit, inspect), {"shot": "sh20", "job": "42"})
+    tracker.tick(state)
+    driver.user(remove=[JOB])
+    tracker.run(state)
+    assert state.question.kind == QuestionKind.CONFIRM_REPEAT
+    assert len(driver.executed) == 1
+
+
+def test_revision_preserves_uncertainty_without_copying_question():
+    driver = Jobs("after")
+    tracker = PlanTracker(driver)
+    original = tracker.start(plan(SUBMIT))
+    tracker.run(original)
+    tracker.recheck(original)
+    revised = tracker.start(plan(SUBMIT))
+    revised.carry_attempts(original, {})
+    tracker.tick(revised)
+    assert revised.question_id and revised.question_id != original.question_id
+    assert revised.issue["code"] == "outcome_unknown"
+    assert len(driver.executed) == 1
