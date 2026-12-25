@@ -26,7 +26,14 @@ from clew.phrases import has_named_owner
 from clew.planning import Plan, PlannedStep, Planner, RevisionNeedsGuidance
 from clew.session import PreviousStepAction, Proposal, RevisionFeedback, Session
 from clew.telemetry import span, state_change, traced
-from clew.tracking import EventKind, GapRequest, PlanStatus, StepProgress, TrackerEvent, TrackerState
+from clew.tracking import (
+    EventKind,
+    GapRequest,
+    PlanStatus,
+    StepProgress,
+    TrackerEvent,
+    TrackerState,
+)
 from clew.visibility import Feature, visible_to
 
 __all__ = ["PlanIssue", "PlanTools", "planning_guide"]

@@ -26,7 +26,9 @@ def test_pending_wait_clears_on_arrival_after_a_detour():
     session.start_plan(Plan(("wait",), (planned,), 1.0))
     state = session.state
     assert state.status == PlanStatus.WAITING
-    (issue,) = _waiting_issues(state)
+    tools = PlanTools(session)
+    (issue,) = tools.plan_status()["issues"]
+    assert tools.show_plan()["issues"] == [issue]
     assert issue["code"] == "waiting" and issue["next"] == "wait"
     assert issue["step"] == 1 and issue["waiting_for"] == ["finished(job=42)"]
     session.tracker.pause(state)
@@ -34,7 +36,7 @@ def test_pending_wait_clears_on_arrival_after_a_detour():
     host.facts.add(ready)
     session.external_update()
     assert state.status == PlanStatus.OFFERED
-    assert not _waiting_issues(state)
+    assert not tools.plan_status()["issues"]
     assert "execute" not in host.calls
 
 
