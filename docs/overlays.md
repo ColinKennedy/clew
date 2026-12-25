@@ -99,6 +99,24 @@ Set `busy` while a request is in flight. Track local rejection choices in
 when the user revises. Set `live` to `false` on old transcript cards to allow
 reading while disabling actions.
 
+### When a plan might repeat an action
+
+The live card shows an outstanding repeat decision above the steps, even
+when collapsed. **Keep paused** declines the repeat. **Review step**
+expands the card and scrolls to the row without running the action. For
+an uncertain result, **Check again** requests `recheck_plan` to observe
+the result without repeating the action. The confirmation button uses the
+step's label when available. Both answers send `answer_plan` with the
+displayed `question_id`. Refresh from `show_plan` if another client has
+already answered or the question changed.
+
+An offscreen card exposes `pendingDecisionStep` (one-based, zero when
+clear). A host can bring the card into view and call `reviewDecision()`
+to show the latest version's affected step. Reading an earlier version
+does not answer the question.
+
+### Filling gaps
+
 Fill values in either place. The card sends `set_slots` for named values and
 `supply_gap_input` for a reply to an open gap. Route values and replies from
 your chat composer through the same tools. Each missing slot appears at its

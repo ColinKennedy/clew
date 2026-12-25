@@ -23,6 +23,10 @@ Pane {
     readonly property int version: showingLatest ? latestVersion : browsedVersion
     readonly property var shownPlan: showingLatest ? plan : earlierVersions[version]
     readonly property bool active: live && showingLatest
+    // The chat host can offer a link here even when the card is offscreen.
+    readonly property int pendingDecisionStep: live && plan.question
+        && (plan.question_kind === "confirm_repeat" || plan.question_kind === "confirm_retry")
+        ? (plan.question_step || plan.current_step || 0) : 0
     readonly property var shownRejections: showingLatest ? rejected : []
     readonly property var steps: shownPlan.steps || []
     readonly property var gaps: shownPlan.gaps || []
@@ -69,6 +73,7 @@ Pane {
     readonly property string unavailable: !active ? qsTr("This version is read-only.")
                                                    : busy ? qsTr("Wait for the current action to finish.") : ""
     readonly property string retryUnavailable: unavailable
+        || (pendingDecisionStep ? qsTr("Answer the open question first.") : "")
         || (shownRejections.length > 0 ? qsTr("Revise or accept the rejected steps first.") : "")
     readonly property string advanceUnavailable: retryUnavailable
         || (shownPlan.question ? qsTr("Answer the open question first.")
@@ -91,6 +96,29 @@ Pane {
         : needsInput ? qsTr("Needs input") : needsAgent ? qsTr("Needs agent help")
         : shownPlan.question ? qsTr("Needs a response")
         : deferred ? qsTr("Values will be filled later") : ""
+
+    function reviewDecision() {
+        if (!pendingDecisionStep)
+            return
+        browsedVersion = -1
+        expanded = true
+        browsedStep = pendingDecisionStep
+        Qt.callLater(scrollToDecision)
+    }
+
+    function scrollToDecision() {
+        const row = currentRows.itemAt(pendingDecisionStep - 1)
+        if (!row || !active || !expanded)
+            return
+        for (let view = root.parent; view; view = view.parent) {
+            if (view instanceof Flickable) {
+                const top = row.mapToItem(view.contentItem, 0, 0).y - navigationSlot.height - 8
+                view.contentY = Math.max(view.originY,
+                    Math.min(top, view.originY + view.contentHeight - view.height))
+                return
+            }
+        }
+    }
 
     function requestStepTool(name, args) {
         if (name === "view_plan_step" || name === "restore_step_view" || name === "restore_plan_view")
@@ -218,7 +246,7 @@ Pane {
             id: statusBadge
             objectName: "planGapStatus"
             Layout.fillWidth: true
-            visible: root.issue !== ""
+            visible: root.issue !== "" && !(root.active && root.pendingDecisionStep)
             text: (root.needsInput || root.needsAgent || root.shownPlan.question || root.shownPlan.status === "error"
                   ? "⚠  " : "◷  ")
                   + root.issue
@@ -230,6 +258,25 @@ Pane {
         ControlHelp {
             control: statusBadge
             text: qsTr("Expand for details and available actions.")
+        }
+
+        ActionButton {
+            objectName: "reviewLatestDecision"
+            visible: !root.showingLatest && root.pendingDecisionStep > 0
+            text: qsTr("Review step %1 in current plan").arg(root.pendingDecisionStep)
+            help: qsTr("Return to the latest plan to review the open question.")
+            onClicked: root.reviewDecision()
+        }
+
+        RepeatDecision {
+            Layout.fillWidth: true
+            visible: root.active && root.pendingDecisionStep > 0
+            plan: root.plan
+            step: root.pendingDecisionStep
+            attention: root.attention
+            busy: root.busy
+            onReviewRequested: root.reviewDecision()
+            onToolRequested: (name, args) => root.toolRequested(name, args)
         }
 
         RowLayout {
@@ -464,7 +511,7 @@ Pane {
             Label {
                 objectName: "planQuestion"
                 Layout.fillWidth: true
-                visible: (root.active || !root.showingLatest) && text !== ""
+                visible: ((root.active && !root.pendingDecisionStep) || !root.showingLatest) && text !== ""
                 text: root.shownPlan.question || ""
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
@@ -472,7 +519,7 @@ Pane {
             }
             Flow {
                 Layout.fillWidth: true
-                visible: root.active && !!root.shownPlan.question
+                visible: root.active && !root.pendingDecisionStep && !!root.shownPlan.question
                 spacing: 5
                 ActionButton {
                     objectName: "answerPlanYes"
@@ -491,6 +538,7 @@ Pane {
             }
 
             Repeater {
+                id: currentRows
                 model: (root.plan.steps || []).length
                 StepDetails {
                     required property int index
@@ -600,6 +648,7 @@ Pane {
         Layout.fillWidth: true
         gap: (plan.gaps || []).find(item => item.step === step.number) || ({})
         current: plan.phase === "running" && plan.current_step === step.number
+        needsDecision: root.active && root.pendingDecisionStep === step.number
         selected: root.selectedStep === step.number
         explanation: plan.explanation_mode === true
         unavailable: root.unavailable
