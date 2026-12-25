@@ -1,11 +1,11 @@
-# ClewKit design decisions
+# ClewKit design
 
 [Shipped behavior](#what-ships-today) · [Experiments](#which-changes-improved-matching) ·
 [AI calls](#ai-calls-and-automatic-completion) · [Rejected approaches](#what-we-set-aside-and-why) ·
 [Open problems](#what-still-fails) · [Plans and UI](#other-design-decisions)
 
-**The most useful change was to match the whole request against ordinary
-scenario examples, then verify the result against the app's data.** A plan
+**ClewKit matches the whole request against scenario examples and checks
+the result against the app’s data.** A plan
 can find the right button and still play the wrong version, post the wrong
 text or start a job the user only asked about.
 
@@ -226,7 +226,7 @@ a splitter or judge. It still required review.
 | Problem | Decision and limits |
 |---|---|
 | Authors may want to require specific warnings before repeating an action. | [Gherkin repeat policy](host-recovery-plan.md#strict-lint-for-repeat-prompts) allows a generic warning by default. `clew lint --strict` requires the message and confirmation label on protected actions. |
-| A chatbot can lose the reason a plan stopped or repeat a step. | [Recovery contract and examples](host-recovery-plan.md) and [results by PR](host-recovery-plan.md#implementation-results). [Offline experiments](host-recovery-plan.md#offline-experiment-results) favor exact prerequisites and host-verified results over a second YAML input list. See the [original investigation](host-rejections.md). |
+| A chatbot needs to distinguish a failed action from a pending result. | [Host recovery and response examples](host-recovery-plan.md) explain how the host checks the original attempt and when a repeat requires consent. |
 | Reviewing a shot could disrupt a user’s layout or repeat an action. | [Layout and playback regression checklist](layout-regressions.md) covers placement, visibility, row scrolling and Next during animation. |
 | A user may want only part of a walkthrough. | [Write one scenario per user goal](scenario-scope.md) and name reusable chunks in longer workflows. The effect of scenario length on matching remains unmeasured. |
 | Some scenarios should reach only certain features, such as the picker or tests. | [Tag a scenario with `@only:` or `@hide:`](scenario-visibility.md). See the [implementation and regression checks](scenario-visibility-plan.md#implementation-results). |
