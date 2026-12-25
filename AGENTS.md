@@ -165,7 +165,19 @@ has neither declaration during migration.
 - Authors write only the changes. The loader replays `start` + changes to get the visible set at each step.
 - Widget ids come from the app's widget catalog.
 
-**Lint check** (`clew lint`, planned): every anchor has a sidecar entry and every sidecar entry has an anchor; widget
+**Keep the linter in sync.** Whenever you change Gherkin (`.feature`) or
+`.layout.yaml` files, run `clew lint` on the affected pairs. Extend the linter
+in the same change for every new or changed syntax, field or rule. Check that
+required fields are present and optional fields may be omitted. Validate
+types and allowed values whenever a field is present. Accept only the
+specified boolean literals and enum members. Reject invalid values instead
+of coercing them or silently using a default. Check dependencies between
+fields and across the two files. Report the file, line, offending field and
+expected values. Add offline regression tests for valid and invalid cases,
+including omitted optional fields, missing required fields, wrong types and
+unsupported values.
+
+**Lint check** (`clew lint`): every anchor has a sidecar entry and every sidecar entry has an anchor; widget
 ids exist in the catalog; a step has `action` exactly when it has a `When`, and `explanation` exactly when it has a "looks
 at" line; slots match the `Examples` columns; chunk steps are consecutive; facts parse.
 

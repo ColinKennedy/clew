@@ -11,21 +11,73 @@ Step numbers in these tools start at 1, as a user sees them in a list. (``Sessio
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import get_args
+from typing import NotRequired, TypedDict, get_args
 
 from clew.authoring import Handler, ToolDef, ToolFailure
 from clew.binding import bind_text, slots_of
 from clew.config import DEFAULT_CATEGORIES, EXPERIMENTAL_CATEGORIES, Matching, RankingConfig
 from clew.handoff import PlanningBusy
-from clew.model import Fact, Step
+from clew.model import Fact, Step, Target
 from clew.phrases import has_named_owner
 from clew.planning import Plan, PlannedStep, Planner, RevisionNeedsGuidance
 from clew.session import PreviousStepAction, Proposal, Session
 from clew.telemetry import span, state_change, traced
-from clew.tracking import GapRequest, StepProgress, TrackerEvent
+from clew.tracking import EventKind, GapRequest, StepProgress, TrackerEvent, TrackerState
 from clew.visibility import Feature, visible_to
 
-__all__ = ["PlanTools", "planning_guide"]
+__all__ = ["PlanIssue", "PlanTools", "planning_guide"]
+
+
+class PlanIssue(TypedDict):
+    """Stable fields of a planning issue. Additional evidence depends on the code."""
+
+    code: str
+    next: str
+    guidance: str
+    step: NotRequired[int]
+    ref: NotRequired[str]
+    target: NotRequired[dict[str, str]]
+    dispatch: NotRequired[str]  # noqa: DC06 - read by tool clients before retrying
+    missing_facts: NotRequired[list[str]]
+    yes_effect: NotRequired[str]  # noqa: DC06 - read by hosts displaying the decision
+
+
+def _target_json(target: Target, bindings: Mapping[str, object]) -> dict[str, str]:
+    """Preserve the sidecar reference alongside the bound runtime address."""
+    result = {"widget": bind_text(target.widget, bindings)}
+    if target.element:
+        result["element"] = bind_text(target.element, bindings)
+    if target.source:
+        result["source"] = target.source
+    return result
+
+
+def _running_issues(state: TrackerState) -> list[dict[str, object]]:
+    """Attach the relevant action to the failure without exposing the full scenario."""
+    if not state.issue:
+        return []
+    issue = dict(state.issue)
+    number = issue.get("step")
+    if isinstance(number, int) and 1 <= number <= len(state.steps):
+        planned = state.steps[number - 1].planned
+        issue.setdefault("ref", planned.ref)
+        if planned.step and (target := planned.step.action_target or planned.step.look_target):
+            issue.setdefault("target", _target_json(target, state.bindings))
+    return [issue]
+
+
+def _decision(state: TrackerState) -> dict[str, object]:
+    """Keep tool responses and both status reads consistent."""
+    question = state.question
+    return {
+        "issues": _running_issues(state),
+        "question": question.text if question else None,
+        "question_kind": question.kind.value if question else None,
+        "question_step": question.step + 1 if question else None,
+        "question_id": state.question_id if question else None,
+        "confirm_label": state.confirm_label if question else None,
+    }
+
 
 _GUIDE_TASKS = 40
 _GUIDE_EXAMPLES = 3
@@ -131,6 +183,7 @@ def _plan_json(plan: Plan, values: Mapping[str, object] | None = None) -> dict[s
     missing = _uncovered_intents(plan)
     packet = plan.handoff
     return {
+        "issues": [],
         "covered": len(missing) < len(plan.intents),
         "uncovered_intents": missing,
         "guidance": _guidance(plan, missing, packet),
@@ -174,7 +227,7 @@ def _gaps_json(
     choice: str | None = None,
 ) -> list[dict[str, object]]:
     """Report each gap where it originates, with the first consumer owning each missing slot."""
-    seen: set[str] = set()
+    seen = {slot for p in steps if p.step for slot in p.step.output_slots}
     seen_facts: set[Fact] = set()
     gaps = []
     readiness = readiness or {}
@@ -478,10 +531,20 @@ class PlanTools:
             raise ToolFailure(str(error)) from error
         return {"previous_step_action": previous_step_action}
 
-    def answer_plan(self, yes: bool) -> dict[str, object]:
-        """Answer the current plan question."""
+    def recheck_plan(self) -> dict[str, object]:
+        """Check the outstanding result without repeating or dispatching any step."""
         try:
-            return self._run(self.session.answer(yes))
+            return self._run(self.session.recheck())
+        except ValueError as error:
+            raise ToolFailure(str(error)) from error
+
+    def answer_plan(self, yes: bool, question_id: str | None = None) -> dict[str, object]:
+        """Answer the displayed question. Repeat decisions require its current question_id."""
+        if type(yes) is not bool:
+            raise ToolFailure("yes must be a boolean")
+        try:
+            with self.session.lock:
+                return self._run(self.session.answer(yes, question_id=question_id))
         except ValueError as error:
             raise ToolFailure(str(error)) from error
 
@@ -516,7 +579,10 @@ class PlanTools:
 
     def plan_status(self) -> dict[str, object]:
         """Where the running plan is: each step's progress, and any open question."""
-        return self._run([])
+        with self.session.lock.reading():
+            if self.session.proposal is not None:
+                return {**self._show_plan(), "events": []}
+            return self._run([])
 
     def review_layout(self) -> dict[str, object]:
         """List the panels the user opened, closed or moved during this plan. Saves nothing."""
@@ -613,7 +679,7 @@ class PlanTools:
         if state is None:
             denied = session.latest_denied_plan
             return {
-                "phase": "none", "steps": [],
+                "phase": "none", "steps": [], "issues": [],
                 **({"denied_plan": denied} if denied is not None else {}),
             }
         choice = session.pending_choice
@@ -648,8 +714,7 @@ class PlanTools:
                 choice,
             ),
             "status": state.status.value,
-            "question": state.question.text if state.question else None,
-            "question_kind": state.question.kind.value if state.question else None,
+            **_decision(state),
             "pending_choice": choice,
             "rejected": [r.ref for r in state.rejections],
             "covered": any(s.planned.step is not None for s in state.steps),
@@ -677,19 +742,24 @@ class PlanTools:
             "events": [
                 {
                     "kind": e.kind.value,
-                    "message": e.message,
+                    "message": (
+                        state.issue["guidance"]
+                        if state and state.issue and e.kind == EventKind.ERROR else e.message
+                    ),
+                    **({"reason": e.reason} if e.reason else {}),
+                    **({"outputs": dict(e.outputs)} if e.outputs else {}),
                     "step": None if e.step is None else e.step + 1,
                 }
                 for e in events
             ]
         }
         if state is None:
-            return {**result, "status": "none", "steps": []}
+            return {**result, "status": "none", "steps": [], "issues": []}
         return {
             **result,
             **self._position(),
             "status": state.status.value,
-            "question": state.question.text if state.question else None,
+            **_decision(state),
             "bindings": dict(state.bindings),
             "deferred_slots": sorted(state.deferred_slots - state.bindings.keys()),
             "steps": [
@@ -825,7 +895,8 @@ class PlanTools:
             tool("deny_plan", self.deny_plan, [], {}),
             tool("reapprove_plan", self.reapprove_plan, ["denied_plan"],
                  {"denied_plan": {**number, "minimum": 1}}),
-            tool("answer_plan", self.answer_plan, ["yes"], {"yes": boolean}),
+            tool("answer_plan", self.answer_plan, ["yes"], {"yes": boolean, "question_id": text}),
+            tool("recheck_plan", self.recheck_plan, [], {}),
             tool("supply_gap_input", self.supply_gap_input, ["text"], {"text": text}),
         ]
         if self.session.views.supported:

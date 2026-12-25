@@ -697,6 +697,7 @@ class Session:
         for i, (progress, _) in carry.items():
             state.steps[i] = replace(state.steps[i], progress=progress)
         kept = {key: state.steps[i].key for i, (_, key) in carry.items()}
+        state.carry_attempts(resume, kept)
         self.views._keep_runs(kept)
         state.seen, state.layout = resume.seen, resume.layout.carried(kept)
         self.state, self._plan = state, plan
@@ -716,6 +717,8 @@ class Session:
         typed = {k: str(v) for k, v in values.items()}
         annotate(clew_slots=",".join(sorted(typed)))
         plan = self.proposal.plan if self.proposal else self._plan
+        if plan and typed.keys() & _outputs(plan):
+            raise ValueError("Generated outputs must be verified by the host.")
         if plan and any(k in plan.bindings and plan.bindings[k] != v for k, v in typed.items()):
             raise ValueError("Use a new request to change a verified record or value.")
         running = self._resume if self.proposal else self.state
@@ -759,6 +762,9 @@ class Session:
     def _propose(self, plan: Plan, revision: int) -> Proposal:
         values = {**plan.typed_values, **self._typed}
         values.update(plan.bindings)
+        outputs = _outputs(plan)
+        if not self._resume and values.keys() & outputs:
+            raise ValueError("Generated outputs must be verified by the host.")
         defaults: set[str] = set()
         needed: dict[str, int] = {}
         for i, planned in enumerate(plan.steps):
@@ -767,7 +773,7 @@ class Session:
             if planned.pending:
                 values.update(planned.pending.values)
             scenario = self.planner.lib.scenarios[planned.scenario]
-            for slot in sorted(slots_of((planned.step,))):
+            for slot in sorted(slots_of(planned.step) - outputs):
                 if slot in values:
                     continue
                 example = scenario.examples[0] if scenario.examples else {}
@@ -803,6 +809,8 @@ class Session:
         if plan.cancelled:
             self.discard()
             return []
+        if _outputs(plan).intersection({**plan.typed_values, **plan.bindings, **(bindings or {})}):
+            raise ValueError("Generated outputs must be verified by the host.")
         missing = plan.unsafe_samples.difference(
             plan.typed_values, plan.bindings, bindings or {}, plan.deferred_slots
         )
@@ -879,6 +887,8 @@ class Session:
             if self.state is not None and self.state.question is not None:
                 if self.state.question.kind is QuestionKind.GAP_UNVERIFIED:
                     return self.recheck_gap()
+                if self.state.question_id:
+                    return []
                 return self.answer(True)
             return self._run(self.tracker.resume(self.state)) if self.state is not None else []
         events = self.tracker.pause(self.state, "user detour") if self.state is not None else []
@@ -1043,13 +1053,23 @@ class Session:
                 events.extend(self._run_until_blocked(state))
         return events
 
+    @traced("clew.session.recheck")
+    @_serialized
+    def recheck(self) -> list[TrackerEvent]:
+        """Observe a pending dispatch again, without retrying or advancing to another action."""
+        if self.state is None or self.proposal is not None:
+            raise ValueError("No running plan to check.")
+        return self.tracker.recheck(self.state)
+
     @traced("clew.session.answer")
     @_serialized
-    def answer(self, yes: bool) -> list[TrackerEvent]:
+    def answer(self, yes: bool, *, question_id: str | None = None) -> list[TrackerEvent]:
         state = self.state
         annotate(clew_answer_yes=yes)
         if state is None or state.question is None:
             raise ValueError("no open question to answer")
+        if self.proposal is not None or question_id != state.question_id:
+            raise ValueError("The plan question changed. Refresh the current plan.")
         if state.question.kind is QuestionKind.GAP_UNVERIFIED:
             if not yes:
                 return self.tracker.pause(state, "gap left unresolved")
@@ -1062,7 +1082,7 @@ class Session:
                 return self.tracker.pause(state, "required user action still pending")
             self._pending_gap = None
             return self._run(self.tracker.skip_unverified(state))
-        return self._run(self.tracker.answer(state, yes))
+        return self._run(self.tracker.answer(state, yes, question_id=question_id))
 
     @staticmethod
     def _needed_choice(state: TrackerState, choice: str) -> str:
@@ -1179,6 +1199,11 @@ class Session:
         state.status, state.question = PlanStatus.ASKING, question
         events.append(TrackerEvent(EventKind.ASKED, question.text, gap.step, question=question))
         return events
+
+
+def _outputs(plan: Plan) -> set[str]:
+    """Only a producing step can supply its generated IDs."""
+    return {slot for p in plan.steps if p.step for slot in p.step.output_slots}
 
 
 def _preview_keys(steps: Sequence[PlannedStep]) -> list[tuple[int, int]]:

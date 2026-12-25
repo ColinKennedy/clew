@@ -109,7 +109,7 @@ def bind_fact(fact: Fact, values: Mapping[str, str]) -> Fact:
 def _fill_target(target: Target | None, values: Mapping[str, str]) -> Target | None:
     if target is None:
         return None
-    return Target(_fill(target.widget, values), _fill_opt(target.element, values))
+    return Target(_fill(target.widget, values), _fill_opt(target.element, values), target.source)
 
 
 def bind_step(step: Step, values: Mapping[str, str]) -> Step:

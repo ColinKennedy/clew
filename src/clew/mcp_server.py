@@ -333,9 +333,16 @@ def register_planning(
         return await run("reapprove_plan", ctx, lambda: tools.reapprove_plan(denied_plan))
 
     @mcp.tool()
-    async def answer_plan(yes: bool, *, ctx: Context) -> _Result:
-        """Answer the current plan question on the user's behalf."""
-        return await run("answer_plan", ctx, lambda: tools.answer_plan(yes))
+    async def answer_plan(
+        yes: StrictBool, question_id: str | None = None, *, ctx: Context,
+    ) -> _Result:
+        """Answer for the user. For repeats, send the question_id and their explicit decision."""
+        return await run("answer_plan", ctx, lambda: tools.answer_plan(yes, question_id))
+
+    @mcp.tool()
+    async def recheck_plan(*, ctx: Context) -> _Result:
+        """Check whether an outstanding action succeeded without executing it again."""
+        return await run("recheck_plan", ctx, tools.recheck_plan)
 
     @mcp.tool()
     async def supply_gap_input(text: str, *, ctx: Context) -> _Result:

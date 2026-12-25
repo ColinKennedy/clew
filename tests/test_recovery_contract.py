@@ -1,0 +1,191 @@
+"""Check the public host boundary, from authored target through a late receipt."""
+
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
+from types import SimpleNamespace
+
+import pytest
+
+from clew import (
+    AuthoringTools,
+    DriverError,
+    Fact,
+    ObservedState,
+    PlanTools,
+    PlanTracker,
+    Scenario,
+    Step,
+    StepReceipt,
+    Target,
+    ToolFailure,
+)
+from clew.loader import parse_scenario
+from clew.planning import Plan, PlannedStep, StepKind, StepRole
+from clew.session import Session
+from clew.vocabulary import default_vocabulary
+
+
+class Host:
+    def __init__(self):
+        self.calls = []
+        self.receipt = None
+        self.fault = None
+
+    def observe(self):
+        if self.fault == "before" or (self.fault == "after" and self.calls):
+            self.fault = None
+            raise DriverError("private diagnostic")
+        return ObservedState(visible=frozenset({"render", "monitor"}))
+
+    def execute(self, step):
+        self.calls.append(step)
+        if self.fault == "during":
+            self.fault = None
+            raise DriverError("private diagnostic")
+
+    def lookup_result(self, attempt_id, step, bindings):
+        return self.receipt
+
+
+def tools_for(driver, steps=None):
+    steps = steps or (
+        Step("submit", action="send", action_target=Target("render", "send", "app.Render"),
+             repeatable=False),
+    )
+    scenario = Scenario("submit", steps)
+    plan = Plan(("send",), tuple(
+        PlannedStep(StepKind.GUIDED, StepRole.MATCH, "send", (0,), "demo", s) for s in steps
+    ), 1.0)
+    planner = SimpleNamespace(
+        lib=SimpleNamespace(scenarios={"demo": scenario}), plan_request=lambda *a, **kw: plan,
+    )
+    tools = PlanTools(Session(planner, PlanTracker(driver), SimpleNamespace()))
+    tools.configure_auto_run(0)
+    return tools
+
+
+def test_two_clients_cannot_approve_one_repeat_twice():
+    driver = Host()
+    tools = tools_for(driver)
+    tools.propose_plan("send")
+    assert tools.approve_plan()["status"] == "done"
+    repeat = tools.continue_at_step(1)
+    assert repeat["question_kind"] == "confirm_repeat"
+    assert repeat["issues"][0]["target"]["source"] == "app.Render"
+    assert tools.show_plan()["question_id"] == repeat["question_id"]
+    with pytest.raises(ToolFailure):
+        tools.answer_plan(True)
+    assert tools.recheck_plan()["question_id"] == repeat["question_id"]
+
+    def answer(_):
+        try:
+            return tools.answer_plan(True, repeat["question_id"])["status"]
+        except ToolFailure:
+            return "stale"
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(answer, range(2))) == ["done", "stale"]
+    assert len(driver.calls) == 2
+
+
+@pytest.mark.parametrize("fault", ["before", "during", "after"])
+def test_failures_survive_refresh_and_are_safe_to_read(fault):
+    driver = Host()
+    tools = tools_for(driver)
+    tools.propose_plan("send")
+    driver.fault = fault
+    result = tools.approve_plan()
+    assert "private diagnostic" not in str(result)
+    code = "observation_failed" if fault == "before" else "outcome_unknown"
+    assert result["issues"][0]["code"] == code
+    assert result["issues"] == tools.plan_status()["issues"] == tools.show_plan()["issues"]
+    tools.recheck_plan()
+    assert len(driver.calls) == int(fault != "before")
+
+
+def generated_steps():
+    vocabulary = default_vocabulary()
+    vocabulary.define('job "{job}" is created', "created(job={job})", outputs=("job",))
+    return parse_scenario(
+        '''# __version__: 1.1.0
+Feature: Queue
+  Scenario Outline: Send
+    # step: submit
+    # repeatable: false
+    When send "<shot>"
+    Then job "<job>" is created
+    # step: view
+    Then the user looks at job "<job>"
+    Examples:
+      | shot   |
+      | sample |
+''', '''__version__: "1.1.0"
+widgets:
+  render: qml:src/Render.qml#render
+start: [render, monitor]
+steps:
+  submit: {action: "render/send[<shot>]"}
+  view: {explanation: "monitor/row[<job>]"}
+''', vocabulary=vocabulary,
+    ).steps
+
+
+def test_generated_id_is_verified_then_bound_without_redispatch():
+    driver = Host()
+    tools = tools_for(driver, generated_steps())
+    proposal = tools.propose_plan("send", {"shot": "sh0030"})
+    assert proposal["unbound"] == {} and proposal["gaps"] == []
+    with pytest.raises(ToolFailure):
+        tools.set_slots({"job": "42"})
+    error = tools.approve_plan()
+    assert error["issues"][0]["code"] == "result_unverified"
+    assert error["issues"][0]["target"] == {
+        "widget": "render", "element": "send[sh0030]", "source": "qml:src/Render.qml#render",
+    }
+    assert len(driver.calls) == 1
+    receipt = StepReceipt(
+        driver.calls[0].attempt_id, {"shot": "sh0030"},
+        frozenset({Fact.of("created", job="42")}), {"job": "42"},
+    )
+    for bad in (
+        replace(receipt, attempt_id="other"), replace(receipt, inputs={}),
+        replace(receipt, inputs={"shot": "wrong"}), replace(receipt, outputs={"job": "43"}),
+        replace(receipt, facts=frozenset()), replace(receipt, outputs={}),
+    ):
+        driver.receipt = bad
+        assert tools.recheck_plan()["issues"]
+    question = tools.plan_status()["question_id"]
+    driver.receipt = receipt
+    result = tools.recheck_plan()
+    assert result["issues"] == [] and result["bindings"]["job"] == "42"
+    assert result["events"][0]["reason"] == "result_reused"
+    assert len(driver.calls) == 1
+    with pytest.raises(ToolFailure):
+        tools.answer_plan(True, question)
+    assert tools.show_plan()["steps"][1]["look_target"] == "monitor/row[42]"
+    tools.advance_plan()
+    tools.continue_at_step(1)
+    assert sum(s.id == "submit" for s in driver.calls) == 1
+
+
+def test_mcp_repeat_roundtrip():
+    pytest.importorskip("mcp")
+    from clew.mcp_server import build_server
+
+    driver = Host()
+    tools = tools_for(driver)
+    tools.propose_plan("send")
+    tools.approve_plan()
+    server = build_server(AuthoringTools(), plan=tools)
+
+    async def exercise():
+        result = await server.call_tool("continue_at_step", {"step": 1})
+        assert "confirm_repeat" in str(result)
+        decision = await server.call_tool("recheck_plan", {})
+        question = tools.show_plan()["question_id"]
+        assert question and question in str(decision)
+        await server.call_tool("answer_plan", {"question_id": question, "yes": False})
+
+    asyncio.run(exercise())
+    assert len(driver.calls) == 1

@@ -32,9 +32,11 @@ __all__ = [
     "JudgeBatch",
     "JudgeQuestion",
     "NoRoom",
+    "ResultProvider",
     "SlotFillRequest",
     "SlotFillResult",
     "SlotGapFiller",
+    "StepReceipt",
     "TurnClassifier",
     "ViewProvider",
 ]
@@ -85,6 +87,32 @@ class Driver(Protocol):
     def execute(self, step: Step) -> None: ...
 
     def observe(self) -> ObservedState: ...
+
+
+@dataclass(frozen=True)
+class StepReceipt:
+    """Host verification of one attempt with its effective inputs and resulting facts.
+
+    Return this only after checking ownership, access, all effective settings (including
+    app defaults), and that the result still satisfies this occurrence. A partial match
+    or an ambiguous lookup must return None instead. Outputs are generated slot values.
+    """
+
+    attempt_id: str
+    inputs: Mapping[str, str]
+    facts: frozenset[Fact]
+    outputs: Mapping[str, str] = field(default_factory=dict)
+
+
+@runtime_checkable
+class ResultProvider(Protocol):
+    """Optional driver capability. Never change the app while checking an attempt."""
+
+    def lookup_result(
+        self, attempt_id: str, step: Step, bindings: Mapping[str, str],
+    ) -> StepReceipt | None:
+        """Resolve the exact attempt recorded from Step.attempt_id during execution."""
+        ...
 
 
 @runtime_checkable
