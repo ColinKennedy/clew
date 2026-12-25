@@ -524,7 +524,8 @@ Pane {
                 ActionButton {
                     objectName: "answerPlanYes"
                     visible: !root.shownPlan.pending_choice
-                    text: root.shownPlan.question_kind === "gap_unverified" ? qsTr("Skip step") : qsTr("Yes")
+                    text: root.shownPlan.yes_effect === "recheck_only" ? qsTr("Check again")
+                        : root.shownPlan.question_kind === "gap_unverified" ? qsTr("Skip step") : qsTr("Yes")
                     enabled: root.canAct
                     help: root.unavailable || qsTr("Answer yes to the plan question.")
                     onClicked: root.toolRequested("answer_plan", { yes: true })
