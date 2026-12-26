@@ -35,7 +35,93 @@ def check_reads(tools, result):
     for issue in result["issues"]:
         assert set(issue) == {"code", "next", "guidance", "details"}
     read = {**result, "outcome": "read", "events": [], "result": {}}
-    assert tools.show_plan() == tools.plan_status() == read
+    assert tools.show_plan() == read
+    status = tools.plan_status()
+    assert {**status, "plan": read["plan"]} == read
+    if read["plan"] is None:
+        assert status["plan"] is None
+        return
+    summary = status["plan"]
+    assert "steps" not in summary
+    assert summary["step_count"] == len(read["plan"]["steps"])
+    for key in ("question", "status", "coverage", "revision", "phase", "denied_plan"):
+        assert summary[key] == read["plan"][key]
+    number = summary["current_step"]
+    assert summary["step"] == (read["plan"]["steps"][number - 1] if number else None)
+
+
+def test_status_size_and_notifications_do_not_grow_with_completed_steps(monkeypatch):
+    host = Host()
+    steps = tuple(Step(str(i), action="Open panel") for i in range(50))
+    updates = []
+    tools = PlanTools(tools_for(host, steps).session, on_status=updates.append)
+    tools.configure_auto_run(0)
+    tools.propose_plan("send")
+    tools.approve_plan()
+    full = tools.show_plan()
+    assert len(full["plan"]["steps"]) == len(host.calls) == 50
+    assert [u["plan"]["phase"] for u in updates] == ["proposal", "running"]
+    assert updates[-1]["plan"]["status"] == "done"
+    assert updates[-1]["plan"]["step_count"] == 50
+    assert updates[-1]["plan"]["step"] is None
+    assert len(json.dumps(updates[-1])) < len(json.dumps(full)) / 10
+
+    def unexpected(*args):
+        pytest.fail("status formatted a completed step")
+
+    monkeypatch.setattr("clew.plan_tools._step_json", unexpected)
+    for _ in range(10):
+        assert tools.plan_status() == updates[-1]
+        tools.external_update()
+    assert len(updates) == 2
+
+
+def test_listener_failure_never_invites_a_second_dispatch(caplog):
+    host = Host()
+    original = tools_for(host)
+    original.propose_plan("send")
+
+    def broken(status):
+        raise RuntimeError("private message")
+
+    tools = PlanTools(original.session, on_status=broken)
+    assert tools.approve_plan()["plan"]["status"] == "done"
+    assert len(host.calls) == 1
+    assert "status listener failed" in caplog.text and "private message" not in caplog.text
+    with pytest.raises(ValueError, match="on_status"):
+        PlanTools(original.session, response_version=1, on_status=broken)
+
+
+def test_mcp_status_listener_can_read_but_cannot_approve_for_the_user():
+    pytest.importorskip("mcp")
+    from clew.handoff import PlanningBusy
+    from clew.mcp_server import MCPServer, register_planning
+
+    host = Host()
+    received = []
+    refused = []
+
+    def notify(status):
+        received.append((status, tools.plan_status()))
+        try:
+            tools.approve_plan()
+        except PlanningBusy as error:
+            refused.append(error.issues[0]["code"])
+
+    tools = PlanTools(tools_for(host).session, on_status=notify)
+    tools.configure_auto_run(0)
+    server = MCPServer(name="updates")
+    register_planning(server, tools)
+
+    async def exercise():
+        await server.call_tool("propose_plan", {"request": "send"})
+        await server.call_tool("show_plan", {})
+        await server.call_tool("plan_status", {})
+
+    asyncio.run(exercise())
+    assert received == [(tools.plan_status(), tools.plan_status())]
+    assert refused == ["planning_busy"]
+    assert not host.calls
 
 
 def test_default_and_version_validation(tools):
@@ -159,27 +245,33 @@ def test_repeat_tooltip_reaches_host(version):
 
 def test_repeat_question_and_rechecks_never_replay():
     host = Host()
-    tools = PlanTools(tools_for(host).session, response_version=2)
+    updates = []
+    tools = PlanTools(tools_for(host).session, on_status=updates.append)
     tools.propose_plan("send")
     check_reads(tools, tools.approve_plan())
     repeat = tools.continue_at_step(1)
     check_reads(tools, repeat)
     question = repeat["plan"]["question"]
     assert question["kind"] == "confirm_repeat"
+    assert updates[-1]["plan"]["question"] == question
+    count = len(updates)
     assert repeat["issues"][0]["details"]["target"]["source"] == "app.Render"
     assert tools.recheck_plan()["outcome"] == "unchanged"
+    assert len(updates) == count
     assert tools.answer_plan(False, question["id"])["plan"]["status"] == "paused"
     assert len(host.calls) == 1
 
 
 def test_unknown_write_survives_reads():
     host = Host()
-    tools = PlanTools(tools_for(host).session, response_version=2)
+    updates = []
+    tools = PlanTools(tools_for(host).session, on_status=updates.append)
     tools.propose_plan("send")
     host.fault = "during"
     failed = tools.approve_plan()
     assert failed["outcome"] == "failed"
     assert failed["issues"][0]["code"] == "outcome_unknown"
+    assert updates[-1]["issues"] == failed["issues"]
     check_reads(tools, failed)
     assert len(host.calls) == 1
 
@@ -228,6 +320,9 @@ def test_mcp_uses_same_contract_for_reads_and_errors(tools):
         tools.propose_plan(REQUEST)
         result = await server.call_tool("show_plan", {})
         assert result.structured_content == tools.show_plan()
+        status = await server.call_tool("plan_status", {})
+        assert status.structured_content == tools.plan_status()
+        assert "steps" not in status.structured_content["plan"]
         for args in ({"step": 0}, {"step": "private-content"}):
             with pytest.raises(ToolError) as caught:
                 await server.call_tool("continue_at_step", args)

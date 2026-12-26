@@ -554,7 +554,7 @@ def register_planning(
 
     @mcp.tool()
     async def plan_status(*, ctx: Context) -> _Result:
-        """Each step's progress, the plan status and any open question."""
+        """Check progress, issues and the current question. Use show_plan for the full plan."""
         return await run("plan_status", ctx, tools.plan_status)
 
     @mcp.tool()

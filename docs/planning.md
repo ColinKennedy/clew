@@ -587,8 +587,7 @@ this setting.
 
 For hosts upgrading from version 1, read `plan.status` instead of `status`,
 look for `auto_started` in `events`, and check `outcome` for cancellation,
-denial or rejection. Both `plan_status` and `show_plan` return all steps.
-A host that checks status often receives more data with version 2.
+denial or rejection. Use `show_plan` wherever the host needs the step list.
 
 Version 2 returns the same five fields for proposals, revisions,
 approvals, execution, answers, navigation, denials and plan reads.
@@ -596,7 +595,7 @@ approvals, execution, answers, navigation, denials and plan reads.
 | Field | How to use it |
 |---|---|
 | `outcome` | Interpret this call only. A read returns `read`. A command can return `applied`, `unchanged`, `rejected`, `cancelled`, `denied`, `discarded` or `failed`. |
-| `plan` | Display the addressed snapshot. It includes the phase, tracker status, revision, coverage, step details, bindings and open question. A normal response with no addressed plan has null here. |
+| `plan` | Read the phase, status, revision, coverage and open question. `plan_status` gives a progress summary. `show_plan` includes all steps and bindings. A normal response with no addressed plan has null here. |
 | `issues` | Act on each `code`, `next` and `guidance`. Look in `details` for evidence such as the blocked target, step number and missing facts. |
 | `events` | Inspect effects from this call, including automatic start. Reads return an empty array. |
 | `result` | Read returned values such as `denied_plan`, `reapproved_plan` or the restored view number. Otherwise this is an empty object. |
@@ -604,7 +603,7 @@ approvals, execution, answers, navigation, denials and plan reads.
 For example, withdrawing a request returns
 `{"outcome":"cancelled","plan":null,"issues":[],"events":[],"result":{}}`.
 Stop processing that request. A later `show_plan` or `plan_status`
-reports `read`. Both reads include full steps. An applied revision can
+reports `read`. Both reads include current issues. An applied revision can
 still leave `partial_coverage`. A rejected revision keeps the previous
 numbering. Check `plan.coverage` for `full`, `partial` or `none` and
 use the current issues for remaining work.
@@ -625,6 +624,40 @@ its own argument validation errors.
 
 Configuration tools, layout preference utilities, recording tools and
 the Python event callback retain their own return types.
+
+### Check progress or receive updates
+
+Use `plan_status` when a chatbot needs to know whether to wait, ask a
+question or report completion. In version 2 the reply includes
+`plan.step_count`, the one-based `plan.current_step` and that step in
+`plan.step`. The latter two are null when no step is active. Issues and
+the full question, including the ID needed for a repeat decision, remain
+available. If no plan exists, `plan` is null.
+
+Use `show_plan` to refresh a plan card, inspect bindings, or review all
+steps after a change. Keep a progress summary separate from the card's
+full plan. A summary cannot tell you which other steps were skipped.
+
+A Python host can pass `on_status=queue.put` to `PlanTools(session)`
+with a thread-safe queue. This optional callback lasts for that version 2
+tools instance. Read `plan_status()` once for the initial state. A planning
+command through the same instance, including over MCP, or a call to
+`tools.external_update()` sends one status reply if the progress summary
+or issues changed. Reads never trigger the callback. A command that
+runs several steps sends the final progress once.
+
+When a job changes, update the driver's observation and call
+`tools.external_update()` for a waiting plan. The host owns the job
+subscription and forwards relevant updates to the chatbot. ClewKit starts
+no polling loop and sends no unsolicited MCP messages. Changes made
+directly on `Session` bypass the callback. Use `plan_status()` to catch
+up after a missed update.
+
+The callback runs on the calling thread while the session is locked.
+Queue the reply and return promptly. A callback can read the plan but
+cannot advance it. A callback failure logs a warning and leaves the
+command result intact. Use the command reply for its outcome and events.
+The existing `register_planning(..., on_change=...)` callback is separate.
 
 ### Encouraging the AI to plan
 
@@ -740,11 +773,13 @@ class ShotViews:
 app = ShotList()
 tracker = PlanTracker(app, library=planner.lib, stepwise=True)
 session = Session(planner, tracker, Help(), views=ShotViews(app))
-tools = PlanTools(session)
+updates: list[dict[str, object]] = []
+tools = PlanTools(session, on_status=updates.append)
 tools.configure_auto_run(0)
 tools.propose_plan("open shot in the shot list", {"shot": "sh0040"})
 tools.approve_plan()
 tools.advance_plan()
+assert updates[-1] == tools.plan_status()
 snapshot = tools.show_plan()["plan"]
 assert isinstance(snapshot, dict)
 assert snapshot["views"]["saved_views"] == [0, 1]

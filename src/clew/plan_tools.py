@@ -11,7 +11,8 @@ Step numbers in these tools start at 1, as a user sees them in a list. (``Sessio
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import contextmanager, nullcontext
 from functools import wraps
 from inspect import signature
 from typing import Concatenate, NotRequired, ParamSpec, TypedDict, cast, get_args
@@ -23,7 +24,7 @@ from clew._route_issues import route_issues, target_details
 from clew.authoring import Handler, ToolDef, ToolFailure
 from clew.binding import bind_text, slots_of
 from clew.config import DEFAULT_CATEGORIES, EXPERIMENTAL_CATEGORIES, Matching, RankingConfig
-from clew.handoff import PlanningBusy
+from clew.handoff import PlanningBusy, outside
 from clew.model import Fact, Step
 from clew.phrases import has_named_owner
 from clew.planning import Plan, PlannedStep, Planner, RevisionNeedsGuidance
@@ -501,7 +502,11 @@ def _plan_call(
             return method(self, *args, **kwargs)
         lock = self.session.lock
         try:
-            with lock.reading() if name in wire.READS else lock:
+            reading = name in wire.READS
+            with (
+                lock.reading() if reading else lock,
+                nullcontext() if reading else self._watch_status(),
+            ):
                 before = self._show_plan() if name in {
                     "advance_plan", "recheck_plan", "set_slots",
                 } else None
@@ -517,20 +522,45 @@ def _plan_call(
 class PlanTools:
     """Review and run a plan through a ``Session``. Use response_version=1 for flat replies."""
 
-    def __init__(self, session: Session, *, response_version: int = 2) -> None:
+    def __init__(
+        self, session: Session, *, response_version: int = 2,
+        on_status: Callable[[dict[str, object]], None] | None = None,
+    ) -> None:
         if type(response_version) is not int or response_version not in (1, 2):
             raise ValueError("response_version must be 1 or 2")
+        if response_version == 1 and on_status is not None:
+            raise ValueError("on_status requires response_version=2")
+        self._on_status = on_status
         self.response_version = response_version
         self.session = session
         self._auto_run_max_steps = 1
         self._run_on_approve = False
         self._auto_continue_after_wait = False
 
+    @contextmanager
+    def _watch_status(self) -> Iterator[None]:
+        """Compare the live plan, even when a command addresses a different archive."""
+        notify = self._on_status
+        if notify is None:
+            yield
+            return
+        before = self.plan_status()
+        yield
+        after = self.plan_status()
+        if after != before:
+            try:
+                with outside("clew.plugin.on_status"):
+                    notify(after)
+            except Exception as error:
+                # The action already happened. A listener failure must not invite a retry.
+                _log.warning("Plan status listener failed (%s)", type(error).__name__)
+
     def _response(
         self, name: str, raw: dict[str, object], before: dict[str, object] | None,
     ) -> dict[str, object]:
         """Use the addressed archive, never a different active request, for a denied edit."""
         denied = raw.get("denied_plan")
+        progress_only = name == "plan_status"
         current = raw if "phase" in raw and name != "propose_plan" else self._show_plan()
         changed = before != current
         session = self.session
@@ -556,16 +586,18 @@ class PlanTools:
             plan = wire.snapshot(
                 current, state.revision, [step.key for step in state.steps],
                 wire.coverage(archived.intents, archived.steps),
+                progress_only=progress_only,
             )
         elif session.proposal is not None:
             proposal = session.proposal
             plan = wire.snapshot(
                 current, proposal.revision, range(len(proposal.plan.steps)),
                 wire.coverage(proposal.plan.intents, proposal.plan.steps),
+                progress_only=progress_only,
             )
         elif session.state is not None:
             state = session.state
-            if session._plan is not None:
+            if not progress_only and session._plan is not None:
                 current = {
                     **current, "matching": session._plan.matching,
                     "batch_called": session._plan.batch_called,
@@ -575,6 +607,7 @@ class PlanTools:
                 current, state.revision, [step.key for step in state.steps],
                 wire.coverage(state.intents, [step.planned for step in state.steps
                                               if step.fill_for is None]),
+                progress_only=progress_only,
             )
         issues = cast(list[dict[str, object]], current.get("issues", []))
         if name == "reapprove_plan":
@@ -596,7 +629,7 @@ class PlanTools:
 
     def external_update(self) -> list[TrackerEvent]:
         """Apply a host observation using the session's wait preference."""
-        with self.session.lock:
+        with self.session.lock, self._watch_status():
             return self.session.external_update(auto_continue=self._auto_continue_after_wait)
 
     @traced("clew.planning.configure_auto_run")
@@ -912,8 +945,22 @@ class PlanTools:
 
     @_plan_call
     def plan_status(self) -> dict[str, object]:
-        """Where the running plan is: each step's progress, and any open question."""
+        """Check progress and open questions. Use show_plan for all steps."""
         with self.session.lock.reading():
+            state = self.session.state
+            if self.response_version == 2 and state is not None and self.session.proposal is None:
+                current = state.current
+                step = None
+                if current is not None:
+                    tracked = state.steps[current]
+                    step = _step_json(current + 1, tracked.planned, state.bindings)
+                    step.update(key=tracked.key, progress=tracked.progress.value)
+                return _revision_result({
+                    "phase": "running", "status": state.status.value,
+                    "current_step": current + 1 if current is not None else None,
+                    "step": step, "requires_user_input": bool(step and step["user_input"]),
+                    **_decision(self.session, state),
+                }, self.session.revision_feedback)
             if (self.response_version == 2 or self.session.proposal
                     or self.session.revision_feedback):
                 return {**self._show_plan(), "events": []}

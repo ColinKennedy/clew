@@ -17,7 +17,8 @@ from clew.tracking import PlanStatus
 from test_reentry import Host, drive, make_session
 
 
-def test_pending_wait_clears_on_arrival_after_a_detour():
+@pytest.mark.parametrize("detour", [False, True])
+def test_pending_wait_clears_on_arrival(detour):
     host = Host()
     session = make_session(host)
     ready = Fact.of("finished", job="42")
@@ -29,7 +30,12 @@ def test_pending_wait_clears_on_arrival_after_a_detour():
     session.start_plan(Plan(("wait",), (planned,), 1.0))
     state = session.state
     assert state.status == PlanStatus.WAITING
-    tools = PlanTools(session)
+    updates = []
+    tools = PlanTools(session, on_status=updates.append)
+    for _ in range(100):
+        tools.external_update()
+    assert not updates
+    assert tools.plan_status()["plan"]["step"]["ref"] == "jobs/wait"
     (issue,) = tools.plan_status()["issues"]
     assert tools.show_plan()["issues"] == [issue]
     assert issue["code"] == "waiting" and issue["next"] == "wait"
@@ -38,13 +44,17 @@ def test_pending_wait_clears_on_arrival_after_a_detour():
         "widget": "jobs", "element": "status", "source": "qml:Jobs.qml#jobs",
     }
     assert details["step"] == 1 and details["waiting_for"] == ["finished(job=42)"]
-    session.tracker.pause(state)
+    if detour:
+        session.tracker.pause(state)
     [waiting] = _waiting_issues(state)
     assert waiting == {**details, **{k: issue[k] for k in ("code", "next", "guidance")}}
     host.facts.add(ready)
-    session.external_update()
+    tools.external_update()
     assert state.status == PlanStatus.OFFERED
     assert not tools.plan_status()["issues"]
+    tools.external_update()
+    assert updates == [tools.plan_status()]
+    assert updates[0]["plan"]["question"]["kind"] == "resume_offer"
     assert "execute" not in host.calls
 
 
