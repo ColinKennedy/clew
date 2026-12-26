@@ -81,7 +81,8 @@ def sample(judge, *, phrases=True, items=("album", "folder"), **options):
 
 def tools_for(planner):
     return PlanTools(
-        Session(planner, PlanTracker(FakeDriver(EMPTY), library=planner.lib), UnexpectedAI())
+        Session(planner, PlanTracker(FakeDriver(EMPTY), library=planner.lib), UnexpectedAI()),
+        response_version=1,
     )
 
 
@@ -454,7 +455,7 @@ def test_an_overconfident_judge_cannot_auto_run_approximate_matches(frozen, text
     assert not session.turn(Turn.NEW, text)
     assert session.state is None and not driver.executed and not chooser.calls
     assert session.proposal.plan.requires_review and len(judge.batches) == 1
-    assert PlanTools(session).show_plan()["requires_review"]
+    assert PlanTools(session, response_version=1).show_plan()["requires_review"]
     with pytest.raises(ValueError, match="Review"):
         tracker.start(session.proposal.plan)
     session.discard()

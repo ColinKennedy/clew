@@ -259,12 +259,12 @@ steps, marks bad ones and may add a note, and `Session.revise` plans again. Rule
 - `Session.approve` starts the plan. `Session.jump_to(i)` continues at any step from any screen.
 - `clew.PlanTools` and `mcp_server.register_planning` expose all of it (1-based step numbers).
   Send rejected numbers and the user's correction together in `revise_plan`. A result with
-  `revision_applied: false` lets the host retry against the same steps with its full ordered
+  `outcome: rejected` lets the host retry against the same steps with its full ordered
   `revised_intents`.
 - `Session.revise` works on running and completed plans. Accepted finished steps keep their progress.
   Rejecting a finished step lets the user review a correction from the current screen while previous
   actions stay applied. A ban also stops the tracker inserting that step as a repair step.
-- A request no scenario covers is not an error: `propose_plan` reports `covered: false` and guidance
+- A request no scenario covers is not an error: `propose_plan` reports `plan.coverage` of `none` and issue guidance
   telling the agent it is not a dead end (try another way, or ask the user).
 
 ## Pinned widgets (user locks)

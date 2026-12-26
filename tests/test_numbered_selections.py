@@ -127,8 +127,9 @@ def test_mcp_plan_preserves_raw_request_and_displays_the_full_ids():
     p = planner()
     driver = Driver(EMPTY)
     tools = PlanTools(Session(p, PlanTracker(driver, library=p.lib), UnexpectedAI()))
-    reply = tools.propose_plan(REQUEST)
-    assert reply["covered"] and not reply["gaps"] and not reply["requires_review"]
+    reply = tools.propose_plan(REQUEST)["plan"]
+    assert reply["coverage"] == "full" and not reply["gaps"]
+    assert not reply["matching"]["requires_review"]
     assert reply["request"] == REQUEST
     assert reply["bindings"] == {"project": "ORBIT"}
     assert [s["action"] for s in reply["steps"] if s["ref"] == "film/shot"] == [

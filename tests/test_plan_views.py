@@ -74,7 +74,7 @@ def setup_plan(
         planner, PlanTracker(driver, stepwise=stepwise), SimpleNamespace(fill=fill), views=views,
         preview=preview, explain=explain,
     )
-    return PlanTools(session), facts, ran, requests
+    return PlanTools(session, response_version=1), facts, ran, requests
 
 
 @pytest.mark.parametrize("enabled", [False, True])

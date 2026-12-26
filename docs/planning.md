@@ -473,10 +473,10 @@ already change the screen.
 
 Check the result of `PlanTools.propose_plan` in this order.
 
-1. If `cancelled` is true, stop. A final “Actually, never mind” leaves
+1. If `outcome` is `cancelled`, stop. A final “Actually, never mind” leaves
    no steps, no gap and no request for an agent. Quoted words in a
    note remain part of the note.
-2. If `handoff` is present, nothing ran. It contains the original
+2. If `plan.matching.handoff` is present, nothing ran. It contains the original
    `request`, a `reason`, a short `detail` and the active `pins`.
    Read the whole message in context, including any corrections near
    the end. Have the host check the app's data or use its AI. Ask the
@@ -487,9 +487,9 @@ Check the result of `PlanTools.propose_plan` in this order.
    the same record, requirement and pin checks and can auto-run. Never
    retry by stripping a condition or a pin. A blocked control needs
    the user's intervention.
-4. For a covered request, check `auto_started` before showing a review.
-   A partly covered plan can still run. Its `uncovered_intents` and
-   `guidance` describe only the missing parts. A known step missing a
+4. For a covered request, check `events` for `auto_started` before showing a review.
+   A partly covered plan can still run. Its `plan.matching.uncovered_intents` and
+   `issues` describe only the missing parts. A known step missing a
    value can still use the normal gap filler.
 
 For an uncertain request, read the first entry in `issues` before
@@ -532,7 +532,7 @@ before consulting a classifier. Pass that turn to `session.turn` to
 clear a running plan and its open question. Passing a cancellation to
 `propose_plan` leaves no proposal to approve.
 
-An entirely uncovered proposal has `covered: false` and cannot be
+An entirely uncovered proposal has `plan.coverage` set to `none` and cannot be
 approved through `approve_plan`. See the
 [conversation tests](design/conversational-handoff.md) for examples.
 
@@ -578,12 +578,17 @@ progress without advancing.
 ### Choose a planning response version
 
 Hosts select the response format when constructing `PlanTools`.
-`PlanTools(session)` uses version 1, the default shown elsewhere on
-this page. `PlanTools(session, response_version=2)` selects version 2
-for the lifetime of that tools instance. The only accepted values are
+`PlanTools(session)` uses version 2 by default. Hosts that still read
+flat fields can select `PlanTools(session, response_version=1)` for the
+lifetime of that tools instance. The only accepted values are
 the integers `1` and `2`. Pass that same instance to `register_planning`
 or `build_server` to use the format over MCP. No client call changes
 this setting.
+
+For hosts upgrading from version 1, read `plan.status` instead of `status`,
+look for `auto_started` in `events`, and check `outcome` for cancellation,
+denial or rejection. Both `plan_status` and `show_plan` return all steps.
+A host that checks status often receives more data with version 2.
 
 Version 2 returns the same five fields for proposals, revisions,
 approvals, execution, answers, navigation, denials and plan reads.
@@ -681,10 +686,10 @@ work without saved views. Going backwards with `continue_at_step(step=3)`
 can run step 3 again, so avoid it when the user only wants to see the old view.
 
 **Saved views are opt-in.** With no provider, the server omits
-`restore_plan_view` and `show_plan` has no `saved_views` field. To revisit
-a view, check the tool list and the numbers in `show_plan().saved_views`.
+`restore_plan_view` and `plan.views.saved_views` is empty. To revisit
+a view, check the tool list and the numbers in `plan.views.saved_views`.
 Call `restore_plan_view(step=3)` only on an explicit request. Use 0 for
-the starting view when listed. The result includes `restored` and the plan
+the starting view when listed. The response includes `result.restored` and the plan
 with its progress unchanged. A pin or a deleted selection can prevent
 restoration. Tell the user why and leave the plan in place.
 
@@ -740,7 +745,7 @@ tools.configure_auto_run(0)
 tools.propose_plan("open shot in the shot list", {"shot": "sh0040"})
 tools.approve_plan()
 tools.advance_plan()
-assert tools.show_plan()["saved_views"] == [0, 1]
+assert tools.show_plan()["plan"]["views"]["saved_views"] == [0, 1]
 app.selected = "sh0050"
 before = tools.plan_status()
 tools.restore_plan_view(1)
@@ -885,9 +890,9 @@ for subsequent proposals in the current planning session. It accepts
 non-negative integers. The default is `1` and `0` requires review for every
 plan. The setting lasts until changed or the planning session ends.
 
-Read `auto_started` in the result of `propose_plan`. When true, use the
-returned `status`, `events` and `question` to report the result or request
-input. The plan remains inspectable and revisable. When false, use the
+Look for an `auto_started` event in the `events` from `propose_plan`. If present,
+use `plan.status`, `events` and `plan.question` to report the result or request
+input. The plan remains inspectable and revisable. Otherwise, use the
 proposal's review flow. Python hosts that need a draft can call
 `Session.propose` directly.
 
@@ -907,7 +912,7 @@ required personal actions, missing values, confirmations and other blockers.
 ### Deny and re-approve a plan
 
 Call `deny_plan` to stop the current approved plan and keep its applied UI
-actions. The result contains a `denied_plan` ID. Use `reapprove_plan` with
+actions. The response contains `result.denied_plan`. Use `reapprove_plan` with
 that positive integer only when the user explicitly re-approves the plan.
 It restores saved progress and removes the ID from the denied list. A
 stepwise host waits for the next action. Views are captured again from
@@ -959,7 +964,7 @@ examples on different surfaces. It cannot bypass the host's record checks.
 For unfamiliar wording, ClewKit compares short groups of letters against the
 existing examples and offers similar phrases to the judge. It skips a guess
 that would simply add or drop words such as a condition. A similar phrase
-can describe a different action. When `requires_review` is true, show the
+can describe a different action. When `plan.matching.requires_review` is true, show the
 suggested steps to the user and wait for approval before calling `approve_plan`.
 In Python, `Session.start_plan` leaves such a plan in
 `session.proposal` without running it. Call `Session.approve()` after review.
@@ -1051,24 +1056,23 @@ generated UI. See the [design notes](design/ui-preferences.md) for scoring.
 
 Send the user's correction in the same `revise_plan` call as the rejected step numbers,
 for example `{"rejected_steps": [3, 4], "note": "Show this shot's tasks instead of its versions"}`.
-A proposal with `revision_status: "revised"` is ready for review. If the result says
-`revision_status: "needs_guidance"`, read `guidance` before proceeding.
+Check `outcome` and read the `guidance` in any remaining `issues`.
 
-- With `revision_applied: false`, the existing plan is still current. The host can ask a
+- With `outcome` set to `rejected`, the existing plan is still current. The host can ask a
   follow-up or submit the same rejected step numbers and note with `revised_intents`,
   the full ordered list of intents including the accepted ones.
-- With `revision_applied: true`, the proposal contains the parts ClewKit could plan and
-  lists the remaining work in `uncovered_intents`. The host can handle those parts or
+- With `outcome` set to `applied`, the proposal contains the parts ClewKit could plan and
+  lists the remaining work in `plan.matching.uncovered_intents`. The host can handle those parts or
   ask for clarification and revise the new proposal.
 
 An unresolved correction adds a `step_rejected` issue to the reply, `show_plan`
-and `plan_status`. A failed revision keeps `rejected_steps` in the current
-numbering and prevents approval of that proposal until corrected. An applied
-revision uses `previous_rejected_steps` for historical numbers. Read the new
+and `plan_status`. A failed revision keeps `details.rejected_steps` in the current
+numbering and prevents approval of that proposal until corrected. After a
+successful revision, read the new
 steps before revising again. The covered work remains available for approval.
 
-A `cancelled` issue ends that request without delegating any work. A
-`plan_denied` issue identifies a stopped plan by `denied_plan`. Resume it
+A `cancelled` outcome ends that request without delegating any work. A
+`denied` outcome identifies a stopped plan by `result.denied_plan`. Resume it
 only after explicit approval with `reapprove_plan` and that ID. Reapproval
 consumes the ID, so a late retry cannot repeat the action.
 
@@ -1204,9 +1208,8 @@ route and host integration with SQLite.
 ## Recover an action without repeating it
 
 Read `issues` on a proposal, a running tool result, `plan_status` or
-`show_plan`. Each entry follows `clew.PlanIssue`. Branch on `code` and
-`next`, use `guidance` for the explanation and inspect any `step`,
-`ref` and `target` evidence. Step numbers start at one. Targets include
+`show_plan`. Branch on `code` and `next`, use `guidance` for the
+explanation and inspect `details` for `step`, `ref` and `target` evidence. Step numbers start at one. Targets include
 the widget, element and authored Python or QML source when known.
 These references locate controls. They do not grant permission to act.
 
@@ -1263,7 +1266,7 @@ explicitly skipped, refresh the list before doing more work.
 
 When a gap is active, use its more specific issue. A `missing_requirement`
 lists the slots or facts to supply. A `gap_unverified` means success could
-not be established. Check `yes_effect` before calling `answer_plan`.
+not be established. Check `plan.question.yes_effect` before calling `answer_plan`.
 `skip_if_still_unverified` can skip unfinished work, while `recheck_only`
 requires the actual choice or user action. A pin question asks for a
 fresh check and does not grant permission to remove the lock.

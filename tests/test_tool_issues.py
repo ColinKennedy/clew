@@ -33,10 +33,14 @@ def test_pending_wait_clears_on_arrival_after_a_detour():
     (issue,) = tools.plan_status()["issues"]
     assert tools.show_plan()["issues"] == [issue]
     assert issue["code"] == "waiting" and issue["next"] == "wait"
-    assert issue["target"] == {"widget": "jobs", "element": "status", "source": "qml:Jobs.qml#jobs"}
-    assert issue["step"] == 1 and issue["waiting_for"] == ["finished(job=42)"]
+    details = issue["details"]
+    assert details["target"] == {
+        "widget": "jobs", "element": "status", "source": "qml:Jobs.qml#jobs",
+    }
+    assert details["step"] == 1 and details["waiting_for"] == ["finished(job=42)"]
     session.tracker.pause(state)
-    assert _waiting_issues(state) == [issue]
+    [waiting] = _waiting_issues(state)
+    assert waiting == {**details, **{k: issue[k] for k in ("code", "next", "guidance")}}
     host.facts.add(ready)
     session.external_update()
     assert state.status == PlanStatus.OFFERED
@@ -104,7 +108,7 @@ def test_busy_is_a_call_failure_and_the_same_tool_works_after_the_plugin_finishe
     host.during = recurse
     drive(session, "fill")
     assert session.proposal is None
-    assert tools.propose_plan("open the shot")["steps"]
+    assert tools.propose_plan("open the shot")["plan"]["steps"]
 
 
 def test_mcp_errors_are_json_text_without_rejected_strings(monkeypatch):
@@ -128,7 +132,7 @@ def test_mcp_errors_are_json_text_without_rejected_strings(monkeypatch):
 
     for args in ({}, {"step": True}, {"step": "private-content"}, {"step": 8}):
         issue = asyncio.run(error("continue_at_step", args))
-        assert issue["code"] == "invalid_input" and issue["argument"] == "step"
+        assert issue["code"] == "invalid_input" and issue["details"]["argument"] == "step"
     with session.lock, handoff.outside("clew.plugin.gap_filler"):
         issue = asyncio.run(error("show_plan", {}))
         assert issue["code"] == "planning_busy"

@@ -19,7 +19,7 @@ def test_keep_the_entire_conditional_request():
     tools = PlanTools(Session(p, PlanTracker(driver, library=p.lib), FakeGapFiller(driver)))
     tools.configure_auto_run(10)
     proposal = tools.propose_plan(text)
-    assert not driver.executed and not proposal["auto_started"]
+    assert not driver.executed and not proposal["events"]
     assert tools.session.proposal
     [issue] = request_issues(tools.session.proposal.plan)
     assert issue["code"] == "unverified_request" and issue["request"] == text
@@ -56,8 +56,8 @@ def test_host_approved_duplicate_names_never_auto_select():
     tools.configure_auto_run(10)
     refusal = tools.propose_plan("open song Echo then play the preview")
     assert refusal["issues"] == tools.plan_status()["issues"] == tools.show_plan()["issues"]
-    assert refusal["issues"][0]["choices"] == ["Ab3", "Ab4"]
-    assert not refusal["auto_started"] and not refusal["bindings"] and not driver.executed
+    assert refusal["issues"][0]["details"]["choices"] == ["Ab3", "Ab4"]
+    assert not refusal["events"] and not refusal["plan"]["bindings"] and not driver.executed
     assert tools.session.proposal
     [issue] = request_issues(tools.session.proposal.plan)
     assert issue["code"] == "ambiguous_target" and issue["next"] == "supply_choice"

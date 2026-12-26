@@ -86,7 +86,7 @@ def workflow():
         filler,
         use_example_defaults=True,
     )
-    return PlanTools(session), driver, filler, reasoner
+    return PlanTools(session, response_version=1), driver, filler, reasoner
 
 
 @pytest.mark.parametrize("wording", CHOICE_REQUESTS)

@@ -8,7 +8,7 @@ can mean a job already exists. A running job only needs observation.
 ## How the host distinguishes calls from plan state
 
 [Response version 2](../planning.md#choose-a-planning-response-version)
-separates the operation's outcome, the addressed plan, outstanding
+is the default. It separates the operation's outcome, the addressed plan, outstanding
 issues, events from this call and operation-specific results. A revision
 can apply while an intent remains uncovered. A status read can report a
 pending correction without appearing to reject the request again.
@@ -22,7 +22,10 @@ cannot replace a different active request.
 Version 2 groups question fields in `plan.question` and issue evidence
 in `issues[].details`. Cancellation and denial are outcomes. The
 [contract tests](../../tests/test_plan_response.py) exercise the Python
-and MCP boundaries. The examples below show the default version 1 fields.
+and MCP boundaries. The examples below use the flat fields returned by
+`PlanTools(session, response_version=1)`. In the default response,
+read `plan.coverage`, `plan.matching.handoff` and `plan.gaps`.
+Read issue evidence such as `target` under `issues[].details`.
 
 ## What the host receives
 

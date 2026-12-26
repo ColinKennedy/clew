@@ -26,7 +26,7 @@ REQUEST = "open a shot, show versions, then play"
 def tools():
     library = load_library(SCENARIOS)
     session = make_session(library, SearchIndex.build(library))
-    return PlanTools(session, response_version=2)
+    return PlanTools(session)
 
 
 def check_reads(tools, result):
@@ -39,7 +39,8 @@ def check_reads(tools, result):
 
 
 def test_default_and_version_validation(tools):
-    assert PlanTools(tools.session).show_plan()["phase"] == "none"
+    assert tools.response_version == 2
+    assert PlanTools(tools.session, response_version=1).show_plan()["phase"] == "none"
     for version in (True, 0, 3, "2"):
         with pytest.raises(ValueError):
             PlanTools(tools.session, response_version=version)

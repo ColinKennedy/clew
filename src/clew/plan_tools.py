@@ -515,9 +515,9 @@ def _plan_call(
 
 
 class PlanTools:
-    """Review and run a plan through a ``Session``."""
+    """Review and run a plan through a ``Session``. Use response_version=1 for flat replies."""
 
-    def __init__(self, session: Session, *, response_version: int = 1) -> None:
+    def __init__(self, session: Session, *, response_version: int = 2) -> None:
         if type(response_version) is not int or response_version not in (1, 2):
             raise ValueError("response_version must be 1 or 2")
         self.response_version = response_version

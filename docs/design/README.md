@@ -234,7 +234,7 @@ a splitter or judge. It still required review.
 | Problem | Decision and limits |
 |---|---|
 | Authors may want to require specific warnings before repeating an action. | [Gherkin repeat policy](host-recovery-plan.md#strict-lint-for-repeat-prompts) allows a generic warning by default. `clew lint --strict` requires the warning, confirmation label and tooltip on protected actions. |
-| A chatbot needs to distinguish a failed action from a pending result. | [Planning response versions](../planning.md#choose-a-planning-response-version) and [host recovery examples](host-recovery-plan.md) explain how the host checks the original attempt and when a repeat requires consent. |
+| A chatbot needs to distinguish a failed action from a pending result. | [Planning response version 2](../planning.md#choose-a-planning-response-version) is the default. The contract and [host recovery examples](host-recovery-plan.md) explain how the host checks the original attempt and when a repeat requires consent. |
 | Reviewing a shot could disrupt a user’s layout or repeat an action. | [Layout and playback regression checklist](layout-regressions.md) covers placement, visibility, row scrolling and Next during animation. |
 | A user may want only part of a walkthrough. | [Write one scenario per user goal](scenario-scope.md) and name reusable chunks in longer workflows. The effect of scenario length on matching remains unmeasured. |
 | Some scenarios should reach only certain features, such as the picker or tests. | [Tag a scenario with `@only:` or `@hide:`](scenario-visibility.md). See the [implementation and regression checks](scenario-visibility-plan.md#implementation-results). |

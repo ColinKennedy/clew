@@ -54,7 +54,9 @@ def verify(match, state):
 
 def proposal_for(p, request, start=EMPTY, **kwargs):
     driver = FakeDriver(start)
-    tools = PlanTools(Session(p, PlanTracker(driver, library=p.lib), UnexpectedAI()))
+    tools = PlanTools(
+        Session(p, PlanTracker(driver, library=p.lib), UnexpectedAI()), response_version=1,
+    )
     tools.configure_auto_run(0)
     result = tools.propose_plan(request, **kwargs)
     assert result["request"] == request and not driver.executed
