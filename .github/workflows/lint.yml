@@ -17,6 +17,8 @@ jobs:
       - uses: astral-sh/setup-uv@v5
       - name: Ruff
         run: uv run --locked ruff check .
+      - name: MCP tool and argument descriptions
+        run: uv run --locked --extra mcp pytest --disable-plugin-autoload -q tests/test_mcp_descriptions.py
       - name: Type checking
         run: uv run --locked --extra mcp mypy
       - name: Public API (privata)
