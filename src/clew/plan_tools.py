@@ -10,6 +10,7 @@ Step numbers in these tools start at 1, as a user sees them in a list. (``Sessio
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping, Sequence
 from inspect import signature
 from typing import NotRequired, TypedDict, get_args
@@ -37,6 +38,8 @@ from clew.tracking import (
 from clew.visibility import Feature, visible_to
 
 __all__ = ["PlanIssue", "PlanTools", "planning_guide"]
+
+_log = logging.getLogger(__name__)
 
 
 class PlanIssue(TypedDict):
@@ -705,7 +708,13 @@ class PlanTools:
                 count = len(state.steps) if state is not None else None
                 number = _step_number("continue_at_step", step, count=count)
                 return self._run(self.session.jump_to(number - 1))
-        except ToolFailure:
+        except ToolFailure as error:
+            issues = error.issues
+            _log.warning(
+                "continue_at_step rejected step %s (%s)",
+                step if type(step) is int else "<invalid>",
+                issues[0].get("code", "tool_failure") if issues else "tool_failure",
+            )
             raise
         except (ValueError, IndexError) as error:
             raise ToolFailure(str(error)) from error

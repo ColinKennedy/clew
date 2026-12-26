@@ -78,6 +78,17 @@ def test_invalid_calls_never_dispatch_or_change_progress(arguments):
     assert host.calls.count("execute") == 1
 
 
+@pytest.mark.parametrize(("step", "shown"), [(8, "8"), ("private input", "<invalid>")])
+def test_continue_logs_the_refusal_without_echoing_invalid_text(step, shown, caplog):
+    session = make_session(Host())
+    drive(session, "execute")
+    with pytest.raises(ToolFailure) as caught:
+        PlanTools(session).continue_at_step(step)
+    assert caught.value.issues[0]["code"] == "invalid_input"
+    assert f"continue_at_step rejected step {shown} (invalid_input)" in caplog.messages
+    assert "private input" not in caplog.text
+
+
 def test_busy_is_a_call_failure_and_the_same_tool_works_after_the_plugin_finishes():
     host = Host("fill")
     session = make_session(host)
