@@ -548,6 +548,8 @@ def test_plan_card_reports_only_the_record_needed_at_the_open_choice() -> None:
     def input_needed(slot):
         shown = tools.show_plan()
         assert shown["pending_choice"] == slot
+        assert shown["issues"][0]["slot"] == slot
+        assert shown["issues"][0]["code"] == "ambiguous_target"
         [gap] = shown["gaps"]
         assert gap["step"] == 1 and gap["slots"] == [slot]
         assert gap["awaiting_reply"] and not gap["needs_agent"]

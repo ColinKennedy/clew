@@ -1232,3 +1232,12 @@ routes](pinned-route-recovery.md) and [host checks](../../tests/test_route_issue
 The combined route, handoff and receipt check passed 486 tests.
 The guard checks authored terminal outcomes. Equivalent results do
 not prove that all intermediate effects are equal.
+
+### PR 3 — wording and identity
+
+The [resolver tests](../../tests/test_request_issues.py) cover unverified
+targets and host-approved choices. An ambiguous request neither binds a
+sample nor starts an action. The first integration omitted the session
+argument on the shared decision serializer. Ruff caught it. Passing the
+session explicitly also lets status report just the current choice.
+The combined route, choice and handoff run passed 538 tests.
