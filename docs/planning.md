@@ -745,7 +745,9 @@ tools.configure_auto_run(0)
 tools.propose_plan("open shot in the shot list", {"shot": "sh0040"})
 tools.approve_plan()
 tools.advance_plan()
-assert tools.show_plan()["plan"]["views"]["saved_views"] == [0, 1]
+snapshot = tools.show_plan()["plan"]
+assert isinstance(snapshot, dict)
+assert snapshot["views"]["saved_views"] == [0, 1]
 app.selected = "sh0050"
 before = tools.plan_status()
 tools.restore_plan_view(1)
