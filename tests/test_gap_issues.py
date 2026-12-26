@@ -1,0 +1,70 @@
+"""Keep the unresolved portion of a mixed request readable at each host boundary."""
+
+from types import SimpleNamespace
+
+from clew import Fact, GapFillResult, PlanTools, PlanTracker, Step, Target
+from clew.planning import Plan, PlannedStep, StepKind, StepRole
+from clew.session import Session
+from fakes import FakeDriver
+
+
+def mixed_tools():
+    driver = FakeDriver()
+    guided = PlannedStep(
+        StepKind.GUIDED, StepRole.MATCH, "open", (0,), "demo",
+        Step("open", action="open"),
+    )
+    gaps = tuple(
+        PlannedStep(StepKind.GAP, StepRole.INTENT, "export", (i,)) for i in (1, 2)
+    )
+    plan = Plan(("open", "export", "export"), (guided, *gaps), 1.0)
+    planner = SimpleNamespace(
+        plan_request=lambda *a, **kw: plan, lib=SimpleNamespace(scenarios={"demo": None}),
+    )
+    filler = SimpleNamespace(fill=lambda *a: GapFillResult(False, "Choose a destination"))
+    return PlanTools(Session(planner, PlanTracker(driver), filler)), driver
+
+
+def test_uncovered_occurrences_survive_approval_and_clear_individually():
+    tools, driver = mixed_tools()
+    proposal = tools.propose_plan("open and export twice")
+    assert [p["intent_index"] for p in proposal["issues"]] == [2, 3]
+    assert tools.plan_status()["issues"] == proposal["issues"]
+    first = tools.approve_plan()
+    assert first["uncovered_intents"] == ["export", "export"]
+    assert first["issues"] == tools.show_plan()["issues"] == tools.plan_status()["issues"]
+    gap, later = first["issues"]
+    assert gap["code"] == "gap_unverified" and gap["detail"] == "Choose a destination"
+    assert gap["yes_effect"] == "skip_if_still_unverified"
+    assert later["step"] == 3
+    assert tools.show_plan()["gaps"][0]["detail"] == gap["detail"]
+    assert tools.answer_plan(True)["uncovered_intents"] == ["export"]
+    assert tools.answer_plan(True)["issues"] == []
+    assert tools.show_plan()["uncovered_intents"] == []
+    assert len(driver.executed) == 1
+
+
+def test_missing_fact_after_detour_identifies_the_action_and_can_recover():
+    driver = FakeDriver()
+    required = Fact.of("selected", version="42")
+    step = Step(
+        "play", action="play", requires=frozenset({required}),
+        action_target=Target("monitor", "play", "app.Monitor"), user_input=True,
+    )
+    plan = Plan(("play",), (
+        PlannedStep(StepKind.GUIDED, StepRole.MATCH, "play", (0,), "demo", step),
+    ), 1.0)
+    filler = SimpleNamespace(fill=lambda *a: GapFillResult(False))
+    session = Session(SimpleNamespace(), PlanTracker(driver, stepwise=True), filler)
+    session.start_plan(plan)
+    tools = PlanTools(session)
+    result = tools.advance_plan()
+    issue, = result["issues"]
+    assert issue["code"] == "missing_requirement"
+    assert issue["missing_facts"] == [str(required)]
+    assert issue["target"]["source"] == "app.Monitor"
+    assert issue["yes_effect"] == "recheck_only"
+    assert "Skip" not in result["question"]
+    driver.user(show=["other"], add=[required])
+    assert tools.answer_plan(True)["issues"] == []
+    assert not driver.executed

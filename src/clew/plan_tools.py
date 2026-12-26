@@ -13,6 +13,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import NotRequired, TypedDict, get_args
 
+from clew._coverage import gap_issue, remaining
 from clew._request_issues import request_issues
 from clew._route_issues import route_issues, target_details
 from clew.authoring import Handler, ToolDef, ToolFailure
@@ -72,8 +73,39 @@ def _decision(session: Session, state: TrackerState) -> dict[str, object]:
         if planned.step and (target := planned.step.action_target or planned.step.look_target):
             choice["target"] = target_details(target, state.bindings)
         issues.append(choice)
+    if question and question.pins and not issues:
+        current = state.steps[question.step].planned
+        conflict: dict[str, object] = {
+            "code": "blocked_by_pin", "next": "ask_user", "guidance": question.text,
+            "step": question.step + 1, "ref": current.ref, "yes_effect": "recheck_pin",
+            "pins": [{"target": str(p.target), "scope": p.scope.value} for p in question.pins],
+        }
+        if current.step and (target := current.step.action_target or current.step.look_target):
+            conflict["target"] = target_details(target, state.bindings)
+        issues.append(conflict)
+    pending = remaining(
+        state.intents, [s.planned for s in state.steps],
+        frozenset(i for i, s in enumerate(state.steps) if s.done),
+    )
+    gap = session.pending_gap
+    if gap and not gap.choice:
+        issue = gap_issue(state, gap, stepwise=session.tracker.stepwise)
+        step = state.steps[gap.step].planned.step
+        if step and (target := step.action_target or step.look_target):
+            issue["target"] = target_details(target, state.bindings)
+        issues.append(issue)
+    effect = issues[0].get("yes_effect") if issues and question else None
+    if question and not effect:
+        effect = {
+            "resume_offer": "resume", "resume": "approve_changes",
+            "no_room": "allow_temporary_move",
+        }.get(question.kind.value)
+    issues.extend(p for p in pending if not gap or p["step"] != gap.step + 1)
     return {
         "issues": issues,
+        "uncovered_intents": [p["intent"] for p in pending],
+        "guidance": issues[0]["guidance"] if issues else None,
+        "yes_effect": effect,
         "question": question.text if question else None,
         "question_kind": question.kind.value if question else None,
         "question_step": question.step + 1 if question else None,
@@ -212,6 +244,7 @@ def _proposal_json(proposal: Proposal) -> dict[str, object]:
     return {
         "revision": proposal.revision,
         **_plan_json(proposal.plan, proposal.bindings),
+        **_proposal_coverage(proposal),
         "bindings": dict(proposal.bindings),
         "example_defaults": sorted(proposal.defaults),
         "unbound": {slot: i + 1 for slot, i in proposal.unbound.items()},
@@ -219,6 +252,22 @@ def _proposal_json(proposal: Proposal) -> dict[str, object]:
         "gaps": _gaps_json(
             proposal.plan.steps, supplied, proposal.plan.deferred_slots, proposal.done,
         ),
+    }
+
+
+def _proposal_coverage(proposal: Proposal) -> dict[str, object]:
+    """Keep whole-request handoffs intact and report unresolved parts of a mixed plan."""
+    plan = proposal.plan
+    if not any(p.step for p in plan.steps):
+        return {}
+    pending = remaining(plan.intents, plan.steps, proposal.done)
+    if not pending and not proposal.done:
+        return {}
+    missing = [str(p["intent"]) for p in pending]
+    return {
+        "uncovered_intents": missing,
+        "issues": [*request_issues(plan), *pending],
+        "guidance": _guidance(plan, missing, None),
     }
 
 
@@ -723,8 +772,6 @@ class PlanTools:
             "pending_choice": choice,
             "rejected": [r.ref for r in state.rejections],
             "covered": any(s.planned.step is not None for s in state.steps),
-            "uncovered_intents": [],
-            "guidance": None,
             "handoff": None,
             "cancelled": False,
         }

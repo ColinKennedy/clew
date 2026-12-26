@@ -1241,3 +1241,13 @@ sample nor starts an action. The first integration omitted the session
 argument on the shared decision serializer. Ruff caught it. Passing the
 session explicitly also lets status report just the current choice.
 The combined route, choice and handoff run passed 538 tests.
+
+### PR 4 — partial coverage and unmet requirements
+
+[Gap tests](../../tests/test_gap_issues.py) keep two identical uncovered
+requests distinct after approval, retain the active detail and retire
+only the skipped occurrence. The first version read stepwise mode from
+the state instead of the tracker. The required user action case caught
+it. The integrated run passed 175 tests. After adding runtime pin and
+question effects the focused run passed 122 tests. A failed plugin now
+reports a safe description while its nested span records the exception.

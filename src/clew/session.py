@@ -1142,8 +1142,8 @@ class Session:
                     if not filled.ok and filled.defer_until:
                         return filled
                     values = self._observed_choice(slot, self._observe()) if filled.ok else None
-        except Exception as error:
-            self._fill_detail = str(error)
+        except Exception:
+            self._fill_detail = "The host could not resolve the requested choice."
             return None
         if not values or not isinstance(values, Mapping):
             return None
@@ -1162,8 +1162,8 @@ class Session:
             ):
                 result = self.filler.fill(request.facts, request.intent, request.pins)
                 annotate(clew_gap_deferred_facts=len(result.defer_until))
-        except Exception as error:
-            self._fill_detail = str(error)
+        except Exception:
+            self._fill_detail = "The host could not complete this request."
             return bool(request.facts)
         self._fill_detail = result.detail
         if request.facts and result.defer_until:
@@ -1183,18 +1183,21 @@ class Session:
         if state.status is not PlanStatus.NEEDS_GAP:
             return events
         gap = next(event.gap for event in reversed(events) if event.gap is not None)
-        self._pending_gap = gap
         detail = ", ".join(sorted(map(str, gap.facts))) or gap.intent
         if gap.slots:
             detail = "a value for " + ", ".join(sorted(gap.slots))
         fill_detail = gap.detail if gap.slots else self._fill_detail
+        self._pending_gap = replace(gap, detail=fill_detail)
         reason = f" ({fill_detail})" if fill_detail else ""
+        step = state.steps[gap.step].planned.step
+        personal = step and step.user_input and (self.tracker.stepwise or state.require_user_input)
+        prompt = "Complete the action, then check again." if personal else "Skip this step?"
         question = Question(
             QuestionKind.GAP_UNVERIFIED,
             gap.step,
             state.steps[gap.step].key,
             f"Which {self._needed_choice(state, gap.choice)} should I use?" if gap.choice else
-            f"Could not verify {detail}{reason}. Skip this step?",
+            f"Could not verify {detail}{reason}. {prompt}",
         )
         state.status, state.question = PlanStatus.ASKING, question
         events.append(TrackerEvent(EventKind.ASKED, question.text, gap.step, question=question))

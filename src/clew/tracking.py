@@ -977,8 +977,8 @@ class PlanTracker:
             try:
                 with outside("clew.plugin.resolve_slots", clew_slots=",".join(sorted(pending))):
                     result = self.resolve_slots(request)
-            except Exception as error:
-                result = SlotFillResult(detail=str(error))
+            except Exception:
+                result = SlotFillResult(detail="The host could not resolve the requested values.")
         values = result.bindings
         if values.keys() - pending or any(
             not isinstance(value, str)
