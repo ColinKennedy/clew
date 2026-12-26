@@ -247,9 +247,14 @@ def test_withdrawal_clears_a_pending_review_without_asking_the_classifier():
     classifier.classify.assert_not_called()
     withdrawn = tools.propose_plan("Actually, never mind.", bindings={"channel": "C8"})
     assert withdrawn["cancelled"] and not withdrawn["bindings"]
+    issue, = withdrawn["issues"]
+    assert issue["code"] == "cancelled" and issue["next"] == "stop"
     assert tools.show_plan()["phase"] == "none" and tools.session.proposal is None
     with pytest.raises(ToolFailure):
         tools.approve_plan()
+    with pytest.raises(ToolFailure):
+        tools.advance_plan()
+    assert not tools.plan_status()["issues"]
     assert not driver.actions
 
 

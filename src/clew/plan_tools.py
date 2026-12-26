@@ -23,7 +23,7 @@ from clew.handoff import PlanningBusy
 from clew.model import Fact, Step
 from clew.phrases import has_named_owner
 from clew.planning import Plan, PlannedStep, Planner, RevisionNeedsGuidance
-from clew.session import PreviousStepAction, Proposal, Session
+from clew.session import PreviousStepAction, Proposal, RevisionFeedback, Session
 from clew.telemetry import span, state_change, traced
 from clew.tracking import EventKind, GapRequest, StepProgress, TrackerEvent, TrackerState
 from clew.visibility import Feature, visible_to
@@ -220,7 +220,10 @@ def _plan_json(plan: Plan, values: Mapping[str, object] | None = None) -> dict[s
     missing = _uncovered_intents(plan)
     packet = plan.handoff
     return {
-        "issues": route_issues(plan) or request_issues(plan),
+        "issues": [{
+            "code": "cancelled", "next": "stop",
+            "guidance": "Stop here. Do not delegate the request.",
+        }] if plan.cancelled else route_issues(plan) or request_issues(plan),
         "covered": len(missing) < len(plan.intents),
         "uncovered_intents": missing,
         "guidance": _guidance(plan, missing, packet),
@@ -235,6 +238,48 @@ def _plan_json(plan: Plan, values: Mapping[str, object] | None = None) -> dict[s
         "rejected": [r.ref for r in plan.rejections],
         "ui_preferences": list(plan.ui_preferences),
     }
+
+
+def _stopped(denied: int | None) -> dict[str, object]:
+    if denied is None:
+        return {"issues": []}
+    return {
+        "denied_plan": denied,
+        "issues": [{
+            "code": "plan_denied", "next": "stop", "denied_plan": denied,
+            "guidance": "Keep this plan stopped until the user explicitly asks to resume it.",
+        }],
+    }
+
+
+def _revision_result(
+    result: dict[str, object], feedback: RevisionFeedback | None,
+) -> dict[str, object]:
+    """Attach corrections to fresh snapshots without mutating the plan or its numbering."""
+    if feedback is None or result.get("cancelled"):
+        return result
+    numbers = [i + 1 for i in feedback.rejected]
+    issue: dict[str, object] = {"code": "step_rejected", "next": "revise"}
+    if feedback.reason is not None:
+        guidance = (
+            f"{feedback.reason} Ask what should replace the rejected steps, or call revise_plan "
+            "with the same step numbers and the full ordered revised_intents, "
+            "including the accepted intents."
+        )
+        issue.update(rejected_steps=numbers, guidance=guidance)
+        result["guidance"] = guidance
+    elif numbers and result["guidance"]:
+        issue.update(
+            previous_rejected_steps=numbers, uncovered_intents=result["uncovered_intents"],
+            guidance="The correction applied. Review the remaining work using the new numbering.",
+        )
+    else:
+        return result
+    issues = result["issues"]
+    assert isinstance(issues, list)
+    issues.insert(0, issue)
+    result.update(revision_status="needs_guidance", revision_applied=feedback.reason is None)
+    return result
 
 
 def _proposal_json(proposal: Proposal) -> dict[str, object]:
@@ -478,41 +523,42 @@ class PlanTools:
     ) -> dict[str, object]:
         """Re-plan using rejected steps, a correction or a UI preference. For a route-only
         correction, send rejected_steps=[] and replacement ui_preferences. Send [] to clear them."""
-        try:
-            proposal = self.session.revise(
-                [int(n) - 1 for n in rejected_steps], note,
-                revised_intents=revised_intents, require_guidance=True,
-                ui_preferences=ui_preferences, matching=matching, denied_plan=denied_plan,
-            )
-        except RevisionNeedsGuidance as error:
+        with self.session.lock:
+            try:
+                indexes = tuple(int(n) - 1 for n in rejected_steps)
+                proposal = self.session.revise(
+                    indexes, note,
+                    revised_intents=revised_intents, require_guidance=True,
+                    ui_preferences=ui_preferences, matching=matching, denied_plan=denied_plan,
+                )
+            except RevisionNeedsGuidance as error:
+                if denied_plan is None and (self.session.proposal or self.session.state):
+                    return self.show_plan()
+                # An archived correction must never attach to a different active request.
+                denied = self.session.latest_denied_plan if denied_plan is None else denied_plan
+                return _revision_result(
+                    {"phase": "none", "steps": [], **_stopped(denied)},
+                    RevisionFeedback(indexes, str(error)),
+                )
+            except (ValueError, IndexError) as error:
+                raise ToolFailure(str(error)) from error
+            result = _revision_result(_proposal_json(proposal), self.session.revision_feedback)
             return {
-                **self.show_plan(),
-                "revision_status": "needs_guidance",
-                "revision_applied": False,
-                "guidance": (
-                    f"{error} Ask what should replace the rejected steps, or call revise_plan "
-                    "with the same step numbers and the full ordered revised_intents, "
-                    "including the accepted intents."
-                ),
+                **result,
+                "revision_status": "needs_guidance" if result["guidance"] else "revised",
+                "revision_applied": True,
             }
-        except (ValueError, IndexError) as error:
-            raise ToolFailure(str(error)) from error
-        result = _proposal_json(proposal)
-        return {
-            **result,
-            "revision_status": "needs_guidance" if result["guidance"] else "revised",
-            "revision_applied": True,
-        }
 
     def set_slots(self, values: Mapping[str, object]) -> dict[str, object]:
         """Give data slots real values, e.g. {"shot": "sh0040"}, before or during a plan."""
-        try:
-            proposal = self.session.bind(values)
-        except ValueError as error:
-            raise ToolFailure(str(error)) from error
-        if proposal is not None:
-            return _proposal_json(proposal)
-        return self._run(self.session.recheck_gap())
+        with self.session.lock:
+            try:
+                proposal = self.session.bind(values)
+            except ValueError as error:
+                raise ToolFailure(str(error)) from error
+            if proposal is not None:
+                return _revision_result(_proposal_json(proposal), self.session.revision_feedback)
+            return self._run(self.session.recheck_gap())
 
     def approve_plan(self, run_through: bool | None = None) -> dict[str, object]:
         """Accept the plan. Override run-on-approve for this approval with run_through."""
@@ -634,7 +680,7 @@ class PlanTools:
     def plan_status(self) -> dict[str, object]:
         """Where the running plan is: each step's progress, and any open question."""
         with self.session.lock.reading():
-            if self.session.proposal is not None:
+            if self.session.proposal is not None or self.session.revision_feedback:
                 return {**self._show_plan(), "events": []}
             return self._run([])
 
@@ -708,6 +754,9 @@ class PlanTools:
             return self._show_plan()
 
     def _show_plan(self) -> dict[str, object]:
+        return _revision_result(self._snapshot(), self.session.revision_feedback)
+
+    def _snapshot(self) -> dict[str, object]:
         session = self.session
         proposal, state = session.proposal, session.state
         previews = {
@@ -731,11 +780,7 @@ class PlanTools:
                 "status": state.status.value if state else None,
             }
         if state is None:
-            denied = session.latest_denied_plan
-            return {
-                "phase": "none", "steps": [], "issues": [],
-                **({"denied_plan": denied} if denied is not None else {}),
-            }
+            return {"phase": "none", "steps": [], **_stopped(session.latest_denied_plan)}
         choice = session.pending_choice
         reapproved = session.reapproved_plan
         plan_steps = []
@@ -806,7 +851,10 @@ class PlanTools:
             ]
         }
         if state is None:
-            return {**result, "status": "none", "steps": [], "issues": []}
+            return {
+                **result, "status": "none", "steps": [],
+                **_stopped(self.session.latest_denied_plan),
+            }
         return {
             **result,
             **self._position(),

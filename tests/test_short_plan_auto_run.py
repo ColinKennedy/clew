@@ -110,7 +110,12 @@ def test_denied_plan_revision_is_new_and_reapproval_restores_progress_after_a_de
     tools.propose_plan(request)
     tools.approve_plan()
     tools.advance_plan()
-    denied_id = tools.deny_plan()["denied_plan"]
+    denial = tools.deny_plan()
+    denied_id = denial["denied_plan"]
+    for result in (denial, tools.show_plan(), tools.plan_status()):
+        issue = result["issues"][0]
+        assert issue["code"] == "plan_denied" and issue["next"] == "stop"
+        assert issue["denied_plan"] == denied_id
     assert tools.show_plan()["phase"] == "none"
     with pytest.raises(ToolFailure, match="before advancing"):
         tools.advance_plan()
@@ -124,6 +129,7 @@ def test_denied_plan_revision_is_new_and_reapproval_restores_progress_after_a_de
 
     tools.reapprove_plan(denied_id)
     reopened = tools.show_plan()
+    assert not any(i["code"] == "plan_denied" for i in reopened["issues"])
     assert reopened["reapproved_plan"] == denied_id
     assert reopened["current_step"] == 2 and reopened["steps"][0]["progress"] == "ran"
     revised = tools.revise_plan([], revised_intents=["open project", "inspect project"])
@@ -134,3 +140,4 @@ def test_denied_plan_revision_is_new_and_reapproval_restores_progress_after_a_de
     assert [step.id for step in driver.executed] == ["open", "inspect"]
     with pytest.raises(ToolFailure, match="No denied plan"):
         tools.reapprove_plan(denied_id)
+    assert [step.id for step in driver.executed] == ["open", "inspect"]

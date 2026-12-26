@@ -981,6 +981,17 @@ A proposal with `revision_status: "revised"` is ready for review. If the result 
   lists the remaining work in `uncovered_intents`. The host can handle those parts or
   ask for clarification and revise the new proposal.
 
+An unresolved correction adds a `step_rejected` issue to the reply, `show_plan`
+and `plan_status`. A failed revision keeps `rejected_steps` in the current
+numbering and prevents approval of that proposal until corrected. An applied
+revision uses `previous_rejected_steps` for historical numbers. Read the new
+steps before revising again. The covered work remains available for approval.
+
+A `cancelled` issue ends that request without delegating any work. A
+`plan_denied` issue identifies a stopped plan by `denied_plan`. Resume it
+only after explicit approval with `reapprove_plan` and that ID. Reapproval
+consumes the ID, so a late retry cannot repeat the action.
+
 When you revise a proposal with no covered steps, write each named selection as its own
 intent. The same handling applies when you reject an uncovered intent in a mixed proposal
 and keep the current UI preferences. If a selection matches an authored phrase, its value

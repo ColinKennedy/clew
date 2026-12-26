@@ -1251,3 +1251,12 @@ the state instead of the tracker. The required user action case caught
 it. The integrated run passed 175 tests. After adding runtime pin and
 question effects the focused run passed 122 tests. A failed plugin now
 reports a safe description while its nested span records the exception.
+
+### PR 5 — decisions and revisions
+
+Cancellation stops the current request. Denial retains a one-use
+plan ID. Failed revisions keep the rejected positions attached to the
+original numbering. An archived correction cannot change another active
+request. A mixed correction that did apply remains runnable. See
+[revision tests](../../tests/test_plan_review.py). The combined run
+with coverage and request evidence passed 537 tests.
