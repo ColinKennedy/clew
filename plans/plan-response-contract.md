@@ -1,8 +1,9 @@
 # A consistent response for planning tools
 
-Proposal for review. The examples describe a possible replacement API.
-The [current recovery contract](../docs/design/host-recovery-plan.md)
-describes the existing tools.
+The [version 2 contract](../docs/planning.md#choose-a-planning-response-version)
+implements this plan alongside the default version 1 interface. The
+[recovery design](../docs/design/host-recovery-plan.md) describes the
+behavior of both versions.
 
 ## Where callers have to guess today
 
@@ -30,7 +31,7 @@ plan snapshots and are outside this proposed contract.
 ## Proposed response
 
 Every planning command and read has the same five top-level keys.
-The transport schema identifies the contract version.
+The host selects the version when constructing PlanTools.
 
 | Key | Meaning |
 |---|---|
@@ -176,5 +177,23 @@ clarification remains a normal tool response.
 
 The baseline audit ran 537 passing tests with
 `pytest -q tests/test_plan_review.py tests/test_conversation_handoff.py tests/test_gap_issues.py tests/test_tool_issues.py tests/test_recovery_contract.py`.
-These tests verify existing behavior only. The proposed contract is
-unimplemented.
+The [version 2 tests](../tests/test_plan_response.py) cover the new
+response format. The [plan card tests](../tests/test_qml_plan_card.py)
+exercise both formats.
+
+### Snapshot size
+
+A local comparison used the same completed test session for both versions
+with one or 50 guided steps. Each step used the text “Open panel” and
+a distinct ID. Counts are UTF-8 bytes of compact JSON including all
+response fields, excluding transport framing. The in-memory driver ran
+each step once. No model or human grading was involved.
+
+| Steps | Version 1 show_plan | Version 1 plan_status | Version 2 either read |
+|---|---:|---:|---:|
+| 1 | 854 | 290 | 1,046 |
+| 50 | 14,606 | 2,821 | 15,230 |
+
+The cost is largest for frequent status polling. Version 2 favors a
+complete snapshot for safe replacement. A compact projection would
+need its own merge rules.

@@ -597,7 +597,7 @@ class Session:
                 rejections=state.rejections,
             )
             done = frozenset(i for i, t in enumerate(state.steps) if t.done)
-            revision = 1
+            revision = state.revision + 1
             carry = {i: (t.progress, t.key) for i, t in enumerate(state.steps) if t.done}
         else:
             raise ValueError("there is no plan to revise")
@@ -720,9 +720,13 @@ class Session:
             bindings = {slot: value for slot, value in bindings.items() if slot not in missing}
         resume, carry = self._resume, self._carry
         if resume is None:
-            return self.start_plan(plan, bindings, auto_run=auto_run)
+            events = self.start_plan(plan, bindings, auto_run=auto_run)
+            if self.state is not None:
+                self.state.revision = proposal.revision
+            return events
         self.proposal = None
         state = self.tracker.start(plan, bindings)
+        state.revision = proposal.revision
         state.require_user_input = auto_run or resume.require_user_input
         for i, (progress, _) in carry.items():
             state.steps[i] = replace(state.steps[i], progress=progress)

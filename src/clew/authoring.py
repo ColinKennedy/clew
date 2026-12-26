@@ -42,6 +42,7 @@ class ToolFailure(ValueError):
 
     def __init__(self, message: str, *, issue: dict[str, object] | None = None) -> None:
         super().__init__(message)
+        self.response: dict[str, object] | None = None
         self._issue = issue
 
     @property
