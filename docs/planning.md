@@ -756,6 +756,23 @@ the starting view when listed. The response includes `result.restored` and the p
 with its progress unchanged. A pin or a deleted selection can prevent
 restoration. Tell the user why and leave the plan in place.
 
+### Returning to a configured render
+
+Suppose steps 1 and 2 select sh0030 and v004. Step 3 configures a render,
+step 4 submits it and step 5 opens another shot. For "show me how I
+configured that render", call `restore_plan_view(step=3)` if 3 is saved.
+The host saves the selection, editable preset and frame range, dock
+positions and which panels are expanded or collapsed. It keeps the
+submitted job and its current status outside the saved view. A job that
+finished during the detour stays finished. The plan still shows step 5
+as completed. Restoring again has the same effect.
+
+If the user explicitly asks to run step 4 again, `continue_at_step`
+uses the normal repeat checks. Restoring the screen grants no permission
+to submit another job. Hosts validate live pins and saved record IDs
+before changing the screen. If the old configuration cannot be restored
+safely, report the problem and keep the current view.
+
 ### Optional host setup for saved views
 
 Supply a `clew.plugins.ViewProvider` when creating the live session.
