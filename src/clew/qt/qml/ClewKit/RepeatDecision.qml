@@ -66,16 +66,19 @@ Pane {
             Answer {
                 objectName: "pauseRepeat"
                 text: qsTr("Keep paused")
+                help: qsTr("Leave the plan paused without running this step again.")
                 consent: false
             }
-            Button {
+            DecisionButton {
                 objectName: "reviewRepeat"
+                help: qsTr("Show step %1 without running it.").arg(root.step)
                 text: qsTr("Review step %1").arg(root.step)
                 enabled: !root.busy
                 onClicked: root.reviewRequested()
             }
-            Button {
+            DecisionButton {
                 objectName: "checkRepeat"
+                help: qsTr("Check for a result without repeating the action.")
                 text: qsTr("Check again")
                 visible: root.uncertain
                 enabled: root.canAnswer
@@ -85,19 +88,33 @@ Pane {
                 objectName: "confirmRepeat"
                 text: root.plan.confirm_label || (root.uncertain
                     ? qsTr("Try step %1 again").arg(root.step) : qsTr("Repeat step %1").arg(root.step))
+                help: root.uncertain
+                    ? qsTr("Try once more. The first attempt may already have worked.")
+                    : (root.plan.confirm_tip || qsTr("Allow this step to run once more."))
                 consent: true
             }
         }
     }
 
-    component Answer: Button {
+    component DecisionButton: Button {
+        id: decision
+        required property string help
+        readonly property bool helpVisible: hint.balloon.visible
+        Accessible.description: help
+        ControlHelp {
+            id: hint
+            control: decision
+            text: decision.help
+        }
+    }
+
+    component Answer: DecisionButton {
         id: button
         required property bool consent
         property string pressedQuestion: ""
         enabled: root.canAnswer
         width: Math.min(actions.width, implicitWidth)
         Accessible.name: text
-        Accessible.description: question.text
         contentItem: Label {
             text: button.text
             textFormat: Text.PlainText

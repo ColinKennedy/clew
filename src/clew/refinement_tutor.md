@@ -63,6 +63,7 @@ Feature: Render a shot
     # repeatable: false
     # repeat-message: Another render for <shot> could create a duplicate job.
     # repeat-confirm: Submit another job
+    # repeat-confirm-tip: Submit a new render for <shot> and leave the previous job intact.
     When the user clicks Submit Render for "<shot>"
 
     Examples:
@@ -78,10 +79,10 @@ steps:
     action: render_panel/submit
 ```
 
-Use both wording directives together. Name the consequence in the
-message using only known input slots. Use a literal action label for
-confirmation. Omitting both uses a generic warning. `clew lint --strict`
-requires both. Keep these directives in the feature file and lint both
+Write the warning and literal button label together. Explain what one
+more submission does in the confirmation tooltip. Only the warning and
+tooltip can use known input slots. Omitting all three uses generic wording.
+`clew lint --strict` requires all three. Keep these directives in the feature file and lint both
 files after editing. Verify a revisit with a test driver so a second
 submission cannot happen without consent.
 

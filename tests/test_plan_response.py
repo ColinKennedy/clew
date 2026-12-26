@@ -9,6 +9,7 @@ import pytest
 from clew import AuthoringTools, PlanTools, load_library
 from clew.authoring import ToolFailure
 from clew.index import SearchIndex
+from clew.model import Step
 from test_conversation_handoff import BY_ID, host_for
 from test_plan_review import INTENTS, SCENARIOS, make_session
 from test_plan_views import Views, setup_plan
@@ -139,6 +140,20 @@ def test_no_match_is_distinct_from_cancellation(tools):
     assert proposal["issues"][0]["code"] == "no_match"
     assert tools.discard_plan()["outcome"] == "discarded"
     assert tools.show_plan()["plan"] is None
+
+
+@pytest.mark.parametrize("version", [1, 2])
+def test_repeat_tooltip_reaches_host(version):
+    step = Step(
+        "submit", action="send", repeatable=False, repeat_message="Already sent.",
+        repeat_confirm="Send again", repeat_confirm_tip="Send a second copy.",
+    )
+    tools = PlanTools(tools_for(Host(), (step,)).session, response_version=version)
+    tools.propose_plan("send")
+    tools.approve_plan()
+    result = tools.continue_at_step(1)
+    question = result if version == 1 else result["plan"]["question"]
+    assert question["confirm_tip"] == "Send a second copy."
 
 
 def test_repeat_question_and_rechecks_never_replay():

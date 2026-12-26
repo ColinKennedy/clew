@@ -16,6 +16,7 @@ Feature: Render
     # repeatable: false
     # repeat-message: Another render for <shot> could duplicate the job.
     # repeat-confirm: Submit again
+    # repeat-confirm-tip: Start another job for <shot>.
     Given shot "<shot>" is selected
     When the user clicks Submit
     # step: inspect
@@ -47,8 +48,14 @@ def test_strict_lint_is_per_invocation(
     assert main([*args, "--strict"]) == 1
     diagnostic = capsys.readouterr().out
     assert "render.feature:5: step 'submit'" in diagnostic
-    assert "# repeat-message: and # repeat-confirm: with --strict" in diagnostic
+    assert "# repeat-message:" in diagnostic
+    assert "# repeat-confirm: and # repeat-confirm-tip: with --strict" in diagnostic
     assert main(args) == 0
+    pair = FEATURE.replace("    # repeat-confirm-tip: Start another job for <shot>.\n", "")
+    feature.write_text(pair, encoding="utf-8")
+    assert main(args) == 0
+    assert main([*args, "--strict"]) == 1
+    assert "requires # repeat-confirm-tip: with --strict" in capsys.readouterr().out
     for valid in (PLAIN, GENERIC.replace("false", "true"), FEATURE):
         feature.write_text(valid, encoding="utf-8")
         assert main([*args, "--strict"]) == 0
@@ -80,6 +87,11 @@ def test_legacy_and_protected_versions(tmp_path: Path) -> None:
         ("false", "true", "requires # repeatable: false"),
         ("# repeatable: false", "", "requires # repeatable: false"),
         ("# repeat-confirm: Submit again", "", "requires # repeat-confirm"),
+        ("Start another job for <shot>.", "", "repeat-confirm-tip requires nonblank"),
+        ("Start another job for <shot>.", "Start <bad>", "unknown input <bad>"),
+        ("Start another job for <shot>.", "Start <shot", "placeholders"),
+        ("Start another", "Start\n    # repeat-confirm-tip: Another", "duplicate"),
+        ("repeat-confirm-tip", "repeat-confirm-tipp", "bad directive"),
         ("Submit again", "", "requires nonblank"),
         ("Submit again", "Submit <shot>", "literal"),
         ("for <shot>", "for <shot", "placeholders"),
@@ -101,6 +113,7 @@ def test_roundtrip_keeps_policy_out_of_action_and_request_phrases() -> None:
     submit = scenario.steps[0]
     assert not submit.repeatable and submit.repeat_confirm == "Submit again"
     assert submit.repeat_message == "Another render for <shot> could duplicate the job."
+    assert submit.repeat_confirm_tip == "Start another job for <shot>."
     assert not submit.phrases and not submit.action_tip
     assert submit.action == "the user clicks Submit"
     layout = render_layout(scenario, "scenario.feature")

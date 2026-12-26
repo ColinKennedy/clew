@@ -37,6 +37,7 @@ SUBMIT = Step(
     repeatable=False,
     repeat_message="Already submitted <shot>.",
     repeat_confirm="Submit another",
+    repeat_confirm_tip="Run again for <shot>.",
 )
 PANEL = ObservedState(visible=frozenset({"render"}))
 JOB = Fact.of("created", job="42")
@@ -101,6 +102,7 @@ def test_repeat_after_detour_restoration_and_rejection(stepwise):
     token = state.question_id
     state = restore(state)
     tracker.tick(state)
+    assert state.question and state.question.confirm_tip == "Run again for sh10."
     assert state.question_id == token
     with pytest.raises(ValueError, match="question_id"):
         tracker.answer(state, True)
@@ -131,6 +133,7 @@ def test_changed_bindings_and_pin_invalidate_consent():
     with pytest.raises(ValueError, match="changed"):
         tracker.answer(state, True, question_id=state.question_id)
     tracker.tick(state)
+    assert state.question.confirm_tip is None
     assert state.confirm_label is None and "sh10" not in state.question.text
     driver.user(pins=[Pin(TARGET)])
     tracker.answer(state, True, question_id=state.question_id)
@@ -166,6 +169,7 @@ def test_failed_attempt_survives_status_rechecks_without_redispatch(fault):
     tracker.recheck(state)
     assert state.question.kind == QuestionKind.CONFIRM_RETRY
     assert state.confirm_label is None
+    assert state.question.confirm_tip is None
     tracker.jump(state, 0)
     tracker.resume(state)
     assert len(driver.executed) == 1

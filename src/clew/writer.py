@@ -97,12 +97,17 @@ def render_feature(scenario: Scenario, vocab: Vocabulary | None = None) -> str:
             if not step.action:
                 problems.append(f"step {step.id!r}: repeatable: false requires an action")
             lines.append("    # repeatable: false")
-        if step.repeat_message is not None or step.repeat_confirm is not None:
+        if any(text is not None for text in (
+            step.repeat_message, step.repeat_confirm, step.repeat_confirm_tip,
+        )):
             if step.repeatable:
                 problems.append(f"step {step.id!r}: repeat wording requires repeatable: false")
             for field, value in (
                 ("repeat-message", step.repeat_message), ("repeat-confirm", step.repeat_confirm),
+                ("repeat-confirm-tip", step.repeat_confirm_tip),
             ):
+                if field == "repeat-confirm-tip" and value is None:
+                    continue
                 if not value or not value.strip() or value.splitlines() != [value]:
                     problems.append(f"step {step.id!r}: {field} needs one nonblank line")
                 else:

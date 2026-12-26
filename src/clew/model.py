@@ -258,6 +258,9 @@ class Step:
     attempt_id: str | None = field(default=None, compare=False)
     """Runtime identifier the host can use to correlate a dispatched action with its result."""
 
+    repeat_confirm_tip: str | None = None
+    """Description of the one repeat the confirmation button authorizes."""
+
     def with_placements(self) -> Step:
         """A copy for a driver: the changes without ``next_to``, the hints as ``placements``.
 

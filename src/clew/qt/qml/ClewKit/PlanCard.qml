@@ -35,6 +35,7 @@ Pane {
             covered: data.coverage !== "none", question: q ? q.text : null,
             question_kind: q ? q.kind : null, question_id: q ? q.id : null,
             question_step: q ? q.step : null, confirm_label: q ? q.confirm_label : null,
+            confirm_tip: q ? q.confirm_tip : null,
             yes_effect: q ? q.yes_effect : null
         })
     }
