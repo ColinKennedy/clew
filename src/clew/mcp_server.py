@@ -94,6 +94,8 @@ def _run(name: str, ctx: Context | None, call: Callable[[], _Result]) -> _Result
 def register(mcp: MCPServer[None], tools: AuthoringTools) -> None:
     """Add the authoring tools to ``mcp`` (yours or ClewKit's)."""
 
+    descriptions = {tool.name: tool.description for tool in tools.definitions()}
+
     @mcp.tool()
     def start_recording(state: Mapping[str, object] | None = None, *, ctx: Context) -> _Result:
         """Say what the UI looks like now (visible, collapsed, selection, facts), so the next
@@ -110,8 +112,8 @@ def register(mcp: MCPServer[None], tools: AuthoringTools) -> None:
         ctx: Context,
     ) -> _Result:
         """Report one user action on `target` (widget/element[key], e.g. shot_list/row[sh0040])
-        and, if you can, the state after it. If the host already reports actions, repeating one
-        is harmless: it is marked a duplicate and left out of drafts."""
+        and, if you can, the state after it. The recorder filters duplicate reports of the
+        same action. Never perform the action again just to record it."""
         return _run("record_action", ctx, lambda: tools.record_action(target, value, state, source))
 
     @mcp.tool()
@@ -125,7 +127,7 @@ def register(mcp: MCPServer[None], tools: AuthoringTools) -> None:
         """What was recorded (oldest first) with noise flagged, to choose what to keep."""
         return _run("list_records", ctx, lambda: tools.list_records(last))
 
-    @mcp.tool()
+    @mcp.tool(description=descriptions["draft_scenario"])
     def draft_scenario(
         name: str = "Recorded scenario",
         record_ids: list[int] | None = None,
@@ -158,12 +160,12 @@ def register(mcp: MCPServer[None], tools: AuthoringTools) -> None:
         """Rename the scenario."""
         return _run("rename_draft", ctx, lambda: tools.rename_draft(draft_id, name))
 
-    @mcp.tool()
+    @mcp.tool(description=descriptions["preview_scenario"])
     def preview_scenario(draft_id: str, *, ctx: Context) -> _Result:
         """The exact files that would be saved, plus problems and what was dropped."""
         return _run("preview_scenario", ctx, lambda: tools.preview_scenario(draft_id))
 
-    @mcp.tool()
+    @mcp.tool(description=descriptions["save_scenario"])
     def save_scenario(draft_id: str, name: str | None = None, *, ctx: Context) -> _Result:
         """Save through the host's chosen destination. Refused while the preview has problems."""
         return _run("save_scenario", ctx, lambda: tools.save_scenario(draft_id, name))
@@ -578,7 +580,10 @@ def build_server(
         instructions=(
             "Keep a running memory of what the user does (record_action), then turn it into a "
             "scenario on request: list_records, draft_scenario, edit_step, preview_scenario, "
-            "save_scenario. Records are noisy; choose what to keep and show the preview."
+            "save_scenario. Choose which records to keep and show the preview. "
+            "Before saving, flag actions that could duplicate a third-party write, asynchronous "
+            "job or subprocess output. These need # repeatable: false in the feature. "
+            "See preview_scenario for details."
             + (
                 " To help the user do a task, call propose_plan. Report the outcome when it "
                 "starts automatically. For a proposal, show the steps and wait for approval. "

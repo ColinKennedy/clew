@@ -71,6 +71,18 @@ def test_schema_declaration_and_pair_lint(tmp_path):
     assert main(["lint", str(source / "shot.feature"), "--allow-legacy"]) == 0
 
 
+def test_cli_tutor_protected_action_passes_strict_lint(tmp_path, capsys):
+    _, _, config = make_study(tmp_path)
+    assert main(["refine", "tutor", str(config)]) == 0
+    text = json.loads(capsys.readouterr().out)["instructions"]
+    feature = text.split("```gherkin render.feature\n", 1)[1].split("```", 1)[0]
+    layout = text.split("```yaml render.layout.yaml\n", 1)[1].split("```", 1)[0]
+    result = check_scenario_text(feature, layout, name="render", require_version=True, strict=True)
+    assert not result.diagnostics
+    assert result.scenario is not None
+    assert result.scenario.steps[0].repeatable is False
+
+
 def test_cli_evaluates_and_applies_explicitly(tmp_path, capsys):
     source, output, config = make_study(tmp_path)
     original = (source / "shot.feature").read_bytes()
@@ -78,6 +90,13 @@ def test_cli_evaluates_and_applies_explicitly(tmp_path, capsys):
     start = json.loads(capsys.readouterr().out)
     instructions = start["clewkit-tutor"]["instructions"]
     assert "Author routes for user-preferred surfaces" in instructions
+    assert "# repeatable: false" in instructions
+    assert "# repeat-message:" in instructions and "# repeat-confirm:" in instructions
+    assert "clew lint --strict" in instructions
+    assert "third-party service" in instructions
+    assert "asynchronous render job" in instructions
+    assert "subprocess" in instructions and "read-only" in instructions
+    assert "# __version__: 1.1.0" in instructions
     wait_lifecycle = instructions.split("## How a `perform: wait` step resumes", 1)[1]
     steps = wait_lifecycle.strip().split("\n\n", 1)[0].splitlines()
     assert [line.partition(". ")[0] for line in steps] == list("123456")
@@ -170,6 +189,7 @@ import sys
 
 request = json.load(sys.stdin)
 assert 'preferred surfaces' in request['system_prompt']
+assert '# repeatable: false' in request['system_prompt']
 feature, layout = request['scenarios']['shot']
 if not request['diagnostics']:
     feature = 'invalid'
@@ -265,6 +285,9 @@ def test_mcp_refinement_is_opt_in(tmp_path):
         } <= {tool.name for tool in await enabled.list_tools()}
         start = await enabled.call_tool("start_refinement", {})
         assert "clewkit-tutor" in str(start)
+        assert "# repeatable: false" in str(start)
+        tutor = await enabled.call_tool("clewkit_tutor", {})
+        assert "# repeatable: false" in str(tutor)
         invalid = await enabled.call_tool(
             "refine_scenarios", {"parent": "baseline", "edits": {"shot": ["invalid", LAYOUT]}},
         )

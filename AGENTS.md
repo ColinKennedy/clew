@@ -124,8 +124,9 @@ a test app as one consumer alongside toolkit-independent tests.
 
 Each scenario is two files side by side:
 
-Declare the schema with `# __version__: 1.0.0` before the Gherkin Feature and
-`__version__: "1.0.0"` at the top level of the layout. `clew lint` checks both
+Declare the schema with `# __version__: 1.1.0` before the Gherkin Feature and
+`__version__: "1.1.0"` at the top level of the layout for protected actions
+or generated outputs. Ordinary scenario pairs can keep `1.0.0`. `clew lint` checks both
 files when given either path. Use `--allow-legacy` when checking a pair that
 has neither declaration during migration.
 
@@ -136,6 +137,11 @@ has neither declaration during migration.
   Examples tables can separately narrow discovery for `test` and `agent`.
 - `# step: <id>` comment = step anchor. Gherkin can't tag single steps, but parsers keep comments with line numbers,
   so the anchor marks where a step starts and links it to the sidecar.
+- Put `# repeatable: false` under the anchor of a `When` action whose replay
+  could duplicate work, such as a third-party write, asynchronous submission
+  or subprocess that publishes a file. Leave read-only checks and waits alone.
+  Preserve any `# repeat-message:` and `# repeat-confirm:` pair. Strict lint
+  requires both. See [repeat protection](docs/getting_started.md#ask-before-repeating-an-action).
 - `Given` = requires
 - `When` = action. Its doc string (`"""`) is the action tip.
 - `Then the user looks at ...` = look. Its doc string is the explanation tip.

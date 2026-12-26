@@ -32,6 +32,8 @@ commands and animation timings belong to that app.
   to see which search text, example values and actions changed.
 - [Refine scenario files](scenario-refinement.md) with incremental lint,
   fixed evaluation cases, and exact snapshots for review and apply.
+  The [authoring prompts](scenario-refinement-prompt.md) distinguish
+  actions that can duplicate work from read-only checks and waits.
   [Worked agentic dashboard commands](../evaluation.md#worked-agentic-dashboard-examples)
   compare several cases or several versions of one case. The badges and
   matching metric cells use the same colors for gains and regressions.
