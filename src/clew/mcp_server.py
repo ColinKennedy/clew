@@ -100,17 +100,21 @@ def register(mcp: MCPServer[None], tools: AuthoringTools) -> None:
     descriptions = {tool.name: tool.description for tool in tools.definitions()}
 
     @mcp.tool()
-    def start_recording(state: Mapping[str, object] | None = None, *, ctx: Context) -> _Result:
+    def start_recording(
+        state: Annotated[Mapping[str, object] | None, Field(description="Starting UI state with visible and collapsed widget IDs, selection and facts.")] = None,
+        *,
+        ctx: Context,
+    ) -> _Result:
         """Say what the UI looks like now (visible, collapsed, selection, facts), so the next
         action has a starting point. Skip it if the host already feeds the recorder."""
         return _run("start_recording", ctx, lambda: tools.start_recording(state))
 
     @mcp.tool()
     def record_action(
-        target: str,
-        value: str | None = None,
-        state: Mapping[str, object] | None = None,
-        source: str = "chatbot",
+        target: Annotated[str, Field(description="Widget or element the user acted on, such as shot_list/row[sh0040].")],
+        value: Annotated[str | None, Field(description="Value entered or chosen during the action, if any.")] = None,
+        state: Annotated[Mapping[str, object] | None, Field(description="Observed UI state after the action, including visible widgets, selection and facts.")] = None,
+        source: Annotated[str, Field(description="Origin of the action report, such as chatbot or a host recorder.")] = "chatbot",
         *,
         ctx: Context,
     ) -> _Result:
@@ -126,14 +130,18 @@ def register(mcp: MCPServer[None], tools: AuthoringTools) -> None:
         return _run("describe_ui", ctx, tools.describe_ui)
 
     @mcp.tool()
-    def list_records(last: int | None = None, *, ctx: Context) -> _Result:
+    def list_records(
+        last: Annotated[int | None, Field(description="Number of most recent records to return. Omit for the full recording.")] = None,
+        *,
+        ctx: Context,
+    ) -> _Result:
         """What was recorded (oldest first) with noise flagged, to choose what to keep."""
         return _run("list_records", ctx, lambda: tools.list_records(last))
 
     @mcp.tool(description=descriptions["draft_scenario"])
     def draft_scenario(
-        name: str = "Recorded scenario",
-        record_ids: list[int] | None = None,
+        name: Annotated[str, Field(description="Scenario title for the new draft.")] = 'Recorded scenario',
+        record_ids: Annotated[list[int] | None, Field(description="Record IDs from list_records to include. Omit to use all records.")] = None,
         *,
         ctx: Context,
     ) -> _Result:
@@ -143,41 +151,68 @@ def register(mcp: MCPServer[None], tools: AuthoringTools) -> None:
 
     @mcp.tool()
     def edit_step(
-        draft_id: str, step_id: str, changes: Mapping[str, object], *, ctx: Context
+        draft_id: Annotated[str, Field(description="Draft ID returned by draft_scenario.")],
+        step_id: Annotated[str, Field(description="Step ID in the current draft preview.")],
+        changes: Annotated[Mapping[str, object], Field(description="Step fields to replace, such as action, look, action_tip, explanation_tip, explanation_target or id.")],
+        *,
+        ctx: Context,
     ) -> _Result:
         """Change a step's wording or targets: action, look, explanation_target, action_tip, explanation_tip, id."""
         return _run("edit_step", ctx, lambda: tools.edit_step(draft_id, step_id, changes))
 
     @mcp.tool()
-    def drop_step(draft_id: str, step_id: str, *, ctx: Context) -> _Result:
+    def drop_step(
+        draft_id: Annotated[str, Field(description="Draft ID returned by draft_scenario.")],
+        step_id: Annotated[str, Field(description="Step ID in the current draft preview.")],
+        *,
+        ctx: Context,
+    ) -> _Result:
         """Remove a step from a draft."""
         return _run("drop_step", ctx, lambda: tools.drop_step(draft_id, step_id))
 
     @mcp.tool()
-    def generalize(draft_id: str, slots: Mapping[str, str], *, ctx: Context) -> _Result:
+    def generalize(
+        draft_id: Annotated[str, Field(description="Draft ID returned by draft_scenario.")],
+        slots: Annotated[Mapping[str, str], Field(description="Map each slot name to the concrete value it replaces, for example shot to sh0040.")],
+        *,
+        ctx: Context,
+    ) -> _Result:
         """Turn concrete values into slots, e.g. {"shot": "sh0040"} makes <shot>."""
         return _run("generalize", ctx, lambda: tools.generalize(draft_id, slots))
 
     @mcp.tool()
-    def rename_draft(draft_id: str, name: str, *, ctx: Context) -> _Result:
+    def rename_draft(
+        draft_id: Annotated[str, Field(description="Draft ID returned by draft_scenario.")],
+        name: Annotated[str, Field(description="New scenario title for the draft.")],
+        *,
+        ctx: Context,
+    ) -> _Result:
         """Rename the scenario."""
         return _run("rename_draft", ctx, lambda: tools.rename_draft(draft_id, name))
 
     @mcp.tool(description=descriptions["preview_scenario"])
-    def preview_scenario(draft_id: str, *, ctx: Context) -> _Result:
+    def preview_scenario(
+        draft_id: Annotated[str, Field(description="Draft ID returned by draft_scenario.")],
+        *,
+        ctx: Context,
+    ) -> _Result:
         """The exact files that would be saved, plus problems and what was dropped."""
         return _run("preview_scenario", ctx, lambda: tools.preview_scenario(draft_id))
 
     @mcp.tool(description=descriptions["save_scenario"])
-    def save_scenario(draft_id: str, name: str | None = None, *, ctx: Context) -> _Result:
+    def save_scenario(
+        draft_id: Annotated[str, Field(description="Draft ID returned by draft_scenario.")],
+        name: Annotated[str | None, Field(description="Title to save under. Omit to keep the draft title.")] = None,
+        *,
+        ctx: Context,
+    ) -> _Result:
         """Save through the host's chosen destination. Refused while the preview has problems."""
         return _run("save_scenario", ctx, lambda: tools.save_scenario(draft_id, name))
 
 
 class _LayoutChoice(BaseModel):
-    widget: str
-    step: int | None = None
-    """Where the change starts. Defaults to the step in the review."""
+    widget: Annotated[str, Field(description="Widget ID from review_layout.")]
+    step: Annotated[int | None, Field(description="One-based step where the change starts. Defaults to the step in the review.")] = None
 
 
 def register_planning(
@@ -221,7 +256,9 @@ def register_planning(
 
     @mcp.tool()
     async def configure_auto_run(
-        auto_run_max_steps: Annotated[int, Field(strict=True, ge=0)], *, ctx: Context,
+        auto_run_max_steps: Annotated[int, Field(strict=True, ge=0, description="Maximum number of steps a plan can have to start automatically. Zero disables automatic starts.")],
+        *,
+        ctx: Context,
     ) -> _Result:
         """On user request, set this session's inclusive auto-run step limit (default 1, 0 disables)."""
         return await run(
@@ -229,7 +266,11 @@ def register_planning(
         )
 
     @mcp.tool()
-    async def configure_auto_continue(auto_continue_after_wait: StrictBool, *, ctx: Context) -> _Result:
+    async def configure_auto_continue(
+        auto_continue_after_wait: Annotated[StrictBool, Field(description="Whether to continue automatically when an external wait finishes.")],
+        *,
+        ctx: Context,
+    ) -> _Result:
         """On user request, set whether this session auto-continues external waits. Default false."""
         return await run(
             "configure_auto_continue", ctx,
@@ -237,14 +278,22 @@ def register_planning(
         )
 
     @mcp.tool()
-    async def configure_run_on_approve(run_on_approve: StrictBool, *, ctx: Context) -> _Result:
+    async def configure_run_on_approve(
+        run_on_approve: Annotated[StrictBool, Field(description="Whether approval runs the plan until blocked by default.")],
+        *,
+        ctx: Context,
+    ) -> _Result:
         """On user request, set whether approvals run until blocked. The session default is off."""
         return await run(
             "configure_run_on_approve", ctx, lambda: tools.configure_run_on_approve(run_on_approve),
         )
 
     @mcp.tool()
-    async def configure_matching(default_matching: Matching, *, ctx: Context) -> _Result:
+    async def configure_matching(
+        default_matching: Annotated[Matching, Field(description="Matching mode for future proposals and revisions in this session.")],
+        *,
+        ctx: Context,
+    ) -> _Result:
         """Set the session default for future proposals and revisions on user request.
 
         classic keeps the original planner. batched keeps confident matches local and checks
@@ -256,7 +305,11 @@ def register_planning(
         )
 
     @mcp.tool()
-    async def configure_navigation(previous_step_action: PreviousStepAction, *, ctx: Context) -> _Result:
+    async def configure_navigation(
+        previous_step_action: Annotated[PreviousStepAction, Field(description="Use restore for the saved view or view to adapt the step to the current screen.")],
+        *,
+        ctx: Context,
+    ) -> _Result:
         """Set Previous in this session to restore a saved view (default) or view the step adaptively."""
         return await run(
             "configure_navigation", ctx, lambda: tools.configure_navigation(previous_step_action),
@@ -264,8 +317,11 @@ def register_planning(
 
     @mcp.tool()
     async def configure_ranking(
-        categories: _Categories, weights: _Weights | None = None,
-        ui_costs: _Weights | None = None, *, ctx: Context,
+        categories: Annotated[_Categories, Field(description="Complete list of ranking categories to enable for this session.")],
+        weights: Annotated[_Weights | None, Field(description="Nonnegative weights by active category or ui_preference. Omit entries to keep their weights.")] = None,
+        ui_costs: Annotated[_Weights | None, Field(description="Costs by widget operation (show, hide, collapse or expand) when ui_disruption is enabled.")] = None,
+        *,
+        ctx: Context,
     ) -> _Result:
         """Only on user request, set the full list of categories for this idle session.
 
@@ -285,8 +341,12 @@ def register_planning(
         + wire.GUIDE if versioned else None
     ))
     async def propose_plan(
-        request: str, bindings: Mapping[str, object] | None = None, *,
-        ui_preferences: list[str] | None = None, matching: Matching | None = None, ctx: Context,
+        request: Annotated[str, Field(description="The user's entire request, including targets and restrictions.")],
+        bindings: Annotated[Mapping[str, object] | None, Field(description="Known input values keyed by slot name, for example shot to sh0040.")] = None,
+        *,
+        ui_preferences: Annotated[list[str] | None, Field(description="Preferred UI surfaces for this plan, most preferred first.")] = None,
+        matching: Annotated[Matching | None, Field(description="Matching mode for this call only. Omit to use the session default.")] = None,
+        ctx: Context,
     ) -> _Result:
         """Call this first when the user asks to open, find, review or change something in the
         app, before using other tools or building your own UI.
@@ -314,9 +374,14 @@ def register_planning(
         if versioned else None
     ))
     async def revise_plan(
-        rejected_steps: list[StrictInt], note: str = "", revised_intents: list[str] | None = None,
-        *, ui_preferences: list[str] | None = None, matching: Matching | None = None,
-        denied_plan: int | None = None, ctx: Context,
+        rejected_steps: Annotated[list[StrictInt], Field(description="One-based step numbers to replace. Use [] for a change to surface preferences alone.")],
+        note: Annotated[str, Field(description="The user's correction to apply while revising the plan.")] = '',
+        revised_intents: Annotated[list[str] | None, Field(description="Complete ordered list of intended actions, including those the user accepted.")] = None,
+        *,
+        ui_preferences: Annotated[list[str] | None, Field(description="Replacement surfaces in preference order. Omit to keep the list or send [] to clear it.")] = None,
+        matching: Annotated[Matching | None, Field(description="Matching mode for this call only. Omit to use the session default.")] = None,
+        denied_plan: Annotated[int | None, Field(description="ID from deny_plan to revise an archived plan instead of the current one.")] = None,
+        ctx: Context,
     ) -> _Result:
         """Submit the 1-based rejected steps and the user's correction in one call.
 
@@ -340,12 +405,20 @@ def register_planning(
         )
 
     @mcp.tool()
-    async def set_slots(values: Mapping[str, object], *, ctx: Context) -> _Result:
+    async def set_slots(
+        values: Annotated[Mapping[str, object], Field(description="Map slot names to their real values for the plan.")],
+        *,
+        ctx: Context,
+    ) -> _Result:
         """Give data slots real values, e.g. {"shot": "sh0040"}, before or during a plan."""
         return await run("set_slots", ctx, lambda: tools.set_slots(values))
 
     @mcp.tool()
-    async def approve_plan(*, run_through: StrictBool | None = None, ctx: Context) -> _Result:
+    async def approve_plan(
+        *,
+        run_through: Annotated[StrictBool | None, Field(description="Run until blocked for this approval only. Omit to use the session setting.")] = None,
+        ctx: Context,
+    ) -> _Result:
         """Accept the reviewed plan. On user request, run_through overrides this approval only."""
         return await run("approve_plan", ctx, lambda: tools.approve_plan(run_through))
 
@@ -365,13 +438,20 @@ def register_planning(
         return await run("deny_plan", ctx, tools.deny_plan)
 
     @mcp.tool()
-    async def reapprove_plan(denied_plan: int, *, ctx: Context) -> _Result:
+    async def reapprove_plan(
+        denied_plan: Annotated[int, Field(description="ID returned by deny_plan for the plan the user approved again.")],
+        *,
+        ctx: Context,
+    ) -> _Result:
         """On explicit user approval, restore the denied plan without repeating completed actions."""
         return await run("reapprove_plan", ctx, lambda: tools.reapprove_plan(denied_plan))
 
     @mcp.tool()
     async def answer_plan(
-        yes: StrictBool, question_id: str | None = None, *, ctx: Context,
+        yes: Annotated[StrictBool, Field(description="The user's decision on the open question. A repeat requires explicit consent.")],
+        question_id: Annotated[str | None, Field(description="ID of the current question. Required to answer a repeat or retry prompt.")] = None,
+        *,
+        ctx: Context,
     ) -> _Result:
         """Answer for the user. For repeats, send the question_id and their explicit decision."""
         return await run("answer_plan", ctx, lambda: tools.answer_plan(yes, question_id))
@@ -382,12 +462,20 @@ def register_planning(
         return await run("recheck_plan", ctx, tools.recheck_plan)
 
     @mcp.tool()
-    async def supply_gap_input(text: str, *, ctx: Context) -> _Result:
+    async def supply_gap_input(
+        text: Annotated[str, Field(description="The user's reply to the outstanding request for missing information.")],
+        *,
+        ctx: Context,
+    ) -> _Result:
         """Send the user's reply to an open gap. Use set_slots for named values."""
         return await run("supply_gap_input", ctx, lambda: tools.supply_gap_input(text))
 
     @mcp.tool()
-    async def continue_at_step(step: StrictInt, *, ctx: Context) -> _Result:
+    async def continue_at_step(
+        step: Annotated[StrictInt, Field(description="One-based step number where execution should resume.")],
+        *,
+        ctx: Context,
+    ) -> _Result:
         """Continue the plan at step `step` from wherever the user is now, even after a detour.
         Only what that step needs is fixed; the user's screen is never forced back."""
         return await run("continue_at_step", ctx, lambda: tools.continue_at_step(step))
@@ -395,21 +483,33 @@ def register_planning(
     if tools.session.views.supported:
 
         @mcp.tool()
-        async def restore_plan_view(step: StrictInt, *, ctx: Context) -> _Result:
+        async def restore_plan_view(
+            step: Annotated[StrictInt, Field(description="Saved step number from show_plan. Use 0 for the starting view.")],
+            *,
+            ctx: Context,
+        ) -> _Result:
             """Restore a saved view from show_plan (0 for start). Leave progress unchanged."""
             return await run("restore_plan_view", ctx, lambda: tools.restore_plan_view(step))
 
     if tools.session.views.previews_supported:
 
         @mcp.tool()
-        async def view_plan_step(step: StrictInt, *, ctx: Context) -> _Result:
+        async def view_plan_step(
+            step: Annotated[StrictInt, Field(description="One-based step number to preview without executing it.")],
+            *,
+            ctx: Context,
+        ) -> _Result:
             """Show a numbered step from the live screen without executing the step."""
             return await run("view_plan_step", ctx, lambda: tools.view_plan_step(step))
 
         if tools.session.views.supported:
 
             @mcp.tool()
-            async def restore_step_view(step: StrictInt, *, ctx: Context) -> _Result:
+            async def restore_step_view(
+                step: Annotated[StrictInt, Field(description="One-based step number whose original preview should be restored.")],
+                *,
+                ctx: Context,
+            ) -> _Result:
                 """Restore the first preview of a numbered step. Leave progress unchanged."""
                 return await run("restore_step_view", ctx, lambda: tools.restore_step_view(step))
 
@@ -423,7 +523,9 @@ def register_planning(
 
         @mcp.tool()
         async def prefer_layout(
-            changes: list[_LayoutChoice] | None = None, *, ctx: Context,
+            changes: Annotated[list[_LayoutChoice] | None, Field(description="Panel choices from review_layout. Omit to save all or send [] to save none.")] = None,
+            *,
+            ctx: Context,
         ) -> _Result:
             """On user request, save panels from review_layout for every later run. Omit `changes`
             to save all of them, or pass [] to close the review without saving."""
@@ -431,14 +533,22 @@ def register_planning(
             return await run("prefer_layout", ctx, lambda: tools.prefer_layout(chosen))
 
         @mcp.tool()
-        async def use_original_layout(step: int, *, ctx: Context) -> _Result:
+        async def use_original_layout(
+            step: Annotated[int, Field(description="One-based step number whose saved layout should be removed.")],
+            *,
+            ctx: Context,
+        ) -> _Result:
             """On user request, remove the saved layout from a step. The screen stays as it is."""
             return await run("use_original_layout", ctx, lambda: tools.use_original_layout(step))
 
     if tools.session.explanation_mode is not None:
 
         @mcp.tool()
-        async def set_explanation_mode(enabled: bool, *, ctx: Context) -> _Result:
+        async def set_explanation_mode(
+            enabled: Annotated[bool, Field(description="Whether to display visual guidance during the plan.")],
+            *,
+            ctx: Context,
+        ) -> _Result:
             """Show or hide visual guidance as the plan proceeds."""
             return await run("set_explanation_mode", ctx, lambda: tools.set_explanation_mode(enabled))
 
@@ -454,8 +564,8 @@ def register_planning(
 
 
 class _RefinementRun(BaseModel):
-    id: str
-    tag: str | None = None
+    id: Annotated[str, Field(description="Saved run ID to include in the comparison.")]
+    tag: Annotated[str | None, Field(description="Optional display label for this run in the comparison.")] = None
 
 
 def _register_refinement(
@@ -483,7 +593,10 @@ def _register_refinement(
     if allow_inline:
         @mcp.tool()
         async def configure_refinement(  # noqa: DC02 - MCP tool
-            config: dict[str, object], ctx: Context, *, directory: str | None = None,
+            config: Annotated[dict[str, object], Field(description="Refinement settings including scenarios, output directory and evaluator command arguments.")],
+            ctx: Context,
+            *,
+            directory: Annotated[str | None, Field(description="Base directory for relative paths in the configuration. Defaults to the working directory.")] = None,
         ) -> _Result:
             """Configure refinement with an inline object. Relative paths use directory or CWD.
 
@@ -509,22 +622,31 @@ def _register_refinement(
 
     @mcp.tool()
     async def clewkit_tutor(  # noqa: DC02 - MCP tool
-        ctx: Context, *, refinement_id: str | None = None,
+        ctx: Context,
+        *,
+        refinement_id: Annotated[str | None, Field(description="Study ID from configure_refinement. Omit to use the active study.")] = None,
     ) -> _Result:
         """Read ClewKit's scenario authoring tutor and the configured host context."""
         return await run("clewkit_tutor", ctx, lambda: study(refinement_id).tutor())
 
     @mcp.tool()
     async def start_refinement(  # noqa: DC02 - MCP tool
-        ctx: Context, *, tag: str | None = None, refinement_id: str | None = None,
+        ctx: Context,
+        *,
+        tag: Annotated[str | None, Field(description="Optional label for the resulting run.")] = None,
+        refinement_id: Annotated[str | None, Field(description="Study ID from configure_refinement. Omit to use the active study.")] = None,
     ) -> _Result:
         """Get the authoring tutor and run the fixed baseline before submitting edits."""
         return await run("start_refinement", ctx, lambda: study(refinement_id).start(tag=tag))
 
     @mcp.tool()
     async def refine_scenarios(  # noqa: DC02 - MCP tool
-        parent: str, edits: dict[str, tuple[str, str] | None], ctx: Context,
-        *, tag: str | None = None, refinement_id: str | None = None,
+        parent: Annotated[str, Field(description="ID of the saved run whose scenarios these edits modify.")],
+        edits: Annotated[dict[str, tuple[str, str] | None], Field(description="Map relative scenario stems to [feature text, layout text] pairs or null to delete.")],
+        ctx: Context,
+        *,
+        tag: Annotated[str | None, Field(description="Optional label for the resulting run.")] = None,
+        refinement_id: Annotated[str | None, Field(description="Study ID from configure_refinement. Omit to use the active study.")] = None,
     ) -> _Result:
         """Evaluate edits keyed by relative stem, with [feature, layout] or null for deletion."""
         return await run(
@@ -533,16 +655,24 @@ def _register_refinement(
 
     @mcp.tool()
     async def refinement_report(  # noqa: DC02 - MCP tool
-        run_id: str, ctx: Context, *, refinement_id: str | None = None,
+        run_id: Annotated[str, Field(description="ID of the saved run to inspect.")],
+        ctx: Context,
+        *,
+        refinement_id: Annotated[str | None, Field(description="Study ID from configure_refinement. Omit to use the active study.")] = None,
     ) -> _Result:
         """Read the saved comparison for one refinement run."""
         return await run("refinement_report", ctx, lambda: study(refinement_id).report(run_id))
 
     @mcp.tool()
     async def compare_refinement(  # noqa: DC02 - MCP tool
-        ctx: Context, *, runs: list[_RefinementRun] | None = None,
-        refinement_id: str | None = None, before: str | None = None, after: str | None = None,
-        before_tag: str | None = None, after_tag: str | None = None,
+        ctx: Context,
+        *,
+        runs: Annotated[list[_RefinementRun] | None, Field(description="Two or more saved runs in display order. Omit when using before and after.")] = None,
+        refinement_id: Annotated[str | None, Field(description="Study ID from configure_refinement. Omit to use the active study.")] = None,
+        before: Annotated[str | None, Field(description="Baseline run ID for a two-run comparison. Supply with after.")] = None,
+        after: Annotated[str | None, Field(description="Comparison run ID for a two-run comparison. Supply with before.")] = None,
+        before_tag: Annotated[str | None, Field(description="Optional display label for the baseline in a two-run comparison.")] = None,
+        after_tag: Annotated[str | None, Field(description="Optional display label for the second run in a two-run comparison.")] = None,
     ) -> _Result:
         """Export two or more saved runs as HTML and JSON. Each run can override its tag."""
         def compare() -> _Result:
@@ -560,8 +690,11 @@ def _register_refinement(
 
     @mcp.tool()
     async def run_refinement(  # noqa: DC02 - MCP tool
-        iterations: int, ctx: Context, *,
-        tag_prefix: str | None = None, refinement_id: str | None = None,
+        iterations: Annotated[int, Field(description="Maximum number of proposals the authoring agent may submit.")],
+        ctx: Context,
+        *,
+        tag_prefix: Annotated[str | None, Field(description="Prefix for labels assigned to the generated runs.")] = None,
+        refinement_id: Annotated[str | None, Field(description="Study ID from configure_refinement. Omit to use the active study.")] = None,
     ) -> _Result:
         """Give the configured authoring agent the tutor and run up to this many proposals."""
         return await run(

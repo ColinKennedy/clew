@@ -17,6 +17,12 @@ commands and animation timings belong to that app.
 
 ## What ships today
 
+- [MCP tool descriptions](../../src/clew/mcp_server.py) come from the tool
+  docstring or its decorator. Each input field carries its own description
+  so a client can show help alongside that argument. The SDK supplies the
+  request context. [Static and client checks](../../tests/test_mcp_descriptions.py)
+  cover optional tools and nested inputs as well.
+
 - [Agent attempts in pytest](pytest-agentic.md) covers discovery, selection and
   [traversal grading](pytest-agentic.md#traversal-grading-and-the-gap-judge).
   The [per-turn scoring plan](turn-scoring-plan.md) covers offline grading,

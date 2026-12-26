@@ -1,0 +1,127 @@
+"""Lint MCP declarations without importing the SDK, then check what clients see."""
+
+import ast
+import asyncio
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+SOURCE = Path(__file__).resolve().parents[1] / "src" / "clew"
+
+
+def _literal_text(node):
+    return isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value.strip()
+
+
+def _description(call):
+    return next((kw.value for kw in call.keywords if kw.arg == "description"), None)
+
+
+def _documented(annotation):
+    """Only outer metadata describes the argument itself, rather than a list item."""
+    if not (isinstance(annotation, ast.Subscript)
+            and ast.unparse(annotation.value) == "Annotated"
+            and isinstance(annotation.slice, ast.Tuple)):
+        return False
+    return any(
+        isinstance(meta, ast.Call) and ast.unparse(meta.func) == "Field"
+        and _literal_text(_description(meta))
+        for meta in annotation.slice.elts[1:]
+    )
+
+
+def _declarations(tree):
+    for fn in ast.walk(tree):
+        if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            for decorator in fn.decorator_list:
+                if (isinstance(decorator, ast.Call) and isinstance(decorator.func, ast.Attribute)
+                        and decorator.func.attr == "tool"):
+                    yield fn, decorator
+
+
+def _problems(tree):
+    for fn, decorator in _declarations(tree):
+        description = _description(decorator)
+        # Conditional descriptions must also document the default (docstring) path.
+        if isinstance(description, ast.Constant) and description.value is not None:
+            described = _literal_text(description)
+        else:
+            described = (ast.get_docstring(fn) or "").strip()
+        if not described:
+            yield f"{fn.lineno}: {fn.name} needs a tool description"
+        args = fn.args
+        for arg in [*args.posonlyargs, *args.args, *args.kwonlyargs, args.vararg, args.kwarg]:
+            if arg is None or (arg.annotation and ast.unparse(arg.annotation) == "Context"):
+                continue
+            if not _documented(arg.annotation):
+                yield f"{arg.lineno}: {fn.name}.{arg.arg} needs Field(description=...)"
+    for model in ast.walk(tree):
+        if isinstance(model, ast.ClassDef) and any(
+            ast.unparse(base) == "BaseModel" for base in model.bases
+        ):
+            for field in model.body:
+                if isinstance(field, ast.AnnAssign) and not _documented(field.annotation):
+                    name = ast.unparse(field.target)
+                    yield f"{field.lineno}: {model.name}.{name} needs Field(description=...)"
+
+
+def _sources():
+    for path in SOURCE.rglob("*.py"):
+        source = path.read_text(encoding="utf-8")
+        if ".tool" in source or "BaseModel" in source:
+            yield path.relative_to(SOURCE), ast.parse(source, filename=str(path))
+
+
+def test_static_mcp_descriptions():
+    problems = [f"{path}:{error}" for path, tree in _sources() for error in _problems(tree)]
+    assert not problems, "\n" + "\n".join(problems)
+
+
+def test_lint_reports_undocumented_arguments_even_on_optional_tools():
+    tree = ast.parse('''
+if enabled:
+    @server.tool()
+    async def missing(ctx: Context, *, step: int = 1):
+        pass
+
+@server.tool(description="  ")
+def blank(ctx: str, name: Annotated[str, Field(description=" ")]):
+    """Overridden by the blank description."""
+
+@server.tool(description="Read the current view.")
+def read(view: Annotated[str, Field(description="View ID")]):
+    pass
+
+class Choice(BaseModel):
+    widget: str
+''')
+    assert [error.split()[1] for error in _problems(tree)] == [
+        "blank", "blank.ctx", "blank.name", "missing", "missing.step", "Choice.widget",
+    ]
+
+
+@pytest.mark.parametrize("version", [1, 2])
+def test_published_mcp_descriptions(version):
+    pytest.importorskip("mcp")
+    from clew.authoring import AuthoringTools
+    from clew.mcp_server import build_server, register_planning
+    from clew.plan_tools import PlanTools
+
+    server = build_server(AuthoringTools(), allow_inline_refinement=True)
+    session = SimpleNamespace(
+        views=SimpleNamespace(supported=True, previews_supported=True),
+        layouts=SimpleNamespace(supported=True),
+        explanation_mode=False,
+    )
+    register_planning(server, PlanTools(session, response_version=version))
+    tools = asyncio.run(server.list_tools())
+    expected = {fn.name for _, tree in _sources() for fn, _ in _declarations(tree)}
+    assert expected and {tool.name for tool in tools} == expected
+    for tool in tools:
+        assert tool.description and tool.description.strip(), tool.name
+        schema = tool.input_schema
+        assert "ctx" not in schema.get("properties", {})
+        for obj in [schema, *schema.get("$defs", {}).values()]:
+            for key, field in obj.get("properties", {}).items():
+                assert field.get("description", "").strip(), f"{tool.name}.{key}"
