@@ -33,7 +33,8 @@ GUIDE = (
     "Planning response v2: outcome describes this call. Read plan for the current snapshot, "
     "issues for unresolved work, events for effects of this call and result for return values. "
     "Stop on cancelled or denied. A rejected revision keeps the previous numbering. "
-    "Check plan.question before answering. Never repeat an uncertain write."
+    "Check plan.question before answering. Never repeat an uncertain write. "
+    "Use plan_status for progress and show_plan for the full step list."
 )
 
 
@@ -66,6 +67,7 @@ def refusal(issues: Sequence[Mapping[str, object]]) -> PlanResponse:
 
 def snapshot(
     source: Mapping[str, object], revision: int, keys: Sequence[int], matched: str,
+    *, progress_only: bool = False,
 ) -> dict[str, object]:
     """Return a fresh snapshot, excluding command outcomes and old question aliases."""
     fields = {
@@ -73,14 +75,23 @@ def snapshot(
         "text": "question", "confirm_label": "confirm_label", "confirm_tip": "confirm_tip",
         "yes_effect": "yes_effect",
     }
-    steps = cast(list[dict[str, object]], source["steps"])
-    return {
+    common: dict[str, object] = {
         "phase": source["phase"], "status": source.get("status"),
-        "revision": revision, "request": source["request"], "intents": source["intents"],
+        "revision": revision,
         "denied_plan": source.get("denied_plan"), "coverage": matched,
-        "steps": [{**step, "key": key} for step, key in zip(steps, keys, strict=True)],
         "current_step": source.get("current_step"),
         "requires_user_input": source.get("requires_user_input", False),
+        "question": (
+            {key: source.get(field) for key, field in fields.items()}
+            if source.get("question") else None
+        ),
+    }
+    if progress_only:
+        return {**common, "step_count": len(keys), "step": source.get("step")}
+    steps = cast(list[dict[str, object]], source["steps"])
+    return {
+        **common, "request": source["request"], "intents": source["intents"],
+        "steps": [{**step, "key": key} for step, key in zip(steps, keys, strict=True)],
         "stepwise": source.get("stepwise", False),
         "bindings": source["bindings"], "gaps": source.get("gaps", []),
         "inputs": {
@@ -107,10 +118,6 @@ def snapshot(
             "previous_step_action": source.get("previous_step_action"),
             "auto_continue_after_wait": source.get("auto_continue_after_wait", False),
         },
-        "question": (
-            {key: source.get(field) for key, field in fields.items()}
-            if source.get("question") else None
-        ),
     }
 
 

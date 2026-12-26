@@ -17,6 +17,11 @@ commands and animation timings belong to that app.
 
 ## What ships today
 
+- [Plan progress and notifications](../planning.md#check-progress-or-receive-updates)
+  let a host follow a wait without repeatedly sending the whole plan.
+  [Wait tests](../../tests/test_tool_issues.py) cover identical observations,
+  detours and result arrival.
+
 - [MCP tool descriptions](../../src/clew/mcp_server.py) come from the tool
   docstring or its decorator. Each input field carries its own description
   so a client can show help alongside that argument. The SDK supplies the

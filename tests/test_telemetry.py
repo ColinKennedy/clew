@@ -543,6 +543,18 @@ def test_proposing_and_replanning_have_spans() -> None:
     assert "clew.state.change" in changes
 
 
+def test_host_status_notification_span() -> None:
+    from clew import PlanTools
+    from test_recovery_contract import Host, tools_for
+
+    updates = []
+    tools = PlanTools(tools_for(Host()).session, on_status=updates.append)
+    _EXPORTER.clear()
+    tools.propose_plan("send")
+    assert updates == [tools.plan_status()]
+    assert names().count("clew.plugin.on_status") == 1
+
+
 def test_ranking_configuration_spans_and_session_change() -> None:
     import asyncio
 

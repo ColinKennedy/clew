@@ -13,7 +13,11 @@ issues, events from this call and operation-specific results. A revision
 can apply while an intent remains uncovered. A status read can report a
 pending correction without appearing to reject the request again.
 
-Both reads use the same snapshot. A step's `key` tracks its occurrence
+Both reads report the same open question and issues. `show_plan` includes
+every step. `plan_status` includes the count and only the active step.
+The optional [status callback](../planning.md#check-progress-or-receive-updates)
+sends that same short reply when progress changes, including after a
+host reports that a job has finished. A step's `key` tracks its occurrence
 within the revision even when a repair inserts steps and changes display
 numbers. The host uses the current one-based number for navigation.
 A denied plan keeps its archive ID. A failed correction of that archive

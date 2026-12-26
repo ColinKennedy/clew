@@ -58,8 +58,9 @@ a second issue to tell the caller to stop.
   can be paused, waiting or finished. `plan.status` carries the existing
   tracker value for approved work and is null without a tracker. A
   proposal can retain a paused tracker while the user reviews a change.
-- Every snapshot includes `revision`, `steps`, `coverage`, `question`
-  and `bindings`. Use one step representation with a stable occurrence
+- Both reads include `revision`, `coverage` and `question`. `show_plan`
+  includes `steps` and `bindings`. `plan_status` includes `step_count`
+  and the current `step`. Use one step representation with a stable occurrence
   key, display number, reference, progress and presentation details.
   Two occurrences can share a reference. Keep original numbering until
   the change applies.
@@ -114,7 +115,7 @@ Nested snapshots below are excerpts. The five response keys are complete.
 }
 ```
 
-A later status read returns `read` with the same snapshot and pending
+A later status read returns `read` with the same revision and pending
 issue. The accepted correction no longer appears as a rejection.
 
 ### The user withdrew the request
@@ -171,9 +172,8 @@ clarification remains a normal tool response.
 3. Exercise the [QML card](../src/clew/qt/qml/ClewKit/PlanCard.qml)
    and [step controls](../src/clew/qt/qml/ClewKit/PlanStep.qml) through
    an adapter. A read or a view change must never repeat a write.
-4. Measure serialized sizes on short and long plans before committing
-   to full snapshots on every poll. If compact reads are needed, give
-   them an explicit projection and a revision for safe merging.
+4. Compare status and full plan sizes on short and long plans. Check
+   callback counts for repeated observations and an arriving result.
 
 The baseline audit ran 537 passing tests with
 `pytest -q tests/test_plan_review.py tests/test_conversation_handoff.py tests/test_gap_issues.py tests/test_tool_issues.py tests/test_recovery_contract.py`.
@@ -189,13 +189,20 @@ a distinct ID. Counts are UTF-8 bytes of compact JSON including all
 response fields, excluding transport framing. The in-memory driver ran
 each step once. No model or human grading was involved.
 
-| Steps | Version 1 show_plan | Version 1 plan_status | Version 2 either read |
-|---|---:|---:|---:|
-| 1 | 854 | 290 | 1,046 |
-| 50 | 14,606 | 2,821 | 15,230 |
+| Steps | Version 1 show_plan | Version 1 plan_status | Version 2 show_plan | Version 2 plan_status |
+|---|---:|---:|---:|---:|
+| 1 | 868 | 304 | 1,041 | 238 |
+| 50 | 14,375 | 2,590 | 14,980 | 239 |
 
-Asking for the full plan costs about the same in both versions.
-For a 50-step plan, asking only for progress returns about 3 KB in
-version 1 and 15 KB in version 2. Version 2 sends all the steps each
-time, so the host can replace its previous copy. A host that checks
-progress often receives the same step descriptions repeatedly.
+The [size test](../tests/test_plan_response.py) uses the same in-memory
+host and numeric step IDs. The full version 2 reply is the baseline for
+a client that requests every step. A completed plan has no current step.
+Active steps, questions and issues increase the size of a status reply.
+A host replaces its progress display on each update and requests the full
+plan separately when it needs the step list.
+
+In a separate one-step [wait test](../tests/test_tool_issues.py), 100
+unchanged updates caused no callbacks. When job 42 finished, the host
+received one offer to resume. A duplicate update caused no further calls.
+The waiting status took 771 bytes and the offer took 686. These counts
+exclude the driver's observations. The host still has to report changes.
