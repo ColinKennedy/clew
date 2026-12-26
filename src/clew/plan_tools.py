@@ -15,6 +15,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, nullcontext
 from functools import wraps
 from inspect import signature
+from threading import Lock
 from typing import Concatenate, NotRequired, ParamSpec, TypedDict, cast, get_args
 
 from clew import _plan_response as wire
@@ -519,6 +520,18 @@ def _plan_call(
     return invoke
 
 
+def _view_change(
+    method: Callable[Concatenate[PlanTools, _P], dict[str, object]],
+) -> Callable[Concatenate[PlanTools, _P], dict[str, object]]:
+    """View preferences can change show_plan without changing plan progress."""
+    @wraps(method)
+    def invoke(self: PlanTools, /, *args: _P.args, **kwargs: _P.kwargs) -> dict[str, object]:
+        with self.session.lock, self._watch_status():
+            return method(self, *args, **kwargs)
+
+    return invoke
+
+
 class PlanTools:
     """Review and run a plan through a ``Session``. Use response_version=1 for flat replies."""
 
@@ -531,6 +544,8 @@ class PlanTools:
         if response_version == 1 and on_status is not None:
             raise ValueError("on_status requires response_version=2")
         self._on_status = on_status
+        self._listeners: dict[Callable[[str], None], frozenset[str]] = {}
+        self._listener_lock = Lock()
         self.response_version = response_version
         self.session = session
         self._auto_run_max_steps = 1
@@ -538,16 +553,42 @@ class PlanTools:
         self._auto_continue_after_wait = False
 
     @contextmanager
+    def _listen(
+        self, reads: frozenset[str], changed: Callable[[str], None],
+    ) -> Iterator[None]:
+        """Watch selected reads for the lifetime of one client stream."""
+        with self._listener_lock:
+            self._listeners[changed] = reads
+        try:
+            yield
+        finally:
+            with self._listener_lock:
+                del self._listeners[changed]
+
+    @contextmanager
     def _watch_status(self) -> Iterator[None]:
         """Compare the live plan, even when a command addresses a different archive."""
         notify = self._on_status
-        if notify is None:
+        with self._listener_lock:
+            listeners = self._listeners.copy()
+        if notify is None and not listeners:
             yield
             return
-        before = self.plan_status()
+        status = notify is not None or any("plan_status" in v for v in listeners.values())
+        full = any("show_plan" in v for v in listeners.values())
+        before = self.plan_status() if status else None
+        previous = self.show_plan() if full else None
         yield
-        after = self.plan_status()
+        after = self.plan_status() if status else None
+        changed = set()
+        if full and self.show_plan() != previous:
+            changed.add("show_plan")
         if after != before:
+            changed.add("plan_status")
+        for send, reads in listeners.items():
+            for name in reads & changed:
+                send(name)
+        if notify is not None and after is not None and after != before:
             try:
                 with outside("clew.plugin.on_status"):
                     notify(after)
@@ -615,6 +656,7 @@ class PlanTools:
         return dict(wire.response(name, raw, plan, issues, changed=changed))
 
     @traced("clew.planning.configure_auto_continue")
+    @_view_change
     def configure_auto_continue(self, auto_continue_after_wait: bool) -> dict[str, object]:
         """Set whether external results automatically resume an approved, undetoured wait."""
         if type(auto_continue_after_wait) is not bool:
@@ -883,6 +925,7 @@ class PlanTools:
             raise ToolFailure(str(error)) from error
         return self._read_snapshot()
 
+    @_view_change
     def configure_navigation(self, previous_step_action: PreviousStepAction) -> dict[str, object]:
         """Set the session's Previous button default to restore or view."""
         try:
@@ -966,6 +1009,7 @@ class PlanTools:
                 return {**self._show_plan(), "events": []}
             return self._run([])
 
+    @_view_change
     def review_layout(self) -> dict[str, object]:
         """List the panels the user opened, closed or moved during this plan. Saves nothing."""
         try:
@@ -974,6 +1018,7 @@ class PlanTools:
             raise ToolFailure(str(error)) from error
         return self._layout_review() or {}
 
+    @_view_change
     def prefer_layout(
         self, changes: Sequence[Mapping[str, object]] | None = None
     ) -> dict[str, object]:
@@ -997,6 +1042,7 @@ class PlanTools:
         except (OSError, ValueError) as error:
             raise ToolFailure(f"Not saved: {error}") from error
 
+    @_view_change
     def use_original_layout(self, step: int) -> dict[str, object]:
         """Remove the saved layout from a step. The screen stays as it is now."""
         try:

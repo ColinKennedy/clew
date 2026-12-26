@@ -17,6 +17,11 @@ commands and animation timings belong to that app.
 
 ## What ships today
 
+- [MCP plan subscriptions](../planning.md#subscribe-to-plan-changes-over-mcp)
+  let clients watch the progress summary or the full plan separately.
+  [SDK client tests](../../tests/test_mcp_plan_resources.py) check delivery,
+  cancellation and reconnection.
+
 - [Plan progress and notifications](../planning.md#check-progress-or-receive-updates)
   let a host follow a wait without repeatedly sending the whole plan.
   [Wait tests](../../tests/test_tool_issues.py) cover identical observations,

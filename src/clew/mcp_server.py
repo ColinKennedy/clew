@@ -17,12 +17,15 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import logging
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from threading import Lock
+from types import MappingProxyType
 from typing import Annotated
 from uuid import uuid4
 
+from mcp.server import MethodHandler, MethodMiddleware, ServerRequestContext  # type: ignore[import-not-found,unused-ignore]
 from mcp.server.mcpserver import (  # type: ignore[import-not-found,unused-ignore]
     Context,
     MCPServer,
@@ -30,7 +33,17 @@ from mcp.server.mcpserver import (  # type: ignore[import-not-found,unused-ignor
 from mcp.server.mcpserver.exceptions import (  # type: ignore[import-not-found,unused-ignore]
     ToolError,
 )
-from mcp_types import CallToolResult, InputRequiredResult  # type: ignore[import-not-found,unused-ignore]
+from mcp.shared.subscriptions import (  # type: ignore[import-not-found,unused-ignore]
+    SUBSCRIPTION_ID_META_KEY,
+    ResourceUpdated,
+    event_to_notification,
+)
+from mcp_types import (  # type: ignore[import-not-found,unused-ignore]
+    CallToolResult,
+    InputRequiredResult,
+    SubscriptionsListenRequestParams,
+    SubscriptionsListenResult,
+)
 from pydantic import BaseModel, Field, StrictBool, StrictFloat, StrictInt, ValidationError  # type: ignore[import-not-found,unused-ignore]
 
 from clew import _plan_response as wire
@@ -215,6 +228,82 @@ class _LayoutChoice(BaseModel):
     step: Annotated[int | None, Field(description="One-based step where the change starts. Defaults to the step in the review.")] = None
 
 
+_PLAN_URIS = MappingProxyType({
+    "plan_status": "clew://plan/status",
+    "show_plan": "clew://plan/current",
+})
+
+
+class _PlanSubscriptions(MethodMiddleware):
+    """Attach to the SDK's listen stream. It owns acknowledgment and cancellation."""
+
+    def __init__(self, tools: PlanTools) -> None:
+        self.tools = tools
+
+    async def on_subscriptions_listen(  # noqa: DC04 - invoked by MCP MethodMiddleware
+        self, ctx: ServerRequestContext, params: SubscriptionsListenRequestParams,
+        call_next: MethodHandler[SubscriptionsListenRequestParams, SubscriptionsListenResult],
+    ) -> SubscriptionsListenResult:
+        requested = params.notifications.resource_subscriptions or ()
+        reads = frozenset(name for name, uri in _PLAN_URIS.items() if uri in requested)
+        if not reads or ctx.request_id is None:
+            return await call_next(ctx, params)
+        loop = asyncio.get_running_loop()
+        wake = asyncio.Event()
+        pending: set[str] = set()
+        request_id = ctx.request_id
+
+        def mark(name: str) -> None:
+            pending.add(name)
+            wake.set()
+
+        def changed(name: str) -> None:
+            # A host observation can arrive on another thread during disconnect.
+            try:
+                loop.call_soon_threadsafe(mark, name)
+            except RuntimeError:
+                logging.getLogger(__name__).debug("Plan subscription loop closed")
+
+        async def publish() -> None:
+            while True:
+                await wake.wait()
+                wake.clear()
+                while pending:
+                    uri = _PLAN_URIS[pending.pop()]
+                    with span("clew.mcp.plan_updated", resource_uri=uri):
+                        notification = event_to_notification(
+                            ResourceUpdated(uri=uri), {SUBSCRIPTION_ID_META_KEY: request_id},
+                        )
+                        await ctx.session.send_notification(notification, related_request_id=request_id)
+
+        with self.tools._listen(reads, changed):
+            async with asyncio.TaskGroup() as group:
+                sender = group.create_task(publish())
+                try:
+                    return await call_next(ctx, params)
+                finally:
+                    sender.cancel()
+
+
+def _plan_resources(mcp: MCPServer[None], tools: PlanTools) -> None:
+    mcp.middleware.append(_PlanSubscriptions(tools))
+
+    async def read(name: str, call: Callable[[], _Result]) -> str:
+        with span("clew.mcp.plan_read", resource_uri=_PLAN_URIS[name]):
+            result = await asyncio.to_thread(call)
+            return json.dumps(result, ensure_ascii=False, separators=(",", ":"))
+
+    @mcp.resource(_PLAN_URIS["plan_status"], mime_type="application/json")
+    async def plan_progress() -> str:  # noqa: DC02 - MCP resource
+        """Read current progress, issues and the pending question without the full step list."""
+        return await read("plan_status", tools.plan_status)
+
+    @mcp.resource(_PLAN_URIS["show_plan"], mime_type="application/json")
+    async def current_plan() -> str:  # noqa: DC02 - MCP resource
+        """Read the full plan with its steps, inputs, views and active issues."""
+        return await read("show_plan", tools.show_plan)
+
+
 def register_planning(
     mcp: MCPServer[None], tools: PlanTools, on_change: Callable[[], None] | None = None
 ) -> None:
@@ -228,6 +317,8 @@ def register_planning(
     after each tool finishes, except when a revision was declined and left the plan unchanged."""
 
     versioned = tools.response_version == 2
+    if versioned:
+        _plan_resources(mcp, tools)
     if isinstance(mcp, _ClewServer):
         mcp.versioned_plans = versioned
 

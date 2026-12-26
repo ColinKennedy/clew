@@ -1,0 +1,131 @@
+"""Real SDK clients share one plan but subscribe and disconnect independently."""
+
+import asyncio
+import json
+
+import pytest
+
+from clew import AuthoringTools, PlanTools
+from test_external_waits import SAVED, waiting_session
+from test_recovery_contract import Host, tools_for
+from test_reentry import Host as WaitingHost
+
+pytest.importorskip("mcp")
+from mcp.client import Client
+from mcp.server import MCPServer
+from mcp.shared.subscriptions import ResourceUpdated
+
+from clew.mcp_server import build_server, register_planning
+
+STATUS = "clew://plan/status"
+CURRENT = "clew://plan/current"
+
+
+async def read(client, uri):
+    item, = (await client.read_resource(uri)).contents
+    assert item.uri == uri and item.mime_type == "application/json"
+    return json.loads(item.text)
+
+
+async def next_change(stream, uri):
+    assert await asyncio.wait_for(anext(stream), 5) == ResourceUpdated(uri=uri)
+
+
+async def disconnected(tools):
+    async with asyncio.timeout(5):
+        while tools._listeners:
+            await asyncio.sleep(0.01)
+
+
+def test_clients_subscribe_to_different_reads_and_disconnect():
+    host = Host()
+    updates = []
+    tools = PlanTools(tools_for(host).session, on_status=updates.append)
+    tools.configure_auto_run(0)
+    server = build_server(AuthoringTools(), plan=tools)
+
+    async def exercise():
+        async with Client(server) as first, Client(server) as second:
+            assert first.server_capabilities.resources.subscribe
+            resources = (await first.list_resources()).resources
+            assert {r.uri for r in resources if r.description} == {STATUS, CURRENT}
+            async with (first.listen(resource_subscriptions=[STATUS]) as status,
+                        second.listen(resource_subscriptions=[CURRENT]) as current):
+                assert await read(first, STATUS) == tools.plan_status()
+                assert await read(second, CURRENT) == tools.show_plan()
+                await first.call_tool("propose_plan", {"request": "send"})
+                await next_change(status, STATUS)
+                await next_change(current, CURRENT)
+                assert await read(first, STATUS) == updates[-1]
+                assert await read(second, CURRENT) == tools.show_plan()
+                assert "steps" not in updates[-1]["plan"]
+
+                # A preference only affects the full plan. A read changes neither resource.
+                pending = asyncio.create_task(anext(status))
+                await second.call_tool(
+                    "configure_auto_continue", {"auto_continue_after_wait": True},
+                )
+                await next_change(current, CURRENT)
+                assert not pending.done()
+                assert len(updates) == 1
+                await first.call_tool("approve_plan", {})
+                assert await asyncio.wait_for(pending, 5) == ResourceUpdated(uri=STATUS)
+                await next_change(current, CURRENT)
+                assert (await read(first, STATUS))["plan"]["status"] == "done"
+                assert len(host.calls) == 1
+            await disconnected(tools)
+            await second.call_tool("continue_at_step", {"step": 1})
+            assert updates[-1]["plan"]["question"]["kind"] == "confirm_repeat"
+            assert len(host.calls) == 1
+
+    asyncio.run(exercise())
+
+
+def test_external_update_from_another_thread_and_resubscribe():
+    host = WaitingHost()
+    tools = PlanTools(waiting_session(host, "save"))
+    server = MCPServer(name="embedded")
+    register_planning(server, tools)
+
+    async def exercise():
+        async with Client(server) as client:
+            async with client.listen(resource_subscriptions=[STATUS]) as stream:
+                assert (await read(client, STATUS))["plan"]["status"] == "waiting"
+                pending = asyncio.create_task(anext(stream))
+                await asyncio.to_thread(tools.external_update)
+                await client.call_tool("plan_status", {})
+                assert not pending.done()
+                host.facts.add(SAVED)
+                await asyncio.to_thread(tools.external_update)
+                assert await asyncio.wait_for(pending, 5) == ResourceUpdated(uri=STATUS)
+                assert (await read(client, STATUS))["plan"]["question"]["kind"] == "resume_offer"
+            await disconnected(tools)
+            async with client.listen(resource_subscriptions=[STATUS, CURRENT]) as both:
+                assert await read(client, STATUS) == tools.plan_status()
+                await client.call_tool("answer_plan", {"yes": False})
+                async with asyncio.timeout(5):
+                    assert {await anext(both), await anext(both)} == {
+                        ResourceUpdated(uri=STATUS), ResourceUpdated(uri=CURRENT),
+                    }
+            await disconnected(tools)
+            assert "execute" not in host.calls
+
+    asyncio.run(exercise())
+
+
+def test_plain_clients_keep_tools_and_authoring_has_no_plan_resources():
+    async def exercise():
+        authoring = build_server(AuthoringTools())
+        assert await authoring.list_resources() == []
+        legacy = tools_for(Host())
+        assert await build_server(AuthoringTools(), plan=legacy).list_resources() == []
+        tools = PlanTools(legacy.session)
+        server = build_server(AuthoringTools(), plan=tools)
+        async with Client(server, mode="legacy") as client:
+            assert not client.server_capabilities.resources.subscribe
+            result = await client.call_tool("plan_status", {})
+            assert result.structured_content == tools.plan_status()
+            assert await read(client, STATUS) == tools.plan_status()
+            assert not tools._listeners
+
+    asyncio.run(exercise())
