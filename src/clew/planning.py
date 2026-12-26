@@ -2120,7 +2120,8 @@ class _PhraseRoute:
         if template is None:
             return False
         unbound = slots_of(template) - self._current_bindings.keys()
-        if unbound - self.deferred_slots:
+        generated = {slot for p in self.steps if p.step for slot in p.step.output_slots}
+        if unbound - self.deferred_slots - generated - template.output_slots:
             return False
         step = replace(
             bind_step(template, {**self._current_bindings, **{s: f"<{s}>" for s in unbound}}),

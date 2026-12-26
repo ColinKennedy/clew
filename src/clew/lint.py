@@ -121,6 +121,7 @@ def lint(
     root: Path | str | None = None,
     import_paths: Sequence[str] = (),
     require_version: bool = False,
+    strict: bool = False,
 ) -> LintReport:
     """Check every scenario under ``directory``; with a catalog, also check widget ids.
 
@@ -128,6 +129,7 @@ def lint(
     source under ``root`` (default: the nearest folder above ``directory`` holding a
     ``pyproject.toml``, else ``directory``); the git root plays no part.
 
+    Pass ``strict=True`` to require authored prompts on protected actions.
     Diagnostics are in file order: per feature file, then orphaned sidecars.
     """
     directory = Path(directory)
@@ -151,7 +153,9 @@ def lint(
     if not features:
         diagnostics.append(Diagnostic(directory, None, "no .feature files found"))
     for path in features:
-        result = check_scenario(path, vocabulary=vocabulary, require_version=require_version)
+        result = check_scenario(
+            path, vocabulary=vocabulary, require_version=require_version, strict=strict,
+        )
         diagnostics.extend(result.diagnostics)
         if result.scenario is not None:
             rule = result.scenario.visibility

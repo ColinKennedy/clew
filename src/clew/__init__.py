@@ -44,7 +44,7 @@ from clew.phrases import (
     is_withdrawal,
     suggest_phrases,
 )
-from clew.plan_tools import PlanTools
+from clew.plan_tools import PlanIssue, PlanTools
 from clew.planning import Plan, PlannedStep, Planner, Rejection, StepKind, StepRole, plan
 from clew.plugins import (
     BatchJudge,
@@ -60,9 +60,11 @@ from clew.plugins import (
     JudgeBatch,
     JudgeQuestion,
     NoRoom,
+    ResultProvider,
     SlotFillRequest,
     SlotFillResult,
     SlotGapFiller,
+    StepReceipt,
     TurnClassifier,
 )
 from clew.priority import USER_PRIORITY
@@ -140,6 +142,7 @@ __all__ = [
     "PinScope",
     "Placement",
     "Plan",
+    "PlanIssue",
     "PlanStatus",
     "PlanTools",
     "PlanTracker",
@@ -153,6 +156,7 @@ __all__ = [
     "Recorder",
     "Rejection",
     "ReplayReport",
+    "ResultProvider",
     "Scenario",
     "ScenarioError",
     "Screen",
@@ -165,6 +169,7 @@ __all__ = [
     "StepKind",
     "StepOutcome",
     "StepProgress",
+    "StepReceipt",
     "StepRole",
     "StepStatus",
     "Target",

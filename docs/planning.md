@@ -1081,3 +1081,50 @@ Run `uv run pytest tests/test_runtime_data.py --junitxml=runtime-data.xml -o jun
 to export the per-case counts for guided steps, database actions, completed
 plans and blocked wrong results. These counts measure the authored phrase
 route and host integration with SQLite.
+
+## Recover an action without repeating it
+
+Read `issues` on a proposal, a running tool result, `plan_status` or
+`show_plan`. Each entry follows `clew.PlanIssue`. Branch on `code` and
+`next`, use `guidance` for the explanation and inspect any `step`,
+`ref` and `target` evidence. Step numbers start at one. Targets include
+the widget, element and authored Python or QML source when known.
+These references locate controls. They do not grant permission to act.
+
+| Code | Host response |
+|---|---|
+| `observation_failed` | Reconnect and read the screen. No action was dispatched on this attempt. |
+| `outcome_unknown` | Execution or the subsequent observation failed. Check for a result before trying again. |
+| `result_unverified` | The driver returned but required facts or generated outputs are missing. Inspect the indicated result. |
+| `repeat_confirmation_required` | Display the prior action and request a decision before repeating it. |
+
+Call `recheck_plan` for a read-only check. If the issue clears, use the
+updated progress. For `confirm_retry` or `confirm_repeat` questions,
+send the user's decision with the current `question_id` in `answer_plan`.
+A negative response pauses. A positive response authorizes at most one
+dispatch after fresh checks. Refresh after a stale answer. Never turn a
+blocked retry into an instruction for another tool to perform the write.
+Ordinary questions still accept just `yes`.
+
+### Verify a previous result
+
+A driver can implement `clew.ResultProvider` alongside `Driver`. Record
+`step.attempt_id` with the actual operation when executing the step.
+Implement `lookup_result(attempt_id, step, bindings)` as a read-only
+lookup. It runs immediately after execution and when rechecking a prior
+attempt. Return `None` if there is no unique verified match, if access
+changed, or if you cannot verify every effective input, including app
+defaults. Only use a manual action or gap filler result if the host
+can associate it with that exact operation.
+
+Return `clew.StepReceipt(attempt_id, inputs, facts, outputs)` for a
+verified match. Include the actual bound inputs, a frozenset of resulting
+facts and the generated slot values. For example, when a definition
+produces the slot `<ticket>`, the outputs might be `{"ticket": "4821"}`
+and the corresponding fact `Fact.of("created", job="4821")`.
+ClewKit checks the attempt ID, bindings, facts and output names before
+binding the ID for later steps. It never extracts IDs from free text.
+Keep the provider available for generated IDs. Without it a protected
+action can still use confirmation, but an unverified output blocks
+progress. No YAML reuse fields are needed. See the
+[authoring guide](getting_started.md#ask-before-repeating-an-action).

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -934,3 +935,22 @@ def test_saving_a_step_layout_is_traced(tmp_path: Path) -> None:
     assert (change.attributes["clew.state.before"], change.attributes["clew.state.after"]) == (
         0, 1,
     )
+
+
+def test_recovery_checks_are_observations_under_the_calling_tool() -> None:
+    from test_recovery_contract import Host, tools_for
+
+    tools = tools_for(Host())
+    tools.propose_plan("send")
+    tools.approve_plan()
+    tools.continue_at_step(1)
+    _EXPORTER.clear()
+    tools.call("recheck_plan")
+    by_name = {s.name: s for s in finished()}
+    assert "clew.driver.execute" not in by_name
+    chain = [
+        "clew.tool.recheck_plan", "clew.session.recheck",
+        "clew.tracker.recheck", "clew.driver.lookup_result",
+    ]
+    for parent, child in pairwise(chain):
+        assert by_name[child].parent == by_name[parent].context

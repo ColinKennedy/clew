@@ -114,6 +114,10 @@ def _build_parser() -> argparse.ArgumentParser:
     lint_parser.add_argument(
         "--allow-legacy", action="store_true", help="accept pairs without schema declarations"
     )
+    lint_parser.add_argument(
+        "--strict", action="store_true",
+        help="require repeat-message and repeat-confirm on nonrepeatable actions",
+    )
     lint_parser.add_argument("--catalog", help="widget catalog file (JSON or YAML)")
     lint_parser.add_argument(
         "--root",
@@ -653,6 +657,7 @@ def _lint(args: argparse.Namespace) -> int:
         report = lint(
             path, catalog, vocabulary=vocabulary, root=args.root,
             import_paths=args.import_path, require_version=not args.allow_legacy,
+            strict=args.strict,
         )
         checked += report.scenario_count
         errors += len(report.diagnostics)

@@ -9,6 +9,7 @@ Pane {
     property var plan: ({})
     property var gap: ({})
     property bool current: false
+    property bool needsDecision: false
     property bool selected: current
     property bool explanation: false
     property bool rejected: false
@@ -28,6 +29,7 @@ Pane {
     readonly property bool skipped: step.progress === "skipped" && !step.user_input
     readonly property bool verified: step.progress === "verified" || (step.progress === "skipped" && step.user_input)
     readonly property string outcome: {
+        if (needsDecision) return qsTr("Needs a response")
         if (upNext) return qsTr("Next")
         if (pending) return current ? (step.user_input ? qsTr("Your action") : qsTr("Current")) : qsTr("Pending")
         if (skipped) return qsTr("Skipped")
@@ -35,9 +37,9 @@ Pane {
         if (step.progress === "adapted") return qsTr("Ran with changes")
         return qsTr("Ran")
     }
-    readonly property string progressMark: skipped ? "–"
+    readonly property string progressMark: needsDecision ? "⚠" : skipped ? "–"
         : pending ? (current ? "◉" : "○") : "✓"
-    readonly property color progressColor: skipped ? muted
+    readonly property color progressColor: needsDecision ? attention : skipped ? muted
         : pending ? (current ? (dark ? "#a9d2ff" : "#215c9b") : muted)
         : dark ? "#91dfb6" : "#23663c"
     readonly property var preferredPanels: step.preferred_panels || []
@@ -65,7 +67,7 @@ Pane {
     background: Rectangle {
         radius: 7
         color: root.palette.base
-        border.color: root.selected ? root.accent : root.line
+        border.color: root.needsDecision ? root.attention : root.selected ? root.accent : root.line
     }
 
     contentItem: ColumnLayout {

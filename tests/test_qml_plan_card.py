@@ -9,6 +9,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 
 from PySide6.QtCore import QPoint, QPointF, Qt, QUrl
+from PySide6.QtGui import QAccessible
 from PySide6.QtQml import QJSValue
 from PySide6.QtQuickWidgets import QQuickWidget
 
@@ -794,3 +795,112 @@ def test_a_host_without_saved_layouts_shows_no_button(qtbot, card):
     qtbot.wait(35)
     assert find(root, "denyApprovedButton") is not None
     assert find(root, "preferLayoutButton") is None
+
+
+def repeat_question(number=2):
+    """Keep the action title separate from the question, as show_plan does."""
+    return {
+        **shown_plan(*(["ran"] * (number - 1)), "pending", current=number),
+        "status": "asking",
+        "question_kind": "confirm_repeat",
+        "question_step": number,
+        "question_id": "submission-1",
+        "question": "You submitted a job for sh0030. Repeating could create a duplicate.",
+        "confirm_label": "Submit another job",
+    }
+
+
+def test_collapsed_repeat_blocks_next_and_sends_one_answer(qtbot, card):
+    view, root, calls = card
+    view.resize(250, 620)
+    root.setProperty("expanded", False)
+    plan = repeat_question()
+    root.setProperty("plan", plan)
+    qtbot.wait(35)
+    assert root.property("pendingDecisionStep") == 2
+    heading = find(root, "repeatHeading").property("text")
+    assert "Step 2" in heading and "already completed" in heading and "Open panel 2" in heading
+    assert find(root, "repeatMessage").property("text") == plan["question"]
+    assert not find(root, "advanceButton").isEnabled()
+    assert find(root, "answerPlanYes") is None
+    assert find(root, "checkRepeat") is None
+    confirm = find(root, "confirmRepeat")
+    assert confirm.mapToScene(QPointF(confirm.width(), 0)).x() <= view.width()
+    assert QAccessible.queryAccessibleInterface(confirm).text(QAccessible.Text.Name) == (
+        "Submit another job"
+    )
+    assert not confirm.hasActiveFocus()
+    position = confirm.mapToScene(QPointF(5, 5)).toPoint()
+    click(qtbot, view, "confirmRepeat")
+    qtbot.mouseClick(view, Qt.MouseButton.LeftButton, pos=position)
+    assert calls == [("answer_plan", {"yes": True, "question_id": "submission-1"})]
+    assert not confirm.isEnabled()
+
+
+def test_uncertain_result_rechecks_without_answer_and_late_success_clears_it(qtbot, card):
+    view, root, calls = card
+    root.setProperty("expanded", False)
+    plan = {
+        **repeat_question(), "question_kind": "confirm_retry", "confirm_label": None,
+        "question": "The job could not be verified.",
+    }
+    root.setProperty("plan", plan)
+    assert "result unknown" in find(root, "repeatHeading").property("text")
+    assert find(root, "confirmRepeat").property("text") == "Try step 2 again"
+    click(qtbot, view, "checkRepeat")
+    assert calls == [("recheck_plan", {})]
+    root.setProperty("busy", True)
+    assert not find(root, "confirmRepeat").isEnabled()
+    root.setProperty("plan", shown_plan("ran", "verified", "pending", current=3))
+    root.setProperty("busy", False)
+    assert find(root, "repeatDecision") is None
+    click(qtbot, view, "advanceButton")
+    assert calls[-1] == ("advance_plan", {})
+
+
+@pytest.mark.parametrize("card", [True], indirect=True)
+def test_review_repeat_reveals_distant_step_without_a_driver_call(qtbot, card):
+    view, root, calls = card
+    root.setProperty("expanded", False)
+    root.setProperty("plan", repeat_question(25))
+    click(qtbot, view, "reviewRepeat")
+    assert root.property("expanded")
+    row = find(root, "step_25")
+    qtbot.waitUntil(lambda: 20 < row.mapToScene(QPointF()).y() < view.height() - 10)
+    assert find(root, "progress_25").property("statusText") == "Needs a response"
+    assert not calls
+
+
+def test_repeat_version_link_and_keyboard_pause(qtbot, card):
+    view, root, calls = card
+    root.setProperty("expanded", False)
+    root.setProperty("plan", repeat_question())
+    root.setProperty("earlierVersions", [shown_plan("ran")])
+    click(qtbot, view, "previousPlanVersion")
+    assert find(root, "repeatDecision") is None
+    click(qtbot, view, "reviewLatestDecision")
+    assert find(root, "planVersion").property("text") == "Plan v2"
+    assert find(root, "planQuestion") is None and find(root, "answerPlanYes") is None
+    button = find(root, "pauseRepeat")
+    button.forceActiveFocus()
+    qtbot.keyClick(view, Qt.Key.Key_Space)
+    assert calls == [("answer_plan", {"yes": False, "question_id": "submission-1"})]
+    root.setProperty("live", False)
+    assert find(root, "confirmRepeat") is None
+
+
+def test_repeat_question_replaced_while_button_pressed(qtbot, card):
+    view, root, calls = card
+    root.setProperty("expanded", False)
+    root.setProperty("plan", repeat_question())
+    qtbot.wait(35)
+    button = find(root, "confirmRepeat")
+    position = button.mapToScene(QPointF(5, 5)).toPoint()
+    qtbot.mousePress(view, Qt.MouseButton.LeftButton, pos=position)
+    assert button.property("pressed")
+    root.setProperty("plan", {**repeat_question(), "question_id": "submission-2"})
+    qtbot.mouseRelease(view, Qt.MouseButton.LeftButton, pos=position)
+    assert not calls
+    button.forceActiveFocus()
+    qtbot.keyClick(view, Qt.Key.Key_Space)
+    assert calls == [("answer_plan", {"yes": True, "question_id": "submission-2"})]

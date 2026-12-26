@@ -216,6 +216,7 @@ expose = [
 [[interfaces]]
 from = ["clew.plan_tools"]
 expose = [
+    "PlanIssue",  # machine-readable recovery guidance on planning results
     "PlanTools",
     "planning_guide",  # prompt text: when to call propose_plan and what the scenarios cover
 ]
@@ -260,6 +261,8 @@ expose = [
     "GapFiller",  # host job: make a missing fact true or carry out an unmatched intent
     "GapFillResult",  # what the app reports after filling a gap itself
     "NoRoom",  # raised when a change would have to move panels the user placed
+    "ResultProvider",  # optional read-only verification of a dispatched step
+    "StepReceipt",  # verified host outputs for the exact attempt
     "SlotFillRequest",
     "SlotFillResult",
     "SlotGapFiller",

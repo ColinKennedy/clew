@@ -59,11 +59,13 @@ exact checks; an unbound ``<version>`` matches any value.
 from __future__ import annotations
 
 import enum
+import uuid
 from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import asdict, dataclass, field, fields, replace
 from typing import NotRequired, TypedDict, cast
 
-from clew.binding import bind_fact, bind_step, slots_of
+from clew import _receipts
+from clew.binding import bind_fact, bind_step, bind_text, slots_of
 from clew.handoff import outside
 from clew.model import (
     WILDCARD,
@@ -222,6 +224,8 @@ class QuestionKind(enum.StrEnum):
     NO_ROOM = "no_room"
     """The host found no spot without moving panels the user placed. Yes lets it move them
     temporarily for this step (their preferred spots are kept)."""
+    CONFIRM_REPEAT = "confirm_repeat"
+    CONFIRM_RETRY = "confirm_retry"
     GAP_UNVERIFIED = "gap_unverified"
     """Raised by ``clew.session`` (C5): a gap fill wasn't verified. Yes continues past the step.
     ``PlanTracker.answer`` doesn't handle it: answer through the ``Session``."""
@@ -239,6 +243,9 @@ class Question:
     text: str
     pins: tuple[Pin, ...] = ()
     changes: tuple[WidgetChange, ...] = ()
+    question_id: str | None = None
+    confirm_label: str | None = None
+    bindings: tuple[tuple[str, str], ...] = ()
 
     def __str__(self) -> str:
         return self.text
@@ -293,6 +300,8 @@ class TrackerEvent:
     facts: frozenset[Fact] = frozenset()
     question: Question | None = None
     gap: GapRequest | None = None
+    reason: str | None = None
+    outputs: Mapping[str, str] = field(default_factory=dict, hash=False)
 
     def __str__(self) -> str:
         return f"{self.kind.value}: {self.message}"
@@ -314,6 +323,14 @@ class TrackedStep:
     @property
     def done(self) -> bool:
         return self.progress is not StepProgress.PENDING
+
+
+class _Attempt(TypedDict):
+    """A protected or uncertain dispatch. Keep it even when a jump resets progress."""
+
+    id: str
+    inputs: dict[str, str]
+    issue: dict[str, object] | None
 
 
 @dataclass
@@ -343,7 +360,46 @@ class TrackerState:
     layout: LayoutNotes = field(default_factory=LayoutNotes)
     """Which panels the plan and the user changed, for saving and applying step layouts."""
 
+    attempts: dict[int, _Attempt] = field(default_factory=dict)
+    issue: dict[str, object] | None = None
+
+    @property
+    def question_id(self) -> str | None:
+        """Identify the one question whose answer could authorize another write."""
+        return self.question.question_id if self.question else None
+
+    @property
+    def confirm_label(self) -> str | None:
+        return self.question.confirm_label if self.question else None
+
+    def carry_attempts(self, previous: TrackerState, kept: Mapping[int, int]) -> None:
+        """Preserve attempted actions when a revision renumbers retained steps.
+
+        The progress map covers completed steps only. Pair pending attempts by occurrence
+        within their authored step so that a revision cannot silently replay a failed write.
+        """
+        available = [step for step in self.steps if step.key not in kept.values()]
+        for old in previous.steps:
+            key = kept.get(old.key)
+            if key is None:
+                match = next(
+                    (s for s in available if s.planned.ref == old.planned.ref), None
+                )
+                if match is None:
+                    continue
+                available.remove(match)
+                key = match.key
+            if old.key in previous.attempts:
+                self.attempts[key] = previous.attempts[old.key]
+                state_change(f"plan.attempt.{key}", None, "retained")
+
     def __setattr__(self, name: str, value: object) -> None:
+        if name == "issue":
+            old_issue = self.__dict__.get("issue")
+            state_change(
+                "plan.issue", old_issue and old_issue["code"],
+                value.get("code") if isinstance(value, dict) else None,
+            )
         # Every change of status or open question is a state change worth recording.
         if name in ("status", "question") and "status" in self.__dict__:
             old = self.__dict__.get(name)
@@ -412,6 +468,8 @@ class TrackerState:
         """JSON-serializable; ``from_dict(to_dict())`` round-trips."""
         return {
             "version": _STATE_VERSION,
+            "attempts": {str(k): a for k, a in self.attempts.items()},
+            "issue": self.issue,
             "intents": list(self.intents),
             "steps": [_tracked_to(s) for s in self.steps],
             "bindings": dict(self.bindings),
@@ -435,6 +493,8 @@ class TrackerState:
             raise ValueError(f"unsupported tracker state version {data.get('version')!r}")
         screen = data["screen"]
         return cls(
+            attempts={int(k): a for k, a in data.get("attempts", {}).items()},
+            issue=data.get("issue"),
             intents=tuple(data["intents"]),
             steps=[_tracked_from(s) for s in data["steps"]],
             bindings=dict(data["bindings"]),
@@ -522,6 +582,9 @@ class PlanTracker:
     @traced("clew.tracker.tick")
     def tick(self, state: TrackerState) -> list[TrackerEvent]:
         """One turn: observe, then skip what's done and decide one action for the next step."""
+        return self._tick(state)
+
+    def _tick(self, state: TrackerState, permitted: int | None = None) -> list[TrackerEvent]:
         if state.status is PlanStatus.DONE:
             return []
         events: list[TrackerEvent] = []
@@ -548,7 +611,7 @@ class PlanTracker:
             state.status is PlanStatus.WAITING and not self._deferred_current(state)
         ):
             return events
-        self._advance(state, observed, events)
+        self._advance(state, observed, events, permitted)
         if self.stepwise and state.status is PlanStatus.ACTIVE and state.current is None:
             self._finish(state, events)
         return events
@@ -568,19 +631,57 @@ class PlanTracker:
         return events
 
     @traced("clew.tracker.answer")
-    def answer(self, state: TrackerState, yes: bool) -> list[TrackerEvent]:
+    def answer(
+        self, state: TrackerState, yes: bool, *, question_id: str | None = None
+    ) -> list[TrackerEvent]:
         """Answer the open question or resume offer. No pauses the plan; yes continues
         (a resume question's yes approves that step's changes; pins are never overridden)."""
         question = state.question
         if question is None or state.status not in (PlanStatus.ASKING, PlanStatus.OFFERED):
             raise ValueError("no open question to answer")
+        if question.question_id != question_id:
+            raise ValueError("Answer the current question using its question_id.")
+        if question_id is not None and (
+            state.current != question.step
+            or state.steps[question.step].key != question.key
+            or question.bindings != tuple(sorted(state.bindings.items()))
+        ):
+            raise ValueError("The step changed. Refresh the question before answering.")
         state.question = None
         if not yes:
             return self.pause(state, f"declined: {question.text}")
         if question.kind in (QuestionKind.RESUME, QuestionKind.NO_ROOM):
             state.approved = question.key
         state.status = PlanStatus.ACTIVE
+        if question_id is not None:
+            return self._tick(state, permitted=question.key)
         return self.tick(state)
+
+    @traced("clew.tracker.recheck")
+    def recheck(self, state: TrackerState) -> list[TrackerEvent]:
+        """Read evidence for the current attempt without dispatching this or the next step."""
+        i = state.current
+        if i is None:
+            return []
+        events: list[TrackerEvent] = []
+        observed = self._observe(state, events)
+        if observed is None:
+            return events
+        tracked = state.steps[i]
+        attempt = state.attempts.get(tracked.key)
+        if attempt and tracked.planned.step:
+            if self._reuse(state, i, tracked.planned.step, attempt, observed, events):
+                if state.current is None:
+                    self._finish(state, events)
+            elif state.status is PlanStatus.ERROR or (
+                state.question_id and state.question
+                and state.question.bindings != tuple(sorted(state.bindings.items()))
+            ):
+                self._confirm(state, i, tracked.planned.step, attempt, events)
+        elif state.issue and state.issue["code"] == "observation_failed":
+            state.issue = None
+            state.status = PlanStatus.ACTIVE
+        return events
 
     @traced("clew.tracker.pause")
     def pause(self, state: TrackerState, reason: str = "") -> list[TrackerEvent]:
@@ -660,6 +761,11 @@ class PlanTracker:
             for s in state.steps[:index]
         ):
             raise ValueError("Complete the required user action before continuing further.")
+        for earlier in state.steps[:index]:
+            if earlier.key in state.attempts and state.attempts[earlier.key]["issue"]:
+                raise ValueError("Resolve the uncertain action before jumping past it.")
+            if earlier.planned.step and earlier.planned.step.output_slots - state.bindings.keys():
+                raise ValueError("Resolve the generated output before jumping past it.")
         annotate(clew_jump_step=index)
         events: list[TrackerEvent] = []
         for i, tracked in enumerate(list(state.steps)):
@@ -723,15 +829,28 @@ class PlanTracker:
         )
 
     def _advance(
-        self, state: TrackerState, observed: ObservedState, events: list[TrackerEvent]
+        self, state: TrackerState, observed: ObservedState, events: list[TrackerEvent],
+        permitted: int | None = None,
     ) -> None:
         asked = state.question if state.status is PlanStatus.ASKING else None
         state.status, state.question = PlanStatus.ACTIVE, None
+        state.issue = None
         for _ in range(4 * len(state.steps) + 8):
             i = state.current
             if i is None:
                 self._finish(state, events)
                 return
+            tracked = state.steps[i]
+            template = tracked.planned.step
+            attempt = state.attempts.get(tracked.key)
+            if attempt and template:
+                if self._reuse(state, i, template, attempt, observed, events):
+                    if self.stepwise:
+                        return
+                    continue
+                if permitted != tracked.key:
+                    self._confirm(state, i, template, attempt, events, asked)
+                    return
             pending = self._pending_slots(state, i)
             if pending and state.steps[i].planned.step is not None:
                 # Restore any known prerequisite before querying its dependent data.
@@ -786,8 +905,11 @@ class PlanTracker:
                 if self.stepwise:
                     return
                 continue
-            if reason := self._already_done(
-                state, i, step, observed, infer_from_later=not retrying_gap
+            if (
+                step.repeatable and not step.output_slots and not attempt
+                and (reason := self._already_done(
+                    state, i, step, observed, infer_from_later=not retrying_gap
+                ))
             ):
                 if step.results_in:
                     # The selection or write can already be done even if its view is gone.
@@ -977,6 +1099,7 @@ class PlanTracker:
             template = later.planned.step
             if (
                 later.done or template is None or template.wait_for_result
+                or later.key in state.attempts
                 or slots_of(template) - state.bindings.keys()
             ):
                 continue
@@ -1005,6 +1128,79 @@ class PlanTracker:
             sorted(map(str, missing))
         )
         events.append(_event(EventKind.WAITING, state, i, text, facts=missing))
+
+    def _reuse(
+        self, state: TrackerState, i: int, template: Step, attempt: _Attempt,
+        observed: ObservedState, events: list[TrackerEvent],
+    ) -> bool:
+        """A verified receipt identifies an earlier write. A visible panel never does."""
+        if not _same_inputs(template, state, attempt):
+            return False
+        receipt = _receipts.lookup(self.driver, attempt["id"], template, state.bindings)
+        if receipt is not None:
+            facts, outputs = receipt
+            _accept_outputs(state, outputs)
+        else:
+            # Preserve ordinary re-observation for an interrupted, repeatable selection.
+            # A protected action or generated ID always needs occurrence-specific proof.
+            if not template.repeatable or template.output_slots or not template.results_in:
+                return False
+            facts = _bind(template, state.bindings).results_in
+            if not facts.issubset(observed_facts(observed)):
+                return False
+            outputs = {}
+        state.issue = state.question = None
+        state.status = PlanStatus.ACTIVE
+        key = state.steps[i].key
+        if template.repeatable and not template.output_slots:
+            state.attempts.pop(key)
+        else:
+            state.attempts[key] = {**attempt, "issue": None}
+        state_change(f"plan.attempt.{key}", "recorded", "verified")
+        state.seen |= facts
+        self._mark(state, i, StepProgress.VERIFIED)
+        events.append(TrackerEvent(
+            EventKind.SKIPPED, f"{_at(state, i)} reused a verified result", i,
+            state.steps[i].planned.ref, facts=facts, reason="result_reused", outputs=outputs,
+        ))
+        return True
+
+    def _confirm(
+        self, state: TrackerState, i: int, template: Step, attempt: _Attempt,
+        events: list[TrackerEvent], asked: Question | None = None,
+    ) -> None:
+        """Only the active question can authorize a second dispatch."""
+        key = state.steps[i].key
+        if attempt["issue"] is not None:
+            kind = QuestionKind.CONFIRM_RETRY
+            label = None
+            text = (
+                f"The app could not confirm the result of step {i + 1}. "
+                "Trying again could duplicate its effects. Try again?"
+            )
+            issue = {**attempt["issue"], "step": i + 1, "yes_effect": "retry_once"}
+        else:
+            kind = QuestionKind.CONFIRM_REPEAT
+            text = f"Step {i + 1} was already completed. Repeating it may duplicate its effects."
+            label = None
+            if template.repeat_message and _same_inputs(template, state, attempt):
+                message = bind_text(template.repeat_message, attempt["inputs"])
+                if not slots_of(Step("message", action=message)):
+                    text, label = message, template.repeat_confirm
+            issue = {
+                "code": "repeat_confirmation_required", "step": i + 1,
+                "ref": state.steps[i].planned.ref, "yes_effect": "repeat_once",
+            }
+        state.issue = {**issue, "next": "ask_user", "guidance": text}
+        bindings = tuple(sorted(state.bindings.items()))
+        if asked and asked.kind == kind and asked.key == key and asked.bindings == bindings:
+            state.status, state.question = PlanStatus.ASKING, asked
+            return
+        question = Question(
+            kind, i, key, text, question_id=uuid.uuid4().hex, confirm_label=label,
+            bindings=bindings,
+        )
+        self._ask(state, i, question, events)
 
     def _already_done(
         self,
@@ -1119,6 +1315,12 @@ class PlanTracker:
                     pins=observed.pins,
                     unit=f"step:{scenario}/{step_id}",
                 )
+                # A repair of an earlier write is a revisit, not a fresh occurrence.
+                for prior in reversed(state.steps[:i]):
+                    if prior.planned.ref == planned.ref and prior.key in state.attempts:
+                        state.attempts[state.next_key] = state.attempts[prior.key]
+                        state_change(f"plan.attempt.{state.next_key}", None, "repair")
+                        break
                 inserted.append(TrackedStep(planned, key=state.next_key, fill_for=tracked.key))
                 state.next_key += 1
             state.steps[i:i] = inserted
@@ -1360,8 +1562,11 @@ class PlanTracker:
             self._ask(state, i, question, events)
             return
 
+        template = tracked.planned.step
+        assert template is not None
+        attempt_id = uuid.uuid4().hex
         executed = replace(
-            decision.step,
+            decision.step, attempt_id=attempt_id,
             changes=decision.changes,
             placements=self._placements(
                 tracked.planned, decision.step,
@@ -1370,6 +1575,8 @@ class PlanTracker:
             allow_moves=approved,
         )
         state.layout.automated = True
+        inputs = {name: value for name, value in state.bindings.items()
+                  if name not in template.output_slots}
         try:
             with outside("clew.driver.execute", clew_step_id=executed.id, clew_step_index=i):
                 self.driver.execute(executed)
@@ -1391,27 +1598,45 @@ class PlanTracker:
             return
         except DriverError as error:
             self._look_after_failure(state, tracked.key)
-            state.status = PlanStatus.ERROR
+            _failed_attempt(state, i, executed, inputs, operation="execute")
             text = f"{_at(state, i)} failed: {error}"
             events.append(_event(EventKind.ERROR, state, i, text, executed=executed))
             return
         after = self._observe(state, events)
         if after is None:
+            _failed_attempt(state, i, executed, inputs, operation="observe")
             return
         after_facts = observed_facts(after)
+        receipt = _receipts.lookup(self.driver, attempt_id, template, inputs)
+        outputs: dict[str, str] = {}
+        if receipt is not None:
+            facts, outputs = receipt
+            _accept_outputs(state, outputs)
+            after_facts |= facts
+            step = replace(step, results_in=frozenset(
+                bind_fact(fact, state.bindings) for fact in template.results_in
+            ))
         state.seen = state.seen | after_facts
         state.screen = _screen(after)
         state.layout.look(after, tracked.key)
         state.layout.automated = False
         not_reached = missing_facts(step.results_in, after_facts)
         later = frozenset(f for f in not_reached if f.name in self.config.async_facts)
-        if hard := not_reached - later:
-            state.status = PlanStatus.ERROR
-            text = f"{_at(state, i)} ran but did not reach " + ", ".join(sorted(map(str, hard)))
+        hard = not_reached - later
+        if hard or (template.output_slots and receipt is None):
+            _failed_attempt(state, i, executed, inputs, missing=hard)
+            text = f"{_at(state, i)} ran but did not reach " + ", ".join(
+                sorted(map(str, hard)) or sorted(template.output_slots)
+            )
             events.append(
                 _event(EventKind.ERROR, state, i, text, executed=executed, facts=hard)
             )
             return
+        if not template.repeatable or template.output_slots:
+            state.attempts[tracked.key] = {"id": attempt_id, "inputs": inputs, "issue": None}
+            state_change(f"plan.attempt.{tracked.key}", None, "confirmed")
+        elif state.attempts.pop(tracked.key, None):
+            state_change(f"plan.attempt.{tracked.key}", "uncertain", "resolved")
         state.waiting_for = state.waiting_for | later
         state.approved = None
         state.layout.applied.update(s.key for s in state.steps[: i + 1])
@@ -1442,6 +1667,7 @@ class PlanTracker:
                 changes=decision.changes,
                 dropped=decision.dropped,
                 facts=step.results_in,
+                outputs=outputs,
             )
         )
 
@@ -1557,6 +1783,7 @@ class PlanTracker:
         step = _bind(planned.step, bindings)
         if (
             step.action_target is None or step.user_input or not step.results_in
+            or not step.repeatable or step.output_slots
             or any(fact.name != "selected" for fact in step.results_in)
         ):
             return None
@@ -1653,11 +1880,66 @@ class PlanTracker:
                 return observed
         except DriverError as error:
             state.status = PlanStatus.ERROR
+            current = state.current
+            attempt = state.attempts.get(state.steps[current].key) if current is not None else None
+            if attempt and attempt["issue"]:
+                state.issue = attempt["issue"]
+            else:
+                state.issue = {
+                    "code": "observation_failed", "dispatch": "not_attempted",
+                    "next": "observe", "guidance": "Reconnect and read the screen again.",
+                }
+                if current is not None:
+                    state.issue.update(step=current + 1, ref=state.steps[current].planned.ref)
             events.append(TrackerEvent(EventKind.ERROR, f"observe failed: {error}"))
             return None
 
 
 # --------------------------------------------------------------------------- functions
+
+
+def _failed_attempt(
+    state: TrackerState, i: int, executed: Step, inputs: dict[str, str],
+    *, operation: str | None = None, missing: frozenset[Fact] = frozenset(),
+) -> None:
+    """Remember a dispatch even if the driver could not report its outcome."""
+    tracked = state.steps[i]
+    issue: dict[str, object] = {
+        "code": "outcome_unknown" if operation else "result_unverified",
+        "dispatch": "attempted", "next": "recheck",
+        "guidance": "Check the result before retrying. This action may have taken effect.",
+        "ref": tracked.planned.ref, "step": i + 1,
+    }
+    if operation:
+        issue["failed_operation"] = operation
+    else:
+        issue["missing_facts"] = sorted(map(str, missing))
+        if tracked.planned.step and tracked.planned.step.output_slots:
+            issue["missing_outputs"] = sorted(tracked.planned.step.output_slots)
+    if executed.action or executed.action_target:
+        assert executed.attempt_id is not None
+        state.attempts[tracked.key] = {"id": executed.attempt_id, "inputs": inputs, "issue": issue}
+        state_change(f"plan.attempt.{tracked.key}", None, "uncertain")
+    else:
+        # A look-only operation can be retried without permission to repeat an action.
+        issue.update(next="observe", guidance="Check the view before continuing.")
+    state.status, state.issue = PlanStatus.ERROR, issue
+
+
+def _same_inputs(step: Step, state: TrackerState, attempt: _Attempt) -> bool:
+    """A changed action or an unresolved input cannot authorize reuse."""
+    return all(
+        k in attempt["inputs"] and state.bindings.get(k) == attempt["inputs"][k]
+        for k in slots_of(step) - step.output_slots
+    )
+
+
+def _accept_outputs(state: TrackerState, outputs: Mapping[str, str]) -> None:
+    """Only declared, host-verified outputs may become downstream bindings."""
+    for name, value in outputs.items():
+        previous = state.bindings.get(name)
+        state.bindings[name] = value
+        state_change(f"plan.output.{name}", previous, value)
 
 
 def _screen(state: ObservedState) -> Screen:
@@ -1722,6 +2004,9 @@ def _blocked(
 
 def _bind(step: Step, values: Mapping[str, str]) -> Step:
     """Bind the slots that have values; leave the others as placeholders."""
+    if step.output_slots:
+        # A new dispatch must never be told that a previous job ID is its own output.
+        values = {k: v for k, v in values.items() if k not in step.output_slots}
     used = slots_of(step)
     if not used or not (used & values.keys()):
         return step
@@ -1766,6 +2051,7 @@ def _event(
     facts: frozenset[Fact] = frozenset(),
     q: Question | None = None,
     gap: GapRequest | None = None,
+    outputs: Mapping[str, str] | None = None,
 ) -> TrackerEvent:
     return TrackerEvent(
         kind,
@@ -1778,6 +2064,7 @@ def _event(
         frozenset(facts),
         q,
         gap,
+        outputs=outputs or {},
     )
 
 
@@ -1801,6 +2088,10 @@ class _PinData(TypedDict):
 
 
 class _StepData(TypedDict):
+    repeatable: NotRequired[bool]
+    repeat_message: NotRequired[str | None]
+    repeat_confirm: NotRequired[str | None]
+    output_slots: NotRequired[list[str]]
     phrases: NotRequired[list[str]]
     user_input: bool
     wait_for_result: NotRequired[bool]
@@ -1845,6 +2136,9 @@ class _TrackedData(TypedDict):
 
 
 class _QuestionData(TypedDict):
+    question_id: NotRequired[str | None]
+    confirm_label: NotRequired[str | None]
+    bindings: NotRequired[dict[str, str]]
     kind: str
     step: int
     key: int
@@ -1864,6 +2158,8 @@ class _ScreenData(TypedDict):
 
 
 class _TrackerData(TypedDict):
+    attempts: NotRequired[dict[str, _Attempt]]
+    issue: NotRequired[dict[str, object] | None]
     version: int
     intents: list[str]
     steps: list[_TrackedData]
@@ -1897,15 +2193,15 @@ def _facts_from(data: Iterable[_FactData]) -> frozenset[Fact]:
 
 
 def _target_to(target: Target | None) -> list[str | None] | None:
-    return None if target is None else [target.widget, target.element]
+    return None if target is None else [target.widget, target.element, target.source]
 
 
 def _target_from(data: list[str | None] | None) -> Target | None:
     if data is None:
         return None
-    widget, element = data
+    widget, element, *source = data
     assert widget is not None
-    return Target(widget, element)
+    return Target(widget, element, source[0] if source else None)
 
 
 def _change_to(change: WidgetChange) -> _ChangeData:
@@ -1936,6 +2232,10 @@ def _step_to(step: Step) -> _StepData:
         "id": step.id,
         "requires": _facts_to(step.requires),
         "results_in": _facts_to(step.results_in),
+        "repeatable": step.repeatable,
+        "repeat_message": step.repeat_message,
+        "repeat_confirm": step.repeat_confirm,
+        "output_slots": sorted(step.output_slots),
         "action": step.action,
         "look": step.look,
         "action_target": _target_to(step.action_target),
@@ -1954,6 +2254,10 @@ def _step_from(data: _StepData) -> Step:
         data["id"],
         requires=_facts_from(data["requires"]),
         results_in=_facts_from(data["results_in"]),
+        repeatable=data.get("repeatable", True),
+        repeat_message=data.get("repeat_message"),
+        repeat_confirm=data.get("repeat_confirm"),
+        output_slots=frozenset(data.get("output_slots", ())),
         action=data["action"],
         look=data["look"],
         action_target=_target_from(data["action_target"]),
@@ -2018,6 +2322,9 @@ def _question_to(question: Question | None) -> _QuestionData | None:
     if question is None:
         return None
     return {
+        "question_id": question.question_id,
+        "confirm_label": question.confirm_label,
+        "bindings": dict(question.bindings),
         "kind": question.kind.value,
         "step": question.step,
         "key": question.key,
@@ -2037,4 +2344,7 @@ def _question_from(data: _QuestionData | None) -> Question | None:
         data["text"],
         _pins_from(data["pins"]),
         tuple(_change_from(c) for c in data["changes"]),
+        data.get("question_id"),
+        data.get("confirm_label"),
+        tuple(sorted(data.get("bindings", {}).items())),
     )
