@@ -11,10 +11,12 @@ Step numbers in these tools start at 1, as a user sees them in a list. (``Sessio
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from functools import wraps
 from inspect import signature
-from typing import NotRequired, TypedDict, get_args
+from typing import Concatenate, NotRequired, ParamSpec, TypedDict, cast, get_args
 
+from clew import _plan_response as wire
 from clew._coverage import gap_issue, remaining
 from clew._request_issues import request_issues
 from clew._route_issues import route_issues, target_details
@@ -483,14 +485,100 @@ def _validate_call(
             raise _invalid_input(name, f"{key} must be {kind}.", argument=key)
 
 
+_P = ParamSpec("_P")
+
+
+def _plan_call(
+    method: Callable[Concatenate[PlanTools, _P], dict[str, object]],
+) -> Callable[Concatenate[PlanTools, _P], dict[str, object]]:
+    """Serialize under the same session lock as the action, including direct Python calls."""
+    name = method.__name__
+
+    @wraps(method)
+    def invoke(self: PlanTools, /, *args: _P.args, **kwargs: _P.kwargs) -> dict[str, object]:
+        if self.response_version == 1:
+            return method(self, *args, **kwargs)
+        lock = self.session.lock
+        try:
+            with lock.reading() if name in wire.READS else lock:
+                before = self._show_plan() if name in {
+                    "advance_plan", "recheck_plan", "set_slots",
+                } else None
+                raw = method(self, *args, **kwargs)
+                return self._response(name, raw, before)
+        except (ToolFailure, PlanningBusy) as error:
+            error.response = dict(wire.refusal(error.issues))
+            raise
+
+    return invoke
+
+
 class PlanTools:
     """Review and run a plan through a ``Session``."""
 
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: Session, *, response_version: int = 1) -> None:
+        if type(response_version) is not int or response_version not in (1, 2):
+            raise ValueError("response_version must be 1 or 2")
+        self.response_version = response_version
         self.session = session
         self._auto_run_max_steps = 1
         self._run_on_approve = False
         self._auto_continue_after_wait = False
+
+    def _response(
+        self, name: str, raw: dict[str, object], before: dict[str, object] | None,
+    ) -> dict[str, object]:
+        """Use the addressed archive, never a different active request, for a denied edit."""
+        denied = raw.get("denied_plan")
+        current = raw if "phase" in raw and name != "propose_plan" else self._show_plan()
+        changed = before != current
+        session = self.session
+        plan = None
+        if raw.get("cancelled"):
+            current = raw
+        elif isinstance(denied, int) or isinstance(current.get("denied_plan"), int):
+            number = denied if isinstance(denied, int) else cast(int, current["denied_plan"])
+            archived, state = session._denied_plan(number)
+            current = {
+                "phase": "denied", "revision": state.revision, "status": state.status.value,
+                "denied_plan": number, "request": archived.request,
+                "matching": archived.matching, "batch_called": archived.batch_called,
+                "ui_preferences": list(archived.ui_preferences),
+                "rejected": [r.ref for r in state.rejections],
+                "bindings": dict(state.bindings), "intents": list(state.intents),
+                "steps": [
+                    {**_step_json(i, step.planned, state.bindings), "progress": step.progress.value}
+                    for i, step in enumerate(state.steps, 1)
+                ],
+                "issues": raw.get("issues", []),
+            }
+            plan = wire.snapshot(
+                current, state.revision, [step.key for step in state.steps],
+                wire.coverage(archived.intents, archived.steps),
+            )
+        elif session.proposal is not None:
+            proposal = session.proposal
+            plan = wire.snapshot(
+                current, proposal.revision, range(len(proposal.plan.steps)),
+                wire.coverage(proposal.plan.intents, proposal.plan.steps),
+            )
+        elif session.state is not None:
+            state = session.state
+            if session._plan is not None:
+                current = {
+                    **current, "matching": session._plan.matching,
+                    "batch_called": session._plan.batch_called,
+                    "ui_preferences": list(session._plan.ui_preferences),
+                }
+            plan = wire.snapshot(
+                current, state.revision, [step.key for step in state.steps],
+                wire.coverage(state.intents, [step.planned for step in state.steps
+                                              if step.fill_for is None]),
+            )
+        issues = cast(list[dict[str, object]], current.get("issues", []))
+        if name == "reapprove_plan":
+            raw = {**raw, "reapproved_plan": session.reapproved_plan}
+        return dict(wire.response(name, raw, plan, issues, changed=changed))
 
     @traced("clew.planning.configure_auto_continue")
     def configure_auto_continue(self, auto_continue_after_wait: bool) -> dict[str, object]:
@@ -585,6 +673,7 @@ class PlanTools:
                 "unavailable": ["meaning"] if "meaning" in chosen and not meaning else [],
             }
 
+    @_plan_call
     def propose_plan(
         self, request: str, bindings: Mapping[str, object] | None = None, *,
         ui_preferences: Sequence[str] | None = None,
@@ -614,6 +703,7 @@ class PlanTools:
             phase = "none" if plan.cancelled else "proposal"
             return {"phase": phase, **_proposal_json(proposal), "auto_started": False}
 
+    @_plan_call
     def revise_plan(
         self,
         rejected_steps: Sequence[int],
@@ -649,7 +739,7 @@ class PlanTools:
                 )
             except RevisionNeedsGuidance as error:
                 if denied_plan is None and (self.session.proposal or self.session.state):
-                    return self.show_plan()
+                    return self._read_snapshot()
                 # An archived correction must never attach to a different active request.
                 denied = self.session.latest_denied_plan if denied_plan is None else denied_plan
                 return _revision_result(
@@ -665,6 +755,7 @@ class PlanTools:
                 "revision_applied": True,
             }
 
+    @_plan_call
     def set_slots(self, values: Mapping[str, object]) -> dict[str, object]:
         """Give data slots real values, e.g. {"shot": "sh0040"}, before or during a plan."""
         with self.session.lock:
@@ -676,6 +767,7 @@ class PlanTools:
                 return _revision_result(_proposal_json(proposal), self.session.revision_feedback)
             return self._run(self.session.recheck_gap())
 
+    @_plan_call
     def approve_plan(self, run_through: bool | None = None) -> dict[str, object]:
         """Accept the plan. Override run-on-approve for this approval with run_through."""
         if run_through is not None and type(run_through) is not bool:
@@ -693,12 +785,14 @@ class PlanTools:
             except ValueError as error:
                 raise ToolFailure(str(error)) from error
 
+    @_plan_call
     def advance_plan(self) -> dict[str, object]:
         """Advance once when the user requests it. Never perform a personal action for them."""
         if self.session.proposal is not None or self.session.state is None:
             raise ToolFailure("Approve the proposal before advancing.")
         return self._run(self.session.advance())
 
+    @_plan_call
     def continue_at_step(self, step: int) -> dict[str, object]:
         """Continue the plan at step N (1-based) from wherever the user is now, even after
         a detour. Earlier pending steps are skipped; only what step N needs is fixed."""
@@ -719,37 +813,41 @@ class PlanTools:
         except (ValueError, IndexError) as error:
             raise ToolFailure(str(error)) from error
 
+    @_plan_call
     def restore_plan_view(self, step: int) -> dict[str, object]:
         """Restore a saved view (0 for start) without replaying steps or changing progress."""
         try:
             self.session.views.restore(step)
         except ValueError as error:
             raise ToolFailure(str(error)) from error
-        return {"restored": step, **self.show_plan()}
+        return {"restored": step, **self._read_snapshot()}
 
+    @_plan_call
     def view_plan_step(self, step: int) -> dict[str, object]:
         """Show a numbered step adaptively and save its first preview if supported."""
         try:
             self.session.views.show(_step_number("view_plan_step", step))
         except (ValueError, RuntimeError) as error:
             raise ToolFailure(str(error)) from error
-        return self.show_plan()
+        return self._read_snapshot()
 
+    @_plan_call
     def restore_step_view(self, step: int) -> dict[str, object]:
         """Restore the first preview of a numbered step."""
         try:
             self.session.views.restore_preview(_step_number("restore_step_view", step))
         except ValueError as error:
             raise ToolFailure(str(error)) from error
-        return self.show_plan()
+        return self._read_snapshot()
 
+    @_plan_call
     def set_explanation_mode(self, enabled: bool) -> dict[str, object]:
         """Toggle the host's action and look guidance."""
         try:
             self.session.set_explanation_mode(enabled)
         except (ValueError, RuntimeError) as error:
             raise ToolFailure(str(error)) from error
-        return self.show_plan()
+        return self._read_snapshot()
 
     def configure_navigation(self, previous_step_action: PreviousStepAction) -> dict[str, object]:
         """Set the session's Previous button default to restore or view."""
@@ -759,6 +857,7 @@ class PlanTools:
             raise ToolFailure(str(error)) from error
         return {"previous_step_action": previous_step_action}
 
+    @_plan_call
     def recheck_plan(self) -> dict[str, object]:
         """Check the outstanding result without repeating or dispatching any step."""
         try:
@@ -766,6 +865,7 @@ class PlanTools:
         except ValueError as error:
             raise ToolFailure(str(error)) from error
 
+    @_plan_call
     def answer_plan(self, yes: bool, question_id: str | None = None) -> dict[str, object]:
         """Answer the displayed question. Repeat decisions require its current question_id."""
         if type(yes) is not bool:
@@ -776,6 +876,7 @@ class PlanTools:
         except ValueError as error:
             raise ToolFailure(str(error)) from error
 
+    @_plan_call
     def supply_gap_input(self, text: str) -> dict[str, object]:
         """Pass the user's reply to the current gap filler."""
         try:
@@ -783,6 +884,7 @@ class PlanTools:
         except ValueError as error:
             raise ToolFailure(str(error)) from error
 
+    @_plan_call
     def deny_plan(self) -> dict[str, object]:
         """Stop the approved plan and return its denied-plan ID."""
         with self.session.lock:
@@ -792,6 +894,7 @@ class PlanTools:
                 raise ToolFailure(str(error)) from error
             return self._show_plan()
 
+    @_plan_call
     def reapprove_plan(self, denied_plan: int) -> dict[str, object]:
         """Restore a previously denied plan's progress after explicit user approval."""
         with self.session.lock:
@@ -800,15 +903,18 @@ class PlanTools:
             except ValueError as error:
                 raise ToolFailure(str(error)) from error
 
+    @_plan_call
     def discard_plan(self) -> dict[str, object]:
         """Discard the proposal currently under review."""
         self.session.discard()
-        return self.show_plan()
+        return self._read_snapshot()
 
+    @_plan_call
     def plan_status(self) -> dict[str, object]:
         """Where the running plan is: each step's progress, and any open question."""
         with self.session.lock.reading():
-            if self.session.proposal is not None or self.session.revision_feedback:
+            if (self.response_version == 2 or self.session.proposal
+                    or self.session.revision_feedback):
                 return {**self._show_plan(), "events": []}
             return self._run([])
 
@@ -875,9 +981,13 @@ class PlanTools:
             item["preferred_panels"] = sorted(c.widget for c in layouts.at(steps, i))
             item["layout_outdated"] = layouts.outdated(planned)
 
+    @_plan_call
     def show_plan(self) -> dict[str, object]:
         """The plan as the user sees it now: a proposal under review, or the running plan with
         each step's progress. Changes nothing."""
+        return self._read_snapshot()
+
+    def _read_snapshot(self) -> dict[str, object]:
         with self.session.lock.reading():
             return self._show_plan()
 
@@ -1004,7 +1114,10 @@ class PlanTools:
                     not isinstance(arguments, Mapping)
                     or any(not isinstance(key, str) for key in arguments)
                 ):
-                    raise _invalid_input(name, "Send a mapping of named arguments.")
+                    error = _invalid_input(name, "Send a mapping of named arguments.")
+                    if self.response_version == 2 and name in wire.COMMANDS:
+                        error.response = dict(wire.refusal(error.issues))
+                    raise error
                 return tool.handler(**dict(arguments or {}))
         raise _invalid_input(name, f"no tool {name!r}")
 
@@ -1018,14 +1131,22 @@ class PlanTools:
             name: str, handler: Handler, required: list[str], props: Mapping[str, object]
         ) -> ToolDef:
             doc = (handler.__doc__ or name).strip().splitlines()[0]
+            if self.response_version == 2 and name == "propose_plan":
+                doc += " " + wire.GUIDE
 
             def traced_handler(*args: object, **kwargs: object) -> dict[str, object]:
                 with span(f"clew.tool.{name}", clew_tool_name=name):
-                    _validate_call(name, handler, args, kwargs, props, required)
                     try:
+                        _validate_call(name, handler, args, kwargs, props, required)
                         return handler(*args, **kwargs)
+                    except ToolFailure as error:
+                        if self.response_version == 2 and name in wire.COMMANDS:
+                            error.response = dict(wire.refusal(error.issues))
+                        raise
                     except PlanningBusy as error:
-                        raise ToolFailure(str(error)) from error
+                        failure = ToolFailure(str(error))
+                        failure.response = error.response
+                        raise failure from error
 
             traced_handler.__doc__ = handler.__doc__
             schema: dict[str, object] = {

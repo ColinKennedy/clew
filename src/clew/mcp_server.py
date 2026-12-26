@@ -33,6 +33,7 @@ from mcp.server.mcpserver.exceptions import (  # type: ignore[import-not-found,u
 from mcp_types import CallToolResult, InputRequiredResult  # type: ignore[import-not-found,unused-ignore]
 from pydantic import BaseModel, Field, StrictBool, StrictFloat, StrictInt, ValidationError  # type: ignore[import-not-found,unused-ignore]
 
+from clew import _plan_response as wire
 from clew.authoring import AuthoringTools, ToolFailure, folder_sink
 from clew.config import DEFAULT_CATEGORIES, EXPERIMENTAL_CATEGORIES, Matching
 from clew.handoff import PlanningBusy
@@ -86,6 +87,8 @@ def _run(name: str, ctx: Context | None, call: Callable[[], _Result]) -> _Result
         try:
             return call()
         except (ToolFailure, PlanningBusy) as error:
+            if error.response is not None:
+                raise _IssueError(json.dumps(error.response, ensure_ascii=False)) from error
             if error.issues:
                 raise _IssueError(json.dumps({"issues": error.issues}, ensure_ascii=False)) from error
             raise ToolError(str(error)) from error
@@ -189,17 +192,30 @@ def register_planning(
     plugin or driver is refused (see ``clew.handoff``). ``on_change`` is called, in that thread,
     after each tool finishes, except when a revision was declined and left the plan unchanged."""
 
+    versioned = tools.response_version == 2
+    if isinstance(mcp, _ClewServer):
+        mcp.versioned_plans = versioned
+
     async def run(name: str, ctx: Context, call: Callable[[], _Result]) -> _Result:
         def work() -> _Result:
             def locked() -> _Result:
                 with tools.session.lock:
                     result = call()
-                    if on_change is not None and result.get("revision_applied") is not False:
+                    if (on_change is not None and result.get("revision_applied") is not False
+                            and result.get("outcome") not in ("read", "rejected", "unchanged")):
                         on_change()
                     return result
 
             # Lock inside the tool's span, so a refused nested call is reported and traced.
-            return _run(name, ctx, locked)
+            def guarded() -> _Result:
+                try:
+                    return locked()
+                except (ToolFailure, PlanningBusy) as error:
+                    if versioned and name in wire.COMMANDS:
+                        error.response = dict(wire.refusal(error.issues))
+                    raise
+
+            return _run(name, ctx, guarded)
 
         return await asyncio.to_thread(work)
 
@@ -262,7 +278,12 @@ def register_planning(
             "configure_ranking", ctx, lambda: tools.configure_ranking(categories, weights, ui_costs)
         )
 
-    @mcp.tool()
+    @mcp.tool(description=(
+        "Propose the user's whole UI request before taking action. Short matches can start "
+        "automatically. Confirm interpretations marked requires_review before approval. "
+        "Use bindings for known inputs and ui_preferences for preferred surfaces. "
+        + wire.GUIDE if versioned else None
+    ))
     async def propose_plan(
         request: str, bindings: Mapping[str, object] | None = None, *,
         ui_preferences: list[str] | None = None, matching: Matching | None = None, ctx: Context,
@@ -285,7 +306,13 @@ def register_planning(
             lambda: tools.propose_plan(request, bindings, ui_preferences=ui_preferences, matching=matching)
         )
 
-    @mcp.tool()
+    @mcp.tool(description=(
+        "Submit rejected step numbers (1-based) and the correction together. On rejection "
+        "keep the original numbers and send the complete ordered revised_intents including "
+        "accepted work. Use denied_plan to revise an archive, or [] and ui_preferences for "
+        "a route change. An applied revision can still have unresolved issues."
+        if versioned else None
+    ))
     async def revise_plan(
         rejected_steps: list[StrictInt], note: str = "", revised_intents: list[str] | None = None,
         *, ui_preferences: list[str] | None = None, matching: Matching | None = None,
@@ -546,6 +573,8 @@ def _register_refinement(
 class _ClewServer(MCPServer[None]):
     """Normalize SDK validation failures that occur before any tool handler runs."""
 
+    versioned_plans = False
+
     async def call_tool(
         self, name: str, arguments: dict[str, object], context: Context[None] | None = None,
     ) -> CallToolResult | InputRequiredResult:
@@ -565,6 +594,8 @@ class _ClewServer(MCPServer[None]):
                 "next": "correct_input",
                 "guidance": f"Check {argument} against the {name} input schema.",
             }
+            if self.versioned_plans and name in wire.COMMANDS:
+                raise ToolError(json.dumps(wire.refusal([issue]))) from error
             raise ToolError(json.dumps({"issues": [issue]})) from error
 
 
@@ -589,6 +620,7 @@ def build_server(
                 "starts automatically. For a proposal, show the steps and wait for approval. "
                 "If they reject steps, call revise_plan with the step numbers and their reason.\n\n"
                 + planning_guide(plan.session.planner)
+                + ("\n\n" + wire.GUIDE if plan.response_version == 2 else "")
                 if plan is not None
                 else ""
             )

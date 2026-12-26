@@ -575,6 +575,52 @@ In a stepwise session, check `current_step` and `requires_user_input` in the res
 Wait for a user request before calling `advance_plan`. Use `show_plan` to refresh
 progress without advancing.
 
+### Choose a planning response version
+
+Hosts select the response format when constructing `PlanTools`.
+`PlanTools(session)` uses version 1, the default shown elsewhere on
+this page. `PlanTools(session, response_version=2)` selects version 2
+for the lifetime of that tools instance. The only accepted values are
+the integers `1` and `2`. Pass that same instance to `register_planning`
+or `build_server` to use the format over MCP. No client call changes
+this setting.
+
+Version 2 returns the same five fields for proposals, revisions,
+approvals, execution, answers, navigation, denials and plan reads.
+
+| Field | How to use it |
+|---|---|
+| `outcome` | Interpret this call only. A read returns `read`. A command can return `applied`, `unchanged`, `rejected`, `cancelled`, `denied`, `discarded` or `failed`. |
+| `plan` | Display the addressed snapshot. It includes the phase, tracker status, revision, coverage, step details, bindings and open question. A normal response with no addressed plan has null here. |
+| `issues` | Act on each `code`, `next` and `guidance`. Look in `details` for evidence such as the blocked target, step number and missing facts. |
+| `events` | Inspect effects from this call, including automatic start. Reads return an empty array. |
+| `result` | Read returned values such as `denied_plan`, `reapproved_plan` or the restored view number. Otherwise this is an empty object. |
+
+For example, withdrawing a request returns
+`{"outcome":"cancelled","plan":null,"issues":[],"events":[],"result":{}}`.
+Stop processing that request. A later `show_plan` or `plan_status`
+reports `read`. Both reads include full steps. An applied revision can
+still leave `partial_coverage`. A rejected revision keeps the previous
+numbering. Check `plan.coverage` for `full`, `partial` or `none` and
+use the current issues for remaining work.
+
+The card accepts the full version 2 response. For a custom UI, use
+`plan.inputs` for unresolved slots, `plan.matching` for review and
+handoff information, and `plan.views` for navigation capabilities.
+Use the displayed `plan.question.id` as the `question_id` argument to
+`answer_plan`. Check `plan.question.yes_effect` before asking. A failed
+write may have taken effect. Use `recheck_plan` before another dispatch.
+
+Python tool refusals still raise exceptions. Inspect `response` on
+`ToolFailure` or `PlanningBusy`. The built-in server preserves MCP
+error status and supplies the response as JSON error text. A null plan
+on the error channel means no reliable snapshot was returned. Keep
+the last good snapshot. A third-party MCP server controls how it reports
+its own argument validation errors.
+
+Configuration tools, layout preference utilities, recording tools and
+the Python event callback retain their own return types.
+
 ### Encouraging the AI to plan
 
 An AI often skips a tool when nothing says when to use it. Call

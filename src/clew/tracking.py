@@ -364,6 +364,7 @@ class TrackerState:
 
     attempts: dict[int, _Attempt] = field(default_factory=dict)
     issue: dict[str, object] | None = None
+    revision: int = 0
 
     @property
     def question_id(self) -> str | None:
@@ -470,6 +471,7 @@ class TrackerState:
         """JSON-serializable; ``from_dict(to_dict())`` round-trips."""
         return {
             "version": _STATE_VERSION,
+            "revision": self.revision,
             "attempts": {str(k): a for k, a in self.attempts.items()},
             "issue": self.issue,
             "intents": list(self.intents),
@@ -495,6 +497,7 @@ class TrackerState:
             raise ValueError(f"unsupported tracker state version {data.get('version')!r}")
         screen = data["screen"]
         return cls(
+            revision=data.get("revision", 0),
             attempts={int(k): a for k, a in data.get("attempts", {}).items()},
             issue=data.get("issue"),
             intents=tuple(data["intents"]),
@@ -2179,6 +2182,7 @@ class _ScreenData(TypedDict):
 
 
 class _TrackerData(TypedDict):
+    revision: NotRequired[int]  # noqa: DC06 - optional in earlier saved states
     attempts: NotRequired[dict[str, _Attempt]]
     issue: NotRequired[dict[str, object] | None]
     version: int

@@ -27,6 +27,7 @@ class PlanningBusy(ValueError):
 
     def __init__(self, message: str, *, operation: str = "plugin") -> None:
         super().__init__(message)
+        self.response: dict[str, object] | None = None
         self.issues: list[dict[str, object]] = [{
             "code": "planning_busy", "operation": operation,
             "next": "finish_plugin", "guidance": message,

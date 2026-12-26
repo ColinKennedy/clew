@@ -5,6 +5,25 @@ or while the job is running. The distinction matters. A read failure
 before the click leaves the action pending. A lost reply after the click
 can mean a job already exists. A running job only needs observation.
 
+## How the host distinguishes calls from plan state
+
+[Response version 2](../planning.md#choose-a-planning-response-version)
+separates the operation's outcome, the addressed plan, outstanding
+issues, events from this call and operation-specific results. A revision
+can apply while an intent remains uncovered. A status read can report a
+pending correction without appearing to reject the request again.
+
+Both reads use the same snapshot. A step's `key` tracks its occurrence
+within the revision even when a repair inserts steps and changes display
+numbers. The host uses the current one-based number for navigation.
+A denied plan keeps its archive ID. A failed correction of that archive
+cannot replace a different active request.
+
+Version 2 groups question fields in `plan.question` and issue evidence
+in `issues[].details`. Cancellation and denial are outcomes. The
+[contract tests](../../tests/test_plan_response.py) exercise the Python
+and MCP boundaries. The examples below show the default version 1 fields.
+
 ## What the host receives
 
 [PlanTools](../../src/clew/plan_tools.py) reports active problems in

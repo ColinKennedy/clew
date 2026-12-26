@@ -810,12 +810,22 @@ def repeat_question(number=2):
     }
 
 
-def test_collapsed_repeat_blocks_next_and_sends_one_answer(qtbot, card):
+@pytest.mark.parametrize("version", [1, 2])
+def test_collapsed_repeat_blocks_next_and_sends_one_answer(qtbot, card, version):
     view, root, calls = card
     view.resize(250, 620)
     root.setProperty("expanded", False)
     plan = repeat_question()
-    root.setProperty("plan", plan)
+    payload = plan
+    if version == 2:
+        body = dict(plan)
+        body["question"] = {
+            "kind": body.pop("question_kind"), "step": body.pop("question_step"),
+            "id": body.pop("question_id"), "text": body["question"],
+            "confirm_label": body.pop("confirm_label"), "yes_effect": "repeat_once",
+        }
+        payload = {"outcome": "read", "plan": body, "issues": [], "events": [], "result": {}}
+    root.setProperty("plan", payload)
     qtbot.wait(35)
     assert root.property("pendingDecisionStep") == 2
     heading = find(root, "repeatHeading").property("text")

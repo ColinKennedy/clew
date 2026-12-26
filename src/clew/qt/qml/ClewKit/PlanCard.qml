@@ -21,18 +21,36 @@ Pane {
     readonly property int latestVersion: earlierVersions.length
     readonly property bool showingLatest: browsedVersion < 0 || browsedVersion >= latestVersion
     readonly property int version: showingLatest ? latestVersion : browsedVersion
-    readonly property var shownPlan: showingLatest ? plan : earlierVersions[version]
+    // The card accepts either a legacy snapshot or a complete v2 tool response.
+    function cardPlan(value) {
+        if (!value || !value.outcome)
+            return value || {}
+        const data = value.plan
+        if (!data)
+            return {}
+        const q = data.question
+        const issues = value.issues || []
+        return Object.assign({}, data, data.views || {}, data.inputs || {}, {
+            guidance: issues.length ? issues[0].guidance : null,
+            covered: data.coverage !== "none", question: q ? q.text : null,
+            question_kind: q ? q.kind : null, question_id: q ? q.id : null,
+            question_step: q ? q.step : null, confirm_label: q ? q.confirm_label : null,
+            yes_effect: q ? q.yes_effect : null
+        })
+    }
+    readonly property var latestPlan: cardPlan(plan)
+    readonly property var shownPlan: showingLatest ? latestPlan : cardPlan(earlierVersions[version])
     readonly property bool active: live && showingLatest
     // The chat host can offer a link here even when the card is offscreen.
-    readonly property int pendingDecisionStep: live && plan.question
-        && (plan.question_kind === "confirm_repeat" || plan.question_kind === "confirm_retry")
-        ? (plan.question_step || plan.current_step || 0) : 0
+    readonly property int pendingDecisionStep: live && latestPlan.question
+        && (latestPlan.question_kind === "confirm_repeat" || latestPlan.question_kind === "confirm_retry")
+        ? (latestPlan.question_step || latestPlan.current_step || 0) : 0
     readonly property var shownRejections: showingLatest ? rejected : []
     readonly property var steps: shownPlan.steps || []
     readonly property var gaps: shownPlan.gaps || []
     readonly property int current: shownPlan.current_step || 0
     property int browsedStep: 0
-    readonly property string planKey: JSON.stringify([plan.request, plan.phase, plan.revision])
+    readonly property string planKey: JSON.stringify([latestPlan.request, latestPlan.phase, latestPlan.revision])
     readonly property bool needsAttention: !!shownPlan.question || !!shownPlan.requires_user_input
         || shownPlan.status === "waiting" || shownPlan.status === "needs_gap" || shownPlan.status === "error"
     // The tracker points to the next action. The bar shows the last step the user ran,
@@ -57,7 +75,7 @@ Pane {
     readonly property bool recheckDeferred: shownPlan.status === "waiting"
         && gaps.some(gap => gap.step === current && (gap.waiting_for || []).length > 0)
     // Comparing text keeps the user's choices when the host sends the same review again.
-    readonly property string layoutReviewKey: JSON.stringify(live && plan.phase === "running" && plan.layout_review || null)
+    readonly property string layoutReviewKey: JSON.stringify(live && latestPlan.phase === "running" && latestPlan.layout_review || null)
     readonly property var layoutReview: JSON.parse(layoutReviewKey)
     readonly property bool dark: palette.window.hslLightness < 0.45
     readonly property color cardColor: dark ? "#1d2837" : "#f5f8fc"
@@ -271,7 +289,7 @@ Pane {
         RepeatDecision {
             Layout.fillWidth: true
             visible: root.active && root.pendingDecisionStep > 0
-            plan: root.plan
+            plan: root.latestPlan
             step: root.pendingDecisionStep
             attention: root.attention
             busy: root.busy
@@ -540,12 +558,12 @@ Pane {
 
             Repeater {
                 id: currentRows
-                model: (root.plan.steps || []).length
+                model: (root.latestPlan.steps || []).length
                 StepDetails {
                     required property int index
                     visible: root.showingLatest
-                    step: root.plan.steps[index]
-                    plan: root.plan
+                    step: root.latestPlan.steps[index]
+                    plan: root.latestPlan
                     rejected: root.rejected.indexOf(step.number) >= 0
                     hasRejections: root.rejected.length > 0
                     onToolRequested: (name, args) => root.requestStepTool(name, args)
@@ -609,7 +627,7 @@ Pane {
             Layout.fillWidth: true
             visible: root.showingLatest && root.layoutReview !== null
             review: root.layoutReview
-            steps: root.plan.steps || []
+            steps: root.latestPlan.steps || []
             unavailable: root.unavailable
             muted: root.muted
             onToolRequested: (name, args) => root.toolRequested(name, args)
