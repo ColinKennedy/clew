@@ -1225,6 +1225,11 @@ dispatch after fresh checks. Refresh after a stale answer. Never turn a
 blocked retry into an instruction for another tool to perform the write.
 Ordinary questions still accept just `yes`.
 
+For `confirm_repeat`, use `plan.question.confirm_tip` as the confirmation
+button tooltip and accessible description (`confirm_tip` in version 1).
+If absent or null, explain that the step can run once more. For `confirm_retry`,
+warn that the previous attempt may already have succeeded.
+
 ### Verify a previous result
 
 A driver can implement `clew.ResultProvider` alongside `Driver`. Record

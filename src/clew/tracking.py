@@ -246,6 +246,7 @@ class Question:
     question_id: str | None = None
     confirm_label: str | None = None
     bindings: tuple[tuple[str, str], ...] = ()
+    confirm_tip: str | None = None
 
     def __str__(self) -> str:
         return self.text
@@ -1195,6 +1196,7 @@ class PlanTracker:
     ) -> None:
         """Only the active question can authorize a second dispatch."""
         key = state.steps[i].key
+        tip = None
         if attempt["issue"] is not None:
             kind = QuestionKind.CONFIRM_RETRY
             label = None
@@ -1211,6 +1213,10 @@ class PlanTracker:
                 message = bind_text(template.repeat_message, attempt["inputs"])
                 if not slots_of(Step("message", action=message)):
                     text, label = message, template.repeat_confirm
+                    if template.repeat_confirm_tip:
+                        bound_tip = bind_text(template.repeat_confirm_tip, attempt["inputs"])
+                        if not slots_of(Step("tip", action=bound_tip)):
+                            tip = bound_tip
             issue = {
                 "code": "repeat_confirmation_required", "step": i + 1,
                 "ref": state.steps[i].planned.ref, "yes_effect": "repeat_once",
@@ -1222,7 +1228,7 @@ class PlanTracker:
             return
         question = Question(
             kind, i, key, text, question_id=uuid.uuid4().hex, confirm_label=label,
-            bindings=bindings,
+            bindings=bindings, confirm_tip=tip,
         )
         self._ask(state, i, question, events)
 
@@ -2115,6 +2121,7 @@ class _StepData(TypedDict):
     repeatable: NotRequired[bool]
     repeat_message: NotRequired[str | None]
     repeat_confirm: NotRequired[str | None]
+    repeat_confirm_tip: NotRequired[str | None]
     output_slots: NotRequired[list[str]]
     phrases: NotRequired[list[str]]
     user_input: bool
@@ -2162,6 +2169,7 @@ class _TrackedData(TypedDict):
 class _QuestionData(TypedDict):
     question_id: NotRequired[str | None]
     confirm_label: NotRequired[str | None]
+    confirm_tip: NotRequired[str | None]
     bindings: NotRequired[dict[str, str]]
     kind: str
     step: int
@@ -2260,6 +2268,7 @@ def _step_to(step: Step) -> _StepData:
         "repeatable": step.repeatable,
         "repeat_message": step.repeat_message,
         "repeat_confirm": step.repeat_confirm,
+        "repeat_confirm_tip": step.repeat_confirm_tip,
         "output_slots": sorted(step.output_slots),
         "action": step.action,
         "look": step.look,
@@ -2282,6 +2291,7 @@ def _step_from(data: _StepData) -> Step:
         repeatable=data.get("repeatable", True),
         repeat_message=data.get("repeat_message"),
         repeat_confirm=data.get("repeat_confirm"),
+        repeat_confirm_tip=data.get("repeat_confirm_tip"),
         output_slots=frozenset(data.get("output_slots", ())),
         action=data["action"],
         look=data["look"],
@@ -2349,6 +2359,7 @@ def _question_to(question: Question | None) -> _QuestionData | None:
     return {
         "question_id": question.question_id,
         "confirm_label": question.confirm_label,
+        "confirm_tip": question.confirm_tip,
         "bindings": dict(question.bindings),
         "kind": question.kind.value,
         "step": question.step,
@@ -2372,4 +2383,5 @@ def _question_from(data: _QuestionData | None) -> Question | None:
         data.get("question_id"),
         data.get("confirm_label"),
         tuple(sorted(data.get("bindings", {}).items())),
+        data.get("confirm_tip"),
     )

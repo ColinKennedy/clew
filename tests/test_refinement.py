@@ -92,6 +92,7 @@ def test_cli_evaluates_and_applies_explicitly(tmp_path, capsys):
     assert "Author routes for user-preferred surfaces" in instructions
     assert "# repeatable: false" in instructions
     assert "# repeat-message:" in instructions and "# repeat-confirm:" in instructions
+    assert "# repeat-confirm-tip:" in instructions
     assert "clew lint --strict" in instructions
     assert "third-party service" in instructions
     assert "asynchronous render job" in instructions

@@ -126,6 +126,7 @@ def _decision(session: Session, state: TrackerState) -> dict[str, object]:
         "question_step": question.step + 1 if question else None,
         "question_id": state.question_id if question else None,
         "confirm_label": state.confirm_label if question else None,
+        "confirm_tip": question.confirm_tip if question else None,
     }
 
 

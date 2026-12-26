@@ -64,7 +64,7 @@ _LOOK_PREFIX = "the user looks at "
 _ANCHOR = re.compile(r"^#\s*step:\s*(.*?)\s*$")
 _STEP_ID = re.compile(r"^[\w.-]+$")
 _EXAMPLE = re.compile(r"example(?:\(\s*([^()\s]*)\s*\))?")
-_REPEAT = ("repeatable", "repeat-message", "repeat-confirm")
+_REPEAT = ("repeatable", "repeat-message", "repeat-confirm", "repeat-confirm-tip")
 _SLOT = re.compile(r"<([^<>\s]+)>")
 _NULL_TAG = "tag:yaml.org,2002:null"
 _TOP_KEYS = {"version", "__version__", "feature", "scenario", "widgets", "chunks", "start", "steps"}
@@ -202,7 +202,8 @@ def _check_repeat(
         out.error(path, line, prefix + "repeatable: false requires a When action")
     prompts = _REPEAT[1:]
     if policy == "false" and (strict or any(tag in fields for tag in prompts)):
-        missing = [f"# {tag}:" for tag in prompts if tag not in fields]
+        required = prompts if strict else ("repeat-message", "repeat-confirm")
+        missing = [f"# {tag}:" for tag in required if tag not in fields]
         if missing:
             mode = " with --strict" if strict else ""
             out.error(path, line, prefix + f"requires {' and '.join(missing)}{mode}")
@@ -219,12 +220,12 @@ def _check_repeat(
                 out.error(path, line, prefix + "repeat-confirm must be literal text without slots")
             continue
         if any(c in _SLOT.sub("", value) for c in "<>"):
-            out.error(path, line, prefix + "repeat-message expects <slot> placeholders")
+            out.error(path, line, prefix + f"{tag} expects <slot> placeholders")
         for name in _SLOT.findall(value):
             if name not in columns:
                 out.error(
                     path, line,
-                    prefix + f"repeat-message uses unknown input <{name}>, expected {columns}",
+                    prefix + f"{tag} uses unknown input <{name}>, expected {columns}",
                 )
 
 
@@ -948,6 +949,7 @@ def _check(
                 repeatable=text.directive("repeatable") != "false",
                 repeat_message=text.directive("repeat-message"),
                 repeat_confirm=text.directive("repeat-confirm"),
+                repeat_confirm_tip=text.directive("repeat-confirm-tip"),
                 output_slots=frozenset(text.outputs),
                 requires=frozenset(text.requires),
                 results_in=frozenset(text.results_in),

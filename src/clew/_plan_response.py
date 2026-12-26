@@ -70,7 +70,8 @@ def snapshot(
     """Return a fresh snapshot, excluding command outcomes and old question aliases."""
     fields = {
         "kind": "question_kind", "id": "question_id", "step": "question_step",
-        "text": "question", "confirm_label": "confirm_label", "yes_effect": "yes_effect",
+        "text": "question", "confirm_label": "confirm_label", "confirm_tip": "confirm_tip",
+        "yes_effect": "yes_effect",
     }
     steps = cast(list[dict[str, object]], source["steps"])
     return {

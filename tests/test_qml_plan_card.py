@@ -807,6 +807,7 @@ def repeat_question(number=2):
         "question_id": "submission-1",
         "question": "You submitted a job for sh0030. Repeating could create a duplicate.",
         "confirm_label": "Submit another job",
+        "confirm_tip": "Run another review for sh0030.",
     }
 
 
@@ -822,7 +823,8 @@ def test_collapsed_repeat_blocks_next_and_sends_one_answer(qtbot, card, version)
         body["question"] = {
             "kind": body.pop("question_kind"), "step": body.pop("question_step"),
             "id": body.pop("question_id"), "text": body["question"],
-            "confirm_label": body.pop("confirm_label"), "yes_effect": "repeat_once",
+            "confirm_label": body.pop("confirm_label"), "confirm_tip": body.pop("confirm_tip"),
+            "yes_effect": "repeat_once",
         }
         payload = {"outcome": "read", "plan": body, "issues": [], "events": [], "result": {}}
     root.setProperty("plan", payload)
@@ -839,12 +841,34 @@ def test_collapsed_repeat_blocks_next_and_sends_one_answer(qtbot, card, version)
     assert QAccessible.queryAccessibleInterface(confirm).text(QAccessible.Text.Name) == (
         "Submit another job"
     )
+    description = QAccessible.queryAccessibleInterface(confirm).text(QAccessible.Text.Description)
+    assert description == plan["confirm_tip"]
     assert not confirm.hasActiveFocus()
     position = confirm.mapToScene(QPointF(5, 5)).toPoint()
     click(qtbot, view, "confirmRepeat")
     qtbot.mouseClick(view, Qt.MouseButton.LeftButton, pos=position)
     assert calls == [("answer_plan", {"yes": True, "question_id": "submission-1"})]
     assert not confirm.isEnabled()
+
+
+@pytest.mark.parametrize(("name", "expected"), [
+    ("pauseRepeat", "Leave the plan paused"),
+    ("reviewRepeat", "Show step 2 without running it"),
+    ("checkRepeat", "Check for a result"),
+    ("confirmRepeat", "Run another review for sh0030."),
+])
+def test_repeat_tooltips(qtbot, card, name, expected):
+    view, root, calls = card
+    plan = repeat_question()
+    if name == "checkRepeat":
+        plan["question_kind"] = "confirm_retry"
+    root.setProperty("plan", plan)
+    qtbot.wait(50)
+    button = find(root, name)
+    assert expected in button.property("help")
+    qtbot.mouseMove(view, pos=button.mapToScene(QPointF(5, 5)).toPoint())
+    qtbot.waitUntil(lambda: button.property("helpVisible"), timeout=2500)
+    assert not calls
 
 
 def test_uncertain_result_rechecks_without_answer_and_late_success_clears_it(qtbot, card):
@@ -857,6 +881,7 @@ def test_uncertain_result_rechecks_without_answer_and_late_success_clears_it(qtb
     root.setProperty("plan", plan)
     assert "result unknown" in find(root, "repeatHeading").property("text")
     assert find(root, "confirmRepeat").property("text") == "Try step 2 again"
+    assert "first attempt" in find(root, "confirmRepeat").property("help")
     click(qtbot, view, "checkRepeat")
     assert calls == [("recheck_plan", {})]
     root.setProperty("busy", True)

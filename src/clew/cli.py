@@ -116,7 +116,7 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     lint_parser.add_argument(
         "--strict", action="store_true",
-        help="require repeat-message and repeat-confirm on nonrepeatable actions",
+        help="require repeat-message, repeat-confirm and repeat-confirm-tip on protected steps",
     )
     lint_parser.add_argument("--catalog", help="widget catalog file (JSON or YAML)")
     lint_parser.add_argument(
@@ -712,7 +712,7 @@ where needed to determine what Given and Then lines mean.
 
 Compare requirements, actions, results, look targets, action targets, widget
 changes, placement hints, and execution rules. Preserve # repeatable: false,
-# repeat-message: and # repeat-confirm: with their step. Different repeat
+# repeat-message:, # repeat-confirm: and # repeat-confirm-tip: with their step. Different repeat
 policies or consequences require review. Flag unprotected third-party writes,
 asynchronous submissions and subprocesses that could duplicate work. A
 read-only check or wait is different from the action that starts a job.

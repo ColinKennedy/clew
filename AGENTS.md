@@ -140,8 +140,8 @@ has neither declaration during migration.
 - Put `# repeatable: false` under the anchor of a `When` action whose replay
   could duplicate work, such as a third-party write, asynchronous submission
   or subprocess that publishes a file. Leave read-only checks and waits alone.
-  Preserve any `# repeat-message:` and `# repeat-confirm:` pair. Strict lint
-  requires both. See [repeat protection](docs/getting_started.md#ask-before-repeating-an-action).
+  Preserve `# repeat-message:`, `# repeat-confirm:` and `# repeat-confirm-tip:`.
+  Strict lint requires all three. See [repeat protection](docs/getting_started.md#ask-before-repeating-an-action).
 - `Given` = requires
 - `When` = action. Its doc string (`"""`) is the action tip.
 - `Then the user looks at ...` = look. Its doc string is the explanation tip.

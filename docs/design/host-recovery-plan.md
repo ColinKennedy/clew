@@ -112,6 +112,7 @@ Feature: Render a shot
     # repeatable: false
     # repeat-message: You already submitted a job for <shot>. Repeating this step could create another job.
     # repeat-confirm: Submit another job
+    # repeat-confirm-tip: Submit a new render for <shot> and leave the previous job intact.
     Given shot "<shot>" is selected
     And frames "<frames>" is selected
     And preset "<preset>" is selected
@@ -193,15 +194,20 @@ why matching a subset of the settings is insufficient.
 ### Strict lint for repeat prompts
 
 The [Gherkin authoring rules](../getting_started.md#ask-before-repeating-an-action)
-allow a generic warning when both text directives are absent. With
-`clew lint --strict`, a protected action requires both `repeat-message`
-and `repeat-confirm`. The message can refer to bound slots. The
-confirmation label is literal and cannot change the action.
+allow generic wording by default. `clew lint --strict` requires
+`repeat-message`, `repeat-confirm` and `repeat-confirm-tip` on protected
+actions. The warning and tooltip can use bound input slots. The label is
+literal. ClewKit supplies the descriptions for pausing, reviewing the step
+and checking an uncertain result. Only the host driver runs the action.
 
 ### What the user sees
 
 The live [plan card](../../src/clew/qt/qml/ClewKit/PlanCard.qml) shows
-a persistent decision for a protected repeat. With the example above
+a persistent decision for a protected repeat.
+
+![QML-test pauses before repeating the completed review](../images/repeat.png)
+
+With the example above
 and a bound shot of `sh0030`, the host receives a question like this.
 
 ```json examples/recovery/replay.json
@@ -211,6 +217,7 @@ and a bound shot of `sh0030`, the host receives a question like this.
   "question_id": "q17",
   "question": "You already submitted a job for sh0030. Repeating this step could create another job.",
   "confirm_label": "Submit another job",
+  "confirm_tip": "Submit a new render for sh0030 and leave the previous job intact.",
   "issues": [{
     "code": "repeat_confirmation_required",
     "step": 5,

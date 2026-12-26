@@ -123,6 +123,7 @@ Feature: Render a shot
     # repeatable: false
     # repeat-message: Another render for <shot> could duplicate the job.
     # repeat-confirm: Submit another job
+    # repeat-confirm-tip: Submit a new render for <shot> and leave the previous job intact.
     Given shot "<shot>" is selected
     When the user clicks Submit Render
 
@@ -140,15 +141,23 @@ steps:
 ```
 
 Omitting `repeatable` or setting it to `true` preserves ordinary replay.
-Use lowercase `true` or `false`. On a protected action, supply both
-wording lines or omit both for a generic prompt. The message may use
-input placeholders. The confirmation label is literal text on the button
-that authorizes one repeat of the original action through the host driver.
-Keep ordinary tips in the action's doc string.
+Use lowercase `true` or `false`. On a protected action, supply the warning
+and literal confirmation label together. Use `# repeat-confirm-tip:` to
+explain what one more execution through the host driver does. The warning
+and tooltip can use input placeholders. Keep ordinary tips in the action's
+doc string.
 
-Run `clew lint --strict protected` to require both lines on every
+ClewKit supplies the tooltips for **Keep paused** and **Review step**.
+The confirmation button uses the authored tooltip as its accessible
+description too. Without a tooltip, it explains that the action can run
+once more.
+
+![QML-test shows a completed review and the tooltip for submitting another job](images/repeat-help.png)
+
+Run `clew lint --strict protected` to require all three lines on every
 protected step for that invocation. Plain `clew lint` accepts the generic
-prompt. Both modes reject incomplete pairs, unknown input placeholders
+prompt or a warning and label without a tooltip. Both modes reject incomplete
+pairs, unknown input placeholders
 and wording on an unprotected step. Run either command on a directory
 or on either file of a pair. `--allow-legacy` permits unversioned older
 scenarios but cannot waive the version required for a protected step.

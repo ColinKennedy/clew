@@ -130,7 +130,9 @@ _REPEAT_REVIEW = (
     "Review actions that could duplicate work, such as a third-party write, asynchronous "
     "job submission or subprocess that publishes files. For these actions, flag the draft "
     "before saving. Add # repeatable: false under the step anchor in the feature and use "
-    "schema 1.1.0 in both files. edit_step cannot set this policy. Read-only checks and "
+    "schema 1.1.0 in both files. For strict lint include # repeat-message:, "
+    "# repeat-confirm: and # repeat-confirm-tip: to explain what repeating does. "
+    "edit_step cannot set this policy. Read-only checks and "
     "waits need no protection."
 )
 
