@@ -485,7 +485,7 @@ def test_advance_plan_traces_one_step() -> None:
     planner = SimpleNamespace(lib=SimpleNamespace(scenarios={}))
     session = Session(planner, PlanTracker(driver, stepwise=True), SimpleNamespace())
     session.start_plan(chain_plan())
-    tools = PlanTools(session)
+    tools = PlanTools(session, response_version=1)
     server = build_server(AuthoringTools(), plan=tools)
     _EXPORTER.clear()
     tools.call("advance_plan")
@@ -561,7 +561,7 @@ def test_ranking_configuration_spans_and_session_change() -> None:
     library = {"a": Scenario("Inspect", (Step("open", action="Open the shot"),))}
     planner = Planner(library, SearchIndex.build(library))
     tracker = PlanTracker(FakeDriver(ObservedState()))
-    tools = PlanTools(Session(planner, tracker, SimpleNamespace()))
+    tools = PlanTools(Session(planner, tracker, SimpleNamespace()), response_version=1)
     server = build_server(AuthoringTools(), plan=tools)
     _EXPORTER.clear()
     tools.call("configure_auto_run", {"auto_run_max_steps": 0})

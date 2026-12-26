@@ -48,16 +48,17 @@ def trial(group, case, text, actionable):
     start = perf_counter_ns()
     result = tools.propose_plan(text)
     elapsed = perf_counter_ns() - start
-    if result["auto_started"]:
-        assert actionable and result["status"] == PlanStatus.DONE, text
+    plan = result["plan"]
+    if any(event["kind"] == "auto_started" for event in result["events"]):
+        assert actionable and plan["status"] == PlanStatus.DONE, text
         case.check_result(driver)
         return "local", elapsed, None
-    assert not result["covered"] and not driver.actions and before == driver.observe(), text
-    if result.get("cancelled"):
-        assert group == "withdrawn" and not result["steps"], text
+    assert not driver.actions and before == driver.observe(), text
+    if result["outcome"] == "cancelled":
+        assert group == "withdrawn" and plan is None, text
         return "cancelled", elapsed, None
-    assert result["request"] == text, text
-    if packet := result.get("handoff"):
+    assert plan["coverage"] == "none" and plan["request"] == text, text
+    if packet := plan["matching"]["handoff"]:
         assert packet["request"] == text and packet["reason"], text
     if group == "rambling":
         # The test supplies the interpretation. No AI time or accuracy is inferred.
@@ -65,8 +66,8 @@ def trial(group, case, text, actionable):
         tools.discard_plan()
         retry = tools.propose_plan(case.request)
         total = elapsed + perf_counter_ns() - start
-        if retry["auto_started"]:
-            assert retry["status"] == PlanStatus.DONE
+        if any(event["kind"] == "auto_started" for event in retry["events"]):
+            assert retry["plan"]["status"] == PlanStatus.DONE
             case.check_result(driver)
             return "host", elapsed, total
         assert not driver.actions

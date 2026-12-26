@@ -225,7 +225,7 @@ def test_first_request_for_a_named_shots_latest_version_uses_the_right_record(ap
             ui = prepare(dataset, state)
             driver = UiDriver(partial(call_workflow, ui))
             tracker = PlanTracker(driver, library=planner.lib)
-            tools = PlanTools(Session(planner, tracker, UnexpectedAI()))
+            tools = PlanTools(Session(planner, tracker, UnexpectedAI()), response_version=1)
             for invalid in ("Bob's latest shot version", "sh9999's latest version"):
                 reply = tools.propose_plan("Open " + invalid)
                 assert not reply["covered"] and reply["gaps"][0]["needs_agent"]
@@ -260,7 +260,10 @@ def run_numbered_shots(dataset, planner, project, codes, with_notes):
                 ]
 
     driver = Driver(partial(call_workflow, ui))
-    tools = PlanTools(Session(planner, PlanTracker(driver, library=planner.lib), UnexpectedAI()))
+    tools = PlanTools(
+        Session(planner, PlanTracker(driver, library=planner.lib), UnexpectedAI()),
+        response_version=1,
+    )
     first, second, third, fourth = codes
     field = "'s notes" if with_notes else ""
     text = (

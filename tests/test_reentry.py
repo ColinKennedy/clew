@@ -203,7 +203,7 @@ def test_a_plugin_may_read_the_plan_and_use_another_session() -> None:
     seen: list[object] = []
 
     def look() -> None:
-        seen.append(PlanTools(session).show_plan()["phase"])
+        seen.append(PlanTools(session).show_plan()["plan"]["phase"])
         seen.append(other.propose("open the shot").plan.steps)
 
     host.during = look

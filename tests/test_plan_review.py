@@ -377,7 +377,7 @@ def test_continue_at_step_rejects_a_bad_number() -> None:
 
 def test_tools_round_trip_with_one_based_numbers(library, index) -> None:
     session = make_session(library, index)
-    tools = PlanTools(session)
+    tools = PlanTools(session, response_version=1)
     proposed = tools.propose_plan("open shot sh0040", {"project": "ORBIT", "shot": "sh0040"})
     steps = proposed["steps"]
     assert isinstance(steps, list) and steps[0]["number"] == 1
@@ -398,7 +398,7 @@ def test_tools_round_trip_with_one_based_numbers(library, index) -> None:
 
 def test_pending_rejection_uses_original_numbers_until_corrected(library, index) -> None:
     session = make_session(library, index)
-    tools = PlanTools(session)
+    tools = PlanTools(session, response_version=1)
     tools.propose_plan("open a shot, show versions, then play")
     original = session.proposal
     assert original is not None
@@ -420,7 +420,7 @@ def test_pending_rejection_uses_original_numbers_until_corrected(library, index)
 
 
 def test_failed_revision_of_denied_plan_stays_with_its_id(library, index) -> None:
-    tools = PlanTools(make_session(library, index))
+    tools = PlanTools(make_session(library, index), response_version=1)
     tools.propose_plan("open a shot, show versions, then play")
     tools.approve_plan()
     denied = tools.deny_plan()["denied_plan"]
@@ -436,7 +436,7 @@ def test_failed_revision_of_denied_plan_stays_with_its_id(library, index) -> Non
 
 def test_revision_reports_the_corrected_intent_when_no_scenario_covers_it(library, index) -> None:
     session = make_session(library, index)
-    tools = PlanTools(session)
+    tools = PlanTools(session, response_version=1)
     tools.propose_plan("open a shot, show versions, then play")
     assert session.proposal is not None
     rejected = [
@@ -463,7 +463,7 @@ def test_revision_reports_the_corrected_intent_when_no_scenario_covers_it(librar
 def test_tool_errors_are_tool_failures(library, index) -> None:
     from clew import ToolFailure
 
-    tools = PlanTools(make_session(library, index))
+    tools = PlanTools(make_session(library, index), response_version=1)
     with pytest.raises(ToolFailure):
         tools.approve_plan()
     with pytest.raises(ToolFailure):
@@ -508,7 +508,7 @@ def test_mcp_server_serves_the_plan_tools(library, index) -> None:
     from clew import AuthoringTools
     from clew.mcp_server import build_server
 
-    tools = PlanTools(make_session(library, index))
+    tools = PlanTools(make_session(library, index), response_version=1)
     server = build_server(AuthoringTools(), plan=tools)
     assert "call propose_plan before any other tool" in str(server.instructions)
     assert "propose_plan before" not in str(build_server(AuthoringTools()).instructions)
@@ -548,7 +548,7 @@ def test_mcp_ui_preference_changes_route_without_rejecting_steps() -> None:
     driver = FakeDriver(START)
     session = Session(planner, PlanTracker(driver, library=planner.lib), None)
     server: MCPServer[None] = MCPServer("test")
-    register_planning(server, PlanTools(session))
+    register_planning(server, PlanTools(session, response_version=1))
 
     async def run() -> None:
         await server.call_tool(
@@ -657,7 +657,7 @@ def test_rejecting_a_finished_step_can_run_a_correction_after_a_detour(library, 
     assert ran == ["pick-version", "read-status", "play-version"]
     session.turn(Turn.DETOUR, "show my tasks")
     driver.state = replace(driver.state, visible=frozenset({"chat"}))
-    tools = PlanTools(session)
+    tools = PlanTools(session, response_version=1)
 
     result = tools.revise_plan(
         [3], "Open the shot instead.", revised_intents=[INTENTS[1], INTENTS[0]]
@@ -786,7 +786,10 @@ def test_an_uncovered_request_is_rejected_with_guidance_not_a_dead_end(library, 
         library, index, itemizer=SimpleNamespace(itemize=lambda r: ["reticulate the splines"])
     )
     filler = SimpleNamespace(fill=lambda facts, intent, pins: GapFillResult(True))
-    tools = PlanTools(Session(planner, PlanTracker(FakeDriver(START), library=planner.lib), filler))
+    tools = PlanTools(
+        Session(planner, PlanTracker(FakeDriver(START), library=planner.lib), filler),
+        response_version=1,
+    )
 
     proposed = tools.propose_plan("reticulate the splines")
 
@@ -807,7 +810,10 @@ def test_a_partly_covered_request_names_only_the_uncovered_part(library, index) 
         ),
     )
     filler = SimpleNamespace(fill=lambda facts, intent, pins: GapFillResult(True))
-    tools = PlanTools(Session(planner, PlanTracker(FakeDriver(START), library=planner.lib), filler))
+    tools = PlanTools(
+        Session(planner, PlanTracker(FakeDriver(START), library=planner.lib), filler),
+        response_version=1,
+    )
     proposed = tools.propose_plan("x")
     assert proposed["covered"] is True
     assert proposed["uncovered_intents"] == ["reticulate the splines"]
@@ -822,7 +828,7 @@ def test_a_partly_covered_request_names_only_the_uncovered_part(library, index) 
 
 def test_show_plan_reads_the_proposal_and_then_the_running_plan(library, index) -> None:
     session, _ = running_session(library, index)
-    tools = PlanTools(session)
+    tools = PlanTools(session, response_version=1)
     assert tools.show_plan()["phase"] == "none"
     tools.propose_plan("x")
     shown = tools.show_plan()
@@ -851,7 +857,7 @@ def test_rejecting_one_step_of_a_matched_scenario_keeps_the_others(library, inde
 
 
 def test_steps_read_with_the_real_values_not_placeholders(library, index) -> None:
-    tools = PlanTools(make_session(library, index))
+    tools = PlanTools(make_session(library, index), response_version=1)
     before = tools.propose_plan("open sh0040", {"project": "ORBIT"})
     assert any("<shot>" in s["text"] for s in before["steps"])  # no shot yet
     after = tools.set_slots({"shot": "sh0050"})
@@ -885,7 +891,7 @@ def test_mcp_plan_tools_run_off_the_event_loop_and_tell_the_host(library, index)
     from clew.mcp_server import register_planning
 
     seen: list[tuple[bool, str]] = []
-    tools = PlanTools(make_session(library, index))
+    tools = PlanTools(make_session(library, index), response_version=1)
     server: MCPServer[None] = MCPServer(name="t")
 
     def changed() -> None:
@@ -924,7 +930,7 @@ def test_mcp_rejection_and_correction_replace_the_selected_steps(library, index,
     itemizer = GuidedSplitter() if guided else SimpleNamespace(itemize=lambda r: INTENTS)
     planner = make_planner(library, index, itemizer=itemizer)
     session = Session(planner, PlanTracker(driver), SimpleNamespace())
-    tools = PlanTools(session)
+    tools = PlanTools(session, response_version=1)
     server: MCPServer[None] = MCPServer(name="t")
     published = []
     register_planning(server, tools, lambda: published.append(tools.show_plan()))
@@ -1013,7 +1019,7 @@ def test_revising_an_uncovered_request_preserves_each_explicit_record(rejected: 
     driver = FakeDriver(observed)
     tools = PlanTools(Session(
         planner, PlanTracker(driver, library=planner.lib), None, use_example_defaults=True,
-    ))
+    ), response_version=1)
     previous = tools.propose_plan("Give me the three summaries")
     assert previous["covered"] is False
 

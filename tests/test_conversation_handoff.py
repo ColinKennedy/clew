@@ -43,7 +43,7 @@ def host_for(case):
     driver = Driver(case.project, case.start)
     p = copy(case.project.planner)
     p.itemizer = p.judge = p.batch_judge = NoModel()
-    tools = PlanTools(Session(p, PlanTracker(driver, library=p.lib), NoModel()))
+    tools = PlanTools(Session(p, PlanTracker(driver, library=p.lib), NoModel()), response_version=1)
     # Give even a partial route ample opportunity to run. It must not start.
     tools.configure_auto_run(10)
     return tools, driver
@@ -316,7 +316,7 @@ def test_named_stop_actions_are_ordinary_commands(command):
 def test_host_retry_still_has_to_resolve_the_exact_record_and_respect_a_pin():
     p = planner(PICK, PLAY, check=resolve)
     driver = FakeDriver(SCREEN)
-    tools = PlanTools(Session(p, PlanTracker(driver, library=p.lib), NoModel()))
+    tools = PlanTools(Session(p, PlanTracker(driver, library=p.lib), NoModel()), response_version=1)
     tools.configure_auto_run(10)
     original = "I think the song was Ab3 or Ab4, play the preview for the newer one"
     first = tools.propose_plan(original)

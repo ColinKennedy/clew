@@ -28,7 +28,7 @@ def setup(steps: Sequence[Step], *, stepwise: bool = True) -> tuple[PlanTools, F
     return PlanTools(Session(
         Planner(library, SearchIndex.build(library)),
         PlanTracker(driver, stepwise=stepwise), FakeGapFiller(driver),
-    )), driver
+    ), response_version=1), driver
 
 
 def test_auto_run_default_and_session_override() -> None:

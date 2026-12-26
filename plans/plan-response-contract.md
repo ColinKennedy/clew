@@ -1,7 +1,7 @@
 # A consistent response for planning tools
 
 The [version 2 contract](../docs/planning.md#choose-a-planning-response-version)
-implements this plan alongside the default version 1 interface. The
+is the default. Hosts can opt into version 1 for compatibility. The
 [recovery design](../docs/design/host-recovery-plan.md) describes the
 behavior of both versions.
 
@@ -162,8 +162,8 @@ clarification remains a normal tool response.
 ## Compatibility and verification
 
 1. Build one typed response model and serialize it through the Python
-   and MCP boundaries. Keep the existing wire format as the default
-   for current clients while a versioned interface is evaluated.
+   and MCP boundaries. Use version 2 by default and allow
+   existing clients to select version 1 explicitly.
 2. Test each command followed by both reads. Compare snapshots, current
    issues, question IDs, step numbers and actual driver calls. Check
    cancellation, mixed coverage, detours, denied-plan isolation, stale
@@ -194,6 +194,8 @@ each step once. No model or human grading was involved.
 | 1 | 854 | 290 | 1,046 |
 | 50 | 14,606 | 2,821 | 15,230 |
 
-The cost is largest for frequent status polling. Version 2 favors a
-complete snapshot for safe replacement. A compact projection would
-need its own merge rules.
+Asking for the full plan costs about the same in both versions.
+For a 50-step plan, asking only for progress returns about 3 KB in
+version 1 and 15 KB in version 2. Version 2 sends all the steps each
+time, so the host can replace its previous copy. A host that checks
+progress often receives the same step descriptions repeatedly.

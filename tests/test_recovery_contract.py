@@ -60,7 +60,7 @@ def tools_for(driver, steps=None):
     planner = SimpleNamespace(
         lib=SimpleNamespace(scenarios={"demo": scenario}), plan_request=lambda *a, **kw: plan,
     )
-    tools = PlanTools(Session(planner, PlanTracker(driver), SimpleNamespace()))
+    tools = PlanTools(Session(planner, PlanTracker(driver), SimpleNamespace()), response_version=1)
     tools.configure_auto_run(0)
     return tools
 

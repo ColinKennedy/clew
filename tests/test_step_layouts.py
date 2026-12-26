@@ -105,7 +105,7 @@ class Run:
             ),
             self.filler, layouts=StepLayoutFile(folder), **options,  # type: ignore[arg-type]
         )
-        self.tools = PlanTools(self.session)
+        self.tools = PlanTools(self.session, response_version=1)
         steps = [library["review"].steps[i] for i in only]
         self.session.start_plan(Plan(
             tuple(VERBS[i] for i in only),
@@ -558,7 +558,7 @@ def test_a_review_closes_unsaved_or_when_the_plan_moves_on(tmp_path: Path) -> No
 def test_a_host_without_a_store_has_no_layout_tools(tmp_path: Path) -> None:
     run = Run(tmp_path)
     session = Session(run.planner, run.session.tracker, run.filler)
-    tools = PlanTools(session)
+    tools = PlanTools(session, response_version=1)
     assert not {"review_layout", "prefer_layout"} & {tool.name for tool in tools.definitions()}
     with pytest.raises(ToolFailure, match="does not save layouts"):
         tools.review_layout()
@@ -594,6 +594,7 @@ def test_the_mcp_server_offers_the_layout_tools(tmp_path: Path) -> None:
     assert StepLayoutFile(tmp_path).load()["review/s3"].changes == (WidgetChange(SHOW, "notes"),)
     assert call("use_original_layout", {"step": 3}) == {"removed": 1}
     plain = build_server(AuthoringTools(), plan=PlanTools(
-        Session(run.planner, run.session.tracker, run.filler)
+        Session(run.planner, run.session.tracker, run.filler),
+        response_version=1,
     ))
     assert "prefer_layout" not in {tool.name for tool in asyncio.run(plain.list_tools())}

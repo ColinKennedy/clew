@@ -28,19 +28,19 @@ def mixed_tools():
 def test_uncovered_occurrences_survive_approval_and_clear_individually():
     tools, driver = mixed_tools()
     proposal = tools.propose_plan("open and export twice")
-    assert [p["intent_index"] for p in proposal["issues"]] == [2, 3]
+    assert [p["details"]["intent_index"] for p in proposal["issues"]] == [2, 3]
     assert tools.plan_status()["issues"] == proposal["issues"]
     first = tools.approve_plan()
-    assert first["uncovered_intents"] == ["export", "export"]
+    assert first["plan"]["matching"]["uncovered_intents"] == ["export", "export"]
     assert first["issues"] == tools.show_plan()["issues"] == tools.plan_status()["issues"]
     gap, later = first["issues"]
-    assert gap["code"] == "gap_unverified" and gap["detail"] == "Choose a destination"
-    assert gap["yes_effect"] == "skip_if_still_unverified"
-    assert later["step"] == 3
-    assert tools.show_plan()["gaps"][0]["detail"] == gap["detail"]
-    assert tools.answer_plan(True)["uncovered_intents"] == ["export"]
+    assert gap["code"] == "gap_unverified" and gap["details"]["detail"] == "Choose a destination"
+    assert gap["details"]["yes_effect"] == "skip_if_still_unverified"
+    assert later["details"]["step"] == 3
+    assert tools.show_plan()["plan"]["gaps"][0]["detail"] == gap["details"]["detail"]
+    assert tools.answer_plan(True)["plan"]["matching"]["uncovered_intents"] == ["export"]
     assert tools.answer_plan(True)["issues"] == []
-    assert tools.show_plan()["uncovered_intents"] == []
+    assert tools.show_plan()["plan"]["matching"]["uncovered_intents"] == []
     assert len(driver.executed) == 1
 
 
@@ -61,10 +61,10 @@ def test_missing_fact_after_detour_identifies_the_action_and_can_recover():
     result = tools.advance_plan()
     issue, = result["issues"]
     assert issue["code"] == "missing_requirement"
-    assert issue["missing_facts"] == [str(required)]
-    assert issue["target"]["source"] == "app.Monitor"
-    assert issue["yes_effect"] == "recheck_only"
-    assert "Skip" not in result["question"]
+    assert issue["details"]["missing_facts"] == [str(required)]
+    assert issue["details"]["target"]["source"] == "app.Monitor"
+    assert issue["details"]["yes_effect"] == "recheck_only"
+    assert "Skip" not in result["plan"]["question"]["text"]
     driver.user(show=["other"], add=[required])
     assert tools.answer_plan(True)["issues"] == []
     assert not driver.executed

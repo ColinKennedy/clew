@@ -135,5 +135,6 @@ def test_host_sees_why_the_route_stopped_without_parsing_a_trace():
     result = tools.propose_plan(OPEN)
     assert result["issues"] == tools.show_plan()["issues"] == tools.plan_status()["issues"]
     assert result["issues"][0]["code"] == "blocked_by_pin"
-    assert "unpin" in result["guidance"] and "your own tools" not in result["guidance"]
+    guidance = result["issues"][0]["guidance"]
+    assert "unpin" in guidance and "your own tools" not in guidance
     assert not driver.executed

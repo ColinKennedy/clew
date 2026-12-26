@@ -542,7 +542,7 @@ def test_no_suggestion_asks_for_each_missing_value_once_and_checks_each_answer()
 def test_plan_card_reports_only_the_record_needed_at_the_open_choice() -> None:
     driver = FakeDriver(ObservedState(visible=SCREEN.visible))
     session = empty_session(driver, Chooser(driver, None))
-    tools = PlanTools(session)
+    tools = PlanTools(session, response_version=1)
     session.turn(Turn.NEW, REQUEST)
 
     def input_needed(slot):
@@ -659,7 +659,7 @@ def test_choice_waits_for_data_after_a_detour_then_rechecks_the_selected_parent(
         session.advance()
     state = session.state
     assert state and state.status is PlanStatus.WAITING
-    [gap] = PlanTools(session).show_plan()["gaps"]
+    [gap] = PlanTools(session, response_version=1).show_plan()["gaps"]
     assert gap["step"] == 1 and gap["deferred_slots"] == ["song"]
     assert gap["waiting_for"] == [str(ready)] and not gap["slots"]
     session.advance()
