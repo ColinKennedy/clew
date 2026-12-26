@@ -241,6 +241,11 @@ a splitter or judge. It still required review.
 
 ## Other design decisions
 
+[Returning to a configured render](../planning.md#returning-to-a-configured-render)
+restores the host view while job state and execution progress stay live.
+The [acceptance test](../../tests/test_render_history.py) checks collapsed
+controls, a completed job and a repeat request.
+
 | Problem | Decision and limits |
 |---|---|
 | Authors may want to require specific warnings before repeating an action. | [Gherkin repeat policy](host-recovery-plan.md#strict-lint-for-repeat-prompts) allows a generic warning by default. `clew lint --strict` requires the warning, confirmation label and tooltip on protected actions. |
