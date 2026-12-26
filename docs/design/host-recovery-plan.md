@@ -17,7 +17,12 @@ Both reads report the same open question and issues. `show_plan` includes
 every step. `plan_status` includes the count and only the active step.
 The optional [status callback](../planning.md#check-progress-or-receive-updates)
 sends that same short reply when progress changes, including after a
-host reports that a job has finished. A step's `key` tracks its occurrence
+host reports that a job has finished.
+[MCP subscribers](../planning.md#subscribe-to-plan-changes-over-mcp)
+receive the URI of the changed read. They fetch its latest value before
+acting. The server compares each watched reply once per operation, even
+if several clients watch it. An unchanged observation sends nothing.
+A step's `key` tracks its occurrence
 within the revision even when a repair inserts steps and changes display
 numbers. The host uses the current one-based number for navigation.
 A denied plan keeps its archive ID. A failed correction of that archive

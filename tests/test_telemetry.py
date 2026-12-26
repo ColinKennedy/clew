@@ -543,6 +543,36 @@ def test_proposing_and_replanning_have_spans() -> None:
     assert "clew.state.change" in changes
 
 
+def test_mcp_resource_read_and_change_spans() -> None:
+    import asyncio
+
+    pytest.importorskip("mcp")
+    from mcp.client import Client
+
+    from clew import PlanTools
+    from clew.mcp_server import build_server
+    from test_recovery_contract import Host, tools_for
+
+    tools = PlanTools(tools_for(Host()).session)
+    server = build_server(AuthoringTools(), plan=tools)
+    uri = "clew://plan/status"
+
+    async def exercise() -> None:
+        async with (
+            Client(server) as client,
+            client.listen(resource_subscriptions=[uri]) as stream,
+        ):
+            await client.read_resource(uri)
+            tools.propose_plan("send")
+            await asyncio.wait_for(anext(stream), 5)
+
+    _EXPORTER.clear()
+    asyncio.run(exercise())
+    for name in ("clew.mcp.plan_read", "clew.mcp.plan_updated"):
+        [record] = [s for s in finished() if s.name == name]
+        assert record.attributes and record.attributes["resource.uri"] == uri
+
+
 def test_host_status_notification_span() -> None:
     from clew import PlanTools
     from test_recovery_contract import Host, tools_for

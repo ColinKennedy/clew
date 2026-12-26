@@ -659,6 +659,36 @@ cannot advance it. A callback failure logs a warning and leaves the
 command result intact. Use the command reply for its outcome and events.
 The existing `register_planning(..., on_change=...)` callback is separate.
 
+### Subscribe to plan changes over MCP
+
+Both `register_planning(server, tools)` and `build_server(authoring, plan=tools)`
+publish two read-only JSON resources with version 2. Authoring-only servers
+and version 1 tools omit them. Each URI refers to the registered session.
+Only share a planning server with clients allowed to read that session.
+
+| Resource URI | Same response as | When to use it |
+|---|---|---|
+| `clew://plan/status` | `plan_status` | Follow progress, questions and issues. |
+| `clew://plan/current` | `show_plan` | Refresh the entire plan card, including bindings and view settings. |
+
+1. Check that the client and transport support MCP `subscriptions/listen`
+   (2026-07-28) and that the server advertises `resources.subscribe`.
+   Otherwise, keep using `plan_status` and `show_plan`.
+2. Include one or both URIs in `notifications.resourceSubscriptions`.
+   In the Python SDK use `client.listen(resource_subscriptions=[uri])`.
+   After acknowledgment, read the resource once for its initial value.
+3. On `notifications/resources/updated`, read the named URI again with
+   `resources/read`. Multiple changes may share one notification. The
+   host decides when to involve the chatbot. Reading never advances a step.
+4. Close the listen stream to unsubscribe. After reconnecting, subscribe
+   and read again. The server does not replay missed updates.
+
+For example, when a review finishes the host calls `tools.external_update()`.
+If ClewKit offers to resume, a status subscriber receives a notification for
+`clew://plan/status` and reads the open question. No job ID or question text
+travels in the notification itself. A view preference change can update
+`clew://plan/current` without disturbing the status subscriber.
+
 ### Encouraging the AI to plan
 
 An AI often skips a tool when nothing says when to use it. Call
