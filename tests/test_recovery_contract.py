@@ -189,3 +189,45 @@ def test_mcp_repeat_roundtrip():
 
     asyncio.run(exercise())
     assert len(driver.calls) == 1
+
+
+def test_manual_submission_waits_for_the_right_receipt_without_a_second_click():
+    driver = Host()
+    submit, inspect = generated_steps()
+    tools = tools_for(driver, (replace(submit, user_input=True), inspect))
+    tools.propose_plan("send", {"shot": "sh0030"})
+    result = tools.approve_plan(run_through=True)
+    issue, = result["issues"]
+    assert issue["code"] == "waiting"
+    assert tools.advance_plan()["issues"] == [issue]
+    assert not driver.calls
+    driver.receipt = StepReceipt(
+        issue["attempt_id"], {"shot": "sh0030"},
+        frozenset({Fact.of("created", job="42")}), {"job": "42"},
+    )
+    assert tools.recheck_plan()["bindings"]["job"] == "42"
+    assert not driver.calls
+    tools.advance_plan()
+    assert all(s.id != "submit" for s in driver.calls)
+
+
+def test_manual_repeat_requires_a_new_result_transition_or_receipt():
+    from fakes import FakeDriver
+
+    ready = Fact.of("saved", item="note")
+    step = Step(
+        "save", action="save note", results_in=frozenset({ready}),
+        repeatable=False, user_input=True,
+    )
+    driver = FakeDriver()
+    tools = tools_for(driver, (step,))
+    tools.propose_plan("save")
+    first = tools.approve_plan(run_through=True)
+    assert first["issues"][0]["code"] == "waiting"
+    driver.user(add=[ready])
+    assert tools.recheck_plan()["status"] == "done"
+    warning = tools.continue_at_step(1)
+    assert warning["question_kind"] == "confirm_repeat"
+    tools.answer_plan(True, warning["question_id"])
+    assert tools.recheck_plan()["issues"][0]["code"] == "waiting"
+    assert not driver.executed

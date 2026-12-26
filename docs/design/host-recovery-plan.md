@@ -9,7 +9,7 @@ The host needs to answer three questions before taking another action.
 What prevented progress? Could the last action already have happened?
 What can the host do without repeating work or overriding the user?
 
-## Decision for review
+## Repeat protection decision
 
 **Keep `reuse:` out of the initial design.** Put repeat protection and
 its wording in Gherkin. [Strict lint](#strict-lint-for-repeat-prompts)
@@ -105,7 +105,7 @@ actions or a process crash without durable host evidence.
 
 ### What if the user goes back after a confirmed action?
 
-This is a separate proposal for review alongside PR 1. A step can ask
+PR 1 implements the repeat guard. A step can ask
 the host driver to click Submit. The host runs the action and reports
 what it observes. ClewKit decides whether to dispatch the step again.
 
@@ -155,7 +155,7 @@ Feature: Render a shot
       | sh0010 |
 ```
 
-These are proposed ClewKit directives, like `# example:`. The
+These are ClewKit directives, like `# example:`. The
 [loader](../../src/clew/loader.py) and [writer](../../src/clew/writer.py)
 already handle anchored comments. The action's doc string remains its
 ordinary tip. Keep confirmation text out of search and fact parsing.
@@ -285,10 +285,10 @@ author a simple protected step with no creation fact.
 In this example, `submit-render` is the step ID. The other names are
 data slots chosen by the scenario author. They are not reserved words.
 The example assumes a scenario outline with input columns `shot`,
-`frames` and `preset`, plus a proposed host-provided output named `job`.
+`frames` and `preset`, plus a host-provided output named `job`.
 Use the same `<slot>` spelling in Gherkin and in YAML references.
 Examples headers and runtime binding keys keep their existing bare names.
-The following proposed pair illustrates the new output rule. The
+The following pair illustrates the new output rule. The
 existing render fixture does not declare these slots.
 
 ```gherkin examples/recovery/reuse.feature
@@ -365,8 +365,9 @@ The host must verify the association and actual settings from app data.
 ClewKit compares the original values with the current request and
 checks the required outputs. Keep the result scoped to the occurrence.
 Never guess from the latest job for a shot. Without a reliable link
-or adapter, keep the repeat prompt. The exact Python API and how later
-steps consume outputs remain open for review.
+or adapter, keep the repeat prompt. Use [ResultProvider and StepReceipt](../planning.md#verify-a-previous-result)
+to bind verified outputs for later steps. The JSON above represents the
+host record. The Python receipt carries the corresponding facts.
 
 #### Could Gherkin supply the reuse inputs?
 
@@ -535,7 +536,7 @@ mixed rejection list. Record the blocker at the failed check. Establish
 the exact equivalence rule with positive and negative offline fixtures
 before enabling it. Broad changes to ranking thresholds are out of scope.
 
-## Shared contract for review
+## Shared contract
 
 PR 1 introduces the common shape and only its own reasons. Each later PR
 adds its own codes, behavior, documentation and tests. Keep existing
@@ -602,13 +603,13 @@ callable method or authorize importing a class, clicking a control or
 bypassing a pin. Target reporting itself requires no new setting or schema change. Test aliases,
 inline sources, missing sources and two scenarios that reuse a short ID.
 
-## Proposed stack
+## PR stack
 
 Six PRs, three cases each. PR 1 contains this plan, the investigation,
 the shared contract and the first group. Branch each later worktree from
 the previous PR under the owning Git directory's `.my_worktrees`. Keep
 each case in a separate commit where feasible. No standalone planning
-or infrastructure PR. Wait for review of this draft before implementation.
+or infrastructure PR.
 
 The following are **response excerpts**. Each shows the fields relevant
 to that case. Some cases are normal pauses. Treating every pause as a
@@ -957,6 +958,23 @@ A declared asynchronous result is still pending. This is normal progress.
 }
 ```
 
+For manual submission the host associates the user's click with this
+attempt. Recheck when the receipt arrives. Never dispatch a second click.
+
+```json examples/recovery/manual-wait.json
+{
+  "issues": [{
+    "code": "waiting",
+    "step": 5,
+    "ref": "render/submit",
+    "attempt_id": "a17",
+    "target": {"widget": "render", "element": "submit", "source": "app.Render"},
+    "next": "wait",
+    "guidance": "Wait for the user's action and check its receipt. Do not run it."
+  }]
+}
+```
+
 #### `planning_busy`
 
 The session is waiting for host code.
@@ -1130,10 +1148,10 @@ Run `uv run --offline --extra mcp pytest -qs benchmarks/recovery` for
 the 16 experimental checks. Counts represent repeated state combinations,
 not independent tasks. These are diagnostic probes for the original
 runtime, not regression assertions that unsafe behavior should persist.
-The proposed controls still need implementation tests for each row in
+At that stage the controls still needed implementation tests for each row in
 the opening table, including concurrent cards, retained revisions,
 manual and filler results, changed permissions and delayed callbacks.
-No experiment supplied a real output binding through a production API.
+The original experiments used simulations. The [implementation tests](../../tests/test_recovery_contract.py) now exercise output binding through the public API.
 
 ### Follow-up question — when would a list change the decision?
 
@@ -1260,3 +1278,23 @@ original numbering. An archived correction cannot change another active
 request. A mixed correction that did apply remains runnable. See
 [revision tests](../../tests/test_plan_review.py). The combined run
 with coverage and request evidence passed 537 tests.
+
+### PR 6 — waits, busy sessions and invalid arguments
+
+The [tool tests](../../tests/test_tool_issues.py) cover both status
+readers, detours, re-entry and malformed arguments. The SDK initially
+prefixed JSON errors with text, which prevented direct decoding. The
+MCP adapter now returns JSON text for these failures. Bounds checks
+reject negative positions before dispatch. The first wait test used
+the derived look target as a constructor argument. Using the authored
+explanation target verified that the issue includes the QML source.
+
+A protected manual step could remain blocked after the user acted.
+The tracker now associates the wait with an attempt and checks for
+a receipt or a newly satisfied declared result. Generated IDs always
+need a receipt. An old result still visible after confirmation cannot
+prove a second action. The [manual tests](../../tests/test_recovery_contract.py)
+exercise both paths without dispatching a click. All 19 focused tests
+passed. The earlier broad run excluding documentation passed 3,885
+tests with 15 skips before the two manual regressions were added.
+Host-specific receipt verification remains the adapter's responsibility.

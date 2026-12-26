@@ -10,7 +10,9 @@ Step numbers in these tools start at 1, as a user sees them in a list. (``Sessio
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping, Sequence
+from inspect import signature
 from typing import NotRequired, TypedDict, get_args
 
 from clew._coverage import gap_issue, remaining
@@ -25,10 +27,19 @@ from clew.phrases import has_named_owner
 from clew.planning import Plan, PlannedStep, Planner, RevisionNeedsGuidance
 from clew.session import PreviousStepAction, Proposal, RevisionFeedback, Session
 from clew.telemetry import span, state_change, traced
-from clew.tracking import EventKind, GapRequest, StepProgress, TrackerEvent, TrackerState
+from clew.tracking import (
+    EventKind,
+    GapRequest,
+    PlanStatus,
+    StepProgress,
+    TrackerEvent,
+    TrackerState,
+)
 from clew.visibility import Feature, visible_to
 
 __all__ = ["PlanIssue", "PlanTools", "planning_guide"]
+
+_log = logging.getLogger(__name__)
 
 
 class PlanIssue(TypedDict):
@@ -94,6 +105,8 @@ def _decision(session: Session, state: TrackerState) -> dict[str, object]:
         if step and (target := step.action_target or step.look_target):
             issue["target"] = target_details(target, state.bindings)
         issues.append(issue)
+    if not issues:
+        issues = _waiting_issues(state)
     effect = issues[0].get("yes_effect") if issues and question else None
     if question and not effect:
         effect = {
@@ -380,6 +393,96 @@ def _gaps_json(
     return gaps
 
 
+def _waiting_issues(state: TrackerState) -> list[dict[str, object]]:
+    """Report a pending observation while waiting or on a detour, never after arrival."""
+    def location(index: int) -> dict[str, object]:
+        planned = state.steps[index].planned
+        details: dict[str, object] = {"step": index + 1, "ref": planned.ref}
+        if planned.step and (target := planned.step.action_target or planned.step.look_target):
+            details["target"] = target_details(target, state.bindings)
+        return details
+
+    if state.current is not None and state.status in (PlanStatus.ACTIVE, PlanStatus.PAUSED):
+        tracked = state.steps[state.current]
+        attempt = state.attempts.get(tracked.key)
+        if attempt and attempt.get("manual"):
+            return [{
+                "code": "waiting", "next": "wait", **location(state.current),
+                "attempt_id": attempt["id"],
+                "guidance": "Wait for the user's action and check its receipt. Do not run it.",
+            }]
+    if not state.waiting_for or state.status not in (PlanStatus.WAITING, PlanStatus.PAUSED):
+        return []
+    issue: dict[str, object] = {
+        "code": "waiting",
+        "waiting_for": sorted(map(str, state.waiting_for)),
+        "next": "wait",
+        "guidance": "Wait for the pending result. Do not start the action again.",
+    }
+    # A final asynchronous action can finish dispatch before its results arrive.
+    index = state.current
+    if index is None:
+        key = state.last_done
+        index = next((i for i, step in enumerate(state.steps) if step.key == key), None)
+    if index is not None:
+        issue.update(location(index))
+    return [issue]
+
+
+def _invalid_input(tool: str, guidance: str, **evidence: object) -> ToolFailure:
+    """Attach only known-safe argument evidence, never raw request or plugin text."""
+    return ToolFailure(guidance, issue={
+        "code": "invalid_input", "tool": tool, "next": "correct_input",
+        "guidance": guidance, **evidence,
+    })
+
+
+def _step_number(
+    tool: str, value: object, *, argument: str = "step", count: int | None = None,
+) -> int:
+    """Keep one-based numbers at the tool boundary. Never coerce booleans or floats."""
+    if type(value) is not int:
+        raise _invalid_input(tool, f"{argument} must be an integer.", argument=argument)
+    if count == 0:
+        raise _invalid_input(tool, "There are no steps to choose. Refresh the plan.")
+    if value < 1 or (count is not None and value > count):
+        bounds = {"allowed_range": [1, count]} if count is not None else {}
+        guidance = (
+            f"Refresh the plan and choose a step from 1 to {count}."
+            if count is not None else f"{argument} must be at least 1."
+        )
+        raise _invalid_input(tool, guidance, argument=argument, received=value, **bounds)
+    return value
+
+
+def _validate_call(
+    name: str, handler: Handler, args: tuple[object, ...], kwargs: Mapping[str, object],
+    props: Mapping[str, object], required: Sequence[str],
+) -> None:
+    """Reject malformed tool arguments before calling any host code.
+
+    A TypeError inside the implementation is a separate failure and must propagate.
+    """
+    try:
+        supplied = signature(handler).bind(*args, **kwargs)
+    except TypeError as error:
+        raise _invalid_input(name, f"{name}: {error}") from error
+    types = {
+        "integer": int, "boolean": bool, "string": str, "object": Mapping, "array": Sequence,
+    }
+    for key, value in supplied.arguments.items():
+        schema = props.get(key)
+        if not isinstance(schema, Mapping) or (value is None and key not in required):
+            continue
+        kind = schema.get("type")
+        if kind in types and (
+            not isinstance(value, types[kind])
+            or (kind == "integer" and isinstance(value, bool))
+            or (kind == "array" and isinstance(value, str | bytes))
+        ):
+            raise _invalid_input(name, f"{key} must be {kind}.", argument=key)
+
+
 class PlanTools:
     """Review and run a plan through a ``Session``."""
 
@@ -524,8 +627,21 @@ class PlanTools:
         """Re-plan using rejected steps, a correction or a UI preference. For a route-only
         correction, send rejected_steps=[] and replacement ui_preferences. Send [] to clear them."""
         with self.session.lock:
+            count = None
+            if denied_plan is None:
+                if self.session.proposal is not None:
+                    count = len(self.session.proposal.plan.steps)
+                elif self.session.state is not None:
+                    count = len(self.session.state.steps)
+            if isinstance(rejected_steps, str | bytes) or not isinstance(rejected_steps, Sequence):
+                raise _invalid_input(
+                    "revise_plan", "Send a list of step numbers.", argument="rejected_steps"
+                )
+            indexes = tuple(
+                _step_number("revise_plan", n, argument="rejected_steps", count=count) - 1
+                for n in rejected_steps
+            )
             try:
-                indexes = tuple(int(n) - 1 for n in rejected_steps)
                 proposal = self.session.revise(
                     indexes, note,
                     revised_intents=revised_intents, require_guidance=True,
@@ -587,7 +703,19 @@ class PlanTools:
         """Continue the plan at step N (1-based) from wherever the user is now, even after
         a detour. Earlier pending steps are skipped; only what step N needs is fixed."""
         try:
-            return self._run(self.session.jump_to(int(step) - 1))
+            with self.session.lock:
+                state = self.session.state
+                count = len(state.steps) if state is not None else None
+                number = _step_number("continue_at_step", step, count=count)
+                return self._run(self.session.jump_to(number - 1))
+        except ToolFailure as error:
+            issues = error.issues
+            _log.warning(
+                "continue_at_step rejected step %s (%s)",
+                step if type(step) is int else "<invalid>",
+                issues[0].get("code", "tool_failure") if issues else "tool_failure",
+            )
+            raise
         except (ValueError, IndexError) as error:
             raise ToolFailure(str(error)) from error
 
@@ -602,7 +730,7 @@ class PlanTools:
     def view_plan_step(self, step: int) -> dict[str, object]:
         """Show a numbered step adaptively and save its first preview if supported."""
         try:
-            self.session.views.show(step)
+            self.session.views.show(_step_number("view_plan_step", step))
         except (ValueError, RuntimeError) as error:
             raise ToolFailure(str(error)) from error
         return self.show_plan()
@@ -610,7 +738,7 @@ class PlanTools:
     def restore_step_view(self, step: int) -> dict[str, object]:
         """Restore the first preview of a numbered step."""
         try:
-            self.session.views.restore_preview(step)
+            self.session.views.restore_preview(_step_number("restore_step_view", step))
         except ValueError as error:
             raise ToolFailure(str(error)) from error
         return self.show_plan()
@@ -872,11 +1000,13 @@ class PlanTools:
         """Run one tool by name (for hosts that dispatch tool calls themselves)."""
         for tool in self.definitions():
             if tool.name == name:
-                try:
-                    return tool.handler(**dict(arguments or {}))
-                except TypeError as error:
-                    raise ToolFailure(f"{name}: {error}") from error
-        raise ToolFailure(f"no tool {name!r}")
+                if arguments is not None and (
+                    not isinstance(arguments, Mapping)
+                    or any(not isinstance(key, str) for key in arguments)
+                ):
+                    raise _invalid_input(name, "Send a mapping of named arguments.")
+                return tool.handler(**dict(arguments or {}))
+        raise _invalid_input(name, f"no tool {name!r}")
 
     def definitions(self) -> list[ToolDef]:
         """Plain tool definitions: add them to any MCP server or agent."""
@@ -891,6 +1021,7 @@ class PlanTools:
 
             def traced_handler(*args: object, **kwargs: object) -> dict[str, object]:
                 with span(f"clew.tool.{name}", clew_tool_name=name):
+                    _validate_call(name, handler, args, kwargs, props, required)
                     try:
                         return handler(*args, **kwargs)
                     except PlanningBusy as error:

@@ -1,5 +1,9 @@
 # Reporting blocked requests to the host
 
+This investigation describes the baseline. See the [recovery plan and
+implementation results](host-recovery-plan.md#implementation-results)
+for the changes and remaining limits.
+
 A chatbot needs to know whether to stop, ask, wait or try another route.
 For example, after “Play this version, actually stop”, treating a declined
 plan as permission to play via a different tool would defeat the correction.

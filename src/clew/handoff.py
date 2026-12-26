@@ -25,6 +25,13 @@ such as a click during a quick lookup, normally gets its turn within this time."
 class PlanningBusy(ValueError):
     """A planning call arrived while the session waits for a plugin or driver to finish."""
 
+    def __init__(self, message: str, *, operation: str = "plugin") -> None:
+        super().__init__(message)
+        self.issues: list[dict[str, object]] = [{
+            "code": "planning_busy", "operation": operation,
+            "next": "finish_plugin", "guidance": message,
+        }]
+
 
 class _Held(threading.local):
     """The session locks the current thread holds, outermost first."""
@@ -73,7 +80,8 @@ class SessionLock:
             raise PlanningBusy(
                 f"ClewKit is waiting for its {name.rpartition('.')[2].replace('_', ' ')} step to"
                 " finish, so planning tools are unavailable. If you are doing that step, finish it"
-                " with your other tools. Do not call a planning tool again until it is done."
+                " with your other tools. Do not call a planning tool again until it is done.",
+                operation=name.rpartition(".")[2],
             )
 
 

@@ -593,6 +593,40 @@ waits up to a second for its turn first. Direct Python calls raise
 `clew.handoff.PlanningBusy`. Tell your gap-filling AI not to plan, so it doesn't
 waste a call finding out.
 
+### Responding to waits and rejected tool calls
+
+A pending result appears in the plan's `issues` with code `waiting`,
+the observed facts still needed in `waiting_for` and a one-based step
+number when known. Wait for the existing work. A detour may leave the
+plan paused while those facts are outstanding. Once they arrive, respect
+any offer to resume. When a target is known, `target` identifies the
+widget and includes its authored source and element when available.
+
+For a protected manual action or one producing a generated ID, use the
+`attempt_id` on the waiting issue to associate the user's action with
+its result. Call `recheck_plan` when the host has evidence. This checks
+the result without clicking the button. With no generated ID, the tracker
+can also accept all declared results becoming true if at least one was
+missing when the wait began. A result already present at the start of
+the wait cannot prove a new submission. For generated IDs, provide a
+[verified receipt](#verify-a-previous-result).
+
+A failed call leaves the plan unchanged when the session is busy or an
+argument is rejected before execution. In Python, inspect `issues` on
+`PlanningBusy` or `ToolFailure`. For example, a request to continue at
+step 8 of a four-step plan gives `invalid_input` with `argument` set to
+`step`, `received` set to 8 and `allowed_range` set to `[1, 4]`. Read
+the latest plan before choosing a valid step. Step numbers must be
+integers. A `planning_busy` issue names the current `operation`. Finish
+that operation before issuing another planning call.
+
+These errors belong to the failed call. They never become pending issues
+on the plan. The server from `build_server` keeps the MCP error status
+and carries the `issues` array in a JSON object in the error text.
+If you register the tools on another server, its SDK controls argument
+validation before dispatch and may prefix handler errors with tool names.
+Keep a fallback for errors without structured details.
+
 ### Continuing and restoring a view
 
 Use `advance_plan()` to take the next step from the user's current screen.
