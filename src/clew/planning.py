@@ -43,11 +43,22 @@ from clew._commands import CommandIndex
 from clew._korean import is_korean
 from clew._nearest import Nearest
 from clew._phrase_text import withdrawn
+from clew._route_issues import target_details
 from clew.binding import bind_step, slots_of
 from clew.config import EXPERIMENTAL_CATEGORIES, Matching, RankingConfig, RankingConfigData
 from clew.handoff import outside
 from clew.index import Embedder, ExampleVectors, SearchIndex
-from clew.model import WILDCARD, Fact, ObservedState, Pin, Scenario, Screen, Step, WidgetChange
+from clew.model import (
+    WILDCARD,
+    Fact,
+    ObservedState,
+    Pin,
+    Scenario,
+    Screen,
+    Step,
+    Target,
+    WidgetChange,
+)
 from clew.phrases import (
     Inspection,
     PhraseIndex,
@@ -330,6 +341,32 @@ _HANDOFF_REASONS = {
 
 
 @dataclass(frozen=True)
+class _PinBlock:
+    """The actual lock that stopped a specific action or layout change."""
+
+    pin: Pin
+    target: Target
+    ref: str
+
+    def evidence(self) -> dict[str, object]:
+        return {"pin": self.pin.to_json(), "target": target_details(self.target), "ref": self.ref}
+
+
+def _blocking_pin(
+    ref: str, step: Step, changes: Sequence[WidgetChange], pins: Iterable[Pin],
+    lib: Library, cfg: RankingConfig,
+) -> _PinBlock | None:
+    """Keep provenance at the failed check, before trace reasons are flattened to text."""
+    for pin in sorted(pins, key=lambda p: (str(p.target), p.scope.value)):
+        if pin_violations(step, changes, (pin,), lib.content_widgets, cfg.pin_content_facts):
+            for target in (step.action_target, step.explanation_target):
+                if target and target.widget == pin.target.widget:
+                    return _PinBlock(pin, target, ref)
+            return _PinBlock(pin, pin.target, ref)
+    return None
+
+
+@dataclass(frozen=True)
 class Plan:
     intents: tuple[str, ...]
     steps: tuple[PlannedStep, ...]
@@ -361,6 +398,7 @@ class Plan:
     """An explicit withdrawal has no steps to run or send to the host."""
     handoff_reason: str | None = field(default=None, kw_only=True)
     """Why the complete local request failed verification, when known."""
+    _pin_block: _PinBlock | None = field(default=None, kw_only=True, repr=False)
 
     @property
     def handoff(self) -> dict[str, object] | None:
@@ -374,6 +412,8 @@ class Plan:
             "reason": reason,
             "detail": _HANDOFF_REASONS[reason],
             "pins": [{"target": t, "scope": scope} for t, scope in sorted(pins)],
+            **(self._pin_block.evidence()
+               if self._pin_block and reason == "blocked_by_pin" else {}),
         }
 
     @property
@@ -449,6 +489,7 @@ class _Segment:
     items: tuple[_Item, ...]
     spec: _Spec | None = None
     factors: Mapping[str, float] = field(default_factory=dict)
+    block: _PinBlock | None = None
 
 
 @dataclass(frozen=True)
@@ -557,6 +598,8 @@ class _Evaluation:
     transitions: list[float] = field(default_factory=list)
     repeats: int = 0
     pinned: list[str] = field(default_factory=list)
+    block: _PinBlock | None = None
+    goal_mismatch: bool = False
     values: dict[str, float] = field(default_factory=dict)
     ranks: dict[str, int] = field(default_factory=dict)
     base: float = 0.0
@@ -1877,6 +1920,7 @@ class Planner:
             deferred_slots=frozenset(route.deferred_slots) if complete else frozenset(),
             requires_review=complete and any(m.approximate for m in matches),
             handoff_reason=reason,
+            _pin_block=route.block,
         )
 
     def _empty_trace(self, intents: tuple[str, ...]) -> RankingTrace:
@@ -1901,6 +1945,7 @@ class _PhraseRoute:
         self._varying_slots: set[str] = set()
         self.deferred_slots: set[str] = set()
         self.failure = "unverified_route"
+        self.block: _PinBlock | None = None
 
     def delegate(self, matches: Sequence[PhraseMatch]) -> bool:
         """Propose one selection and its read-only consequences without guessing a value."""
@@ -1964,10 +2009,10 @@ class _PhraseRoute:
                     return False
             lib = self.lib
             changes = screen_changes(view, step, lib.targets[owner, sid], frozenset())
-            if pin_violations(
-                step, changes, self.state.pins, lib.content_widgets,
-                self.planner.config.pin_content_facts,
-            ):
+            self.block = _blocking_pin(
+                match.ref, step, changes, self.state.pins, lib, self.planner.config
+            )
+            if self.block:
                 self.failure = "blocked_by_pin"
                 return False
             self.steps.append(
@@ -2187,9 +2232,8 @@ class _PhraseRoute:
         changes = screen_changes(
             screen, step, lib.targets[key], frozenset(pin.target.widget for pin in state.pins)
         )
-        if pin_violations(
-            step, changes, state.pins, lib.content_widgets, self.planner.config.pin_content_facts
-        ):
+        self.block = _blocking_pin(ref, step, changes, state.pins, lib, self.planner.config)
+        if self.block:
             self.failure = "blocked_by_pin"
             return False
         self.steps.append(
@@ -2548,7 +2592,10 @@ class _Run:
                 result = self.search(previous)
         if declined or any(g.role == StepRole.INTENT for g in result.gaps):
             # A later unsupported clause invalidates the entire route, including its prefix.
+            block = result._pin_block if not declined else None
             result = self.p._local((), self.state, request, self.trace is not None, self.intents)
+            if block:
+                result = replace(result, handoff_reason="blocked_by_pin", _pin_block=block)
         if result.trace is not None:
             result.trace["judge_calls"] = self.judge_calls
         return replace(result, matching=matching, batch_called=bool(self.judge_calls))
@@ -2622,6 +2669,9 @@ class _Run:
             lock = lock if held else None
         evaluations = [self._evaluate(spec, beam, held=lock is not None) for spec in specs]
         valid = [e for e in evaluations if not e.pinned]
+        block = self._check_alternatives(evaluations) if self.pins else None
+        if block:
+            valid = [e for e in valid if not e.goal_mismatch]
         active = [f for f in cfg.categories if f != "meaning" or self.meaning]
         if self.surface_scores:
             active.append("ui_preference")
@@ -2686,7 +2736,10 @@ class _Run:
             )
             for e in valid
         ]
-        gap = _Segment(position, 1, cfg.gap_score, (_Item(StepRole.INTENT, position),))
+        gap = _Segment(
+            position, 1, cfg.gap_score, (_Item(StepRole.INTENT, position),),
+            block=block if not valid else None,
+        )
         # An accepted step that still works is never swapped for a gap.
         if lock is None or not valid:
             children.append(
@@ -2702,6 +2755,42 @@ class _Run:
         if self.trace is not None:
             self._trace_expansion(beam, position, evaluations)
         return children
+
+    def _check_alternatives(self, evaluations: list[_Evaluation]) -> _PinBlock | None:
+        """Preserve the strongest retrieved goal when a lock removes it before rank fusion.
+
+        A rejected step or record mismatch can never establish which goal a pin blocked.
+        Compare the final matched action, never a shared prerequisite or a repair step.
+        """
+        eligible = [e for e in evaluations if e.spec.span == 1 and (e.block or not e.pinned)]
+        if not eligible:
+            return None
+        best = max(eligible, key=lambda e: e.spec.strength)
+        if not best.block:
+            return None
+        goal = self.lib.steps[best.spec.scenario, best.spec.step_ids[-1]]
+        for alternative in evaluations:
+            if alternative.pinned:
+                continue
+            # A multi-intent unit cannot escape the check by matching a later action.
+            matched = [
+                item.step for item in alternative.items
+                if item.role == StepRole.MATCH and item.intent == best.spec.start
+                and item.step is not None
+            ]
+            if not matched:
+                alternative.goal_mismatch = True
+                continue
+            step = self.lib.steps[matched[-1]]
+            if goal.results_in:
+                alternative.goal_mismatch = step.results_in != goal.results_in
+            else:
+                alternative.goal_mismatch = (
+                    not (goal.action or goal.look)
+                    or (step.action, step.look, step.results_in)
+                    != (goal.action, goal.look, goal.results_in)
+                )
+        return best.block
 
     def _maybe_judge(self, position: int, ranked: list[_Evaluation]) -> None:
         cfg = self.cfg
@@ -2865,6 +2954,10 @@ class _Run:
                 changes, self.pins, lib.content_widgets, cfg.pin_content_facts,
             )
             if reasons:
+                e.block = _blocking_pin(
+                    f"{spec.scenario}/{step_id}", self._bind_authored(step, intent),
+                    changes, self.pins, lib, cfg,
+                )
                 e.pinned = [f"{step_id}: {r}" for r in reasons]
                 return e
             e.changes += len(changes)
@@ -3082,8 +3175,12 @@ class _Run:
                         )
                     )
         n = len(self.intents)
+        block = next((seg.block for seg in beam.segments if seg.block), None)
         return self._use_typed_names(
-            Plan(self.intents, tuple(steps), beam.score / n if n else 0.0)
+            Plan(
+                self.intents, tuple(steps), beam.score / n if n else 0.0,
+                handoff_reason="blocked_by_pin" if block else None, _pin_block=block,
+            )
         )
 
     def _trace_expansion(self, beam: _Beam, position: int, evaluations: list[_Evaluation]) -> None:
@@ -3112,6 +3209,8 @@ class _Run:
             }
             if e.pinned:
                 row["pin_reasons"] = e.pinned
+            elif e.goal_mismatch:
+                row["status"] = "goal_mismatch"
             else:
                 row.update(
                     {

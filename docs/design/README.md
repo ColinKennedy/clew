@@ -239,6 +239,7 @@ a splitter or judge. It still required review.
 | One external save can satisfy several plans on the same screen. | [Route readiness to all waiting plans and execution to the owner](external-wait-routing.md). Recheck the current revision before continuing. |
 | Replaying a step to revisit a screen could repeat an edit. | [Save views through an optional host provider](plan-view-restore.md). Restore presentation without changing progress. Observe the live screen again before continuing. |
 | The best matching route could use an unwanted panel. | [Rank preferred surfaces](ui-preferences.md) among qualifying routes. Pins and rejections still apply. |
+| A locked shot list could turn an open request into a render proposal. | [Preserve the requested goal when filtering pinned routes](pinned-route-recovery.md) and identify the blocking control in the handoff. |
 | Guided panel changes need the host’s animation timing. | [Use QML panel entrances by default and allow instant traversal](guided-qml-transitions.md). |
 | Widget catalogs duplicated source definitions. | [Check targets in Python and QML](target-schemes.md) using stable aliases. Computed QML names cannot be checked statically. |
 | Target names came from stylesheet colors. | [Name targets by role](target-role-names.md): `action` and `explanation`. Old sidecar keys are rejected with the new name. |

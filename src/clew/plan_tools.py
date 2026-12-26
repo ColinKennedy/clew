@@ -13,11 +13,12 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import NotRequired, TypedDict, get_args
 
+from clew._route_issues import route_issues, target_details
 from clew.authoring import Handler, ToolDef, ToolFailure
 from clew.binding import bind_text, slots_of
 from clew.config import DEFAULT_CATEGORIES, EXPERIMENTAL_CATEGORIES, Matching, RankingConfig
 from clew.handoff import PlanningBusy
-from clew.model import Fact, Step, Target
+from clew.model import Fact, Step
 from clew.phrases import has_named_owner
 from clew.planning import Plan, PlannedStep, Planner, RevisionNeedsGuidance
 from clew.session import PreviousStepAction, Proposal, Session
@@ -42,16 +43,6 @@ class PlanIssue(TypedDict):
     yes_effect: NotRequired[str]  # noqa: DC06 - read by hosts displaying the decision
 
 
-def _target_json(target: Target, bindings: Mapping[str, object]) -> dict[str, str]:
-    """Preserve the sidecar reference alongside the bound runtime address."""
-    result = {"widget": bind_text(target.widget, bindings)}
-    if target.element:
-        result["element"] = bind_text(target.element, bindings)
-    if target.source:
-        result["source"] = target.source
-    return result
-
-
 def _running_issues(state: TrackerState) -> list[dict[str, object]]:
     """Attach the relevant action to the failure without exposing the full scenario."""
     if not state.issue:
@@ -62,7 +53,7 @@ def _running_issues(state: TrackerState) -> list[dict[str, object]]:
         planned = state.steps[number - 1].planned
         issue.setdefault("ref", planned.ref)
         if planned.step and (target := planned.step.action_target or planned.step.look_target):
-            issue.setdefault("target", _target_json(target, state.bindings))
+            issue.setdefault("target", target_details(target, state.bindings))
     return [issue]
 
 
@@ -162,6 +153,8 @@ def _guidance(
     if plan.cancelled:
         return "The request was cancelled. Stop without executing or delegating it."
     owner = f" {_OWNER_GUIDANCE}" if any(map(has_named_owner, missing)) else ""
+    if packet and packet["reason"] == "blocked_by_pin":
+        return f"{packet['detail']} {route_issues(plan)[0]['guidance']}"
     if packet:
         return (
             f"{packet['detail']}{owner} This is not a dead end. Interpret the whole request "
@@ -183,7 +176,7 @@ def _plan_json(plan: Plan, values: Mapping[str, object] | None = None) -> dict[s
     missing = _uncovered_intents(plan)
     packet = plan.handoff
     return {
-        "issues": [],
+        "issues": route_issues(plan),
         "covered": len(missing) < len(plan.intents),
         "uncovered_intents": missing,
         "guidance": _guidance(plan, missing, packet),
