@@ -1,48 +1,33 @@
-# Keep the intended result when a route is pinned
+# How pins affect route selection
 
-The [initial probe](host-rejections.md#offline-probes) found that
-“open the shot in the shot list” could propose submitting a render.
-The useful change is to protect the intended result before rank fusion,
-while keeping valid routes on other surfaces.
+When the user asks to open a shot, locking the shot list can block the
+usual route. A different browser can still select that shot. Submitting
+a render would change the goal, even if that route also selects a shot.
 
-## Decision
+## Equivalent routes
 
-When a pin removes the strongest single-intent retrieval in a beam
-expansion, compare alternatives for that intent before fusion or judging.
-Require the same terminal declared results. Without results, require the
-same authored action and explanation. A multi-intent alternative must
-match the corresponding intent. Fills do not establish equivalence.
-Record discarded candidates in the optional trace as `goal_mismatch`.
-No ranking thresholds or weights changed.
+When a pin blocks the strongest single-intent match, the planner checks
+alternatives for that intent before combining scores or asking the judge.
+An alternative needs the same declared final results. If the step has no
+declared results, its authored action and explanation must match. Steps
+that fill missing prerequisites do not establish equivalence. The optional
+trace identifies discarded alternatives with `goal_mismatch`.
 
-Retain evidence from the pin check on the winning gap. User rejections,
-completed work and different records share an older trace field with
-pin failures. They cannot establish a pin conflict. Use the same pin
-check when verifying authored phrases. A whole-request handoff names
-the conflicting pin separately from the full constraints, along with
-the step and relevant target. Keep the original target source if present.
+| Observed state | Response to “open the shot in the shot list” |
+|---|---|
+| No locks | Select the project, filter the list and open the shot. |
+| The filter and row are locked, but another browser can make the same selection | Use the other browser. |
+| The shot list is locked and no equivalent route exists | Report the filter and its blocking pin. |
+| The project picker, shot list and detail are locked | Identify the first blocked action, selecting the project. |
 
-## Offline results
+## Evidence for the host
 
-On the same ranking fixture and user request the new planner produced
-these [test results](../../tests/test_route_issues.py).
+The [handoff](host-recovery-plan.md#blocked_by_pin) identifies the
+conflicting pin separately from the full set of locks. It includes the
+step and authored target when available. An unrelated pin, a rejected
+step or a different record cannot establish a pin conflict.
 
-| Locks | Original | After |
-|---|---|---|
-| None | Project, filter and shot | Same |
-| Shot list | Selection gap then four render steps | Gap identifying the shot filter and its pin |
-| Project picker, shot list and shot detail | Gap with `no_match` | Gap identifying the first blocked action, picking a project |
-
-Explicitly rendering an already selected shot still reaches submit.
-With element locks on the original filter and row, an alternative browser
-can supply the same shot selection. An unrelated lock leaves an unknown
-request at `no_match`. The first isolated test run exposed the original
-binding helper dropping source paths. Repeating with the preceding
-change to preserve those sources passed the Python and QML checks.
-Run `uv run pytest tests/test_route_issues.py tests/test_c4.py tests/test_request_regressions.py`.
-
-The guard depends on the retrieved goal and on accurate scenario facts.
-It does not prove that a top retrieval is correct or that two workflows
-sharing a final fact have identical intermediate effects. If an authored
-alternative relies on different outcomes, test its request and actual
-actions before relaxing the check.
+The check depends on the retrieved goal and the accuracy of scenario
+facts. Two routes with the same final fact can still have different
+intermediate effects. The [route tests](../../tests/test_route_issues.py)
+cover equivalent surfaces, unrelated locks and explicit render requests.

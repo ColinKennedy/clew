@@ -28,26 +28,23 @@ Document every new or changed MCP configuration setting in the user-facing docs.
 and setting, explain what it changes, list its accepted values and default, and state how long
 the setting applies.
 
-### Record design decisions as you work
+### Describe current functionality
 
-Start with the [design history](docs/design/README.md). For a design change, investigation
-or experiment, update the relevant note in `docs/design/` as you go. Create a note if the
-topic is new. Keep the record in the repo even when an approach is abandoned.
+Start with the [design index](docs/design/README.md). Each feature design
+in `docs/design/` explains what the feature does today, why it works that
+way, its constraints and a concrete example. Use present tense. Mention
+a rejected alternative only when its trade-off explains the current design.
 
-- **At the start**, record the user-visible problem, a concrete example, the starting behavior
-  and what would count as a useful improvement.
-- **After each meaningful attempt**, record what changed, why, and what the test actually
-  showed. Include regressions, failed attempts and changes too small to justify keeping.
-  Distinguish an untested idea from one that failed a test.
-- **When deciding**, say what shipped, what remains experimental, what was rejected and why.
-  Note remaining failures and what evidence would change the decision. Preserve earlier
-  findings and link to the result that supersedes them.
-- **In the same change**, update the [index](docs/design/README.md) when a topic or decision
-  changes. Link the relevant test, command or saved results so someone can check the claim.
+When a feature changes, rewrite the affected sections, examples and index
+entries in place. Remove obsolete guidance and conclusions that depend on
+it. Keep proposals, scope, implementation tasks, PR sequences and release
+criteria in plans outside `docs/design/`. Do not append corrections,
+decision histories, experiment diaries or per-PR reports to designs.
 
-For measured comparisons, give the baseline and the new result on the same inputs. State
-what the counts include, what the timer covers and which cases needed review or AI. Separate
-proposals from observed outcomes and repeated IDs from genuinely different wording.
+Link to relevant tests or saved results. Keep experiment details with
+their benchmarks. For comparisons, use the same inputs, define counts
+and timing boundaries, and distinguish automated results from cases
+requiring review or AI.
 
 ## The problem
 
