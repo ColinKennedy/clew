@@ -45,7 +45,7 @@ Keep refresh available while the plan waits, including when it is a button.
 
 Default to showing that the version is ready and letting the user choose
 Continue. A host-provided opt-in can continue an approved, focused plan once the
-wait clears. A detour can surface readiness while leaving the choice to resume
+wait clears. A paused plan can show readiness while leaving the choice to resume
 with the user. Preserve existing layout, pin and question checks on continuation.
 `Session.advance()` can execute work and can resume a paused stepwise plan.
 Hosts should use their own refresh observations for readiness-only updates.
@@ -78,7 +78,7 @@ also leaves the step blocked. If the destination needs the same async fact,
 it waits for that fact again.
 
 The unittest checks eight cases on the same fake host, including curated
-recovery, a jump after a detour, and a filler that defers until a save arrives.
+recovery, a jump after a pause, and a filler that defers until a save arrives.
 In the gap failure cases, supplying a catalog version and rechecking resumes
 the plan. The first deferred assertion expected the native `waiting_for`
 field to hold the fact. The deferred gap stores its readiness by step key.
@@ -90,7 +90,7 @@ Exercise each refresh source with manual and automatic continuation. Assert
 that an older version or a save on another asset leaves the plan waiting, the
 editor is launched once, and the correct version reaches the next step once.
 Add host tests for duplicate and out-of-order SSE events, arrival during a
-detour, two ready plans sharing one surface, and arrival before and after
+pause, two ready plans sharing one surface, and arrival before and after
 approval of a revision. Use fake host data and drivers so the suite needs
 neither external editors nor a model.
 

@@ -1,7 +1,7 @@
 """Toolkit-independent scenario player (PLAN.md C8).
 
 ``Player`` walks a scenario step by step through a ``HostPlugin``. Before every advance it
-observes the live host and applies ``PlanTracker`` rules (skip what is done, adapt to detours,
+observes the live host and applies ``PlanTracker`` rules (skip what is done, adapt to changes,
 never break pins, ask when needed), so users can keep using the host while it plays.
 
 Position: ``index`` is the number of steps completed (0..len(steps)). ``next`` completes one

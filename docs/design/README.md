@@ -1,6 +1,6 @@
 # Clew design
 
-[Generated records](runtime-data.md) covers SQLite identity checks across creation, detours and approval.
+[Generated records](runtime-data.md) covers SQLite identity checks across creation, pauses and approval.
 
 [Durable conversations](durable-conversations.md) covers plan selection, storage,
 reopening, [read-only QML history](durable-conversations.md#read-only-qml-history),

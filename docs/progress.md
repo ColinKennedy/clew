@@ -14,12 +14,10 @@ keeps the plan and excludes panel changes made while paused from layout
 suggestions. Call `session.turn(Turn.RESUME)` to continue from the live UI.
 An awaited result can offer to resume but cannot restart a paused plan.
 
-When migrating from `Turn.DETOUR`, replace the turn with `Turn.PAUSE` and
-handle the message in the host. Pausing no longer invokes `GapFiller`.
+Pausing does not invoke `GapFiller`.
 For an unclear message, `session.classify(message)` defaults to `Turn.PAUSE`.
 For a correction to the same task, a classifier can return `Turn.REVISE`.
-Route it to
-`revise_plan` with the correction and any rejected step numbers. If the
+Route it to `revise_plan` with the correction and any rejected step numbers. If the
 host interprets the correction, pass the full ordered `revised_intents`,
 including unchanged intents. The user can review the revision before
 approving it. For an unresolved gap, pass a text reply to

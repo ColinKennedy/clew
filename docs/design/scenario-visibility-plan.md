@@ -11,7 +11,7 @@
   A second run reached the ranked planner, where the one-scenario fixture
   scored below the default BM25 cutoff. With a lower cutoff in the fixture,
   the same request confirms that only a `fill`-visible scenario repairs the
-  requirement. Clearing the fact during a detour confirms the same behavior
+  requirement. Clearing the fact while the user is away confirms the same behavior
   in the tracker.
 - The index API applies visibility directly. When an artifact has otherwise
   unchanged scenarios that are now hidden, the loader reports the visibility
@@ -139,7 +139,7 @@ file exists.
 | Unknown name, both tags, empty list, tags on Feature and Scenario | Error at the right line |
 | Hidden from `search`, request equals its `# example:` phrase | No match |
 | Hidden from `search`, visible to `fill` | Never matched, still repairs a requirement |
-| Hidden from `fill` | Not inserted by the planner, nor by the tracker after a detour |
+| Hidden from `fill` | Not inserted by the planner, nor by the tracker after a screen change |
 | Index built before a scenario was hidden | Warning, and no match |
 | Folder where nothing is searchable | Player works, planner error is clear |
 | Hidden from `test`, visible to `agent`, and the reverse | Separate pytest results |

@@ -167,7 +167,7 @@ version”. Each abbreviated number repeats that inspection. An explicit
 choice this rule leaves the missing context to the host.
 
 The host resolves the version separately for every shot. A different
-version selected during a detour stops the read. A missing shot blocks
+version selected while the user is away stops the read. A missing shot blocks
 the entire plan. This rule cannot copy a write, invent a record or add
 a field that the scenario library doesn't describe.
 

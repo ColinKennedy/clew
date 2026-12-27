@@ -16,7 +16,7 @@ higher. A third agent that clicks sh0010 100 times must never beat the first.
 
 Use a deterministic evaluator after traversal. Offer one independent semantic
 review per completed or interrupted attempt, with evidence linked to individual
-turns. A reviewer needs the whole route to distinguish a useful detour from
+turns. A reviewer needs the whole route to distinguish a useful extra step from
 unnecessary work and to see whether the agent recovered.
 
 ## 1. Establish a private evaluation boundary
@@ -95,7 +95,7 @@ explicit step occurrences. Otherwise align ordered events to prerequisites,
 effects and authored actions, allowing already-satisfied steps, skipped steps,
 gaps and legitimate repeated occurrences. Mark ambiguous matches unknown.
 A wrong row on the right widget remains visible. A valid later step can be
-premature. Recognize necessary prerequisites and user-directed detours.
+premature. Recognize necessary prerequisites and user-requested changes of direction.
 Do not penalize legitimate supersession, external waits or host animation.
 A visible orange target alone provides no evidence that the agent inspected it.
 
@@ -220,7 +220,7 @@ attempt appears in the reports and that aggregation preserves denominators.
   improve the score. Verify repeated authored goals, initial completion,
   skipped prerequisites, wildcard facts, wrong owners and partial outcomes.
 - **Attribution.** Cover text-only turns, zero AI calls, multiple calls per
-  prompt, concurrent calls, failed tools, async completion, detour and resume,
+  prompt, concurrent calls, failed tools, async completion, pause and resume,
   rejected plans, no-plan attempts and timeouts. Reconcile event, turn and
   host totals. Regrade saved JSON and require identical results.
 - **QML integration.** Exercise direct and MCP drivers with fake ACP agents,

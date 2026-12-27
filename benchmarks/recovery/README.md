@@ -51,7 +51,7 @@ in an isolated worktree with no production changes.
 The [offline experiment](test_reuse.py) uses
 the actual feature loader, custom fact vocabulary, tracker and an in-memory
 driver. A direct jump to Submit varied the actual preset (right, wrong,
-absent), pin, stepwise mode, detour and state serialization. Each row uses
+absent), pin, stepwise mode, pause and state serialization. Each row uses
 the same 48 states. Correct means exactly one dispatch with the requested
 settings. A block is desirable when a pin prevents repair.
 

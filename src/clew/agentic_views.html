@@ -384,7 +384,7 @@ const metrics={
   },
   "Outcome":{
     score:r=>r.assessment?.outcome_score,bounded:true,
-    help:"Right means more declared end requirements were met. Up means a closer match to the authored route. A lower-right repeat may have achieved the requested final state through a detour. An upper-left repeat followed the route but missed one or more required effects. Cases without end requirements have no outcome dot."
+    help:"Right means more declared end requirements were met. Up means a closer match to the authored route. A lower-right repeat may have achieved the requested final state by a different route. An upper-left repeat followed the route but missed one or more required effects. Cases without end requirements have no outcome dot."
   },
   "Review efficiency":{
     score:r=>r.review?.efficiency,bounded:true,

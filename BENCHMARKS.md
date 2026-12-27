@@ -89,7 +89,7 @@ request" rows are repeat 0 (the first request after the server started); "steady
 - Caveats: n is small (3 for first request, 12 for steady state). The run used `--jobs 3`, so three requests
   shared the one model server and the one machine at a time; single-request latency may be a little lower.
   The local model is only used when `CLEW_LLM_URL` is set; it is not the default in the test app yet.
-- Per-call numbers for every model are in section 2. Detour classification and gap filling have no local-model
+- Per-call numbers for every model are in section 2. Turn classification and gap filling have no local-model
   numbers yet.
 
 Raw data and the statistics script: `benchmarks/results/e2e/`, `benchmarks/e2e_stats.py`.

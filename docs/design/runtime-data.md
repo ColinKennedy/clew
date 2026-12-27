@@ -18,7 +18,7 @@ Each case runs with two sets of request values outside the Examples tables.
 | Inspect and approve an existing asset | 2 | 2 | 2 | 0 |
 | Create and approve an asset with no initial row | 2 | 2 | 2 | 0 |
 | Create and approve a version of an existing asset | 2 | 2 | 2 | 0 |
-| Resume approval after a detour adds a newer version | 2 | 2 | 2 | 0 |
+| Resume approval after a newer version appears | 2 | 2 | 2 | 0 |
 | Create the wrong version and stop before approval | 2 | 2 | 0 | 2 |
 
 The eight completed runs each verified that both actions used the same
