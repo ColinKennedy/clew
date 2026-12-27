@@ -129,6 +129,12 @@ a service.
   The host supplies stable account and chat IDs. A new browser session or
   MCP connection can open the same conversation through the service.
 
+A provider may implement `save_checkpoint(key, checkpoint, expected)` with
+the same token checks as `save`. It receives a borrowed JSON-compatible
+mapping and must leave it unchanged. SQLite partitions this mapping directly
+to avoid encoding and parsing the entire document on each write. Document
+providers still receive JSON through `save` by default.
+
 A backend loads a `SavedConversation` or returns `None` for a missing record.
 Its `save(key, document, expected)` creates a record only when the expected
 token is absent and the key is unused. Updates and `delete(key, expected)`
@@ -258,7 +264,12 @@ completed jobs. The host still controls cancellation of an external job.
 ## Recovery and maintenance
 
 Use `clew storage migrate OLD --to NEW` to create a separate checked copy.
-It accepts the original clew_chats prototype or a version 1 database.
+It accepts the original clew_chats prototype and database versions 1 and 2.
+New SQLite files use version 2. Its rows use a fixed zlib dictionary of
+schema fragments shipped with the reader. Each row decompresses independently
+without consulting other workflows. Existing version 1 files keep their
+original encoding until migration. The copy retains write tokens and claims.
+Older readers reject version 2 files. The portable JSON format is unchanged.
 The destination must be new. Keep the original until a host restore drill
 verifies current records and external service outcomes. Check for outstanding
 submissions with the service before resuming a backup.

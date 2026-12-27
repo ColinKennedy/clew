@@ -2,6 +2,7 @@
 
 import json
 from hashlib import sha256
+from typing import Any
 
 Record = tuple[str, str]
 
@@ -15,23 +16,36 @@ def split(document: str) -> dict[Record, bytes]:
     data = json.loads(document)
     if data.get("schema") != 1 or "events" not in data:
         return {("plans", "current"): document.encode()}
+    return partition(data)
+
+
+# Nested tracker, template and host payloads each have their own JSON schema.
+def partition(checkpoint: dict[str, Any]) -> dict[Record, bytes]:  # type: ignore[explicit-any]
+    """Copy only containers that are modified while separating the rows."""
+    data = checkpoint.copy()
     rows: dict[Record, bytes] = {}
     events = data.pop("events")
     for index, event in enumerate(events):
-        rows["events", f"{index:012}"] = _encode(event)
+        encoded = _encode(event)
+        rows["events", f"{index:012}"] = encoded
         if event.get("attempt_id"):
-            rows["execution_attempts", event["attempt_id"] + ":" + event["operation"]] = _encode(
-                event
-            )
+            rows["execution_attempts", event["attempt_id"] + ":" + event["operation"]] = encoded
     data["event_count"] = len(events)
     archive = data.pop("archive")
     data["archived"] = len(archive)
     current = data.pop("current")
     origins: dict[str, int] = {}
-    for index, revision in enumerate([*archive, current]):
+    for index, original in enumerate([*archive, current]):
+        revision = original.copy()
         name = f"{index:012}"
         state = (revision.get("state") or {}).get("tracker")
+        if state:
+            state = state.copy()
+            revision["state"] = dict(revision["state"], tracker=state)
         proposal = (revision.get("proposal") or {}).get("fields", {})
+        if proposal:
+            proposal = proposal.copy()
+            revision["proposal"] = dict(revision["proposal"], fields=proposal)
         source = proposal.get("plan") or revision.get("running") or {}
         plan = source.get("fields", {})
         planned = plan.get("steps", [])
@@ -85,9 +99,12 @@ def split(document: str) -> dict[Record, bytes]:
                     rows["plan_steps", digest] = raw
                     refs.append(digest)
                 rows["plan_revisions", label + name] = _encode(refs)
-                template["fields"]["steps"] = None
-                rows["plan_revisions", "template:" + label + name] = _encode(template["fields"])
-                template["fields"] = None
+                fields = dict(template["fields"], steps=None)
+                rows["plan_revisions", "template:" + label + name] = _encode(fields)
+                if label == "run":
+                    revision["running"] = dict(template, fields=None)
+                else:
+                    proposal["plan"] = dict(template, fields=None)
         if state:
             if index == len(archive) and not proposal and state["status"] in ("waiting", "paused"):
                 for fact in state["waiting_for"]:
@@ -103,7 +120,7 @@ def split(document: str) -> dict[Record, bytes]:
                 ("intents", "plan_revisions"),
             ):
                 rows[table, "tracker:" + name] = _encode(state.pop(field))
-        host = revision.pop("host")
+        host = revision.pop("host").copy()
         views = revision.get("views", {})
         for step, handle in views.get("runs", {}).get("entries", []):
             rows["summaries", f"view:{name}:{step}:"] = _encode(handle)

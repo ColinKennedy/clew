@@ -246,11 +246,12 @@ class Journal:
         if self._plan is not session._plan:
             self._plan = session._plan
             self._encoded = _pack(self._plan)
+        tracker = state.to_dict() if state else None
         current: dict[str, object] = {
             "plan_id": plan_id,
             "revision": revision,
             "running": self._encoded if state else None,
-            "state": _pack(state),
+            "state": {"tracker": tracker} if tracker else None,
             "proposal": _pack(proposal),
             "resuming": session._resume is not None,
             "typed": dict(session._typed),
@@ -287,29 +288,31 @@ class Journal:
                 **(attempt or {}),
             }
         )
-        document = json.dumps(
-            {
-                "schema": 1,
-                "origin": self.origin,
-                "links": self.links,
-                "owner": self.key.owner,
-                "chat": self.key.chat,
-                "slot": self.key.slot,
-                "format": "1.0.0",
-                "formats": {"plan": "1.0.0", "host": host.get("version"),
-                            "tracker": state.to_dict()["version"] if state else None},
-                "created": self.created,
-                "updated": now,
-                "current": current,
-                "archive": self.archive,
-                "events": self.events,
-            },
-            ensure_ascii=False,
-            allow_nan=False,
-            separators=(",", ":"),
-        )
+        checkpoint = {
+            "schema": 1,
+            "origin": self.origin,
+            "links": self.links,
+            "owner": self.key.owner,
+            "chat": self.key.chat,
+            "slot": self.key.slot,
+            "format": "1.0.0",
+            "formats": {"plan": "1.0.0", "host": host.get("version"),
+                        "tracker": tracker["version"] if tracker else None},
+            "created": self.created,
+            "updated": now,
+            "current": current,
+            "archive": self.archive,
+            "events": self.events,
+        }
         with outside("clew.history.commit"):
-            self.token = self.store.save(self.key, document, self.token)
+            save_checkpoint = getattr(self.store, "save_checkpoint", None)
+            if save_checkpoint:
+                self.token = save_checkpoint(self.key, checkpoint, self.token)
+            else:
+                document = json.dumps(
+                    checkpoint, ensure_ascii=False, allow_nan=False, separators=(",", ":")
+                )
+                self.token = self.store.save(self.key, document, self.token)
         self.current = current
         self.uncertain = pending is not None
         self.blocked = False
