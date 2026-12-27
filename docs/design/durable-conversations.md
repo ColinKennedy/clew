@@ -90,12 +90,12 @@ cannot provide it on its own.
 | Recognize an interrupted dispatch after a crash and withhold automatic retry | ✗ | ✓ |
 | Reject a stale writer updating the same saved conversation | ✗ | ✓ |
 | Restore saved controls after restart with a compatible host state adapter | ✗ | ✓ |
+| Fetch historical summaries independently with SQLite | ✗ | ✓ |
+| Fork selected saved workflows with SQLite | ✗ | ✓ |
 | Reopen on another device through an authenticated host with shared storage | ✗ | ✓ |
 
 | Current limitations | No store | Durable store |
 |---|:---:|:---:|
-| Fetch a single historical card without loading its conversation document | ✗ | ✗ |
-| Fork a conversation and its plans automatically | ✗ | ✗ |
 | Monitor the farm while every worker is stopped | ✗ | ✗ |
 | Guarantee exactly one external submission without cooperation from the service | ✗ | ✗ |
 
@@ -204,8 +204,7 @@ or the `plan_history` tool with a plan ID and section `revisions`, `steps`,
 `details` or `events`. Pass a history position from the revision list
 (default 0), offset (0) and limit (25, maximum 100) per call. These reads
 do not restore views. A custom provider supplies page and summaries
-methods for this optimization. A document-only provider has to load the
-selected workflows. Scoped `clew storage inspect FILE --owner O --chat C`
+methods for this optimization. A document-only provider derives pages from the selected saved documents. Scoped `clew storage inspect FILE --owner O --chat C`
 pages summaries with the same offset and limit.
 
 SQLite compares records with its last checkpoint before committing changed
@@ -241,6 +240,10 @@ defaults to the source book. MCP `fork_plans` takes `plan_ids` and an
 `operation_id` and branches inside the caller's chat. Retrying the same
 operation with the same selection returns the same IDs. No step runs.
 The host selects which chat messages and plan references belong in a fork.
+Call `book.link(plan_id, message_id)` or `link_plan` to keep a checkpoint
+at a message boundary. Use the optional `messages` mapping on `fork` or
+`fork_plans` to select the saved message for each source plan. Links keep
+an extra history entry. Use them at branch points, never for status polls.
 
 A copied submission keeps its receipt. The new plan has independent
 progress and fresh question IDs. SQLite checks a shared claim for a

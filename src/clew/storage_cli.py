@@ -48,6 +48,8 @@ def _local(args: argparse.Namespace) -> int:
         return 0
     store = SQLitePlanStore(args.database, readonly=True)
     with store.connection() as db:
+        if args.provider == "stats" and (args.owner or args.chat or args.plan):
+            raise ValueError("stats covers the full local file. Use inspect to select a plan.")
         if args.provider == "stats":
             print(
                 json.dumps(

@@ -1117,3 +1117,22 @@ def test_selective_recovery_reads(tmp_path):
     for area in ("store", "book"):
         for method in ("waiting", "snapshot"):
             assert f"clew.{area}.{method}" in names()
+
+
+def test_revoke_access_before_read():
+    from clew.workflows import PlanBook
+
+    book = PlanBook(lambda _: pytest.fail("Unauthorized access"), authorize=lambda: False)
+    with pytest.raises(PermissionError):
+        book.summaries()
+    assert "clew.book.authorize" in names()
+
+
+def test_message_link(tmp_path):
+    from clew.persistence import SQLitePlanStore
+    from test_durable_plans import FakeDriver, durable_book
+
+    book = durable_book(SQLitePlanStore(tmp_path / "db"), FakeDriver())
+    pid = book.propose("open project")["plan"]["id"]
+    book.link(pid, "first-message")
+    assert "clew.book.link" in names()

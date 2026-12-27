@@ -11,6 +11,7 @@ from threading import RLock
 from typing import cast
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
+from clew import _records
 from clew.model import Fact
 from clew.persistence import Conversation, DamagedRecord, PlanStore, StaleConversation
 from clew.plan_tools import PlanTools
@@ -36,9 +37,11 @@ class PlanBook:
         *,
         store: PlanStore | None = None,
         conversation: Conversation | None = None,
+        authorize: Callable[[], bool] | None = None,
     ) -> None:
         if (store is None) != (conversation is None):
             raise ValueError("Supply a store and conversation together.")
+        self._authorize = authorize
         self.store = store
         self.conversation = conversation
         self.factory = factory
@@ -47,9 +50,16 @@ class PlanBook:
         self._local_versions: dict[str, str] = {}
         self._seen: set[tuple[str, str]] = set()
 
+    def _check_access(self) -> None:
+        if self._authorize:
+            with span("clew.book.authorize"):
+                if not self._authorize():
+                    raise PermissionError("Conversation access is unavailable.")
+
     @traced("clew.book.versions")
     def versions(self) -> dict[str, str]:
         """Clients compare opaque versions for equality, never by sorting them."""
+        self._check_access()
         if self.store and self.conversation:
             with span("clew.book.page"):
                 lookup = getattr(self.store, "versions", None)
@@ -90,6 +100,7 @@ class PlanBook:
     @traced("clew.book.open")
     def open(self, plan_id: str) -> PlanTools:
         """Select by stable identity without changing any other client's selection."""
+        self._check_access()
         with self._lock:
             existing = self._plans.get(plan_id)
             if existing and self.store and self.conversation:
@@ -97,7 +108,7 @@ class PlanBook:
                 if journal and (journal.blocked or journal.token != self.versions().get(plan_id)):
                     self._plans.pop(plan_id, None)
             if self.store and self.conversation and plan_id not in self._plans:
-                if not plan_id:
+                if not plan_id or plan_id not in self.versions():
                     raise KeyError(plan_id)
                 with span("clew.book.factory"):
                     tools = self.factory(plan_id)
@@ -109,6 +120,7 @@ class PlanBook:
 
     @traced("clew.book.propose")
     def propose(self, request: str, operation_id: str | None = None) -> dict[str, object]:
+        self._check_access()
         plan_id = uuid5(NAMESPACE_URL, "clew:" + operation_id).hex if operation_id else uuid4().hex
         if operation_id and plan_id in self.versions():
             tools = self.open(plan_id)
@@ -140,6 +152,7 @@ class PlanBook:
     def summaries(
         self, offset: int = 0, limit: int = 25, slots: tuple[str, ...] = ()
     ) -> list[dict[str, object]]:
+        self._check_access()
         if offset < 0 or not 1 <= limit <= 100:
             raise ValueError("Use a nonnegative offset and a limit from 1 to 100.")
         if self.store and self.conversation:
@@ -155,19 +168,63 @@ class PlanBook:
                     if slots
                     else self.store.list_slots(self.conversation, offset, limit)
                 )
-            return [cast(dict[str, object], self.open(pid).plan_status()["plan"]) for pid in ids]
+                results = []
+                for pid in ids:
+                    if not pid:
+                        continue
+                    record = self.store.load(replace(self.conversation, slot=pid))
+                    if record:
+                        row = _records.split(record.document)["summaries", "current"]
+                        results.append(dict(json.loads(row), state_version=record.token))
+                return results
         with self._lock:
             page = tuple(self._plans[i] for i in (slots or tuple(self._plans)) if i in self._plans)[
                 offset : offset + limit
             ]
         return [cast(dict[str, object], t.plan_status()["plan"]) for t in page]
 
+    @traced("clew.book.link")
+    def link(self, plan_id: str, message_id: str) -> dict[str, object]:
+        """Retain an exact fork point for a host message. Retrying the link never runs a step."""
+        self._check_access()
+        if not self.store or not self.conversation or not plan_id or not message_id:
+            raise ValueError("Choose a durable workflow and a stable message ID.")
+        key = replace(self.conversation, slot=plan_id)
+        with span("clew.history.load"):
+            saved = self.store.load(key)
+        if not saved:
+            raise KeyError("Plan is unavailable.")
+        data = json.loads(saved.document)
+        if data["current"]["plan_id"] != plan_id:
+            raise ValueError("Unexpected plan identity.")
+        links = data.setdefault("links", {})
+        if message_id not in links:
+            links[message_id] = {
+                "plan_id": plan_id,
+                "revision": data["current"]["revision"],
+                "position": len(data["archive"]),
+                "events": len(data["events"]),
+                "state_version": saved.token,
+            }
+            data["archive"].append(data["current"])
+            with span("clew.history.commit"):
+                self.store.save(key, json.dumps(data, separators=(",", ":")), saved.token)
+            state_change("plan.message", None, message_id)
+        return cast(dict[str, object], links[message_id])
+
     @traced("clew.book.fork")
     def fork(
-        self, operation_id: str, plans: tuple[str, ...], *, destination: PlanBook | None = None
+        self,
+        operation_id: str,
+        plans: tuple[str, ...],
+        *,
+        destination: PlanBook | None = None,
+        messages: Mapping[str, str] | None = None,
     ) -> dict[str, str]:
         """Copy the selected current workflows into an authorized book, retaining job evidence."""
         target = destination or self
+        self._check_access()
+        target._check_access()
         source, dest = self.conversation, target.conversation
         publish = getattr(self.store, "fork_many", None)
         if (
@@ -182,6 +239,8 @@ class PlanBook:
             raise ValueError(
                 "Use the same authorized fork-capable store and a unique operation ID."
             )
+        if messages and set(messages) != set(plans):
+            raise ValueError("Supply one retained message for every included plan.")
         if not plans or not all(plans) or len(set(plans)) != len(plans):
             raise ValueError("Select distinct saved plans.")
         mapping = {
@@ -199,6 +258,17 @@ class PlanBook:
             if record is None:
                 raise ValueError("The original plan is unavailable.")
             data = json.loads(record.document)
+            version = record.token
+            if messages:
+                mark = data.get("links", {}).get(messages[pid])
+                if not mark:
+                    raise ValueError("This message has no retained checkpoint.")
+                position = mark["position"]
+                data["current"] = data["archive"][position]
+                data["archive"] = data["archive"][:position]
+                data["events"] = data["events"][: mark["events"]]
+                version = mark["state_version"]
+            data["links"] = {}
             revision = data["current"]
             if revision["plan_id"] != pid:
                 raise ValueError("Unexpected source identity.")
@@ -210,7 +280,7 @@ class PlanBook:
                     "chat": source.chat,
                     "plan_id": pid,
                     "revision": revision["revision"],
-                    "state_version": record.token,
+                    "state_version": version,
                     "events": len(data["events"]),
                 },
             )
@@ -234,6 +304,7 @@ class PlanBook:
     @traced("clew.book.waiting")
     def waiting(self, fact: Fact) -> tuple[str, ...]:  # noqa: DC04
         """Return matching IDs only. The host must still authorize and verify each result."""
+        self._check_access()
         lookup = getattr(self.store, "waiting", None)
         if lookup and self.conversation:
             with span("clew.book.page"):
@@ -250,6 +321,7 @@ class PlanBook:
     @traced("clew.book.snapshot")
     def snapshot(self, plan_id: str, position: int, step_key: int) -> object:  # noqa: DC04
         """Return a host snapshot for an authorized renderer. No UI or driver call is made."""
+        self._check_access()
         lookup = getattr(self.store, "snapshot", None)
         if not lookup or not plan_id or not self.conversation:
             raise ValueError("Choose a saved plan and a provider supporting view lookup.")
@@ -261,21 +333,35 @@ class PlanBook:
         self, plan_id: str, section: str, position: int = 0, offset: int = 0, limit: int = 25
     ) -> list[object]:
         """Page the selected revision by its stable history position, starting at zero."""
+        self._check_access()
         if not plan_id or not self.store or not self.conversation or position < 0:
             raise ValueError("Select a saved plan.")
         page = getattr(self.store, "page", None)
-        if not page:
-            raise ValueError("This provider does not implement history pages.")
+        if not 1 <= limit <= 100 or offset < 0:
+            raise ValueError("Invalid history page.")
         key = replace(self.conversation, slot=plan_id)
-        table, prefix = {
+        sections = {
             "revisions": ("summaries", "revision:"),
             "steps": ("summaries", f"step:{position:012}:"),
             "details": ("revision_steps", f"{position:012}:"),
             "events": ("events", ""),
             "attempts": ("execution_attempts", ""),
-        }[section]
+        }
+        if section not in sections:
+            raise ValueError("Choose revisions, steps, details, events or attempts.")
+        table, prefix = sections[section]
         with span("clew.book.page"):
-            return cast(list[object], page(key, table, prefix, offset, limit))
+            if page:
+                return cast(list[object], page(key, table, prefix, offset, limit))
+            record = self.store.load(key)
+            if not record:
+                raise KeyError("Plan is unavailable.")
+            records = _records.split(record.document)
+            return [
+                json.loads(records[t, name])
+                for t, name in sorted(records)
+                if t == table and name.startswith(prefix)
+            ][offset : offset + limit]
 
     @traced("clew.book.command")
     def command(
@@ -301,6 +387,17 @@ class PlanBook:
                 "steps": [],
             }
             return result
+        except (ValueError, TypeError, AttributeError, IndexError):
+            result = _refusal(
+                "incompatible_record", "Check the saved format and host adapter before reopening."
+            )
+            result["plan"] = {
+                "id": plan_id, "revision": revision, "phase": "unavailable",
+                "status": "unavailable", "steps": [],
+            }
+            return result
+        except PermissionError:
+            return _refusal("plan_unavailable", "Check your access to this conversation.")
         except (OSError, sqlite3.OperationalError):
             return _refusal("storage_offline", "Cannot reach plan storage. Retry when connected.")
         except KeyError:
@@ -335,5 +432,11 @@ class PlanBook:
                 with self._lock:
                     self._plans.pop(plan_id, None)
                 return _refusal("stale_revision", "Reopen the plan and review the latest decision.")
+            except (OSError, sqlite3.OperationalError):
+                with self._lock:
+                    self._plans.pop(plan_id, None)
+                return _refusal(
+                    "storage_offline", "Reopen and check the last attempt before retrying."
+                )
             finally:
                 tools.session.operation_id = None

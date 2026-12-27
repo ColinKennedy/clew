@@ -1,6 +1,6 @@
 # Add ClewKit to your application
 
-[Use multiple plans and recover work](design/durable-conversations.md).
+[Reopen a saved workflow](planning.md#reopen-a-workflow) or [compare storage options](design/durable-conversations.md#feature-support).
 
 New here? Read [Getting started](getting_started.md) for the map of all the pieces.
 

@@ -468,10 +468,26 @@ def register_book(mcp: MCPServer[None], book: PlanBook) -> None:
             "plans": book.summaries(offset, limit, tuple(slots or ()))
         })
 
+    @mcp.tool(description="Keep the workflow state for a message without invoking any actions.")
+    async def link_plan(  # noqa: DC02
+        plan_id: Annotated[str, Field(description="ID of the workflow attached to this message.")],
+        message_id: Annotated[str, Field(description="Host message identifier. Reuse on retry.")],
+        *, ctx: Context,
+    ) -> _Result:
+        """Keep the workflow state for a message without invoking any actions.
+
+        Args:
+            plan_id: ID of the workflow attached to this message.
+            message_id: Host message identifier. Reuse on retry.
+            ctx: Request context supplied by the MCP server.
+        """
+        return await asyncio.to_thread(_run, "link_plan", ctx, lambda: book.link(plan_id, message_id))
+
     @mcp.tool(description="Fork plans with independent future progress. No action is executed.")
     async def fork_plans(  # noqa: DC02
         plan_ids: Annotated[list[str], Field(description="Current plans to branch in this authorized chat.")],
         operation_id: Annotated[str, Field(description="Stable ID for this fork. Repeat it to recover a lost response.")],
+        messages: Annotated[dict[str, str] | None, Field(description="Plan ID to linked message ID. Omit to fork current states.")] = None,
         *, ctx: Context,
     ) -> _Result:
         """Fork plans with independent future progress.
@@ -479,10 +495,11 @@ def register_book(mcp: MCPServer[None], book: PlanBook) -> None:
         Args:
             plan_ids: Current plans to branch in this authorized chat.
             operation_id: Stable ID for this fork. Repeat it to recover a lost response.
+            messages: Plan ID to linked message ID. Omit to fork current states.
             ctx: Request context supplied by the MCP server.
         """
         return await asyncio.to_thread(_run, "fork_plans", ctx, lambda: {
-            "plans": book.fork(operation_id, tuple(plan_ids))
+            "plans": book.fork(operation_id, tuple(plan_ids), messages=messages)
         })
 
     @mcp.tool(description="Read a page of plan history without restoring a workspace.")
@@ -498,7 +515,7 @@ def register_book(mcp: MCPServer[None], book: PlanBook) -> None:
 
         Args:
             plan_id: ID of the saved plan.
-            section: Choose revisions, steps, details or events.
+            section: Choose revisions, steps, details, attempts or events.
             position: History position returned by revisions.
             offset: Number of records to skip.
             limit: Page size from 1 to 100.

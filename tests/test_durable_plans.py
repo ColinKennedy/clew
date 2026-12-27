@@ -516,3 +516,152 @@ def test_python_mcp_race(tmp_path):
 
     asyncio.run(exercise())
     assert len(driver.executed) == 2
+
+
+def test_message_fork_and_revoked_access(tmp_path):
+    from clew.workflows import PlanBook
+
+    driver = FakeDriver()
+    store = SQLitePlanStore(tmp_path / "message.db")
+    book = durable_book(store, driver)
+    pid = book.propose("open project")["plan"]["id"]
+    linked = book.link(pid, "message-1")
+    assert book.link(pid, "message-1") == linked
+    question = book.open(pid).continue_at_step(1)["plan"]["question"]
+    fork = book.fork("fork", (pid,), messages={pid: "message-1"})[pid]
+    assert book.open(fork).show_plan()["plan"]["status"] == "done"
+    assert book.open(pid).show_plan()["plan"]["question"] == question
+    assert len(driver.executed) == 1
+    authorized = True
+    other = PlanBook(book.factory, store=store, conversation=CHAT, authorize=lambda: authorized)
+    other.open(fork)
+    authorized = False
+    assert other.command(fork, 0, "show_plan")["issues"][0]["code"] == "plan_unavailable"
+    with pytest.raises(PermissionError):
+        other.history(fork, "steps")
+
+
+@pytest.mark.parametrize("stepwise", [False, True])
+def test_reopen_manual_step_after_detour(store, stepwise):
+    from clew.session import Turn
+    from test_short_plan_auto_run import CONFIRMED
+
+    driver = FakeDriver()
+
+    def restart():
+        planner = setup([OPEN, CONFIRM])[0].session.planner
+        return PlanTools(Session(planner, PlanTracker(driver, stepwise=stepwise),
+                                 FakeGapFiller(driver), store=store, conversation=CHAT))
+
+    tools = restart()
+    tools.configure_auto_run(2)
+    result = tools.propose_plan("open project then confirm project")
+    assert result["plan"]["requires_user_input"]
+    paused = restart()
+    paused.session.turn(Turn.DETOUR)
+    driver.user(add=[CONFIRMED], show=["another-view"])
+    restored = restart()
+    restored.session.turn(Turn.RESUME)
+    assert restart().show_plan()["plan"]["status"] == "done"
+    assert [step.id for step in driver.executed] == ["open"]
+
+
+def test_pending_gap_round_trip(store):
+    from test_gap_issues import mixed_tools
+
+    template, driver = mixed_tools()
+
+    def reopen():
+        return PlanTools(Session(template.session.planner, PlanTracker(driver),
+                                 template.session.filler, store=store, conversation=CHAT))
+
+    proposal = reopen().propose_plan("open and export twice")
+    again = reopen()
+    assert again.show_plan()["plan"] == proposal["plan"]
+    approved = again.approve_plan()
+    after = reopen()
+    assert after.show_plan()["plan"] == approved["plan"]
+    assert after.show_plan()["issues"] == approved["issues"]
+    assert len(driver.executed) == 1
+
+
+def test_independent_writers(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+
+    path = tmp_path / "parallel.db"
+    store = SQLitePlanStore(path)
+    book = durable_book(store, FakeDriver())
+    plans = [book.propose("open project")["plan"]["id"] for _ in range(3)]
+
+    def review(slot):
+        tools = durable_book(SQLitePlanStore(path), FakeDriver()).open(slot)
+        return tools.continue_at_step(1)["plan"]["question"]["id"]
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        answers = list(pool.map(review, plans))
+    assert len(set(answers)) == 3
+    assert all(summary["has_question"] for summary in book.summaries())
+
+
+def test_sparse_history_matches_document_store(store):
+    book = durable_book(store, FakeDriver())
+    plan = book.propose("open project")["plan"]
+    pid = plan["id"]
+    assert book.history(pid, "steps")[0]["id"] == plan["steps"][0]["id"]
+    assert book.history(pid, "attempts")
+    assert book.summaries(slots=(pid,))[0]["has_question"] is False
+
+
+def test_reopen_additive_and_required_changes(store):
+    import json
+
+    driver = FakeDriver()
+    book = durable_book(store, driver)
+    pid = book.propose("open project")["plan"]["id"]
+    key = replace(CHAT, slot=pid)
+    saved = store.load(key)
+    data = saved.read()
+    data["formats"]["plan"] = "1.2.3"
+    data["extra"] = "optional"
+    token = store.save(key, json.dumps(data), saved.token)
+    assert book.command(pid, 0, "show_plan")["plan"]["id"] == pid
+    for change in ({"required_features": ["future"]}, {"formats": {"plan": "2.0.0"}},
+                   {"format": "1.invalid"}):
+        token = store.save(key, json.dumps(data | change), token)
+        result = book.command(pid, 0, "continue_at_step", {"step": 1})
+        assert result["issues"][0]["code"] == "incompatible_record"
+        assert result["plan"]["status"] == "unavailable"
+    assert len(driver.executed) == 1
+
+
+def test_parallel_branches_claim_one_submission(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from clew.workflows import PlanBook
+
+    path = tmp_path / "claims.db"
+    store = SQLitePlanStore(path)
+    driver = FakeDriver()
+
+    def create(pid):
+        tools = fresh(store, driver, key=replace(CHAT, slot=pid))
+        tools.configure_auto_run(0)
+        return tools
+
+    book = PlanBook(create, store=store, conversation=CHAT)
+    pid = book.propose("open project")["plan"]["id"]
+    other = book.fork("parallel", (pid,))[pid]
+    ready = Barrier(2)
+
+    def run(slot):
+        worker = durable_book(SQLitePlanStore(path), driver)
+        tools = worker.open(slot)
+        ready.wait(timeout=10)
+        tools.approve_plan(run_through=True)
+        return tools.session.state.attempts[0]["id"]
+
+    with ThreadPoolExecutor(2) as pool:
+        attempts = list(pool.map(run, (pid, other)))
+    assert len(driver.executed) == 1
+    assert attempts == [driver.executed[0].attempt_id] * 2

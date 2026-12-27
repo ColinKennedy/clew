@@ -18,17 +18,24 @@ def run(folder, count):
     original = durable_book(store, FakeDriver()).propose("open project")["plan"]["id"]
     raw = store.load(replace(CHAT, slot=original)).document
     with store.connection() as db:
-        seed = [(table, name, zlib.decompress(payload)) for table in TABLES
-                for name, payload in db.execute(
-                    f"SELECT name,payload FROM {table} WHERE slot=?", (original,))]
+        seed = [
+            (table, name, zlib.decompress(payload))
+            for table in TABLES
+            for name, payload in db.execute(
+                f"SELECT name,payload FROM {table} WHERE slot=?", (original,)
+            )
+        ]
         for i in range(count - 1):
             slot = f"{i:032x}"
-            db.execute("INSERT INTO conversations VALUES (?,?,?,?)",
-                       (CHAT.owner, CHAT.chat, slot, slot))
+            db.execute(
+                "INSERT INTO conversations VALUES (?,?,?,?)", (CHAT.owner, CHAT.chat, slot, slot)
+            )
             for table, name, data in seed:
                 updated = data.replace(original.encode(), slot.encode())
-                db.execute(f"INSERT INTO {table} VALUES(?,?,?,?,?)",
-                           (CHAT.owner, CHAT.chat, slot, name, zlib.compress(updated, 3)))
+                db.execute(
+                    f"INSERT INTO {table} VALUES(?,?,?,?,?)",
+                    (CHAT.owner, CHAT.chat, slot, name, zlib.compress(updated, 3)),
+                )
     tracemalloc.start()
     start = perf_counter()
     book = durable_book(SQLitePlanStore(store.path), FakeDriver())
@@ -38,18 +45,27 @@ def run(folder, count):
     peak = tracemalloc.get_traced_memory()[1]
     tracemalloc.stop()
     assert len(cards) == 5
+    file_bytes = store.path.stat().st_size
     sparse = hasattr(store, "summaries")
     with store.connection() as db:
         table = "summaries" if sparse else "plans"
         records = db.execute(
             f"SELECT payload FROM {table} WHERE name='current' ORDER BY slot LIMIT 5"
         ).fetchall()
-    print(json.dumps(dict(
-        count=count, full_document=len(raw.encode()), setup_ms=round((setup-start)*1000, 2),
-        cards_ms=round((end-setup)*1000, 2), peak=peak,
-        payload=sum(len(zlib.decompress(r[0])) for r in records),
-        output=len(json.dumps({"plans": cards}, separators=(",", ":")).encode()),
-    )))
+    print(
+        json.dumps(
+            dict(
+                count=count,
+                file_bytes=file_bytes,
+                full_document=len(raw.encode()),
+                setup_ms=round((setup - start) * 1000, 2),
+                cards_ms=round((end - setup) * 1000, 2),
+                peak=peak,
+                payload=sum(len(zlib.decompress(r[0])) for r in records),
+                output=len(json.dumps({"plans": cards}, separators=(",", ":")).encode()),
+            )
+        )
+    )
 
 
 if __name__ == "__main__":

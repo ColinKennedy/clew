@@ -127,6 +127,13 @@ def _restore_views(session: Session, saved: dict[str, object]) -> None:
             views._previews.handles[key] = handle
 
 
+def _compatible(version: object) -> bool:
+    if not isinstance(version, str):
+        return False
+    parts = version.split(".")
+    return len(parts) == 3 and parts[0] == "1" and all(p.isdecimal() for p in parts)
+
+
 class Journal:
     """One current checkpoint, displaced revisions and a compact ledger per conversation."""
 
@@ -135,6 +142,7 @@ class Journal:
         self.key = key
         self.host = host
         self.token: str | None = None
+        self.links: dict[str, object] = {}
         self.origin: object = None
         self.current: dict[str, object] = {}
         self.archive: list[dict[str, object]] = []
@@ -152,9 +160,13 @@ class Journal:
         if record is None:
             return
         data = record.read()
+        formats = data.get("formats", {})
         if (
             data.get("schema") != 1
-            or str(data.get("format", "1.0.0")).split(".")[0] != "1"
+            or not _compatible(data.get("format", "1.0.0"))
+            or not isinstance(formats, dict)
+            or not _compatible(formats.get("plan", "1.0.0"))
+            or data.get("required_features")
             or data.get("owner") != self.key.owner
             or data.get("chat") != self.key.chat
             or data.get("slot", "") != self.key.slot
@@ -163,6 +175,7 @@ class Journal:
         self.token = record.token
         self.created = str(data["created"])
         self.origin = data.get("origin")
+        self.links = cast(dict[str, object], data.get("links", {}))
         self.archive = cast(list[dict[str, object]], data["archive"])
         self.events = cast(list[dict[str, object]], data["events"])
         self.current = current = cast(dict[str, object], data["current"])
@@ -278,6 +291,7 @@ class Journal:
             {
                 "schema": 1,
                 "origin": self.origin,
+                "links": self.links,
                 "owner": self.key.owner,
                 "chat": self.key.chat,
                 "slot": self.key.slot,

@@ -159,6 +159,11 @@ class SQLitePlanStore:
         with self.connection() as db:
             version = db.execute("PRAGMA user_version").fetchone()[0]
             if version == 1:
+                if not readonly:
+                    db.execute("CREATE INDEX IF NOT EXISTS plan_order ON conversations(owner,chat)")
+                    db.execute(
+                        "CREATE INDEX IF NOT EXISTS wait_by_result ON waits(owner,chat,name,slot)"
+                    )
                 return
             if (
                 readonly
@@ -176,6 +181,7 @@ class SQLitePlanStore:
                     PRIMARY KEY(owner, chat, slot, name),
                     FOREIGN KEY(owner, chat, slot) REFERENCES conversations ON DELETE CASCADE
                 ) WITHOUT ROWID""")
+            db.execute("CREATE INDEX plan_order ON conversations(owner,chat)")
             db.execute("CREATE INDEX wait_by_result ON waits(owner,chat,name,slot)")
             db.execute("PRAGMA user_version=1")
 

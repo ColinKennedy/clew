@@ -1181,12 +1181,12 @@ class PlanTools:
 
     def _position(self) -> dict[str, object]:
         state = self.session.state
-        if state is None or not self.session.tracker.stepwise:
+        if state is None or not (self.session.tracker.stepwise or state.require_user_input):
             return {}
         i = state.current
         step = state.steps[i].planned.step if i is not None else None
         return {
-            "stepwise": True,
+            "stepwise": self.session.tracker.stepwise,
             "current_step": i + 1 if i is not None else None,
             "requires_user_input": bool(step and step.user_input),
         }
