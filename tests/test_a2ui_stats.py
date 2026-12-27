@@ -1,11 +1,14 @@
 """A2UI route tables: medians per model. Failed attempts are counted and left out of timings."""
 
-from benchmarks.a2ui_stats import markdown
+from benchmarks.a2ui_stats import Run, Turn, markdown
 
 
-def _run(model: str, mode: str, list_seconds: float, *, passed: bool = True) -> dict:
-    usage = [{"usage": {"total_tokens": 500}}]
-    selection = {"seconds": 1.0, "last_ui_s": 0.5, "ai_usage": usage}
+def _run(model: str, mode: str, list_seconds: float, *, passed: bool = True) -> Run:
+    selection: Turn = {
+        "seconds": 1.0,
+        "last_ui_s": 0.5,
+        "ai_usage": [{"usage": {"total_tokens": 500}}],
+    }
     return {
         "model": model,
         "mode": mode,
@@ -22,8 +25,9 @@ def _run(model: str, mode: str, list_seconds: float, *, passed: bool = True) -> 
     }
 
 
-def test_tables_have_a_column_per_model_and_skip_failed_attempts():
-    failed_early = {"model": "opus", "mode": "a2ui", "passed": False, "error": "timed out"}
+def test_tables_have_a_column_per_model_and_skip_failed_attempts() -> None:
+    """Keep slow or incomplete failures out of the medians while still counting them."""
+    failed_early: Run = {"model": "opus", "mode": "a2ui", "passed": False, "error": "timed out"}
     text = markdown(
         {
             "runs": [
