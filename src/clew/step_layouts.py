@@ -204,7 +204,7 @@ class LayoutNotes:
     applied: set[int] = field(default_factory=set)
     """Keys of the steps whose saved layout this run already used."""
     automated: bool = False
-    """A step or a gap filler is changing the screen, so the next difference is not the user's."""
+    """Exclude the next panel changes from preferences during automation or unrelated work."""
 
     def look(self, observed: ObservedState, step: int | None) -> None:
         """Note what changed since the last look. ``step`` is the key of the last finished step."""

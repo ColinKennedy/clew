@@ -33,7 +33,8 @@ commands and animation timings belong to that app.
 - [Plan progress and notifications](../responses.md#check-progress-or-receive-updates)
   let a host follow a wait without repeatedly sending the whole plan.
   [Wait tests](../../tests/test_tool_issues.py) cover identical observations,
-  detours and result arrival.
+  pauses and result arrival. See [pause and resume](plan-review-and-retry.md)
+  for how the host handles unrelated work.
 
 - [MCP tool descriptions](../../src/clew/mcp_server.py) come from the tool
   docstring or its decorator. Each input field carries its own description

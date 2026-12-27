@@ -23,7 +23,7 @@ is visible. Unresolved choices protect the rest of their route.
 Checking only active plans misses work during a job. The same snapshot
 verifies independent work while the waiting step retains its resume offer.
 Tests cover early results, a running wait, automatic continuation and a
-detour that still asks. The [telemetry test](../../tests/test_telemetry.py)
+paused plan that still asks. The [telemetry test](../../tests/test_telemetry.py)
 checks that two completions share one observation.
 
 The [card tests](../../tests/test_qml_plan_card.py) distinguish **Verified**

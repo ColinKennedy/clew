@@ -226,10 +226,10 @@ def test_deferred_gap_runs_its_producer_before_retry(explicit_gap: bool, stepwis
 
 @pytest.mark.parametrize("fill_succeeds", [True, False], ids=["observed-fill", "unverified-fill"])
 @pytest.mark.parametrize("explicit_gap", [False, True], ids=["runtime-gap", "planned-gap"])
-def test_deferred_gap_waits_for_exact_external_data_across_detour(
+def test_deferred_gap_waits_for_exact_external_data_across_pause(
     fill_succeeds: bool, explicit_gap: bool
 ) -> None:
-    """Wait for the exact external record even after a detour."""
+    """Wait for the exact external record even after a pause."""
     ready = Fact.of("exists", ref="future-version")
     wanted = Fact.of("indexed", ref="future-version")
     facts = {Fact.of("exists", ref="older-version")}
@@ -238,8 +238,6 @@ def test_deferred_gap_waits_for_exact_external_data_across_detour(
     pins: frozenset[Pin] = frozenset()
 
     def fill(required: frozenset[Fact], intent: str, current_pins: frozenset[Pin]) -> GapFillResult:
-        if intent == "show dashboard":
-            return GapFillResult(True)
         assert required == {wanted}
         calls.append(current_pins)
         if ready not in facts:
@@ -282,7 +280,7 @@ def test_deferred_gap_waits_for_exact_external_data_across_detour(
     assert calls == [frozenset()]
 
     if fill_succeeds:
-        session.turn(Turn.DETOUR, "show dashboard")
+        session.turn(Turn.PAUSE)
         assert session.state.status is PlanStatus.PAUSED
     facts.add(ready)
     pins = frozenset({Pin(Target("dashboard"))})

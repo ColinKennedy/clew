@@ -1,4 +1,4 @@
-"""The turn classifier is an optional AI slot; without it a message during a plan is a detour."""
+"""The turn classifier is an optional AI slot; without it a message during a plan is a pause."""
 
 from __future__ import annotations
 
@@ -43,9 +43,9 @@ def test_protocol_is_runtime_checkable() -> None:
     assert isinstance(Recorder(Turn.RESUME), TurnClassifier)
 
 
-def test_no_classifier_means_detour() -> None:
-    """Treat an unclassified turn as a detour so progress is preserved."""
-    assert make().classify("what's the weather?") is Turn.DETOUR
+def test_no_classifier_means_pause() -> None:
+    """Treat an unclassified turn as a pause so progress is preserved."""
+    assert make().classify("what's the weather?") is Turn.PAUSE
 
 
 def test_classifier_answer_is_used_with_the_active_plan() -> None:
@@ -56,7 +56,7 @@ def test_classifier_answer_is_used_with_the_active_plan() -> None:
     assert classifier.calls == [("back to it", "open it → read it")]
 
 
-def test_failing_or_invalid_classifier_falls_back_to_detour() -> None:
+def test_failing_or_invalid_classifier_falls_back_to_pause() -> None:
     """Pause safely when classification fails or returns an unknown label."""
-    assert make(Recorder(RuntimeError("model down"))).classify("x") is Turn.DETOUR
-    assert make(Recorder("resume")).classify("x") is Turn.DETOUR  # a plain string is not a Turn
+    assert make(Recorder(RuntimeError("model down"))).classify("x") is Turn.PAUSE
+    assert make(Recorder("resume")).classify("x") is Turn.PAUSE  # a plain string is not a Turn

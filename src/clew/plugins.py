@@ -245,7 +245,7 @@ class TurnClassifier(Protocol):
     """AI job 3 (optional): label a chat message that arrives while a plan is active."""
 
     def classify(self, message: str, plan: str) -> Turn:
-        """Return continue, detour, resume, new or abandon. ``plan`` is the intents, joined."""
+        """Choose a plan turn. ``plan`` is the intents, joined."""
         ...
 
 

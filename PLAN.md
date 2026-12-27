@@ -46,7 +46,7 @@ A host that omits the provider keeps its existing tool list and responses.
 | C3 | done |
 | C4 | done |
 | C5 | guided → A2UI gap → guided verified with offline ACP, including an A2UI form that supplies a missing fact |
-| C6 | all seven detour cases pass through both host drivers with zero pin violations and unasked snap-backs |
+| C6 | all seven recovery cases pass through both host drivers with zero pin violations and unasked snap-backs |
 | C7 | offline ACP matched all three cases at all five information levels. Claude quota blocked live verification. |
 | C8 | done. Player, Qt overlay (drives host Q7) and browser bridge + demo on the real Player. |
 | C9 | `weight_grid`, `clew sweep --grid`, opt-in plots, and agent/model labels on results and cached traces with a per-model sweep. The host runs two codex models live and writes the model × weights report. |
@@ -96,7 +96,7 @@ The optional cross-repo scenario tests run when the reference app checkout is pr
 **Done when:** "open a shot" replays end to end against the fake driver, and against the host's in-process driver
 once host Q4 is ready.
 
-## C3. Plan tracking, detours and pins
+## C3. Plan tracking, pauses and pins
 
 - A plan is a list of steps tracked by **facts**, not a step counter.
 - Each turn: observe, then pick one of: skip (already done), adapt in place, ask to resume, or pause (waiting on
@@ -105,8 +105,8 @@ once host Q4 is ready.
 - Pins as hard constraints: filter or adapt steps that would touch them, never snap back through them, and ask
   when blocked.
 
-**Done when:** fixture tests cover a user detour mid-plan, a step the user did on their own, an async wait with a
-detour during it, and a pinned widget blocking a step.
+**Done when:** fixture tests cover a screen change mid-plan, a step the user did on their own, an async wait with a
+pause during it, and a pinned widget blocking a step.
 
 ## C4. Retrieval and ranking
 
@@ -142,33 +142,32 @@ client. The guided path calls the host's `Driver` with the step and its declarat
 resolves and acts on those targets. The host may collect a reply through any interface and ask the session
 to check the live facts again.
 
-## C6. Detour management, end to end (with host Q6)
+## C6. Pause and resume, end to end (with host Q6)
 
-C3 builds the detour logic against fakes. This phase exercises it in a real host where the user moves through
+C3 builds pause and resume against fakes. This phase exercises it in a real host where the user moves through
 guided steps, changes what they're looking at, and resumes the plan.
 
-- **Host turn input:** the host routes requests as continue, detour, resume, start a new plan, or abandon.
-  A detour pauses the plan while the host handles the unrelated request.
-- **Plan state survives across requests and detours.** The host can present progress as done, current,
+- **Host turn input:** the host routes requests as continue, pause, resume, revise, start a new plan, or abandon.
+  The host pauses the plan and handles unrelated requests independently.
+- **Plan state survives across requests and pauses.** The host can present progress as done, current,
   paused or waiting.
 - **Resume:** on user request or when the host presents an offer after an async result arrives. Re-observe first,
-  skip steps the detour already completed, re-satisfy requirements through curated steps or the gap filler,
+  skip steps already completed, re-satisfy requirements through curated steps or the gap filler,
   and adapt the next step into the current view. Ask only when the change is large.
-- **Detour kinds to cover:** hand-driven (the user clicks and re-docks), unrelated request in the host, detour during an async
-  wait, a detour that completes the next step by accident, a detour that breaks a requirement (e.g. deselects
-  the version), a pin set during the detour, and several detours in a row.
+- **Recovery cases** include manual changes to panels, unrelated host requests, a pause during an async
+  wait, a step completed independently, a lost selection, a new pin and repeated pauses.
 - **Seamlessness measures** (fed into C7): widgets changed on resume, number of "ask" prompts, steps redone,
   pin violations (must be 0), and snap-backs without asking (must be 0).
 
-**Done when:** scripted detour simulations (Gherkin) for every detour kind above run against the host through both
+**Done when:** scripted simulations (Gherkin) for every recovery case above run against the host through both
 drivers, each reaching the plan's final facts with zero pin violations and zero unasked snap-backs.
 
 ## C7. Agentic CI harness (local only)
 
-- **Test cases in Gherkin:** user request (+ starting state, pins, optional detour events) → expected step-ID path.
+- **Test cases in Gherkin:** user request (+ starting state, pins, optional interruptions) → expected step-ID path.
 - **Information ladder:** five levels from intent only to everything (AGENTS.md lists them).
 - **Scoring:** edit distance between the actual and expected step-ID paths. AI judge only for gap steps.
-- **Detour tests** injected mid-run, reusing C6's simulations and seamlessness measures.
+- **Recovery tests** injected mid-run, reusing C6's simulations and seamlessness measures.
 - **Ranking cache:** store C4 ranking traces. `clew sweep` recombines factor weights over the cache with no AI calls,
   grading each step as if the earlier steps went the expected way. It never ships to the user runtime.
 - Hold-out split, repeats per case, results as JSON.
@@ -180,7 +179,7 @@ drivers, each reaching the plan's final facts with zero pin violations and zero 
 sweep over cached traces finishes in seconds.
 
 From the host checkout, run `uv run --extra ci host-check --output .local/checks`.
-The report contains ranking edit distances, a cached weight sweep, plots, and detour results for both
+The report contains ranking edit distances, a cached weight sweep, plots, and recovery results for both
 drivers. Add `--live` to run all five information levels through the configured ACP agent using the
 top-ranked weights. Use `--repeats` to sample variation across agent runs.
 
@@ -209,7 +208,7 @@ report to a chart. The optional `--agent` and `--gap-judge` hooks take `MODULE:A
   about one second after the pointer leaves. Hover and click the handle to animate it open at its saved
   position and size.
 
-**Done when:** the player has toolkit-independent tests for forward and backward navigation, detours and
+**Done when:** the player has toolkit-independent tests for forward and backward navigation, pauses and
 interrupted animations. The Qt overlay drives host Q7, and the browser adapter drives a small host demo
 through the same playback controls.
 
@@ -259,8 +258,8 @@ Decided: the host forwarding every action is the best integration, and the chatb
 | C2 | in-process driver (Q4) |
 | C3 | async job and pinning (Q3) |
 | C5 | ACP-backed `GapFiller` / `Itemizer` / `Judge` (Q4) |
-| C6 | the hybrid chat flow (Q4) and detour support in the app (Q6) |
-| C7 | both drivers, a larger scenario library (Q5) and detour simulations (Q6) |
+| C6 | the hybrid chat flow (Q4) and pause and resume in the app (Q6) |
+| C7 | both drivers, a larger scenario library (Q5) and recovery simulations (Q6) |
 | C8 | the host scenario overlay, host-defined layouts and action animations (Q7) |
 | C9 | host weight config and live runs per ACP agent/model |
 

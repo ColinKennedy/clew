@@ -271,7 +271,7 @@ expose = [
     "Itemizer",  # AI job: split a request into intents; replaceable on its own
     "Judge",  # AI job: break ties between close matches; replaceable on its own
     "ViewProvider",  # optional host-owned presentation snapshots
-    "TurnClassifier",  # AI job: label a message sent during a plan (continue, detour...)
+    "TurnClassifier",  # AI job: label a message sent during a plan (continue, pause...)
 ]
 
 # Benchmark-only: the ranker's view of a scenario library. Not for hosts.
@@ -306,7 +306,7 @@ expose = [
     "Proposal",  # a plan shown to the user before it runs
     "Session",
     "SessionViews",  # saved screens and step previews: `session.views`
-    "Turn",  # how a new message relates to the plan: continue, detour...
+    "Turn",  # how a new message relates to the plan: continue, pause...
 ]
 
 # Turns scenario files into pytest and unittest test cases.
@@ -319,7 +319,7 @@ expose = ["ScenarioTest", "discover_scenario_tests", "unittest_suite"]
 from = ["clew.visibility"]
 expose = ["Feature", "Visibility", "visible_to"]
 
-# Follows a plan turn by turn and handles user detours.
+# Follows a plan turn by turn and resumes from the current screen.
 [[interfaces]]
 from = ["clew.tracking"]
 expose = [

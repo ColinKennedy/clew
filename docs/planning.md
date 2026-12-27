@@ -241,7 +241,7 @@ events = session.approve()
 assert session.state is not None and session.state.status == PlanStatus.DONE, events
 assert app.selected == "doc050"
 
-# 4. A detour: the user went elsewhere and the selection is gone. Continue at step 1
+# 4. The user went elsewhere and the selection is gone. Continue at step 1
 #    from the screen as it is now. Only what that step needs is repaired.
 app.selected = None
 session.jump_to(0)
@@ -527,6 +527,6 @@ differ, priority decides only a near tie in ranking or a shared example phrase.
 
 ## Continue in your app
 
-[Connect the session to MCP](chat.md#connect-mcp), [resume after a detour](progress.md#resume-after-a-detour)
+[Connect the session to MCP](chat.md#connect-mcp), [pause and resume](progress.md#pause-and-resume)
 or [save a workflow](storage.md#reopen-a-workflow). Use [scenario tests](testing.md)
 to check that a changed route still reaches the right record.

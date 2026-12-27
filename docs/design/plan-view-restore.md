@@ -19,7 +19,7 @@ and the [runnable host example](../progress.md#optional-host-setup-for-saved-vie
 | Show the starting view | `restore_plan_view(step=0)` | Restore the view captured before execution. |
 
 After a restore, the next advance observes the screen again. Neither
-advance nor jump reads a saved view. No detour notification is required.
+advance nor jump reads a saved view. No pause notification is required.
 
 ## Where the implementation runs
 
@@ -59,7 +59,7 @@ visible and collapsed widgets and pins, then repairs missing prerequisites
 or asks for help. It verifies changes with fresh observations. The host
 gap filler can inspect its live UI when it needs additional context.
 Saving a view never substitutes for observation. This also works if the
-chatbot never classifies the interruption or sends a detour command.
+chatbot never classifies the interruption or sends a pause command.
 
 ## Provider responsibilities
 

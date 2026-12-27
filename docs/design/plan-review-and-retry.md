@@ -84,13 +84,13 @@ two-shot corrections. A fresh desktop window opened with ClewKit checked.
 
 - The user says "I like this plan" and starts it. It walks the steps.
 - A step that needs user input **stops and waits** for them to do it, then moves on when they choose.
-- **Detours matter.** The user may go to another screen and come back, or from the other screen just
-  say "continue", because the plan still knows the last step. They should be able to say "from
-  wherever I am, keep going at step 4". Step 4 runs. If it needs something that was on screen before
-  the detour and no longer is, clewkit says so, and the fix is offered as a decision to the host's
-  AI (the host's, or whatever the consumer has).
-- **Detours are a core feature, not an edge case. Say it everywhere.** The owner has repeated this
-  more than once.
+- **Pause and resume.** When a render is running and the user asks for notes,
+  the host pauses the plan and opens the notes itself. Sending the request
+  through the plan's gap filler would give two components responsibility for
+  the same action. A finished render can prompt the user to resume but cannot
+  take over their screen. Resume checks the live view. Jumping to step 4
+  checks only what step 4 needs, even if the user never paused.
+  See the [pause and progress tests](../../tests/test_observed_progress.py).
 
 ## Mix of fixed and interactive
 
@@ -122,7 +122,7 @@ different things.
 4. The typed note goes to the Judge and, where it helps, the Itemizer (optional "guided" methods).
    The MCP must expose all of it.
 5. Where the proposal lives in the API was left to the implementer.
-6. Continuing at step N must work from any screen, after any detour.
+6. Continuing at step N must work from any screen.
 7. Also required: revising a plan that is already running, and bans that also stop a rejected step
    from coming back as an automatic repair step during a run.
 8. Work order: finish clewkit with regression tests, then build the host UI, then verify it live
@@ -249,7 +249,7 @@ The QML regression approves a shot plan, advances it once, denies it, and
 uses New Plan to request a different shot. The new proposal has all steps
 pending and the original card stays denied. Re-Approve restores the
 original card and its next pending step without replaying the completed
-action. A headless test covers a workspace detour and checks that revision
+action. A headless test covers a workspace change and checks that revision
 only carries the earlier progress after explicit re-approval.
 
 The card keeps Deny and Re-Approve in a footer that stays visible while

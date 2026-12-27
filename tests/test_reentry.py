@@ -12,7 +12,6 @@ import pytest
 
 from checks import record
 from clew import AuthoringTools, Fact, ObservedState, PlanTools, handoff
-from clew.authoring import ToolFailure
 from clew.config import RankingConfig
 from clew.handoff import PlanningBusy
 from clew.index import SearchIndex
@@ -148,21 +147,16 @@ def test_a_plugin_cannot_start_planning_again(where: str, threaded: bool) -> Non
     assert session.propose("open the shot").plan.steps  # and planning works again afterwards
 
 
-def test_a_detour_is_guarded_and_keeps_the_paused_plan() -> None:
-    """Protect the paused plan against nested calls during a detour."""
+def test_pause_preserves_the_plan_without_calling_plugins() -> None:
+    """Leave unrelated requests to the host, even when there is no plan."""
     host = Host()
     session = make_session(host)
-    session.state = session.tracker.start(gap_plan())
-    seen: list[object] = []
-    host.where, host.during = (
-        "fill",
-        lambda: seen.append(
-            in_thread(lambda: PlanTools(session).call("propose_plan", {"request": "open the shot"}))
-        ),
-    )
-    session.turn(Turn.DETOUR, "something else")
-    assert isinstance(seen[0], ToolFailure)
-    assert session.state.status is PlanStatus.PAUSED and session.proposal is None
+    assert session.turn(Turn.PAUSE, "something else") == []
+    state = session.tracker.start(gap_plan())
+    session.state = state
+    session.turn(Turn.PAUSE, "something else")
+    assert session.state is state and state.status is PlanStatus.PAUSED
+    assert host.calls == []
 
 
 def test_the_guard_clears_after_a_plugin_fails() -> None:

@@ -162,8 +162,8 @@ waste a call finding out.
 
 A pending result appears in the plan's `issues` with code `waiting`,
 the observed facts still needed in `waiting_for` and a one-based step
-number when known. Wait for the existing work. A detour may leave the
-plan paused while those facts are outstanding. Once they arrive, respect
+number when known. Wait for the existing work. The plan can stay
+paused while those facts are outstanding. Once they arrive, respect
 any offer to resume. When a target is known, `target` identifies the
 widget and includes its authored source and element when available.
 

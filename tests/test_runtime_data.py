@@ -126,12 +126,11 @@ class AssetStore:
                 raise DriverError(f"Unknown operation {operation}")
         self.actions.append((operation, row_id))
 
-    def detour(self, *_args: object) -> GapFillResult:
+    def add_newer_version(self) -> None:
         parent = self.row(self.parent)
         assert parent is not None
-        self.insert("version-added-during-detour", parent[0])
+        self.insert("version-added-during-pause", parent[0])
         self.visible |= {"dashboard"}
-        return GapFillResult(True)
 
 
 def make_session(store: AssetStore) -> Session:
@@ -152,12 +151,12 @@ def make_session(store: AssetStore) -> Session:
     return Session(
         planner,
         PlanTracker(store, stepwise=True),
-        SimpleNamespace(fill=store.detour),
+        SimpleNamespace(fill=lambda *_: pytest.fail("Unexpected gap")),
     )
 
 
 @pytest.mark.parametrize(
-    "mode", ["existing", "create", "version", "version-detour", "version-wrong-result"]
+    "mode", ["existing", "create", "version", "version-pause", "version-wrong-result"]
 )
 @pytest.mark.parametrize("suffix", ["41", "82"])
 def test_plan_binds_runtime_data(
@@ -211,18 +210,19 @@ def test_plan_binds_runtime_data(
             assert created is not None and created[1:] == (parent_id, int(mode == "existing"), 0)
             if before is not None:
                 assert created[0] == before[0]
-            if mode == "version-detour":
-                session.turn(Turn.DETOUR, "show dashboard")
+            if mode == "version-pause":
+                session.turn(Turn.PAUSE)
+                store.add_newer_version()
                 assert present(session.state).status is PlanStatus.PAUSED
-                newer = store.row("version-added-during-detour")
+                newer = store.row("version-added-during-pause")
                 assert newer is not None and newer[0] > created[0]
                 events += session.turn(Turn.RESUME)
             if len(store.actions) == 1:
                 events += session.advance()
             assert present(session.state).status is PlanStatus.DONE
             assert store.row(ref) == (*created[:3], 1)
-            if mode == "version-detour":
-                assert store.row("version-added-during-detour") == newer
+            if mode == "version-pause":
+                assert store.row("version-added-during-pause") == newer
             assert store.actions == [(first_op, created[0]), ("approve", created[0])]
             assert len([event for event in events if event.kind is EventKind.RAN]) == 2
         assert db.execute(

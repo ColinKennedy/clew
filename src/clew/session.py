@@ -56,7 +56,7 @@ class _Chooser(Protocol):
 
 class Turn(StrEnum):
     CONTINUE = "continue"
-    DETOUR = "detour"  # noqa: DC06 - used by the host
+    PAUSE = "pause"  # noqa: DC06 - used by the host
     RESUME = "resume"
     REVISE = "revise"
     NEW = "new"
@@ -534,44 +534,40 @@ class Session:
         with outside("clew.driver.observe"):
             return self.tracker.driver.observe()
 
-    @contextmanager
-    def _own_changes(self) -> Iterator[None]:
-        """Changes made in this block are ClewKit's, so they are not offered as a step layout."""
+    def _look_at_layout(self, *, automated: bool) -> None:
+        """Record the boundary between user edits and unrelated panel changes."""
         state = self.state
         if state is None or not self.layouts.supported:
-            yield
             return
+        try:
+            self.tracker.look(state, self._observe(), automated=automated)
+        except DriverError as error:
+            annotate(clew_layout_error=str(error))
 
-        def look(automated: bool) -> None:
-            try:
-                self.tracker.look(state, self._observe(), automated=automated)
-            except DriverError as error:  # the work itself matters more than the notes about it
-                annotate(clew_layout_error=str(error))
-
-        look(automated=False)
+    @contextmanager
+    def _own_changes(self) -> Iterator[None]:
+        """Exclude ClewKit's changes from suggested step layouts."""
+        self._look_at_layout(automated=False)
         try:
             yield
         finally:
-            look(automated=True)
+            self._look_at_layout(automated=True)
 
     @traced("clew.session.classify")
     @_serialized
     def classify(self, message: str) -> Turn:
-        """Label a message sent during an active plan. With no classifier, or on failure: detour.
-
-        A detour pauses the plan without losing it, so it is the safe answer.
-        """
+        """Classify a plan message. Fall back to pause when its intent is unclear."""
         if is_withdrawal(message):
             return Turn.ABANDON
         if self.classifier is None:
-            return Turn.DETOUR
+            return Turn.PAUSE
         plan = " → ".join(self.state.intents) if self.state is not None else ""
         try:
             with outside("clew.plugin.turn_classifier"):
                 kind = self.classifier.classify(message, plan)
         except Exception:  # a failing plugin must not break the chat
-            return Turn.DETOUR
-        label = kind if isinstance(kind, Turn) else Turn.DETOUR
+            return Turn.PAUSE
+        label = kind if isinstance(kind, Turn) else Turn.PAUSE
         annotate(clew_turn_kind=label.value)
         return label
 
@@ -998,6 +994,7 @@ class Session:
     def turn(  # noqa: DC04 - called by the host (chat.py)
         self, kind: Turn, text: str = "", bindings: Mapping[str, object] | None = None
     ) -> list[TrackerEvent]:
+        """Apply a plan command. PAUSE leaves unrelated work to the host."""
         annotate(clew_turn_kind=kind.value, clew_message=text)
         if kind is Turn.NEW:
             plan = self.planner.plan_request(
@@ -1025,18 +1022,14 @@ class Session:
                     return []
                 return self.answer(True)
             return self._run(self.tracker.resume(self.state)) if self.state is not None else []
-        events = self.tracker.pause(self.state, "user detour") if self.state is not None else []
-        observed = self._observe()
-        with (
-            self._own_changes(),
-            outside("clew.plugin.gap_filler", clew_gap_intent=text, clew_detour=True),
-        ):
-            result = self.filler.fill((), text, observed.pins)
-        if not result.ok:
-            events.append(
-                TrackerEvent(EventKind.ERROR, result.detail or "Could not complete the detour")
-            )
-        return events
+        if kind is Turn.PAUSE and self.state is not None:
+            if self.state.status is PlanStatus.DONE:
+                return []
+            self._look_at_layout(automated=False)
+            # Ignore unrelated panel changes until the first observation on return.
+            self.state.layout.automated = True
+            return self.tracker.pause(self.state)
+        return []
 
     @traced("clew.session.supply_gap_input")
     @_serialized
@@ -1138,8 +1131,7 @@ class Session:
     def jump_to(self, index: int) -> list[TrackerEvent]:
         """Continue at step ``index`` (0-based) from wherever the user is now.
 
-        Detours are expected: the user may have run a few steps, gone to another screen, and
-        now wants step 5. Earlier pending steps are skipped, the screen is re-observed, and
+        Earlier pending steps are skipped, the screen is re-observed, and
         only what that step needs is added or asked. Works while paused, asking or waiting.
         """
         state = self.state
