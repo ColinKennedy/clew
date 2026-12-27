@@ -194,3 +194,22 @@ question through plan_status. Do not take a model's assertion as a receipt.
 `clew storage inspect` reports attempts, unmatched dispatches and waits.
 An unmatched dispatch requires investigation. It may already have taken
 effect. Validate checks that each verification refers to a dispatch.
+
+## History pages
+
+SQLite stores the current summary separately from definitions, revision
+steps, attempts, views and events. `PlanBook.summaries(slots=ids)` and
+`list_plans` read up to 100 visible cards at once. Use `PlanBook.history`
+or the `plan_history` tool with a plan ID and section `revisions`, `steps`,
+`details` or `events`. Pass a history position from the revision list
+(default 0), offset (0) and limit (25, maximum 100) per call. These reads
+do not restore views. A custom provider supplies page and summaries
+methods for this optimization. A document-only provider has to load the
+selected workflows. Scoped `clew storage inspect FILE --owner O --chat C`
+pages summaries with the same offset and limit.
+
+SQLite compares records with its last checkpoint before committing changed
+rows. It keeps at most eight checkpoint entries. Rebuilding records still
+walks the full document and can increase execution latency. Measure with
+[card_reads](../../benchmarks/card_reads.py) and
+[workflow_io](../../benchmarks/workflow_io.py) with src and tests on PYTHONPATH.

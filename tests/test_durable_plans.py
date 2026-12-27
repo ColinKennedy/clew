@@ -293,3 +293,39 @@ fresh(ExitAfterCommit(sys.argv[1])).propose_plan("open project")
     assert reopened.session.state.steps[0].done
     reopened.session.advance()
     assert not reopened.session.tracker.driver.executed
+
+
+def test_read_cards_without_hydrating_a_plan(tmp_path, monkeypatch):
+    store = SQLitePlanStore(tmp_path / "paged.db")
+    book = durable_book(store, FakeDriver())
+    plans = [book.propose("open project")["plan"] for _ in range(6)]
+    monkeypatch.setattr(store, "load", lambda *_: pytest.fail("Loaded a plan"))
+    cold = durable_book(store, FakeDriver())
+    slots = tuple(p["id"] for p in plans[:5])
+    assert tuple(p["id"] for p in cold.summaries(slots=slots)) == slots
+    assert cold.history(slots[0], "steps")[0]["id"] == plans[0]["steps"][0]["id"]
+    assert cold.history(slots[0], "revisions")[0]["completed_count"] == 1
+    assert len(cold.history(slots[0], "events", limit=1)) == 1
+
+
+def test_sparse_update_keeps_unrelated_rows(tmp_path):
+    from test_repeat_guard import plan
+
+    class CountingStore(SQLitePlanStore):
+        def commit(self, key, expected, changes):
+            self.changed.update(changes)
+            return super().commit(key, expected, changes)
+
+    store = CountingStore(tmp_path / "sparse.db")
+    store.changed = set()
+    tools = fresh(store)
+    tools.session.tracker.stepwise = True
+    tools.session.start_plan(plan(*([SUBMIT] * 50)))
+    tools.session.checkpoint()
+    store.changed.clear()
+    tools.session.advance()
+    assert not any(table == "plan_steps" for table, _ in store.changed)
+    assert [key for table, key in store.changed if table == "revision_steps"] == [
+        "000000000000:000000000001"
+    ]
+    assert fresh(store).show_plan() == tools.show_plan()

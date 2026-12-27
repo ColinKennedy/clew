@@ -413,6 +413,7 @@ def register_book(mcp: MCPServer[None], book: PlanBook) -> None:
     async def list_plans(  # noqa: DC02 - registered MCP tool
         offset: Annotated[int, Field(description="How many plans to skip.")] = 0,
         limit: Annotated[int, Field(description="Page size from 1 to 100.")] = 25,
+        slots: Annotated[list[str] | None, Field(description="Up to 100 visible plan IDs. Omit for a page of all plans.")] = None,
         *, ctx: Context,
     ) -> _Result:
         """List plan summaries for this conversation without changing the selection.
@@ -420,10 +421,34 @@ def register_book(mcp: MCPServer[None], book: PlanBook) -> None:
         Args:
             offset: How many plans to skip.
             limit: Page size from 1 to 100.
+            slots: Up to 100 visible plan IDs. Omit for a page of all plans.
             ctx: Request context supplied by the MCP server.
         """
         return await asyncio.to_thread(_run, "list_plans", ctx, lambda: {
-            "plans": book.summaries(offset, limit)
+            "plans": book.summaries(offset, limit, tuple(slots or ()))
+        })
+
+    @mcp.tool(description="Read a page of plan history without restoring a workspace.")
+    async def plan_history(  # noqa: DC02
+        plan_id: Annotated[str, Field(description="ID of the saved plan.")],
+        section: Annotated[str, Field(description="Choose revisions, steps, details or events.")],
+        position: Annotated[int, Field(description="History position returned by revisions.")] = 0,
+        offset: Annotated[int, Field(description="Number of records to skip.")] = 0,
+        limit: Annotated[int, Field(description="Page size from 1 to 100.")] = 25,
+        *, ctx: Context,
+    ) -> _Result:
+        """Read a page of plan history without restoring a workspace.
+
+        Args:
+            plan_id: ID of the saved plan.
+            section: Choose revisions, steps, details or events.
+            position: History position returned by revisions.
+            offset: Number of records to skip.
+            limit: Page size from 1 to 100.
+            ctx: Request context supplied by the MCP server.
+        """
+        return await asyncio.to_thread(_run, "plan_history", ctx, lambda: {
+            "records": book.history(plan_id, section, position, offset, limit)
         })
 
     @mcp.tool(description="Propose an independent plan, leaving existing plans alone.")

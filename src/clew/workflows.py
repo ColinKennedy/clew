@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
+from dataclasses import replace
 from threading import RLock
 from typing import cast
 from uuid import uuid4
@@ -13,15 +14,23 @@ from clew.telemetry import span, state_change, traced
 
 
 def _refusal(code: str, guidance: str) -> dict[str, object]:
-    return {"outcome": "rejected", "plan": None, "events": [], "result": {},
-            "issues": [{"code": code, "details": {}, "guidance": guidance, "next": "ask_user"}]}
+    return {
+        "outcome": "rejected",
+        "plan": None,
+        "events": [],
+        "result": {},
+        "issues": [{"code": code, "details": {}, "guidance": guidance, "next": "ask_user"}],
+    }
 
 
 class PlanBook:
     """Use one book per authorized conversation. Each factory call must create a fresh session."""
 
     def __init__(
-        self, factory: Callable[[str], PlanTools], *, store: PlanStore | None = None,
+        self,
+        factory: Callable[[str], PlanTools],
+        *,
+        store: PlanStore | None = None,
         conversation: Conversation | None = None,
     ) -> None:
         if (store is None) != (conversation is None):
@@ -63,20 +72,57 @@ class PlanBook:
         return result
 
     @traced("clew.book.list")
-    def summaries(self, offset: int = 0, limit: int = 25) -> list[dict[str, object]]:
+    def summaries(
+        self, offset: int = 0, limit: int = 25, slots: tuple[str, ...] = ()
+    ) -> list[dict[str, object]]:
         if offset < 0 or not 1 <= limit <= 100:
             raise ValueError("Use a nonnegative offset and a limit from 1 to 100.")
         if self.store and self.conversation:
+            sparse = getattr(self.store, "summaries", None)
+            if sparse:
+                with span("clew.book.page"):
+                    return cast(
+                        list[dict[str, object]], sparse(self.conversation, offset, limit, slots)
+                    )
             with span("clew.book.page"):
-                ids = self.store.list_slots(self.conversation, offset, limit)
+                ids = (
+                    slots[offset : offset + limit]
+                    if slots
+                    else self.store.list_slots(self.conversation, offset, limit)
+                )
             return [cast(dict[str, object], self.open(pid).plan_status()["plan"]) for pid in ids]
         with self._lock:
-            page = tuple(self._plans.values())[offset:offset+limit]
+            page = tuple(self._plans[i] for i in (slots or tuple(self._plans)) if i in self._plans)[
+                offset : offset + limit
+            ]
         return [cast(dict[str, object], t.plan_status()["plan"]) for t in page]
+
+    @traced("clew.book.history")
+    def history(
+        self, plan_id: str, section: str, position: int = 0, offset: int = 0, limit: int = 25
+    ) -> list[object]:
+        """Page the selected revision by its stable history position, starting at zero."""
+        if not plan_id or not self.store or not self.conversation or position < 0:
+            raise ValueError("Select a saved plan.")
+        page = getattr(self.store, "page", None)
+        if not page:
+            raise ValueError("This provider does not implement history pages.")
+        key = replace(self.conversation, slot=plan_id)
+        table, prefix = {
+            "revisions": ("summaries", "revision:"),
+            "steps": ("summaries", f"step:{position:012}:"),
+            "details": ("revision_steps", f"{position:012}:"),
+            "events": ("events", ""),
+        }[section]
+        with span("clew.book.page"):
+            return cast(list[object], page(key, table, prefix, offset, limit))
 
     @traced("clew.book.command")
     def command(
-        self, plan_id: str, revision: int, action: str,
+        self,
+        plan_id: str,
+        revision: int,
+        action: str,
         arguments: Mapping[str, object] | None = None,
     ) -> dict[str, object]:
         """Route an existing planning action. A new proposal always gets a separate session."""
