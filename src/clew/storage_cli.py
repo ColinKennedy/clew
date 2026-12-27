@@ -92,6 +92,7 @@ def _local(args: argparse.Namespace) -> int:
                             "plan_id": current.get("plan_id"),
                             "revision": current.get("revision"),
                             "state_version": record.token,
+                            "origin": data.get("origin"),
                             "attempts": len(sent), "unverified": sorted(sent - verified),
                             "waiting": bool(cast(dict[str, object],
                                 current.get("state") or {}).get("tracker", {})) and

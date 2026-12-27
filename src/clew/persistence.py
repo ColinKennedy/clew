@@ -22,6 +22,7 @@ from clew.telemetry import state_change, traced
 
 __all__ = [
     "TABLES",
+    "Claimed",
     "Conversation",
     "HostState",
     "PlanStore",
@@ -59,6 +60,14 @@ class SavedConversation:
         if not isinstance(data, dict):
             raise ValueError("Expected a conversation object.")
         return data
+
+
+class Claimed(RuntimeError):
+    """Another branch reserved this occurrence. Check the previous attempt before retry."""
+
+    def __init__(self, attempt_id: str):
+        super().__init__("Another branch already attempted this action.")
+        self.attempt_id = attempt_id
 
 
 class StaleConversation(RuntimeError):
@@ -169,10 +178,12 @@ class SQLitePlanStore:
     def versions(self, key: Conversation) -> dict[str, str]:
         """Return small invalidation tokens without opening any plan bodies."""
         with self.connection() as db:
-            return dict(db.execute(
-                "SELECT slot,token FROM conversations WHERE owner=? AND chat=? AND slot!=''",
-                (key.owner, key.chat),
-            ))
+            return dict(
+                db.execute(
+                    "SELECT slot,token FROM conversations WHERE owner=? AND chat=? AND slot!=''",
+                    (key.owner, key.chat),
+                )
+            )
 
     @traced("clew.store.slots")
     def list_slots(self, key: Conversation, offset: int, limit: int) -> tuple[str, ...]:
@@ -200,6 +211,40 @@ class SQLitePlanStore:
                 )
             }
 
+    @traced("clew.store.fork")
+    def fork_many(
+        self,
+        source: Conversation,
+        destination: Conversation,
+        expected: dict[str, str],
+        documents: dict[str, str],
+    ) -> None:
+        """Publish a branch atomically only if every source version still matches."""
+        if source.owner != destination.owner:
+            raise ValueError("Forks require the same authorized owner.")
+        with self.connection() as db:
+            # Acquire the writer lock before validating the source snapshot.
+            db.execute("UPDATE conversations SET token=token WHERE 0")
+            for slot, token in expected.items():
+                if not db.execute(
+                    "SELECT 1 FROM conversations WHERE owner=? AND chat=? AND slot=? AND token=?",
+                    (source.owner, source.chat, slot, token),
+                ).fetchone():
+                    raise StaleConversation("Source changed. Refresh before forking.")
+            for slot, document in documents.items():
+                scope = (destination.owner, destination.chat, slot)
+                inserted = db.execute(
+                    "INSERT OR IGNORE INTO conversations VALUES(?,?,?,?)", (*scope, uuid4().hex)
+                )
+                if not inserted.rowcount:
+                    raise StaleConversation("Branch already exists. Refresh the destination.")
+                for (table, name), raw in _records.split(document).items():
+                    db.execute(
+                        f"INSERT INTO {table} VALUES(?,?,?,?,?)",
+                        (*scope, name, zlib.compress(raw, 3)),
+                    )
+                state_change("fork.created", None, slot)
+
     @traced("clew.store.commit")
     def commit(
         self, key: Conversation, expected: str | None, changes: Mapping[Row, bytes | None]
@@ -220,6 +265,24 @@ class SQLitePlanStore:
             if result.rowcount != 1:
                 raise StaleConversation("Reopen the conversation before continuing.")
             for (table, name), data in changes.items():
+                if table == "events" and data:
+                    event = json.loads(data)
+                    if event.get("claim") and event.get("plan_id") == key.slot:
+                        db.execute(
+                            "CREATE TABLE IF NOT EXISTS claims("
+                            "owner TEXT, claim TEXT, attempt TEXT, PRIMARY KEY(owner,claim))"
+                        )
+                        claim = event["claim"]
+                        prior = db.execute(
+                            "SELECT attempt FROM claims WHERE owner=? AND claim=?",
+                            (key.owner, claim),
+                        ).fetchone()
+                        if prior and prior[0] != event["attempt_id"]:
+                            raise Claimed(prior[0])
+                        db.execute(
+                            "INSERT OR IGNORE INTO claims VALUES(?,?,?)",
+                            (key.owner, claim, event["attempt_id"]),
+                        )
                 if table not in TABLES:
                     raise ValueError("Unknown record type.")
                 if data is None:

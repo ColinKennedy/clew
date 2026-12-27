@@ -375,3 +375,45 @@ def test_other_worker_publishes_version(tmp_path):
             assert (await read(client, uri))[plan["id"]] == second.versions()[plan["id"]]
 
     asyncio.run(exercise())
+
+
+def test_fork_after_dispatch(tmp_path):
+    driver = FakeDriver()
+    store = SQLitePlanStore(tmp_path / "fork.db")
+    book = durable_book(store, driver)
+    original = book.propose("open project")["plan"]
+    pid = original["id"]
+    question = book.open(pid).continue_at_step(1)["plan"]["question"]
+    branch = book.fork("one", (pid,))[pid]
+    assert book.fork("one", (pid,))[pid] == branch
+    other = book.open(branch)
+    assert other.show_plan()["plan"]["id"] == branch
+    copied = other.show_plan()["plan"]["question"]
+    assert copied["id"] != question["id"]
+    assert other.session.state.attempts == book.open(pid).session.state.attempts
+    other.answer_plan(False, copied["id"])
+    assert book.open(pid).show_plan()["plan"]["question"] == question
+    assert len(driver.executed) == 1
+
+
+def test_fork_before_submission(tmp_path):
+    from clew.workflows import PlanBook
+
+    store = SQLitePlanStore(tmp_path / "fork.db")
+    driver = FakeDriver()
+
+    def factory(pid):
+        tools = fresh(store, driver, key=replace(CHAT, slot=pid))
+        if not tools.session.proposal and not tools.session.state:
+            tools.configure_auto_run(0)
+        return tools
+
+    book = PlanBook(factory, store=store, conversation=CHAT)
+    pid = book.propose("open project")["plan"]["id"]
+    branch = book.fork("two", (pid,))[pid]
+    book.open(pid).approve_plan(run_through=True)
+    other = book.open(branch)
+    other.approve_plan(run_through=True)
+    assert len(driver.executed) == 1
+    assert other.session.state.attempts[0]["id"] == driver.executed[0].attempt_id
+    assert other.show_plan()["issues"][0]["code"] == "outcome_unknown"

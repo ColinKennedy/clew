@@ -1086,3 +1086,13 @@ def test_book_version_lookup(tmp_path):
     book = durable_book(SQLitePlanStore(tmp_path / "test.db"), FakeDriver())
     assert not book.versions()
     assert {"clew.store.versions", "clew.book.versions"} <= set(names())
+
+
+def test_branch_publication(tmp_path):
+    from clew.persistence import SQLitePlanStore
+    from test_durable_plans import FakeDriver, durable_book
+
+    book = durable_book(SQLitePlanStore(tmp_path / "db"), FakeDriver())
+    pid = book.propose("open project")["plan"]["id"]
+    book.fork("one", (pid,))
+    assert {"clew.book.fork", "clew.book.publish", "clew.store.fork"} <= set(names())
