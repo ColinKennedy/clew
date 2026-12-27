@@ -1,0 +1,55 @@
+import asyncio
+
+import pytest
+
+from clew import PlanTools
+from clew.workflows import PlanBook
+from test_recovery_contract import Host, tools_for
+
+
+def make_book(host):
+    def factory(_):
+        tools = PlanTools(tools_for(host).session)
+        tools.configure_auto_run(0)
+        return tools
+
+    return PlanBook(factory)
+
+
+def test_independent_selection():
+    host = Host()
+    book = make_book(host)
+    assert book.summaries() == []
+    first, second = [book.propose("send")["plan"] for _ in range(2)]
+    assert first["id"] != second["id"]
+    assert first["steps"][0]["id"] != second["steps"][0]["id"]
+    assert book.command(first["id"], 42, "approve_plan")["outcome"] == "rejected"
+    book.command(first["id"], first["revision"], "approve_plan")
+    assert book.open(second["id"]).show_plan()["plan"] == second
+    assert book.summaries(1, 1)[0]["id"] == second["id"]
+
+
+def test_mcp_book():
+    pytest.importorskip("mcp")
+    from mcp.client import Client
+    from mcp.server import MCPServer
+
+    from clew.mcp_server import register_book
+
+    book = make_book(Host())
+    server = MCPServer("test")
+    register_book(server, book)
+
+    async def exercise():
+        async with Client(server) as client:
+            created = await client.call_tool("create_plan", {"request": "send"})
+            plan = created.structured_content["plan"]
+            assert plan == book.open(plan["id"]).show_plan()["plan"]
+            listed = await client.call_tool("list_plans", {})
+            assert listed.structured_content["plans"] == book.summaries()
+            result = await client.call_tool("plan_command", {
+                "plan_id": plan["id"], "revision": plan["revision"], "action": "show_plan",
+            })
+            assert result.structured_content["plan"] == plan
+
+    asyncio.run(exercise())

@@ -650,6 +650,25 @@ class PlanTools:
                                               if step.fill_for is None]),
                 progress_only=progress_only,
             )
+        if plan is not None:
+            if plan["phase"] == "denied":
+                source, run = session._denied_plan(int(str(plan["denied_plan"])))
+                occurrences = [step.planned for step in run.steps]
+            elif session.proposal:
+                source = session.proposal.plan
+                occurrences = list(source.steps)
+            else:
+                assert session.state and session._plan
+                source = session._plan
+                occurrences = [item.planned for item in session.state.steps]
+            plan["id"] = source.plan_id
+            if progress_only and isinstance(plan.get("step"), dict):
+                selected = cast(dict[str, object], plan["step"])
+                selected["id"] = occurrences[cast(int, selected["number"]) - 1].occurrence_id
+            if not progress_only:
+                rows = cast(list[dict[str, object]], plan["steps"])
+                for row, item in zip(rows, occurrences, strict=True):
+                    row["id"] = item.occurrence_id
         issues = cast(list[dict[str, object]], current.get("issues", []))
         if name == "reapprove_plan":
             raw = {**raw, "reapproved_plan": session.reapproved_plan}

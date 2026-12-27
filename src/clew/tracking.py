@@ -110,6 +110,7 @@ __all__ = [
     "TrackerState",
     "TrackingConfig",
     "TrackingConfigData",
+    "failed_attempt",
 ]
 
 _STATE_VERSION = 2
@@ -1351,6 +1352,7 @@ class PlanTracker:
                         state.attempts[state.next_key] = state.attempts[prior.key]
                         state_change(f"plan.attempt.{state.next_key}", None, "repair")
                         break
+                planned = replace(planned, occurrence_id=uuid.uuid4().hex)
                 inserted.append(TrackedStep(planned, key=state.next_key, fill_for=tracked.key))
                 state.next_key += 1
             state.steps[i:i] = inserted
@@ -1628,13 +1630,13 @@ class PlanTracker:
             return
         except DriverError as error:
             self._look_after_failure(state, tracked.key)
-            _failed_attempt(state, i, executed, inputs, operation="execute")
+            failed_attempt(state, i, executed, inputs, operation="execute")
             text = f"{_at(state, i)} failed: {error}"
             events.append(_event(EventKind.ERROR, state, i, text, executed=executed))
             return
         after = self._observe(state, events)
         if after is None:
-            _failed_attempt(state, i, executed, inputs, operation="observe")
+            failed_attempt(state, i, executed, inputs, operation="observe")
             return
         after_facts = observed_facts(after)
         receipt = _receipts.lookup(self.driver, attempt_id, template, inputs)
@@ -1654,7 +1656,7 @@ class PlanTracker:
         later = frozenset(f for f in not_reached if f.name in self.config.async_facts)
         hard = not_reached - later
         if hard or (template.output_slots and receipt is None):
-            _failed_attempt(state, i, executed, inputs, missing=hard)
+            failed_attempt(state, i, executed, inputs, missing=hard)
             text = f"{_at(state, i)} ran but did not reach " + ", ".join(
                 sorted(map(str, hard)) or sorted(template.output_slots)
             )
@@ -1928,7 +1930,7 @@ class PlanTracker:
 # --------------------------------------------------------------------------- functions
 
 
-def _failed_attempt(
+def failed_attempt(
     state: TrackerState, i: int, executed: Step, inputs: dict[str, str],
     *, operation: str | None = None, missing: frozenset[Fact] = frozenset(),
 ) -> None:
@@ -2148,6 +2150,7 @@ class _PendingPhrase(TypedDict):
 
 
 class _TrackedData(TypedDict):
+    occurrence_id: NotRequired[str]
     pending: NotRequired[_PendingPhrase | None]
     guard: NotRequired[dict[str, str | None]]
     answer: NotRequired[str | None]
@@ -2311,6 +2314,7 @@ def _tracked_to(tracked: TrackedStep) -> _TrackedData:
     p = tracked.planned
     pending = p.pending
     return {
+        "occurrence_id": p.occurrence_id,
         "pending": None if pending is None else {
             "ref": pending.ref, "text": pending.text, "phrase": pending.phrase,
             "values": dict(pending.values), "choice": pending.choice,
@@ -2347,6 +2351,7 @@ def _tracked_from(data: _TrackedData) -> TrackedStep:
         unit=data["unit"],
         scores=dict(data["scores"]),
         guard=dict(data.get("guard", {})),
+        occurrence_id=data.get("occurrence_id", ""),
         pending=PhraseMatch(**pending) if pending else None,
         answer=data.get("answer"),
     )

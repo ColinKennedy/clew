@@ -8,6 +8,7 @@ from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from functools import wraps
 from typing import Concatenate, Generic, Literal, ParamSpec, Protocol, TypeVar, runtime_checkable
+from uuid import uuid4
 
 from clew.binding import slots_of
 from clew.config import Matching
@@ -372,6 +373,7 @@ class Session:
         self._plan: Plan | None = None  # the plan that is running now
         self._resume: TrackerState | None = None  # a running plan that is being revised
         self._carry: dict[int, tuple[StepProgress, int]] = {}  # index -> progress and old key
+        self.next_plan_id: str | None = None
         self._denied: dict[int, tuple[Plan, TrackerState]] = {}
         self._next_denial = 1
         self._reapproved: tuple[int, TrackerState] | None = None
@@ -534,6 +536,10 @@ class Session:
             # Selections passed by the chat are context, not an answer.
             self._typed = {}
         self._resume, self._carry = None, {}
+        plan = _identified(plan)
+        if self.next_plan_id:
+            plan = replace(plan, plan_id=self.next_plan_id)
+            self.next_plan_id = None
         proposal = self._propose(plan, 0)
         self._review_feedback(None)
         return proposal
@@ -624,6 +630,7 @@ class Session:
         for slot, value in plan.typed_values.items():
             if base.typed_values.get(slot) != value:
                 self._typed.pop(slot, None)  # the correction names a newer record
+        plan = _identified(plan, base, rejected_indexes)
         revised = self._propose(plan, revision)
         self._review_feedback(feedback)
         return revised
@@ -765,6 +772,7 @@ class Session:
             resolved = self.planner.bind_choice(plan, self._observe(), typed, allow_partial=True)
             if resolved is None:
                 raise ValueError("Provide valid IDs for the choice and any missing parent.")
+            resolved = _bound(plan, resolved)
             if self.proposal is not None:
                 return self._propose(resolved, self.proposal.revision)
             if self.state is not None:
@@ -806,11 +814,11 @@ class Session:
                 continue
             if planned.pending:
                 values.update(planned.pending.values)
-            scenario = self.planner.lib.scenarios[planned.scenario]
+            scenario = self.planner.lib.scenarios.get(planned.scenario)
             for slot in sorted(slots_of(planned.step) - outputs):
                 if slot in values:
                     continue
-                example = scenario.examples[0] if scenario.examples else {}
+                example = scenario.examples[0] if scenario and scenario.examples else {}
                 if (
                     self._use_example_defaults
                     and not planned.pending
@@ -862,20 +870,28 @@ class Session:
             for planned in plan.steps:
                 if planned.step is None or planned.scenario is None:
                     continue
-                scenario = self.planner.lib.scenarios[planned.scenario]
-                if scenario.examples:
+                scenario = self.planner.lib.scenarios.get(planned.scenario)
+                if scenario and scenario.examples:
                     defaultable = (
                         slots_of(planned.step) - plan.deferred_slots - plan.unsafe_samples
                     )
                     for slot in defaultable & scenario.examples[0].keys():
                         values.setdefault(slot, scenario.examples[0][slot])
             bindings = values
+        if (
+            not plan.plan_id or not self.proposal or self.proposal.plan.plan_id != plan.plan_id
+        ):
+            plan = _identified(plan)
         preserve_previews = self.proposal is not None and self.proposal.plan is plan
+        revision = self.proposal.revision if self.proposal and (
+            preserve_previews or (plan.plan_id and self.proposal.plan.plan_id == plan.plan_id)
+        ) else 0
         self._review_feedback(None)
         self.proposal, self._resume, self._carry = None, None, {}
         self._plan = plan
         self._reapproved = None
         self.state = self.tracker.start(plan, bindings)
+        self.state.revision = revision
         self.state.require_user_input = auto_run
         self.views._begin(preserve_previews)
         self._pending_gap = None
@@ -1184,6 +1200,7 @@ class Session:
             return None
         resolved = self.planner.bind_choice(plan, self._observe(), values)
         if resolved is not None:
+            resolved = _bound(plan, resolved)
             self._plan = resolved
         return resolved
 
@@ -1249,7 +1266,7 @@ def _preview_keys(steps: Sequence[PlannedStep]) -> list[tuple[int, int]]:
     seen: dict[int, int] = {}
     keys = []
     for step in steps:
-        identity = id(step)
+        identity = int(step.occurrence_id, 16) if step.occurrence_id else id(step)
         occurrence = seen.get(identity, 0)
         keys.append((identity, occurrence))
         seen[identity] = occurrence + 1
@@ -1275,3 +1292,30 @@ def _carry_over(
             moved[j] = carry[i]
             break
     return moved
+
+
+def _identified(plan: Plan, previous: Plan | None = None, rejected: set[int] | None = None) -> Plan:
+    """Use the same one-to-one matching as progress carried through revision."""
+    retained: dict[int, str] = {}
+    if previous:
+        eligible = {
+            i: (StepProgress.PENDING, i)
+            for i in range(len(previous.steps))
+            if not rejected or i not in rejected
+        }
+        for new, (_, old) in _carry_over(eligible, previous, plan).items():
+            retained[new] = previous.steps[old].occurrence_id
+    steps = tuple(
+        replace(step, occurrence_id=retained.get(i) or uuid4().hex)
+        for i, step in enumerate(plan.steps)
+    )
+    return replace(plan, plan_id=previous.plan_id if previous else uuid4().hex, steps=steps)
+
+
+def _bound(plan: Plan, resolved: Plan) -> Plan:
+    """Resolving the value of an existing choice keeps its position and identity."""
+    steps = tuple(
+        replace(after, occurrence_id=before.occurrence_id)
+        for before, after in zip(plan.steps, resolved.steps, strict=True)
+    )
+    return replace(resolved, plan_id=plan.plan_id, steps=steps)

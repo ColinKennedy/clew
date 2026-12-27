@@ -51,7 +51,7 @@ Pane {
     readonly property var gaps: shownPlan.gaps || []
     readonly property int current: shownPlan.current_step || 0
     property int browsedStep: 0
-    readonly property string planKey: JSON.stringify([latestPlan.request, latestPlan.phase, latestPlan.revision])
+    readonly property string planKey: JSON.stringify([latestPlan.id, latestPlan.request, latestPlan.phase, latestPlan.revision])
     readonly property bool needsAttention: !!shownPlan.question || !!shownPlan.requires_user_input
         || shownPlan.status === "waiting" || shownPlan.status === "needs_gap" || shownPlan.status === "error"
     // The tracker points to the next action. The bar shows the last step the user ran,

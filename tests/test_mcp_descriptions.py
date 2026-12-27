@@ -2,6 +2,7 @@
 
 import ast
 import asyncio
+import re
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -40,19 +41,31 @@ def _declarations(tree):
                     yield fn, decorator
 
 
+def _described(node):
+    if isinstance(node, ast.IfExp):
+        return _described(node.body) and _described(node.orelse)
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        return _described(node.left) or _described(node.right)
+    # Dynamic values are also checked against the published SDK schemas.
+    return _literal_text(node) or isinstance(node, (ast.Name, ast.Attribute, ast.Subscript))
+
+
 def _problems(tree):
     for fn, decorator in _declarations(tree):
-        description = _description(decorator)
-        # Conditional descriptions must also document the default (docstring) path.
-        if isinstance(description, ast.Constant) and description.value is not None:
-            described = _literal_text(description)
-        else:
-            described = (ast.get_docstring(fn) or "").strip()
-        if not described:
-            yield f"{fn.lineno}: {fn.name} needs a tool description"
+        if not _described(_description(decorator)):
+            yield f"{fn.lineno}: {fn.name} needs an explicit tool description"
+        doc = ast.get_docstring(fn) or ""
+        section = re.search(r"(?ms)^Args:[ \t]*\n((?:[ \t]+[^\n]*\n?)+)", doc)
+        documented = set()
+        if section:
+            documented = set(re.findall(r"(?m)^    (\w+):[ \t]+\S", section[1]))
         args = fn.args
         for arg in [*args.posonlyargs, *args.args, *args.kwonlyargs, args.vararg, args.kwarg]:
-            if arg is None or (arg.annotation and ast.unparse(arg.annotation) == "Context"):
+            if arg is None:
+                continue
+            if arg.arg not in documented:
+                yield f"{arg.lineno}: {fn.name}.{arg.arg} needs an Args entry"
+            if arg.annotation and ast.unparse(arg.annotation) == "Context":
                 continue
             if not _documented(arg.annotation):
                 yield f"{arg.lineno}: {fn.name}.{arg.arg} needs Field(description=...)"
@@ -96,17 +109,50 @@ def read(view: Annotated[str, Field(description="View ID")]):
 class Choice(BaseModel):
     widget: str
 ''')
-    assert [error.split()[1] for error in _problems(tree)] == [
-        "blank", "blank.ctx", "blank.name", "missing", "missing.step", "Choice.widget",
-    ]
+    errors = [error.partition(": ")[2] for error in _problems(tree)]
+    assert sorted(errors) == sorted([
+        "blank needs an explicit tool description",
+        "blank.ctx needs an Args entry",
+        "blank.ctx needs Field(description=...)",
+        "blank.name needs an Args entry",
+        "blank.name needs Field(description=...)",
+        "missing needs an explicit tool description",
+        "missing.ctx needs an Args entry",
+        "missing.step needs an Args entry",
+        "missing.step needs Field(description=...)",
+        "read.view needs an Args entry",
+        "Choice.widget needs Field(description=...)",
+    ])
+
+
+def test_docstring_does_not_replace_an_explicit_description():
+    tree = ast.parse('''
+@server.tool()
+def read():
+    """Read a plan."""
+
+@server.tool(description="New" if versioned else None)
+def version():
+    """Return the version."""
+
+@server.tool(description="Show the plan.")
+def show(plan: Annotated[str, Field(description="Plan ID")]):
+    """Show a plan.
+
+    Args:
+        plan:
+    """
+''')
+    assert [error.split()[1] for error in _problems(tree)] == ["read", "version", "show.plan"]
 
 
 @pytest.mark.parametrize("version", [1, 2])
 def test_published_mcp_descriptions(version):
     pytest.importorskip("mcp")
     from clew.authoring import AuthoringTools
-    from clew.mcp_server import build_server, register_planning
+    from clew.mcp_server import build_server, register_book, register_planning
     from clew.plan_tools import PlanTools
+    from clew.workflows import PlanBook
 
     server = build_server(AuthoringTools(), allow_inline_refinement=True)
     session = SimpleNamespace(
@@ -114,6 +160,7 @@ def test_published_mcp_descriptions(version):
         layouts=SimpleNamespace(supported=True),
         explanation_mode=False,
     )
+    register_book(server, PlanBook(lambda _: PlanTools(session)))
     register_planning(server, PlanTools(session, response_version=version))
     tools = asyncio.run(server.list_tools())
     expected = {fn.name for _, tree in _sources() for fn, _ in _declarations(tree)}

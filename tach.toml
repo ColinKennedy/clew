@@ -146,7 +146,7 @@ expose = [
 from = ["clew.mcp_server"]
 expose = [
     "register",  # the authoring tools
-    "register_planning",  # the plan review tools
+    "register_book", "register_planning",  # the plan review tools
 ]
 
 # Plain data shared by every part: scenarios, steps, facts, UI state.
@@ -336,3 +336,8 @@ expose = [
     "TrackerState",
     "TrackingConfig",  # settings for tracking, kept apart from ranking
 ]
+
+# Host-scoped live plans and serializable host views.
+[[interfaces]]
+from = ["clew.workflows"]
+expose = ["PlanBook", "HostState"]

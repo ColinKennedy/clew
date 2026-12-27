@@ -106,6 +106,7 @@ from clew.vocabulary import Vocabulary
 
 __all__ = [
     "TRACE_VERSION",
+    "PinBlock",
     "Plan",
     "PlannedStep",
     "Planner",
@@ -179,6 +180,7 @@ class PlannedStep:
     """Host key for the requested value, read only after this look step succeeds."""
     guard: Mapping[str, str | None] = field(default_factory=dict)
     """Selections that must still match at execution, including after a detour."""
+    occurrence_id: str = field(default='', kw_only=True, compare=False)
     pending: PhraseMatch | None = None
     """A reviewed template. Recheck the whole sequence after obtaining the delegated ID."""
 
@@ -342,7 +344,7 @@ _HANDOFF_REASONS = {
 
 
 @dataclass(frozen=True)
-class _PinBlock:
+class PinBlock:
     """The actual lock that stopped a specific action or layout change."""
 
     pin: Pin
@@ -356,19 +358,20 @@ class _PinBlock:
 def _blocking_pin(
     ref: str, step: Step, changes: Sequence[WidgetChange], pins: Iterable[Pin],
     lib: Library, cfg: RankingConfig,
-) -> _PinBlock | None:
+) -> PinBlock | None:
     """Keep provenance at the failed check, before trace reasons are flattened to text."""
     for pin in sorted(pins, key=lambda p: (str(p.target), p.scope.value)):
         if pin_violations(step, changes, (pin,), lib.content_widgets, cfg.pin_content_facts):
             for target in (step.action_target, step.explanation_target):
                 if target and target.widget == pin.target.widget:
-                    return _PinBlock(pin, target, ref)
-            return _PinBlock(pin, pin.target, ref)
+                    return PinBlock(pin, target, ref)
+            return PinBlock(pin, pin.target, ref)
     return None
 
 
 @dataclass(frozen=True)
 class Plan:
+    plan_id: str = field(default='', kw_only=True, compare=False)
     intents: tuple[str, ...]
     steps: tuple[PlannedStep, ...]
     score: float
@@ -401,7 +404,7 @@ class Plan:
     """An explicit withdrawal has no steps to run or send to the host."""
     handoff_reason: str | None = field(default=None, kw_only=True)
     """Why the complete local request failed verification, when known."""
-    _pin_block: _PinBlock | None = field(default=None, kw_only=True, repr=False)
+    _pin_block: PinBlock | None = field(default=None, kw_only=True, repr=False)
 
     @property
     def handoff(self) -> dict[str, object] | None:
@@ -494,7 +497,7 @@ class _Segment:
     items: tuple[_Item, ...]
     spec: _Spec | None = None
     factors: Mapping[str, float] = field(default_factory=dict)
-    block: _PinBlock | None = None
+    block: PinBlock | None = None
 
 
 @dataclass(frozen=True)
@@ -603,7 +606,7 @@ class _Evaluation:
     transitions: list[float] = field(default_factory=list)
     repeats: int = 0
     pinned: list[str] = field(default_factory=list)
-    block: _PinBlock | None = None
+    block: PinBlock | None = None
     goal_mismatch: bool = False
     values: dict[str, float] = field(default_factory=dict)
     ranks: dict[str, int] = field(default_factory=dict)
@@ -1962,7 +1965,7 @@ class _PhraseRoute:
         self.target_check: TargetCheck | None = None
         self.deferred_slots: set[str] = set()
         self.failure = "unverified_route"
-        self.block: _PinBlock | None = None
+        self.block: PinBlock | None = None
 
     def delegate(self, matches: Sequence[PhraseMatch]) -> bool:
         """Propose one selection and its read-only consequences without guessing a value."""
@@ -2780,7 +2783,7 @@ class _Run:
             self._trace_expansion(beam, position, evaluations)
         return children
 
-    def _check_alternatives(self, evaluations: list[_Evaluation]) -> _PinBlock | None:
+    def _check_alternatives(self, evaluations: list[_Evaluation]) -> PinBlock | None:
         """Preserve the strongest retrieved goal when a lock removes it before rank fusion.
 
         A rejected step or record mismatch can never establish which goal a pin blocked.

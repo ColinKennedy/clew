@@ -996,3 +996,14 @@ def test_recovery_checks_are_observations_under_the_calling_tool() -> None:
     ]
     for parent, child in pairwise(chain):
         assert by_name[child].parent == by_name[parent].context
+
+
+def test_independent_plans():
+    from test_workflows import Host, make_book
+
+    book = make_book(Host())
+    plan = book.propose("send")["plan"]
+    book.summaries()
+    book.command(plan["id"], plan["revision"], "show_plan")
+    operations = ("propose", "list", "open", "factory", "command")
+    assert {"clew.book." + op for op in operations} <= set(names())
