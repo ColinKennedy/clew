@@ -1,5 +1,7 @@
 # Add ClewKit to your application
 
+[Use multiple plans and recover work](design/durable-conversations.md).
+
 New here? Read [Getting started](getting_started.md) for the map of all the pieces.
 
 Start with a button that opens a shot. When someone presses it, your app

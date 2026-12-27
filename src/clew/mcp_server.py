@@ -54,8 +54,9 @@ from clew.plan_tools import PlanTools, planning_guide
 from clew.refinement import Refinement
 from clew.session import PreviousStepAction
 from clew.telemetry import configure_from_env, extract_context, span, state_change
+from clew.workflows import PlanBook
 
-__all__ = ["build_server", "main", "register", "register_planning"]
+__all__ = ["build_server", "main", "register", "register_book", "register_planning"]
 
 _Result = dict[str, object]
 
@@ -302,6 +303,42 @@ def _plan_resources(mcp: MCPServer[None], tools: PlanTools) -> None:
     async def current_plan() -> str:  # noqa: DC02 - MCP resource
         """Read the full plan with its steps, inputs, views and active issues."""
         return await read("show_plan", tools.show_plan)
+
+
+def register_book(mcp: MCPServer[None], book: PlanBook) -> None:
+    """Register only on a server scoped to the host's authorized conversation."""
+
+    @mcp.tool()
+    async def list_plans(  # noqa: DC02 - registered MCP tool
+        offset: Annotated[int, Field(description="How many plans to skip.")] = 0,
+        limit: Annotated[int, Field(description="Page size from 1 to 100.")] = 25,
+        *, ctx: Context,
+    ) -> _Result:
+        """List plan summaries for this conversation without changing the selection."""
+        return await asyncio.to_thread(_run, "list_plans", ctx, lambda: {
+            "plans": book.summaries(offset, limit)
+        })
+
+    @mcp.tool()
+    async def create_plan(  # noqa: DC02 - registered MCP tool
+        request: Annotated[str, Field(description="The user's new workflow request.")],
+        *, ctx: Context,
+    ) -> _Result:
+        """Propose an independent plan, leaving existing plans alone."""
+        return await asyncio.to_thread(_run, "create_plan", ctx, lambda: book.propose(request))
+
+    @mcp.tool()
+    async def plan_command(  # noqa: DC02 - registered MCP tool
+        plan_id: Annotated[str, Field(description="ID from list_plans.")],
+        revision: Annotated[int, Field(description="Revision shown to the caller.")],
+        action: Annotated[str, Field(description="Planning tool name, such as show_plan, approve_plan or answer_plan.")],
+        arguments: Annotated[dict[str, object] | None, Field(description="Named arguments for that tool, including question_id for decisions.")] = None,
+        *, ctx: Context,
+    ) -> _Result:
+        """Read or act on one specific plan and revision."""
+        return await asyncio.to_thread(_run, "plan_command", ctx, lambda: book.command(
+            plan_id, revision, action, arguments
+        ))
 
 
 def register_planning(

@@ -1,5 +1,7 @@
 # ClewKit design
 
+[Durable conversations](durable-conversations.md) · [Live plan selection](durable-conversations.md#live-plan-selection)
+
 [Shipped behavior](#what-ships-today) · [Experiments](#which-changes-improved-matching) ·
 [AI calls](#ai-calls-and-automatic-completion) · [Rejected approaches](#what-we-set-aside-and-why) ·
 [Open problems](#what-still-fails) · [Plans and UI](#other-design-decisions)
