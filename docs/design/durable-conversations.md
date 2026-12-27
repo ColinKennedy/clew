@@ -202,6 +202,30 @@ question through plan_status. Do not take a model's assertion as a receipt.
 An unmatched dispatch requires investigation. It may already have taken
 effect. Validate checks that each verification refers to a dispatch.
 
+## Read-only QML history
+
+`PlanHistory` in `ClewKit 1.0` browses saved cards without selecting a live
+plan. The host supplies the message count as `total` and changes `scopeKey`
+when switching conversations. Call `refresh()` after replacing references
+or receiving a version change. A new scope clears the previous selection.
+
+- On `summariesRequested(ticket, offset, limit)`, slice the ordered message
+  references to the requested window. Pass their IDs and history positions
+  to `book.summaries(slots=ids, positions=positions, limit=limit)` in that
+  order. Use a null position to request the current saved card.
+- On `stepsRequested(ticket, planId, position, offset, limit)`, read
+  `book.history(planId, "steps", position, offset, limit)`. Each page
+  contains at most 25 step summaries.
+- Perform storage work outside the GUI thread. On the GUI thread pass
+  `receive(ticket, rows)`, or `receive(ticket, null)` on failure. A request
+  for an older scroll position or conversation cannot replace the current
+  view. Retry repeats the read. The host controls access to each request.
+
+The list retains a single window of summaries and one page of steps.
+Opening a card sends no execution, restore or approval command.
+[Qt tests](../../tests/test_plan_history_ui.py) exercise scrolling, stale
+replies, failed reads and browsing two saved states of the same workflow.
+
 ## History pages
 
 SQLite stores the current summary separately from definitions, revision

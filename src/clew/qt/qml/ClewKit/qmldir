@@ -5,3 +5,4 @@ GapFiller 1.0 GapFiller.qml
 internal LayoutReview LayoutReview.qml
 internal RepeatDecision RepeatDecision.qml
 internal ControlHelp ControlHelp.qml
+PlanHistory 1.0 PlanHistory.qml
