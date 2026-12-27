@@ -625,6 +625,10 @@ uncompressed payload bytes, took 41.35 vs 7.23 ms and peaked at 335,213 vs
 rows. These single runs exclude seeding, SQLite page writes, transport framing
 and model calls. The sparse update reduces payload but regresses elapsed time.
 
+### Stack check 6
+
+85 tests passed including a second SQLite worker delivering a real resource update to an MCP client. The monitor polls a token map for the scoped chat.
+
 ## Local evidence and remaining work
 
 [The persistence tests](../tests/test_durable_plans.py) exercise SQLite and

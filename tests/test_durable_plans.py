@@ -329,3 +329,49 @@ def test_sparse_update_keeps_unrelated_rows(tmp_path):
         "000000000000:000000000001"
     ]
     assert fresh(store).show_plan() == tools.show_plan()
+
+
+def test_lost_reply_and_versions(store):
+    driver = FakeDriver()
+    first = durable_book(store, driver)
+    plan = first.propose("open project", "request-1")["plan"]
+    slot = plan["id"]
+    known = first.versions()[slot]
+    second = durable_book(store, driver)
+    assert second.propose("open project", "request-1")["plan"] == plan
+    args = (slot, 0, "continue_at_step", {"step": 1}, known, "request-2")
+    question = second.command(*args)["plan"]["question"]
+    assert first.command(*args)["plan"]["question"] == question
+    assert first.versions()[slot] != known
+    stale = first.command(slot, 0, "answer_plan", {"yes": True}, known)
+    assert stale["issues"][0]["code"] == "stale_state"
+    assert len(driver.executed) == 1
+
+
+def test_other_worker_publishes_version(tmp_path):
+    import asyncio
+
+    pytest.importorskip("mcp")
+    from mcp.client import Client
+    from mcp.server import MCPServer
+
+    from clew.mcp_server import register_book
+    from test_mcp_plan_resources import next_change, read
+
+    db = tmp_path / "versions.db"
+    first = durable_book(SQLitePlanStore(db), FakeDriver())
+    second = durable_book(SQLitePlanStore(db), FakeDriver())
+    uri = "clew://plans/versions"
+    server = MCPServer("scoped")
+    register_book(server, first)
+
+    async def exercise():
+        async with (
+            Client(server) as client,
+            client.listen(resource_subscriptions=[uri]) as updates,
+        ):
+            plan = second.propose("open project")["plan"]
+            await next_change(updates, uri)
+            assert (await read(client, uri))[plan["id"]] == second.versions()[plan["id"]]
+
+    asyncio.run(exercise())

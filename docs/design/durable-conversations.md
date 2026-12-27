@@ -213,3 +213,21 @@ rows. It keeps at most eight checkpoint entries. Rebuilding records still
 walks the full document and can increase execution latency. Measure with
 [card_reads](../../benchmarks/card_reads.py) and
 [workflow_io](../../benchmarks/workflow_io.py) with src and tests on PYTHONPATH.
+
+## Worker synchronization
+
+Use a separate register_book server per authorized chat. Read or subscribe
+to `clew://plans/versions` for opaque change tokens. The listener checks
+for committed changes once a second while connected. Read again after
+subscribing or reconnecting. Python callers can pass a known map from
+`PlanBook.versions()` to `updates`. Re-read affected cards after a change.
+Versions are compared for equality and are independent of revision numbers.
+
+Pass the optional `state_version` string from the latest read to
+`plan_command` for a conditional operation. Omission checks the revision
+only at routing time. `create_plan` and `plan_command` accept an optional
+unique `operation_id` string for one logical request. Reuse it only on retry.
+A repeated saved request reads the current outcome. No ID means a fresh
+call. The host scopes and authorizes every client, including subscriptions.
+Inspect reports state versions. The [restart suite](../../tests/test_durable_plans.py)
+covers missed replies and updates from a second worker.

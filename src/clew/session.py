@@ -399,6 +399,7 @@ class Session:
         self._plan: Plan | None = None  # the plan that is running now
         self._resume: TrackerState | None = None  # a running plan that is being revised
         self._carry: dict[int, tuple[StepProgress, int]] = {}  # index -> progress and old key
+        self.operation_id: str | None = None
         self.next_plan_id: str | None = None
         self._denied: dict[int, tuple[Plan, TrackerState]] = {}
         self._next_denial = 1
