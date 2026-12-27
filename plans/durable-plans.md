@@ -609,6 +609,10 @@ Run python -m benchmarks.storage_rows. The seeded full write of 1,000 records se
 
 tests/test_durable_plans.py opens two independent workflows from fresh MCP and Python clients against two stores. QML-test tests/test_saved_chat.py passed with a fresh application in each child process.
 
+### Stack check 4
+
+96 targeted tests passed, including process exits before and after a simulated submission and after committing the receipt. With src and tests on PYTHONPATH run python -m benchmarks.workflow_io for the 1,000-step write baseline.
+
 ## Local evidence and remaining work
 
 [The persistence tests](../tests/test_durable_plans.py) exercise SQLite and

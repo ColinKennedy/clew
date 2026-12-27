@@ -1166,6 +1166,18 @@ class Session:
                 events.extend(self._run_until_blocked(state))
         return events
 
+    @traced("clew.session.reconcile")
+    def reconcile(self, observed: ObservedState) -> list[TrackerEvent]:  # noqa: DC04
+        """Apply fresh host evidence after reconnect without dispatching queued actions."""
+        with self.lock:
+            if not self.state or self.proposal or not self.state.waiting_for:
+                return []
+            before = self.state.waiting_for
+            events = self.tracker.reconcile(self.state, observed)
+            if before != self.state.waiting_for:
+                self.checkpoint("reconcile")
+            return events
+
     @traced("clew.session.recheck")
     @_serialized
     def recheck(self) -> list[TrackerEvent]:

@@ -71,6 +71,11 @@ def _local(args: argparse.Namespace) -> int:
             current = cast(dict[str, object], data.get("current", {}))
             if args.plan and current.get("plan_id") != args.plan:
                 continue
+            events = cast(list[dict[str, object]], data.get("events", []))
+            sent = {e["attempt_id"] for e in events if e["operation"] == "dispatch"}
+            verified = {e["attempt_id"] for e in events if e["operation"] == "verified"}
+            if args.provider == "validate" and verified - sent:
+                raise ValueError("Receipt without a corresponding dispatch.")
             if args.provider == "export":
                 matches.append(data)
             elif args.provider == "inspect":
@@ -81,6 +86,10 @@ def _local(args: argparse.Namespace) -> int:
                             "chat": chat,
                             "plan_id": current.get("plan_id"),
                             "revision": current.get("revision"),
+                            "attempts": len(sent), "unverified": sorted(sent - verified),
+                            "waiting": bool(cast(dict[str, object],
+                                current.get("state") or {}).get("tracker", {})) and
+                                bool(current["state"]["tracker"]["waiting_for"]),  # type: ignore[index]
                         }
                     )
                 )

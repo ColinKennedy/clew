@@ -812,6 +812,21 @@ class PlanTracker:
         if state.deferred.pop(key, None) is not None:
             state_change(f"plan.step[{key}].gap", "deferred", "cleared")
 
+    @traced("clew.tracker.reconcile")
+    def reconcile(self, state: TrackerState, observed: ObservedState) -> list[TrackerEvent]:
+        """Offer to continue a saved wait without executing a driver or a gap filler."""
+        events: list[TrackerEvent] = []
+        if state.status not in (PlanStatus.WAITING, PlanStatus.PAUSED):
+            return events
+        facts = observed_facts(observed)
+        arrived = frozenset(f for f in state.waiting_for if not missing_facts([f], facts))
+        if arrived:
+            state_change("wait.remaining", len(state.waiting_for), len(state.waiting_for - arrived))
+            state.waiting_for -= arrived
+            state.seen |= facts
+            self._arrived(state, arrived, facts, events)
+        return events
+
     def _arrived(
         self,
         state: TrackerState,
