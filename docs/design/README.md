@@ -4,8 +4,8 @@
 
 [Durable conversations](durable-conversations.md) covers plan selection, storage,
 reopening, [read-only QML history](durable-conversations.md#read-only-qml-history),
-synchronization, [ACP](../README.md#connect-an-acp-client), [session hooks](../README.md#register-host-session-hooks),
-[MCP branch publication](../README.md#finish-a-chat-fork-over-mcp) and
+synchronization, [ACP](../forks.md#connect-an-acp-client), [session hooks](../forks.md#register-host-session-hooks),
+[MCP branch publication](../forks.md#finish-a-chat-fork-over-mcp) and
 [database compatibility and recovery](durable-conversations.md#recovery-and-maintenance).
 
 [Shipped behavior](#what-ships-today) · [Experiments](#which-changes-improved-matching) ·
@@ -25,12 +25,12 @@ commands and animation timings belong to that app.
 
 ## What ships today
 
-- [MCP plan subscriptions](../README.md#subscribe-to-plan-changes-over-mcp)
+- [MCP plan subscriptions](../responses.md#subscribe-to-plan-changes-over-mcp)
   let clients watch the progress summary or the full plan separately.
   [SDK client tests](../../tests/test_mcp_plan_resources.py) check delivery,
   cancellation and reconnection.
 
-- [Plan progress and notifications](../README.md#check-progress-or-receive-updates)
+- [Plan progress and notifications](../responses.md#check-progress-or-receive-updates)
   let a host follow a wait without repeatedly sending the whole plan.
   [Wait tests](../../tests/test_tool_issues.py) cover identical observations,
   detours and result arrival.
@@ -91,9 +91,9 @@ commands and animation timings belong to that app.
   missing record. It verifies the project, shot and version together.
   [All 22 chat runs](delegated-requests.md#the-reported-sentence-in-chat)
   finished without a model. A misspelled ID never grants permission to choose.
-- **Data that arrives later.** A host can [defer a lookup](../README.md#let-the-host-choose-a-record-during-the-plan)
+- **Data that arrives later.** A host can [defer a lookup](../recovery.md#let-the-host-choose-a-record-during-the-plan)
   until the step needs it. If data is still missing, the host can say
-  [which facts must become true](../README.md#defer-a-gap-until-its-data-exists).
+  [which facts must become true](../recovery.md#defer-a-gap-until-its-data-exists).
   Clew checks again on advance or resume. No background lookup is required.
 - **Numbered lists.** A literal example for one ID could override a
   reusable selection step. Fixing that took [shot selection](matching-trials.md#numbered-shots-in-the-installed-planner)
@@ -127,7 +127,7 @@ The sets overlap. Compare before and after within a row.
 
 ## AI calls and automatic completion
 
-[`classic` remains the default](../README.md#choose-matching-over-mcp).
+[`classic` remains the default](../settings.md#choose-matching-over-mcp).
 It tries local phrases first and can use a splitter and a judge separately.
 `batched` splits locally and asks once about uncertain choices. `ai` includes
 confident choices too. The host can set a session default or override one
@@ -252,7 +252,7 @@ a splitter or judge. It still required review.
 
 ## Other design decisions
 
-[Returning to export settings](../README.md#returning-to-export-settings)
+[Returning to export settings](../progress.md#returning-to-export-settings)
 restores the host view while job state and execution progress stay live.
 The [acceptance test](../../tests/test_render_history.py) checks collapsed
 controls, a completed job and a repeat request.
@@ -260,7 +260,7 @@ controls, a completed job and a repeat request.
 | Problem | Decision and limits |
 |---|---|
 | Authors may want to require specific warnings before repeating an action. | [Gherkin repeat policy](host-recovery-plan.md#strict-lint-for-repeat-prompts) allows a generic warning by default. `clew lint --strict` requires the warning, confirmation label and tooltip on protected actions. |
-| A chatbot needs to distinguish a failed action from a pending result. | [Planning response version 2](../README.md#choose-a-planning-response-version) is the default. The contract and [host recovery examples](host-recovery-plan.md) explain how the host checks the original attempt and when a repeat requires consent. |
+| A chatbot needs to distinguish a failed action from a pending result. | [Planning response version 2](../responses.md#choose-a-planning-response-version) is the default. The contract and [host recovery examples](host-recovery-plan.md) explain how the host checks the original attempt and when a repeat requires consent. |
 | Reviewing a shot could disrupt a user’s layout or repeat an action. | [Layout and playback regression checklist](layout-regressions.md) covers placement, visibility, row scrolling and Next during animation. |
 | A user may want only part of a walkthrough. | [Write one scenario per user goal](scenario-scope.md) and name reusable chunks in longer workflows. The effect of scenario length on matching remains unmeasured. |
 | Some scenarios should reach only certain features, such as the picker or tests. | [Tag a scenario with `@only:` or `@hide:`](scenario-visibility.md). See the [implementation and regression checks](scenario-visibility-plan.md#implementation-results). |

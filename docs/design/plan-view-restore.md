@@ -7,7 +7,7 @@ The host and planning service manage the session and any saved views.
 Adaptive execution already works without view history.
 
 See the [build plan](../../PLAN.md#optional-saved-views-for-mcp-planning)
-and the [runnable host example](../README.md#optional-host-setup-for-saved-views).
+and the [runnable host example](../progress.md#optional-host-setup-for-saved-views).
 
 ## Continue execution or revisit a view
 

@@ -331,7 +331,7 @@ before consulting a classifier. Pass that turn to `session.turn` to
 clear a running plan and its open question. Passing a cancellation to
 `propose_plan` leaves no proposal to approve.
 
-When `plan.coverage` is `none`, `approve_plan` refuses the proposal. [Handle partial coverage](README.md#recover-a-partially-covered-plan)
+When `plan.coverage` is `none`, `approve_plan` refuses the proposal. [Handle partial coverage](recovery.md#recover-a-partially-covered-plan)
 when some of the steps are available.
 
 ## Write alternative phrases
@@ -480,7 +480,7 @@ instead of asking `fill` to act in a different project.
 This works for one choice at the start of a request. “Open its latest
 version” can then use the chosen file when an existing step selects that
 version. A request to publish or edit an unspecified record needs more
-information. If the choice comes later, [defer the lookup](README.md#let-the-host-choose-a-record-during-the-plan).
+information. If the choice comes later, [defer the lookup](recovery.md#let-the-host-choose-a-record-during-the-plan).
 
 ## Put personal scenarios first
 
@@ -527,6 +527,6 @@ differ, priority decides only a near tie in ranking or a shared example phrase.
 
 ## Continue in your app
 
-[Connect the session to MCP](README.md#connect-mcp), [resume after a detour](README.md#resume-after-a-detour)
-or [save a workflow](README.md#reopen-a-workflow). Use [scenario tests](testing.md)
+[Connect the session to MCP](chat.md#connect-mcp), [resume after a detour](progress.md#resume-after-a-detour)
+or [save a workflow](storage.md#reopen-a-workflow). Use [scenario tests](testing.md)
 to check that a changed route still reaches the right record.

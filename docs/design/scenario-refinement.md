@@ -94,7 +94,7 @@ them in changed pairs and in `clew lint` unless `--allow-legacy` is
 specified. The core loader and baseline setup still accept legacy pairs
 to keep existing projects runnable during migration.
 
-The [existing UI preference contract](../README.md#prefer-a-ui-route)
+The [existing UI preference contract](../settings.md#prefer-a-ui-route)
 scores mapped widget IDs from action and look targets. The tutor explains
 how to author equivalent routes with host-specific target names and check
 both new and revised preferences. Six focused core tests passed

@@ -7,7 +7,7 @@ can mean a job already exists. A running job only needs observation.
 
 ## How the host distinguishes calls from plan state
 
-[Response version 2](../README.md#choose-a-planning-response-version)
+[Response version 2](../responses.md#choose-a-planning-response-version)
 is the default. It separates the operation's outcome, the addressed plan, outstanding
 issues, events from this call and operation-specific results. A revision
 can apply while an intent remains uncovered. A status read can report a
@@ -15,10 +15,10 @@ pending correction without appearing to reject the request again.
 
 Both reads report the same open question and issues. `show_plan` includes
 every step. `plan_status` includes the count and only the active step.
-The optional [status callback](../README.md#check-progress-or-receive-updates)
+The optional [status callback](../responses.md#check-progress-or-receive-updates)
 sends that same short reply when progress changes, including after a
 host reports that a job has finished.
-[MCP subscribers](../README.md#subscribe-to-plan-changes-over-mcp)
+[MCP subscribers](../responses.md#subscribe-to-plan-changes-over-mcp)
 receive the URI of the changed read. They fetch its latest value before
 acting. The server compares each watched reply once per operation, even
 if several clients watch it. An unchanged observation sends nothing.
@@ -163,7 +163,7 @@ values. It provides no evidence of what the host submitted.
 
 The host's fact definition identifies `<job>` as a generated output.
 The host associates the operation with `attempt_id`. Its read-only
-`lookup_result` returns a [verified receipt](../README.md#verify-a-previous-result)
+`lookup_result` returns a [verified receipt](../recovery.md#verify-a-previous-result)
 when it can identify a unique operation and verify all effective
 settings, including hidden defaults. A verified ID of `4821` binds the
 next target to `job_monitor/row[4821]` without another submission.

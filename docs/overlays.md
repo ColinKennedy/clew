@@ -45,7 +45,7 @@ the plan. When revisiting steps, Next views the following step from the live
 screen. Previous restores the earlier step's saved screen when available and
 otherwise views it. Use `configure_navigation` to set the Previous default for
 the current session. Expand the card to see step details and the Explanation
-mode toggle. [MCP navigation settings](README.md#configure-step-navigation-over-mcp)
+mode toggle. [MCP navigation settings](settings.md#configure-step-navigation-over-mcp)
 Expanded steps show whether each one is pending, ran, was verified, or was skipped.
 You can reject and revise a step after it ran, including from a completed plan.
 
@@ -89,7 +89,7 @@ An approved card sends `deny_plan` from its bottom Deny button. Hosts can
 keep its last display with `phase: "denied"` and the returned `denied_plan`
 ID to expose Re-Approve and New Plan. Set `allowDeniedActions`
 to `false` for a read-only archive.
-If the session has [`layouts=`](README.md#let-the-user-prefer-a-layout), the card
+If the session has [`layouts=`](progress.md#let-the-user-prefer-a-layout), the card
 shows Prefer layout. It lists the panels the user changed, with a checkbox and a
 starting step for each, before anything is saved. Steps that use a saved layout
 have a Preferred badge, and their menu can return to the original layout.

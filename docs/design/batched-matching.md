@@ -11,7 +11,7 @@ Requests both modes completed took about the same time.
 
 The reported “get its latest version” request worked after review.
 All tests used the existing Gherkin examples unchanged.
-[Configure the session or a single MCP call](../README.md#choose-matching-over-mcp).
+[Configure the session or a single MCP call](../settings.md#choose-matching-over-mcp).
 
 ## What changed
 

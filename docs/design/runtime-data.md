@@ -3,8 +3,8 @@
 A request can name a record that does not exist when the plan starts.
 The host binds the new database ID to the same reference used by later
 steps. A different version under the same parent cannot satisfy approval.
-See [binding generated records](../README.md#bind-records-that-will-be-created-during-the-plan)
-and [waiting for missing data](../README.md#defer-a-gap-until-its-data-exists).
+See [binding generated records](../recovery.md#bind-records-that-will-be-created-during-the-plan)
+and [waiting for missing data](../recovery.md#defer-a-gap-until-its-data-exists).
 
 ## Regression measurements
 

@@ -18,7 +18,7 @@ with mock or real data.
 
 Ask “Open the budget and share the latest version,” and Clew can combine
 steps from several scenarios into one plan. It can match familiar requests
-locally without a model call. It can also [save your place](docs/README.md#host-integration-checklist)
+locally without a model call. It can also [save your place](docs/storage.md)
 and [ask before sharing twice](docs/getting_started.md#ask-before-repeating-an-action).
 
 Run the same scenarios as [automated tests](docs/testing.md) with pytest or unittest
@@ -59,6 +59,10 @@ Feature: File browser
 __version__: "1.0.0"
 feature: open_file.feature
 scenario: Open a file
+widgets:
+  file_list: python:myapp.widgets.FileList
+  # For QML, use this instead:
+  # file_list: qml:src/FileList.qml#file_list
 start: [file_list]
 steps:
   pick-file:
@@ -69,39 +73,27 @@ Each row in `Examples` is a test case. The `file` column supplies a value
 for `<file>`, so this case selects `file_list/row[Budget]` and checks that
 `Budget` is selected. At runtime, your app can supply any valid file ID.
 
-Here, `start` means the file list is already visible. If your app resolves
-`file_list` directly, that ID is enough. To let Clew check the widget
-definition, add a top-level `widgets` map to the layout with your own path.
-
-```yaml
-widgets:
-  file_list: python:myapp.widgets.FileList
-  # For QML, use this instead:
-  # file_list: qml:src/FileList.qml#file_list
-```
-
 </details>
 
 [Run the demo](#try-a-workflow-in-your-browser) · [Add Clew to your app](docs/README.md) · [See the benchmarks](#what-does-clew-save)
 
-## How Clew works alongside A2UI
+## How Clew adapts to the user
 
-Designers decide how a workflow looks and feels. Developers connect it
-to real controls, data and permissions. AI can use tools like A2UI to
-create an interface for the parts nobody anticipated.
+Clew keeps a plan in sync with what people actually do. Designers define
+the interactions and visual cues. Developers connect them to the app’s
+controls, data and permissions. Users keep their own layout and can
+take a detour at any time.
 
-Suppose you open the budget yourself while the plan is active. When your
-app [reports the change](docs/README.md#follow-work-done-outside-the-plan),
-Clew can check off that step automatically, even if you never clicked
-**Next**. You can use any layout and take a detour at any time. A detour
-pauses tracking. When you resume, Clew checks what’s on screen and adapts
-the next step to your layout, respecting pinned controls.
+Open the budget yourself while the plan is active and Clew can check off
+that step as soon as your app [reports the change](docs/progress.md#follow-work-done-outside-the-plan).
+You don’t have to click **Next**. If you pause for another task, Clew
+checks the screen when you return and adapts the next step around your
+pinned controls.
 
-Say you ask to share the budget with “the team,” but three groups match.
-Clew can report the missing recipient selection to your app through the
-[`GapFiller` API](src/clew/plugins.py). Your AI assistant could use A2UI
-to show a group picker. You choose the recipients, and Clew checks the
-selection before continuing.
+If you ask to share the budget with “the team” and three groups match,
+Clew can tell your app exactly what’s missing through the [`GapFiller` API](src/clew/plugins.py).
+Your app can use its own picker or ask an AI assistant to create one with
+A2UI. Clew checks your selection before continuing.
 
 ## What does Clew save?
 
@@ -139,8 +131,8 @@ actions in memory. Stop it with Ctrl+C.
 ## Add it to your app
 
 Start with the **[adopter guide](docs/README.md)**. Its first example selects
-a row, checks the result, then proves a pinned list stays unchanged. The
-same guide connects that action to chat, MCP and saved sessions.
+a row, checks the result, then proves a pinned list stays unchanged. Then add
+[chat and MCP](docs/chat.md) or [saved sessions](docs/storage.md).
 
 From a uv project beside this checkout, run `uv add --editable ../clewkit`.
 The package name is `clewkit`. Import it as `clew`. Local replay and

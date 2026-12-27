@@ -264,16 +264,16 @@ covers missed replies and updates from a second worker.
 
 ## Forking current plans
 
-The optional [ACP wrappers](../README.md#connect-an-acp-client) forward successful
+The optional [ACP wrappers](../forks.md#connect-an-acp-client) forward successful
 fork and resume requests to the host callbacks. A failed plan publication
 retains the new session ID for repair. See the [adapter tests](../../tests/test_acp.py).
 
-The [host's session handler](../README.md#fork-a-chat-and-its-plans)
+The [host's session handler](../forks.md#fork-a-chat-and-its-plans)
 coordinates the chat fork and the plan fork. ClewKit has no subscription
 to chat lifecycle events. The host saves the returned ID mapping with the
 child messages before enabling their controls.
 
-[`SessionHooks`](../README.md#register-host-session-hooks) uses the last
+[`SessionHooks`](../forks.md#register-host-session-hooks) uses the last
 retained message per selected plan. Reconnecting reads only the visible
 summaries. Denied workflows retain their plan identity and paused progress
 so the child can reapprove its own copy. The [session tests](../../tests/test_session_hooks.py)
@@ -286,7 +286,7 @@ defaults to the source book. MCP `fork_plans` takes `plan_ids` and an
 `operation_id` and branches inside the caller's chat. Retrying the same
 operation with the same selection returns the same IDs. No step runs.
 The host selects which chat messages and plan references belong in a fork.
-The optional [`complete_session_fork` tool](../README.md#finish-a-chat-fork-over-mcp)
+The optional [`complete_session_fork` tool](../forks.md#finish-a-chat-fork-over-mcp)
 uses the registered source and the same host callbacks as Python.
 [Transport tests](../../tests/test_mcp_session_hooks.py) exercise discovery,
 retries and access failures.
