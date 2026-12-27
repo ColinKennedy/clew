@@ -69,9 +69,20 @@ Each row in `Examples` is a test case. The `file` column supplies a value
 for `<file>`, so this case selects `file_list/row[Budget]` and checks that
 `Budget` is selected. At runtime, your app can supply any valid file ID.
 
+Here, `start` means the file list is already visible. If your app resolves
+`file_list` directly, that ID is enough. To let Clew check the widget
+definition, add a top-level `widgets` map to the layout with your own path.
+
+```yaml
+widgets:
+  file_list: python:myapp.widgets.FileList
+  # For QML, use this instead:
+  # file_list: qml:src/FileList.qml#file_list
+```
+
 </details>
 
-[Run the demo](#try-a-workflow-in-your-browser) · [Add Clew to your app](docs/README.md) · [See the benchmarks](#what-does-it-save)
+[Run the demo](#try-a-workflow-in-your-browser) · [Add Clew to your app](docs/README.md) · [See the benchmarks](#what-does-clew-save)
 
 ## How Clew works alongside A2UI
 
@@ -92,7 +103,7 @@ Clew can report the missing recipient selection to your app through the
 to show a group picker. You choose the recipients, and Clew checks the
 selection before continuing.
 
-## What does it save?
+## What does Clew save?
 
 In a [QML-test benchmark](https://github.com/ColinKennedy/clewkit/pull/58),
 the user made three selections in a row to find the latest version of an item.
