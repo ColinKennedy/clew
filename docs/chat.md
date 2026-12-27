@@ -96,6 +96,40 @@ The example disables automatic execution. If you enable it, check for
 `auto_started` before prompting for approval. MCP step numbers start at 1.
 See [response fields](responses.md) and [planning settings](settings.md).
 
+## Ask for one missing input
+
+Forms are optional. By default `register_planning` exposes the usual
+`set_slots`, `supply_gap_input` and `answer_plan` tools. To add
+`ask_plan_input`, create `PlanForms(tools, choices)` from `clew.forms` and
+pass `forms=forms` to `register_planning(server, tools, forms=forms)`.
+Use one instance per authenticated session. For a card from a `PlanBook`,
+supply `book=book` to `PlanForms` and use the tools from `book.open(plan_id)`.
+The answer goes through the book's revision, state and operation checks.
+The host's thread-safe
+`choices(field)` rechecks access and supplies allowed strings each time.
+Return `None` to refuse a field or an empty sequence to allow free text.
+Never authorize a field that collects credentials or approves a transaction.
+
+Call `ask_plan_input` with `{"field":"shot"}` for an unbound shot on a
+proposal. The MCP client handles the input-required result and retries
+with the returned state and answer. A client without form support receives
+the current plan, as does a client using a protocol older than MCP 2026-07-28.
+A cancelled form leaves the plan unchanged. Only one
+form can be open for five minutes per instance. On expiry, restart or a
+stale reply, refresh the card before asking again.
+
+`allow_running` on `PlanForms` accepts a boolean, defaults to false and
+lasts for the instance. True also permits the current ambiguous choice
+by slot name, `gap` for gap text and `resume` for a resume question.
+The host must explicitly allow those fields. Answers can advance work.
+Repeat and retry decisions always use the explicit confirmation controls.
+
+For an ACP v1 agent, await `clew.acp.ask_plan_input(forms, session_id,
+field, capabilities, send)` with the same coordinator. Pass client
+capabilities as a wire dictionary and an authenticated async
+`send(method, params)` returning the reply dictionary. ACP requires
+explicit `elicitation.form` support. Choose one presenter for each input.
+
 ## Ship your integration
 
 1. Replace the in-memory assignment with a real selection command. Read the

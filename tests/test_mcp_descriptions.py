@@ -188,7 +188,10 @@ def test_published_mcp_descriptions(version: int) -> None:
     book = PlanBook(lambda _: PlanTools(session))
     hooks = SessionHooks(lambda _: book, lambda *_: [], lambda *_: None)
     register_book(server, book, session_hooks=hooks)
-    register_planning(server, PlanTools(session, response_version=version))
+    from clew.forms import PlanForms
+
+    planning = PlanTools(session, response_version=version)
+    register_planning(server, planning, forms=PlanForms(planning, lambda _: None))
     tools = asyncio.run(server.list_tools())
     expected = {fn.name for _, tree in _sources() for fn, _ in _declarations(tree)}
     assert expected and {tool.name for tool in tools} == expected

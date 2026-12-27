@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import subprocess
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 from threading import RLock
@@ -586,11 +586,17 @@ class Refinement:
         }
 
     @traced("clew.refinement.run_loop")
-    def run_loop(self, iterations: int, *, tag_prefix: str | None = None) -> dict[str, object]:
+    def run_loop(
+        self, iterations: int, *, tag_prefix: str | None = None,
+        progress: Callable[[int, str], None] | None = None,
+    ) -> dict[str, object]:
         if iterations < 1:
             raise ValueError("iterations must be positive")
         tag_prefix = _tag(tag_prefix)
         start = self.start()
+        if progress:
+            with span("clew.refinement.progress"):
+                progress(1, "Baseline evaluated")
         parent = "baseline"
         current_tag = start["tag"]
         reports: list[dict[str, object]] = []
@@ -624,6 +630,9 @@ class Refinement:
             tag = f"{tag_prefix}-{index:02d}" if tag_prefix is not None else None
             report = self.iterate(parent, edits, tag=tag)
             reports.append(report)
+            if progress:
+                with span("clew.refinement.progress"):
+                    progress(index + 1, f"Iteration {index} evaluated")
             if isinstance(run_id := report.get("run_id"), str):
                 parent = run_id
                 current_tag = report.get("tag")

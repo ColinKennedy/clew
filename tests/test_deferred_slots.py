@@ -250,3 +250,24 @@ def test_auto_run_stops_at_the_first_unresolved_slot(
     assert "shot" not in record(result["bindings"])
     filler.resolve_slots.assert_called_once()
     assert not reasoner.calls
+
+
+def test_gap_input_form(
+    workflow: tuple[PlanTools, FakeDriver, SimpleNamespace, FakeReasoner],
+) -> None:
+    """Require host opt-in before a form can resolve a running gap."""
+    from clew.forms import PlanForms
+
+    tools, driver, filler, _ = workflow
+    filler.resolve_slots.return_value = SlotFillResult({})
+    tools.propose_plan(REQUEST)
+    tools.approve_plan()
+    tools.advance_plan()
+    tools.advance_plan()
+    with pytest.raises(ToolFailure):
+        PlanForms(tools, lambda _: []).begin("gap", "mcp")
+    forms = PlanForms(tools, lambda _: ["manual-shot"], allow_running=True)
+    pending = forms.begin("gap", "mcp")
+    forms.finish("gap", "mcp", pending.token, {"value": "manual-shot"})
+    assert tools.advance_plan()["status"] == "done"
+    assert driver.executed[-1].results_in == {Fact.of("latest_open", shot="manual-shot")}

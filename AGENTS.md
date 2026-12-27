@@ -26,6 +26,12 @@ name and a one-line docstring explaining what behavior it protects and why.
 Describe the expected outcome in terms a reader can understand without reading
 the test body.
 
+When adding, changing or removing a feature, update the
+[planning capabilities by interface table](docs/design/protocol-review.md#planning-capabilities-by-interface)
+in the same change. Add a row for a new capability, check all three columns
+and explain any limits or required host support. Keep proposed features
+in plans until they ship.
+
 New features that do not rely on LLMs must include regression tests that run without an LLM.
 
 ClewKit must work on computers with no internet connection. No feature may need a downloaded

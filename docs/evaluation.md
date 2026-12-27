@@ -608,3 +608,13 @@ the reference run tag to see the signed changes for `After`. Include more
 tagged JSON files in the same `clew plot` command to compare additional runs.
 If you already ran a [refinement study](#refine-a-scenario-library), its comparison
 command and MCP tool open this same dashboard from the saved runs.
+
+## Monitor MCP refinement
+
+With an MCP progress token, `propose_plan`, `revise_plan`, `start_refinement`
+and `refine_scenarios` report the start of matching or evaluation at zero.
+Supply a progress token on a `run_refinement` request to receive the
+baseline count (1) and an increasing count after each evaluated iteration.
+There is no fixed total because the agent can stop early. Omitting the token
+disables notifications. Progress lasts only for this request. For a plan
+waiting on a later event use [resource updates](responses.md#subscribe-to-plan-changes-over-mcp).

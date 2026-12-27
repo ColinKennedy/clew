@@ -2,6 +2,9 @@
 
 [Generated records](runtime-data.md) covers SQLite identity checks across creation, pauses and approval.
 
+[Compare planning capabilities across native ACP, Clew MCP and the Python API](protocol-review.md#planning-capabilities-by-interface)
+to see what each interface supports and what the host supplies.
+
 [Durable conversations](durable-conversations.md) covers plan selection, storage,
 reopening, [read-only QML history](durable-conversations.md#read-only-qml-history),
 synchronization, [ACP](../forks.md#connect-an-acp-client), [session hooks](../forks.md#register-host-session-hooks),
@@ -24,6 +27,10 @@ the planner. We used a test app to check the results. Its data, chat
 commands and animation timings belong to that app.
 
 ## What ships today
+
+- [ACP and MCP integrations](protocol-review.md) cover session routing, discovery,
+  forms, progress and the [configured driver](../mapped-driver.md). See the
+  [implementation checks](../../plans/protocol-integrations.md).
 
 - [MCP plan subscriptions](../responses.md#subscribe-to-plan-changes-over-mcp)
   let clients watch the progress summary or the full plan separately.
@@ -250,6 +257,12 @@ a splitter or judge. It still required review.
   Four QML scrolls took 1.92 s. Planning took about 5 ms. On 207 shared
   successes the median fell slightly while total time rose. The gain was
   accuracy. Instant scrolling was only a diagnostic.
+
+## Future work
+
+[ACP v2 plans and session synchronization](protocol-review.md#future-work-for-acp-v2)
+explains native checklists and lists interoperability tests to revisit
+when the specification is final. Implementation is deferred.
 
 ## Other design decisions
 

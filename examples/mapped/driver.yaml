@@ -1,0 +1,14 @@
+version: 1
+scenarios: scenarios
+command: python
+args: [browser.py]
+observe:
+  tool: get_ui_state
+  visible: visible
+  collapsed: collapsed
+  pins: pins
+  selection: {shot: selectedShot}
+actions:
+  shot_list/row:
+    tool: select_shot
+    key: shot_id

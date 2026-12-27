@@ -151,6 +151,8 @@ app, show the problem to the user and let them decide whether to unpin.
 
 ## Where to go next
 
+- [Connect an existing local MCP app](mapped-driver.md) using a mapping file.
+
 - [Connect chat and MCP](chat.md) to let someone ask “Pull up doc050.”
 - [Connect real widgets](widgets.md) and [test every example row](testing.md).
 - [Combine scenarios into a plan](planning.md) or [play a walkthrough](playback.md).

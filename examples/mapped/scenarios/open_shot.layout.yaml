@@ -1,0 +1,7 @@
+__version__: "1.0.0"
+feature: open_shot.feature
+scenario: Open a shot
+start: [shot_list]
+steps:
+  pick-shot:
+    action: shot_list/row[<shot>]
