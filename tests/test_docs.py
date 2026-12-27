@@ -146,7 +146,8 @@ def test_tutorial_quality(project: Path, tool: str) -> None:
 @pytest.mark.parametrize("script", [name for name in FILES if name.endswith(".py")])
 def test_tutorial_script(project: Path, script: str) -> None:
     if script in {
-        "route.py", "chat.py", "review.py", "views.py", "prefer_layout.py", "evaluate_shots.py",
+        "route.py", "chat.py", "review.py", "views.py", "reopen.py",
+        "prefer_layout.py", "evaluate_shots.py",
         "test_agents.py",
     }:
         run(project, "build_index.py")

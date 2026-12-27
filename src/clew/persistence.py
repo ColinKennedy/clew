@@ -12,18 +12,21 @@ import zlib
 from collections.abc import Iterator, Mapping
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
+from hashlib import sha256
 from pathlib import Path
 from threading import Lock
 from typing import Protocol
 from uuid import uuid4
 
 from clew import _records
+from clew.model import Fact
 from clew.telemetry import state_change, traced
 
 __all__ = [
     "TABLES",
     "Claimed",
     "Conversation",
+    "DamagedRecord",
     "HostState",
     "PlanStore",
     "Row",
@@ -60,6 +63,26 @@ class SavedConversation:
         if not isinstance(data, dict):
             raise ValueError("Expected a conversation object.")
         return data
+
+
+class DamagedRecord(ValueError):
+    """Show a scoped recovery message without putting the original contents into logs."""
+
+    def __init__(self, table: str, name: str):
+        self.table = table
+        _, _, tail = name.rpartition(":")
+        self.step = int(tail) if table == "revision_steps" and tail.isdigit() else None
+        subject = f"step {self.step}" if self.step else "this plan"
+        super().__init__(f"We couldn't recover {subject} because its saved data is damaged.")
+
+
+def _decode(table: str, name: str, payload: bytes) -> bytes:
+    try:
+        data = zlib.decompress(payload)
+        json.loads(data)
+        return data
+    except (zlib.error, ValueError, TypeError) as error:
+        raise DamagedRecord(table, name) from error
 
 
 class Claimed(RuntimeError):
@@ -136,6 +159,11 @@ class SQLitePlanStore:
         with self.connection() as db:
             version = db.execute("PRAGMA user_version").fetchone()[0]
             if version == 1:
+                if not readonly:
+                    db.execute("CREATE INDEX IF NOT EXISTS plan_order ON conversations(owner,chat)")
+                    db.execute(
+                        "CREATE INDEX IF NOT EXISTS wait_by_result ON waits(owner,chat,name,slot)"
+                    )
                 return
             if (
                 readonly
@@ -153,6 +181,8 @@ class SQLitePlanStore:
                     PRIMARY KEY(owner, chat, slot, name),
                     FOREIGN KEY(owner, chat, slot) REFERENCES conversations ON DELETE CASCADE
                 ) WITHOUT ROWID""")
+            db.execute("CREATE INDEX plan_order ON conversations(owner,chat)")
+            db.execute("CREATE INDEX wait_by_result ON waits(owner,chat,name,slot)")
             db.execute("PRAGMA user_version=1")
 
     @contextmanager
@@ -184,6 +214,16 @@ class SQLitePlanStore:
                     (key.owner, key.chat),
                 )
             )
+
+    @traced("clew.store.versions")
+    def version(self, key: Conversation) -> str | None:
+        """Check one card without requesting every token in a long conversation."""
+        with self.connection() as db:
+            row = db.execute(
+                "SELECT token FROM conversations WHERE owner=? AND chat=? AND slot=?",
+                (key.owner, key.chat, key.slot),
+            ).fetchone()
+            return str(row[0]) if row else None
 
     @traced("clew.store.slots")
     def list_slots(self, key: Conversation, offset: int, limit: int) -> tuple[str, ...]:
@@ -314,7 +354,7 @@ class SQLitePlanStore:
             if not head:
                 return None
             rows = {
-                (table, name): zlib.decompress(payload)
+                (table, name): _decode(table, name, payload)
                 for table in TABLES
                 if table != "operations"
                 for name, payload in db.execute(
@@ -322,8 +362,17 @@ class SQLitePlanStore:
                     scope,
                 )
             }
+        try:
+            record = SavedConversation(head[0], _records.join(rows))
+        except KeyError as error:
+            missing = error.args[0]
+            if isinstance(missing, tuple):
+                raise DamagedRecord(*missing) from error
+            raise DamagedRecord("plans", "current") from error
+        except (TypeError, ValueError, AttributeError, IndexError) as error:
+            raise DamagedRecord("plans", "current") from error
         self._remember(key, head[0], rows)
-        return SavedConversation(head[0], _records.join(rows))
+        return record
 
     @traced("clew.store.save")
     def save(self, key: Conversation, document: str, expected: str | None) -> str:
@@ -352,20 +401,68 @@ class SQLitePlanStore:
     ) -> list[dict[str, object]]:
         if len(slots) > 100 or not 1 <= limit <= 100 or offset < 0:
             raise ValueError("Choose up to 100 plans.")
-        subset = " AND slot IN (" + ",".join("?" for _ in slots) + ")" if slots else ""
+        subset = (
+            " AND conversations.slot IN (" + ",".join("?" for _ in slots) + ")" if slots else ""
+        )
         with self.connection() as db:
             query = (
-                "SELECT token,payload FROM conversations JOIN summaries USING(owner,chat,slot) "
-                "WHERE owner=? AND chat=? AND name='current' AND slot!=''"
+                "SELECT conversations.slot,token,payload FROM conversations LEFT JOIN summaries "
+                "ON conversations.owner=summaries.owner AND conversations.chat=summaries.chat "
+                "AND conversations.slot=summaries.slot AND name='current' "
+                "WHERE conversations.owner=? AND conversations.chat=? AND conversations.slot!=''"
                 + subset
                 + " ORDER BY conversations.rowid LIMIT ? OFFSET ?"
             )
-            return [
-                dict(json.loads(zlib.decompress(payload)), state_version=token)
-                for token, payload in db.execute(
-                    query, (key.owner, key.chat, *slots, limit, offset)
-                )
-            ]
+            cards = []
+            for slot, token, payload in db.execute(
+                query, (key.owner, key.chat, *slots, limit, offset)
+            ):
+                try:
+                    item = json.loads(_decode("summaries", "current", payload))
+                    if not isinstance(item, dict) or item.get("id") != slot:
+                        raise DamagedRecord("summaries", "current")
+                    cards.append(dict(item, state_version=token))
+                except DamagedRecord as error:
+                    cards.append({"id": slot, "status": "unavailable", "guidance": str(error)})
+            return cards
+
+    @traced("clew.store.summaries")
+    def cards(
+        self, key: Conversation, selections: tuple[tuple[str, int | None], ...]
+    ) -> list[dict[str, object]]:
+        """Read mixed current and historical cards in caller order with a single query."""
+        if not selections:
+            return []
+        if len(selections) > 100:
+            raise ValueError("Choose up to 100 cards.")
+        params: list[object] = []
+        for index, (slot, position) in enumerate(selections):
+            if not slot or (position is not None and position < 0):
+                raise ValueError("Select a plan and an optional nonnegative history position.")
+            name = "current" if position is None else f"revision:{position:012}"
+            params.extend((index, slot, name))
+        values = ",".join("(?,?,?)" for _ in selections)
+        query = (
+            f"WITH wanted(n,slot,name) AS (VALUES {values}) "
+            "SELECT w.slot,w.name,c.token,s.payload FROM wanted w "
+            "LEFT JOIN conversations c ON c.owner=? AND c.chat=? AND c.slot=w.slot "
+            "LEFT JOIN summaries s ON s.owner=c.owner AND s.chat=c.chat "
+            "AND s.slot=c.slot AND s.name=w.name ORDER BY w.n"
+        )
+        result = []
+        with self.connection() as db:
+            for pid, name, token, payload in db.execute(query, (*params, key.owner, key.chat)):
+                if payload is None:
+                    result.append({"id": pid, "status": "unavailable"})
+                    continue
+                try:
+                    row = json.loads(_decode("summaries", name, payload))
+                    if not isinstance(row, dict) or row.get("id") != pid:
+                        raise DamagedRecord("summaries", name)
+                    result.append(dict(row, state_version=token))
+                except DamagedRecord as error:
+                    result.append({"id": pid, "status": "unavailable", "guidance": str(error)})
+        return result
 
     @traced("clew.store.page")
     def page(
@@ -375,13 +472,125 @@ class SQLitePlanStore:
             raise ValueError("Invalid page.")
         with self.connection() as db:
             return [
-                json.loads(zlib.decompress(row[0]))
-                for row in db.execute(
-                    f"SELECT payload FROM {table} WHERE owner=? AND chat=? AND slot=? "
+                json.loads(_decode(table, name, payload))
+                for name, payload in db.execute(
+                    f"SELECT name,payload FROM {table} WHERE owner=? AND chat=? AND slot=? "
                     "AND name>=? AND name<? ORDER BY name LIMIT ? OFFSET ?",
                     (key.owner, key.chat, key.slot, prefix, prefix + chr(0x10FFFF), limit, offset),
                 )
             ]
+
+    @traced("clew.store.waiting")
+    def waiting(self, key: Conversation, fact: Fact) -> tuple[str, ...]:
+        """Find exact outstanding waits in this conversation from one service observation."""
+        data = {"name": fact.name, "args": [list(pair) for pair in fact.args]}
+        digest = sha256(json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode())
+        with self.connection() as db:
+            return tuple(
+                row[0]
+                for row in db.execute(
+                    "SELECT slot FROM waits WHERE owner=? AND chat=? AND name=?",
+                    (key.owner, key.chat, "active:" + digest.hexdigest()),
+                )
+            )
+
+    @traced("clew.store.snapshot")
+    def snapshot(self, key: Conversation, position: int, step_key: int) -> object:
+        """Resolve a saved run view without reading any other screen or step."""
+        name = f"{position:012}"
+        with self.connection() as db:
+            scope = (key.owner, key.chat, key.slot)
+            link = db.execute(
+                "SELECT payload FROM summaries WHERE owner=? AND chat=? AND slot=? AND name=?",
+                (*scope, f"view:{name}:{step_key}:"),
+            ).fetchone()
+            if not link:
+                raise KeyError("No saved view.")
+            handle = json.loads(_decode("summaries", name, link[0]))
+            view = db.execute(
+                "SELECT payload FROM view_snapshots WHERE owner=? AND chat=? AND slot=? AND name=?",
+                (*scope, f"{name}:{handle}"),
+            ).fetchone()
+            return json.loads(_decode("view_snapshots", name, view[0])) if view else handle
+
+    @traced("clew.store.cleanup")
+    def cleanup(self, key: Conversation, expected: str, *, apply: bool = False) -> dict[str, int]:
+        """Preview or clear disposable previews. Preserve run views and receipts."""
+        record = self.load(key)
+        if not record or record.token != expected:
+            raise StaleConversation("Refresh before cleanup.")
+        data = json.loads(record.document)
+        count = 0
+        for revision in [data["current"], *data["archive"]]:
+            views = revision["views"]
+            previews = views["previews"]
+            runs = {v for _, v in views["runs"]["entries"]}
+            removable = set(previews.values()) - runs
+            count += len(previews)
+            views["previews"] = {}
+            handles = revision["host"].get("views")
+            if isinstance(handles, dict):
+                for handle in removable:
+                    handles.pop(handle, None)
+        before = len(_records.split(record.document))
+        updated = json.dumps(data, separators=(",", ":"), ensure_ascii=False)
+        if apply and count:
+            self.save(key, updated, expected)
+        return {
+            "previews": count,
+            "rows": before - len(_records.split(updated)),
+            "bytes": len(record.document.encode()) - len(updated.encode()),
+        }
+
+    @staticmethod
+    @traced("clew.store.migrate")
+    def migrate(source: Path, destination: Path) -> int:
+        """Write and verify a new file. Never upgrade or overwrite the original in place."""
+        with closing(sqlite3.connect(source.absolute().as_uri() + "?mode=ro", uri=True)) as old:
+            old.execute("BEGIN")
+            version = old.execute("PRAGMA user_version").fetchone()[0]
+            tables = {
+                r[0] for r in old.execute("SELECT name FROM sqlite_master WHERE type='table'")
+            }
+            if version not in (0, 1) or not ({"clew_chats", "conversations"} & tables):
+                raise ValueError("Unsupported database version.")
+            destination.touch(exist_ok=False)
+            try:
+                if version == 1:
+                    with closing(sqlite3.connect(destination)) as target:
+                        old.backup(target)
+                new = SQLitePlanStore(destination)
+                if version == 0:
+                    for owner, chat, payload in old.execute(
+                        "SELECT owner,chat,document FROM clew_chats"
+                    ):
+                        data = json.loads(zlib.decompress(payload))
+                        if (
+                            data.get("schema") != 1
+                            or data["owner"] != owner
+                            or data["chat"] != chat
+                        ):
+                            raise ValueError("Unsupported legacy conversation.")
+                        new.save(Conversation(owner, chat), json.dumps(data), None)
+                with new.connection() as db:
+                    keys = [
+                        Conversation(*r)
+                        for r in db.execute("SELECT owner,chat,slot FROM conversations")
+                    ]
+                for key in keys:
+                    record = new.load(key)
+                    if not record:
+                        raise ValueError("Missing saved record.")
+                    if not new.read_rows(key, "summaries", "current"):
+                        new.commit(key, record.token, _records.split(record.document))
+                    check = new.load(key)
+                    if not check or record.read() != check.read():
+                        raise ValueError("Migration verification failed.")
+                state_change("migration.records", None, len(keys))
+                return len(keys)
+            except BaseException:
+                destination.unlink(missing_ok=True)
+                raise
 
     @traced("clew.store.delete")
     def delete(self, key: Conversation, expected: str) -> None:  # noqa: DC04

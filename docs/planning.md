@@ -1354,3 +1354,71 @@ not be established. Check `plan.question.yes_effect` before calling `answer_plan
 `skip_if_still_unverified` can skip unfinished work, while `recheck_only`
 requires the actual choice or user action. A pin question asks for a
 fresh check and does not grant permission to remove the lock.
+
+## Reopen a workflow
+
+Use the planner and sample driver above to save a proposal. This example
+creates two independent Python books with the same owner, chat and database
+file. The second worker can show the first worker's plan without rerunning
+the planner. Use a persistent location in production. The temporary folder
+only exists for the duration of this example.
+
+```python reopen.py
+from dataclasses import replace
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from clew import PlanTools, PlanTracker
+from clew.persistence import Conversation, SQLitePlanStore
+from clew.session import Session
+from clew.workflows import PlanBook
+from review import Help, planner
+from shots import ShotList
+
+
+def worker(path: Path) -> PlanBook:
+    store = SQLitePlanStore(path)
+    chat = Conversation("artist", "daily-review")
+
+    def open_workflow(slot: str) -> PlanTools:
+        tracker = PlanTracker(ShotList(), library=planner.lib, stepwise=True)
+        session = Session(
+            planner, tracker, Help(), store=store, conversation=replace(chat, slot=slot)
+        )
+        tools = PlanTools(session)
+        if session.state is None and session.proposal is None:
+            tools.configure_auto_run(0)
+        return tools
+
+    return PlanBook(open_workflow, store=store, conversation=chat)
+
+
+with TemporaryDirectory() as folder:
+    database = Path(folder) / "review.sqlite"
+    first = worker(database)
+    plan = first.propose("open shot in the shot list")["plan"]
+    assert isinstance(plan, dict)
+    second = worker(database)
+    assert second.summaries()[0]["id"] == plan["id"]
+    assert second.open(plan["id"]).show_plan()["plan"] == plan
+```
+
+For MCP, call `register_book(server, book)` from `clew.mcp_server` on a
+server scoped by the host to the authenticated conversation. A Python
+client and an MCP client can open the same workflow. The host can supply
+`authorize` to PlanBook to recheck access on each book operation. Revoke
+old sessions when the account changes. Keep credentials in the host.
+
+| MCP operation | Inputs and lifetime |
+|---|---|
+| `create_plan` | Supply a request and optionally a unique operation ID. Retry with the same ID after a lost reply. |
+| `list_plans` | Set offset (default 0), limit (1–100, default 25) and optional visible plan IDs as slots for this read. |
+| `plan_command` | Send plan ID, revision, planning tool name as action and optional arguments. Supply the card's state version to guard a decision and reuse an operation ID only for retries of the same action. |
+| `plan_history` | Choose revisions, steps, details, events or attempts. Supply a history position (default 0) for steps and details. Offset and limit apply to this page. |
+| `link_plan` | Retain a saved plan at a host message ID. Repeating the ID recovers that reference. |
+| `fork_plans` | Supply plan IDs and a unique operation ID. The optional messages map chooses a retained message per plan. Omit it for current versions. |
+| `clew://plans/versions` | Read the current change tokens. Subscribe for this connection and read again after reconnecting. |
+
+A client without subscriptions can call `list_plans` to refresh visible
+cards. Host-only view data stays outside these responses. See the
+[storage guide](design/durable-conversations.md) for recovery and maintenance.

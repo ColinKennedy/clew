@@ -23,7 +23,7 @@ by name or reading private storage records.
 
 ### Public API and interoperability checks
 
-- [ ] Expose conversation creation and reopening, plan and revision listing,
+- [x] Expose conversation creation and reopening, plan and revision listing,
   batched summaries, individual steps, attempts, view restoration, forking,
   execution, decisions and change notifications through documented Python
   methods. Support paging and sparse reads without loading full sessions.
@@ -32,11 +32,11 @@ by name or reading private storage records.
   then through MCP. Compare IDs, progress, outputs, pending questions,
   errors, allowed actions and observed effects across interfaces. Python
   callers can use typed values without parsing MCP response envelopes.
-- [ ] Start in Python and resume through MCP on a fresh worker. Repeat in
+- [x] Start in Python and resume through MCP on a fresh worker. Repeat in
   reverse. Verify shared durable IDs and receipts with both persistent
   backends. In memory, share a live session across interfaces and verify
   that dropping it ends recovery.
-- [ ] Race a Python call against an MCP call answering the same question.
+- [x] Race a Python call against an MCP call answering the same question.
   Assert one committed decision and at most one dispatch. Confirm that
   observers on both interfaces see changes made through the other.
 
@@ -210,7 +210,7 @@ Keep the same backend contract tests for SQLite and a custom implementation.
 
 ### 1a. Separate chat messages from plan storage
 
-- [ ] Give each linked message a stable reference to its conversation, plan
+- [x] Give each linked message a stable reference to its conversation, plan
   and revision. Authorize every lookup, including batch reads. The host owns
   messages and ClewKit owns plan records. Keep quiet plans discoverable from
   the plan list without requiring a visible chat message.
@@ -239,7 +239,7 @@ Keep the same backend contract tests for SQLite and a custom implementation.
 - [ ] Store progress on the revision step. Preserve distinct occurrences of
   the same definition, even twice in one revision. Verify that changing
   revision 2 leaves revision 1's statuses, outputs and receipt links intact.
-- [ ] Support row-level mutations through the plugin. Commit a changed step,
+- [x] Support row-level mutations through the plugin. Commit a changed step,
   its evidence, event and affected summary together. Preserve the separate
   durable reservation before dispatch. Never rewrite unrelated rows or
   require a conversation-wide token for every step update.
@@ -260,11 +260,11 @@ summaries, stats counts records and bytes by category, validate reports
 broken links and incompatible records, and export writes a selected plan
 with version metadata. Default to read-only access and redact secrets.
 
-- [ ] Reserve a command namespace per registered provider. Let an installed,
+- [x] Reserve a command namespace per registered provider. Let an installed,
   trusted provider register its own parser, flags, nested subcommands and
   callbacks. Accept registration through a host API and a Python package
   entry point. Never import code named by a saved conversation.
-- [ ] Exercise a test provider with
+- [x] Exercise a test provider with
   `clew storage studio --profile local jobs inspect --job R-1234 --json`.
   Its registration callback receives the `studio` parser. It defines
   `--profile`, `jobs inspect`, `--job` and `--json`. Its selected handler
@@ -279,7 +279,7 @@ with version metadata. Default to read-only access and redact secrets.
 
 ### 2. Identity and saved data
 
-- [ ] Assign a permanent ID to each plan and each occurrence of a step.
+- [x] Assign a permanent ID to each plan and each occurrence of a step.
   Two uses of the same scenario step have different occurrence IDs. A repair
   inserted before a step changes its display number only. Preserve retained
   identities through revision. Give replacement steps fresh IDs.
@@ -297,17 +297,17 @@ with version metadata. Default to read-only access and redact secrets.
 - [ ] Save question identity, text, confirmation label and tooltip, effects,
   pending gap input, wait conditions, verification evidence and failure
   guidance. Keep active issues separate from historical events.
-- [ ] Persist stepwise mode, automatic execution limit, run-on-approve,
+- [x] Persist stepwise mode, automatic execution limit, run-on-approve,
   automatic continuation after waits, matching mode, navigation preference
   and explanation mode. Bind fresh drivers, models and policies on reopen.
   Current permissions and pins always win.
-- [ ] Expose a read-only representation that a renderer can inspect without
+- [x] Expose a read-only representation that a renderer can inspect without
   invoking the planner or executing saved instructions. Maintain a small
   progress response. Include durable identity in full and compact reads.
 
 ### 2a. Multiple plans and historical cards
 
-- [ ] Model every conversation as a collection of zero or more plans.
+- [x] Model every conversation as a collection of zero or more plans.
   Exercise storage, sessions, subscriptions, MCP tools, QML cards, caches
   and background work with zero, one and several plans. Page the plan list.
   Scope commands to explicit plan and revision identities. Never pick the
@@ -339,10 +339,10 @@ request with the same operation ID must return the same branch.
 | During approval or repeat confirmation | Preserve the pending decision with a branch-specific question ID. An answer in one branch cannot authorize the other. |
 | After a change to a material input | Keep the old receipt in history. Recheck whether its output applies to the new inputs. |
 
-- [ ] Fork while the source is advancing. Verify a consistent boundary,
+- [x] Fork while the source is advancing. Verify a consistent boundary,
   including plans introduced after the selected message being absent.
   Forking alone never dispatches work or starts automatic continuation.
-- [ ] Race two branches resuming the same inherited pending submission.
+- [x] Race two branches resuming the same inherited pending submission.
   Coordinate the claim by shared action origin and effective inputs across
   branches. Require an explicit decision for an intentional second dispatch.
   A branch-specific attempt ID alone cannot prevent this race.
@@ -376,7 +376,7 @@ A one-step submit can be the most expensive operation in the conversation.
   the host accepts the job, and after the receipt commit. Use an external
   counter that survives process death. Refuse a second dispatch until the
   host verifies the attempt or the user explicitly authorizes another.
-- [ ] If persistence fails before dispatch, stop. If the action may have
+- [x] If persistence fails before dispatch, stop. If the action may have
   succeeded, keep an uncertain attempt. A fresh attempt requires a new ID.
   Use the existing driver attempt ID as an idempotency key where supported.
   SQLite alone cannot guarantee exactly-once behavior in a remote service.
@@ -406,7 +406,7 @@ A one-step submit can be the most expensive operation in the conversation.
 
 ### 3b. Refresh stale cards across devices
 
-- [ ] Track a state version for each independently cached record. Completing
+- [x] Track a state version for each independently cached record. Completing
   a step advances the state version within its revision. Revising a plan also
   changes its current revision ID. Keep both distinct from format versions.
 - [ ] Computer A caches revision 4. Computer B completes a step, then creates
@@ -518,14 +518,14 @@ would fail these checks. The single-document prototype is the baseline.
 - [ ] **Open a long chat.** Seed 1,000 historical plans with several revisions
   each. Opening the latest messages loads zero historical step definitions,
   execution histories or UI snapshots.
-- [ ] **Display five cards.** Load all five visible plan and revision summaries
+- [x] **Display five cards.** Load all five visible plan and revision summaries
   in one batched request. Verify titles, status, step counts, current position
   and pending-question indicators. Include two revisions of the same plan
   and check that each card shows its own progress.
-- [ ] **Expand one card.** Fetch only that revision's ordered step IDs, titles
+- [x] **Expand one card.** Fetch only that revision's ordered step IDs, titles
   and statuses. Leave other revisions, detailed instructions, attempts and
   snapshots unloaded.
-- [ ] **Restore one step.** Fetch only the requested step's snapshot. Verify
+- [x] **Restore one step.** Fetch only the requested step's snapshot. Verify
   the displayed controls and that no other snapshot was read or restored.
 - [ ] **Scroll through history.** Scroll to the oldest message and back
   twice. Verify that offscreen data is released as it leaves the configured
@@ -574,7 +574,7 @@ for records accessed, untouched rows and bounded requests. Run timing
 comparisons locally without machine-dependent pass thresholds. Each later
 PR includes evidence for any performance claims it introduces.
 
-- [ ] Measure 5, 20, 50 and 100 steps, plus a one-step quiet run. Compare
+- [x] Measure 5, 20, 50 and 100 steps, plus a one-step quiet run. Compare
   no store, SQLite and a custom backend. Use the same commands and final
   outcomes, without model grading. Include a revision and a repeated read.
 - [ ] Report bytes of uncompressed UTF-8 JSON, stored payload, whole database
@@ -582,7 +582,7 @@ PR includes evidence for any performance claims it introduces.
   new database from marginal cost across many conversations. Include both
   repeated controls and distinct values. Measure write count, time to save
   and reopen and any history growth. Keep MCP transport size separate.
-- [ ] Avoid saving a complete new permanent copy after every step. Preserve
+- [x] Avoid saving a complete new permanent copy after every step. Preserve
   receipts and immutable revisions, share or compress repeated data and
   measure the cost of refreshing the current checkpoint. Never remove a
   safety-critical write to improve a benchmark.
@@ -633,6 +633,10 @@ and model calls. The sparse update reduces payload but regresses elapsed time.
 
 Fork the current versions of explicit plan IDs. Arbitrary message-time rewind requires the host to retain the corresponding snapshot. Test branch independence and the shared claim guard in tests/test_durable_plans.py.
 
+### Stack check 8
+
+144 focused checks passed including real QML retry clicks, a Python and MCP race, a selective snapshot read with full hydration disabled, indexed waits and migration into a new file. Host login and retention policy require host-level verification.
+
 ## Local evidence and remaining work
 
 [The persistence tests](../tests/test_durable_plans.py) exercise SQLite and
@@ -642,39 +646,74 @@ a removed scenario, schema rejection and storage failure. Two subprocesses
 exit inside the driver on either side of the simulated external effect.
 Both reopen with an unknown outcome and no automatic retry. An interrupted
 driver also leaves that evidence intact across a later shutdown checkpoint.
-A separate test still needs to kill the process after the receipt commit.
+A third child exits after committing the receipt. Reopening preserves completion.
 
 QML-test's `tests/test_saved_chat.py` launches two desktop processes. The
 second displays the original pending repeat question and collapsed notes
 panel for the same selected shot. Choosing **Keep paused** leaves one job.
-After that choice, the saved conversation contains 15,809 UTF-8 bytes,
-including 7,029 bytes of current host data. The compressed record uses
-3,318 bytes in a 12,288-byte file. This uses simulated records and a local
+This uses simulated records and a local
 database. A web service, a second physical device and arbitrary host
 widgets remain outside this test.
 
-### Single-conversation storage measurements
+### Storage measurements
 
-Run `python -m benchmarks.plan_storage` from the ClewKit worktree. Each row
-below uses a new local SQLite file, a distinct shot per step, one resolved
-plan, no revision, no UI adapter and no model. The driver reports the shots
-panel and does no external work. Run time includes execution and all writes.
-Reopen includes a fresh session and a full plan read. These are single
-Windows runs. UUIDs, compression and disk latency vary.
+Put src and tests on PYTHONPATH and run `python -m benchmarks.plan_storage`.
+Each row uses one plan, different shots, a driver with no external effects
+and no UI adapter or model. Elapsed times include execution and all saves.
+The host backend is an in-process dictionary with conditional writes.
+Reopen creates a fresh session and reads the whole plan. Each result is a
+single Windows run. Short runs are sensitive to startup and disk latency.
 
-| Steps | JSON bytes | Compressed bytes | Whole file bytes | Writes | Run ms | Reopen ms |
-|---:|---:|---:|---:|---:|---:|---:|
-| 1 | 4,023 | 1,322 | 12,288 | 4 | 78 | 2.9 |
-| 5 | 12,915 | 1,933 | 12,288 | 12 | 197 | 3.3 |
-| 20 | 46,301 | 3,997 | 16,384 | 42 | 692 | 5.4 |
-| 50 | 113,111 | 9,207 | 28,672 | 102 | 2,170 | 10.1 |
-| 100 | 224,604 | 17,465 | 45,056 | 203 | 4,954 | 27.8 |
+| Steps | No store ms | Host ms | SQLite ms | SQLite reopen ms | Saves |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 6.0 | 2.3 | 63.6 | 4.4 | 4 |
+| 5 | 2.2 | 10.7 | 227.0 | 12.0 | 12 |
+| 20 | 8.0 | 71.1 | 1,013.2 | 10.7 | 42 |
+| 50 | 26.7 | 423.4 | 2,954.9 | 18.5 | 102 |
+| 100 | 71.5 | 1,329.2 | 7,693.5 | 36.7 | 203 |
 
-For 50 selections of the same shot, the compressed record uses 7,433 bytes.
-The file includes SQLite tables, indexes and spare pages. Many chats share
-those pages. Multiplying the file size by the number of chats would misstate
-capacity. The main cost observed here is repeatedly writing the checkpoint.
-Measure that cost against no storage and a remote backend before choosing
-a deployment default. Compare splitting immutable steps from progress and
-receipts, keeping both sides of each dispatch durable. Measure archive growth
-with 1, 10 and 100 revisions and check that polling adds zero writes.
+| Steps | UTF-8 JSON bytes | One compressed document | Compressed SQLite rows | New file bytes |
+|---:|---:|---:|---:|---:|
+| 1 | 4,126 | 1,358 | 3,316 | 73,728 |
+| 5 | 13,018 | 1,977 | 10,533 | 73,728 |
+| 20 | 46,404 | 4,097 | 37,521 | 122,880 |
+| 50 | 113,214 | 9,418 | 91,664 | 200,704 |
+| 100 | 224,707 | 17,419 | 181,547 | 327,680 |
+
+Whole-document compression uses zlib level 3 on the same JSON for comparison.
+Separate rows permit individual reads but compress less efficiently. Repeating
+the same shot 50 times used 91,509 bytes of row payload. The new file includes
+indexes and free pages. A separate card benchmark seeded 10,000 copies of a
+completed plan in a 59,666,432-byte file. Five summaries took 40.24 ms, 910
+uncompressed payload bytes and 75,975 peak traced Python bytes. These copies
+measure paging only. They do not simulate 10,000 independent executions.
+
+For a two-step proposal revised without rejections, revisions 1, 10 and 100
+used 7,120, 38,209 and 349,342 JSON bytes. SQLite files were 73,728, 94,208
+and 262,144 bytes. The corresponding revision calls took 19.5, 24.5 and
+61.7 ms. Ten reads at each checkpoint left both backend tokens unchanged.
+No remote network, physical page I/O or model latency is included.
+
+Unchecked acceptance cases require further evidence or implementation.
+In particular the desktop adapter uses a single saved session, server
+authorization is supplied by the host, and document-only providers need
+extra capabilities for sparse access and atomic forks. Full session restore
+still loads the selected plan's archive. Sparse writes still scan that plan.
+
+### Recovery checks on the combined stack
+
+Run `python -m pytest tests/test_durable_plans.py tests/test_storage_cli.py`.
+The tests use separate MCP connections, SQLite handles and Python workers.
+They drop the result of a completed MCP create call and retry the same
+operation from another worker. A controlled clock expires a login during
+three days away. The host denies a former member access even after login.
+Restoring membership recovers the same repeat question without a dispatch.
+This models authorization through the host callback. It does not exercise
+a live identity provider, automatic retention or a remote render service.
+
+A concurrent source update during a two-plan fork leaves no partial branch.
+Deleting a source after a successful fork preserves the branch receipt.
+Parallel approvals share one external attempt. Damage to each of the plan,
+revision, definition, progress, snapshot, event and attempt partitions blocks
+execution. Readable summaries remain separately accessible. Recovery from
+a backup still requires the host to verify the current external outcome.

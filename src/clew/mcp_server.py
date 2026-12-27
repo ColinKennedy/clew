@@ -454,6 +454,7 @@ def register_book(mcp: MCPServer[None], book: PlanBook) -> None:
         offset: Annotated[int, Field(description="How many plans to skip.")] = 0,
         limit: Annotated[int, Field(description="Page size from 1 to 100.")] = 25,
         slots: Annotated[list[str] | None, Field(description="Up to 100 visible plan IDs. Omit for a page of all plans.")] = None,
+        positions: Annotated[list[int | None] | None, Field(description="One zero-based history position per slot, or null for current. Omit for current plans.")] = None,
         *, ctx: Context,
     ) -> _Result:
         """List plan summaries for this conversation without changing the selection.
@@ -462,16 +463,36 @@ def register_book(mcp: MCPServer[None], book: PlanBook) -> None:
             offset: How many plans to skip.
             limit: Page size from 1 to 100.
             slots: Up to 100 visible plan IDs. Omit for a page of all plans.
+            positions: One zero-based history position per slot, or null for current. Omit for
+                current plans.
             ctx: Request context supplied by the MCP server.
         """
         return await asyncio.to_thread(_run, "list_plans", ctx, lambda: {
-            "plans": book.summaries(offset, limit, tuple(slots or ()))
+            "plans": book.summaries(
+                offset, limit, tuple(slots or ()), None if positions is None else tuple(positions)
+            )
         })
+
+    @mcp.tool(description="Keep the workflow state for a message without invoking any actions.")
+    async def link_plan(  # noqa: DC02
+        plan_id: Annotated[str, Field(description="ID of the workflow attached to this message.")],
+        message_id: Annotated[str, Field(description="Host message identifier. Reuse on retry.")],
+        *, ctx: Context,
+    ) -> _Result:
+        """Keep the workflow state for a message without invoking any actions.
+
+        Args:
+            plan_id: ID of the workflow attached to this message.
+            message_id: Host message identifier. Reuse on retry.
+            ctx: Request context supplied by the MCP server.
+        """
+        return await asyncio.to_thread(_run, "link_plan", ctx, lambda: book.link(plan_id, message_id))
 
     @mcp.tool(description="Fork plans with independent future progress. No action is executed.")
     async def fork_plans(  # noqa: DC02
         plan_ids: Annotated[list[str], Field(description="Current plans to branch in this authorized chat.")],
         operation_id: Annotated[str, Field(description="Stable ID for this fork. Repeat it to recover a lost response.")],
+        messages: Annotated[dict[str, str] | None, Field(description="Plan ID to linked message ID. Omit to fork current states.")] = None,
         *, ctx: Context,
     ) -> _Result:
         """Fork plans with independent future progress.
@@ -479,16 +500,17 @@ def register_book(mcp: MCPServer[None], book: PlanBook) -> None:
         Args:
             plan_ids: Current plans to branch in this authorized chat.
             operation_id: Stable ID for this fork. Repeat it to recover a lost response.
+            messages: Plan ID to linked message ID. Omit to fork current states.
             ctx: Request context supplied by the MCP server.
         """
         return await asyncio.to_thread(_run, "fork_plans", ctx, lambda: {
-            "plans": book.fork(operation_id, tuple(plan_ids))
+            "plans": book.fork(operation_id, tuple(plan_ids), messages=messages)
         })
 
     @mcp.tool(description="Read a page of plan history without restoring a workspace.")
     async def plan_history(  # noqa: DC02
         plan_id: Annotated[str, Field(description="ID of the saved plan.")],
-        section: Annotated[str, Field(description="Choose revisions, steps, details or events.")],
+        section: Annotated[str, Field(description="Choose revisions, steps, details, attempts or events.")],
         position: Annotated[int, Field(description="History position returned by revisions.")] = 0,
         offset: Annotated[int, Field(description="Number of records to skip.")] = 0,
         limit: Annotated[int, Field(description="Page size from 1 to 100.")] = 25,
@@ -498,7 +520,7 @@ def register_book(mcp: MCPServer[None], book: PlanBook) -> None:
 
         Args:
             plan_id: ID of the saved plan.
-            section: Choose revisions, steps, details or events.
+            section: Choose revisions, steps, details, attempts or events.
             position: History position returned by revisions.
             offset: Number of records to skip.
             limit: Page size from 1 to 100.

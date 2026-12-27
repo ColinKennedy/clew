@@ -939,3 +939,23 @@ def test_repeat_question_replaced_while_button_pressed(qtbot, card):
     button.forceActiveFocus()
     qtbot.keyClick(view, Qt.Key.Key_Space)
     assert calls == [("answer_plan", {"yes": True, "question_id": "submission-2"})]
+
+
+@pytest.mark.parametrize("subject", ["this plan", "step 4"])
+def test_unrecoverable_data(card, qtbot, subject):
+    view, root, calls = card
+    retries = []
+    root.recoveryRequested.connect(lambda pid, revision: retries.append((pid, revision)))
+    message = f"We couldn't recover {subject} because its saved data is damaged."
+    root.setProperty("plan", {
+        "outcome": "rejected",
+        "issues": [{"guidance": message}],
+        "plan": {"id": "p", "revision": 3, "phase": "unavailable",
+                 "status": "unavailable", "steps": []},
+    })
+    qtbot.waitUntil(lambda: find(root, "recoveryMessage") is not None)
+    assert find(root, "recoveryMessage").property("text") == message
+    assert not root.property("canAct")
+    click(qtbot, view, "retryRead")
+    assert retries == [("p", 3)]
+    assert not calls

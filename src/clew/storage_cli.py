@@ -6,12 +6,13 @@ import sqlite3
 import zlib
 from collections.abc import Callable, Sequence
 from importlib.metadata import entry_points
+from pathlib import Path
 from typing import cast
 
 from clew.persistence import TABLES, Conversation, SQLitePlanStore
 from clew.telemetry import span, traced
 
-_BUILTINS = ("inspect", "stats", "validate", "export")
+_BUILTINS = ("inspect", "stats", "validate", "export", "cleanup", "migrate")
 Provider = Callable[[argparse.ArgumentParser], None]
 
 
@@ -32,8 +33,23 @@ def _redact(value: object) -> object:
 
 
 def _local(args: argparse.Namespace) -> int:
+    if args.provider == "migrate":
+        print(json.dumps({"records": SQLitePlanStore.migrate(Path(args.database), args.to)}))
+        return 0
+    if args.provider == "cleanup":
+        if not args.owner or not args.chat or not args.plan:
+            raise ValueError("Supply --owner, --chat and --plan.")
+        key = Conversation(args.owner, args.chat, args.plan)
+        store = SQLitePlanStore(args.database, readonly=not args.apply)
+        record = store.load(key)
+        if not record:
+            raise ValueError("Missing plan.")
+        print(json.dumps(store.cleanup(key, record.token, apply=args.apply)))
+        return 0
     store = SQLitePlanStore(args.database, readonly=True)
     with store.connection() as db:
+        if args.provider == "stats" and (args.owner or args.chat or args.plan):
+            raise ValueError("stats covers the full local file. Use inspect to select a plan.")
         if args.provider == "stats":
             print(
                 json.dumps(
@@ -59,8 +75,17 @@ def _local(args: argparse.Namespace) -> int:
             raise ValueError("Invalid database structure.")
         if args.provider == "inspect" and args.owner and args.chat and not args.plan:
             key = Conversation(args.owner, args.chat)
-            for item in store.summaries(key, args.offset, args.limit):
-                print(json.dumps(item))
+            if not 1 <= args.limit <= 100 or args.offset < 0:
+                raise ValueError("Invalid inspection page.")
+            desktop = store.read_rows(key, "summaries", "current").get("current")
+            remaining = args.limit
+            if desktop and not args.offset:
+                print(json.dumps(dict(json.loads(desktop), state_version=store.version(key))))
+                remaining -= 1
+            if remaining:
+                offset = max(0, args.offset - int(desktop is not None))
+                for item in store.summaries(key, offset, remaining):
+                    print(json.dumps(item))
             return 0
         rows = db.execute(
             "SELECT owner,chat,slot FROM conversations WHERE (? IS NULL OR owner=?) "
@@ -115,6 +140,10 @@ def storage_main(argv: Sequence[str], providers: dict[str, Provider] | None = No
     for command in _BUILTINS:
         child = commands.add_parser(command)
         child.add_argument("database")
+        if command == "migrate":
+            child.add_argument("--to", type=Path, required=True)
+        if command == "cleanup":
+            child.add_argument("--apply", action="store_true", help="Remove preview views.")
         child.add_argument("--limit", type=int, default=25)
         child.add_argument("--offset", type=int, default=0)
         child.add_argument("--owner")
@@ -134,7 +163,7 @@ def storage_main(argv: Sequence[str], providers: dict[str, Provider] | None = No
                 try:
                     (custom or options[0]())(child)
                 except ImportError as error:
-                    parser.error(str(error))
+                    parser.error(f"Missing storage provider dependency ({type(error).__name__}).")
         if argv and argv[0] in (providers or {}) and argv[0] in _BUILTINS:
             parser.error("Reserved storage command.")
     args = parser.parse_args(argv)
@@ -143,5 +172,9 @@ def storage_main(argv: Sequence[str], providers: dict[str, Provider] | None = No
     try:
         with span("clew.storage.handler", provider=args.provider):
             return int(args.handler(args))
-    except (ValueError, OSError, sqlite3.Error, zlib.error) as error:
-        parser.error(str(error))
+    except Exception as error:
+        if args.provider in _BUILTINS:
+            if isinstance(error, (ValueError, OSError, sqlite3.Error, zlib.error)):
+                parser.error(str(error))
+            raise
+        parser.error(f"Storage provider failed ({type(error).__name__}).")

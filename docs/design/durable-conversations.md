@@ -90,12 +90,12 @@ cannot provide it on its own.
 | Recognize an interrupted dispatch after a crash and withhold automatic retry | ✗ | ✓ |
 | Reject a stale writer updating the same saved conversation | ✗ | ✓ |
 | Restore saved controls after restart with a compatible host state adapter | ✗ | ✓ |
+| Fetch historical summaries independently with SQLite | ✗ | ✓ |
+| Fork selected saved workflows with SQLite | ✗ | ✓ |
 | Reopen on another device through an authenticated host with shared storage | ✗ | ✓ |
 
 | Current limitations | No store | Durable store |
 |---|:---:|:---:|
-| Fetch a single historical card without loading its conversation document | ✗ | ✗ |
-| Fork a conversation and its plans automatically | ✗ | ✗ |
 | Monitor the farm while every worker is stopped | ✗ | ✗ |
 | Guarantee exactly one external submission without cooperation from the service | ✗ | ✗ |
 
@@ -204,8 +204,7 @@ or the `plan_history` tool with a plan ID and section `revisions`, `steps`,
 `details` or `events`. Pass a history position from the revision list
 (default 0), offset (0) and limit (25, maximum 100) per call. These reads
 do not restore views. A custom provider supplies page and summaries
-methods for this optimization. A document-only provider has to load the
-selected workflows. Scoped `clew storage inspect FILE --owner O --chat C`
+methods for this optimization. A document-only provider derives pages from the selected saved documents. Scoped `clew storage inspect FILE --owner O --chat C`
 pages summaries with the same offset and limit.
 
 SQLite compares records with its last checkpoint before committing changed
@@ -241,6 +240,10 @@ defaults to the source book. MCP `fork_plans` takes `plan_ids` and an
 `operation_id` and branches inside the caller's chat. Retrying the same
 operation with the same selection returns the same IDs. No step runs.
 The host selects which chat messages and plan references belong in a fork.
+Call `book.link(plan_id, message_id)` or `link_plan` to keep a checkpoint
+at a message boundary. Use the optional `messages` mapping on `fork` or
+`fork_plans` to select the saved message for each source plan. Links keep
+an extra history entry. Use them at branch points, never for status polls.
 
 A copied submission keeps its receipt. The new plan has independent
 progress and fresh question IDs. SQLite checks a shared claim for a
@@ -250,3 +253,44 @@ Inspect shows the origin and source version. A custom provider needs
 atomic fork_many and matching claim enforcement before enabling forks.
 The [branch tests](../../tests/test_durable_plans.py) cover pending and
 completed jobs. The host still controls cancellation of an external job.
+
+## Recovery and maintenance
+
+Use `clew storage migrate OLD --to NEW` to create a separate checked copy.
+It accepts the original clew_chats prototype or a version 1 database.
+The destination must be new. Keep the original until a host restore drill
+verifies current records and external service outcomes. Check for outstanding
+submissions with the service before resuming a backup.
+
+Run `clew storage cleanup FILE --owner OWNER --chat CHAT --plan ID` to
+preview the disposable preview count, removed rows and logical bytes.
+Add `--apply` to remove preview references for that workflow. Run views
+and submission evidence remain. Retention for external snapshots and
+backups belongs to the host. Close active editors before maintenance.
+
+PlanBook.command returns a scoped read failure for damaged steps and plans.
+The QML card displays the problem. Its Retry button emits
+`recoveryRequested(planId, revision)` to let the host repeat the read.
+The card cannot dispatch a step while unavailable. A transport outage
+needs a later read. Do not use an empty replacement database as a fallback.
+
+The host can call `book.waiting(fact)` for an exact service result and
+`book.snapshot(plan_id, position, step_key)` for a single saved view.
+Preview and snapshot payloads stay host-side. The `attempts` history
+section contains receipt and attempt evidence. All history settings
+apply to that read only. See [QML recovery tests](../../tests/test_qml_plan_card.py)
+and [mixed-client and failure tests](../../tests/test_durable_plans.py).
+
+### Five cards from different points in history
+
+Pass `slots` and `positions` together to MCP `list_plans` or Python
+`PlanBook.summaries`. For example, slots `["A", "A", "B"]` with positions
+`[0, null, 2]` reads the first saved state of A, current A and the third
+saved state of B in that order. Use tuples in Python and `None` for null.
+Positions are zero-based history entries, including message checkpoints.
+Omitting positions selects current plans. The setting applies to one read.
+Supply at most 100 IDs and an equal number of positions. Offset and limit
+apply to the requested list. An unavailable entry retains its place.
+SQLite fetches the summaries in one query. Document providers can implement
+`cards(key, selections)` for a batched read. Otherwise ClewKit loads the
+selected documents. This read never opens a session or restores a view.

@@ -202,6 +202,10 @@ def test_new_worker_and_mixed_clients(store):
         async with Client(server) as client:
             result = await client.call_tool("list_plans", {})
             assert [p["id"] for p in result.structured_content["plans"]] == [one["id"], two["id"]]
+            result = await client.call_tool("list_plans", {
+                "slots": [two["id"], one["id"]], "positions": [None, 0],
+            })
+            assert [p["id"] for p in result.structured_content["plans"]] == [two["id"], one["id"]]
             result = await client.call_tool("plan_command", {
                 "plan_id": one["id"], "revision": one["revision"],
                 "action": "continue_at_step", "arguments": {"step": 1},
@@ -417,3 +421,459 @@ def test_fork_before_submission(tmp_path):
     assert len(driver.executed) == 1
     assert other.session.state.attempts[0]["id"] == driver.executed[0].attempt_id
     assert other.show_plan()["issues"][0]["code"] == "outcome_unknown"
+
+
+def test_one_corrupt_step_is_local(tmp_path):
+    store = SQLitePlanStore(tmp_path / "damage.db")
+    driver = FakeDriver()
+    book = durable_book(store, driver)
+    one, two = [book.propose("open project")["plan"] for _ in range(2)]
+    with store.connection() as db:
+        db.execute("UPDATE revision_steps SET payload=? WHERE slot=?", (b"bad", one["id"]))
+    cold = durable_book(store, driver)
+    result = cold.command(one["id"], 0, "show_plan")
+    assert result["issues"][0]["code"] == "damaged_step"
+    assert result["plan"]["damaged_step"] == 1
+    assert cold.open(two["id"]).show_plan()["plan"] == two
+    assert len(driver.executed) == 2
+
+
+def test_migration_and_cleanup(tmp_path):
+    source, target = tmp_path / "source.db", tmp_path / "copy.db"
+    store = SQLitePlanStore(source)
+    book = durable_book(store, FakeDriver())
+    plan = book.propose("open project")["plan"]
+    key = replace(CHAT, slot=plan["id"])
+    token = store.load(key).token
+    assert not store.cleanup(key, token)["previews"]
+    assert store.load(key).token == token
+    assert SQLitePlanStore.migrate(source, target) == 1
+    with pytest.raises(FileExistsError):
+        SQLitePlanStore.migrate(source, target)
+    assert SQLitePlanStore(target).load(key).read() == store.load(key).read()
+
+
+def test_saved_wait_lookup(tmp_path):
+    from clew import ObservedState, Step
+    from test_external_waits import SAVED
+    from test_repeat_guard import plan
+
+    store = SQLitePlanStore(tmp_path / "offline.db")
+    book = durable_book(store, FakeDriver())
+    key = replace(CHAT, slot="waiting")
+    tools = fresh(store, key=key)
+    tools.session.start_plan(plan(Step("inspect", requires=frozenset({SAVED}))))
+    assert book.waiting(SAVED) == ("waiting",)
+    assert not store.waiting(Conversation("bob", CHAT.chat), SAVED)
+    fresh(store, key=key).session.reconcile(ObservedState(facts=frozenset({SAVED})))
+    assert not book.waiting(SAVED)
+
+
+def test_lazy_view(tmp_path, monkeypatch):
+    from test_plan_views import Views
+
+    class Screen(Views):
+        def capture(self):
+            return {"views": self.saved.copy()}
+
+        def reopen(self, data):
+            self.saved = data["views"]
+
+    store = SQLitePlanStore(tmp_path / "views.db")
+    key = replace(CHAT, slot="P")
+    screen = Screen()
+    tools = fresh(store, key=key, host_state=screen, views=screen)
+    tools.propose_plan("open project")
+    monkeypatch.setattr(store, "load", lambda *_: pytest.fail("Full document read"))
+    assert durable_book(store, FakeDriver()).snapshot("P", 0, -1) == "start"
+
+
+def test_python_mcp_race(tmp_path):
+    import asyncio
+
+    pytest.importorskip("mcp")
+    from mcp.client import Client
+    from mcp.server import MCPServer
+
+    from clew.mcp_server import register_book
+
+    path = tmp_path / "race.db"
+    driver = FakeDriver()
+    first = durable_book(SQLitePlanStore(path), driver)
+    second = durable_book(SQLitePlanStore(path), driver)
+    plan = first.propose("open project")["plan"]
+    pid = plan["id"]
+    question = first.open(pid).continue_at_step(1)["plan"]["question"]
+    version = first.versions()[pid]
+    second.open(pid)
+    answer = {"yes": True, "question_id": question["id"]}
+    server = MCPServer("server")
+    register_book(server, second)
+
+    async def exercise():
+        async with Client(server) as client:
+            response, local = await asyncio.gather(client.call_tool("plan_command", {
+                "plan_id": pid, "revision": 0, "action": "answer_plan",
+                "arguments": answer, "state_version": version,
+            }), asyncio.to_thread(first.command, pid, 0, "answer_plan", answer, version))
+            assert "rejected" in (response.structured_content["outcome"], local["outcome"])
+
+    asyncio.run(exercise())
+    assert len(driver.executed) == 2
+
+
+def test_message_fork_and_revoked_access(tmp_path):
+    from clew.workflows import PlanBook
+
+    driver = FakeDriver()
+    store = SQLitePlanStore(tmp_path / "message.db")
+    book = durable_book(store, driver)
+    pid = book.propose("open project")["plan"]["id"]
+    linked = book.link(pid, "message-1")
+    assert book.link(pid, "message-1") == linked
+    question = book.open(pid).continue_at_step(1)["plan"]["question"]
+    fork = book.fork("fork", (pid,), messages={pid: "message-1"})[pid]
+    assert book.open(fork).show_plan()["plan"]["status"] == "done"
+    latest = book.fork("with-history", (pid,))[pid]
+    assert book.summaries(slots=(latest,), positions=(0,))[0]["status"] == "done"
+    assert book.open(pid).show_plan()["plan"]["question"] == question
+    assert len(driver.executed) == 1
+    authorized = True
+    other = PlanBook(book.factory, store=store, conversation=CHAT, authorize=lambda: authorized)
+    other.open(fork)
+    authorized = False
+    assert other.command(fork, 0, "show_plan")["issues"][0]["code"] == "plan_unavailable"
+    with pytest.raises(PermissionError):
+        other.history(fork, "steps")
+
+
+@pytest.mark.parametrize("stepwise", [False, True])
+def test_reopen_manual_step_after_detour(store, stepwise):
+    from clew.session import Turn
+    from test_short_plan_auto_run import CONFIRMED
+
+    driver = FakeDriver()
+
+    def restart():
+        planner = setup([OPEN, CONFIRM])[0].session.planner
+        return PlanTools(Session(planner, PlanTracker(driver, stepwise=stepwise),
+                                 FakeGapFiller(driver), store=store, conversation=CHAT))
+
+    tools = restart()
+    tools.configure_auto_run(2)
+    result = tools.propose_plan("open project then confirm project")
+    assert result["plan"]["requires_user_input"]
+    paused = restart()
+    paused.session.turn(Turn.DETOUR)
+    driver.user(add=[CONFIRMED], show=["another-view"])
+    restored = restart()
+    restored.session.turn(Turn.RESUME)
+    assert restart().show_plan()["plan"]["status"] == "done"
+    assert [step.id for step in driver.executed] == ["open"]
+
+
+def test_pending_gap_round_trip(store):
+    from test_gap_issues import mixed_tools
+
+    template, driver = mixed_tools()
+
+    def reopen():
+        return PlanTools(Session(template.session.planner, PlanTracker(driver),
+                                 template.session.filler, store=store, conversation=CHAT))
+
+    proposal = reopen().propose_plan("open and export twice")
+    again = reopen()
+    assert again.show_plan()["plan"] == proposal["plan"]
+    approved = again.approve_plan()
+    after = reopen()
+    assert after.show_plan()["plan"] == approved["plan"]
+    assert after.show_plan()["issues"] == approved["issues"]
+    assert len(driver.executed) == 1
+
+
+def test_independent_writers(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+
+    path = tmp_path / "parallel.db"
+    store = SQLitePlanStore(path)
+    book = durable_book(store, FakeDriver())
+    plans = [book.propose("open project")["plan"]["id"] for _ in range(3)]
+
+    def review(slot):
+        tools = durable_book(SQLitePlanStore(path), FakeDriver()).open(slot)
+        return tools.continue_at_step(1)["plan"]["question"]["id"]
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        answers = list(pool.map(review, plans))
+    assert len(set(answers)) == 3
+    assert all(summary["has_question"] for summary in book.summaries())
+
+
+def test_sparse_history_matches_document_store(store):
+    book = durable_book(store, FakeDriver())
+    plan = book.propose("open project")["plan"]
+    pid = plan["id"]
+    assert book.history(pid, "steps")[0]["id"] == plan["steps"][0]["id"]
+    assert book.history(pid, "attempts")
+    assert book.summaries(slots=(pid,))[0]["has_question"] is False
+
+
+def test_reopen_additive_and_required_changes(store):
+    import json
+
+    driver = FakeDriver()
+    book = durable_book(store, driver)
+    pid = book.propose("open project")["plan"]["id"]
+    key = replace(CHAT, slot=pid)
+    saved = store.load(key)
+    data = saved.read()
+    data["formats"]["plan"] = "1.2.3"
+    data["extra"] = "optional"
+    token = store.save(key, json.dumps(data), saved.token)
+    assert book.command(pid, 0, "show_plan")["plan"]["id"] == pid
+    for change in ({"required_features": ["future"]}, {"formats": {"plan": "2.0.0"}},
+                   {"format": "1.invalid"}):
+        token = store.save(key, json.dumps(data | change), token)
+        result = book.command(pid, 0, "continue_at_step", {"step": 1})
+        assert result["issues"][0]["code"] == "incompatible_record"
+        assert result["plan"]["status"] == "unavailable"
+    assert len(driver.executed) == 1
+
+
+def test_parallel_branches_claim_one_submission(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from clew.workflows import PlanBook
+
+    path = tmp_path / "claims.db"
+    store = SQLitePlanStore(path)
+    driver = FakeDriver()
+
+    def create(pid):
+        tools = fresh(store, driver, key=replace(CHAT, slot=pid))
+        tools.configure_auto_run(0)
+        return tools
+
+    book = PlanBook(create, store=store, conversation=CHAT)
+    pid = book.propose("open project")["plan"]["id"]
+    other = book.fork("parallel", (pid,))[pid]
+    ready = Barrier(2)
+
+    def run(slot):
+        worker = durable_book(SQLitePlanStore(path), driver)
+        tools = worker.open(slot)
+        ready.wait(timeout=10)
+        tools.approve_plan(run_through=True)
+        return tools.session.state.attempts[0]["id"]
+
+    with ThreadPoolExecutor(2) as pool:
+        attempts = list(pool.map(run, (pid, other)))
+    assert len(driver.executed) == 1
+    assert attempts == [driver.executed[0].attempt_id] * 2
+
+
+def test_open_single_card_never_enumerates_chat(tmp_path, monkeypatch):
+    store = SQLitePlanStore(tmp_path / "single.db")
+    driver = FakeDriver()
+    book = durable_book(store, driver)
+    pid = book.propose("open project")["plan"]["id"]
+    version = book.versions()[pid]
+    monkeypatch.setattr(store, "versions", lambda *_: pytest.fail("Scanned the chat"))
+    second = durable_book(store, driver)
+    for _ in range(2):
+        assert second.command(pid, 0, "show_plan", state_version=version)["plan"]["id"] == pid
+    assert second.command("missing", 0, "show_plan")["issues"][0]["code"] == "plan_unavailable"
+    assert len(driver.executed) == 1
+
+
+@pytest.mark.parametrize("table", [
+    "plans", "plan_revisions", "execution_attempts", "events", "view_snapshots", "plan_steps",
+])
+def test_damaged_partition_cannot_dispatch(tmp_path, table):
+    store = SQLitePlanStore(tmp_path / "damage.db")
+    driver = FakeDriver()
+    book = durable_book(store, driver)
+    pid = book.propose("open project")["plan"]["id"]
+    with store.connection() as db:
+        assert db.execute(f"UPDATE {table} SET payload=? WHERE slot=?", (b"bad", pid)).rowcount
+    cold = durable_book(store, driver)
+    result = cold.command(pid, 0, "continue_at_step", {"step": 1})
+    assert result["issues"][0]["code"] == "damaged_plan"
+    assert cold.history(pid, "steps")[0]["number"] == 1
+    assert len(driver.executed) == 1
+
+
+def test_mcp_lost_create_reply_then_python_resume(store):
+    import asyncio
+
+    pytest.importorskip("mcp")
+    from mcp.client import Client
+    from mcp.server import MCPServer
+
+    from clew.mcp_server import register_book
+
+    driver = FakeDriver()
+
+    async def issue():
+        server = MCPServer("worker")
+        register_book(server, durable_book(store, driver))
+        async with Client(server) as client:
+            result = await client.call_tool("create_plan", {
+                "request": "open project", "operation_id": "same-request",
+            })
+            return result.structured_content["plan"]
+
+    asyncio.run(issue())
+    restored = asyncio.run(issue())
+    pid = restored["id"]
+    tools = durable_book(store, driver).open(pid)
+    assert tools.show_plan()["plan"] == restored
+    assert tools.continue_at_step(1)["plan"]["question"]
+    assert len(driver.executed) == 1
+
+
+def test_consistent_fork_and_delete(tmp_path, monkeypatch):
+    store = SQLitePlanStore(tmp_path / "moving.db")
+    driver = FakeDriver()
+    book = durable_book(store, driver)
+    ids = tuple(book.propose("open project")["plan"]["id"] for _ in range(2))
+    original = store.fork_many
+
+    def competing_update(*args):
+        durable_book(store, driver).open(ids[1]).continue_at_step(1)
+        original(*args)
+
+    monkeypatch.setattr(store, "fork_many", competing_update)
+    with pytest.raises(StaleConversation):
+        book.fork("branch", ids)
+    assert set(book.versions()) == set(ids)
+    monkeypatch.setattr(store, "fork_many", original)
+    mapping = book.fork("branch", ids)
+    key = replace(CHAT, slot=ids[0])
+    store.delete(key, store.version(key))
+    assert book.command(ids[0], 0, "show_plan")["issues"][0]["code"] == "plan_unavailable"
+    assert book.open(mapping[ids[0]]).session.state.attempts
+    assert len(driver.executed) == 2
+
+
+def test_three_days_away_and_changed_membership(store):
+    from datetime import UTC, datetime, timedelta
+
+    from clew.workflows import PlanBook
+
+    driver = FakeDriver()
+    active = durable_book(store, driver)
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+    expires = now + timedelta(hours=12)
+    member = True
+
+    def login():
+        return PlanBook(active.factory, store=store, conversation=CHAT,
+                        authorize=lambda: now < expires and member)
+
+    old = login()
+    plan = old.propose("open project")["plan"]
+    pid = plan["id"]
+    decision = old.open(pid).continue_at_step(1)["plan"]["question"]
+    now += timedelta(days=3)
+    assert old.command(pid, 0, "show_plan")["issues"][0]["code"] == "plan_unavailable"
+    expires = now + timedelta(hours=12)
+    member = False
+    with pytest.raises(PermissionError):
+        login().summaries()
+    member = True
+    assert login().open(pid).show_plan()["plan"]["question"] == decision
+    assert len(driver.executed) == 1
+
+
+def test_mixed_card_page(store, monkeypatch):
+    driver = FakeDriver()
+    book = durable_book(store, driver)
+    pid, other = [book.propose("open project")["plan"]["id"] for _ in range(2)]
+    book.link(pid, "first")
+    book.open(pid).continue_at_step(1)
+    if isinstance(store, SQLitePlanStore):
+        monkeypatch.setattr(store, "load", lambda *_: pytest.fail("Read a whole plan"))
+    cold = durable_book(store, driver)
+    selections = (other, pid, pid, "missing", other)
+    cards = cold.summaries(slots=selections, positions=(None, 0, None, None, 10))
+    assert tuple(c["id"] for c in cards) == selections
+    assert not cards[1]["has_question"] and cards[2]["has_question"]
+    assert [c["status"] for c in cards[3:]] == ["unavailable", "unavailable"]
+    assert len(driver.executed) == 2
+    with pytest.raises(ValueError):
+        cold.summaries(slots=selections, positions=(1,))
+
+
+@pytest.mark.parametrize("mode", ["memory", "sqlite", "host"])
+def test_two_mcp_clients_reconnect_in_reverse_order(tmp_path, mode):
+    import asyncio
+
+    pytest.importorskip("mcp")
+    from mcp.client import Client
+    from mcp.server import MCPServer
+
+    from clew.mcp_server import register_book
+    from clew.workflows import PlanBook
+
+    backend = Backend() if mode == "host" else None
+    service = FakeDriver()
+    submit = replace(SUBMIT, action="Submit review", phrases=("submit review",))
+
+    def server():
+        store = SQLitePlanStore(tmp_path / "clients.db") if mode == "sqlite" else backend
+
+        def create(pid):
+            key = replace(CHAT, slot=pid) if store else None
+            tools = fresh(store, service, key=key, steps=(submit,))
+            if not tools.session.proposal and not tools.session.state:
+                tools.configure_auto_run(0)
+            return tools
+
+        endpoint = MCPServer("review")
+        register_book(endpoint, PlanBook(create, store=store, conversation=CHAT if store else None))
+        return endpoint
+
+    async def call(client, name, **arguments):
+        result = await client.call_tool(name, arguments)
+        assert not result.is_error, result.content
+        return result.structured_content
+
+    async def run():
+        first = server()
+        async with Client(first) as direct, Client(first) as assistant:
+            created = await call(direct, "create_plan", request="submit review")
+            plan = created["plan"]
+            assert plan["phase"] == "proposal"
+            ref = {"plan_id": plan["id"], "revision": plan["revision"]}
+            shown = await call(assistant, "plan_command", **ref, action="show_plan")
+            assert shown["plan"] == plan
+            await call(direct, "plan_command", **ref, action="approve_plan",
+                       arguments={"run_through": True})
+            repeat = await call(assistant, "plan_command", **ref, action="continue_at_step",
+                                arguments={"step": 1})
+            assert len(service.executed) == 1
+            job_id = service.executed[0].attempt_id
+            question = repeat["plan"]["question"]["id"]
+        del first, direct, assistant
+        second = server()
+        async with Client(second) as assistant, Client(second) as direct:
+            cards = (await call(assistant, "list_plans"))["plans"]
+            if mode == "memory":
+                assert not cards
+                return
+            assert len(cards) == 1 and cards[0]["id"] == plan["id"]
+            current = await call(direct, "plan_command", **ref, action="show_plan")
+            assert current["plan"] == repeat["plan"]
+            history = await call(assistant, "plan_history", plan_id=plan["id"], section="attempts")
+            assert job_id and job_id in str(history)
+            answer = dict(ref, action="answer_plan", state_version=cards[0]["state_version"])
+            await call(assistant, "plan_command", **answer,
+                       arguments={"yes": False, "question_id": question})
+            stale = await call(direct, "plan_command", **answer,
+                               arguments={"yes": True, "question_id": question})
+            assert stale["issues"][0]["code"] == "stale_state"
+            assert len(service.executed) == 1
+
+    asyncio.run(run())
