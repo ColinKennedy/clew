@@ -605,6 +605,10 @@ Use tests/test_workflows.py to compare an in-memory plan with the same plan over
 
 Run python -m benchmarks.storage_rows. The seeded full write of 1,000 records sent 48,884 uncompressed bytes including 999 unchanged rows. This measures inputs to commit, excluding SQLite page overhead.
 
+### Stack check 3
+
+tests/test_durable_plans.py opens two independent workflows from fresh MCP and Python clients against two stores. QML-test tests/test_saved_chat.py passed with a fresh application in each child process.
+
 ## Local evidence and remaining work
 
 [The persistence tests](../tests/test_durable_plans.py) exercise SQLite and

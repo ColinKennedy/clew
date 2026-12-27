@@ -1024,3 +1024,38 @@ def test_storage_trace(tmp_path):
     operations = ("open", "save", "rows", "load", "list", "commit", "delete")
     assert {"clew.store." + op for op in operations} <= set(names())
     assert {"clew.storage." + op for op in ("command", "providers", "handler")} <= set(names())
+
+
+def test_durable_conversation_storage_and_host_calls(tmp_path):
+    from clew.persistence import SQLitePlanStore
+    from test_durable_plans import CHAT, fresh
+
+    class View:
+        def capture(self):
+            return {"view": "sensitive-workspace"}
+
+        def reopen(self, data):
+            assert data == self.capture()
+
+    store = SQLitePlanStore(tmp_path / "saved.db")
+    fresh(store, host_state=View()).propose_plan("open project")
+    fresh(store, host_state=View())
+    assert store.list_chats(CHAT.owner)
+    store.list_slots(CHAT, 0, 10)
+    assert "clew.store.slots" in names()
+    store.delete(CHAT, store.load(CHAT).token)
+    assert {
+        "clew.store.open", "clew.store.save", "clew.store.load", "clew.store.list",
+        "clew.store.delete", "clew.history.open", "clew.history.load", "clew.history.save",
+        "clew.history.commit", "clew.history.capture_host", "clew.history.reopen_host",
+    } <= set(names())
+    assert all("sensitive-workspace" not in str(s.attributes) for s in finished())
+
+
+def test_book_page(tmp_path):
+    from clew.persistence import SQLitePlanStore
+    from test_durable_plans import FakeDriver, durable_book
+
+    book = durable_book(SQLitePlanStore(tmp_path / "db"), FakeDriver())
+    assert not book.summaries()
+    assert "clew.book.page" in names()

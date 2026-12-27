@@ -14,6 +14,7 @@ from clew.binding import slots_of
 from clew.config import Matching
 from clew.handoff import SessionLock, outside
 from clew.model import Fact, ObservedState, Step
+from clew.persistence import Conversation, HostState, PlanStore
 from clew.phrases import is_withdrawal, selected_ids
 from clew.planning import Plan, PlannedStep, Planner, RevisionNeedsGuidance
 from clew.plugins import (
@@ -103,7 +104,20 @@ def _serialized(
     @wraps(method)
     def run(session: Session, /, *args: _P.args, **kwargs: _P.kwargs) -> _R:
         with session.lock:
-            return method(session, *args, **kwargs)
+            if session._journal:
+                session._journal.check()
+            try:
+                result = method(session, *args, **kwargs)
+            except RevisionNeedsGuidance:
+                session.checkpoint("revision_refused")
+                raise
+            except BaseException:
+                # A shutdown checkpoint must never erase an unresolved dispatch.
+                if session._journal and session._journal.uncertain:
+                    session._journal.blocked = True
+                raise
+            session.checkpoint(method.__name__)
+            return result
 
     return run
 
@@ -204,7 +218,7 @@ class SessionViews:
             if self._previews is None:
                 return []
             return [
-                i for i, key in enumerate(_preview_keys(self._steps()), 1)
+                i for i, key in enumerate(preview_keys(self._steps()), 1)
                 if key in self._previews.handles
             ]
 
@@ -219,6 +233,7 @@ class SessionViews:
             with session._own_changes():
                 self._runs.restore(session.state.steps[number - 1].key if number else -1)
             state_change("session.view", "current", number)
+            session.checkpoint("restore_view")
 
     @traced("clew.session.view_step")
     def show(self, number: int) -> None:
@@ -257,11 +272,12 @@ class SessionViews:
                         if missing_facts(selection.results_in, observed_facts(session._observe())):
                             raise ValueError("The host could not show this step's selected result.")
             if self._previews is not None:
-                key = _preview_keys(steps)[number - 1]
+                key = preview_keys(steps)[number - 1]
                 if key not in self._previews.handles:
                     self._previews.capture(key)
                     if key in self._previews.handles:
                         self._preview_refs[key] = planned
+            session.checkpoint("preview")
 
     @traced("clew.session.restore_step_view")
     def restore_preview(self, number: int) -> None:
@@ -271,7 +287,8 @@ class SessionViews:
             if self._previews is None or number not in self.previewed:
                 raise ValueError("View this step before restoring its view.")
             with self._session._own_changes():
-                self._previews.restore(_preview_keys(self._steps())[number - 1])
+                self._previews.restore(preview_keys(self._steps())[number - 1])
+            self._session.checkpoint("restore_preview")
             state_change("session.preview_view", "current", number)
 
     @traced("clew.session.clear_views")
@@ -311,8 +328,8 @@ class SessionViews:
 
     def _prune(self) -> None:
         if self._previews is not None:
-            keys = set(_preview_keys(self._steps()))
-            keys.update(_preview_keys(self._steps(running=True)))
+            keys = set(preview_keys(self._steps()))
+            keys.update(preview_keys(self._steps(running=True)))
             self._previews.remap({key: key for key in keys})
             self._preview_refs = {
                 key: step for key, step in self._preview_refs.items() if key in keys
@@ -344,7 +361,16 @@ class Session:
         preview: Callable[[Step], None] | None = None,
         explain: Callable[[bool], None] | None = None,
         layouts: StepLayoutStore | None = None,
+        store: PlanStore | None = None,
+        conversation: Conversation | None = None,
+        host_state: HostState | None = None,
     ) -> None:
+        from clew._archive import Journal
+
+        if (store is None) != (conversation is None) or (host_state and store is None):
+            raise ValueError("Supply both store and conversation to enable persistence.")
+        self._journal: Journal | None = None
+        self._settings: dict[str, int | bool] = {}
         if default_matching != "classic":
             planner.check_matching(default_matching)
         self._default_matching = default_matching
@@ -378,6 +404,39 @@ class Session:
         self._next_denial = 1
         self._reapproved: tuple[int, TrackerState] | None = None
 
+        if store is not None and conversation is not None:
+            journal = Journal(store, conversation, host_state)
+            journal.reopen(self)
+            self._journal = journal
+            self.tracker._reserve = self._reserve
+            self.tracker._receipt = self._receipt
+
+    def checkpoint(self, operation: str = "host") -> None:
+        """Save host changes between commands. Session mutations save automatically."""
+        if self._journal:
+            with self.lock:
+                self._journal.save(self, operation)
+
+    def _reserve(self, state: TrackerState, i: int, step: Step, inputs: dict[str, str]) -> None:
+        """Commit the uncertain state before calling a driver, including on auto-run."""
+        from clew.tracking import failed_attempt
+
+        assert self._journal
+        pending = TrackerState.from_dict(state.to_dict())
+        failed_attempt(pending, i, step, inputs, operation="execute")
+        pending.approved = None
+        self._journal.save(self, "dispatch", pending=pending, attempt={
+            "attempt_id": step.attempt_id, "step_id": state.steps[i].planned.occurrence_id,
+            "target": str(step.action_target) if step.action_target else None, "inputs": inputs,
+        })
+
+    def _receipt(self, state: TrackerState, i: int, step: Step, outputs: dict[str, str]) -> None:
+        assert self._journal
+        self._journal.save(self, "verified", attempt={
+            "attempt_id": step.attempt_id, "step_id": state.steps[i].planned.occurrence_id,
+            "progress": state.steps[i].progress.value, "outputs": outputs,
+        })
+
     def _attach(
         self,
         tracker: PlanTracker,
@@ -389,6 +448,9 @@ class Session:
             tracker.driver, tracker.config, library, self._fill,
             stepwise=tracker.stepwise, resolve_slots=resolve_slots,
         )
+        if self._journal:
+            attached._reserve = self._reserve
+            attached._receipt = self._receipt
         attached._choice_hook = self._choose
         if self.views.supported:
             attached._on_progress = self.views._save_progress
@@ -1205,6 +1267,16 @@ class Session:
         return resolved
 
     def _fill(self, request: GapRequest) -> bool | GapFillResult:
+        if self._journal and self.state is not None:
+            # An agent may have acted before the connection broke. Never restart
+            # an interrupted handoff just because the conversation was reopened.
+            pending = TrackerState.from_dict(self.state.to_dict())
+            pending.status = PlanStatus.ASKING
+            pending.question = Question(
+                QuestionKind.GAP_UNVERIFIED, request.step, pending.steps[request.step].key,
+                "The host may have acted. Check the result before continuing.",
+            )
+            self._journal.save(self, "handoff", pending=pending, gap=request)
         try:
             with self._own_changes(), outside(
                 "clew.plugin.gap_filler",
@@ -1261,7 +1333,7 @@ def _outputs(plan: Plan) -> set[str]:
     return {slot for p in plan.steps if p.step for slot in p.step.output_slots}
 
 
-def _preview_keys(steps: Sequence[PlannedStep]) -> list[tuple[int, int]]:
+def preview_keys(steps: Sequence[PlannedStep]) -> list[tuple[int, int]]:
     """Follow the same planned step through renumbering, including repeated occurrences."""
     seen: dict[int, int] = {}
     keys = []

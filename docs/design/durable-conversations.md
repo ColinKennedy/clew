@@ -45,3 +45,141 @@ registers nested commands and sets a handler taking the parsed namespace
 and returning an exit code. Applications can also supply providers to
 `clew.storage_cli.storage_main(argv, providers)`. The [test provider](../../tests/test_storage_cli.py)
 accepts `clew storage studio --profile local jobs inspect --job R-1234 --json`.
+
+## Do I need a plan store?
+
+**ClewKit works in memory by default.** Planning, review, execution,
+navigation and repeat protection all work without configuring a database.
+An optional store extends those capabilities across sessions. Use one
+when a new process must know what the user approved, what already ran
+or which question is still open.
+
+For example, a user submits job R-1234 and signs out. The farm still has
+the job. If the website reconnects to the same live ClewKit session, its
+repeat warning still works in memory. If the website creates a new session,
+the chat transcript alone cannot tell ClewKit which attempt to check.
+A saved session can recover the pending decision without submitting again.
+
+## Feature support
+
+**No store** means the host keeps no independent copy of ClewKit state.
+**Durable store** means SQLite or a host backend that retains committed
+records and is reachable by the new session. ✓ means the feature is
+supported with the stated host capabilities. ✗ means that configuration
+cannot provide it on its own.
+
+| Live session features | No store | Durable store |
+|---|:---:|:---:|
+| Match scenarios, synthesize plans and report rejected requests | ✓ | ✓ |
+| Propose, bind values, revise, approve, deny and reapprove | ✓ | ✓ |
+| Run eligible short plans automatically | ✓ | ✓ |
+| Display a plan card and read full or compact status | ✓ | ✓ |
+| Pause, take a detour, jump and resume in the same session | ✓ | ✓ |
+| Preview or restore an earlier view with a live host view provider | ✓ | ✓ |
+| Warn before repeating a protected action in the same session | ✓ | ✓ |
+| Wait for a job and handle a result delivered to a live session | ✓ | ✓ |
+| Route job updates across several live plans registered with `ExternalWaits` | ✓ | ✓ |
+| Reconnect to the same session while the host keeps it alive | ✓ | ✓ |
+
+| Persistence and recovery | No store | Durable store |
+|---|:---:|:---:|
+| Get plan and step occurrence IDs in version 2 responses | ✓ | ✓ |
+| Reopen the last saved proposal, progress and pending question in a fresh process | ✗ | ✓ |
+| Recover a quiet automatic plan whose chat card was hidden | ✗ | ✓ |
+| Recover a saved wait and check the service again through the host | ✗ | ✓ |
+| Recognize an interrupted dispatch after a crash and withhold automatic retry | ✗ | ✓ |
+| Reject a stale writer updating the same saved conversation | ✗ | ✓ |
+| Restore saved controls after restart with a compatible host state adapter | ✗ | ✓ |
+| Reopen on another device through an authenticated host with shared storage | ✗ | ✓ |
+
+| Current limitations | No store | Durable store |
+|---|:---:|:---:|
+| Fetch a single historical card without loading its conversation document | ✗ | ✗ |
+| Fork a conversation and its plans automatically | ✗ | ✗ |
+| Monitor the farm while every worker is stopped | ✗ | ✗ |
+| Guarantee exactly one external submission without cooperation from the service | ✗ | ✗ |
+
+The host can store and display old chat messages in either mode. A copy
+of a plan card is enough to show what the user saw. It cannot authorize
+an action or recreate a running session. Likewise, `TrackerState.to_dict()`
+and `from_dict()` work without a plan store. A host that saves that data
+itself owns its persistence and still needs the proposal, session settings
+and view data for a complete restore.
+
+The host can already run several live plans by keeping a separate session
+for each and registering each with `ExternalWaits` under a host-supplied ID.
+Each independently persisted session needs its own storage key.
+In-memory IDs live as long as their session. A durable session reads one workflow document when it opens.
+It restores the current workflow and keeps archived records for inspection.
+It does not independently load and run every historical plan. A local
+SQLite file stays on its device unless the host makes it available through
+a service.
+
+## Choose storage
+
+- Omit `store` and `conversation` for in-memory use. A process exit loses
+  that session. This is the default.
+- Pass `store=SQLitePlanStore(path)` and
+  `conversation=Conversation(owner, chat)` for a local file. These types
+  live in `clew.persistence`. Every new session needs access to the file.
+  Keep the database in a private, persistent directory. Compression provides
+  no encryption.
+- Implement `PlanStore` for a service shared by multiple workers.
+  Authenticate the caller and authorize access to the chat on every request.
+  The host supplies stable account and chat IDs. A new browser session or
+  MCP connection can open the same conversation through the service.
+
+A backend loads a `SavedConversation` or returns `None` for a missing record.
+Its `save(key, document, expected)` creates a record only when the expected
+token is absent and the key is unused. Updates and `delete(key, expected)`
+check the token atomically. Every successful write returns a fresh token.
+On `StaleConversation`, reopen and review the latest state before acting.
+`list_chats(owner)` returns chat IDs for that owner. The host controls
+retention, backup, restore and deletion. Closing a chat leaves the file intact.
+
+## What comes back
+
+A host reopens a plan by giving a new `Session` the same store and
+conversation key. Opening a session loads saved data without starting a
+plan. The host creates fresh drivers and supplies its current permissions.
+
+`store.load(key)` returns the saved document when present. Its `read()`
+method decodes JSON for inspection without a driver. The document contains
+a schema version, current state, archived revisions and an event history.
+It can include user text, bindings, step targets, decisions and host records.
+Protect backups as carefully as the live store. An unsupported schema
+prevents reopening. Preserve the original file for recovery.
+
+For an interactive card use `PlanTools(session).show_plan()` with the default
+response format. A durable plan has a plan ID and each occurrence has its own
+step ID. The host can use the compact status read to track progress.
+The host provides `host_state` when it also needs to save the screen.
+Its `capture()` returns JSON data or durable references. Its `reopen(data)`
+reconstructs the host's current view and any handles used for earlier views.
+Use `session.checkpoint()` to save host changes between commands. A host that
+keeps snapshots elsewhere also maintains their availability and permissions.
+
+## Automatic plans and interrupted actions
+
+The auto-run limit controls review. A configured store also saves short
+automatic plans. A successful one-step selection can stay quiet in chat.
+Before dispatch, the session commits an attempt ID and an uncertain outcome.
+After verification it saves the result. An interruption between those writes
+can mean the job already exists. Check the external service before retrying.
+A host can use the attempt ID to prevent duplicate submissions. SQLite cannot
+commit a remote job and the local checkpoint as one transaction.
+
+See the [restart tests](../../tests/test_durable_plans.py) for executable
+examples of both stores and abrupt process exits.
+
+## Opening saved plans
+
+For a durable PlanBook supply `store` and `conversation` as keywords.
+Its factory returns PlanTools for a fresh Session using the same store
+and a Conversation whose owner and chat match the book and whose slot
+is the plan ID supplied to the factory. Use a dedicated slot per workflow.
+The desktop test uses a single default slot per local chat. The host
+owns authentication and the lifetime of records outside the plan. A stale
+writer must reload before acting. CLI export includes archived revisions
+and host references. Use the [mixed-client fixture](../../tests/test_durable_plans.py)
+to exercise the same data through Python and MCP.
