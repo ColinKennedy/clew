@@ -24,7 +24,9 @@ without a model. If a feature can use one, keep it optional and off by default, 
 table in [Run without internet](docs/offline.md), and put a notice where the docs describe the
 feature. `tests/test_offline.py` runs with the network blocked.
 
-Give each MCP tool a description in its docstring or decorator. Document every
+Give each MCP tool an explicit nonempty `@mcp.tool(description=...)`.
+Describe every parameter in the function docstring's `Args:` section,
+including the injected context. Also document every
 client argument with `Annotated[..., Field(description="...")]`, including optional
 arguments and fields of nested input models. The SDK supplies `Context`.
 Run `uv run --extra mcp pytest -q tests/test_mcp_descriptions.py` to check both
