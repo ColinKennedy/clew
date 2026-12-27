@@ -1,0 +1,129 @@
+"""Inspect a local workflow file or invoke an installed provider's command."""
+
+import argparse
+import json
+import sqlite3
+import zlib
+from collections.abc import Callable, Sequence
+from importlib.metadata import entry_points
+from typing import cast
+
+from clew.persistence import TABLES, Conversation, SQLitePlanStore
+from clew.telemetry import span, traced
+
+_BUILTINS = ("inspect", "stats", "validate", "export")
+Provider = Callable[[argparse.ArgumentParser], None]
+
+
+def _redact(value: object) -> object:
+    if isinstance(value, dict):
+        return {
+            key: "[redacted]"
+            if any(
+                word in key.lower()
+                for word in ("secret", "token", "password", "api_key", "authorization")
+            )
+            else _redact(v)
+            for key, v in value.items()
+        }
+    if isinstance(value, list):
+        return [_redact(v) for v in value]
+    return value
+
+
+def _local(args: argparse.Namespace) -> int:
+    store = SQLitePlanStore(args.database, readonly=True)
+    with store.connection() as db:
+        if args.provider == "stats":
+            print(
+                json.dumps(
+                    {
+                        t: dict(
+                            zip(
+                                ("rows", "bytes"),
+                                db.execute(
+                                    f"SELECT count(*),coalesce(sum(length(payload)),0) FROM {t}"
+                                ).fetchone(),
+                                strict=True,
+                            )
+                        )
+                        for t in TABLES
+                    }
+                )
+            )
+            return 0
+        if args.provider == "validate" and (
+            db.execute("PRAGMA quick_check").fetchone()[0] != "ok"
+            or db.execute("PRAGMA foreign_key_check").fetchone()
+        ):
+            raise ValueError("Invalid database structure.")
+        rows = db.execute(
+            "SELECT owner,chat,slot FROM conversations WHERE (? IS NULL OR owner=?) "
+            "AND (? IS NULL OR chat=?) ORDER BY owner,chat,slot",
+            (args.owner, args.owner, args.chat, args.chat),
+        )
+        matches = []
+        for owner, chat, slot in rows:
+            record = store.load(Conversation(owner, chat, slot))
+            if record is None:
+                raise ValueError("Missing plan.")
+            data = record.read()
+            current = cast(dict[str, object], data.get("current", {}))
+            if args.plan and current.get("plan_id") != args.plan:
+                continue
+            if args.provider == "export":
+                matches.append(data)
+            elif args.provider == "inspect":
+                print(
+                    json.dumps(
+                        {
+                            "owner": owner,
+                            "chat": chat,
+                            "plan_id": current.get("plan_id"),
+                            "revision": current.get("revision"),
+                        }
+                    )
+                )
+        if args.provider == "export":
+            if len(matches) != 1:
+                raise ValueError("Select exactly one plan. Check owner and chat.")
+            print(json.dumps(_redact(matches[0])))
+    return 0
+
+
+@traced("clew.storage.command")
+def storage_main(argv: Sequence[str], providers: dict[str, Provider] | None = None) -> int:
+    """Providers register nested parsers and set handler=callable on their selected parser."""
+    parser = argparse.ArgumentParser(prog="clew storage")
+    commands = parser.add_subparsers(dest="provider", required=True)
+    for command in _BUILTINS:
+        child = commands.add_parser(command)
+        child.add_argument("database")
+        child.add_argument("--owner")
+        child.add_argument("--chat")
+        child.add_argument("--plan", required=command == "export")
+        child.set_defaults(handler=_local)
+    with span("clew.storage.providers"):
+        installed = tuple(entry_points(group="clew.storage"))
+        names = set(providers or {}) | {ep.name for ep in installed}
+        for name in sorted(names - set(_BUILTINS)):
+            child = commands.add_parser(name)
+            if argv and argv[0] == name:
+                options = [ep.load for ep in installed if ep.name == name]
+                custom = (providers or {}).get(name)
+                if len(options) + int(custom is not None) != 1:
+                    parser.error("Conflicting storage providers.")
+                try:
+                    (custom or options[0]())(child)
+                except ImportError as error:
+                    parser.error(str(error))
+        if argv and argv[0] in (providers or {}) and argv[0] in _BUILTINS:
+            parser.error("Reserved storage command.")
+    args = parser.parse_args(argv)
+    if not hasattr(args, "handler"):
+        parser.error("Choose a provider command.")
+    try:
+        with span("clew.storage.handler", provider=args.provider):
+            return int(args.handler(args))
+    except (ValueError, OSError, sqlite3.Error, zlib.error) as error:
+        parser.error(str(error))

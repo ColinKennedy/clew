@@ -99,6 +99,7 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--version", action="version", version=f"clew {__version__}")
     sub = parser.add_subparsers(dest="command")
+    sub.add_parser("storage", help="inspect plans or call an installed storage provider")
 
     compare = sub.add_parser(
         "compare", add_help=False, help="show changes in loaded scenarios and search text"
@@ -738,6 +739,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         if isinstance(stream, io.TextIOWrapper):
             # A Windows console may be unable to print the text of a scenario, such as Korean.
             stream.reconfigure(errors="backslashreplace")
+    arguments = sys.argv[1:] if argv is None else argv
+    if arguments and arguments[0] == "storage":
+        from clew.storage_cli import storage_main
+
+        return storage_main(arguments[1:])
     parser = _build_parser()
     args = parser.parse_args(argv)
     with span(f"clew.cli.{args.command}", clew_cli_command=args.command):

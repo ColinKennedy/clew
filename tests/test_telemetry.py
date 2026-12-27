@@ -1007,3 +1007,20 @@ def test_independent_plans():
     book.command(plan["id"], plan["revision"], "show_plan")
     operations = ("propose", "list", "open", "factory", "command")
     assert {"clew.book." + op for op in operations} <= set(names())
+
+
+def test_storage_trace(tmp_path):
+    from clew.persistence import Conversation, SQLitePlanStore
+    from clew.storage_cli import storage_main
+
+    store = SQLitePlanStore(tmp_path / "plans.db")
+    key = Conversation("owner", "chat")
+    token = store.save(key, "{}", None)
+    store.list_chats(key.owner)
+    store.load(key)
+    store.read_rows(key, "plans")
+    storage_main(["stats", str(store.path)])
+    store.delete(key, token)
+    operations = ("open", "save", "rows", "load", "list", "commit", "delete")
+    assert {"clew.store." + op for op in operations} <= set(names())
+    assert {"clew.storage." + op for op in ("command", "providers", "handler")} <= set(names())

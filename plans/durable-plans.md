@@ -601,6 +601,10 @@ checklist current and document only implemented behavior in the design guide.
 
 Use tests/test_workflows.py to compare an in-memory plan with the same plan over MCP.
 
+### Stack check 2
+
+Run python -m benchmarks.storage_rows. The seeded full write of 1,000 records sent 48,884 uncompressed bytes including 999 unchanged rows. This measures inputs to commit, excluding SQLite page overhead.
+
 ## Local evidence and remaining work
 
 [The persistence tests](../tests/test_durable_plans.py) exercise SQLite and

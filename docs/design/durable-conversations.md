@@ -16,3 +16,25 @@ On a server scoped by the host to one authorized chat, use
 `plan_command` with the ID, revision, planning action and named arguments.
 Each selection applies to one call. Never share a book across accounts.
 See [the two-client boundary](../../tests/test_workflows.py).
+
+## Storage providers
+
+Use `clew.persistence.SQLitePlanStore(path)` for a private database.
+A Conversation key contains the authenticated owner, chat and optional
+plan slot. A fresh token guards each write, including after deletion and
+recreation. A service implements PlanStore for documents and RowStore for
+partitioned reads and atomic changes. SQLite uses a composite key per
+record and removes child rows with their parent. Compression provides no
+encryption. Protect the file, exports and backups as user data.
+
+Run `clew storage inspect FILE`, `stats FILE`, `validate FILE` or
+`export FILE --plan ID` against a local file. Use `--owner` and `--chat`
+to narrow inspection and export. These commands open SQLite read-only.
+Treat even redacted exports as sensitive.
+
+An installed provider registers an argparse callback in the `clew.storage`
+entry point group. The entry name becomes its command. The callback
+registers nested commands and sets a handler taking the parsed namespace
+and returning an exit code. Applications can also supply providers to
+`clew.storage_cli.storage_main(argv, providers)`. The [test provider](../../tests/test_storage_cli.py)
+accepts `clew storage studio --profile local jobs inspect --job R-1234 --json`.
