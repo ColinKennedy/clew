@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from checks import present, record
 
 if TYPE_CHECKING:
+    from benchmarks.splitter.generalization.production import ProductionResult
     from pytestqt.qtbot import QtBot
 
 
@@ -122,7 +123,6 @@ def test_outcome_report_records_creation(tmp_path: Path, monkeypatch: pytest.Mon
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "benchmarks"))
     from benchmarks.splitter.generalization.fixtures import Fixture
     from benchmarks.splitter.generalization.outcome_run import save_trials
-    from benchmarks.splitter.generalization.production import ProductionResult
 
     from clew.evaluation import Case
 
