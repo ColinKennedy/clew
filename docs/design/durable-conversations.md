@@ -286,6 +286,10 @@ defaults to the source book. MCP `fork_plans` takes `plan_ids` and an
 `operation_id` and branches inside the caller's chat. Retrying the same
 operation with the same selection returns the same IDs. No step runs.
 The host selects which chat messages and plan references belong in a fork.
+The optional [`complete_session_fork` tool](../planning.md#finish-a-chat-fork-over-mcp)
+uses the registered source and the same host callbacks as Python.
+[Transport tests](../../tests/test_mcp_session_hooks.py) exercise discovery,
+retries and access failures.
 Call `book.link(plan_id, message_id)` or `link_plan` to keep a checkpoint
 at a message boundary. Use the optional `messages` mapping on `fork` or
 `fork_plans` to select the saved message for each source plan. Links keep

@@ -54,7 +54,7 @@ from clew.plan_tools import PlanTools, planning_guide
 from clew.refinement import Refinement
 from clew.session import PreviousStepAction
 from clew.telemetry import configure_from_env, extract_context, span, state_change
-from clew.workflows import PlanBook
+from clew.workflows import PlanBook, SessionHooks
 
 __all__ = ["build_server", "main", "register", "register_book", "register_planning"]
 
@@ -434,10 +434,44 @@ class _BookSubscriptions(MethodMiddleware):
                 task.cancel()
 
 
-def register_book(mcp: MCPServer[None], book: PlanBook) -> None:
+def register_book(
+    mcp: MCPServer[None], book: PlanBook, *, session_hooks: SessionHooks | None = None
+) -> None:
     """Register only on a server scoped to the host's authorized conversation."""
 
     mcp.middleware.append(_BookSubscriptions(book))
+
+    if session_hooks is not None:
+        @mcp.tool(description="Finish linking plans to a child chat already confirmed by the host.")
+        async def complete_session_fork(  # noqa: DC02
+            child_session_id: Annotated[str, Field(min_length=1, description="Existing child chat ID confirmed by the host for this conversation. Reuse it to retry.")],
+            *, ctx: Context,
+        ) -> _Result:
+            """Publish independent plan cards in a previously created child chat.
+
+            Args:
+                child_session_id: Confirmed child chat ID. Reuse this ID for a retry.
+                ctx: Request context supplied by the MCP server.
+            """
+            def finish() -> _Result:
+                try:
+                    copies = session_hooks.on_fork(book, child_session_id)
+                except (PermissionError, KeyError, ValueError):
+                    return dict(wire.refusal([{
+                        "code": "fork_unavailable", "next": "ask_user",
+                        "guidance": "Check chat access, parentage and retained message checkpoints.",
+                    }]))
+                except Exception:
+                    return dict(wire.refusal([{
+                        "code": "fork_pending", "next": "retry",
+                        "guidance": "Keep child cards inactive. Retry linking the same child chat.",
+                    }]))
+                return {
+                    "outcome": "applied", "plan": None, "events": [],
+                    "result": {"plans": copies}, "issues": [],
+                }
+
+            return await asyncio.to_thread(_run, "complete_session_fork", ctx, finish)
 
     @mcp.resource(_VERSIONS, mime_type="application/json")
     async def plan_versions() -> str:  # noqa: DC02

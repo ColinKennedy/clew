@@ -156,7 +156,7 @@ def test_published_mcp_descriptions(version):
     from clew.authoring import AuthoringTools
     from clew.mcp_server import build_server, register_book, register_planning
     from clew.plan_tools import PlanTools
-    from clew.workflows import PlanBook
+    from clew.workflows import PlanBook, SessionHooks
 
     server = build_server(AuthoringTools(), allow_inline_refinement=True)
     session = SimpleNamespace(
@@ -164,7 +164,9 @@ def test_published_mcp_descriptions(version):
         layouts=SimpleNamespace(supported=True),
         explanation_mode=False,
     )
-    register_book(server, PlanBook(lambda _: PlanTools(session)))
+    book = PlanBook(lambda _: PlanTools(session))
+    hooks = SessionHooks(lambda _: book, lambda *_: [], lambda *_: None)
+    register_book(server, book, session_hooks=hooks)
     register_planning(server, PlanTools(session, response_version=version))
     tools = asyncio.run(server.list_tools())
     expected = {fn.name for _, tree in _sources() for fn, _ in _declarations(tree)}

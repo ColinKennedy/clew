@@ -1491,6 +1491,7 @@ old sessions when the account changes. Keep credentials in the host.
 | `plan_command` | Send plan ID, revision, planning tool name as action and optional arguments. Supply the card's state version to guard a decision and reuse an operation ID only for retries of the same action. |
 | `plan_history` | Choose revisions, steps, details, events or attempts. Supply a history position (default 0) for steps and details. Offset and limit apply to this page. |
 | `link_plan` | Retain a saved plan at a host message ID. Repeating the ID recovers that reference. |
+| [`complete_session_fork`](#finish-a-chat-fork-over-mcp) | Optional. Supply the existing child ID to finish a host-confirmed branch. |
 | `fork_plans` | Supply plan IDs and a unique operation ID. The optional messages map chooses a retained message per plan. Omit it for current versions. This tool forks within the current chat only. |
 | `clew://plans/versions` | Read the current change tokens. Subscribe for this connection and read again after reconnecting. |
 
@@ -1690,3 +1691,33 @@ These wrappers observe only calls made through them. Session switches,
 provider-native commands and deletions outside this path still need host
 events. See [the ACP fork specification](https://agentclientprotocol.com/rfds/session-fork)
 for capability negotiation and cursor semantics.
+
+## Finish a chat fork over MCP
+
+By default, `register_book(server, book)` exposes only same-chat branching
+through `fork_plans`. To let a trusted client finish a separate chat fork,
+call `register_book(server, book, session_hooks=hooks)` with the
+[host's SessionHooks](#register-host-session-hooks). The setting accepts
+a `SessionHooks` instance or `None` (the default) and applies for that
+server registration. Register once per authenticated source conversation.
+An MCP connection alone carries no notification that a chat was copied.
+
+After the chat provider confirms a child, call `complete_session_fork`
+with its required nonempty string `child_session_id`. The host must
+verify that the current user may access both chats and that the child
+actually came from this source. The server takes the source from the
+registered book. The host supplies the retained message references.
+The caller cannot choose another owner or override the copied history.
+
+| Request or reply | Example |
+|---|---|
+| Tool arguments | `{"child_session_id":"lighting"}` |
+| Success | `{"outcome":"applied","plan":null,"events":[],"result":{"plans":{"old-id":"new-id"}},"issues":[]}` |
+| Missing access or checkpoint | `{"outcome":"rejected","plan":null,"events":[],"result":{},"issues":[{"code":"fork_unavailable","details":{},"next":"ask_user","guidance":"Check chat access, parentage and retained message checkpoints."}]}` |
+| Publication failed | `{"outcome":"rejected","plan":null,"events":[],"result":{},"issues":[{"code":"fork_pending","details":{},"next":"retry","guidance":"Keep child cards inactive. Retry linking the same child chat."}]}` |
+
+After success, reconnect to the child's server and read its visible cards
+with `list_plans`. After a failed write or lost reply, keep controls
+inactive and repeat the call with the same child ID. This operation
+never creates a chat or runs a step. Use one integration path per fork.
+A host already using `wrap_fork` does not need the extra MCP call.
