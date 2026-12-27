@@ -215,6 +215,16 @@ class SQLitePlanStore:
                 )
             )
 
+    @traced("clew.store.versions")
+    def version(self, key: Conversation) -> str | None:
+        """Check one card without requesting every token in a long conversation."""
+        with self.connection() as db:
+            row = db.execute(
+                "SELECT token FROM conversations WHERE owner=? AND chat=? AND slot=?",
+                (key.owner, key.chat, key.slot),
+            ).fetchone()
+            return str(row[0]) if row else None
+
     @traced("clew.store.slots")
     def list_slots(self, key: Conversation, offset: int, limit: int) -> tuple[str, ...]:
         with self.connection() as db:
@@ -424,9 +434,9 @@ class SQLitePlanStore:
             raise ValueError("Invalid page.")
         with self.connection() as db:
             return [
-                json.loads(zlib.decompress(row[0]))
-                for row in db.execute(
-                    f"SELECT payload FROM {table} WHERE owner=? AND chat=? AND slot=? "
+                json.loads(_decode(table, name, payload))
+                for name, payload in db.execute(
+                    f"SELECT name,payload FROM {table} WHERE owner=? AND chat=? AND slot=? "
                     "AND name>=? AND name<? ORDER BY name LIMIT ? OFFSET ?",
                     (key.owner, key.chat, key.slot, prefix, prefix + chr(0x10FFFF), limit, offset),
                 )

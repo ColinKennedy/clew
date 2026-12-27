@@ -665,3 +665,117 @@ def test_parallel_branches_claim_one_submission(tmp_path):
         attempts = list(pool.map(run, (pid, other)))
     assert len(driver.executed) == 1
     assert attempts == [driver.executed[0].attempt_id] * 2
+
+
+def test_open_single_card_never_enumerates_chat(tmp_path, monkeypatch):
+    store = SQLitePlanStore(tmp_path / "single.db")
+    driver = FakeDriver()
+    book = durable_book(store, driver)
+    pid = book.propose("open project")["plan"]["id"]
+    version = book.versions()[pid]
+    monkeypatch.setattr(store, "versions", lambda *_: pytest.fail("Scanned the chat"))
+    second = durable_book(store, driver)
+    for _ in range(2):
+        assert second.command(pid, 0, "show_plan", state_version=version)["plan"]["id"] == pid
+    assert second.command("missing", 0, "show_plan")["issues"][0]["code"] == "plan_unavailable"
+    assert len(driver.executed) == 1
+
+
+@pytest.mark.parametrize("table", [
+    "plans", "plan_revisions", "execution_attempts", "events", "view_snapshots", "plan_steps",
+])
+def test_damaged_partition_cannot_dispatch(tmp_path, table):
+    store = SQLitePlanStore(tmp_path / "damage.db")
+    driver = FakeDriver()
+    book = durable_book(store, driver)
+    pid = book.propose("open project")["plan"]["id"]
+    with store.connection() as db:
+        assert db.execute(f"UPDATE {table} SET payload=? WHERE slot=?", (b"bad", pid)).rowcount
+    cold = durable_book(store, driver)
+    result = cold.command(pid, 0, "continue_at_step", {"step": 1})
+    assert result["issues"][0]["code"] == "damaged_plan"
+    assert cold.history(pid, "steps")[0]["number"] == 1
+    assert len(driver.executed) == 1
+
+
+def test_mcp_lost_create_reply_then_python_resume(store):
+    import asyncio
+
+    pytest.importorskip("mcp")
+    from mcp.client import Client
+    from mcp.server import MCPServer
+
+    from clew.mcp_server import register_book
+
+    driver = FakeDriver()
+
+    async def issue():
+        server = MCPServer("worker")
+        register_book(server, durable_book(store, driver))
+        async with Client(server) as client:
+            result = await client.call_tool("create_plan", {
+                "request": "open project", "operation_id": "same-request",
+            })
+            return result.structured_content["plan"]
+
+    asyncio.run(issue())
+    restored = asyncio.run(issue())
+    pid = restored["id"]
+    tools = durable_book(store, driver).open(pid)
+    assert tools.show_plan()["plan"] == restored
+    assert tools.continue_at_step(1)["plan"]["question"]
+    assert len(driver.executed) == 1
+
+
+def test_consistent_fork_and_delete(tmp_path, monkeypatch):
+    store = SQLitePlanStore(tmp_path / "moving.db")
+    driver = FakeDriver()
+    book = durable_book(store, driver)
+    ids = tuple(book.propose("open project")["plan"]["id"] for _ in range(2))
+    original = store.fork_many
+
+    def competing_update(*args):
+        durable_book(store, driver).open(ids[1]).continue_at_step(1)
+        original(*args)
+
+    monkeypatch.setattr(store, "fork_many", competing_update)
+    with pytest.raises(StaleConversation):
+        book.fork("branch", ids)
+    assert set(book.versions()) == set(ids)
+    monkeypatch.setattr(store, "fork_many", original)
+    mapping = book.fork("branch", ids)
+    key = replace(CHAT, slot=ids[0])
+    store.delete(key, store.version(key))
+    assert book.command(ids[0], 0, "show_plan")["issues"][0]["code"] == "plan_unavailable"
+    assert book.open(mapping[ids[0]]).session.state.attempts
+    assert len(driver.executed) == 2
+
+
+def test_three_days_away_and_changed_membership(store):
+    from datetime import UTC, datetime, timedelta
+
+    from clew.workflows import PlanBook
+
+    driver = FakeDriver()
+    active = durable_book(store, driver)
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+    expires = now + timedelta(hours=12)
+    member = True
+
+    def login():
+        return PlanBook(active.factory, store=store, conversation=CHAT,
+                        authorize=lambda: now < expires and member)
+
+    old = login()
+    plan = old.propose("open project")["plan"]
+    pid = plan["id"]
+    decision = old.open(pid).continue_at_step(1)["plan"]["question"]
+    now += timedelta(days=3)
+    assert old.command(pid, 0, "show_plan")["issues"][0]["code"] == "plan_unavailable"
+    expires = now + timedelta(hours=12)
+    member = False
+    with pytest.raises(PermissionError):
+        login().summaries()
+    member = True
+    assert login().open(pid).show_plan()["plan"]["question"] == decision
+    assert len(driver.executed) == 1

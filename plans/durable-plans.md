@@ -32,7 +32,7 @@ by name or reading private storage records.
   then through MCP. Compare IDs, progress, outputs, pending questions,
   errors, allowed actions and observed effects across interfaces. Python
   callers can use typed values without parsing MCP response envelopes.
-- [ ] Start in Python and resume through MCP on a fresh worker. Repeat in
+- [x] Start in Python and resume through MCP on a fresh worker. Repeat in
   reverse. Verify shared durable IDs and receipts with both persistent
   backends. In memory, share a live session across interfaces and verify
   that dropping it ends recovery.
@@ -279,7 +279,7 @@ with version metadata. Default to read-only access and redact secrets.
 
 ### 2. Identity and saved data
 
-- [ ] Assign a permanent ID to each plan and each occurrence of a step.
+- [x] Assign a permanent ID to each plan and each occurrence of a step.
   Two uses of the same scenario step have different occurrence IDs. A repair
   inserted before a step changes its display number only. Preserve retained
   identities through revision. Give replacement steps fresh IDs.
@@ -339,7 +339,7 @@ request with the same operation ID must return the same branch.
 | During approval or repeat confirmation | Preserve the pending decision with a branch-specific question ID. An answer in one branch cannot authorize the other. |
 | After a change to a material input | Keep the old receipt in history. Recheck whether its output applies to the new inputs. |
 
-- [ ] Fork while the source is advancing. Verify a consistent boundary,
+- [x] Fork while the source is advancing. Verify a consistent boundary,
   including plans introduced after the selected message being absent.
   Forking alone never dispatches work or starts automatic continuation.
 - [x] Race two branches resuming the same inherited pending submission.
@@ -699,3 +699,21 @@ In particular the desktop adapter uses a single saved session, server
 authorization is supplied by the host, and document-only providers need
 extra capabilities for sparse access and atomic forks. Full session restore
 still loads the selected plan's archive. Sparse writes still scan that plan.
+
+### Recovery checks on the combined stack
+
+Run `python -m pytest tests/test_durable_plans.py tests/test_storage_cli.py`.
+The tests use separate MCP connections, SQLite handles and Python workers.
+They drop the result of a completed MCP create call and retry the same
+operation from another worker. A controlled clock expires a login during
+three days away. The host denies a former member access even after login.
+Restoring membership recovers the same repeat question without a dispatch.
+This models authorization through the host callback. It does not exercise
+a live identity provider, automatic retention or a remote render service.
+
+A concurrent source update during a two-plan fork leaves no partial branch.
+Deleting a source after a successful fork preserves the branch receipt.
+Parallel approvals share one external attempt. Damage to each of the plan,
+revision, definition, progress, snapshot, event and attempt partitions blocks
+execution. Readable summaries remain separately accessible. Recovery from
+a backup still requires the host to verify the current external outcome.

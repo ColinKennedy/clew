@@ -79,6 +79,17 @@ class PlanBook:
         with self._lock:
             return self._local_versions.copy()
 
+    def _version(self, plan_id: str) -> str | None:
+        if self.store and self.conversation:
+            key = replace(self.conversation, slot=plan_id)
+            with span("clew.book.page"):
+                version = getattr(self.store, "version", None)
+                if version:
+                    return cast(str | None, version(key))
+                record = self.store.load(key)
+                return record.token if record else None
+        return self._local_versions.get(plan_id)
+
     async def updates(
         self, known: dict[str, str], interval: float = 1.0
     ) -> AsyncIterator[dict[str, str]]:
@@ -105,10 +116,10 @@ class PlanBook:
             existing = self._plans.get(plan_id)
             if existing and self.store and self.conversation:
                 journal = existing.session._journal
-                if journal and (journal.blocked or journal.token != self.versions().get(plan_id)):
+                if journal and (journal.blocked or journal.token != self._version(plan_id)):
                     self._plans.pop(plan_id, None)
             if self.store and self.conversation and plan_id not in self._plans:
-                if not plan_id or plan_id not in self.versions():
+                if not plan_id or self._version(plan_id) is None:
                     raise KeyError(plan_id)
                 with span("clew.book.factory"):
                     tools = self.factory(plan_id)
@@ -122,7 +133,7 @@ class PlanBook:
     def propose(self, request: str, operation_id: str | None = None) -> dict[str, object]:
         self._check_access()
         plan_id = uuid5(NAMESPACE_URL, "clew:" + operation_id).hex if operation_id else uuid4().hex
-        if operation_id and plan_id in self.versions():
+        if operation_id and self._version(plan_id) is not None:
             tools = self.open(plan_id)
             previous = tools.show_plan()
             if cast(dict[str, object], previous["plan"]).get("request") != request:
@@ -412,7 +423,7 @@ class PlanBook:
                 )
             ):
                 return tools.show_plan()
-            if state_version and state_version != self.versions().get(plan_id):
+            if state_version and state_version != self._version(plan_id):
                 return _refusal("stale_state", "Read the latest card and confirm the decision.")
             current = cast(dict[str, object] | None, tools.plan_status()["plan"])
             if not current or current.get("id") != plan_id or current.get("revision") != revision:
