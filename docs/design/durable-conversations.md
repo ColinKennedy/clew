@@ -183,3 +183,14 @@ owns authentication and the lifetime of records outside the plan. A stale
 writer must reload before acting. CLI export includes archived revisions
 and host references. Use the [mixed-client fixture](../../tests/test_durable_plans.py)
 to exercise the same data through Python and MCP.
+
+## Reconcile external work
+
+When a host learns a job finished during a disconnect, pass its fresh
+ObservedState to `Session.reconcile`. Only matching facts change the saved
+wait. A resume offer requires a separate decision. Hosts using an MCP
+server can supply this evidence on the host side and render the resulting
+question through plan_status. Do not take a model's assertion as a receipt.
+`clew storage inspect` reports attempts, unmatched dispatches and waits.
+An unmatched dispatch requires investigation. It may already have taken
+effect. Validate checks that each verification refers to a dispatch.

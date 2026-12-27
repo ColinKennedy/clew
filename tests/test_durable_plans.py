@@ -1,6 +1,10 @@
 """Always create fresh sessions and drivers at persistence boundaries."""
 
+import os
+import subprocess
+import sys
 from dataclasses import replace
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
@@ -211,3 +215,81 @@ def test_new_worker_and_mixed_clients(store):
     reopened.answer_plan(False, question["id"])
     assert after.open(two["id"]).show_plan()["plan"] == two
     assert len(driver.executed) == 2
+
+
+@pytest.mark.parametrize("dispatched", [True, False])
+def test_process_loss_at_driver_boundary(tmp_path, dispatched):
+    db = tmp_path / "store.db"
+    marker = tmp_path / "external-job"
+    code = """
+import os, sys
+from pathlib import Path
+from test_durable_plans import fresh, SQLitePlanStore, FakeDriver
+
+class Crash(FakeDriver):
+    def execute(self, step):
+        if sys.argv[3] == "True":
+            Path(sys.argv[2]).write_text(step.attempt_id)
+        os._exit(73)
+
+fresh(SQLitePlanStore(sys.argv[1]), Crash()).propose_plan("open project")
+"""
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join(
+        str(p.resolve()) for p in (Path("tests"), Path("src"))
+    ))
+    child = subprocess.run([sys.executable, "-c", code, db, marker, str(dispatched)], env=env)
+    assert child.returncode == 73
+    tools = fresh(SQLitePlanStore(db))
+    assert tools.show_plan()["issues"][0]["code"] == "outcome_unknown"
+    attempt = tools.session.state.attempts[0]
+    assert bool(attempt["issue"])
+    if dispatched:
+        assert attempt["id"] == marker.read_text()
+    else:
+        assert not marker.exists()
+    question = tools.recheck_plan()["plan"]["question"]
+    assert question["kind"] == "confirm_retry"
+    assert not tools.session.tracker.driver.executed
+
+
+def test_wait_while_away(store):
+    from clew import ObservedState, Step
+    from test_external_waits import SAVED
+    from test_repeat_guard import plan
+
+    before = fresh(store)
+    before.session.start_plan(plan(Step("inspect", requires=frozenset({SAVED}))))
+    reopened = fresh(store)
+    token = store.load(CHAT).token
+    assert not reopened.session.reconcile(ObservedState())
+    assert store.load(CHAT).token == token
+    reopened.session.reconcile(ObservedState(facts=frozenset({SAVED})))
+    question = fresh(store).show_plan()["plan"]["question"]
+    assert question["kind"] == "resume_offer"
+    assert not reopened.session.tracker.driver.executed
+
+
+def test_exit_after_receipt(tmp_path):
+    path = tmp_path / "store.sqlite"
+    code = """
+import os, sys
+from test_durable_plans import SQLitePlanStore, fresh
+
+class ExitAfterCommit(SQLitePlanStore):
+    def save(self, key, document, expected):
+        token = super().save(key, document, expected)
+        if self.load(key).read()["events"][-1]["operation"] == "verified":
+            os._exit(74)
+        return token
+
+fresh(ExitAfterCommit(sys.argv[1])).propose_plan("open project")
+"""
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join(
+        str(p.resolve()) for p in (Path("tests"), Path("src"))
+    ))
+    child = subprocess.run([sys.executable, "-c", code, path], env=env)
+    assert child.returncode == 74
+    reopened = fresh(SQLitePlanStore(path))
+    assert reopened.session.state.steps[0].done
+    reopened.session.advance()
+    assert not reopened.session.tracker.driver.executed

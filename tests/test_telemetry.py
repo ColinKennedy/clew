@@ -1059,3 +1059,10 @@ def test_book_page(tmp_path):
     book = durable_book(SQLitePlanStore(tmp_path / "db"), FakeDriver())
     assert not book.summaries()
     assert "clew.book.page" in names()
+
+
+def test_wait_reconciliation():
+    from test_durable_plans import Backend, test_wait_while_away
+
+    test_wait_while_away(Backend())
+    assert {"clew.session.reconcile", "clew.tracker.reconcile"} <= set(names())
