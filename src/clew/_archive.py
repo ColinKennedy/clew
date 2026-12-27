@@ -236,6 +236,9 @@ class Journal:
         proposal = session.proposal
         plan = proposal.plan if proposal else session._plan if state else None
         revision = proposal.revision if proposal else state.revision if state else None
+        if plan is None and (denial := session.latest_denied_plan) is not None:
+            plan, denied_state = session._denied_plan(denial)
+            revision = denied_state.revision
         plan_id = plan.plan_id if plan else None
         host: dict[str, object] = {}
         if self.host:

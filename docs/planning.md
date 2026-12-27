@@ -1411,7 +1411,7 @@ from tempfile import TemporaryDirectory
 from clew import PlanTools, PlanTracker
 from clew.persistence import Conversation, SQLitePlanStore
 from clew.session import Session
-from clew.workflows import PlanBook
+from clew.workflows import PlanBook, SessionHooks
 from review import Help, planner
 from shots import ShotList
 
@@ -1459,6 +1459,23 @@ with TemporaryDirectory() as folder:
     assert second.fork(
         "fork-42", tuple(checkpoints), destination=child, messages=checkpoints
     ) == copied
+
+    # A second fork, this time through the host's shared session handler.
+    books = {"daily-review": second, "lighting": worker(shared, "lighting")}
+    cards: dict[str, dict[str, str]] = {}
+
+    def references(parent: str, branch: str) -> list[tuple[str, str]]:
+        if (parent, branch) != ("daily-review", "lighting"):
+            raise PermissionError("Unknown fork")
+        return [(source_id, "message-6")]
+
+    hooks = SessionHooks(
+        books.__getitem__, references, lambda chat, ids: cards.update({chat: dict(ids)})
+    )
+    hooks.on_message("daily-review", "message-6", [source_id])
+    hooks.on_fork("daily-review", "lighting")
+    visible = [cards["lighting"][source_id]]
+    assert hooks.on_resume("lighting", visible)[0]["id"] == visible[0]
 ```
 
 For MCP, call `register_book(server, book)` from `clew.mcp_server` on a
@@ -1534,3 +1551,51 @@ through the same handler. For example, [Pi extensions](https://github.com/earend
 can capture the source at `session_before_fork` and finish on
 `session_start` with reason `fork`. Persist the pending fork across the
 extension reload. Copy plans only after the host confirms the fork.
+
+## Register host session hooks
+
+Use `clew.workflows.SessionHooks` for every chat entry point that can
+create a branch. Register the callbacks once in your host. In the
+[SQLite example](#reopen-a-workflow), `resolve` opens an authorized book for
+the requested chat. `references` verifies the source and child relationship
+and yields the **source** plan and message IDs in the order they appeared
+in the copied transcript. Keep this original list for retries. `publish`
+stores the mapped IDs on the child cards. In production, commit that
+update and the child's ready status together.
+
+| Event | Call | Effect |
+|---|---|---|
+| A message becomes branchable | `hooks.on_message(chat, message, changed_plan_ids)` | Retains one checkpoint per distinct plan. Retry the same message if a write fails. |
+| A chat appears or reconnects | `hooks.on_resume(chat, visible_plan_ids)` | Reads up to 100 distinct card summaries. An empty list reads no plans. |
+| The chat provider confirms a fork | `hooks.on_fork(source, child)` | Copies the last included checkpoint for each plan, publishes the ID mapping and returns it. |
+
+The source and child chat IDs identify one fork. If publication fails,
+call `on_fork` again with those IDs. A fresh worker can recover the same
+copies. The host callbacks must be safe to retry. Reject unrelated chats
+in `references`, even for the same owner. Return an empty iterable only
+when the copied history really contains no plans.
+
+## Host integration checklist
+
+Choose integrations according to the features the app offers. The core
+planner works locally with no storage, protocol adapter or model.
+
+| Feature | What the host supplies | If omitted |
+|---|---|---|
+| Sessions across logins | A durable store, stable owner and chat keys, and an access check on each book | A live session ends with its worker |
+| Multiple chats and forks | Message references and session hooks on every fork path | Copied cards cannot safely control independent plans |
+| Multiple devices | Shared storage, version subscriptions or polling, and stale-write checks | Reopen or refresh to see other workers' changes |
+| Restore widgets | View capture and restore plus a compatible `host_state` adapter for restart | Plan progress can return without the previous screen |
+| Repeat protection | Author `repeatable: false` for consequential actions and report attempt receipts | Ordinary steps are repeatable |
+| Async work | Forward results or reconcile with the service after reconnecting | A saved wait remains pending until the host reports its outcome |
+| Deletion and retention | Provider-specific policy for stored plans, references and backups | Removing a chat from a list leaves separately stored plans intact |
+| Remote models and traces | Optional model plugins and an exporter configured by the host | No remote model or trace exporter is required |
+
+[ACP session history](https://agentclientprotocol.com/protocol/v2/session-setup)
+can restore chat messages. Replaying text must never invoke a previous
+action. [MCP Apps view state](https://apps.extensions.modelcontextprotocol.io/api/interfaces/app.McpUiSetViewStateRequest.html)
+can remember a presentation choice such as an expanded card when the
+host supports it. Read approvals and progress from the plan store.
+An external [MCP Task](https://tasks.extensions.modelcontextprotocol.io/specification/2026-07-28/tasks)
+can expire. Save its ID with the host's receipt and verify the outcome
+before resuming. An expired handle alone cannot justify another submission.
