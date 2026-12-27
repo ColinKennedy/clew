@@ -12,6 +12,7 @@ import zlib
 from collections.abc import Iterator, Mapping
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
+from enum import IntEnum
 from hashlib import sha256
 from pathlib import Path
 from threading import Lock
@@ -311,6 +312,37 @@ class RowStore(Protocol):
     ) -> str: ...
 
 
+class _DatabaseFormat(IntEnum):
+    PROTOTYPE = 0
+    ROWS = 1
+    COMPRESSED_ROWS = 2
+
+    def stores_rows(self) -> bool:
+        return self in (self.ROWS, self.COMPRESSED_ROWS)
+
+    def uses_legacy_compression(self) -> bool:
+        return self is self.ROWS
+
+
+def _database_format(db: sqlite3.Connection) -> _DatabaseFormat | None:
+    """Return None only for an empty, unversioned database that can be initialized."""
+    try:
+        version = _DatabaseFormat(db.execute("PRAGMA user_version").fetchone()[0])
+    except ValueError as error:
+        raise ValueError("Unsupported database version.") from error
+    tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if not tables and version is _DatabaseFormat.PROTOTYPE:
+        return None
+    required = {"conversations", *TABLES} if version.stores_rows() else {"clew_chats"}
+    if not required.issubset(tables):
+        raise ValueError("Incompatible database tables for the declared version.")
+    return version
+
+
+def _mark_current(db: sqlite3.Connection) -> None:
+    db.execute(f"PRAGMA user_version={_DatabaseFormat.COMPRESSED_ROWS.value}")
+
+
 class SQLitePlanStore:
     """File-backed plans. One independently versioned slot per workflow in a chat."""
 
@@ -325,20 +357,18 @@ class SQLitePlanStore:
         if not readonly:
             self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.connection() as db:
-            version = db.execute("PRAGMA user_version").fetchone()[0]
-            self._compress = _compress if version != 1 else _legacy_compress
-            if version in (1, 2):
+            version = _database_format(db)
+            self._compress = _compress
+            if version is not None and version.stores_rows():
+                if version.uses_legacy_compression():
+                    self._compress = _legacy_compress
                 if not readonly:
                     db.execute("CREATE INDEX IF NOT EXISTS plan_order ON conversations(owner,chat)")
                     db.execute(
                         "CREATE INDEX IF NOT EXISTS wait_by_result ON waits(owner,chat,name,slot)"
                     )
                 return
-            if (
-                readonly
-                or version
-                or db.execute("SELECT 1 FROM sqlite_master WHERE type='table'").fetchone()
-            ):
+            if readonly or version is not None:
                 raise ValueError("Incompatible database. Back up and migrate it before use.")
             db.execute("""CREATE TABLE conversations (
                 owner TEXT NOT NULL, chat TEXT NOT NULL, slot TEXT NOT NULL, token TEXT NOT NULL,
@@ -352,7 +382,7 @@ class SQLitePlanStore:
                 ) WITHOUT ROWID""")
             db.execute("CREATE INDEX plan_order ON conversations(owner,chat)")
             db.execute("CREATE INDEX wait_by_result ON waits(owner,chat,name,slot)")
-            db.execute("PRAGMA user_version=2")
+            _mark_current(db)
 
     @contextmanager
     def connection(self) -> Iterator[sqlite3.Connection]:
@@ -737,7 +767,7 @@ class SQLitePlanStore:
         data = saved.read()
         if (data.get("owner"), data.get("chat"), data.get("slot", "")) != (
             key.owner, key.chat, key.slot
-        ) or data.get("schema") != 1:
+        ) or not _records.supports_schema(data.get("schema")):
             raise ValueError("Unexpected backup identity or format.")
         rows = _records.split(saved.document)
         destination.touch(exist_ok=False)
@@ -789,34 +819,31 @@ class SQLitePlanStore:
         """Write and verify a new file. Never upgrade or overwrite the original in place."""
         with closing(sqlite3.connect(source.absolute().as_uri() + "?mode=ro", uri=True)) as old:
             old.execute("BEGIN")
-            version = old.execute("PRAGMA user_version").fetchone()[0]
-            tables = {
-                r[0] for r in old.execute("SELECT name FROM sqlite_master WHERE type='table'")
-            }
-            if version not in (0, 1, 2) or not ({"clew_chats", "conversations"} & tables):
-                raise ValueError("Unsupported database version.")
+            version = _database_format(old)
+            if version is None:
+                raise ValueError("An empty database has no saved plans to migrate.")
             destination.touch(exist_ok=False)
             try:
-                if version in (1, 2):
+                if version.stores_rows():
                     with closing(sqlite3.connect(destination)) as target:
                         old.backup(target)
-                        if version == 1:
+                        if version.uses_legacy_compression():
                             target.create_function(
                                 "repack", 1, lambda payload: _compress(_inflate(payload))
                             )
                             with target:
                                 for table in TABLES:
                                     target.execute(f"UPDATE {table} SET payload=repack(payload)")
-                                target.execute("PRAGMA user_version=2")
+                                _mark_current(target)
                             target.execute("VACUUM")
                 new = SQLitePlanStore(destination)
-                if version == 0:
+                if not version.stores_rows():
                     for owner, chat, payload in old.execute(
                         "SELECT owner,chat,document FROM clew_chats"
                     ):
                         data = json.loads(zlib.decompress(payload))
                         if (
-                            data.get("schema") != 1
+                            not _records.supports_schema(data.get("schema"))
                             or data["owner"] != owner
                             or data["chat"] != chat
                         ):

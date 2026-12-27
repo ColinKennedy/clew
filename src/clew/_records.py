@@ -5,6 +5,12 @@ from hashlib import sha256
 from typing import Any
 
 Record = tuple[str, str]
+SCHEMA = 1
+
+
+def supports_schema(version: object) -> bool:
+    """Check the portable document schema independently of the database format."""
+    return type(version) is int and version == SCHEMA
 
 
 def _encode(value: object) -> bytes:
@@ -14,7 +20,7 @@ def _encode(value: object) -> bytes:
 def split(document: str) -> dict[Record, bytes]:
     """Extract records only at known schema paths. User text can never denote references."""
     data = json.loads(document)
-    if data.get("schema") != 1 or "events" not in data:
+    if not supports_schema(data.get("schema")) or "events" not in data:
         return {("plans", "current"): document.encode()}
     return partition(data)
 

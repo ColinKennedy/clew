@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Protocol, cast
 
+from clew import _records
 from clew._request_issues import TargetCheck
 from clew.config import Matching
 from clew.handoff import outside
@@ -162,7 +163,7 @@ class Journal:
         data = record.read()
         formats = data.get("formats", {})
         if (
-            data.get("schema") != 1
+            not _records.supports_schema(data.get("schema"))
             or not _compatible(data.get("format", "1.0.0"))
             or not isinstance(formats, dict)
             or not _compatible(formats.get("plan", "1.0.0"))
@@ -292,7 +293,7 @@ class Journal:
             }
         )
         checkpoint = {
-            "schema": 1,
+            "schema": _records.SCHEMA,
             "origin": self.origin,
             "links": self.links,
             "owner": self.key.owner,

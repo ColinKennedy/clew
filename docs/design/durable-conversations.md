@@ -308,6 +308,13 @@ completed jobs. The host still controls cancellation of an external job.
 
 Use `clew storage migrate OLD --to NEW` to create a separate checked copy.
 It accepts the original clew_chats prototype and database versions 1 and 2.
+Opening or migrating a file checks its SQLite version against the expected
+tables. A prototype needs `clew_chats`. Both row formats require
+`conversations` and the plan record tables. An empty file can initialize
+a new store but cannot serve as a migration source. The document schema
+inside a compressed record has its own integer version.
+See the [format checks](../../tests/test_database_versions.py).
+
 New SQLite files use version 2. Its rows use a fixed zlib dictionary of
 schema fragments shipped with the reader. Each row decompresses independently
 without consulting other workflows. Existing version 1 files keep their
