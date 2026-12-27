@@ -264,6 +264,7 @@ class Journal:
             {
                 "at": now,
                 "operation": operation,
+                **({"client_operation": session.operation_id} if session.operation_id else {}),
                 "plan_id": plan_id,
                 "revision": revision,
                 "status": state.status.value if state else None,

@@ -1077,3 +1077,12 @@ def test_history_pages(tmp_path):
     book.summaries()
     book.history(plan["id"], "steps")
     assert {"clew.book.history", "clew.store.page", "clew.store.summaries"} <= set(names())
+
+
+def test_book_version_lookup(tmp_path):
+    from clew.persistence import SQLitePlanStore
+    from test_durable_plans import FakeDriver, durable_book
+
+    book = durable_book(SQLitePlanStore(tmp_path / "test.db"), FakeDriver())
+    assert not book.versions()
+    assert {"clew.store.versions", "clew.book.versions"} <= set(names())

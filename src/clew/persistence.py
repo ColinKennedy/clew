@@ -165,6 +165,15 @@ class SQLitePlanStore:
                 )
             )
 
+    @traced("clew.store.versions")
+    def versions(self, key: Conversation) -> dict[str, str]:
+        """Return small invalidation tokens without opening any plan bodies."""
+        with self.connection() as db:
+            return dict(db.execute(
+                "SELECT slot,token FROM conversations WHERE owner=? AND chat=? AND slot!=''",
+                (key.owner, key.chat),
+            ))
+
     @traced("clew.store.slots")
     def list_slots(self, key: Conversation, offset: int, limit: int) -> tuple[str, ...]:
         with self.connection() as db:

@@ -402,8 +402,48 @@ def _plan_resources(mcp: MCPServer[None], tools: PlanTools) -> None:
         return await read("show_plan", tools.show_plan)
 
 
+_VERSIONS = "clew://plans/versions"
+
+
+class _BookSubscriptions(MethodMiddleware):
+    def __init__(self, book: PlanBook) -> None:
+        self.book = book
+
+    async def on_subscriptions_listen(  # noqa: DC04
+        self, ctx: ServerRequestContext, params: SubscriptionsListenRequestParams,
+        call_next: MethodHandler[SubscriptionsListenRequestParams, SubscriptionsListenResult],
+    ) -> SubscriptionsListenResult:
+        if _VERSIONS not in (params.notifications.resource_subscriptions or ()) or ctx.request_id is None:
+            return await call_next(ctx, params)
+        request = ctx.request_id
+        known = await asyncio.to_thread(self.book.versions)
+
+        async def publish() -> None:
+            async for _ in self.book.updates(known):
+                with span("clew.mcp.plan_updated", resource_uri=_VERSIONS):
+                    notification = event_to_notification(
+                        ResourceUpdated(uri=_VERSIONS), {SUBSCRIPTION_ID_META_KEY: request},
+                    )
+                    await ctx.session.send_notification(notification, related_request_id=request)
+
+        async with asyncio.TaskGroup() as group:
+            task = group.create_task(publish())
+            try:
+                return await call_next(ctx, params)
+            finally:
+                task.cancel()
+
+
 def register_book(mcp: MCPServer[None], book: PlanBook) -> None:
     """Register only on a server scoped to the host's authorized conversation."""
+
+    mcp.middleware.append(_BookSubscriptions(book))
+
+    @mcp.resource(_VERSIONS, mime_type="application/json")
+    async def plan_versions() -> str:  # noqa: DC02
+        """Read change tokens in the authorized conversation. Subscribe to invalidate cached cards."""
+        with span("clew.mcp.plan_read", resource_uri=_VERSIONS):
+            return json.dumps(await asyncio.to_thread(book.versions))
 
     @mcp.tool(
         description=(
@@ -454,15 +494,17 @@ def register_book(mcp: MCPServer[None], book: PlanBook) -> None:
     @mcp.tool(description="Propose an independent plan, leaving existing plans alone.")
     async def create_plan(  # noqa: DC02 - registered MCP tool
         request: Annotated[str, Field(description="The user's new workflow request.")],
+        operation_id: Annotated[str | None, Field(description="Unique request ID. Reuse it only to recover a lost reply.")] = None,
         *, ctx: Context,
     ) -> _Result:
         """Propose an independent plan, leaving existing plans alone.
 
         Args:
             request: The user's new workflow request.
+            operation_id: Unique request ID. Reuse it only to recover a lost reply.
             ctx: Request context supplied by the MCP server.
         """
-        return await asyncio.to_thread(_run, "create_plan", ctx, lambda: book.propose(request))
+        return await asyncio.to_thread(_run, "create_plan", ctx, lambda: book.propose(request, operation_id))
 
     @mcp.tool(description="Read or act on one specific plan and revision.")
     async def plan_command(  # noqa: DC02 - registered MCP tool
@@ -470,6 +512,8 @@ def register_book(mcp: MCPServer[None], book: PlanBook) -> None:
         revision: Annotated[int, Field(description="Revision shown to the caller.")],
         action: Annotated[str, Field(description="Planning tool name, such as show_plan, approve_plan or answer_plan.")],
         arguments: Annotated[dict[str, object] | None, Field(description="Named arguments for that tool, including question_id for decisions.")] = None,
+        state_version: Annotated[str | None, Field(description="State token read with this card. Stale writes are refused.")] = None,
+        operation_id: Annotated[str | None, Field(description="Stable operation ID for reconnecting after a lost response.")] = None,
         *, ctx: Context,
     ) -> _Result:
         """Read or act on one specific plan and revision.
@@ -479,10 +523,12 @@ def register_book(mcp: MCPServer[None], book: PlanBook) -> None:
             revision: Revision shown to the caller.
             action: Planning tool name, such as show_plan, approve_plan or answer_plan.
             arguments: Named arguments for that tool, including question_id for decisions.
+            state_version: State token read with this card. Stale writes are refused.
+            operation_id: Stable operation ID for reconnecting after a lost response.
             ctx: Request context supplied by the MCP server.
         """
         return await asyncio.to_thread(_run, "plan_command", ctx, lambda: book.command(
-            plan_id, revision, action, arguments
+            plan_id, revision, action, arguments, state_version, operation_id
         ))
 
 
