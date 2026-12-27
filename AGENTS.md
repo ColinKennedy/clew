@@ -16,6 +16,9 @@ pitfalls. It does this by stitching together **human-written scenarios** instead
 
 ## Contribution guidelines
 
+Use everyday examples throughout the documentation, such as choosing a file or opening a folder.
+Avoid industry-specific terms in prose, sample data and runnable examples.
+
 Run `uv run --locked --extra mcp mypy --strict` from the repository root.
 Type every Python function, including fixtures, nested helpers, tests, benchmarks,
 examples and scripts. Annotate test inputs and use `-> None` even on a test

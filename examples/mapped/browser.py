@@ -1,4 +1,4 @@
-"""Local MCP shot browser with observable writes for the driver tutorial."""
+"""Local MCP file picker with observable writes for the driver tutorial."""
 
 from pathlib import Path
 from typing import Annotated
@@ -6,34 +6,34 @@ from typing import Annotated
 from mcp.server import MCPServer
 from pydantic import Field
 
-app: MCPServer[None] = MCPServer(name="shot-browser", log_level="WARNING")
+app: MCPServer[None] = MCPServer(name="file-browser", log_level="WARNING")
 selected = Path("selected.txt")
 pins = Path("pinned")
 
 
-@app.tool(description="Read the shot browser state.")
+@app.tool(description="Read the file picker state.")
 def get_ui_state() -> dict[str, object]:
     """Read back the actual selection and any active lock."""
     return {
-        "visible": ["shot_list"],
+        "visible": ["file_list"],
         "collapsed": [],
-        "pins": [{"target": "shot_list", "scope": "all"}] if pins.exists() else [],
-        "selectedShot": selected.read_text().strip() if selected.exists() else None,
+        "pins": [{"target": "file_list", "scope": "all"}] if pins.exists() else [],
+        "selectedFile": selected.read_text().strip() if selected.exists() else None,
     }
 
 
-@app.tool(description="Select a shot in the open shot list.")
-def select_shot(
-    shot_id: Annotated[str, Field(description="Shot ID to select in the browser.")],
+@app.tool(description="Select a file in the open file list.")
+def select_file(
+    file_id: Annotated[str, Field(description="File ID to select in the browser.")],
 ) -> dict[str, bool]:
-    """Select an existing, unlocked shot.
+    """Select an existing, unlocked file.
 
     Args:
-        shot_id: The ID of the shot to select.
+        file_id: The ID of the file to select.
     """
-    if pins.exists() or shot_id not in ("sh0040", "sh0050"):
-        raise ValueError("Pinned list or unknown shot")
-    selected.write_text(shot_id)
+    if pins.exists() or file_id not in ("doc040", "doc050"):
+        raise ValueError("Pinned list or unknown file")
+    selected.write_text(file_id)
     return {"accepted": True}
 
 

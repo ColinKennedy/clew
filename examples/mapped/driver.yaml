@@ -7,8 +7,8 @@ observe:
   visible: visible
   collapsed: collapsed
   pins: pins
-  selection: {shot: selectedShot}
+  selection: {file: selectedFile}
 actions:
-  shot_list/row:
-    tool: select_shot
-    key: shot_id
+  file_list/row:
+    tool: select_file
+    key: file_id

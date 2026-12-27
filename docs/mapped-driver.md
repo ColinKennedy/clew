@@ -1,14 +1,14 @@
 # Use your app’s existing tools to run a walkthrough
 
-Suppose an artist asks to open shot **sh0040**. Your app already has a
-tool that selects a shot and another that tells you which shot is selected.
+Suppose a user asks to open file **doc040**. Your app already has a
+tool that selects a file and another that tells you which file is selected.
 You can connect both to Clew in one small settings file and skip writing
 a Python driver.
 
 Why does Clew need the second tool? A click can succeed while the wrong
-shot stays selected. Clew reads the selection after the click. If the
-app reports **sh0050**, the step stays unfinished. If the artist already
-selected **sh0040** before the step began, Clew skips the click.
+file stays selected. Clew reads the selection after the click. If the
+app reports **doc050**, the step stays unfinished. If the user already
+selected **doc040** before the step began, Clew skips the click.
 
 ## Will this work with my app?
 
@@ -21,7 +21,7 @@ Use a [Python driver](README.md#connect-the-driver) if a step needs
 several calls, rearranges panels, creates a new ID, or submits a job that
 must run only once. You can keep any driver you already use.
 
-## Try the shot browser
+## Try the file picker
 
 The [sample folder](../examples/mapped) includes the app, a walkthrough
 and the settings file. Run these commands from the repository root with
@@ -30,11 +30,11 @@ and the settings file. Run these commands from the repository root with
 1. **Check the connection.** Run
    `uv run --locked --extra mcp python -m clew.mcp_server --check-driver examples/mapped/driver.yaml`.
    Clew starts the sample app, reads its state and exits without selecting
-   a shot. Expect “Mapping valid. Read app state without running actions.”
+   a file. Expect “Mapping valid. Read app state without running actions.”
 2. **Try the whole walkthrough without an agent.** Run
    `uv run --locked --extra mcp pytest -q tests/test_protocol_integrations.py::test_mapped_stdio`.
-   The test uses a temporary copy. It asks for sh0040, checks that nothing
-   changed before approval, approves the plan and checks the selected shot.
+   The test uses a temporary copy. It asks for doc040, checks that nothing
+   changed before approval, approves the plan and checks the selected file.
 
 **Only run settings files you trust.** Even the connection check starts
 the program named in the file. Keep passwords and tokens out of it.
@@ -42,8 +42,8 @@ the program named in the file. Keep passwords and tokens out of it.
 ## Read the settings file
 
 Here is the complete [driver.yaml](../examples/mapped/driver.yaml).
-Start with the last three lines. When a step targets a row in the shot
-list, Clew calls `select_shot` with the row ID as `shot_id`. The
+Start with the last three lines. When a step targets a row in the file
+list, Clew calls `select_file` with the row ID as `file_id`. The
 `selection` line tells Clew where to find the answer in `get_ui_state`.
 
 ```yaml driver.yaml
@@ -56,15 +56,15 @@ observe:
   visible: visible
   collapsed: collapsed
   pins: pins
-  selection: {shot: selectedShot}
+  selection: {file: selectedFile}
 actions:
-  shot_list/row:
-    tool: select_shot
-    key: shot_id
+  file_list/row:
+    tool: select_file
+    key: file_id
 ```
 
-For sh0040, Clew sends `{"shot_id":"sh0040"}` to `select_shot`. It then
-calls `get_ui_state` and checks that `selectedShot` is `"sh0040"`.
+For doc040, Clew sends `{"file_id":"doc040"}` to `select_file`. It then
+calls `get_ui_state` and checks that `selectedFile` is `"doc040"`.
 If you remove the selection rule, Clew tells you which step it cannot
 check and stops before starting the app.
 
@@ -75,14 +75,14 @@ command to start Clew as a local MCP server.
 
     uv run --locked --extra mcp python -m clew.mcp_server --driver examples/mapped/driver.yaml
 
-The agent can now call Clew’s planning tools. Clew starts the shot
-browser itself. You do not need to run the browser separately.
+The agent can now call Clew’s planning tools. Clew starts the file
+picker for you.
 
 | Try this | What to check |
 |---|---|
-| Call `propose_plan` with `{"request":"open shot in the shot list","bindings":{"shot":"sh0040"}}`. | Read the proposed step. It should name sh0040. Nothing runs yet. |
-| After the user approves, call `approve_plan` with `{"run_through":true}`. | `show_plan` reports the plan is done. The app writes sh0040 to `examples/mapped/selected.txt`. |
-| Create an empty file named `pinned` in `examples/mapped`. Repeat the request for sh0050. | The file simulates a user locking the list. The app leaves sh0040 selected. |
+| Call `propose_plan` with `{"request":"open file in the file list","bindings":{"file":"doc040"}}`. | Read the proposed step. It should name doc040. Nothing runs yet. |
+| After the user approves, call `approve_plan` with `{"run_through":true}`. | `show_plan` reports the plan is done. The app writes doc040 to `examples/mapped/selected.txt`. |
+| Create an empty file named `pinned` in `examples/mapped`. Repeat the request for doc050. | The file simulates a user locking the list. The app leaves doc040 selected. |
 
 The sample remembers its selection on disk. Delete the sample’s
 `pinned` and `selected.txt` files to reset the exercise.
@@ -91,7 +91,7 @@ The sample remembers its selection on disk. Delete the sample’s
 
 Copy the settings file beside your scenarios. Replace the program,
 tool names and field names with the ones your app uses. The user can
-supply a shot ID. Only the settings file chooses which tool to call.
+supply a file ID. Only the settings file chooses which tool to call.
 Your app must check access and locks again when it acts, since someone
 can lock a list between the last check and the click.
 

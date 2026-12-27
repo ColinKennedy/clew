@@ -11,11 +11,11 @@ from pathlib import Path
 import pytest
 
 from checks import present, record
-from clew import AuthoringTools, PlanTools, SearchIndex, load_library
+from clew import AuthoringTools, PlanTools, load_library
 from clew.authoring import ToolFailure
 from clew.forms import PlanForms
 from clew.refinement import Refinement
-from test_plan_review import SCENARIOS, make_session
+from file_picker import DEMO, REQUEST, file_tools
 from test_refinement import make_study
 from test_session_hooks import Chats
 
@@ -29,9 +29,6 @@ from mcp.types import ElicitResult
 from clew.mcp_driver import mapped_session
 from clew.mcp_server import build_server, register_book, register_planning
 
-DEMO = Path(__file__).parents[1] / "examples" / "mapped"
-REQUEST = "open shot in the shot list"
-
 
 def copy_demo(path: Path) -> None:
     shutil.copytree(
@@ -43,11 +40,9 @@ def copy_demo(path: Path) -> None:
 
 
 def proposal_forms() -> PlanForms:
-    library = load_library(SCENARIOS)
-    tools = PlanTools(make_session(library, SearchIndex.build(library)))
-    tools.configure_auto_run(0)
-    tools.propose_plan("open shot sh0040, then play it")
-    return PlanForms(tools, lambda field: ["sh0040"] if field == "shot" else None)
+    tools = file_tools()
+    tools.propose_plan(REQUEST)
+    return PlanForms(tools, lambda field: ["doc040"] if field == "file" else None)
 
 
 def test_discovery_and_form_round_trip(tmp_path: Path) -> None:
@@ -60,13 +55,13 @@ def test_discovery_and_form_round_trip(tmp_path: Path) -> None:
 
     async def accept(context: object, params: object) -> ElicitResult:
         calls.append(params)
-        return ElicitResult(action="accept", content={"value": "sh0040"})
+        return ElicitResult(action="accept", content={"value": "doc040"})
 
     async def exercise() -> None:
         async with Client(server) as plain:
-            reply = await plain.call_tool("ask_plan_input", {"field": "shot"})
+            reply = await plain.call_tool("ask_plan_input", {"field": "file"})
             assert not reply.is_error and not calls
-            assert "shot" in present(forms.tools.session.proposal).unbound
+            assert "file" in present(forms.tools.session.proposal).unbound
         async with Client(server, elicitation_callback=accept) as client:
             tools = {t.name: t for t in (await client.list_tools()).tools}
             assert all(t.annotations for t in tools.values())
@@ -84,33 +79,33 @@ def test_discovery_and_form_round_trip(tmp_path: Path) -> None:
                 validator.validate(data)
                 assert not validator.is_valid({})
                 assert not validator.is_valid({**data, "plan": {"question": {"id": 3}}})
-            result = await client.call_tool("ask_plan_input", {"field": "shot"})
+            result = await client.call_tool("ask_plan_input", {"field": "file"})
             assert not result.is_error, result
             assert len(calls) == 1
-            assert present(forms.tools.session.proposal).bindings["shot"] == "sh0040"
+            assert present(forms.tools.session.proposal).bindings["file"] == "doc040"
             assert forms.tools.session.state is None
 
     asyncio.run(exercise())
 
 
 def test_forms_consume_once_and_check_choices() -> None:
-    """A concurrent presenter or stale answer cannot replace the selected shot."""
+    """A concurrent presenter or stale answer cannot replace the selected file."""
     forms = proposal_forms()
-    pending = forms.begin("shot", "acp")
+    pending = forms.begin("file", "acp")
     with pytest.raises(ToolFailure):
-        forms.begin("shot", "mcp")
+        forms.begin("file", "mcp")
     with pytest.raises(ToolFailure):
-        forms.finish("shot", "mcp", pending.token, {"value": "sh0040"})
-    forms.choices = lambda _: ["sh0050"]
+        forms.finish("file", "mcp", pending.token, {"value": "doc040"})
+    forms.choices = lambda _: ["doc050"]
     with pytest.raises(ToolFailure):
-        forms.finish("shot", "acp", pending.token, {"value": "sh0040"})
+        forms.finish("file", "acp", pending.token, {"value": "doc040"})
     with pytest.raises(ToolFailure):
-        forms.finish("shot", "acp", pending.token, {"value": "sh0050"})
-    assert "shot" in present(forms.tools.session.proposal).unbound
+        forms.finish("file", "acp", pending.token, {"value": "doc050"})
+    assert "file" in present(forms.tools.session.proposal).unbound
 
 
 def test_mapped_stdio(tmp_path: Path) -> None:
-    """A real client starts a planning server and a separate local shot app."""
+    """A real client starts a planning server and a separate local file app."""
     copy_demo(tmp_path)
     selected = tmp_path / "selected.txt"
     params = StdioServerParameters(
@@ -123,13 +118,13 @@ def test_mapped_stdio(tmp_path: Path) -> None:
             names = {t.name for t in (await client.list_tools()).tools}
             assert "advance_plan" in names and "save_scenario" not in names
             proposal = await client.call_tool(
-                "propose_plan", {"request": REQUEST, "bindings": {"shot": "sh0040"}}
+                "propose_plan", {"request": REQUEST, "bindings": {"file": "doc040"}}
             )
             assert not proposal.is_error and not selected.exists(), proposal
             reply = await client.call_tool("approve_plan", {"run_through": True})
             assert not reply.is_error, reply
             assert record(reply.structured_content["plan"])["status"] == "done"
-            assert selected.read_text() == "sh0040"
+            assert selected.read_text() == "doc040"
 
     asyncio.run(exercise())
 
@@ -139,15 +134,15 @@ def test_mapped_driver_rechecks_live_state(tmp_path: Path) -> None:
     copy_demo(tmp_path)
     with mapped_session(tmp_path / "driver.yaml") as tools:
         selected = tmp_path / "selected.txt"
-        tools.propose_plan(REQUEST, {"shot": "sh0040"})
-        selected.write_text("sh0040")
+        tools.propose_plan(REQUEST, {"file": "doc040"})
+        selected.write_text("doc040")
         stamp = selected.stat().st_mtime_ns
         assert record(tools.approve_plan(True)["plan"])["status"] == "done"
         assert selected.stat().st_mtime_ns == stamp
-        tools.propose_plan(REQUEST, {"shot": "sh0050"})
+        tools.propose_plan(REQUEST, {"file": "doc050"})
         (tmp_path / "pinned").touch()
         tools.approve_plan(True)
-        assert selected.read_text() == "sh0040"
+        assert selected.read_text() == "doc040"
 
 
 def test_refinement_request_progress(tmp_path: Path) -> None:
@@ -192,12 +187,12 @@ def test_mapped_app_cannot_confirm_its_own_write(tmp_path: Path) -> None:
     copy_demo(tmp_path)
     app = tmp_path / "browser.py"
     app.write_text(
-        app.read_text().replace("selected.write_text(shot_id)", 'selected.write_text("sh0050")')
+        app.read_text().replace("selected.write_text(file_id)", 'selected.write_text("doc050")')
     )
     with mapped_session(tmp_path / "driver.yaml") as tools:
-        tools.propose_plan(REQUEST, {"shot": "sh0040"})
+        tools.propose_plan(REQUEST, {"file": "doc040"})
         result = tools.approve_plan(True)
-        assert (tmp_path / "selected.txt").read_text() == "sh0050"
+        assert (tmp_path / "selected.txt").read_text() == "doc050"
         assert record(result["plan"])["status"] != "done"
 
 
@@ -209,10 +204,10 @@ def test_mapping_refuses_incomplete_state_and_actions(tmp_path: Path) -> None:
     path = tmp_path / "driver.yaml"
     original = path.read_text()
     for old, new, error in (
-        ("shot_list/row", "shot_list/other", "no matching action"),
-        ("selection: {shot: selectedShot}", "selection: {}", "pick-shot.*selected.*shot"),
+        ("file_list/row", "file_list/other", "no matching action"),
+        ("selection: {file: selectedFile}", "selection: {}", "pick-file.*selected.*file"),
         ("pins: pins", "pins: missing", "Missing observation"),
-        ("key: shot_id", "key: unknown", "invalid arguments"),
+        ("key: file_id", "key: unknown", "invalid arguments"),
     ):
         path.write_text(original.replace(old, new))
         with pytest.raises(DriverError, match=error), mapped_session(path):
@@ -223,42 +218,38 @@ def test_mapping_refuses_incomplete_state_and_actions(tmp_path: Path) -> None:
 def test_form_rejects_old_proposal_and_expired_handle(monkeypatch: pytest.MonkeyPatch) -> None:
     """Replacing a card or exceeding the timeout invalidates the outstanding input."""
     forms = proposal_forms()
-    first = forms.begin("shot", "mcp")
-    forms.tools.propose_plan("open shot sh0040, then play it")
+    first = forms.begin("file", "mcp")
+    forms.tools.propose_plan(REQUEST)
     with pytest.raises(ToolFailure):
-        forms.finish("shot", "mcp", first.token, {"value": "sh0040"})
-    second = forms.begin("shot", "mcp")
+        forms.finish("file", "mcp", first.token, {"value": "doc040"})
+    second = forms.begin("file", "mcp")
     monkeypatch.setattr("clew.forms.monotonic", lambda: second.expires)
     with pytest.raises(ToolFailure):
-        forms.finish("shot", "mcp", second.token, {"value": "sh0040"})
-    assert "shot" in present(forms.tools.session.proposal).unbound
+        forms.finish("file", "mcp", second.token, {"value": "doc040"})
+    assert "file" in present(forms.tools.session.proposal).unbound
 
 
 def test_form_uses_book_version_and_operation() -> None:
     """Only one answer commits against the card's version, even after a lost reply."""
     from clew.workflows import PlanBook
 
-    library = load_library(SCENARIOS)
-
     def create(slot: str) -> PlanTools:
-        tools = PlanTools(make_session(library, SearchIndex.build(library)))
-        tools.configure_auto_run(0)
-        return tools
+        return file_tools()
 
     book = PlanBook(create)
-    plan = record(book.propose("open shot sh0040, then play it")["plan"])
+    plan = record(book.propose(REQUEST)["plan"])
     pid = str(plan["id"])
     tools = book.open(pid)
-    forms = PlanForms(tools, lambda _: ["sh0040"], book=book)
-    pending = forms.begin("shot", "mcp")
-    forms.finish("shot", "mcp", pending.token, {"value": "sh0040"})
+    forms = PlanForms(tools, lambda _: ["doc040"], book=book)
+    pending = forms.begin("file", "mcp")
+    forms.finish("file", "mcp", pending.token, {"value": "doc040"})
     latest = book.versions()[pid]
     assert latest != pending.request.version
     retry = book.command(
         pid,
         0,
         "set_slots",
-        {"values": {"shot": "sh0040"}},
+        {"values": {"file": "doc040"}},
         pending.request.version,
         pending.operation,
     )
@@ -276,38 +267,38 @@ def test_driver_lost_reply_and_isolated_workspaces(tmp_path: Path) -> None:
     app = tmp_path / "browser.py"
     app.write_text(
         app.read_text().replace(
-            "selected.write_text(shot_id)",
+            "selected.write_text(file_id)",
             """
     import time
     with Path('calls.txt').open('a') as log:
-        log.write(shot_id)
-    selected.write_text(shot_id)
+        log.write(file_id)
+    selected.write_text(file_id)
     time.sleep(3)
     """,
         )
     )
     path = tmp_path / "driver.yaml"
     path.write_text(path.read_text() + "\ntimeout: 1\n")
-    step = load_library(tmp_path / "scenarios")["open_shot"].steps[0]
+    step = load_library(tmp_path / "scenarios")["open_file"].steps[0]
     from dataclasses import replace
 
     from clew import Fact, Target
 
     bound = replace(
         step,
-        action_target=Target.parse("shot_list/row[sh0040]"),
-        results_in=frozenset({Fact.of("selected", shot="sh0040")}),
+        action_target=Target.parse("file_list/row[doc040]"),
+        results_in=frozenset({Fact.of("selected", file="doc040")}),
     )
     with mapped_session(path) as tools, pytest.raises(DriverError, match="check the live"):
         tools.session.tracker.driver.execute(bound)
     with mapped_session(path) as resumed, mapped_session(other / "driver.yaml") as separate:
-        resumed.propose_plan(REQUEST, {"shot": "sh0040"})
+        resumed.propose_plan(REQUEST, {"file": "doc040"})
         assert record(resumed.approve_plan(True)["plan"])["status"] == "done"
-        separate.propose_plan(REQUEST, {"shot": "sh0050"})
+        separate.propose_plan(REQUEST, {"file": "doc050"})
         separate.approve_plan(True)
-        assert (other / "selected.txt").read_text() == "sh0050"
-        assert (tmp_path / "selected.txt").read_text() == "sh0040"
-        assert (tmp_path / "calls.txt").read_text() == "sh0040"
+        assert (other / "selected.txt").read_text() == "doc050"
+        assert (tmp_path / "selected.txt").read_text() == "doc040"
+        assert (tmp_path / "calls.txt").read_text() == "doc040"
 
 
 def test_direct_and_mapped_driver_agree(tmp_path: Path) -> None:
@@ -326,13 +317,13 @@ def test_direct_and_mapped_driver_agree(tmp_path: Path) -> None:
             "if pins.exists() or", 'if Path("race").exists(): pins.touch()\n    if pins.exists() or'
         )
     )
-    step: Step = load_library(tmp_path / "scenarios")["open_shot"].steps[0]
+    step: Step = load_library(tmp_path / "scenarios")["open_file"].steps[0]
     bound = replace(
         step,
-        action_target=Target.parse("shot_list/row[sh0040]"),
-        results_in=frozenset({Fact.of("selected", shot="sh0040")}),
+        action_target=Target.parse("file_list/row[doc040]"),
+        results_in=frozenset({Fact.of("selected", file="doc040")}),
     )
-    direct = FakeDriver(ObservedState(visible=frozenset({"shot_list"})))
+    direct = FakeDriver(ObservedState(visible=frozenset({"file_list"})))
     direct.execute(bound)
     with mapped_session(tmp_path / "driver.yaml") as tools:
         driver = tools.session.tracker.driver
@@ -371,8 +362,8 @@ def test_reply_lifecycle_and_request_progress(version: int) -> None:
                 (
                     "propose_plan",
                     {
-                        "request": "open shot sh0040, then play it",
-                        "bindings": {"shot": "sh0040", "project": "ORBIT"},
+                        "request": REQUEST,
+                        "bindings": {"file": "doc040"},
                     },
                 ),
                 ("approve_plan", {"run_through": True}),
@@ -383,7 +374,7 @@ def test_reply_lifecycle_and_request_progress(version: int) -> None:
                 result = await client.call_tool(name, arguments, progress_callback=report)
                 assert not result.is_error, result
                 Draft202012Validator(schemas[name]).validate(result.structured_content)
-            await other.call_tool("propose_plan", {"request": "open shot sh0040, then play it"})
+            await other.call_tool("propose_plan", {"request": REQUEST})
             assert events == [0]
 
     asyncio.run(exercise())
@@ -412,13 +403,13 @@ def test_declined_form_and_concurrent_answers() -> None:
     from concurrent.futures import ThreadPoolExecutor
 
     forms = proposal_forms()
-    first = forms.begin("shot", "acp")
-    assert forms.finish("shot", "acp", first.token, None) == {"outcome": "cancelled"}
-    pending = forms.begin("shot", "mcp")
+    first = forms.begin("file", "acp")
+    assert forms.finish("file", "acp", first.token, None) == {"outcome": "cancelled"}
+    pending = forms.begin("file", "mcp")
 
     def submit() -> str:
         try:
-            forms.finish("shot", "mcp", pending.token, {"value": "sh0040"})
+            forms.finish("file", "mcp", pending.token, {"value": "doc040"})
         except ToolFailure:
             return "refused"
         return "bound"

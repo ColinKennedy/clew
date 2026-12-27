@@ -1,0 +1,7 @@
+__version__: "1.0.0"
+feature: open_file.feature
+scenario: Open a file
+start: [file_list]
+steps:
+  pick-file:
+    action: file_list/row[<file>]

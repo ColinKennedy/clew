@@ -1412,14 +1412,14 @@ def test_protocol_driver_spans(tmp_path: Path) -> None:
 
     pytest.importorskip("mcp")
     from clew.mcp_driver import mapped_session
-    from test_protocol_integrations import DEMO, REQUEST
+    from file_picker import DEMO, REQUEST
 
     shutil.copytree(DEMO, tmp_path, dirs_exist_ok=True, ignore=shutil.ignore_patterns(
         "selected.txt", "pinned"
     ))
     _EXPORTER.clear()
     with mapped_session(tmp_path / "driver.yaml") as tools:
-        tools.propose_plan(REQUEST, {"shot":"sh0040"})
+        tools.propose_plan(REQUEST, {"file":"doc040"})
         tools.approve_plan(True)
     for operation in ("load", "connect", "discover", "observe", "execute", "call", "disconnect"):
         assert f"clew.mcp_driver.{operation}" in names()

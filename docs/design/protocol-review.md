@@ -1,10 +1,10 @@
 # How an agent can guide someone through an app
 
-An artist asks an editor to open shot **sh0040**. The editor can show
-the steps. The agent can ask Clew to run them. Only the shot browser
-can tell Clew which shot actually opened.
+A user asks an editor to open file **doc040**. The editor can show
+the steps. The agent can ask Clew to run them. Only the file picker
+can tell Clew which file is selected.
 
-If the browser already has tools to select a shot and read the selection,
+If the file picker already has tools to select a file and read the selection,
 [connect those tools with a settings file](../mapped-driver.md). If it
 doesn’t, [write two Python methods](../README.md#connect-the-driver)
 to perform a step and report what happened. Together those methods
@@ -29,7 +29,7 @@ ACP chat and the agent can call Clew’s `revise_plan` tool over MCP.
 | Show steps and progress | Yes, if the agent sends a checklist | Yes | Yes |
 | Ask for missing information | Yes, with form support | Yes | Yes |
 | Replace a rejected step and keep the rest | — | Yes | Yes |
-| [Continue at a chosen step](../progress.md#resume-after-a-detour) | — | Yes | Yes |
+| [Continue at a chosen step](../progress.md#pause-and-resume) | — | Yes | Yes |
 | Restore a saved layout | — | Yes, if the app saves views | Yes, if the app saves views |
 | Browse a plan’s saved history | — | Yes, with storage | Yes, with storage |
 | Run a step and check the result | — | Yes | Yes |
@@ -43,31 +43,31 @@ to display a native ACP checklist still has to send it itself.
 
 ## How Clew checks a click
 
-In the [sample browser](../../examples/mapped), the agent asks Clew to
+In the [sample file picker](../../examples/mapped), the agent asks Clew to
 advance the plan. Clew reads the screen before it acts.
 
 | What happens | What Clew does |
 |---|---|
-| The artist already selected sh0040. | Skips the click. |
-| The artist locked the shot list. | Leaves the selection alone. The app also checks the lock when it acts, in case it changed after Clew looked. |
-| The list is open and unlocked. | Calls `select_shot` with `shot_id` set to sh0040. |
-| The app reports success but `get_ui_state` still says sh0050. | Leaves the step unfinished. |
-| The app selects sh0040 but its reply never arrives. | Checks the selection again when the user reconnects. In the test, the app receives one click in total. |
+| The user already selected doc040. | Skips the click. |
+| The user locked the file list. | Leaves the selection alone. The app also checks the lock when it acts, in case it changed after Clew looked. |
+| The list is open and unlocked. | Calls `select_file` with `file_id` set to doc040. |
+| The app reports success but `get_ui_state` still says doc050. | Leaves the step unfinished. |
+| The app selects doc040 but its reply never arrives. | Checks the selection again when the user reconnects. In the test, the app receives one click in total. |
 
 These [tests](../../tests/test_protocol_integrations.py) also explain
 two details of the tutorial. Omitting the selection field used to pass
-the connection check. Clew now points to `observe.selection.shot` before
+the connection check. Clew now points to `observe.selection.file` before
 starting the app. A missing field means Clew can’t check the result.
 An explicit `null` means the app checked and nothing is selected.
 
-The short request “open shot sh0040” didn’t match the sample’s single
-scenario. The working example asks to “open shot in the shot list” and
-supplies sh0040 separately. It completes after approval.
+A short request with an ID failed to match the original example's single
+scenario. The working example asks to “open file in the file list” and
+supplies doc040 separately. It completes after approval.
 
 ## Why the chat ID matters
 
-Two chats can share the folder `/studio`. When the user reopened
-`chat-42`, Clew at 7d7daf5 asked for the plans belonging to `/studio`.
+Two chats can share the folder `/work`. When the user reopened
+`chat-42`, Clew at 7d7daf5 asked for the plans belonging to `/work`.
 The Python ACP library (1.1.0) takes the folder first when loading a
 chat and the ID first when resuming one. Clew now looks up the argument
 named `session_id`. The [SDK test](../../tests/test_acp.py) checks that
@@ -89,7 +89,7 @@ A saved plan can offer fewer commands if the app lacks a feature.
 
 ## What if the user answers an old question?
 
-Suppose the artist opens a form, then the project changes. Clew checks
+Suppose the user opens a form, then the list of available files changes. Clew checks
 the plan and asks the app for the allowed choices again before accepting
 the answer. An outdated answer can’t change the new plan. Only one form
 can be open per session when the agent and editor share the same
@@ -108,9 +108,9 @@ for a later save uses [plan updates](../responses.md#subscribe-to-plan-changes-o
 
 ## Future work for ACP v2
 
-**Wait for the final specification.** An editor could show “Open shot”
-as done, “Wait for a save” as in progress and “Review the version” as
-pending. Clew would still check which version appeared before continuing.
+**Wait for the final specification.** An editor could show “Open file”
+as done, “Wait for a save” as in progress and “Review the saved file” as
+pending. Clew would still check that the file was saved before continuing.
 
 [ACP v1](https://agentclientprotocol.com/protocol/v1/agent-plan) already
 lets an agent send several checklists if the editor advertises `plan`
