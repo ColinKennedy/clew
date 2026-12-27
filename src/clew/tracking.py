@@ -6,6 +6,10 @@ decides what to do with the next pending step. All progress lives in a ``Tracker
 plain object with ``to_dict`` / ``from_dict``, so a host can keep it across requests and
 detours (C6) and build a fresh tracker whenever it needs one.
 
+For changes made outside the walkthrough, ``reconcile`` checks every pending step against
+one observation. It never executes a step, infers a missing action from a later result,
+or restores the view. A prior unverified result cannot satisfy a dependent step.
+
 Each tick, for the next pending step (after any number of free skips):
 
 ==============  ==================================================================================
@@ -583,10 +587,99 @@ class PlanTracker:
     # ------------------------------------------------------------------ public
 
     def start(self, plan: Plan, bindings: Mapping[str, object] | None = None) -> TrackerState:
-        """A fresh state for ``plan``. Nothing is observed or executed until ``tick``."""
+        """A fresh state for ``plan``. Starting alone neither observes nor executes."""
         if plan.requires_review:
             raise ValueError("Review the approximate match through Session.approve() first.")
         return TrackerState.from_plan(plan, bindings)
+
+    @traced("clew.tracker.reconcile")
+    def reconcile(
+        self, state: TrackerState, observed: ObservedState | None = None,
+    ) -> list[TrackerEvent]:
+        """Verify work visible in one host observation without running the next action.
+
+        Independent results can arrive in any order. Leave decisions and native
+        waits to their own handlers, including the offer to resume a detour.
+        """
+        paused_wait = state.status is PlanStatus.PAUSED and bool(state.waiting_for)
+        if state.question or (
+            state.status not in (PlanStatus.ACTIVE, PlanStatus.WAITING) and not paused_wait
+        ):
+            return []
+        events: list[TrackerEvent] = []
+        if observed is None:
+            observed = self._observe(state, events)
+        if observed is None:
+            return events
+        facts = observed_facts(observed)
+        before = state.waiting_for
+        if not paused_wait:
+            self._verify_observed_steps(state, observed, facts, events)
+        self._check_wait(state, facts, events)
+        if events or before != state.waiting_for:
+            state.seen |= facts
+        if state.status is PlanStatus.ACTIVE and state.current is None:
+            self._finish(state, events)
+        return events
+
+    def _verify_observed_steps(
+        self, state: TrackerState, observed: ObservedState, facts: frozenset[Fact],
+        events: list[TrackerEvent],
+    ) -> None:
+        """Carry unverified results forward only along declared dependencies."""
+        waiting = state.current if state.status is PlanStatus.WAITING else None
+        unverified: set[Fact] = set()
+        for i, tracked in enumerate(state.steps):
+            if tracked.done:
+                continue
+            planned = tracked.planned
+            if planned.pending:
+                # Resolving the delegated choice can replace the entire remaining route.
+                break
+            if planned.step is None:
+                unverified.update(bind_fact(f, state.bindings) for f in planned.facts)
+                continue
+            step = _bind(planned.step, state.bindings)
+            if (
+                i == waiting or tracked.key in state.deferred or tracked.key in state.attempts
+                or slots_of(planned.step) - state.bindings.keys()
+                or any(
+                    fact_satisfied(req, result) for req in step.requires for result in unverified
+                )
+                or not self._observed_completion(planned, step, observed, facts)
+            ):
+                # A stale result cannot stand in for a required earlier occurrence.
+                unverified.update(step.results_in)
+                continue
+            self._mark(state, i, StepProgress.VERIFIED)
+            events.append(_event(
+                EventKind.SKIPPED, state, i, f"{_at(state, i)} verified by host observation",
+                facts=step.results_in,
+            ))
+
+    @staticmethod
+    def _observed_completion(
+        planned: PlannedStep, step: Step, observed: ObservedState,
+        facts: frozenset[Fact],
+    ) -> bool:
+        """Require direct evidence for this bound occurrence in its intended context."""
+        if planned.kind is StepKind.GAP or planned.answer is not None:
+            return False
+        # Durable steps need an occurrence receipt for effects and generated outputs.
+        if not step.repeatable or step.output_slots:
+            return False
+        if any(
+            selected_ids(observed, kind) != ({value} if value is not None else set())
+            for kind, value in planned.guard.items()
+        ):
+            return False
+        if missing_facts(step.requires, facts):
+            return False
+        if step.results_in:
+            return not missing_facts(step.results_in, facts)
+        return bool(step.changes) and not step.user_input and not _effective(
+            step.changes, _screen(observed)
+        )
 
     @traced("clew.tracker.tick")
     def tick(self, state: TrackerState) -> list[TrackerEvent]:
@@ -607,16 +700,8 @@ class PlanTracker:
             state.layout.look(observed, None)
         state.seen = state.seen | facts
 
-        if state.waiting_for:
-            arrived = frozenset(f for f in state.waiting_for if not missing_facts([f], facts))
-            state.waiting_for = state.waiting_for - arrived
-            if arrived and (
-                state.status is PlanStatus.PAUSED
-                or (state.status is PlanStatus.WAITING and not self._deferred_current(state))
-            ):
-                self._arrived(state, arrived, facts, events)
-                return events
-        if state.status in (PlanStatus.PAUSED, PlanStatus.OFFERED) or (
+        self._check_wait(state, facts, events)
+        if state.status in (PlanStatus.DONE, PlanStatus.PAUSED, PlanStatus.OFFERED) or (
             state.status is PlanStatus.WAITING and not self._deferred_current(state)
         ):
             return events
@@ -624,6 +709,20 @@ class PlanTracker:
         if self.stepwise and state.status is PlanStatus.ACTIVE and state.current is None:
             self._finish(state, events)
         return events
+
+    def _check_wait(
+        self, state: TrackerState, facts: frozenset[Fact], events: list[TrackerEvent]
+    ) -> None:
+        """Process arrivals from the same observation used to check step progress."""
+        if state.waiting_for:
+            arrived = frozenset(f for f in state.waiting_for if not missing_facts([f], facts))
+            state_change("wait.remaining", len(state.waiting_for), len(state.waiting_for - arrived))
+            state.waiting_for -= arrived
+            if arrived and (
+                state.status is PlanStatus.PAUSED
+                or (state.status is PlanStatus.WAITING and not self._deferred_current(state))
+            ):
+                self._arrived(state, arrived, facts, events)
 
     @traced("clew.tracker.run")
     def run(self, state: TrackerState, max_ticks: int = 100) -> list[TrackerEvent]:
@@ -811,21 +910,6 @@ class PlanTracker:
     def _clear_deferral(self, state: TrackerState, key: int) -> None:
         if state.deferred.pop(key, None) is not None:
             state_change(f"plan.step[{key}].gap", "deferred", "cleared")
-
-    @traced("clew.tracker.reconcile")
-    def reconcile(self, state: TrackerState, observed: ObservedState) -> list[TrackerEvent]:
-        """Offer to continue a saved wait without executing a driver or a gap filler."""
-        events: list[TrackerEvent] = []
-        if state.status not in (PlanStatus.WAITING, PlanStatus.PAUSED):
-            return events
-        facts = observed_facts(observed)
-        arrived = frozenset(f for f in state.waiting_for if not missing_facts([f], facts))
-        if arrived:
-            state_change("wait.remaining", len(state.waiting_for), len(state.waiting_for - arrived))
-            state.waiting_for -= arrived
-            state.seen |= facts
-            self._arrived(state, arrived, facts, events)
-        return events
 
     def _arrived(
         self,

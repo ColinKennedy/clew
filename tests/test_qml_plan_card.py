@@ -295,8 +295,29 @@ def test_retry_reopens_a_skipped_step_for_inline_input(qtbot, card, retry):
     assert ran == ["sa"]
 
 
-def test_an_already_satisfied_step_shows_as_ran(qtbot, card):
-    _, root, _ = card
+def test_manual_progress_updates_a_later_badge_without_advancing_the_card(card):
+    _, root, calls = card
+    plan = chain_plan()
+    first, second, *later = plan.steps
+    assert second.step
+    independent = replace(second, step=replace(second.step, requires=frozenset()))
+    plan = replace(plan, steps=(first, independent, *later))
+    tools, facts, ran, _ = setup_plan(Views(), plan=plan)
+    tools.propose_plan("walk")
+    tools.approve_plan()
+    root.setProperty("plan", tools.show_plan())
+    facts.update(second.step.results_in)
+    tools.external_update()
+    shown = tools.show_plan()
+    assert shown["saved_views"] == [0, 2]
+    root.setProperty("plan", shown)
+    assert find(root, "progress_1").property("statusText") == "Current"
+    assert find(root, "progress_2").property("statusText") == "Verified"
+    assert not calls and not ran
+
+
+def test_an_already_satisfied_step_shows_as_verified(qtbot, card):
+    view, root, _ = card
     original = chain_plan()
     views = Views()
     tools, facts, ran, _ = setup_plan(views)
@@ -311,7 +332,9 @@ def test_an_already_satisfied_step_shows_as_ran(qtbot, card):
     root.setProperty("plan", shown)
 
     badge = find(root, "progress_1")
-    qtbot.waitUntil(lambda: badge.property("text") == "✓  Ran")
+    assert badge.property("statusText") == "Verified"
+    view.resize(650, 640)
+    qtbot.waitUntil(lambda: badge.property("text") == "✓  Verified")
     assert "already complete" in badge.property("helpText")
     assert not ran
 

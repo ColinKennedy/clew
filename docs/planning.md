@@ -646,8 +646,8 @@ command through the same instance, including over MCP, or a call to
 or issues changed. Reads never trigger the callback. A command that
 runs several steps sends the final progress once.
 
-When a job changes, update the driver's observation and call
-`tools.external_update()` for a waiting plan. The host owns the job
+When a job or the user's work changes, update the driver's observation and call
+`tools.external_update()` for the affected plan. The host owns the job
 subscription and forwards relevant updates to the chatbot. ClewKit starts
 no polling loop and sends no unsolicited MCP messages. Changes made
 directly on `Session` bypass the callback. Use `plan_status()` to catch
@@ -1214,6 +1214,45 @@ exists and should verify the parent for a version. Downstream actions
 resolve the same reference to the ID even if another version appears while
 the plan is paused. This pattern uses host-side ID resolution through
 `PhraseResolver` and the driver.
+
+### Follow work done outside the plan
+
+After an ordinary user action changes the app's selections, facts or panels,
+call `PlanTools.external_update()` or `Session.external_update()`. Queue the
+call until the driver has returned and the changes are visible to
+`observe()`. Refresh the card from `show_plan()` when events arrive.
+Reading plan status alone leaves progress unchanged.
+
+For example, a user can open notes before selecting a shot. The notes step
+shows `verified` while the shot step remains current. Selecting the shot can
+then finish the plan. Each newly verified step emits a `skipped` event
+because ClewKit has no action to execute. Repeated notifications are harmless.
+
+The same observation must satisfy the step's selection guards, requirements
+and all declared results. Include record IDs in facts so a save on another
+shot cannot count. A step with only layout changes needs every change to
+hold. Personal actions need explicit results. A later result alone never
+proves an earlier action. Verified steps retain their progress if the user
+changes screens. Execution still checks the requirements of remaining steps.
+
+Review, detours and open questions suspend this check. Independent steps can
+finish during a native wait. A result observed before the wait begins can
+complete that step. Once the wait starts, its resume behavior below applies.
+
+If a step must follow another, declare the earlier result as a requirement.
+For example, collecting a job's output requires the submission for that job.
+While the submission is unverified, seeing an old output cannot complete the
+collection step. Independent steps remain eligible.
+
+Non-repeatable actions, steps with generated outputs and recorded attempts
+keep their existing receipt and repeat checks. A matching screen alone
+cannot complete these steps through a passive update.
+
+After reconnecting, pass a fresh `ObservedState` to `Session.reconcile`.
+It saves changed progress without dispatching work. Duplicate observations
+leave the stored version unchanged. With MCP, subscribe to
+`clew://plan/current` to see later steps complete when the compact
+`clew://plan/status` still points to the same step.
 
 ### Author a step that waits for external results
 

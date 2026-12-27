@@ -1164,38 +1164,38 @@ class Session:
         return self._run([])
 
     @traced("clew.session.external_update")
-    @_serialized
     def external_update(self, *, auto_continue: bool = False) -> list[TrackerEvent]:
-        """Recheck a native wait after a host update, without resuming a detour automatically."""
-        state = self.state
-        if (
-            state is None or not state.waiting_for or self.proposal is not None
-            or state.status not in (PlanStatus.WAITING, PlanStatus.PAUSED)
-        ):
-            return []
-        was_waiting = state.status is PlanStatus.WAITING
-        events = self.tracker.tick(state)
-        if (
-            auto_continue and was_waiting and state.question is not None
-            and state.question.kind is QuestionKind.RESUME_OFFER
-        ):
-            events = [event for event in events if event.kind is not EventKind.RESUME_OFFERED]
-            events.extend(self._run(self.tracker.answer(state, True)))
-            if self.tracker.stepwise and not any(
-                event.kind is EventKind.WAITING for event in events
+        """Verify ordinary host work or recheck a native wait after a host update.
+
+        Only a resume offer from a waiting plan can trigger automatic execution.
+        """
+        with self.lock:
+            state = self.state
+            was_waiting = state is not None and state.status is PlanStatus.WAITING
+            events = self.reconcile()
+            if (
+                auto_continue and was_waiting and state is not None
+                and any(e.kind is EventKind.RESUME_OFFERED for e in events)
             ):
-                events.extend(self._run_until_blocked(state))
-        return events
+                events = [event for event in events if event.kind is not EventKind.RESUME_OFFERED]
+                events.extend(self.answer(True, question_id=state.question_id))
+                if self.tracker.stepwise and not any(
+                    event.kind is EventKind.WAITING for event in events
+                ):
+                    events.extend(self._run_until_blocked(state))
+            return events
 
     @traced("clew.session.reconcile")
-    def reconcile(self, observed: ObservedState) -> list[TrackerEvent]:  # noqa: DC04
-        """Apply fresh host evidence after reconnect without dispatching queued actions."""
+    def reconcile(self, observed: ObservedState | None = None) -> list[TrackerEvent]:
+        """Verify a supplied snapshot or observe once. Save only progress or wait changes."""
         with self.lock:
-            if not self.state or self.proposal or not self.state.waiting_for:
+            if not self.state or self.proposal:
                 return []
+            if self._journal:
+                self._journal.check()
             before = self.state.waiting_for
             events = self.tracker.reconcile(self.state, observed)
-            if before != self.state.waiting_for:
+            if events or before != self.state.waiting_for:
                 self.checkpoint("reconcile")
             return events
 

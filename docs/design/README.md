@@ -36,6 +36,9 @@ commands and animation timings belong to that app.
   request context. [Static and client checks](../../tests/test_mcp_descriptions.py)
   cover optional tools and nested inputs as well.
 
+- [Progress from ordinary host actions](observed-progress.md) covers independent steps
+  completed out of order and the evidence needed to verify them.
+
 - [Agent attempts in pytest](pytest-agentic.md) covers discovery, selection and
   [traversal grading](pytest-agentic.md#traversal-grading-and-the-gap-judge).
   The [per-turn scoring plan](turn-scoring-plan.md) covers offline grading,

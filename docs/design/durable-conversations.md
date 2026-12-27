@@ -186,9 +186,10 @@ to exercise the same data through Python and MCP.
 
 ## Reconcile external work
 
-When a host learns a job finished during a disconnect, pass its fresh
-ObservedState to `Session.reconcile`. Only matching facts change the saved
-wait. A resume offer requires a separate decision. Hosts using an MCP
+When a host learns about work during a disconnect, pass its fresh
+`ObservedState` to `Session.reconcile`. It checks [manual progress](observed-progress.md)
+across pending steps and updates waits with matching facts. A resume offer
+requires a separate decision. Hosts using an MCP
 server can supply this evidence on the host side and render the resulting
 question through plan_status. Do not take a model's assertion as a receipt.
 `clew storage inspect` reports attempts, unmatched dispatches and waits.

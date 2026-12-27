@@ -128,6 +128,10 @@ expected failures.
   `Session`. A reviewed plan waits at approval. A call to `advance()` can complete
   one action, recognize an existing result, expose a repair or ask a question.
   The tracker rechecks observed facts. A repair can change the numbering.
+  For [ordinary work outside the card](observed-progress.md), call
+  `external_update()` after the host changes. The card shows **Verified**
+  for observed work and **Ran** for an executed action. Independent steps
+  can show **Verified** while an earlier step remains current.
 - **Scenario authoring** — add `perform: user` beside `blue` for an action the person
   must take. Include a `When` and an observable result. The loader validates these
   fields. The writer and serialized tracker state retain the annotation. Existing
