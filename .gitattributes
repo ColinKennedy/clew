@@ -11,3 +11,4 @@ benchmarks/splitter/generalization/overall.tsv filter=lfs diff=lfs merge=lfs -te
 benchmarks/splitter/generalization/owner-timing.tsv filter=lfs diff=lfs merge=lfs -text
 benchmarks/splitter/generalization/wall.tsv filter=lfs diff=lfs merge=lfs -text
 *.png filter=lfs diff=lfs merge=lfs -text
+benchmarks/drivers/*.jsonl filter=lfs diff=lfs merge=lfs -text

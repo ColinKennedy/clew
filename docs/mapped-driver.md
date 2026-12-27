@@ -19,7 +19,9 @@ Each action must be safe to repeat and take one tool call.
 
 Use a [Python driver](README.md#connect-the-driver) if a step needs
 several calls, rearranges panels, creates a new ID, or submits a job that
-must run only once. You can keep any driver you already use.
+must run only once. If you already have a working Python driver, keep
+it. You can [offer Clew tools to a chat agent](chat.md) without this
+settings file. See [how to choose a driver](README.md#choose-how-clew-runs-a-step).
 
 ## Try the file picker
 

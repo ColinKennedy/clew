@@ -28,8 +28,9 @@ commands and animation timings belong to that app.
 
 ## What ships today
 
-- [Connect an app’s existing tools](../mapped-driver.md) to run a walkthrough
-  without writing a Python driver. See [how Clew checks the result](protocol-review.md#how-clew-checks-a-click)
+- [Keep a Python driver or reuse existing MCP tools](../README.md#choose-how-clew-runs-a-step).
+  Compare [selection times and chat token counts](../../benchmarks/drivers/README.md).
+  See [how Clew checks the result](protocol-review.md#how-clew-checks-a-click)
   and [how to test a failed click](../../plans/protocol-integrations.md#check-what-happens-when-something-goes-wrong).
 
 - [MCP plan subscriptions](../responses.md#subscribe-to-plan-changes-over-mcp)

@@ -4,11 +4,18 @@ A user asks an editor to open file **doc040**. The editor can show
 the steps. The agent can ask Clew to run them. Only the file picker
 can tell Clew which file is selected.
 
-If the file picker already has tools to select a file and read the selection,
-[connect those tools with a settings file](../mapped-driver.md). If it
-doesn’t, [write two Python methods](../README.md#connect-the-driver)
-to perform a step and report what happened. Together those methods
-are called a **driver**.
+A **driver** performs a step and reports what happened. An app with a
+working Python driver can keep it when it adds MCP tools for chat.
+If the app already exposes tools to select a file and read the selection,
+[Clew’s built-in driver](../mapped-driver.md) can call them instead.
+[Choose a driver](../README.md#choose-how-clew-runs-a-step) based on
+what the app already provides.
+
+In [two picker tests](../../benchmarks/drivers/README.md), direct calls
+finished faster in every session pair. Both drivers selected the expected
+item 200 times out of 200. For the second app, we had to write a small
+server to accept a row ID because its existing tool expects a full control
+address. In that case, keeping the app’s Python driver is simpler.
 
 ## Planning capabilities by interface
 
