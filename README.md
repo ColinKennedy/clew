@@ -14,7 +14,8 @@ demand is flexible, but it comes with a few problems.
 
 Designers describe a workflow once in plain sentences. That’s a **scenario**.
 You can [step through it visually](docs/playback.md) in your running app
-with mock or real data.
+with mock or real data. Designers define the interactions and visual cues.
+Developers connect them to the app’s controls, data and permissions.
 
 Ask “Open the budget and share the latest version,” and Clew can combine
 steps from several scenarios into one plan. It can match familiar requests
@@ -79,21 +80,23 @@ for `<file>`, so this case selects `file_list/row[Budget]` and checks that
 
 ## How Clew adapts to the user
 
-Clew keeps a plan in sync with what people actually do. Designers define
-the interactions and visual cues. Developers connect them to the app’s
-controls, data and permissions. Users keep their own layout and can
-take a detour at any time.
+> Open the latest budget, compare it with last month’s, highlight the
+> biggest changes and share the summary with the team.
 
-Open the budget yourself while the plan is active and Clew can check off
-that step as soon as your app [reports the change](docs/progress.md#follow-work-done-outside-the-plan).
-You don’t have to click **Next**. If you pause for another task, Clew
-checks the screen when you return and adapts the next step around your
-pinned controls.
+Clew turns that request into a **plan** made up of **steps**. Your app
+can display the plan with a **Next** button to guide you through it one
+step at a time. Or just keep using the app as usual. As your app
+[reports what changed](docs/progress.md#follow-work-done-outside-the-plan),
+Clew automatically checks off the steps it can verify.
 
-If you ask to share the budget with “the team” and three groups match,
-Clew can tell your app exactly what’s missing through the [`GapFiller` API](src/clew/plugins.py).
-Your app can use its own picker or ask an AI assistant to create one with
-A2UI. Clew checks your selection before continuing.
+You can rearrange panels, revisit earlier steps or take a detour at any
+time. When you resume, Clew checks what’s on screen and adapts the next
+step to your current layout, respecting pinned controls.
+
+If three groups match “the team,” Clew can tell your app what’s missing
+through the [`GapFiller` API](src/clew/plugins.py). Your app can use its
+own picker or ask an AI assistant to create one with A2UI. Clew checks
+your selection before continuing.
 
 ## What does Clew save?
 
