@@ -5,7 +5,7 @@ Git LFS holds per-run measurements, model responses, detailed grading and
 audit logs. Scripts, authored inputs, Markdown and aggregate summaries such
 as `results/slm/table.json` and `results/e2e/stats.json` use regular Git.
 
-[Why we rejected the YAML driver](drivers/README.md) compares the
+[Why we rejected the YAML driver](drivers/yaml-driver.md) compares the
 prototype with direct Python calls in two apps. The raw timings and
 chat token counts are available alongside the report.
 

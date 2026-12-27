@@ -265,7 +265,7 @@ Revisit this when ACP v2 is final.
 ## Other design decisions
 
 [Why we rejected the YAML driver](protocol-review.md#why-we-rejected-the-yaml-driver)
-compares the integration work, [selection times and chat token counts](../../benchmarks/drivers/README.md)
+compares the integration work, [selection times and chat token counts](../../benchmarks/drivers/yaml-driver.md)
 for two apps.
 
 [Returning to export settings](../progress.md#returning-to-export-settings)

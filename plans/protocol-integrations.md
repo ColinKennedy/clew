@@ -52,7 +52,7 @@ We tested an eighth idea, a YAML driver for existing MCP tools. It
 required extra code in the independent app, ran more slowly and showed
 no consistent advantage in token use or correctness. See the
 [decision and conditions for reconsideration](../docs/design/protocol-review.md#why-we-rejected-the-yaml-driver)
-and the [measurements](../benchmarks/drivers/README.md).
+and the [measurements](../benchmarks/drivers/yaml-driver.md).
 
 ## Future work
 

@@ -96,7 +96,7 @@ or more reliable.
 | Get more consistent results | Each driver got 200 of 200 selections right. All 18 chats passed. We saw no reliability advantage on these tasks. |
 | Use fewer model tokens | Asking Clew to run both selections in one call took two model turns instead of five. Median token counts fell by 55–62% compared with the agent handling each action. Python supported the same shortcut. Neither driver used model tokens during replay. |
 
-See the [timings, chat results and test limits](../../benchmarks/drivers/README.md).
+See the [timings, chat results and test limits](../../benchmarks/drivers/yaml-driver.md).
 The chat sample has only three runs per setup per app. We timed a
 combined tool call for known steps. The full planning conversation was
 outside the test.

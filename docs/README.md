@@ -27,7 +27,7 @@ changes, Clew leaves it alone. If the app accepts the click but still
 reports **doc050**, Clew keeps the step open. The app also enforces
 pins when it acts, in case a lock changed since Clew checked.
 
-In a [small chat test](../benchmarks/drivers/README.md#what-happens-in-chat),
+In a [small chat test](../benchmarks/drivers/yaml-driver.md#what-happens-in-chat),
 asking Clew to run and verify two selections in one call took two model
 turns. Having the agent select and check each item took five. Your Python
 driver can run fully specified steps without calling a model.
