@@ -1,4 +1,4 @@
-![Clew • A green path traces the letters of the maze](docs/images/maze.svg)
+![Clew • A green path winds through a maze and underlines Clew](docs/images/maze.svg)
 
 # Clew
 
