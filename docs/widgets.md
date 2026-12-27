@@ -1,17 +1,17 @@
 # Map scenario widgets to your UI
 
 Every `action`, `explanation`, `show`, `hide`, `collapse` and `expand` entry in a
-layout file names a widget by id. ClewKit never draws anything. It plans in
+layout file names a widget by id. Clew never draws anything. It plans in
 those ids, and **your app** turns each id into a real control. So any host
 that shows steps on screen needs three things, kept in step with each other:
 
 | Piece | Owned by | Answers |
 |---|---|---|
-| **Catalog** (`ui_catalog.yaml`) | host, shared with ClewKit | Which widget ids and element names exist? |
+| **Catalog** (`ui_catalog.yaml`) | host, shared with Clew | Which widget ids and element names exist? |
 | **Registry** (host code) | host | Which real control is each id, and where does it go by default? |
 | **Driver** (`execute` / `observe`) | host | How do I act on, show, hide and report on those controls? |
 
-The catalog is the only piece ClewKit reads. Lint and authoring previews use
+The catalog is the only piece Clew reads. Lint and authoring previews use
 it to reject misspelled ids. Planning and ranking do not need it. Hosts still
 should treat it as required: it is the one list that scenario authors, the
 linter and your own code all agree on.

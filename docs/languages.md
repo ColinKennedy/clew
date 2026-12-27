@@ -1,6 +1,6 @@
 # Optional · Accept requests in Korean
 
-ClewKit reads English and Korean requests. Keep one set of scenario files
+Clew reads English and Korean requests. Keep one set of scenario files
 in English and add Korean example lines to them. This needs
 [no model and no internet](offline.md). A model can
 [help with more wording](#optional--add-a-model) on computers that have one.
@@ -56,12 +56,12 @@ Two commands joined with “-고” or “다음에” are split. Every word of
 the request must be explained by a line. Otherwise nothing runs.
 
 A tag must be a language code such as `ko`. Only Korean lines are matched
-today. ClewKit keeps lines in other languages but does not use them.
+today. Clew keeps lines in other languages but does not use them.
 
 ## Recommended · Match similar wording
 
 People rarely type your exact lines. If you list what your app **cannot** do,
-ClewKit also matches requests that are close to a line. Save
+Clew also matches requests that are close to a line. Save
 **`korean_ranking.yaml`**.
 
 ```yaml korean_ranking.yaml
@@ -78,7 +78,7 @@ refused_requests:
 ```
 
 There is always a nearest line, even for “delete the shot”. The list tells
-ClewKit when a request is closer to something you don't support. Cover
+Clew when a request is closer to something you don't support. Cover
 each kind of thing people might ask for, such as delete, rename, share, export
 and undo. In our test app with 11 scenarios, a list of 90 let no wrong action run
 in 581 requests. A list of 20 let 6 run.
@@ -130,7 +130,7 @@ the same letters:
 - “show” matched to a step that changes something, or “change” matched to
   a step that only shows it
 
-ClewKit compares letters, not meaning. It will not find “who has this
+Clew compares letters, not meaning. It will not find “who has this
 ticket?” from “show the assignee”. Add a line for wording like that, or
 [add a model](#optional--add-a-model).
 
@@ -149,12 +149,12 @@ Set `near_run` to 2 to always ask.
 ## Optional · Add a model
 
 > ⚠ **This needs a model file on each computer that should use it.** It is a
-> 197 MB download, and Google's Gemma license terms apply to it. ClewKit does not
+> 197 MB download, and Google's Gemma license terms apply to it. Clew does not
 > include it and never downloads it unless you pass `--download`. A computer
 > without the file still accepts Korean requests, as described above.
 
 A model compares meaning, so it can find “who has this ticket?” from
-“show the assignee”. ClewKit then uses both methods:
+“show the assignee”. Clew then uses both methods:
 
 | Letters and model | What happens |
 |---|---|
@@ -183,7 +183,7 @@ The index stores what the model needs to know about your lines, so
 the first request is faster. Rebuild it when lines or `refused_requests` change.
 To use the model on an isolated computer, [copy it over](offline.md#optional--bring-a-model).
 
-If the file is missing at runtime, ClewKit warns once and compares letters
+If the file is missing at runtime, Clew warns once and compares letters
 only. It does not wait for a network. So the same request can run on one
 computer and ask first on another. The `clew.model` attribute of
 the `clew.phrases.nearest` trace says whether the model was used.
@@ -237,5 +237,5 @@ Korean lines in an English file, so do this only if people read the steps.
 The `# example(ko):` lines are still needed. Two parts need care:
 
 - Facts such as “샷이 선택되어 있다” need Korean patterns in
-  the vocabulary that you pass to ClewKit.
+  the vocabulary that you pass to Clew.
 - A look line still starts with the English words `the user looks at`.

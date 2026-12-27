@@ -1,8 +1,8 @@
 # Run without internet
 
-**ClewKit needs no internet connection and no model files.** Planning, example
+**Clew needs no internet connection and no model files.** Planning, example
 phrases, [Korean requests](languages.md), playback, overlays, lint and scenario
-tests all work on an isolated computer. ClewKit never downloads anything unless
+tests all work on an isolated computer. Clew never downloads anything unless
 you pass `--download` to `clew index` or `download=True` to `Embedder`.
 
 ## What needs a model file
@@ -90,5 +90,5 @@ Skip this unless you have measured that a model helps your app.
    the copy is larger: about 190 MB for meaning search and 810 MB for Korean.
 3. Set `model_cache_dir: models` in your ranking settings.
 
-If the files are missing or broken, ClewKit warns once and works without the model. It
+If the files are missing or broken, Clew warns once and works without the model. It
 does not wait for a network.

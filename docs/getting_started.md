@@ -1,17 +1,7 @@
-# Getting started with ClewKit
+# Author and check scenarios
 
-ClewKit plans and checks paths through a UI using scenarios that people write.
-Your app does the clicking and reports what it sees. ClewKit decides what
-should happen next and checks that it did. This page is the map. Each section
-says what to do and links to the page with the full steps.
-
-## What you need
-
-- Python 3.11 or newer and the `clewkit` package (imported as `clew`). In a
-  uv project next to the checkout: `uv add --editable ../clewkit`.
-- An app that can select things and report its state. Any toolkit works.
-- No internet connection and no model files. The few optional features that
-  need a model are listed in [Run without internet](offline.md).
+[Start with the adopter guide](README.md) for installation, the shot picker
+and the driver. Use this page when editing a feature and its layout together.
 
 ## The pieces
 
@@ -23,42 +13,10 @@ says what to do and links to the page with the full steps.
 | **Driver** | the host | Two methods: `execute(step)` acts, `observe()` reports the live UI |
 | **Pins** | the user | Locks that stop automation moving or changing a widget |
 
-ClewKit reads features, layouts and the catalog. It never draws UI. Your
-driver turns widget ids into real controls, which is why the catalog and a
-registry of default placements are part of adopting it. See
-[Widgets and the catalog](widgets.md). The [glossary](../GLOSSARY.md) defines
-every term.
+## Inspect the loaded steps
 
-## The path, in order
-
-1. **Write one scenario and run it.** Create a feature and a layout file, write
-   a driver, then `replay` the scenario and check the result. This needs no
-   search index, agent or UI toolkit. Follow the
-   [first lesson](README.md).
-2. **Define your widgets.** Add the catalog, a registry with a default spot
-   for each id, and hook ids to your real controls. Follow
-   [Widgets and the catalog](widgets.md).
-3. **Test every example.** Lint scenarios against the catalog and replay each
-   `Examples` row in your normal test run. Follow
-   [Scenario tests](testing.md).
-4. **Let a request choose the workflow.** [Write alternative phrases](planning.md#write-alternative-phrases)
-   for the same action. Test that “pull up sh0040” opens the right shot
-   and “delete sh0040” leaves the screen alone. Follow [Planning and chat](planning.md)
-   to build the index and handle gaps.
-5. **Guide the user.** Add Next, Previous and autoplay
-   ([Playback](playback.md)), then highlight controls in Qt or a browser
-   ([overlays](overlays.md)).
-6. **Measure and tune.** Compare agents, routes and ranking weights on recorded
-   runs. Follow [Agent evaluation](evaluation.md).
-
-You can stop after step 1 for a fixed workflow. Each later step is separate.
-
-## Check that your install works
-
-This script lists the scenarios in your `scenarios` folder with their steps
-and the widgets visible after each one. It uses the files from the
-[first lesson](README.md), so run those steps first. Then run
-`uv run python list_scenarios.py`.
+Run `uv run python list_scenarios.py` in the shot picker project to check
+the step IDs, targets and visible widgets.
 
 ```python list_scenarios.py
 from clew import load_library
@@ -147,7 +105,7 @@ explain what one more execution through the host driver does. The warning
 and tooltip can use input placeholders. Keep ordinary tips in the action's
 doc string.
 
-ClewKit supplies the tooltips for **Keep paused** and **Review step**.
+Clew supplies the tooltips for **Keep paused** and **Review step**.
 The confirmation button uses the authored tooltip as its accessible
 description too. Without a tooltip, it explains that the action can run
 once more.
@@ -175,6 +133,19 @@ vocabulary to lint with `--vocabulary MODULE:ATTR` and use the same
 vocabulary when loading and writing. The host must also provide verified
 results. Naming an output alone cannot establish which job ran.
 
+## Check a scenario edit
+
+Run `clew compare original/scenarios edited/scenarios` with two directories.
+Use `--vocabulary MODULE:ATTR` if both versions need a custom fact vocabulary.
+The JSON report lists added and removed scenarios and shows old and new
+values for changed fields. For example, changing the play button can affect
+the action target even if the words people search for stay the same.
+
+Exit code 0 means the loaded inputs match, 1 means they differ and 2 means
+the comparison failed. Ordinary comments are ignored. The command reads
+the files without running the app or calling a model. Replay changed steps
+to check what happens on screen.
+
 ## Everyday commands
 
 | Command | Use it to |
@@ -182,29 +153,10 @@ results. Naming an output alone cannot establish which job ran.
 | `clew lint scenarios --catalog ui_catalog.yaml` | Check anchors, sidecars, widget ids and slots |
 | `clew lint --strict scenarios` | Require authored wording on protected actions |
 | `clew audit-duplicates scenarios extra/example.feature` | Print an AI review prompt for near-duplicate wording across the listed files and folders |
-| `clew index` | Build the search index for planning ([Planning](planning.md)). ⚠ It no longer adds a model by default, see below. |
+| `clew index` | Build a local keyword index for [planning](planning.md#build-the-index). [Meaning search](offline.md) is optional. |
 | `clew evaluate` | Score request fixtures ([Evaluation](evaluation.md)) |
 | `clew sweep`, `clew plot` | Re-rank cached traces and draw charts |
 | `uv run pytest tests/test_docs.py` | Check that every example in these docs still runs |
-
-Run `clew --help` for the full list and each command's options.
-
-> ⚠ **`clew index` changed.** It used to download an English model and add
-> meaning search. Now it uses no model unless you ask for one. If your scenarios
-> have no example phrases, English requests can match differently. To get the
-> old behavior back, add `--model BAAI/bge-small-en-v1.5 --download`.
-> [Details and test results](offline.md#upgrading--clew-index-no-longer-adds-a-model).
-
-## Rules that matter in any host
-
-- **Observe, never assume.** `observe()` must read the live UI. ClewKit
-  trusts it to confirm a step worked.
-- **Honor pins.** A pinned widget must not be moved or changed by anything
-  automated, even in direct replay. The first lesson shows the check.
-- **Never force the user's layout.** ClewKit scores how close a step's widgets
-  are to what is on screen. It does not require a match.
-- **AI fills gaps, not routes.** Steps an AI makes are low-confidence and are
-  never saved as scenarios.
 
 ## When something goes wrong
 
@@ -213,4 +165,4 @@ Run `clew --help` for the full list and each command's options.
 | Lint says a widget or element is unknown | The id or element is missing from the catalog, or is misspelled |
 | `replay` reports a problem for a step | Read `report.problems`. Usually `execute` did not change what `observe` reports |
 | A step is refused as pinned | A pin covers that widget. Show the user and let them unpin |
-| A request finds no route | See *uncovered requests* in [Planning and chat](planning.md) |
+| A request finds no route | [Check the handoff and the record ID](planning.md#let-the-host-interpret-an-uncertain-request) |

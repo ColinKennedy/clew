@@ -217,7 +217,7 @@ that their saved one is outdated.
 - [`clew.session_layouts`](../../src/clew/session_layouts.py) reviews, saves and
   removes layouts for the running plan.
 - The [tracker](../../src/clew/tracking.py) adds a saved layout to a step just
-  before it runs. The [planning guide](../planning.md#let-the-user-prefer-a-layout)
+  before it runs. The [planning guide](../README.md#let-the-user-prefer-a-layout)
   shows the setup and the tools.
 
 The first design patched the steps before planning, the way copies are settled

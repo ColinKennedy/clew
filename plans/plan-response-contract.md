@@ -1,6 +1,6 @@
 # A consistent response for planning tools
 
-The [version 2 contract](../docs/planning.md#choose-a-planning-response-version)
+The [version 2 contract](../docs/README.md#choose-a-planning-response-version)
 is the default. Hosts can opt into version 1 for compatibility. The
 [recovery design](../docs/design/host-recovery-plan.md) describes the
 behavior of both versions.

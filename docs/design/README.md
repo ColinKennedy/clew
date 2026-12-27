@@ -1,16 +1,18 @@
-# ClewKit design
+# Clew design
+
+[Generated records](runtime-data.md) covers SQLite identity checks across creation, detours and approval.
 
 [Durable conversations](durable-conversations.md) covers plan selection, storage,
 reopening, [read-only QML history](durable-conversations.md#read-only-qml-history),
-synchronization, [ACP](../planning.md#connect-an-acp-client), [session hooks](../planning.md#register-host-session-hooks),
-[MCP branch publication](../planning.md#finish-a-chat-fork-over-mcp) and
+synchronization, [ACP](../README.md#connect-an-acp-client), [session hooks](../README.md#register-host-session-hooks),
+[MCP branch publication](../README.md#finish-a-chat-fork-over-mcp) and
 [database compatibility and recovery](durable-conversations.md#recovery-and-maintenance).
 
 [Shipped behavior](#what-ships-today) · [Experiments](#which-changes-improved-matching) ·
 [AI calls](#ai-calls-and-automatic-completion) · [Rejected approaches](#what-we-set-aside-and-why) ·
 [Open problems](#what-still-fails) · [Plans and UI](#other-design-decisions)
 
-**ClewKit matches the whole request against scenario examples and checks
+**Clew matches the whole request against scenario examples and checks
 the result against the app’s data.** A plan
 can find the right button and still play the wrong version, post the wrong
 text or start a job the user only asked about.
@@ -23,12 +25,12 @@ commands and animation timings belong to that app.
 
 ## What ships today
 
-- [MCP plan subscriptions](../planning.md#subscribe-to-plan-changes-over-mcp)
+- [MCP plan subscriptions](../README.md#subscribe-to-plan-changes-over-mcp)
   let clients watch the progress summary or the full plan separately.
   [SDK client tests](../../tests/test_mcp_plan_resources.py) check delivery,
   cancellation and reconnection.
 
-- [Plan progress and notifications](../planning.md#check-progress-or-receive-updates)
+- [Plan progress and notifications](../README.md#check-progress-or-receive-updates)
   let a host follow a wait without repeatedly sending the whole plan.
   [Wait tests](../../tests/test_tool_issues.py) cover identical observations,
   detours and result arrival.
@@ -53,7 +55,7 @@ commands and animation timings belong to that app.
   get a host check on simple ranked selections.
   [Backticks](ranked-names.md#backtick-delimiters) can surround identifiers
   and inline snippets.
-- [Compare two scenario directories](../README.md#check-a-scenario-edit)
+- [Compare two scenario directories](../getting_started.md#check-a-scenario-edit)
   to see which search text, example values and actions changed.
 - [Refine scenario files](scenario-refinement.md) with incremental lint,
   fixed evaluation cases, and exact snapshots for review and apply.
@@ -63,7 +65,7 @@ commands and animation timings belong to that app.
   compare several cases or several versions of one case. The badges and
   matching metric cells use the same colors for gains and regressions.
 - [Offline use](offline-use.md): nothing needs a model or a network, and
-  ClewKit downloads a model only when told to. The English model made no
+  Clew downloads a model only when told to. The English model made no
   difference where scenarios have example phrases.
 - [Optional host integration](optional-host.md) explains local and CI setup.
 - [Conversational requests](conversational-handoff.md) finished locally
@@ -79,34 +81,34 @@ commands and animation timings belong to that app.
   [Follow-up requests after quiet completion](named-latest-version-chat.md) start fresh.
 
 - **Different wording.** Write a few [plain `# example:` phrases](../planning.md#write-alternative-phrases)
-  beside the same Gherkin step. ClewKit can reuse wording when the action,
+  beside the same Gherkin step. Clew can reuse wording when the action,
   target and effect agree. In an [early prototype](fast-path-plan.md#which-words-helped),
   the first example per action covered 17/75 requests. Using all examples
   covered 37/75. Authors need no regular expressions.
 - **“Pick a shot, any shot.”** The [original miss](vague-slot-requests.md)
-  happened before the GapFiller ever ran. ClewKit now keeps the steps,
+  happened before the GapFiller ever ran. Clew now keeps the steps,
   leaves the choice open during review and asks the host only for the
   missing record. It verifies the project, shot and version together.
   [All 22 chat runs](delegated-requests.md#the-reported-sentence-in-chat)
   finished without a model. A misspelled ID never grants permission to choose.
-- **Data that arrives later.** A host can [defer a lookup](../planning.md#let-the-host-choose-a-record-during-the-plan)
+- **Data that arrives later.** A host can [defer a lookup](../README.md#let-the-host-choose-a-record-during-the-plan)
   until the step needs it. If data is still missing, the host can say
-  [which facts must become true](../planning.md#defer-a-gap-until-its-data-exists).
-  ClewKit checks again on advance or resume. No background lookup is required.
+  [which facts must become true](../README.md#defer-a-gap-until-its-data-exists).
+  Clew checks again on advance or resume. No background lookup is required.
 - **Numbered lists.** A literal example for one ID could override a
   reusable selection step. Fixing that took [shot selection](matching-trials.md#numbered-shots-in-the-installed-planner)
   from 58/62 to 62/62 lists across four projects.
 - **“Open sh0150's notes and then 0130 and 0010.”** With “show the latest
   version” earlier in the request, [each number repeats three steps](matching-trials.md#repeating-a-request-for-notes).
   Select the shot, open its own latest version and read that version's
-  notes. ClewKit connects existing steps through their requirements and
+  notes. Clew connects existing steps through their requirements and
   results. Without a version choice it leaves that question to the host.
 - **An owner in the first sentence.** “Open sh0060's latest version” went
   from [0/62 to 62/62](matching-trials.md#when-the-first-request-names-an-owner)
   without AI. These are 62 IDs with one wording. All 124 invalid cases
   stopped. “Open Bob's latest shot version” also works when the app can
   verify the relationship. If Bob could be the author or the assignee,
-  ClewKit returns the original request with `covered: false` and
+  Clew returns the original request with `covered: false` and
   `needs_agent: true` on the gap. Nothing runs on the current shot by mistake.
 
 ## Which changes improved matching
@@ -125,7 +127,7 @@ The sets overlap. Compare before and after within a row.
 
 ## AI calls and automatic completion
 
-[`classic` remains the default](../planning.md#choose-matching-over-mcp).
+[`classic` remains the default](../README.md#choose-matching-over-mcp).
 It tries local phrases first and can use a splitter and a judge separately.
 `batched` splits locally and asks once about uncertain choices. `ai` includes
 confident choices too. The host can set a session default or override one
@@ -250,7 +252,7 @@ a splitter or judge. It still required review.
 
 ## Other design decisions
 
-[Returning to a configured render](../planning.md#returning-to-a-configured-render)
+[Returning to a configured render](../README.md#returning-to-a-configured-render)
 restores the host view while job state and execution progress stay live.
 The [acceptance test](../../tests/test_render_history.py) checks collapsed
 controls, a completed job and a repeat request.
@@ -258,7 +260,7 @@ controls, a completed job and a repeat request.
 | Problem | Decision and limits |
 |---|---|
 | Authors may want to require specific warnings before repeating an action. | [Gherkin repeat policy](host-recovery-plan.md#strict-lint-for-repeat-prompts) allows a generic warning by default. `clew lint --strict` requires the warning, confirmation label and tooltip on protected actions. |
-| A chatbot needs to distinguish a failed action from a pending result. | [Planning response version 2](../planning.md#choose-a-planning-response-version) is the default. The contract and [host recovery examples](host-recovery-plan.md) explain how the host checks the original attempt and when a repeat requires consent. |
+| A chatbot needs to distinguish a failed action from a pending result. | [Planning response version 2](../README.md#choose-a-planning-response-version) is the default. The contract and [host recovery examples](host-recovery-plan.md) explain how the host checks the original attempt and when a repeat requires consent. |
 | Reviewing a shot could disrupt a user’s layout or repeat an action. | [Layout and playback regression checklist](layout-regressions.md) covers placement, visibility, row scrolling and Next during animation. |
 | A user may want only part of a walkthrough. | [Write one scenario per user goal](scenario-scope.md) and name reusable chunks in longer workflows. The effect of scenario length on matching remains unmeasured. |
 | Some scenarios should reach only certain features, such as the picker or tests. | [Tag a scenario with `@only:` or `@hide:`](scenario-visibility.md). See the [implementation and regression checks](scenario-visibility-plan.md#implementation-results). |

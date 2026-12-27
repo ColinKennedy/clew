@@ -405,7 +405,7 @@ folders. Put `output` outside that library. Evaluation uses snapshots under
 `output` and leaves the original files untouched until you explicitly apply a run.
 For several non-overlapping libraries, use a list such as
 `"scenarios": ["apps/editor/scenarios", "apps/viewer/scenarios"]`.
-ClewKit labels the snapshots `root-1`, `root-2`, and so on, in list order.
+Clew labels the snapshots `root-1`, `root-2`, and so on, in list order.
 The edit key `root-1/open_shot` identifies a pair in the first root.
 Changing the paths or their order requires a fresh baseline and output directory.
 Set `evaluator` to an argument list for your evaluator and, for an
@@ -422,14 +422,14 @@ For a list of roots, `scenario_directories` maps each label to its saved copy an
 the configuration file's directory.
 
 Return a JSON array
-of ClewKit evaluation rows on standard output, or set `result_file` to a
+of Clew evaluation rows on standard output, or set `result_file` to a
 relative path inside the output directory, such as `matrix.json`. A
 file-producing evaluator may exit 1 to indicate graded failures. Include
 a fixed `case` and `expected` route for each row, with `grade.passed`
 and `grade.end_state_ok` for outcome comparisons. Runs record each edit,
 the exact scenario bytes, outcome rows, and changes to discovery.
 If the adapter calls `run_matrix`, pass through the requested `tag`
-so the evaluator's own reports use it. ClewKit also labels its saved
+so the evaluator's own reports use it. Clew also labels its saved
 attempts with that tag. Prompt, weight, threshold, and guidance labels
 remain separate conditions. A changed batch tag does not change which
 baseline attempt a candidate is compared against.

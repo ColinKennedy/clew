@@ -206,7 +206,7 @@ at" line; slots match the `Examples` columns; chunk steps are consecutive; facts
 
 1. **Interpret the request.** Try the scenario's alternative phrases locally. In the default
    `classic` mode a configured Itemizer can split unmatched requests. The optional
-   [batch modes](docs/planning.md#choose-matching-over-mcp) split locally.
+   [batch modes](docs/README.md#choose-matching-over-mcp) split locally.
 2. **Retrieve** candidates at three levels: whole scenario, chunk, single step. Prefer the longest good match.
 3. **Check requirements:** compare each candidate's *requires* with the previous step's *results in*.
    - Requirements met: the candidate is valid.
