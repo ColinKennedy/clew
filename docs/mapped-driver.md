@@ -75,6 +75,9 @@ A restart creates a fresh planning session and checks the tools again.
 After a timeout, inspect the actual result before requesting another
 action. Never assume that a missing reply means the write failed.
 
-Missing state fields stop verification. For layout changes, multi-call
+Validation checks every requirement and result in the library. For
+`selected(shot=sh0040)`, map `observe.selection.shot` to the field that
+reports the selected ID. Map facts without arguments under `observe.facts`.
+A missing mapping stops startup. Missing state fields stop verification. For layout changes, multi-call
 actions, non-repeatable submissions or custom recovery, use a
 [Python driver](README.md#connect-the-driver).

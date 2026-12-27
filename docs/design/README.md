@@ -29,7 +29,8 @@ commands and animation timings belong to that app.
 ## What ships today
 
 - [ACP and MCP integrations](protocol-review.md) cover session routing, discovery,
-  forms, progress and the [configured driver](../mapped-driver.md). See the
+  forms, progress and the [configured driver](../mapped-driver.md). The driver
+  checks that every required and resulting fact has a state mapping. See the
   [implementation checks](../../plans/protocol-integrations.md).
 
 - [MCP plan subscriptions](../responses.md#subscribe-to-plan-changes-over-mcp)

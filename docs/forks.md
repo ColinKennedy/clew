@@ -156,9 +156,9 @@ async def run(store: SQLitePlanStore) -> None:
     )
     fork = wrap_fork(fork_session, hooks)
     resume = wrap_resume(resume_session, hooks, lambda chat: [], display)
-    result = await fork("parent", cwd="/studio")
+    result = await fork(session_id="parent", cwd="/studio")
     assert result.session_id in published
-    await resume(result.session_id, cwd="/studio")
+    await resume(session_id=result.session_id, cwd="/studio")
 
 
 with TemporaryDirectory() as folder:

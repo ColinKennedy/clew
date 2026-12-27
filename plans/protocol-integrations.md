@@ -207,7 +207,9 @@ work from the command line without writing a Python host adapter.
 - [x] Provide a validation command that checks the mapping against the
   scenario library and the app's discovered tools without dispatching
   actions. Report the target, tool and offending field. Check required
-  inputs and compatible types. Validate actual state at read time even
+  inputs and compatible types. Check that every required and resulting
+  fact has a compatible observation mapping, including the kind of record
+  in a selection. Validate actual state at read time even
   when an output schema is available. Reject missing observation support,
   unmapped widget changes and non-repeatable actions before execution.
 

@@ -108,6 +108,13 @@ The sample maps these fields in a single app workspace.
 | Check the selection | Read `get_ui_state` and map `selectedShot` to the shot selection and `selected(shot=…)` fact | `sh0050` means the requested selection is still unverified |
 | Check layout and locks | Map the same snapshot's `visible`, `collapsed` and `pins` to widget IDs, targets and pin scopes | An `all` pin on the shot list blocks selection |
 
+Startup checks every requirement and result against the configured
+observation fields. With `selection: {}` the [shot fixture](../../tests/test_protocol_integrations.py#L204)
+previously passed validation even though it could never report
+`selected(shot=sh0040)`. The same file now fails before launching the app.
+The error identifies the step, the read tool and `observe.selection.shot`.
+With that mapping present, the live read still has to supply the field.
+
 The driver needs a fresh observation before acting and independent
 evidence of the result afterwards. A successful tool reply alone cannot
 complete this step. An already selected sh0040 lets the

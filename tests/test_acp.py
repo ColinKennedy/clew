@@ -192,3 +192,28 @@ def test_acp_forms_require_explicit_support_and_keep_review_open() -> None:
     assert requests == ["elicitation/create"]
     assert tools.session.proposal and tools.session.proposal.bindings["shot"] == "sh0040"
     assert tools.session.state is None
+
+
+def test_keyword_only_and_opaque_session_methods(tmp_path: Path) -> None:
+    """Reject ambiguous positional IDs and forward explicit IDs to either signature."""
+    host = Chats(tmp_path / "opaque.db")
+    calls: list[str] = []
+
+    async def load(*, cwd: str, session_id: str) -> str:
+        calls.append(session_id)
+        return cwd
+
+    async def opaque(*args: object, **kwargs: object) -> str:
+        calls.append(str(kwargs["session_id"]))
+        return str(args[0])
+
+    async def run() -> None:
+        keyword = wrap_resume(load, host.hooks, lambda _: [], lambda *_: None)
+        forwarded = wrap_resume(opaque, host.hooks, lambda _: [], lambda *_: None)
+        assert await keyword(cwd="/studio", session_id="parent") == "/studio"
+        with pytest.raises(ValueError, match="session_id"):
+            await forwarded("/studio", "child")
+        assert await forwarded("/studio", session_id="child") == "/studio"
+
+    asyncio.run(run())
+    assert calls == ["parent", "child"]

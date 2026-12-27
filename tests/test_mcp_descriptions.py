@@ -197,6 +197,8 @@ def test_published_mcp_descriptions(version: int) -> None:
     assert expected and {tool.name for tool in tools} == expected
     for tool in tools:
         assert tool.description and tool.description.strip(), tool.name
+        assert tool.annotations is not None, tool.name
+        assert isinstance(tool.annotations.read_only_hint, bool), tool.name
         schema = tool.input_schema
         assert "ctx" not in schema.get("properties", {})
         for obj in [schema, *schema.get("$defs", {}).values()]:

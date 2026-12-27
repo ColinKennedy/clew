@@ -210,6 +210,7 @@ def test_mapping_refuses_incomplete_state_and_actions(tmp_path: Path) -> None:
     original = path.read_text()
     for old, new, error in (
         ("shot_list/row", "shot_list/other", "no matching action"),
+        ("selection: {shot: selectedShot}", "selection: {}", "pick-shot.*selected.*shot"),
         ("pins: pins", "pins: missing", "Missing observation"),
         ("key: shot_id", "key: unknown", "invalid arguments"),
     ):

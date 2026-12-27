@@ -50,6 +50,24 @@ class _Observation(_Fields):
     selection: dict[str, str]
     facts: dict[str, str] = Field(default_factory=dict)
 
+    def check_facts(self, step: Step) -> None:
+        """Check the shapes produced by _snapshot before allowing an app action."""
+        for fact in sorted(step.requires | step.results_in, key=str):
+            if not fact.args and fact.name in self.facts:
+                continue
+            if fact.name == "selected" and len(fact.args) == 1:
+                kind, _ = fact.args[0]
+                if kind in self.selection:
+                    continue
+                raise DriverError(
+                    f"{step.id}: {self.tool} cannot observe selected({kind}=…). "
+                    f"Map observe.selection.{kind} to the app's selected ID."
+                )
+            raise DriverError(
+                f"{step.id}: {self.tool} cannot observe {fact.name}. "
+                "Map a boolean fact or use a custom driver for parameterized facts."
+            )
+
 
 class _Action(_Fields):
     tool: str
@@ -89,6 +107,7 @@ class _Mapping(_Fields):
             raise DriverError(
                 f"{step.id}: expected a repeatable action with results and no layout changes"
             )
+        self.observe.check_facts(step)
         element, key = target.element_address
         name = str(Target(target.widget, element))
         rule = self.actions.get(name)
@@ -293,6 +312,8 @@ def mapped_session(path: Path) -> Iterator[PlanTools]:
             for step in scenario.steps:
                 if step.action or step.action_target or step.changes:
                     config.action(step)
+                else:
+                    config.observe.check_facts(step)
         planner = Planner(library, SearchIndex.build(library))
     params = StdioServerParameters(
         command=sys.executable if config.command == "python" else config.command,
