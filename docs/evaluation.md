@@ -609,12 +609,20 @@ tagged JSON files in the same `clew plot` command to compare additional runs.
 If you already ran a [refinement study](#refine-a-scenario-library), its comparison
 command and MCP tool open this same dashboard from the saved runs.
 
-## Monitor MCP refinement
+## Show progress while Clew tests edits
 
-With an MCP progress token, `propose_plan`, `revise_plan`, `start_refinement`
-and `refine_scenarios` report the start of matching or evaluation at zero.
-Supply a progress token on a `run_refinement` request to receive the
-baseline count (1) and an increasing count after each evaluated iteration.
-There is no fixed total because the agent can stop early. Omitting the token
-disables notifications. Progress lasts only for this request. For a plan
-waiting on a later event use [resource updates](responses.md#subscribe-to-plan-changes-over-mcp).
+If your agent tries three edits, how can you tell whether it’s still
+testing the original scenarios or has started checking the edits?
+
+Ask your MCP client to include a progress token with `run_refinement`.
+Clew reports **1** when it finishes testing the original scenarios,
+**2** after checking the first edit, and so on. It leaves the total
+open because the agent can stop early.
+
+With a token, `propose_plan` and `revise_plan` report **0** when Clew
+starts matching the request. `start_refinement` and `refine_scenarios`
+report **0** when testing begins.
+
+Without a token, Clew sends no progress messages. Updates stop when the
+call ends. To follow a plan that’s waiting for someone to save a file
+later, [subscribe to plan changes](responses.md#subscribe-to-plan-changes-over-mcp).

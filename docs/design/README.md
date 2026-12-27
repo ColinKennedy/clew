@@ -2,8 +2,8 @@
 
 [Generated records](runtime-data.md) covers SQLite identity checks across creation, pauses and approval.
 
-[Compare planning capabilities across native ACP, Clew MCP and the Python API](protocol-review.md#planning-capabilities-by-interface)
-to see what each interface supports and what the host supplies.
+[Should I use ACP, MCP or Python?](protocol-review.md#planning-capabilities-by-interface)
+Compare what an editor can show, what an agent can do and what the app must provide.
 
 [Durable conversations](durable-conversations.md) covers plan selection, storage,
 reopening, [read-only QML history](durable-conversations.md#read-only-qml-history),
@@ -28,10 +28,9 @@ commands and animation timings belong to that app.
 
 ## What ships today
 
-- [ACP and MCP integrations](protocol-review.md) cover session routing, discovery,
-  forms, progress and the [configured driver](../mapped-driver.md). The driver
-  checks that every required and resulting fact has a state mapping. See the
-  [implementation checks](../../plans/protocol-integrations.md).
+- [Connect an app’s existing tools](../mapped-driver.md) to run a walkthrough
+  without writing a Python driver. See [how Clew checks the result](protocol-review.md#how-clew-checks-a-click)
+  and [how to test a failed click](../../plans/protocol-integrations.md#check-what-happens-when-something-goes-wrong).
 
 - [MCP plan subscriptions](../responses.md#subscribe-to-plan-changes-over-mcp)
   let clients watch the progress summary or the full plan separately.
@@ -261,9 +260,8 @@ a splitter or judge. It still required review.
 
 ## Future work
 
-[ACP v2 plans and session synchronization](protocol-review.md#future-work-for-acp-v2)
-explains native checklists and lists interoperability tests to revisit
-when the specification is final. Implementation is deferred.
+[Could the editor show Clew’s checklist?](protocol-review.md#future-work-for-acp-v2)
+Revisit this when ACP v2 is final.
 
 ## Other design decisions
 

@@ -81,9 +81,12 @@ Start with the defaults for your own library. For larger libraries,
 Add the optional dependency with `uv add --editable "../clewkit[mcp]"`.
 In your host's server setup, pass the live app to `connect(app)` and call
 `clew.mcp_server.register_planning(server, tools)` with those tools.
-The standalone `python -m clew.mcp_server` serves authoring tools only.
-The host supplies the authenticated session and runs UI work on the
-appropriate thread.
+Your app checks who is signed in and runs screen changes on its UI thread.
+
+If your app already has MCP tools to act and read the screen, you can
+[connect them with a settings file](mapped-driver.md) instead. Start
+`python -m clew.mcp_server --driver driver.yaml` to serve planning tools.
+Without `--driver`, the standalone server helps you write scenarios.
 
 | User action | MCP call | What the host does |
 |---|---|---|
@@ -96,39 +99,55 @@ The example disables automatic execution. If you enable it, check for
 `auto_started` before prompting for approval. MCP step numbers start at 1.
 See [response fields](responses.md) and [planning settings](settings.md).
 
-## Ask for one missing input
+## Ask the user which file to open
 
-Forms are optional. By default `register_planning` exposes the usual
-`set_slots`, `supply_gap_input` and `answer_plan` tools. To add
-`ask_plan_input`, create `PlanForms(tools, choices)` from `clew.forms` and
-pass `forms=forms` to `register_planning(server, tools, forms=forms)`.
-Use one instance per authenticated session. For a card from a `PlanBook`,
-supply `book=book` to `PlanForms` and use the tools from `book.open(plan_id)`.
-The answer goes through the book's revision, state and operation checks.
-The host's thread-safe
-`choices(field)` rechecks access and supplies allowed strings each time.
-Return `None` to refuse a field or an empty sequence to allow free text.
-Never authorize a field that collects credentials or approves a transaction.
+If someone asks “Open a file” and the plan still needs a file ID, you
+can show a list of files they’re allowed to open. Choosing a file fills
+in the proposal. The user still gets to review it before anything runs.
 
-Call `ask_plan_input` with `{"field":"shot"}` for an unbound shot on a
-proposal. The MCP client handles the input-required result and retries
-with the returned state and answer. A client without form support receives
-the current plan, as does a client using a protocol older than MCP 2026-07-28.
-A cancelled form leaves the plan unchanged. Only one
-form can be open for five minutes per instance. On expiry, restart or a
-stale reply, refresh the card before asking again.
+Forms are optional. Without them, keep using `set_slots` for missing
+values, `supply_gap_input` for a text reply and `answer_plan` for a decision.
 
-`allow_running` on `PlanForms` accepts a boolean, defaults to false and
-lasts for the instance. True also permits the current ambiguous choice
-by slot name, `gap` for gap text and `resume` for a resume question.
-The host must explicitly allow those fields. Answers can advance work.
-Repeat and retry decisions always use the explicit confirmation controls.
+### Offer a form over MCP
 
-For an ACP v1 agent, await `clew.acp.ask_plan_input(forms, session_id,
-field, capabilities, send)` with the same coordinator. Pass client
-capabilities as a wire dictionary and an authenticated async
-`send(method, params)` returning the reply dictionary. ACP requires
-explicit `elicitation.form` support. Choose one presenter for each input.
+1. Import `PlanForms` from `clew.forms`. Write a function `choices(field)`
+   that checks the current user’s access and returns a list of allowed
+   strings. Return `None` to block a field. An empty list allows **any
+   text**, so use `None` when the user has no permitted choices.
+2. Create `forms = PlanForms(tools, choices)` once for each signed-in
+   session. Pass it to `register_planning(server, tools, forms=forms)`.
+   For a saved plan, get `tools` from `book.open(plan_id)` and pass
+   `book=book` to `PlanForms` so Clew checks the saved version too.
+3. Ask the agent to call `ask_plan_input` with the missing field’s name.
+   For the file picker, use `{"field":"file"}`. If `choices("file")`
+   returns `["doc040", "doc050"]`, the user can choose either ID.
+   The MCP client sends their answer back to Clew.
+
+Clew calls `choices` again when the answer arrives. Make it safe to call
+from a worker thread. If the plan or choices changed, refresh the plan
+and ask again. One form can stay open for up to five minutes. Cancelling
+leaves the plan unchanged. Clients without forms or using MCP versions
+before 2026-07-28 receive the current plan instead.
+
+### Decide when answers can run steps
+
+By default, `PlanForms` only fills missing values in a proposal. Setting
+`allow_running=True` for that instance lets an answer **advance a running
+plan**. Your `choices` function must also allow the specific field. Use the
+slot name to choose between records, `gap` for a text reply or `resume` to
+ask whether to continue. Keep explicit confirmation for repeating or
+retrying actions. Never use these forms for passwords or payments.
+
+### Ask from an ACP agent
+
+If your editor uses the Agent Client Protocol (ACP), the agent can ask
+the same question. Choose one place to ask so the user sees it once.
+Pass the same `forms` object to
+`await clew.acp.ask_plan_input(forms, session_id, field, capabilities, send)`.
+Here `capabilities` is the dictionary the editor sent when it connected.
+It must explicitly include `elicitation.form`. The async function
+`send(method, params)` uses that user’s connection and returns the
+editor’s reply as a dictionary.
 
 ## Ship your integration
 

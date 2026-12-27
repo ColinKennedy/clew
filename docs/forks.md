@@ -102,10 +102,14 @@ dependency of its own.
 
 The example uses a small stand-in for the client's two async methods.
 In the host, pass `client.fork_session` and either `client.load_session`
-or `client.resume_session`. Prefer `cwd=` and `session_id=`. The Python SDK puts `cwd` first on load
-and `session_id` first on fork and resume. Clew binds named parameters by
-signature. If the signature is opaque, pass `session_id=` explicitly. The wrappers forward all options and return the original
-response. The fork response must have a `session_id` attribute.
+or `client.resume_session`. Use `cwd="/studio"` and `session_id="chat-42"`
+so it’s clear which chat to open. The Python SDK puts the folder first
+when loading a chat and the chat ID first when resuming or forking one.
+If Clew can’t read the method’s parameter names, you must supply
+`session_id=` by name.
+
+Clew forwards your options and returns the original reply. A fork reply
+must include the new chat’s `session_id`.
 
 ```python acp_chat.py
 import asyncio

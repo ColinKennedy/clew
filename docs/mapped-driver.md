@@ -1,18 +1,50 @@
-# Connect a local MCP application
+# Use your app’s existing tools to run a walkthrough
 
-[Host reference](README.md#host-reference) · [Planning controls](chat.md#connect-mcp)
+Suppose an artist asks to open shot **sh0040**. Your app already has a
+tool that selects a shot and another that tells you which shot is selected.
+You can connect both to Clew in one small settings file and skip writing
+a Python driver.
 
-Use this adapter when your app exposes an action tool and a separate
-state read. The agent calls Clew's planning server. Clew calls the app
-through its own local stdio connection. An app that already implements
-these tools needs only scenarios and a trusted YAML file.
+Why does Clew need the second tool? A click can succeed while the wrong
+shot stays selected. Clew reads the selection after the click. If the
+app reports **sh0050**, the step stays unfinished. If the artist already
+selected **sh0040** before the step began, Clew skips the click.
+
+## Will this work with my app?
+
+Use this guide if Clew can start your app’s local Model Context Protocol
+(MCP) server and talk to it through standard input and output (stdio).
+The app needs to return fields Clew can read, such as a selected ID.
+Each action must be safe to repeat and take one tool call.
+
+Use a [Python driver](README.md#connect-the-driver) if a step needs
+several calls, rearranges panels, creates a new ID, or submits a job that
+must run only once. You can keep any driver you already use.
 
 ## Try the shot browser
 
-From the repository root, install the optional MCP dependencies with
-`uv sync --extra mcp`. Copy [examples/mapped](../examples/mapped) into a
-scratch directory. It contains a small local app, two shot IDs and one
-scenario. Save this complete mapping beside `browser.py`.
+The [sample folder](../examples/mapped) includes the app, a walkthrough
+and the settings file. Run these commands from the repository root with
+[uv](https://docs.astral.sh/uv/) installed.
+
+1. **Check the connection.** Run
+   `uv run --locked --extra mcp python -m clew.mcp_server --check-driver examples/mapped/driver.yaml`.
+   Clew starts the sample app, reads its state and exits without selecting
+   a shot. Expect “Mapping valid. Read app state without running actions.”
+2. **Try the whole walkthrough without an agent.** Run
+   `uv run --locked --extra mcp pytest -q tests/test_protocol_integrations.py::test_mapped_stdio`.
+   The test uses a temporary copy. It asks for sh0040, checks that nothing
+   changed before approval, approves the plan and checks the selected shot.
+
+**Only run settings files you trust.** Even the connection check starts
+the program named in the file. Keep passwords and tokens out of it.
+
+## Read the settings file
+
+Here is the complete [driver.yaml](../examples/mapped/driver.yaml).
+Start with the last three lines. When a step targets a row in the shot
+list, Clew calls `select_shot` with the row ID as `shot_id`. The
+`selection` line tells Clew where to find the answer in `get_ui_state`.
 
 ```yaml driver.yaml
 version: 1
@@ -31,53 +63,59 @@ actions:
     key: shot_id
 ```
 
-1. From that directory, run `python -m clew.mcp_server --check-driver driver.yaml`
-   with the environment's Python. Expect “Mapping valid. Read app state
-   without running actions.” This launches the app, checks the scenario
-   targets and tool schemas, reads state once and exits.
-2. Configure the agent's stdio server command as
-   `python -m clew.mcp_server --driver driver.yaml` in the same directory.
-   This mode exposes planning tools only. Omitting both flags keeps the
-   usual authoring server. The flags are mutually exclusive and cannot be
-   combined with `--save-to` or `--refinement-config`.
-3. Call `propose_plan` with
-   `{"request":"open shot in the shot list","bindings":{"shot":"sh0040"}}`.
-   Check for full coverage. The example keeps auto-run off and starts in
-   stepwise mode. Review the proposal before calling `approve_plan` with
-   `{"run_through":true}`. Read `show_plan` and check that `selected.txt`
-   contains sh0040.
-4. Create an empty file named `pinned` beside the mapping. Request sh0050.
-   The app must leave sh0040 selected. Remove the lock only at the user's
-   request. Read the current state again before continuing.
+For sh0040, Clew sends `{"shot_id":"sh0040"}` to `select_shot`. It then
+calls `get_ui_state` and checks that `selectedShot` is `"sh0040"`.
+If you remove the selection rule, Clew tells you which step it cannot
+check and stops before starting the app.
 
-## Map your app
+## Try it with an agent
 
-Treat the mapping like an executable. Even validation starts the named
-program and invokes its read tool. Use a host-controlled file and a
-trusted app that enforces access and pins on every write. The MCP caller
-cannot change the mapping. Keep secrets out of arguments and YAML.
+Set the agent’s working directory to the repository root. Give it this
+command to start Clew as a local MCP server.
 
-| Setting | Values and defaults |
+    uv run --locked --extra mcp python -m clew.mcp_server --driver examples/mapped/driver.yaml
+
+The agent can now call Clew’s planning tools. Clew starts the shot
+browser itself. You do not need to run the browser separately.
+
+| Try this | What to check |
 |---|---|
-| `version`, `scenarios` | Required integer 1 and scenario directory relative to the mapping. Use a dedicated library of repeatable actions. |
-| `command`, `args` | Required local executable and optional list of literal strings (default empty). `python` uses Clew's interpreter. The app starts in the mapping directory. |
-| `timeout` | Request timeout in seconds, greater than zero and at most 600. Default 30. |
-| `observe.tool` | Required read tool accepting no arguments. Return an object as structured content. |
-| `observe.visible`, `observe.collapsed`, `observe.pins` | Required dot-separated field paths. Return lists of widget IDs and a list of locks with `target` and `scope` (`layout` or `all`). Collapsed widgets also appear in visible. |
-| `observe.selection` | Required mapping from selection kinds to field paths. A string ID creates a selection and a selected fact. Explicit null clears it. Use an empty mapping for no selections. |
-| `observe.facts` | Optional mapping of fact names to boolean paths. True adds a fact without arguments. Defaults to empty. |
-| `actions` | Required mapping from `widget` or `widget/element` to a fixed `tool`. For a keyed row, `key` names the string argument receiving the bound row ID. Optional `arguments` supplies fixed scalar values and defaults to empty. |
+| Call `propose_plan` with `{"request":"open shot in the shot list","bindings":{"shot":"sh0040"}}`. | Read the proposed step. It should name sh0040. Nothing runs yet. |
+| After the user approves, call `approve_plan` with `{"run_through":true}`. | `show_plan` reports the plan is done. The app writes sh0040 to `examples/mapped/selected.txt`. |
+| Create an empty file named `pinned` in `examples/mapped`. Repeat the request for sh0050. | The file simulates a user locking the list. The app leaves sh0040 selected. |
 
-Settings last for the process or the Python `with mapped_session(path)`
-block from `clew.mcp_driver`. It yields a `PlanTools` instance. Restart
-to change mappings or reconnect. The app must preserve its own state.
-A restart creates a fresh planning session and checks the tools again.
-After a timeout, inspect the actual result before requesting another
-action. Never assume that a missing reply means the write failed.
+The sample remembers its selection on disk. Delete the sample’s
+`pinned` and `selected.txt` files to reset the exercise.
 
-Validation checks every requirement and result in the library. For
-`selected(shot=sh0040)`, map `observe.selection.shot` to the field that
-reports the selected ID. Map facts without arguments under `observe.facts`.
-A missing mapping stops startup. Missing state fields stop verification. For layout changes, multi-call
-actions, non-repeatable submissions or custom recovery, use a
-[Python driver](README.md#connect-the-driver).
+## Connect your own app
+
+Copy the settings file beside your scenarios. Replace the program,
+tool names and field names with the ones your app uses. The user can
+supply a shot ID. Only the settings file chooses which tool to call.
+Your app must check access and locks again when it acts, since someone
+can lock a list between the last check and the click.
+
+| Setting | What to put here |
+|---|---|
+| `version` | Use the number `1`. |
+| `scenarios` | The folder of walkthroughs, relative to the settings file. Clew checks every step in this folder. |
+| `command`, `args` | The local program and its list of arguments. The program starts in the settings file’s folder. `python` means the Python running Clew. Omit `args` for no arguments. |
+| `timeout` | How many seconds to wait for a reply. Default 30. Use a number greater than 0 and at most 600. |
+| `observe.tool` | A tool that takes no arguments and returns the current screen as an object in MCP’s `structuredContent` field. |
+| `observe.visible`, `observe.collapsed` | Names of fields that list open and collapsed panels. Include collapsed panels in both lists. Use dots for nested fields, such as `screen.visible`. |
+| `observe.pins` | The field listing user locks. Each entry needs a `target` and a `scope` of `layout` or `all`. Return `[]` for no locks. |
+| `observe.selection` | Pair each kind of selection with the field that holds its ID. Return `null` for no selection. Use `{}` if no steps need a selection. |
+| `observe.facts` | Optional. Pair a condition such as `logged_in` with a true/false field. Omit it if the walkthrough checks only selections. |
+| `actions` | For each `widget` or `widget/element`, name the `tool`. For a row, `key` names the argument that receives its ID as text. Optional `arguments` adds fixed strings, numbers or booleans. |
+
+## Restart or recover from a missed reply
+
+If a call times out, check what the app actually did before trying again.
+Restart Clew to reconnect or change the settings. Clew starts a new plan
+session and reads the app again. The app is responsible for saving its
+own state. In Python, `clew.mcp_driver.mapped_session(path)` provides the
+same connection and a `PlanTools` object for the duration of the `with` block.
+
+Use one of `--check-driver` and `--driver` at a time. Neither accepts
+`--save-to` or `--refinement-config`. Omit both driver flags to use the
+usual scenario authoring tools.
