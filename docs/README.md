@@ -162,6 +162,6 @@ app, show the problem to the user and let them decide whether to unpin.
 | Ship an integration | [Checklist](chat.md#ship-your-integration) · [Optional features](chat.md#host-integration-checklist) |
 | Display a plan | [Response fields](responses.md#choose-a-planning-response-version) · [Progress](responses.md#check-progress-or-receive-updates) · [MCP updates](responses.md#subscribe-to-plan-changes-over-mcp) |
 | Change how plans run | [Navigation and approval](settings.md) · [Matching](settings.md#choose-matching-over-mcp) · [Ranking](settings.md#configure-ranking-over-mcp) |
-| Follow the user | [Detours](progress.md) · [Manual actions](progress.md#follow-work-done-outside-the-plan) · [Saved views](progress.md#optional-host-setup-for-saved-views) |
+| Follow the user | [Pause and resume](progress.md#pause-and-resume) · [Manual actions](progress.md#follow-work-done-outside-the-plan) · [Saved views](progress.md#optional-host-setup-for-saved-views) |
 | Handle missing data or failed actions | [Wait for results](recovery.md#author-a-step-that-waits-for-external-results) · [Retry safely](recovery.md#recover-an-action-without-repeating-it) |
 | Keep plans across sessions | [SQLite and plan IDs](storage.md) · [Fork a chat](forks.md) · [ACP](forks.md#connect-an-acp-client) · [MCP](forks.md#finish-a-chat-fork-over-mcp) |

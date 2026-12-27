@@ -167,7 +167,7 @@ clarification remains a normal tool response.
    existing clients to select version 1 explicitly.
 2. Test each command followed by both reads. Compare snapshots, current
    issues, question IDs, step numbers and actual driver calls. Check
-   cancellation, mixed coverage, detours, denied-plan isolation, stale
+   cancellation, mixed coverage, pauses, denied-plan isolation, stale
    answers, repeat confirmation and failures before and after dispatch.
 3. Exercise the [QML card](../src/clew/qt/qml/ClewKit/PlanCard.qml)
    and [step controls](../src/clew/qt/qml/ClewKit/PlanStep.qml) through

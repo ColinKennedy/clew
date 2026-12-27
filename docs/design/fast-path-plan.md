@@ -49,7 +49,7 @@ The [completed follow-up](fast-path-accuracy.md) tested the four ideas below. Th
 
 All 21 remaining misses on the original 75 stopped at matching. Four ask about frames. Three each involve playback, adding notes and reading notes. Two each involve task changes and submitting jobs. Four others cover opening a shot or project, opening a version and checking status.
 
-- **Read-only questions.** Recognize who or what owns the result. “Can I see this version's comments?” still fails, while “display the comments on this version” works. Check the exact version after a detour.
+- **Read-only questions.** Recognize who or what owns the result. “Can I see this version's comments?” still fails, while “display the comments on this version” works. Check the exact version after a screen change.
 - **Frame questions.** Distinguish the first and last frame, the number of frames and the frame rate. Only claim results the host actually shows.
 - **Edits.** Keep the destination and the requested text separate. Never guess the body or turn a question into a write. Keep testing each new phrasing against a changed ID, an unsupported second action and a cancellation.
 - **Retest on new requests.** Keep this suite for regression checks. Before choosing a default, have someone else write new pairs without seeing the supported word combinations.
@@ -156,7 +156,7 @@ The [final 12 cases](../../benchmarks/splitter/fast_path/final.feature) were add
 - [x] Locate the existing reverse lookup in `Library.producers` and bounded prerequisite search in `curated_fill`.
 - [x] Test a known destination with explicit shot and latest-version facts. Check which steps can be skipped from different starting screens.
 - [x] Carry the requested shot, version and scope through each prerequisite. Ask when the host cannot establish a required relationship.
-- [x] Recheck after a detour. Reject cycles, violations of pins, rejected steps and partial workflows that drop a clause.
+- [x] Recheck after a screen change. Reject cycles, violations of pins, rejected steps and partial workflows that drop a clause.
 - [x] Measure search cost as the library grows and more steps can produce the same result. Track candidate counts and depth.
 
 ## 6. Compare the routes

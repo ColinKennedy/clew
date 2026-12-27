@@ -96,7 +96,7 @@ current code. See the [layout and playback checklist](docs/design/layout-regress
 - **GapFiller** — Host plugin that handles an uncovered goal or missing fact.
 - **GapFillResult** — Host outcome used alongside checks of observable facts.
 - **Session** — Coordinates planning, tracking and gap filling across turns.
-- **Turn** — Host direction to continue, detour, resume, replace or abandon.
+- **Turn** — Host direction to continue, pause, resume, revise, replace or abandon.
 - **PlanTracker** — Observes the host to choose the next action or pause.
 - **pin_conflicts** — Rechecks a step against live pins before a delayed action runs.
 - **TrackerState** — Mutable progress for one run, including inserted steps.
@@ -110,7 +110,7 @@ current code. See the [layout and playback checklist](docs/design/layout-regress
 - **TrackingConfig** — Sets runtime rules for asking, waiting and repairing a plan.
 - **ask_threshold** — Maximum widget changes allowed per step without asking.
 - **Async fact** — Condition expected later so the tracker knows to wait.
-- **Detour** — Temporary change of task that preserves the active plan.
+- **Pause** — Suspend execution and keep progress until the user resumes.
 - **Resume** — Rechecks live conditions before continuing a paused route.
 
 ### Interactive playback · C8

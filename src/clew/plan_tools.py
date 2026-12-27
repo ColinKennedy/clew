@@ -399,7 +399,7 @@ def _gaps_json(
 
 
 def _waiting_issues(state: TrackerState) -> list[dict[str, object]]:
-    """Report a pending observation while waiting or on a detour, never after arrival."""
+    """Report a pending observation while waiting or paused, never after arrival."""
     def location(index: int) -> dict[str, object]:
         planned = state.steps[index].planned
         details: dict[str, object] = {"step": index + 1, "ref": planned.ref}
@@ -678,7 +678,7 @@ class PlanTools:
     @traced("clew.planning.configure_auto_continue")
     @_view_change
     def configure_auto_continue(self, auto_continue_after_wait: bool) -> dict[str, object]:
-        """Set whether external results automatically resume an approved, undetoured wait."""
+        """Set whether external results automatically resume an approved wait unless paused."""
         if type(auto_continue_after_wait) is not bool:
             raise ToolFailure("auto_continue_after_wait must be a boolean")
         with self.session.lock:
@@ -896,8 +896,8 @@ class PlanTools:
 
     @_plan_call
     def continue_at_step(self, step: int) -> dict[str, object]:
-        """Continue the plan at step N (1-based) from wherever the user is now, even after
-        a detour. Earlier pending steps are skipped; only what step N needs is fixed."""
+        """Continue the plan at step N (1-based) from wherever the user is now.
+        Earlier pending steps are skipped; only what step N needs is fixed."""
         try:
             with self.session.lock:
                 state = self.session.state

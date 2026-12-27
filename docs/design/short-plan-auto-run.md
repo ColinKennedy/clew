@@ -22,7 +22,7 @@ the review flow explicitly set the limit to zero. A separate runtime test
 checks the new default and the unchanged behavior of another session.
 
 The headless tests cover running one or several steps, pausing at a personal
-action or an unresolved slot and resuming after a detour. The host's
+action or an unresolved slot and resuming after a pause. The host's
 `test_strong_single_step_runs_from_chat_and_mcp` verifies the ORBIT request
 through ordinary chat and the MCP-backed `/plan` flow after changing projects.
 host declares the original wording as a phrase for its curated ORBIT
@@ -53,4 +53,4 @@ The QML regression selects ORBIT and stops with the card on step two when
 that step requires a manual action. A normal two-step request finishes
 without a card, and Ctrl-click completes the six-step numbered-shot
 proposal. Headless tests verify that run-through preserves accepted progress
-when approving a revision after a detour.
+when approving a revision after a pause.

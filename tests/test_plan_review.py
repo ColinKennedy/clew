@@ -1,4 +1,4 @@
-"""Propose, reject steps, re-plan, approve, and continue at a step after a detour."""
+"""Propose, reject steps, re-plan, approve, and continue at a step after a pause."""
 
 from __future__ import annotations
 
@@ -286,7 +286,7 @@ def test_approve_or_revise_without_a_proposal_fails(
         session.revise([0])
 
 
-# ----------------------------------------------------------------------------- detours
+# ----------------------------------------------------------------------------- pauses
 
 
 def facts_driver(facts: set[Fact]) -> tuple[SimpleNamespace, list[str]]:
@@ -310,8 +310,8 @@ def chain_plan() -> Plan:
     return Plan(tuple(names), tuple(steps), 0.0)
 
 
-def test_stepwise_user_action_survives_detour_and_round_trip() -> None:
-    """Preserve a pending personal action across a detour and serialization."""
+def test_stepwise_user_action_survives_pause_and_round_trip() -> None:
+    """Preserve a pending personal action across a pause and serialization."""
     facts: set[Fact] = set()
     driver, ran = facts_driver(facts)
     session = Session(
@@ -328,7 +328,7 @@ def test_stepwise_user_action_survives_detour_and_round_trip() -> None:
     state = session.state
     assert state is not None
     session.state = state.from_dict(state.to_dict())
-    session.tracker.pause(session.state, "detour")
+    session.tracker.pause(session.state, "pause")
     facts.add(Fact.of("unrelated"))
     session.turn(Turn.RESUME)
     assert session.state.current == 1
@@ -363,8 +363,8 @@ def test_stepwise_rechecking_a_form_does_not_execute_the_dependent_action() -> N
     assert ran == ["sb"]
 
 
-def test_stepwise_explicit_job_gap_waits_and_offers_resume_after_detour() -> None:
-    """Offer to resume after an external job completes during a detour."""
+def test_stepwise_explicit_job_gap_waits_and_offers_resume_after_pause() -> None:
+    """Offer to resume after an external job completes during a pause."""
     facts: set[Fact] = set()
     driver, ran = facts_driver(facts)
     finished = Fact.of("finished", job="current")
@@ -377,7 +377,7 @@ def test_stepwise_explicit_job_gap_waits_and_offers_resume_after_detour() -> Non
     session.advance()
     state = session.state
     assert state and state.status is PlanStatus.WAITING
-    session.tracker.pause(state, "detour")
+    session.tracker.pause(state, "pause")
     facts.add(finished)
     session.tracker.tick(state)
     assert cast(PlanStatus, state.status) is PlanStatus.OFFERED
@@ -408,8 +408,8 @@ def test_stepwise_repair_stops_before_the_requested_action() -> None:
     assert ran == ["sa", "sa", "sb"]
 
 
-def test_continue_at_step_after_a_detour_repairs_only_what_the_step_needs() -> None:
-    """Repair only the requested destination's prerequisites after a detour."""
+def test_continue_at_step_after_a_pause_repairs_only_what_the_step_needs() -> None:
+    """Repair only the requested destination's prerequisites after a pause."""
     facts: set[Fact] = set()
     driver, ran = facts_driver(facts)
     asked: list[frozenset[Fact]] = []
@@ -425,9 +425,9 @@ def test_continue_at_step_after_a_detour_repairs_only_what_the_step_needs() -> N
     session.state = session.tracker.start(chain_plan())
     session.tracker.tick(session.state)  # step 1 and step 2 run
     session.tracker.tick(session.state)
-    session.turn(Turn.DETOUR)  # the user wanders off to another screen
+    session.turn(Turn.PAUSE)  # the user wanders off to another screen
     assert session.state.status is PlanStatus.PAUSED
-    facts.clear()  # the detour broke everything the first steps made true
+    facts.clear()  # the user cleared the previous selections
     asked.clear()
 
     events = session.jump_to(3)
@@ -749,7 +749,7 @@ def test_discarding_a_revision_leaves_the_plan_paused_and_resumable(
     assert cast(PlanStatus, session.state.status) is PlanStatus.DONE
 
 
-def test_rejecting_a_finished_step_can_run_a_correction_after_a_detour(
+def test_rejecting_a_finished_step_can_run_a_correction_from_another_screen(
     library: dict[str, Scenario], index: SearchIndex
 ) -> None:
     """Allow a correction to completed work after the user wanders away."""
@@ -760,7 +760,7 @@ def test_rejecting_a_finished_step_can_run_a_correction_after_a_detour(
     assert session.state is not None and session.state.status is PlanStatus.DONE
     ran = [step.id for step in driver.executed]
     assert ran == ["pick-version", "read-status", "play-version"]
-    session.turn(Turn.DETOUR, "show my tasks")
+    assert session.turn(Turn.PAUSE) == []
     driver.state = replace(driver.state, visible=frozenset({"chat"}))
     tools = PlanTools(session, response_version=1)
 
@@ -783,14 +783,14 @@ def test_rejecting_a_finished_step_can_run_a_correction_after_a_detour(
     ]
 
 
-def test_revising_a_running_plan_works_after_a_detour(
+def test_revising_a_running_plan_works_after_a_pause(
     library: dict[str, Scenario], index: SearchIndex
 ) -> None:
-    """Revise a running plan against the post-detour UI."""
+    """Revise a running plan against the post-pause UI."""
     session, driver = running_session(library, index)
     session.propose("x")
     session.approve()
-    session.turn(Turn.DETOUR, "show me my tasks")  # the user wanders off
+    session.turn(Turn.PAUSE)  # the user wanders off
     driver.state = ObservedState(visible=frozenset({"chat"}))  # and the screen changed
     proposal = session.revise([2], "wrong step")
     driver.bad = ""
@@ -800,14 +800,14 @@ def test_revising_a_running_plan_works_after_a_detour(
     assert proposal.revision == 1
 
 
-def test_revising_ui_preference_after_detour_keeps_completed_work(
+def test_revising_ui_preference_after_pause_keeps_completed_work(
     library: dict[str, Scenario], index: SearchIndex
 ) -> None:
-    """Preserve completed work when changing UI preferences after a detour."""
+    """Preserve completed work when changing UI preferences after a pause."""
     session, driver = running_session(library, index)
     first = session.propose("x")
     session.approve()
-    session.turn(Turn.DETOUR, "show my tasks")
+    session.turn(Turn.PAUSE)
     driver.state = replace(
         driver.state,
         visible=frozenset({"chat", "shot_detail"}),
@@ -1164,7 +1164,7 @@ def test_revising_an_uncovered_request_preserves_each_explicit_record(rejected: 
     )
     library = {scenario.name: scenario}
     planner = make_planner(library, SearchIndex.build(library))
-    # A detour left a previously opened report visible. Each new area changes which
+    # The user left a previously opened report visible. Each new area changes which
     # report the user will see, so the new route must open it before reading the summary.
     observed = ObservedState(selection={"area": "elsewhere", "report": "old"})
     driver = FakeDriver(observed)

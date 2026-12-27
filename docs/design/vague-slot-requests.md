@@ -69,5 +69,5 @@ The run was not traced, so the exact split of the 11 seconds is unknown.
   or “any shot except sh0040” needs more information.
 - `Session.propose` leaves the choice open. A user can type the project
   and shot in either order. An example value never supplies this choice.
-- A detour to a different record pauses dependent work. Restore the
+- Selecting a different record pauses dependent work. Restore the
   selected record or replan. A jump cannot bypass a missing choice.

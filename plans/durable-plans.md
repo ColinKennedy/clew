@@ -492,14 +492,14 @@ network access is necessary.
 |---|---|
 | test_plan_review, test_deferred_slots | Unbound, example, typed and resolved slots, correction, approval, denied and reapproved plans, discard a revision and recover its parent |
 | test_short_plan_auto_run | Zero, one, exact limit, over limit, uncertain match, completed quiet run, interruption and a second request |
-| test_c3, test_c5, test_gap_issues | Skip, manual action, adaptation, inserted prerequisite, pending gap, missing input and broken requirements after detour |
+| test_c3, test_c5, test_gap_issues | Skip, manual action, adaptation, inserted prerequisite, pending gap, missing input and broken requirements after a screen change |
 | test_plan_views, test_render_history, test_step_layouts | Original and preview views, repeat restoration, deleted target, pin, layout choice, collapsed panel, revision and prior job |
 | test_repeat_guard | Before/after dispatch, unknown outcome, same/different inputs, receipt reuse, stale decision, two workers and lost acknowledgement |
 | test_external_waits, test_authored_wait_unittest | Completion while away, failed job, unrelated event, background plan, stale revision, no automatic dispatch on load |
 | test_plan_response, test_mcp_plan_resources, test_tool_issues | Read and subscribe over a new connection, durable ID, compact/full agreement, no replay of old events |
 | test_request_issues, test_route_issues | Uncovered intent, pin, invalid record, archived rejection and no prefix execution |
 | test_qml_plan_card and QML-test test_plan_review | Render old revisions and pending controls, inspect tips, click Keep paused, prevent duplicate jobs |
-| QML-test test_return_to_work, test_detours, test_visibility | Close and relaunch, restore actual controls, check live pins, selected IDs, expanded and collapsed widgets, resume after a detour |
+| QML-test test_return_to_work, test_detours, test_visibility | Close and relaunch, restore actual controls, check live pins, selected IDs, expanded and collapsed widgets, resume after a pause |
 | test_telemetry, test_offline | Trace storage and plugin calls without contents, no network, no downloads |
 | New store contract tests | Isolation, concurrent writes, loss of storage, malformed data, migration, delete/recreate, no-store parity |
 

@@ -27,7 +27,7 @@ Run each row with the same starting layout and the same request to open a shot.
 | Starting condition | Expected result |
 |---|---|
 | App placed the panels, no pins | Follow the suggested layout once. Repeating the step causes no extra move. |
-| User placed the panels, no pins | Preserve their positions through reopening and a detour. Report no pins. |
+| User placed the panels, no pins | Preserve their positions through reopening and a screen change. Report no pins. |
 | User moved unrelated notes | Placing versions leaves notes where the user put them. |
 | Only a temporary move would make room | Test yes and no. Only yes permits the move. Both retain the preferred spot. |
 | Layout pin on the list, details, or both | No move, resize, hide, collapse, tab or split changes a protected panel. Selection still works. |
@@ -54,7 +54,7 @@ partial selection change.
 - Check that a scenario can collapse a panel until the user reopens it.
   Exclude optional changes declined via `ObservedState.kept_open` from
   change counts and prompts. Keep required targets visible.
-- Move a panel without changing its visibility. Repeat after a detour in
+- Move a panel without changing its visibility. Repeat after a screen change in
   chat and playback. A blocked expansion must leave layout and selection intact.
 
 ## F3. Reveal only the hidden part of a row
@@ -86,7 +86,7 @@ partial selection change.
 
 Run `uv run pytest tests/test_c3.py tests/test_c8_player.py` for the
 [tracker](../../tests/test_c3.py) and [player](../../tests/test_c8_player.py).
-For host changes, repeat the review and detour through direct and MCP
+For host changes, repeat the review and resume checks through direct and MCP
 drivers with a scripted agent. Watch both uninterrupted and interrupted
 scrolls in the host's playback UI. Record the observed results separately
 from the expected behavior above.

@@ -34,7 +34,7 @@ as deferred only when the user has delegated the choice.
 The API exposes the pending choice through `proposal.plan.deferred_slots`.
 MCP exposes unresolved delegated slots as `deferred_slots`, and `unbound`
 shows the first step that needs each value. Once resolved, the plan keeps
-the same value across downstream steps, waits, detours and jumps. The
+the same value across downstream steps, waits, pauses and jumps. The
 tracker verifies the concrete step's results against the observed UI.
 
 ## Bind records that will be created during the plan
@@ -95,7 +95,7 @@ plan and continue only the focused plan. Automatic continuation is opt-in.
 Use `configure_auto_continue` with the boolean `auto_continue_after_wait`
 to set the session's preference. `false` (the default) offers to resume after
 the host observes an external result. `true` automatically accepts that offer
-for the approved waiting plan. A detoured plan still asks before resuming.
+for the approved waiting plan. A paused plan still asks before resuming.
 The setting applies to current and future plans until changed or the session
 ends. The plan card shows the same setting as a checkbox.
 
@@ -113,7 +113,7 @@ prerequisites. The original step numbers stay the same. A producer runs
 only when its own requirements are met, and normal pin and layout checks
 apply. When no producer is ready, the plan waits. If the record arrives
 from outside the plan, call `Session.advance()` when the host observes the
-change. After a detour, resume the plan to recheck from the current view.
+change. After a pause, resume the plan to recheck from the current view.
 
 Once the readiness facts are observed, the session retries the gap filler
 with current pins and verifies the gap's requested facts against fresh

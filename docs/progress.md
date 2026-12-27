@@ -4,22 +4,27 @@
 
 Use [manual progress](#follow-work-done-outside-the-plan) when people act on their own. To restore a screen, run the [saved view example](#optional-host-setup-for-saved-views) beside [`adopter.py`](chat.md#add-chat). For panel preferences, see [layouts](#let-the-user-prefer-a-layout).
 
-## Resume after a detour
+## Pause and resume
 
 Keep the same session while the user works. If they change screens, simply
 advance. Fresh observation and repair do not depend on classifying chat
-messages. Hosts that also want explicit pause and resume can route an unrelated message
-through `session.turn(Turn.DETOUR, message)` and a return through
-`session.turn(Turn.RESUME)`. A chat classifier can return `Turn.REVISE`
-for a correction to the same task, including after a detour. Route it to
-`revise_plan` with the correction and any rejected step numbers. If the
+messages. To suspend execution, call `session.turn(Turn.PAUSE)` before the
+host handles an unrelated request. The host owns that request. ClewKit
+keeps the plan and excludes panel changes made while paused from layout
+suggestions. Call `session.turn(Turn.RESUME)` to continue from the live UI.
+An awaited result can offer to resume but cannot restart a paused plan.
+
+Pausing does not invoke `GapFiller`.
+For an unclear message, `session.classify(message)` defaults to `Turn.PAUSE`.
+For a correction to the same task, a classifier can return `Turn.REVISE`.
+Route it to `revise_plan` with the correction and any rejected step numbers. If the
 host interprets the correction, pass the full ordered `revised_intents`,
 including unchanged intents. The user can review the revision before
 approving it. For an unresolved gap, pass a text reply to
 `session.supply_gap_input` or call `session.recheck_gap()` after a form
 changes the app.
 
-**Detours are expected.** `jump_to(index)` (0-based) continues at any step
+`jump_to(index)` (0-based) continues at any step
 from whatever the screen shows now, even after the user left the plan for
 several turns. It skips earlier pending steps, re-observes the app, and fixes
 only what that step needs, by a curated step, your gap filler or a question.
@@ -61,7 +66,7 @@ hold. Personal actions need explicit results. A later result alone never
 proves an earlier action. Verified steps retain their progress if the user
 changes screens. Execution still checks the requirements of remaining steps.
 
-Review, detours and open questions suspend this check. Independent steps can
+Review, pauses and open questions suspend this check. Independent steps can
 finish during a native wait. A result observed before the wait begins can
 complete that step. Once the wait starts, follow the
 [external wait settings](recovery.md#author-a-step-that-waits-for-external-results).
@@ -104,7 +109,7 @@ configured that export", call `restore_plan_view(step=3)` if 3 is saved.
 The host saves the selection, export format and page range, dock
 positions and which panels are expanded or collapsed. It keeps the
 submitted job and its current status outside the saved view. A job that
-finished during the detour stays finished. The plan still shows step 5
+finished while the user was away stays finished. The plan still shows step 5
 as completed. Restoring again has the same effect.
 
 If the user explicitly asks to run step 4 again, `continue_at_step`

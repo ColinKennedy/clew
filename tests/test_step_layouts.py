@@ -205,7 +205,7 @@ def test_the_range_ends_when_a_later_step_changes_the_panel(tmp_path: Path) -> N
     assert "notes" not in again.open
 
 
-def test_continuing_inside_the_range_after_a_detour_uses_the_layout(tmp_path: Path) -> None:
+def test_continuing_inside_the_range_after_a_screen_change_uses_the_layout(tmp_path: Path) -> None:
     """Recover saved placement when resuming inside its applicable range."""
     _save_notes_from_step_3(tmp_path)
     run = Run(tmp_path).advance()
@@ -252,8 +252,8 @@ def test_a_revised_plan_remembers_what_the_user_changed(tmp_path: Path) -> None:
     assert found == {WidgetChange(HIDE, "notes"), WidgetChange(SHOW, "reports")}
 
 
-def test_saved_changes_need_no_question_and_survive_a_detour(tmp_path: Path) -> None:
-    """A step normally drops hide and collapse after a detour, and asks about many changes."""
+def test_saved_changes_need_no_question_and_survive_a_screen_change(tmp_path: Path) -> None:
+    """After a screen change, steps drop hide and collapse and ask about many changes."""
     run = Run(tmp_path).advance(2)
     run.driver.user(show=["a", "b", "c", "d"], hide=["projects"], collapse=["chat"])
     assert len(run.review()[1]) == 6
@@ -266,8 +266,8 @@ def test_saved_changes_need_no_question_and_survive_a_detour(tmp_path: Path) -> 
     assert "chat" in again.driver.state.collapsed and "projects" not in again.driver.state.visible
 
 
-def test_a_saved_hide_survives_a_detour_that_drops_the_authored_one(tmp_path: Path) -> None:
-    """Preserve a saved hide when a detour removes the original instruction."""
+def test_a_saved_hide_survives_a_screen_change_that_drops_the_authored_one(tmp_path: Path) -> None:
+    """Preserve a saved hide when a screen change removes the original instruction."""
     library = _library(s2=(WidgetChange(HIDE, "sidebar"),))
     run = Run(tmp_path, library).advance(2)
     run.driver.user(collapse=["chat"])
@@ -454,14 +454,16 @@ def test_a_panel_opened_after_a_gap_was_filled_is_offered(tmp_path: Path) -> Non
     assert run.review() == {0: (WidgetChange(SHOW, "notes"),)}
 
 
-def test_panels_opened_by_an_ai_detour_are_not_offered(tmp_path: Path) -> None:
-    """Exclude AI detour panels from user preferences."""
+def test_panels_opened_while_paused_are_not_offered(tmp_path: Path) -> None:
+    """Exclude panels opened during unrelated work from user preferences."""
     run = Run(tmp_path).advance(3)
     run.driver.user(show=["notes"])
-    run.filler.act = lambda: run.driver.user(show=["generated"])
-    run.session.turn(Turn.DETOUR, "show me the calendar")
-    run.driver.user(show=["reports"])
+    run.session.turn(Turn.PAUSE)
+    run.driver.user(show=["calendar"])
+    assert {c.widget for group in run.review().values() for c in group} == {"notes"}
+    run.driver.user(show=["mail"])
     run.session.turn(Turn.RESUME)
+    run.driver.user(show=["reports"])
     assert {c.widget for group in run.review().values() for c in group} == {"notes", "reports"}
 
 

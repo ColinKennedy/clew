@@ -93,8 +93,8 @@ step at a time. Or just keep using the app as usual. As your app
 [reports what changed](docs/progress.md#follow-work-done-outside-the-plan),
 Clew automatically checks off the steps it can verify.
 
-You can rearrange panels, revisit earlier steps or take a detour at any
-time. When you resume, Clew checks what’s on screen and adapts the next
+You can rearrange panels, revisit earlier steps or [pause the plan](docs/progress.md#pause-and-resume)
+at any time. When you resume, Clew checks what’s on screen and adapts the next
 step to your current layout, respecting pinned controls.
 
 If three groups match “the team,” Clew can tell your app what’s missing

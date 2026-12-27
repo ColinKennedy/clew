@@ -88,7 +88,7 @@ measurement, CI can run with clewkit switched off as a baseline. That's a test s
 
 clewkit has no opinion on AI providers. Each AI job is its own plugin, and the host may supply, replace or omit
 every one: `Itemizer` (split a request), `Judge` (tiebreaker), `TurnClassifier` (label a message sent during a
-plan; without one it is a detour) and `GapFiller` (host-provided, normally a strong model). One object can
+plan; unclear messages default to pause) and `GapFiller` (host-provided, normally a strong model). One object can
 be both Itemizer and Judge. clewkit doesn't need to know about ACP. The host implements these
 plugins using its ACP agent.
 
@@ -231,7 +231,7 @@ at" line; slots match the `Examples` columns; chunk steps are consecutive; facts
 Keyword and meaning indexes are built once per release and shipped as files. No GPU is needed, and it must run well on
 small VMs. Keep AI calls few. Measure planning and host execution separately when diagnosing delays.
 
-## Plan tracking and detours
+## Plan tracking and pauses
 
 The chat is a sidecar. Users wander off mid-plan, especially while waiting on something slow. The plan tracks
 **what must be true**, not a step counter. Each turn, compare the plan with the user's real UI state:
@@ -245,17 +245,16 @@ The chat is a sidecar. Users wander off mid-plan, especially while waiting on so
 
 Choose between adapting and asking based on how many widgets would change.
 
-**Detours are a core requirement, not an edge case.** A user may run a few steps, wander to any
+**Resume from any screen.** A user may run a few steps, wander to any
 other screen, and later say "continue at step 5" even though their view is not what step 4 left
 behind. The plan must accept that from any state: it keeps its place, re-observes the screen, and
 fixes only what step 5 needs (curated fill step first, then the host's gap-filler, or a question).
 It never demands the user return to a "correct" screen. Every new plan-tracking feature
-(propose/revise, jump, resume) must work after a detour; add a test for that.
+(propose/revise, jump, resume) must work after a screen change; add a test for that.
 
-Detours are a first-class feature (PLAN.md C6). During an active plan, each new chat message is classified as
-continue, detour, resume, new plan or abandon. A detour (often an unrelated request rendered via A2UI) pauses the
-plan without abandoning it. Resuming re-observes the screen, skips steps already done, re-satisfies requirements
-the detour broke, and adapts the next step into the current view.
+The host can pause a plan while handling unrelated requests independently. A pause never
+invokes the gap filler. An external result can offer to resume a paused plan. Only the user
+can restart it. Resume checks the current screen and repairs missing requirements.
 
 ## Plan review: propose, reject, retry
 
@@ -404,7 +403,7 @@ See [the evaluation guide](docs/evaluation.md).
   5. everything (tips, explanations, widget layouts)
 - **Deviation score:** edit distance between the agent's step-ID sequence and the expected one. It's exact and free.
   Use an AI judge only for AI-generated steps.
-- **Detour tests:** inject a user detour mid-plan and check that the plan recovers sensibly.
+- **Resume tests:** change screens mid-plan and check that the plan recovers sensibly.
 - **Weight tuning:** save each factor's rankings to disk (a CI-only cache, never shipped or run in the user
   runtime). Sweep weight combinations over the cache with no new AI calls. Grade each step as if the earlier steps
   went the expected way. Then run full end-to-end agent tests on only the best few weight sets.
@@ -432,7 +431,7 @@ calls follow the MCP convention, `tools/call <tool>`, with `mcp.method.name`, `g
 `gen_ai.operation.name`. Attribute keywords use `_` for `.` (`clew_path=...` sets `clew.path`).
 
 **A span is required for:**
-1. **Anything linked to a user's intent.** Each request, chat turn (continue, detour, resume, new
+1. **Anything linked to a user's intent.** Each request, chat turn (continue, pause, resume, revise, new
    plan, abandon), answer to a question, user action on the bridge, MCP or agent tool call, and
    each plan, tick and step execution that follows from one. If a person or an agent asked for it,
    it gets a span, and the work it triggers nests under it.

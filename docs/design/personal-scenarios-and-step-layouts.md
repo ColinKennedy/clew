@@ -50,7 +50,7 @@ and avoid this case. Copied files do not.
 Saving a layout has these limits today:
 
 - The tracker respects the user's screen while a plan runs. It drops authored
-  `hide` and `collapse` changes after a detour. Nothing carries over to the
+  `hide` and `collapse` changes after a screen change. Nothing carries over to the
   next run.
 - `ObservedState` reports which widgets are visible, collapsed, pinned or kept
   open. It does not report where they are, so ClewKit cannot tell that a panel
@@ -97,7 +97,7 @@ planner is built:
 - If different steps share a phrase, only the higher priority keeps it.
 - Rejecting a step also bans its copies for that request.
 - A pin on a widget that the preferred layout would change brings back the
-  step's own layout. This also applies to steps inserted after a detour.
+  step's own layout. This also applies to steps inserted after a screen change.
 
 We considered picking the preferred copy after planning. It needed separate
 handling for bound values, phrases, revisions and inserted steps, so we settled
@@ -149,10 +149,10 @@ similar user scenarios would be a reason to measure again.
   scenario copied into the user's folder, whichever copy has priority.
 - Setting a priority for a user's scenario fails. The ranking config and
   `configure_ranking` reject one, and a tag in the user's file has no effect.
-- Pins, rejections and a step inserted after a detour are covered.
+- Pins, rejections and a step inserted after a screen change are covered.
 
 Turning off the bonus fails the tie tests. Turning off the pin fallback fails
-the pin and detour tests.
+the pin and screen change tests.
 
 The first version kept an inline function on the planner. That broke the parallel
 evaluation matrix, which pickles planners to send them to other processes. Two of
@@ -223,14 +223,14 @@ that their saved one is outdated.
 The first design patched the steps before planning, the way copies are settled
 above. Applying the layout in the tracker replaced it before any code was
 written. A saved layout then cannot change which steps are chosen, works in the run
-where it was saved, and also reaches steps inserted or continued after a detour.
+where it was saved, and also reaches steps inserted or continued after a screen change.
 
 Details that follow from the decisions below:
 
 - Each saved layout is used once per run. If the user closes the panel afterwards,
   a later step or a jump does not open it again.
 - Saved changes do not count toward `ask_threshold`, and saved `hide` and
-  `collapse` changes survive a detour.
+  `collapse` changes survive a screen change.
 - If a new panel has no room, a panel from a saved layout gives way without a
   question. If a panel the user placed is in the way, the step runs without its
   saved layout.
@@ -300,7 +300,7 @@ Limits found while tracing the current code:
 
 - The tracker drops `hide` and `collapse` changes when the screen changed since
   the last step. In a probe, a step that shows one panel and hides another did
-  both on a normal run and only the show after a detour. A saved layout needs an
+  both on a normal run and only the show after a screen change. A saved layout needs an
   exception, unless the user reopened that panel during the run.
 - The host's record of hand-placed panels notices a panel that changed dock area
   or joined another tab group. It misses a reorder within one area and a resize.
@@ -333,13 +333,13 @@ The owner decided on 2026-12-23:
 
 These run without a language model in
 [`tests/test_step_layouts.py`](../../tests/test_step_layouts.py). The test host
-repeats the restart, detour and pin cases with real clicks in its
+repeats the restart, screen change and pin cases with real clicks in its
 `tests/test_prefer_layout.py`, and the restart with both of its drivers.
 
 - Save at step 5 a panel that opened in step 3, then restart. It should appear
   in place at step 3 and stay until a later step needs the space. Repeat with a
   panel the user opened by hand between steps 3 and 4.
-- Jump to step 4 of that plan from an unrelated screen after a detour. The saved
+- Jump to step 4 of that plan from an unrelated screen. The saved
   position should apply there too.
 - Run a different plan that contains step 3, and one that does not.
 - Repeat with a conflicting pin, a changed shipped step and a removed layout.

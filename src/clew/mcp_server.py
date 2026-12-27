@@ -610,7 +610,7 @@ def register_planning(
 ) -> None:
     """Add the plan-review tools to ``mcp``: propose, reject and re-plan, approve, continue.
 
-    Step numbers start at 1. Plans may be continued at any step after a detour.
+    Step numbers start at 1. Plans may be continued at any step from any screen.
 
     Each tool runs in a worker thread, so a plugin that calls back into the server's own event
     loop (an AI itemizer, say) cannot deadlock it. A tool called while the session waits for a
@@ -1031,8 +1031,8 @@ def register_planning(
 
     @mcp.tool(
         description=(
-            "Continue the plan at step `step` from wherever the user is now, even after a "
-            "detour. Only what that step needs is fixed; the user's screen is never forced "
+            "Continue the plan at step `step` from wherever the user is now. "
+            "Only what that step needs is fixed; the user's screen is never forced "
             "back."
         )
     )
@@ -1041,7 +1041,7 @@ def register_planning(
         *,
         ctx: Context,
     ) -> _Result:
-        """Continue the plan at step `step` from wherever the user is now, even after a detour.
+        """Continue the plan at step `step` from wherever the user is now.
 
         Args:
             step: One-based step number where execution should resume.

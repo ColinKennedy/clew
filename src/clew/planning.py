@@ -179,7 +179,7 @@ class PlannedStep:
     answer: str | None = None
     """Host key for the requested value, read only after this look step succeeds."""
     guard: Mapping[str, str | None] = field(default_factory=dict)
-    """Selections that must still match at execution, including after a detour."""
+    """Selections that must still match at execution, including after a screen change."""
     occurrence_id: str = field(default='', kw_only=True, compare=False)
     pending: PhraseMatch | None = None
     """A reviewed template. Recheck the whole sequence after obtaining the delegated ID."""
@@ -2276,7 +2276,7 @@ class _PhraseRoute:
                 "step:" + match.ref,
                 {"phrase": 1.0, "fused": 1.0},
                 answer=answer,
-                # Recheck declared facts and repair them after a detour. Keep
+                # Recheck declared facts and repair them after a screen change. Keep
                 # explicit host guards, which can encode stronger constraints.
                 guard=(dict(checked.guard) if primary else {}) if checked.deferred_slots else guard,
             )

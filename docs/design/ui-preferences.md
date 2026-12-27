@@ -5,7 +5,7 @@ widgets. Keyword and meaning matches measure whether the route serves the
 task. UI continuity measures how much the current screen would need to
 change. Both can favor a route that asks the user to work in a surface they
 want to avoid. A request-level preference lets the user choose how they
-interact, including after they see a proposal or detour during execution.
+interact, including after they see a proposal or change screens during execution.
 
 The host owns the mapping from authored widget IDs to surface names.
 the host can derive it from its existing chat and panel registry. ClewKit

@@ -1,10 +1,10 @@
-"""Plan tracking, detours and pins (PLAN.md C3).
+"""Plan tracking, pauses and pins (PLAN.md C3).
 
 A ``PlanTracker`` runs a C4 ``Plan`` against a ``Driver``, one turn at a time. The plan is
 tracked by **facts**, not a step counter: every ``tick`` observes the live UI first and then
 decides what to do with the next pending step. All progress lives in a ``TrackerState``, a
 plain object with ``to_dict`` / ``from_dict``, so a host can keep it across requests and
-detours (C6) and build a fresh tracker whenever it needs one.
+pauses (C6) and build a fresh tracker whenever it needs one.
 
 For changes made outside the walkthrough, ``reconcile`` checks every pending step against
 one observation. It never executes a step, infers a missing action from a later result,
@@ -21,7 +21,7 @@ ask             the change count is over ``TrackingConfig.ask_threshold``, or on
                 pinned widget would do: return a ``Question``; never force
 wait            it requires an async fact (``TrackingConfig.async_facts``, e.g. ``finished``)
                 that isn't true yet. When a later observation shows it true: ``resume_offered``
-re-satisfy      a requirement is missing (often broken by a detour): insert curated fill steps
+re-satisfy      a requirement is missing: insert curated fill steps
                 (``clew.ranking.curated_fill``, the planner's fill search), else ``needs_gap_fill``
 ==============  ==================================================================================
 
@@ -40,7 +40,7 @@ At most one step is executed per tick (skips, inserted fills and gap checks are 
 
 A step runs **as written** when its own changes leave its targets open, touch no pin, and
 either the screen hasn't drifted since the tracker last acted or the changes only show/expand.
-After a detour (the screen differs from what the tracker left) an authored ``hide`` or
+When the screen changes outside the plan, an authored ``hide`` or
 ``collapse`` would undo the user's layout, so the step is adapted instead.
 
 **Pins are hard constraints.** Scope ``layout``: no show / hide / collapse / expand of the pinned
@@ -196,7 +196,7 @@ class PlanStatus(enum.StrEnum):
     NEEDS_GAP = "needs_gap"
     """Facts must be made true by the host's gap filler; the next tick re-checks them."""
     PAUSED = "paused"
-    """Paused by the host (detour) or by a "no" answer. ``resume`` continues."""
+    """Paused by the host or by a "no" answer. ``resume`` continues."""
     ERROR = "error"
     """The driver failed or a step's results didn't appear; the next tick re-evaluates."""
     DONE = "done"
@@ -662,7 +662,7 @@ class PlanTracker:
         """Verify work visible in one host observation without running the next action.
 
         Independent results can arrive in any order. Leave decisions and native
-        waits to their own handlers, including the offer to resume a detour.
+        waits to their own handlers, including the offer to resume a paused plan.
         """
         paused_wait = state.status is PlanStatus.PAUSED and bool(state.waiting_for)
         if state.question or (
@@ -861,7 +861,7 @@ class PlanTracker:
 
     @traced("clew.tracker.pause")
     def pause(self, state: TrackerState, reason: str = "") -> list[TrackerEvent]:
-        """Pause for a host detour. Awaited results still produce a
+        """Pause the plan. Awaited results still produce a
         resume offer when they arrive."""
         if state.status is PlanStatus.DONE:
             return []
@@ -964,8 +964,10 @@ class PlanTracker:
         """Note which panels changed since the last look, by the user unless ``automated``."""
         state.layout.automated |= automated
         state.layout.look(observed, state.last_done)
-        # A gap filler may still be working.
-        state.layout.automated = state.status is PlanStatus.NEEDS_GAP
+        # A gap filler or unrelated host work may still be changing panels.
+        state.layout.automated = state.status is PlanStatus.NEEDS_GAP or (
+            state.layout.automated and state.status in (PlanStatus.PAUSED, PlanStatus.OFFERED)
+        )
 
     # ------------------------------------------------------------------ turn logic
 

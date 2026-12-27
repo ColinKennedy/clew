@@ -74,7 +74,7 @@ cannot provide it on its own.
 | Propose, bind values, revise, approve, deny and reapprove | ✓ | ✓ |
 | Run eligible short plans automatically | ✓ | ✓ |
 | Display a plan card and read full or compact status | ✓ | ✓ |
-| Pause, take a detour, jump and resume in the same session | ✓ | ✓ |
+| Pause, change screens, jump and resume in the same session | ✓ | ✓ |
 | Preview or restore an earlier view with a live host view provider | ✓ | ✓ |
 | Warn before repeating a protected action in the same session | ✓ | ✓ |
 | Wait for a job and handle a result delivered to a live session | ✓ | ✓ |

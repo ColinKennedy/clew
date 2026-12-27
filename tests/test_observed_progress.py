@@ -192,7 +192,7 @@ def test_every_batch_order_and_dependency_shape(
 
 @pytest.mark.parametrize("order", list(permutations(range(3))))
 @pytest.mark.parametrize("pause_after", [1, 2])
-def test_detour_at_each_boundary_of_every_order(
+def test_pause_at_each_boundary_of_every_order(
     host: tuple[PlanTools, FakeDriver], order: tuple[int, int, int], pause_after: int
 ) -> None:
     """Preserve manual progress when interrupted at any point in the sequence."""
@@ -203,7 +203,7 @@ def test_detour_at_each_boundary_of_every_order(
     )
     for position, i in enumerate(order):
         if position == pause_after:
-            session.turn(Turn.DETOUR, "check messages")
+            session.turn(Turn.PAUSE)
             paused = tools.show_plan()
             driver.user(add=[RESULTS[i]])
             assert tools.external_update() == []
@@ -245,7 +245,7 @@ def test_layout_requires_all_changes_and_no_inference_from_later_steps(
     assert not driver.executed
 
 
-def test_detour_restore_and_normal_advance_preserve_sparse_progress(
+def test_pause_restore_and_normal_advance_preserve_sparse_progress(
     host: tuple[PlanTools, FakeDriver],
 ) -> None:
     """Keep out-of-order completions when restoring and continuing normally."""
@@ -261,7 +261,7 @@ def test_detour_restore_and_normal_advance_preserve_sparse_progress(
     driver.user(add=[NOTES])
     tools.external_update()
     session.state = TrackerState.from_dict(present(session.state).to_dict())
-    session.turn(Turn.DETOUR, "unrelated")
+    session.turn(Turn.PAUSE)
     driver.user(add=[SHOT], remove=[NOTES])
     assert tools.external_update() == []
     assert session.state.status is PlanStatus.PAUSED
@@ -428,9 +428,9 @@ def test_result_arriving_before_a_wait_starts_can_be_verified(
     assert not driver.executed
 
 
-@pytest.mark.parametrize("detour", [True, False])
+@pytest.mark.parametrize("pause", [True, False])
 def test_automatic_continuation_only_runs_after_an_active_wait(
-    host: tuple[PlanTools, FakeDriver], detour: bool
+    host: tuple[PlanTools, FakeDriver], pause: bool
 ) -> None:
     """Limit automatic continuation to active waits that actually became ready."""
     tools, driver = host
@@ -442,12 +442,12 @@ def test_automatic_continuation_only_runs_after_an_active_wait(
         )
     )
     tools.session.advance()
-    if detour:
-        tools.session.turn(Turn.DETOUR, "other task")
+    if pause:
+        tools.session.turn(Turn.PAUSE)
     driver.user(add=[READY])
     tools.external_update()
-    assert tools.plan_status()["status"] == ("offered" if detour else "done")
-    assert [s.id for s in driver.executed] == ([] if detour else ["save"])
+    assert tools.plan_status()["status"] == ("offered" if pause else "done")
+    assert [s.id for s in driver.executed] == ([] if pause else ["save"])
     assert tools.external_update() == []
 
 

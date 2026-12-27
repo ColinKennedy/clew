@@ -58,8 +58,8 @@ def test_auto_run_default_and_session_override() -> None:
 
 
 @pytest.mark.parametrize("stepwise", [False, True])
-def test_auto_run_stops_for_personal_action_and_resumes_after_detour(stepwise: bool) -> None:
-    """Pause for user input and resume automatic execution after a detour."""
+def test_auto_run_stops_for_personal_action_and_resumes_after_pause(stepwise: bool) -> None:
+    """Pause for user input and resume automatic execution after a pause."""
     tools, driver = setup([OPEN, CONFIRM], stepwise=stepwise)
     tools.configure_auto_run(2)
     result = tools.propose_plan("open project then confirm project")
@@ -67,7 +67,7 @@ def test_auto_run_stops_for_personal_action_and_resumes_after_detour(stepwise: b
     assert result["status"] == "active"
     assert [event["kind"] for event in records(result["events"])][-1] == "waiting"
     assert [step.id for step in driver.executed] == ["open"]
-    tools.session.turn(Turn.DETOUR)
+    tools.session.turn(Turn.PAUSE)
     driver.user(add=[CONFIRMED], show=["another-view"])
     tools.session.turn(Turn.RESUME)
     assert tools.show_plan()["status"] == "done"
@@ -121,14 +121,14 @@ def test_run_through_approval_preserves_revised_progress() -> None:
     assert tools.propose_plan("open project then inspect project")["phase"] == "proposal"
     tools.approve_plan()
     tools.advance_plan()
-    tools.session.turn(Turn.DETOUR)
+    tools.session.turn(Turn.PAUSE)
     tools.revise_plan([])
     assert tools.approve_plan(run_through=True)["status"] == "done"
     assert [step.id for step in driver.executed] == ["open", "inspect"]
 
 
-def test_denied_plan_revision_is_new_and_reapproval_restores_progress_after_a_detour() -> None:
-    """Restore prior progress when reapproving a denied plan after a detour."""
+def test_denied_plan_revision_is_new_and_reapproval_restores_progress_after_a_pause() -> None:
+    """Restore prior progress when reapproving a denied plan after a pause."""
     inspect = Step("inspect", look="Inspect project", phrases=("inspect project",))
     tools, driver = setup([OPEN, inspect])
     request = "open project then inspect project"

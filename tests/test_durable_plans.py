@@ -763,8 +763,8 @@ def test_message_fork_and_revoked_access(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("stepwise", [False, True])
-def test_reopen_manual_step_after_detour(store: SQLitePlanStore | Backend, stepwise: bool) -> None:
-    """Recover a manual step after a detour in either playback mode."""
+def test_reopen_manual_step_after_pause(store: SQLitePlanStore | Backend, stepwise: bool) -> None:
+    """Recover a manual step after a pause in either playback mode."""
     from clew.session import Turn
     from test_short_plan_auto_run import CONFIRMED
 
@@ -787,7 +787,7 @@ def test_reopen_manual_step_after_detour(store: SQLitePlanStore | Backend, stepw
     result = tools.propose_plan("open project then confirm project")
     assert record(result["plan"])["requires_user_input"]
     paused = restart()
-    paused.session.turn(Turn.DETOUR)
+    paused.session.turn(Turn.PAUSE)
     driver.user(add=[CONFIRMED], show=["another-view"])
     restored = restart()
     restored.session.turn(Turn.RESUME)

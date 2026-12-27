@@ -137,8 +137,8 @@ and opened the shot list. The actual route was GAP, choose project,
 inspect shot list, GAP. Its route score was 0.20, with one off-route
 widget event. The independent review scored fulfillment 0.80 and
 efficiency 0.55. These are single attempts with different guidance.
-They show attribution and the effect of a detour on scoring. They
-cannot establish whether guidance caused the detour.
+They show attribution and the effect of a different route on scoring. They
+cannot establish whether guidance led to that route.
 
 ### Repeated Claude runs and visual comparisons
 
@@ -216,7 +216,7 @@ tag axis. Those version labels were test inputs, not evaluated releases.
 
 A second Claude batch used `2026-12-22 batch 2` on all 24 attempts and
 saved an independent review for each one. Shot inspection and latest
-notes passed 8/8 each. The inline card passed 6/8, with one detour in
+notes passed 8/8 each. The inline card passed 6/8, with one route deviation in
 each guidance mode. The first batch passed 9/12 overall and 1/4 for
 cards. The combined dashboard retains the two batches and compares
 repeats within each tag. These are repeated observations of three

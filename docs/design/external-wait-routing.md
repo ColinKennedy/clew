@@ -19,8 +19,7 @@ an explicit Continue. After changing focus, publish a fresh observation.
 
 Automatic continuation defaults to off. A host can call `set_auto_continue()`
 to enable it for a plan and its later revisions. It applies when the approved
-owner is waiting and all awaited facts are visible. A detoured plan stays
-paused until the user continues it. The session re-observes the live UI and
+owner is waiting and all awaited facts are visible. A paused plan waits until the user continues it. The session re-observes the live UI and
 applies its normal requirements, layout, and pin checks before executing.
 
 During review the session's pending proposal prevents automatic continuation.

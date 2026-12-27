@@ -20,7 +20,7 @@ an MCP client must be able to follow the walkthrough without it.
   for that result.
 - Select an earlier step to revisit its view. Inspect it or continue from there.
   Going back must never resubmit a job, undo an edit or silently change a pin.
-- Leave the plan, work elsewhere, then resume from the current screen. A detour never
+- Leave the plan, work elsewhere, then resume from the current screen. Resuming never
   requires restoring an earlier layout.
 - Keep the existing option to reject pending steps and explain a correction. Preserve
   completed work through review and approval.
@@ -50,7 +50,7 @@ an MCP client must be able to follow the walkthrough without it.
   Allow the person to make a selection, edit a field or satisfy a requirement in
   the app, then explicitly check the result. A failed check leaves the step pending.
 - [x] Reuse the existing fact checks and slot values. Verify the intended object,
-  including after a detour. Do not let a repair, AI fallback or jump silently perform
+  including after a screen change. Do not let a repair, AI fallback or jump silently perform
   a required personal action.
 - [x] Keep job completion, missing facts, layout questions, pins and unverified
   gaps distinct. A job notification offers a return to the plan. It does not drive
@@ -116,7 +116,7 @@ expected failures.
 - Choose **Run step 2** to change the status. Choose **Starting view** to inspect
   the original screen. The status change remains in the data.
 - Use **Revisit** beside a completed step, or type “back to step 1”. For the starting
-  view, type “back to start”. Use **Return to plan** if a detour has moved the card
+  view, type “back to start”. Use **Return to plan** if a layout change has moved the card
   out of sight. Select the most recent completed row to return to its saved view.
 - To continue from the screen in front of you, use “next”, “continue” or “resume”.
   An explicit “continue at step N” changes the execution position and can run that
@@ -157,7 +157,7 @@ expected failures.
 ## Optional follow-up
 
 - Ask about autoplay only if users request it. It would be opt-in for steps that
-  need no input. It must stop before personal actions, questions, jobs, detours
+  need no input. It must stop before personal actions, questions, jobs, pauses
   and unresolved gaps. There is no speed control in this design.
 
 ## Test map
@@ -180,7 +180,7 @@ Verification on 2026-12-20
   controls with the scripted ACP agent, including the MCP-to-card handoff.
   The job case uses a fake clock to finish a job while the user is away.
 - Also run `uv run pytest tests/test_q7.py tests/test_integration.py tests/test_detours.py`
-  in the host to check the standalone player, chat integrations and detours.
+  in the host to check the standalone player, chat integrations and resumption.
 - The binding cases are strict expected failures. Remove their marks when the
   binding work lands. A passing case with its mark still present fails the suite
   so the TODO cannot silently become stale.

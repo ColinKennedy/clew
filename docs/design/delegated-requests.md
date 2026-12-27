@@ -68,7 +68,7 @@ host `54d861e`. All 182 scenario examples remained unchanged.
   named records stayed blocked.
 - [x] **Ask the GapFiller for the choice.** The same ten requests went
   from zero to ten completions. Review, manual answers in either order,
-  cancellation, missing data, waiting for records, pins and detours have
+  cancellation, missing data, waiting for records, pins and pauses have
   [separate tests](../../tests/test_delegation.py). A reply is checked
   against live records before the reviewed steps can run.
 - [x] **Follow “it” and “its”.** All ten reference requests completed,

@@ -3,7 +3,7 @@
 For each step: observe and check *requires*, execute, then observe and check *results in*.
 Checks honour wildcards (``selected(version=*)``) via ``ObservedState.missing``.
 
-This is a straight walk. Skipping steps that are already done, detours, pins, adapting and
+This is a straight walk. Skipping steps that are already done, pauses, pins, adapting and
 gap filling belong to plan tracking (C3) and the hybrid handoff (C5). The one seam for them
 is ``on_missing``: a hook called when a step's requirements are not met, which may try to
 make them true (later: a curated step or the host's gap filler) and report whether it did.

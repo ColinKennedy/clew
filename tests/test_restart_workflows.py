@@ -189,7 +189,7 @@ def test_repair_keeps_original_occurrences(store: SQLitePlanStore | Backend) -> 
     before.start_plan(route)
     next_id = present(before.state).steps[1].planned.occurrence_id
     before.advance()
-    before.turn(Turn.DETOUR)
+    before.turn(Turn.PAUSE)
     worker = reopen()
     worker.turn(Turn.RESUME)
     assert present(worker.state).path[:2] == ["chain/sa", "chain/sa"]
@@ -201,13 +201,13 @@ def test_repair_keeps_original_occurrences(store: SQLitePlanStore | Backend) -> 
     assert [s.id for s in fake_driver(restored).executed] == ["sa", "sb"]
 
 
-def test_jump_after_detour_fills_only_missing_prerequisite(
+def test_jump_after_pause_fills_only_missing_prerequisite(
     store: SQLitePlanStore | Backend,
 ) -> None:
-    """Repair only the missing prerequisite after a detour and jump."""
+    """Repair only the missing prerequisite after a pause and jump."""
     before = fresh(store).session
     before.start_plan(chain_plan())
-    before.turn(Turn.DETOUR)
+    before.turn(Turn.PAUSE)
     worker = fresh(store).session
     worker.jump_to(3)
     assert [call[0] for call in fake_filler(worker).calls] == [frozenset({Fact.of("c")})]

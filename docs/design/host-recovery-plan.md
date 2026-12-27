@@ -105,7 +105,7 @@ requires verification or a fresh decision, even on a repeatable step.
 
 A saved view restores presentation only. A jump changes where execution
 continues. The tracker keeps the attempt associated with the same step
-occurrence through detours, saved state and revisions that retain it.
+occurrence through pauses, saved state and revisions that retain it.
 A fresh request has its own history. ClewKit cannot detect an external
 write that the host never associates with an attempt.
 

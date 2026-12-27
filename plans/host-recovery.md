@@ -27,7 +27,7 @@ three diagnostic cases.
 
 ### PR 4 · Coverage, prerequisites and gaps
 
-**Offline checks.** Split a request into supported and unsupported parts. Fail the filler, then resolve the gap after a detour. Test a required personal action, a deferred slot and an ordinary skippable gap separately.
+**Offline checks.** Split a request into supported and unsupported parts. Fail the filler, then resolve the gap after a pause. Test a required personal action, a deferred slot and an ordinary skippable gap separately.
 
 ### PR 5 · User decisions and revision
 
@@ -35,7 +35,7 @@ three diagnostic cases.
 
 ### PR 6 · Waiting and tool failures
 
-**Offline checks.** Check a delayed result after a detour, a plugin calling back into the session and an invalid step number through both Python and MCP. Verify that no retry spins or changes the plan.
+**Offline checks.** Check a delayed result after a pause, a plugin calling back into the session and an invalid step number through both Python and MCP. Verify that no retry spins or changes the plan.
 
 ## Acceptance criteria
 
