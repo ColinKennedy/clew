@@ -1599,3 +1599,94 @@ host supports it. Read approvals and progress from the plan store.
 An external [MCP Task](https://tasks.extensions.modelcontextprotocol.io/specification/2026-07-28/tasks)
 can expire. Save its ID with the host's receipt and verify the outcome
 before resuming. An expired handle alone cannot justify another submission.
+
+## Connect an ACP client
+
+Register the [session hooks](#register-host-session-hooks) at the point
+where your app wires its Agent Client Protocol (ACP) commands. Check the
+agent's advertised capabilities before offering a fork or resume command.
+Pass the bound Python methods to `clew.acp.wrap_fork` and
+`clew.acp.wrap_resume` once. Use the returned callables for every entry
+point. ClewKit leaves the original client untouched and requires no ACP
+dependency of its own.
+
+The example uses a small stand-in for the client's two async methods.
+In the host, pass `client.fork_session` and either `client.load_session`
+or `client.resume_session`. Supply the session ID first or by
+`session_id=`. The wrappers forward all options and return the original
+response. The fork response must have a `session_id` attribute.
+
+```python acp_chat.py
+import asyncio
+from dataclasses import dataclass
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from typing import Never
+
+from clew.acp import wrap_fork, wrap_resume
+from clew.persistence import Conversation, SQLitePlanStore
+from clew.workflows import PlanBook, SessionHooks
+
+
+@dataclass
+class Reply:
+    session_id: str
+
+
+async def fork_session(session_id: str, cwd: str) -> Reply:
+    assert session_id == "parent"
+    return Reply("child")
+
+
+async def resume_session(session_id: str, cwd: str) -> None:
+    assert session_id == "child"
+
+
+def display(chat: str, cards: list[dict[str, object]]) -> None:
+    assert chat == "child" and cards == []
+
+
+async def run(store: SQLitePlanStore) -> None:
+    # This chat has no plan cards. Reopening it never creates a workflow.
+    def unused(slot: str) -> Never:
+        raise AssertionError(slot)
+
+    def book(chat: str) -> PlanBook:
+        return PlanBook(unused, store=store, conversation=Conversation("artist", chat))
+
+    def references(parent: str, child: str) -> list[tuple[str, str]]:
+        if (parent, child) != ("parent", "child"):
+            raise PermissionError("Unknown branch")
+        return []
+
+    published: dict[str, dict[str, str]] = {}
+    hooks = SessionHooks(
+        book, references, lambda child, ids: published.update({child: dict(ids)})
+    )
+    fork = wrap_fork(fork_session, hooks)
+    resume = wrap_resume(resume_session, hooks, lambda chat: [], display)
+    result = await fork("parent", cwd="/studio")
+    assert result.session_id in published
+    await resume(result.session_id, cwd="/studio")
+
+
+with TemporaryDirectory() as folder:
+    asyncio.run(run(SQLitePlanStore(Path(folder) / "chat.db")))
+```
+
+Storage, reference selection and publication run in a worker thread.
+Supply thread-safe callbacks. The visible-ID and display callbacks run
+on the caller's event loop after the provider returns. If replay finishes
+later, refresh again with `on_resume` when the transcript is ready.
+
+A rejected or cancelled provider call leaves the plans alone. If the
+provider returns a child and linking fails, catch `clew.acp.ForkPending`.
+Keep its `source` and `child` IDs with the pending branch and retry
+`hooks.on_fork(error.source, error.child)` on a worker. Sending another
+ACP fork request could create a second chat. If the connection drops
+before a reply arrives, reconcile the provider's history first.
+
+These wrappers observe only calls made through them. Session switches,
+provider-native commands and deletions outside this path still need host
+events. See [the ACP fork specification](https://agentclientprotocol.com/rfds/session-fork)
+for capability negotiation and cursor semantics.
