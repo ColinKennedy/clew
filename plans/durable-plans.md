@@ -518,11 +518,11 @@ would fail these checks. The single-document prototype is the baseline.
 - [ ] **Open a long chat.** Seed 1,000 historical plans with several revisions
   each. Opening the latest messages loads zero historical step definitions,
   execution histories or UI snapshots.
-- [ ] **Display five cards.** Load all five visible plan and revision summaries
+- [x] **Display five cards.** Load all five visible plan and revision summaries
   in one batched request. Verify titles, status, step counts, current position
   and pending-question indicators. Include two revisions of the same plan
   and check that each card shows its own progress.
-- [ ] **Expand one card.** Fetch only that revision's ordered step IDs, titles
+- [x] **Expand one card.** Fetch only that revision's ordered step IDs, titles
   and statuses. Leave other revisions, detailed instructions, attempts and
   snapshots unloaded.
 - [x] **Restore one step.** Fetch only the requested step's snapshot. Verify

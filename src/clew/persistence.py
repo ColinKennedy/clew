@@ -426,6 +426,44 @@ class SQLitePlanStore:
                     cards.append({"id": slot, "status": "unavailable", "guidance": str(error)})
             return cards
 
+    @traced("clew.store.summaries")
+    def cards(
+        self, key: Conversation, selections: tuple[tuple[str, int | None], ...]
+    ) -> list[dict[str, object]]:
+        """Read mixed current and historical cards in caller order with a single query."""
+        if not selections:
+            return []
+        if len(selections) > 100:
+            raise ValueError("Choose up to 100 cards.")
+        params: list[object] = []
+        for index, (slot, position) in enumerate(selections):
+            if not slot or (position is not None and position < 0):
+                raise ValueError("Select a plan and an optional nonnegative history position.")
+            name = "current" if position is None else f"revision:{position:012}"
+            params.extend((index, slot, name))
+        values = ",".join("(?,?,?)" for _ in selections)
+        query = (
+            f"WITH wanted(n,slot,name) AS (VALUES {values}) "
+            "SELECT w.slot,w.name,c.token,s.payload FROM wanted w "
+            "LEFT JOIN conversations c ON c.owner=? AND c.chat=? AND c.slot=w.slot "
+            "LEFT JOIN summaries s ON s.owner=c.owner AND s.chat=c.chat "
+            "AND s.slot=c.slot AND s.name=w.name ORDER BY w.n"
+        )
+        result = []
+        with self.connection() as db:
+            for pid, name, token, payload in db.execute(query, (*params, key.owner, key.chat)):
+                if payload is None:
+                    result.append({"id": pid, "status": "unavailable"})
+                    continue
+                try:
+                    row = json.loads(_decode("summaries", name, payload))
+                    if not isinstance(row, dict) or row.get("id") != pid:
+                        raise DamagedRecord("summaries", name)
+                    result.append(dict(row, state_version=token))
+                except DamagedRecord as error:
+                    result.append({"id": pid, "status": "unavailable", "guidance": str(error)})
+        return result
+
     @traced("clew.store.page")
     def page(
         self, key: Conversation, table: str, prefix: str, offset: int, limit: int

@@ -454,6 +454,7 @@ def register_book(mcp: MCPServer[None], book: PlanBook) -> None:
         offset: Annotated[int, Field(description="How many plans to skip.")] = 0,
         limit: Annotated[int, Field(description="Page size from 1 to 100.")] = 25,
         slots: Annotated[list[str] | None, Field(description="Up to 100 visible plan IDs. Omit for a page of all plans.")] = None,
+        positions: Annotated[list[int | None] | None, Field(description="One zero-based history position per slot, or null for current. Omit for current plans.")] = None,
         *, ctx: Context,
     ) -> _Result:
         """List plan summaries for this conversation without changing the selection.
@@ -465,7 +466,9 @@ def register_book(mcp: MCPServer[None], book: PlanBook) -> None:
             ctx: Request context supplied by the MCP server.
         """
         return await asyncio.to_thread(_run, "list_plans", ctx, lambda: {
-            "plans": book.summaries(offset, limit, tuple(slots or ()))
+            "plans": book.summaries(
+                offset, limit, tuple(slots or ()), None if positions is None else tuple(positions)
+            )
         })
 
     @mcp.tool(description="Keep the workflow state for a message without invoking any actions.")

@@ -280,3 +280,17 @@ Preview and snapshot payloads stay host-side. The `attempts` history
 section contains receipt and attempt evidence. All history settings
 apply to that read only. See [QML recovery tests](../../tests/test_qml_plan_card.py)
 and [mixed-client and failure tests](../../tests/test_durable_plans.py).
+
+### Five cards from different points in history
+
+Pass `slots` and `positions` together to MCP `list_plans` or Python
+`PlanBook.summaries`. For example, slots `["A", "A", "B"]` with positions
+`[0, null, 2]` reads the first saved state of A, current A and the third
+saved state of B in that order. Use tuples in Python and `None` for null.
+Positions are zero-based history entries, including message checkpoints.
+Omitting positions selects current plans. The setting applies to one read.
+Supply at most 100 IDs and an equal number of positions. Offset and limit
+apply to the requested list. An unavailable entry retains its place.
+SQLite fetches the summaries in one query. Document providers can implement
+`cards(key, selections)` for a batched read. Otherwise ClewKit loads the
+selected documents. This read never opens a session or restores a view.

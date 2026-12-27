@@ -202,6 +202,10 @@ def test_new_worker_and_mixed_clients(store):
         async with Client(server) as client:
             result = await client.call_tool("list_plans", {})
             assert [p["id"] for p in result.structured_content["plans"]] == [one["id"], two["id"]]
+            result = await client.call_tool("list_plans", {
+                "slots": [two["id"], one["id"]], "positions": [None, 0],
+            })
+            assert [p["id"] for p in result.structured_content["plans"]] == [two["id"], one["id"]]
             result = await client.call_tool("plan_command", {
                 "plan_id": one["id"], "revision": one["revision"],
                 "action": "continue_at_step", "arguments": {"step": 1},
@@ -530,6 +534,8 @@ def test_message_fork_and_revoked_access(tmp_path):
     question = book.open(pid).continue_at_step(1)["plan"]["question"]
     fork = book.fork("fork", (pid,), messages={pid: "message-1"})[pid]
     assert book.open(fork).show_plan()["plan"]["status"] == "done"
+    latest = book.fork("with-history", (pid,))[pid]
+    assert book.summaries(slots=(latest,), positions=(0,))[0]["status"] == "done"
     assert book.open(pid).show_plan()["plan"]["question"] == question
     assert len(driver.executed) == 1
     authorized = True
@@ -779,3 +785,22 @@ def test_three_days_away_and_changed_membership(store):
     member = True
     assert login().open(pid).show_plan()["plan"]["question"] == decision
     assert len(driver.executed) == 1
+
+
+def test_mixed_card_page(store, monkeypatch):
+    driver = FakeDriver()
+    book = durable_book(store, driver)
+    pid, other = [book.propose("open project")["plan"]["id"] for _ in range(2)]
+    book.link(pid, "first")
+    book.open(pid).continue_at_step(1)
+    if isinstance(store, SQLitePlanStore):
+        monkeypatch.setattr(store, "load", lambda *_: pytest.fail("Read a whole plan"))
+    cold = durable_book(store, driver)
+    selections = (other, pid, pid, "missing", other)
+    cards = cold.summaries(slots=selections, positions=(None, 0, None, None, 10))
+    assert tuple(c["id"] for c in cards) == selections
+    assert not cards[1]["has_question"] and cards[2]["has_question"]
+    assert [c["status"] for c in cards[3:]] == ["unavailable", "unavailable"]
+    assert len(driver.executed) == 2
+    with pytest.raises(ValueError):
+        cold.summaries(slots=selections, positions=(1,))

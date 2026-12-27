@@ -161,11 +161,34 @@ class PlanBook:
 
     @traced("clew.book.list")
     def summaries(
-        self, offset: int = 0, limit: int = 25, slots: tuple[str, ...] = ()
+        self, offset: int = 0, limit: int = 25, slots: tuple[str, ...] = (),
+        positions: tuple[int | None, ...] | None = None,
     ) -> list[dict[str, object]]:
         self._check_access()
         if offset < 0 or not 1 <= limit <= 100:
             raise ValueError("Use a nonnegative offset and a limit from 1 to 100.")
+        if len(slots) > 100 or any(not slot for slot in slots):
+            raise ValueError("Choose up to 100 plan IDs.")
+        if positions is not None:
+            if len(positions) != len(slots) or any(p is not None and p < 0 for p in positions):
+                raise ValueError("Supply one nonnegative position or null for each plan ID.")
+            if not self.store or not self.conversation:
+                raise ValueError("History requires a durable store.")
+            selections = tuple(zip(slots, positions, strict=True))[offset : offset + limit]
+            with span("clew.book.page"):
+                cards = getattr(self.store, "cards", None)
+                if cards:
+                    return cast(list[dict[str, object]], cards(self.conversation, selections))
+                selected: list[dict[str, object]] = []
+                for pid, position in selections:
+                    saved = self.store.load(replace(self.conversation, slot=pid))
+                    name = "current" if position is None else f"revision:{position:012}"
+                    raw = _records.split(saved.document).get(("summaries", name)) if saved else None
+                    if raw and saved:
+                        selected.append(dict(json.loads(raw), state_version=saved.token))
+                    else:
+                        selected.append({"id": pid, "status": "unavailable"})
+                return selected
         if self.store and self.conversation:
             sparse = getattr(self.store, "summaries", None)
             if sparse:
@@ -297,11 +320,12 @@ class PlanBook:
             )
             for event in data["events"]:
                 event.pop("client_operation", None)
-            revision["plan_id"] = new
-            proposal = (revision.get("proposal") or {}).get("fields", {})
-            for template in (revision.get("running"), proposal.get("plan")):
-                if template:
-                    template["fields"]["plan_id"] = new
+            for entry in [*data["archive"], revision]:
+                entry["plan_id"] = new
+                proposal = (entry.get("proposal") or {}).get("fields", {})
+                for template in (entry.get("running"), proposal.get("plan")):
+                    if template:
+                        template["fields"]["plan_id"] = new
             if revision["state"]:
                 state = revision["state"]["tracker"]
                 state["approved"] = None
