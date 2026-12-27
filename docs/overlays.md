@@ -23,7 +23,7 @@ from walkthrough import Walkthrough
 app = QApplication([])
 overlay = PlayerOverlay(Player(Walkthrough()))
 overlay.show()
-assert overlay.controller.load_match("open_shot")
+assert overlay.controller.load_match("open_file")
 app.processEvents()
 assert overlay.isVisible()
 overlay.close()
@@ -45,7 +45,7 @@ the plan. When revisiting steps, Next views the following step from the live
 screen. Previous restores the earlier step's saved screen when available and
 otherwise views it. Use `configure_navigation` to set the Previous default for
 the current session. Expand the card to see step details and the Explanation
-mode toggle. [MCP navigation settings](planning.md#configure-step-navigation-over-mcp)
+mode toggle. [MCP navigation settings](settings.md#configure-step-navigation-over-mcp)
 Expanded steps show whether each one is pending, ran, was verified, or was skipped.
 You can reject and revise a step after it ran, including from a completed plan.
 
@@ -68,9 +68,9 @@ import ClewKit 1.0
 
 PlanCard {
     width: 300
-    plan: ({ phase: "proposal", request: "Open a shot",
-             steps: [{ number: 1, text: "Select the shot" }],
-             gaps: [{ step: 1, slots: ["shot"] }] })
+    plan: ({ phase: "proposal", request: "Open a file",
+             steps: [{ number: 1, text: "Select the file" }],
+             gaps: [{ step: 1, slots: ["file"] }] })
 }
 """,
     QUrl(),
@@ -78,7 +78,7 @@ PlanCard {
 card = component.create()
 assert card is not None, component.errorString()
 assert card.property("expanded") is False
-assert card.property("summary") == "Open a shot"
+assert card.property("summary") == "Open a file"
 assert card.property("needsInput") is True
 ```
 
@@ -89,7 +89,7 @@ An approved card sends `deny_plan` from its bottom Deny button. Hosts can
 keep its last display with `phase: "denied"` and the returned `denied_plan`
 ID to expose Re-Approve and New Plan. Set `allowDeniedActions`
 to `false` for a read-only archive.
-If the session has [`layouts=`](planning.md#let-the-user-prefer-a-layout), the card
+If the session has [`layouts=`](progress.md#let-the-user-prefer-a-layout), the card
 shows Prefer layout. It lists the panels the user changed, with a checkbox and a
 starting step for each, before anything is saved. Steps that use a saved layout
 have a Preferred badge, and their menu can return to the original layout.
@@ -139,7 +139,7 @@ to hosts with their own UI.
 Pass `preview=` to `Session` to enable `view_plan_step`. The callback receives
 a bound `Step` with the visibility changes needed on the current screen.
 Use the callback to show and reveal the targets. After a completed selection
-step, ClewKit can use the driver to bring its result back into view when the
+step, Clew can use the driver to bring its result back into view when the
 current selection context and pins allow it. A session with both `preview=`
 and a `ViewProvider` saves the first successful preview for `restore_step_view`.
 The card's **Restore** action uses the screen saved when the step completed,
@@ -171,7 +171,7 @@ with (
     BridgeServer(Player(Walkthrough()), tick_interval=0.1) as server,
     urlopen(f"{server.url}/state?token={server.token}", timeout=5) as response,
 ):
-    assert json.load(response)["scenarios"] == ["open_shot"]
+    assert json.load(response)["scenarios"] == ["open_file"]
 ```
 
 Keep the server context open while the browser is connected. For a working

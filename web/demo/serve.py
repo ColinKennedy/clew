@@ -22,41 +22,41 @@ from clew.plugins import Driver
 
 WEB = Path(__file__).resolve().parent.parent
 
-SHOT = Fact.of("selected", shot="sh010")
-OPENED = Fact.of("opened", shot="sh010")
+FILE_SELECTED = Fact.of("selected", file="Budget")
+OPENED = Fact.of("opened", file="Budget")
 
 
 def demo_scenarios() -> list[Scenario]:
     pick = Step(
         "pick",
-        results_in=frozenset({SHOT}),
-        action="Select a shot in the list",
-        action_target=Target.parse("shot_list"),
+        results_in=frozenset({FILE_SELECTED}),
+        action="Select Budget in the file list",
+        action_target=Target.parse("file_list"),
     )
     open_ = Step(
         "open",
-        requires=frozenset({SHOT}),
+        requires=frozenset({FILE_SELECTED}),
         results_in=frozenset({OPENED}),
-        action="Open the shot detail",
-        action_target=Target.parse("shot_detail"),
+        action="Open the version history",
+        action_target=Target.parse("file_detail"),
     )
     note = Step(
         "note",
         requires=frozenset({OPENED}),
-        results_in=frozenset({Fact.of("noted", shot="sh010")}),
+        results_in=frozenset({Fact.of("noted", file="Budget")}),
         action="Type a note",
         action_target=Target.parse("notes"),
     )
     approve = Step(
         "approve",
         requires=frozenset({OPENED}),
-        results_in=frozenset({Fact.of("approved", shot="sh010")}),
+        results_in=frozenset({Fact.of("approved", file="Budget")}),
         action="Approve the version",
         action_target=Target.parse("notes"),
     )
-    start = frozenset({"shot_list", "shot_detail", "notes"})
+    start = frozenset({"file_list", "file_detail", "notes"})
     return [
-        Scenario("Open a shot", (pick, open_, note), start=start),
+        Scenario("Open a file", (pick, open_, note), start=start),
         Scenario("Review a version", (pick, open_, approve), start=start),
     ]
 
@@ -65,7 +65,7 @@ class DemoDriver:
     """In-memory driver: applies each step's results to an ``ObservedState``."""
 
     def __init__(self) -> None:
-        self.state = ObservedState(visible=frozenset({"shot_list", "shot_detail", "notes"}))
+        self.state = ObservedState(visible=frozenset({"file_list", "file_detail", "notes"}))
         self.executed: list[Step] = []
 
     def execute(self, step: Step) -> None:

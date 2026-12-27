@@ -20,7 +20,7 @@ default planner is unchanged.
 
 **The new experiment completed 54 of the original 75 requests.** It kept all 42 previous successes and added 12 without a model call. Of the 54, 53 matched the expected actions exactly. One task was already pending review. The target of 68 needs another 14 successes. This is still a benchmark, with no change to the app's default.
 
-Write [alternate requests beside the step](../README.md#required-1-describe-what-should-happen), then share common words **only where they have the same effect**. The [experimental matcher](../../benchmarks/splitter/fast_path/phrase_groups.py) builds complete phrases once from the development vocabulary. “Show”, “display” and “can I see” can each lead into “notes” or “comments”. They cannot post a note. Writing requires an explicit action and a body. The matcher keeps existing phrases and drops new combinations that point to multiple steps.
+Write [alternate requests beside the step](../README.md#describe-the-action), then share common words **only where they have the same effect**. The [experimental matcher](../../benchmarks/splitter/fast_path/phrase_groups.py) builds complete phrases once from the development vocabulary. “Show”, “display” and “can I see” can each lead into “notes” or “comments”. They cannot post a note. Writing requires an explicit action and a body. The matcher keeps existing phrases and drops new combinations that point to multiple steps.
 
 | Words available | Original /75 | All previous /100 | New pairs /12 | Unsafe runs /118 |
 |---|---:|---:|---:|---:|

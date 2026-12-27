@@ -1,150 +1,115 @@
-# Add ClewKit to your application
+# Add Clew to your app
 
-[Reopen a saved workflow](planning.md#reopen-a-workflow),
-[fork a chat and its plans](planning.md#fork-a-chat-and-its-plans), or [compare storage options](design/durable-conversations.md#feature-support).
+Build a file picker that selects a row and checks the result. Then pin
+the list and verify that a second request leaves the selection alone.
+The example runs in memory with no UI toolkit, model or server.
 
-Use the [host integration checklist](planning.md#host-integration-checklist) to see which features need callbacks.
+[Set up](#set-up) → [Describe the action](#describe-the-action) →
+[Connect the driver](#connect-the-driver) → [Run it](#run-it)
 
-New here? Read [Getting started](getting_started.md) for the map of all the pieces.
+Already have a working driver? [Add chat and MCP](chat.md) or
+[jump to the host reference](#host-reference).
 
-Start with a button that opens a shot. When someone presses it, your app
-selects a row. ClewKit checks that the intended shot became selected.
-Once that works, you can use the same action from chat, a guided walkthrough
-or a test.
+## Set up
 
-**Required for this tutorial** — Python 3.11 or newer and the `clewkit`
-package. In a uv project next to the ClewKit checkout, run
-`uv add --editable ../clewkit`. Python imports it as `clew`.
-Run the examples from your project root with `uv run python filename.py`.
-Each code block gives the full contents of the named file. Create the
-`scenarios` directory first. Keep the files for the optional lessons.
+Install Python 3.11 or newer and [uv](https://docs.astral.sh/uv/). In an
+existing uv project next to a Clew checkout, run
+`uv add --editable ../clewkit`. For a new example project, start in the
+directory containing the `clewkit` checkout and run
 
-| What you want | Where to start |
-|---|---|
-| Run a known workflow | Complete the three required steps below |
-| Recognize different ways to ask for the same action | [Write alternative phrases](planning.md#write-alternative-phrases) |
-| Accept requests in Korean | [Korean requests](languages.md) |
-| Run on a computer with no internet | [Run without internet](offline.md) |
-| Handle “pick a shot, any shot” | [Let the app choose a record](planning.md#let-the-app-choose-a-record) |
-| Map widget ids to your real controls (needed for any UI work) | [Widgets and the catalog](widgets.md) |
-| Check widget names and every example row | [Scenario tests](testing.md) |
-| Find a route from a request, fill gaps or resume | [Planning and chat](planning.md) |
-| Ask AI about several uncertain matches in one call | [Matching over MCP](planning.md#choose-matching-over-mcp) |
-| Respect a user's choice of chat or standalone widgets | [Prefer a UI route](planning.md#prefer-a-ui-route) |
-| Let an MCP client revisit a view without replaying actions | [Optional host view provider](planning.md#optional-host-setup-for-saved-views) |
-| Add Next, Previous and autoplay | [Playback](playback.md) |
-| Display controls in Qt or a browser | [Qt and browser overlays](overlays.md) |
-| Browse saved plan messages in QML | [Read-only history](overlays.md#browse-saved-plans) |
-| Embed a plan card in a QML chat | [QML plan card](overlays.md#qml-plan-card) |
-| Tune ranking thresholds or compare agentic runs | [Choose an evaluation report](evaluation.md#choose-an-evaluation-report) |
+    uv init --bare file-picker
+    cd file-picker
+    uv add --editable ../clewkit
+    mkdir scenarios
 
-## Required 1. Describe what should happen
+Create the four files below in `file-picker` and run the commands from there.
 
-Create **`scenarios/open_shot.feature`**. The line beginning with `When`
-describes the action for a person. The `Then` line gives ClewKit something
+## Describe the action
+
+Create **`scenarios/open_file.feature`**. The line beginning with `When`
+describes the action for a person. The `Then` line gives Clew something
 it can check. The two example rows let us try the same workflow twice.
 
-**Write a few ways someone might ask for each action.** Start with the
-button label, then try the words someone might use without seeing the
-button. “Open shot sh0040”, “pull up sh0040” and “go to shot sh0040”
-should all select the same row. Keep them beside the same step so you
-can review them together. Use ordinary words and a placeholder like
-`<shot>` for the value that changes. You don't need regular expressions.
+The comments beginning with `# example:` are phrases for chat. The
+`Examples:` rows are test values. Both use the same `<file>` placeholder.
+At runtime, supply the actual record ID from your application.
 
-An angle-bracket placeholder can refer to existing data or to something a
-later action will create. Use the same placeholder wherever the scenario
-refers to that thing. The host can bind a reference before a row or path
-exists and associate it with the real record after creation. See
-[binding records during a plan](planning.md#bind-records-that-will-be-created-during-the-plan).
-
-```gherkin scenarios/open_shot.feature
+```gherkin scenarios/open_file.feature
 # __version__: 1.0.0
-Feature: Shot browser
-  Scenario Outline: Open a shot
-    # step: pick-shot
-    # example: open shot <shot>
-    # example: pull up <shot>
-    # example: go to shot <shot>
-    When the user opens shot "<shot>" in the shot list
+Feature: File browser
+  Scenario Outline: Open a file
+    # step: pick-file
+    # example: open file <file>
+    # example: pull up <file>
+    # example: go to file <file>
+    When the user opens file "<file>" in the file list
       """
-      Click the row to select the shot.
+      Click the row to select the file.
       """
-    Then shot "<shot>" is selected
+    Then file "<file>" is selected
 
     Examples:
-      | shot   |
-      | sh0040 |
-      | sh0050 |
+      | file   |
+      | doc040 |
+      | doc050 |
 ```
 
-ClewKit reads the `# example:` comments when it loads your scenarios.
-Give common actions a few [alternative phrases](planning.md#write-alternative-phrases).
-That was the biggest improvement in our first tests. The planner can match
-those requests without asking an AI to split them. Your app checks that the
-requested shot exists. The Gherkin `Examples:` table supplies test data for
-`<shot>`. Add a row for a different shot and a phrase for a different way to ask.
-
-The line `# example: open shot <shot>` also gives ClewKit enough information
-to recognize “pick any shot”. Your app decides which real shot to use.
-The [chat example](planning.md#let-the-app-choose-a-record) shows how to
-let the user review the choice before anything changes.
-
-Create **`scenarios/open_shot.layout.yaml`** beside it. The matching
-`pick-shot` ID connects the sentence to a control. Here the list is already
+Create **`scenarios/open_file.layout.yaml`** beside it. The matching
+`pick-file` ID connects the sentence to a control. Here the list is already
 open. The `action` target tells the app where to act. If you add a separate
 “Then the user looks at …” line, give it an `explanation` target to direct attention.
 
-```yaml scenarios/open_shot.layout.yaml
+```yaml scenarios/open_file.layout.yaml
 __version__: "1.0.0"
-feature: open_shot.feature
-scenario: Open a shot
-start: [shot_list]
+feature: open_file.feature
+scenario: Open a file
+start: [file_list]
 steps:
-  pick-shot:
-    action: shot_list/row[<shot>]
+  pick-file:
+    action: file_list/row[<file>]
 ```
 
-## Required 2. Connect two methods to your app
+## Connect the driver
 
-Save **`shots.py`**. This small app stores the selected row in memory.
+Save **`files.py`**. This small app stores the selected row in memory.
 In a desktop app, replace the assignment with your selection command and
 read back the actual selection from the UI. Keeping those two operations
-independent lets ClewKit catch a click that had no effect.
+independent lets Clew catch a click that had no effect.
 
-```python shots.py
+```python files.py
 from clew import DriverError, Fact, ObservedState, Pin, Step, load_library
 
 library = load_library("scenarios")
-SHOT_IDS = ("sh0040", "sh0050")
+FILE_IDS = ("doc040", "doc050")
 
 
-class ShotList:
+class FileList:
     def __init__(self) -> None:
         self.selected: str | None = None
         self.pins: set[Pin] = set()
 
     def execute(self, step: Step) -> None:
         target = step.action_target
-        if target is None or target.widget != "shot_list" or step.changes:
-            raise DriverError("This example only selects rows in the open shot list")
+        if target is None or target.widget != "file_list" or step.changes:
+            raise DriverError("This example only selects rows in the open file list")
         element, key = target.element_address
-        if element != "row" or key not in SHOT_IDS:
+        if element != "row" or key not in FILE_IDS:
             raise DriverError(f"Unknown row: {target}")
         if any(pin.blocks_content(target) for pin in self.pins):
             raise DriverError("This row is pinned")
         self.selected = key
 
     def observe(self) -> ObservedState:
-        selection = {"shot": self.selected} if self.selected else {}
+        selection = {"file": self.selected} if self.selected else {}
         return ObservedState(
-            visible=frozenset({"shot_list"}),
+            visible=frozenset({"file_list"}),
             selection=selection,
             facts=frozenset({Fact.of("selected", **selection)}) if selection else frozenset(),
             pins=frozenset(self.pins),
         )
 ```
 
-`observe()` returns a fresh snapshot whenever ClewKit asks. A closed panel
+`observe()` returns a fresh snapshot whenever Clew asks. A closed panel
 is absent from `visible`. A folded panel belongs in both `visible` and
 `collapsed`. Read pins from your app each time. A layout pin protects the
 panel's position and visibility. An `all` pin also protects content such as
@@ -153,49 +118,50 @@ the selection. Your driver must enforce the pins even during direct replay.
 For more controls, dispatch by widget and element. Apply supported visibility
 changes in order, checking pins before making changes. Use `step.look_target`
 to highlight what to inspect. Your app owns docking and scrolling. Before you
-show more than one widget, read [Widgets and the catalog](widgets.md): every
-id in a layout file must map to a real control.
+show more than one widget, map every ID in the layout to a real control
+using [the widget catalog](widgets.md).
 Direct calls and MCP calls can share one driver implementation.
 
-## Required 3. Run it and check the result
+## Run it
 
-Save **`open_shot.py`** and run `uv run python open_shot.py`. The library
-key comes from the feature filename. The value for `shot` fills the slot
-in both the control address and the fact that ClewKit checks.
+Save **`open_file.py`** and run `uv run python open_file.py`. The library
+key comes from the feature filename. The value for `file` fills the slot
+in both the control address and the fact that Clew checks.
 
-```python open_shot.py
+```python open_file.py
 from clew import Pin, Target, replay
-from shots import ShotList, library
+from files import FileList, library
 
-app = ShotList()
-scenario = library["open_shot"]
-report = replay(scenario, app, {"shot": "sh0040"})
+app = FileList()
+scenario = library["open_file"]
+report = replay(scenario, app, {"file": "doc040"})
 assert report.ok, report.problems
-assert app.selected == "sh0040"
+assert app.selected == "doc040"
 
-app.pins.add(Pin(Target("shot_list")))
-blocked = replay(scenario, app, {"shot": "sh0050"})
+app.pins.add(Pin(Target("file_list")))
+blocked = replay(scenario, app, {"file": "doc050"})
 assert not blocked.ok
-assert app.selected == "sh0040"
+assert app.selected == "doc040"
 print(app.selected)
 ```
 
-You should see `sh0040`. The second request deliberately tries to change
+You should see `doc040`. The second request deliberately tries to change
 a pinned list. Inspect `blocked.problems` to see why it failed. In a real
 app, show the problem to the user and let them decide whether to unpin.
 
-You can stop here for a fixed workflow. No search index, agent or UI toolkit
-is required. The [glossary](../GLOSSARY.md) explains the terms used below.
+## Where to go next
 
-## Check a scenario edit
+- [Connect chat and MCP](chat.md) to let someone ask “Pull up doc050.”
+- [Connect real widgets](widgets.md) and [test every example row](testing.md).
+- [Combine scenarios into a plan](planning.md) or [play a walkthrough](playback.md).
 
-Run `clew compare original/scenarios edited/scenarios` with two directories.
-Use `--vocabulary MODULE:ATTR` if both versions need a custom fact vocabulary.
-The JSON report lists added and removed scenarios and shows old and new
-values for changed fields. For example, changing the play button can affect
-the action target even if the words people search for stay the same.
+## Host reference
 
-Exit code 0 means the loaded inputs match, 1 means they differ and 2 means
-the comparison failed. Ordinary comments are ignored. The command reads
-the files without running the app or calling a model. Replay changed steps
-to check what happens on screen.
+| I want to… | Read |
+|---|---|
+| Ship an integration | [Checklist](chat.md#ship-your-integration) · [Optional features](chat.md#host-integration-checklist) |
+| Display a plan | [Response fields](responses.md#choose-a-planning-response-version) · [Progress](responses.md#check-progress-or-receive-updates) · [MCP updates](responses.md#subscribe-to-plan-changes-over-mcp) |
+| Change how plans run | [Navigation and approval](settings.md) · [Matching](settings.md#choose-matching-over-mcp) · [Ranking](settings.md#configure-ranking-over-mcp) |
+| Follow the user | [Detours](progress.md) · [Manual actions](progress.md#follow-work-done-outside-the-plan) · [Saved views](progress.md#optional-host-setup-for-saved-views) |
+| Handle missing data or failed actions | [Wait for results](recovery.md#author-a-step-that-waits-for-external-results) · [Retry safely](recovery.md#recover-an-action-without-repeating-it) |
+| Keep plans across sessions | [SQLite and plan IDs](storage.md) · [Fork a chat](forks.md) · [ACP](forks.md#connect-an-acp-client) · [MCP](forks.md#finish-a-chat-fork-over-mcp) |
