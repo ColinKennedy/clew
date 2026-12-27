@@ -548,9 +548,10 @@ class PlanTools:
         self._listener_lock = Lock()
         self.response_version = response_version
         self.session = session
-        self._auto_run_max_steps = 1
-        self._run_on_approve = False
-        self._auto_continue_after_wait = False
+        settings = getattr(session, "_settings", {})
+        self._auto_run_max_steps = int(settings.get("limit", 1))
+        self._run_on_approve = bool(settings.get("run_on_approve", False))
+        self._auto_continue_after_wait = bool(settings.get("continue", False))
 
     @contextmanager
     def _listen(
@@ -686,6 +687,8 @@ class PlanTools:
                 auto_continue_after_wait,
             )
             self._auto_continue_after_wait = auto_continue_after_wait
+            self.session._settings["continue"] = auto_continue_after_wait
+            self.session.checkpoint("configure_auto_continue_after_wait")
         return {"auto_continue_after_wait": auto_continue_after_wait}
 
     def external_update(self) -> list[TrackerEvent]:
@@ -703,6 +706,8 @@ class PlanTools:
                 "planning.auto_run_max_steps", self._auto_run_max_steps, auto_run_max_steps,
             )
             self._auto_run_max_steps = auto_run_max_steps
+            self.session._settings["limit"] = auto_run_max_steps
+            self.session.checkpoint("configure_auto_run_max_steps")
         return {"auto_run_max_steps": auto_run_max_steps}
 
     @traced("clew.planning.configure_run_on_approve")
@@ -713,6 +718,8 @@ class PlanTools:
         with self.session.lock:
             state_change("planning.run_on_approve", self._run_on_approve, run_on_approve)
             self._run_on_approve = run_on_approve
+            self.session._settings["run_on_approve"] = run_on_approve
+            self.session.checkpoint("configure_run_on_approve")
         return {"run_on_approve": run_on_approve}
 
     def configure_matching(self, default_matching: Matching) -> dict[str, object]:

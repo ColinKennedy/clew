@@ -340,7 +340,7 @@ expose = [
 # Host-scoped live plans and serializable host views.
 [[interfaces]]
 from = ["clew.workflows"]
-expose = ["PlanBook", "HostState"]
+expose = ["PlanBook"]
 
 # Durable conversation records, host adapters and conditional updates.
 [[interfaces]]

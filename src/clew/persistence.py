@@ -17,7 +17,6 @@ from typing import Protocol
 from uuid import uuid4
 
 from clew.telemetry import state_change, traced
-from clew.workflows import HostState
 
 __all__ = [
     "TABLES",
@@ -64,6 +63,13 @@ class StaleConversation(RuntimeError):
     """Another process updated the conversation. Reopen before acting again."""
 
 
+class HostState(Protocol):
+    """Return a JSON-compatible snapshot or durable references owned by the host."""
+
+    def capture(self) -> dict[str, object]: ...
+    def reopen(self, data: dict[str, object]) -> None: ...  # noqa: DC04
+
+
 class PlanStore(Protocol):
     """Implement compare-and-swap atomically at the backend, including for a new chat."""
 
@@ -72,6 +78,7 @@ class PlanStore(Protocol):
         """Create only when expected is None. Return a new token or raise StaleConversation."""
         ...
 
+    def list_slots(self, key: Conversation, offset: int, limit: int) -> tuple[str, ...]: ...
     def list_chats(self, owner: str) -> tuple[str, ...]: ...  # noqa: DC04
     def delete(self, key: Conversation, expected: str) -> None: ...  # noqa: DC04
 
@@ -153,6 +160,14 @@ class SQLitePlanStore:
                     "SELECT DISTINCT chat FROM conversations WHERE owner=? ORDER BY chat", (owner,)
                 )
             )
+
+    @traced("clew.store.slots")
+    def list_slots(self, key: Conversation, offset: int, limit: int) -> tuple[str, ...]:
+        with self.connection() as db:
+            return tuple(row[0] for row in db.execute(
+                "SELECT slot FROM conversations WHERE owner=? AND chat=? AND slot!='' "
+                "ORDER BY rowid LIMIT ? OFFSET ?", (key.owner, key.chat, limit, offset)
+            ))
 
     @traced("clew.store.rows")
     def read_rows(self, key: Conversation, table: str, prefix: str = "") -> dict[str, bytes]:  # noqa: DC04

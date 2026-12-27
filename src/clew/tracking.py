@@ -567,6 +567,8 @@ class PlanTracker:
         self.resolve_slots = resolve_slots
         # Set by ``Session``, which owns the views and the choice of a record.
         self._on_progress: Callable[[TrackedStep], None] | None = None
+        self._reserve: Callable[[TrackerState, int, Step, dict[str, str]], None] | None = None
+        self._receipt: Callable[[TrackerState, int, Step, dict[str, str]], None] | None = None
         self._choice_hook: Callable[
             [GapRequest, ObservedState], Plan | GapFillResult | None
         ] | None = None
@@ -1609,6 +1611,8 @@ class PlanTracker:
         state.layout.automated = True
         inputs = {name: value for name, value in state.bindings.items()
                   if name not in template.output_slots}
+        if self._reserve:
+            self._reserve(state, i, executed, inputs)
         try:
             with outside("clew.driver.execute", clew_step_id=executed.id, clew_step_index=i):
                 self.driver.execute(executed)
@@ -1674,6 +1678,8 @@ class PlanTracker:
         state.layout.applied.update(s.key for s in state.steps[: i + 1])
         progress = StepProgress.ADAPTED if decision.adapted else StepProgress.RAN
         self._mark(state, i, progress)
+        if self._receipt:
+            self._receipt(state, i, executed, outputs)
         if decision.adapted:
             text = f"{_at(state, i)} adapted to your screen: " + (
                 ", ".join(_change_text(c) for c in decision.changes) or "no widget changes"

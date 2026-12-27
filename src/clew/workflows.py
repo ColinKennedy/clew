@@ -4,18 +4,12 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from threading import RLock
-from typing import Protocol, cast
+from typing import cast
 from uuid import uuid4
 
+from clew.persistence import Conversation, PlanStore, StaleConversation
 from clew.plan_tools import PlanTools
 from clew.telemetry import span, state_change, traced
-
-
-class HostState(Protocol):
-    """Return a JSON-compatible snapshot or durable references owned by the host."""
-
-    def capture(self) -> dict[str, object]: ...
-    def reopen(self, data: dict[str, object]) -> None: ...  # noqa: DC04
 
 
 def _refusal(code: str, guidance: str) -> dict[str, object]:
@@ -26,7 +20,14 @@ def _refusal(code: str, guidance: str) -> dict[str, object]:
 class PlanBook:
     """Use one book per authorized conversation. Each factory call must create a fresh session."""
 
-    def __init__(self, factory: Callable[[str], PlanTools]) -> None:
+    def __init__(
+        self, factory: Callable[[str], PlanTools], *, store: PlanStore | None = None,
+        conversation: Conversation | None = None,
+    ) -> None:
+        if (store is None) != (conversation is None):
+            raise ValueError("Supply a store and conversation together.")
+        self.store = store
+        self.conversation = conversation
         self.factory = factory
         self._plans: dict[str, PlanTools] = {}
         self._lock = RLock()
@@ -35,6 +36,15 @@ class PlanBook:
     def open(self, plan_id: str) -> PlanTools:
         """Select by stable identity without changing any other client's selection."""
         with self._lock:
+            if self.store and self.conversation and plan_id not in self._plans:
+                if not plan_id:
+                    raise KeyError(plan_id)
+                with span("clew.book.factory"):
+                    tools = self.factory(plan_id)
+                plan = cast(dict[str, object] | None, tools.plan_status()["plan"])
+                if not plan or plan.get("id") != plan_id:
+                    raise KeyError(plan_id)
+                self._plans[plan_id] = tools
             return self._plans[plan_id]
 
     @traced("clew.book.propose")
@@ -56,6 +66,10 @@ class PlanBook:
     def summaries(self, offset: int = 0, limit: int = 25) -> list[dict[str, object]]:
         if offset < 0 or not 1 <= limit <= 100:
             raise ValueError("Use a nonnegative offset and a limit from 1 to 100.")
+        if self.store and self.conversation:
+            with span("clew.book.page"):
+                ids = self.store.list_slots(self.conversation, offset, limit)
+            return [cast(dict[str, object], self.open(pid).plan_status()["plan"]) for pid in ids]
         with self._lock:
             page = tuple(self._plans.values())[offset:offset+limit]
         return [cast(dict[str, object], t.plan_status()["plan"]) for t in page]
@@ -76,4 +90,9 @@ class PlanBook:
                 return _refusal("stale_revision", "Refresh the plan before continuing.")
             if action == "propose_plan":
                 return _refusal("new_plan", "Create a separate plan for a new request.")
-            return tools.call(action, arguments)
+            try:
+                return tools.call(action, arguments)
+            except StaleConversation:
+                with self._lock:
+                    self._plans.pop(plan_id, None)
+                return _refusal("stale_revision", "Reopen the plan and review the latest decision.")
