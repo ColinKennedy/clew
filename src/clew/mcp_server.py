@@ -463,6 +463,8 @@ def register_book(mcp: MCPServer[None], book: PlanBook) -> None:
             offset: How many plans to skip.
             limit: Page size from 1 to 100.
             slots: Up to 100 visible plan IDs. Omit for a page of all plans.
+            positions: One zero-based history position per slot, or null for current. Omit for
+                current plans.
             ctx: Request context supplied by the MCP server.
         """
         return await asyncio.to_thread(_run, "list_plans", ctx, lambda: {
