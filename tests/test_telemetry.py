@@ -1261,3 +1261,20 @@ def test_acp_callbacks_are_traced(tmp_path: Path) -> None:
         "clew.acp.fork", "clew.acp.fork_request", "clew.acp.resume",
         "clew.acp.resume_request", "clew.acp.visible", "clew.acp.display",
     } <= set(names())
+
+
+def test_mcp_chat_fork_span(tmp_path: Path) -> None:
+    """Track optional MCP publication through the shared chat fork handler."""
+    import asyncio
+
+    pytest.importorskip("mcp")
+    from mcp.server import MCPServer
+
+    from clew.mcp_server import register_book
+    from test_session_hooks import Chats
+
+    host = Chats(tmp_path / "fork.db")
+    server: MCPServer[None] = MCPServer("test")
+    register_book(server, host.book("parent"), session_hooks=host.hooks)
+    asyncio.run(server.call_tool("complete_session_fork", {"child_session_id": "child"}))
+    assert "tools/call complete_session_fork" in names()

@@ -2,7 +2,8 @@
 
 [Durable conversations](durable-conversations.md) covers plan selection, storage,
 reopening, [read-only QML history](durable-conversations.md#read-only-qml-history),
-synchronization, [ACP](../planning.md#connect-an-acp-client), [session hooks](../planning.md#register-host-session-hooks) and recovery.
+synchronization, [ACP](../planning.md#connect-an-acp-client), [session hooks](../planning.md#register-host-session-hooks),
+[MCP branch publication](../planning.md#finish-a-chat-fork-over-mcp) and recovery.
 
 [Shipped behavior](#what-ships-today) · [Experiments](#which-changes-improved-matching) ·
 [AI calls](#ai-calls-and-automatic-completion) · [Rejected approaches](#what-we-set-aside-and-why) ·
