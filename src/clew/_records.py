@@ -142,6 +142,11 @@ def join(rows: dict[Record, bytes]) -> str:
     data["events"] = [
         json.loads(rows["events", f"{i:012}"]) for i in range(data.pop("event_count"))
     ]
+    for event in data["events"]:
+        if event.get("attempt_id"):
+            name = event["attempt_id"] + ":" + event["operation"]
+            if json.loads(rows["execution_attempts", name]) != event:
+                raise ValueError("Attempt and event disagree.")
     revisions = []
     for index in range(data.pop("archived") + 1):
         name = f"{index:012}"
@@ -151,7 +156,13 @@ def join(rows: dict[Record, bytes]) -> str:
             if template:
                 fields = json.loads(rows["plan_revisions", "template:" + label + name])
                 refs = json.loads(rows["plan_revisions", label + name])
-                fields["steps"] = [json.loads(rows["plan_steps", ref]) for ref in refs]
+                definitions = []
+                for ref in refs:
+                    raw = rows["plan_steps", ref]
+                    if sha256(raw).hexdigest() != ref:
+                        raise ValueError("Changed step definition.")
+                    definitions.append(json.loads(raw))
+                fields["steps"] = definitions
                 template["fields"] = fields
         if revision.get("state"):
             state = revision["state"]["tracker"]

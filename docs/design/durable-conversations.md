@@ -306,3 +306,28 @@ apply to the requested list. An unavailable entry retains its place.
 SQLite fetches the summaries in one query. Document providers can implement
 `cards(key, selections)` for a batched read. Otherwise ClewKit loads the
 selected documents. This read never opens a session or restores a view.
+
+### Provider retention policy
+
+Only the host requests maintenance. The optional `RetentionStore` contract
+adds `cleanup(key, expected, apply=False)` to `PlanStore`. The provider
+chooses which records qualify, returns its own counts on preview and
+checks the version before applying changes. A provider can reject cleanup
+and `delete(key, expected)` with `PermissionError` during a retention hold.
+ClewKit has no expiry timer. Closing a chat and signing out request neither
+operation. Administrative recovery and deletion are absent from MCP.
+
+### Recovering one SQLite plan
+
+Stop writers. Run `clew storage recover LIVE --backup TRUSTED --to NEW
+--owner OWNER --chat CHAT --plan ID` with a trusted backup. Omit
+`--plan` only for the desktop default slot. The command copies the live
+database into a new file and recovers only the specified record. The
+backup must match the stored owner, chat, slot and exact write token.
+A backup predating a later decision cannot supply evidence for it.
+Repaired records receive a new token. The live file and backup stay
+unchanged. Verify the copy before switching the host to it.
+
+This requires a readable SQLite database and version index. If no matching
+backup exists, the affected plan stays unavailable. Never use a missing
+receipt as permission to submit again.

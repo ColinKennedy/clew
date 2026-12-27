@@ -345,7 +345,7 @@ expose = ["PlanBook"]
 # Durable conversation records, host adapters and conditional updates.
 [[interfaces]]
 from = ["clew.persistence"]
-expose = ["Conversation", "SavedConversation", "PlanStore", "SQLitePlanStore", "TABLES", "RowStore", "Claimed", "DamagedRecord", "HostState", "StaleConversation"]
+expose = ["Conversation", "SavedConversation", "PlanStore", "RetentionStore", "SQLitePlanStore", "TABLES", "RowStore", "Claimed", "DamagedRecord", "HostState", "StaleConversation"]
 
 # Provider registration for command-line storage tools.
 [[interfaces]]

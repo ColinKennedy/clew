@@ -1153,3 +1153,15 @@ def test_message_link(tmp_path):
     pid = book.propose("open project")["plan"]["id"]
     book.link(pid, "first-message")
     assert "clew.book.link" in names()
+
+
+def test_storage_recovery_span(tmp_path):
+    from clew.persistence import SQLitePlanStore
+    from test_durable_plans import CHAT, fresh
+
+    store = SQLitePlanStore(tmp_path / "live.db")
+    fresh(store).propose_plan("open project")
+    backup = tmp_path / "backup.db"
+    SQLitePlanStore.migrate(store.path, backup)
+    store.recover(CHAT, backup, tmp_path / "restored.db")
+    assert "clew.store.recover" in names()
