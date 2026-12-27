@@ -266,8 +266,10 @@ def test_gap_input_form(
     tools.advance_plan()
     with pytest.raises(ToolFailure):
         PlanForms(tools, lambda _: []).begin("gap", "mcp")
-    forms = PlanForms(tools, lambda _: ["manual-shot"], allow_running=True)
+    forms = PlanForms(tools, lambda _: ["manual-id"], allow_running=True)
     pending = forms.begin("gap", "mcp")
-    forms.finish("gap", "mcp", pending.token, {"value": "manual-shot"})
+    forms.finish("gap", "mcp", pending.token, {"value": "manual-id"})
     assert tools.advance_plan()["status"] == "done"
-    assert driver.executed[-1].results_in == {Fact.of("latest_open", shot="manual-shot")}
+    (result,) = driver.executed[-1].results_in
+    assert result.name == LATEST.name
+    assert result.args == ((LATEST.args[0][0], "manual-id"),)
