@@ -1221,3 +1221,19 @@ def test_storage_recovery_span(tmp_path):
     SQLitePlanStore.migrate(store.path, backup)
     store.recover(CHAT, backup, tmp_path / "restored.db")
     assert "clew.store.recover" in names()
+
+
+def test_session_hook_callbacks_are_traced(tmp_path: Path) -> None:
+    """Trace checkpoint, read, branch and host publication without replaying a step."""
+    from test_session_hooks import Chats
+
+    host = Chats(tmp_path / "db")
+    pid = host.propose()
+    host.hooks.on_message("parent", "m", [pid])
+    host.copied = [(pid, "m")]
+    host.hooks.on_fork("parent", "child")
+    host.hooks.on_resume("parent", [pid])
+    assert {
+        "clew.hooks.resolve", "clew.hooks.references", "clew.hooks.publish",
+        "clew.hooks.message", "clew.hooks.resume", "clew.hooks.fork",
+    } <= set(names())

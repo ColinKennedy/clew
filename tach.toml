@@ -337,10 +337,10 @@ expose = [
     "TrackingConfig",  # settings for tracking, kept apart from ranking
 ]
 
-# Host-scoped live plans and serializable host views.
+# Host-scoped plans and chat lifecycle callbacks.
 [[interfaces]]
 from = ["clew.workflows"]
-expose = ["PlanBook"]
+expose = ["PlanBook", "SessionHooks"]
 
 # Durable conversation records, host adapters and conditional updates.
 [[interfaces]]

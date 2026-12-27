@@ -269,6 +269,12 @@ coordinates the chat fork and the plan fork. ClewKit has no subscription
 to chat lifecycle events. The host saves the returned ID mapping with the
 child messages before enabling their controls.
 
+[`SessionHooks`](../planning.md#register-host-session-hooks) uses the last
+retained message per selected plan. Reconnecting reads only the visible
+summaries. Denied workflows retain their plan identity and paused progress
+so the child can reapprove its own copy. The [session tests](../../tests/test_session_hooks.py)
+cover retries across workers and the boundary between the chat and plan stores.
+
 Call `PlanBook.fork(operation_id, plans, destination=other_book)` to copy
 the selected current versions as one transaction. Both books must use
 the same authorized owner and store instance. The optional destination

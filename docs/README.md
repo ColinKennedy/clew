@@ -3,6 +3,8 @@
 [Reopen a saved workflow](planning.md#reopen-a-workflow),
 [fork a chat and its plans](planning.md#fork-a-chat-and-its-plans), or [compare storage options](design/durable-conversations.md#feature-support).
 
+Use the [host integration checklist](planning.md#host-integration-checklist) to see which features need callbacks.
+
 New here? Read [Getting started](getting_started.md) for the map of all the pieces.
 
 Start with a button that opens a shot. When someone presses it, your app

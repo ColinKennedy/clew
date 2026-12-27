@@ -48,8 +48,14 @@ def partition(checkpoint: dict[str, Any]) -> dict[Record, bytes]:  # type: ignor
             revision["proposal"] = dict(revision["proposal"], fields=proposal)
         source = proposal.get("plan") or revision.get("running") or {}
         plan = source.get("fields", {})
+        denied = (revision.get("denied") or {}).get("entries", [])
+        paused = None
+        if not source and denied:
+            template, progress = denied[-1][1]
+            plan = template["fields"]
+            paused = progress["tracker"]
         planned = plan.get("steps", [])
-        tracked = state["steps"] if state else []
+        tracked = (state or paused or {}).get("steps", [])
         steps = planned if proposal else tracked
         complete = 0
         for number, item in enumerate(steps, 1):
@@ -70,6 +76,10 @@ def partition(checkpoint: dict[str, Any]) -> dict[Record, bytes]:  # type: ignor
                     "progress": progress,
                 }
             )
+        phase = "proposal" if proposal else "running" if state else "inactive"
+        status = state["status"] if state and not proposal else "proposal" if proposal else None
+        if paused:
+            phase, status = "denied", paused["status"]
         summary = _encode(
             {
                 "id": revision["plan_id"],
@@ -77,12 +87,8 @@ def partition(checkpoint: dict[str, Any]) -> dict[Record, bytes]:  # type: ignor
                 "request": plan.get("request", ""),
                 "step_count": len(steps),
                 "completed_count": complete,
-                "phase": "proposal" if proposal else "running" if state else "inactive",
-                "status": state["status"]
-                if state and not proposal
-                else "proposal"
-                if proposal
-                else None,
+                "phase": phase,
+                "status": status,
                 "has_question": bool(state and state["question"] and not proposal),
                 "position": index,
             }

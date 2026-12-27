@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import sqlite3
-from collections.abc import AsyncIterator, Callable, Mapping
+from collections.abc import AsyncIterator, Callable, Iterable, Mapping
 from dataclasses import replace
 from threading import RLock
 from typing import cast
@@ -322,6 +322,12 @@ class PlanBook:
                 event.pop("client_operation", None)
             for entry in [*data["archive"], revision]:
                 entry["plan_id"] = new
+                for _, (denied, progress) in entry["denied"]["entries"]:
+                    denied["fields"]["plan_id"] = new
+                    paused = progress["tracker"]
+                    paused["approved"] = None
+                    if paused["question"]:
+                        paused["question"]["question_id"] = uuid4().hex
                 proposal = (entry.get("proposal") or {}).get("fields", {})
                 for template in (entry.get("running"), proposal.get("plan")):
                     if template:
@@ -475,3 +481,87 @@ class PlanBook:
                 )
             finally:
                 tools.session.operation_id = None
+
+
+class SessionHooks:
+    """Register once per host scope. Callbacks must be safe to retry on a fresh worker.
+
+    resolve returns an authorized book for an existing chat. references validates
+    the actual parent-child relationship and yields (source plan, source message)
+    pairs from the copied transcript in chronological order. publish replaces
+    the child's card references with the supplied ID mapping in one host update.
+    """
+
+    def __init__(
+        self,
+        resolve: Callable[[str], PlanBook],
+        references: Callable[[str, str], Iterable[tuple[str, str]]],
+        publish: Callable[[str, Mapping[str, str]], None],
+    ) -> None:
+        self._resolve = resolve
+        self._references = references
+        self._publish = publish
+
+    def _book(self, chat: str) -> PlanBook:
+        with span("clew.hooks.resolve"):
+            if not chat:
+                raise ValueError("Supply a chat ID.")
+            book = self._resolve(chat)
+            if not book.conversation or book.conversation.chat != chat:
+                raise ValueError("The resolver must return the requested durable conversation.")
+            book._check_access()
+            return book
+
+    @traced("clew.hooks.message")
+    def on_message(  # noqa: DC04 - host callback
+        self, chat: str, message: str, plan_ids: Iterable[str]
+    ) -> dict[str, dict[str, object]]:
+        """Retain a checkpoint for each changed plan at a branchable message."""
+        book = self._book(chat)
+        return {pid: book.link(pid, message) for pid in dict.fromkeys(plan_ids)}
+
+    @traced("clew.hooks.resume")
+    def on_resume(  # noqa: DC04 - host callback
+        self, chat: str, visible: Iterable[str]
+    ) -> list[dict[str, object]]:
+        """Read up to 100 distinct visible cards without opening or advancing any plan."""
+        book = self._book(chat)
+        slots = tuple(dict.fromkeys(visible))
+        return book.summaries(limit=100, slots=slots) if slots else []
+
+    @traced("clew.hooks.fork")
+    def on_fork(  # noqa: DC04 - host callback
+        self, source: str | PlanBook, child: str
+    ) -> dict[str, str]:
+        """Finish a confirmed chat fork. Retry with the same pair after a partial failure."""
+        parent = self._book(source) if isinstance(source, str) else source
+        parent._check_access()
+        origin = parent.conversation
+        if not origin or child == origin.chat:
+            raise ValueError("Choose a distinct child of a durable chat.")
+        target = self._book(child)
+        if (
+            not target.conversation
+            or target.conversation.owner != origin.owner
+            or target.store is not parent.store
+        ):
+            raise PermissionError("Both conversations must use the same owner and store.")
+        checkpoints: dict[str, str] = {}
+        with span("clew.hooks.references"):
+            for plan, message in self._references(origin.chat, child):
+                if not plan or not message:
+                    raise ValueError("Every copied plan needs a retained source message.")
+                checkpoints[plan] = message
+        copies = (
+            parent.fork(
+                f"session-fork:{child}", tuple(checkpoints),
+                destination=target, messages=checkpoints,
+            )
+            if checkpoints else {}
+        )
+        parent._check_access()
+        target._check_access()
+        with span("clew.hooks.publish", clew_plans=len(copies)):
+            self._publish(child, copies.copy())
+            state_change("chat.fork_published", False, True, clew_plans=len(copies))
+        return copies
