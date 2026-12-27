@@ -12,6 +12,7 @@ SCENARIOS = Path(__file__).parent / "fixtures" / "ranking" / "scenarios"
 
 
 def test_evaluation_repeats_information_levels_and_judges_only_gaps(tmp_path: Path) -> None:
+    """Repeat each guidance level and reserve model grading for generated gaps."""
     cases_file = tmp_path / "requests.feature"
     cases_file.write_text(
         """Feature: Test ranking

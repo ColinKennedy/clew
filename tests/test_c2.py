@@ -49,6 +49,7 @@ class LazyDriver(FakeDriver):
 
 
 def test_bind_substitutes_everything(open_shot: Scenario) -> None:
+    """Substitute bound values throughout the executable step."""
     assert slots_of(open_shot.steps) == {"project", "shot"}
     bound = bind_scenario(open_shot, REAL)
     pick_project, pick_shot = bound.step("pick-project"), bound.step("pick-shot")
@@ -66,6 +67,7 @@ def test_bind_substitutes_everything(open_shot: Scenario) -> None:
 
 
 def test_bind_from_examples_resolver_and_precedence(open_shot: Scenario) -> None:
+    """Apply the correct precedence to explicit, resolved and example values."""
     by_row = bind_scenario(open_shot, example=0)
     assert by_row.step("pick-shot").action_target == Target("shot_list", "row[sh0040]")
 
@@ -86,6 +88,7 @@ def test_bind_from_examples_resolver_and_precedence(open_shot: Scenario) -> None
 
 
 def test_unbound_slots_error_lists_them(open_shot: Scenario) -> None:
+    """List every missing binding so the host can request them together."""
     with pytest.raises(UnboundSlots) as info:
         bind_scenario(open_shot)
     assert info.value.slots == ("project", "shot")
@@ -108,6 +111,7 @@ def test_unbound_slots_error_lists_them(open_shot: Scenario) -> None:
 
 
 def test_replay_open_shot_end_to_end(open_shot: Scenario) -> None:
+    """Replay the entire shot-opening scenario against the simulated UI."""
     driver = start_driver(open_shot, LOGGED_IN)
     report = replay(open_shot, driver, REAL)
 
@@ -127,6 +131,7 @@ def test_replay_open_shot_end_to_end(open_shot: Scenario) -> None:
 
 
 def test_requirement_missing_stops_by_default(open_shot: Scenario) -> None:
+    """Stop at an unmet requirement before dispatching the action."""
     driver = start_driver(open_shot)  # not logged in
     report = replay(open_shot, driver, example=0)
 
@@ -142,6 +147,7 @@ def test_requirement_missing_stops_by_default(open_shot: Scenario) -> None:
 
 
 def test_result_not_reached(open_shot: Scenario) -> None:
+    """Report when a step runs without producing its promised result."""
     state = ObservedState(visible=open_shot.start, facts=frozenset({LOGGED_IN}))
     driver = LazyDriver(state, withheld={"selected"})
     report = replay(open_shot, driver, REAL)
@@ -153,6 +159,7 @@ def test_result_not_reached(open_shot: Scenario) -> None:
 
 
 def test_continue_policy_reports_every_step(open_shot: Scenario) -> None:
+    """Preserve per-step diagnostics when replay continues after a failure."""
     state = ObservedState(visible=open_shot.start, facts=frozenset({LOGGED_IN}))
     driver = LazyDriver(state, withheld={"selected"})
     report = replay(open_shot, driver, REAL, on_problem="continue")
@@ -171,6 +178,7 @@ def test_continue_policy_reports_every_step(open_shot: Scenario) -> None:
 
 
 def test_driver_error(open_shot: Scenario) -> None:
+    """Surface driver failure through the replay report."""
     class Broken(FakeDriver):
         def execute(self, step: Step) -> None:
             if step.id == "pick-shot":
@@ -185,6 +193,7 @@ def test_driver_error(open_shot: Scenario) -> None:
 
 
 def test_missing_requirement_hook_seam(open_shot: Scenario) -> None:
+    """Let the host resolve a missing prerequisite during replay."""
     driver = start_driver(open_shot)  # not logged in
     filler = FakeGapFiller(driver)
     calls: list[tuple[str, frozenset[Fact]]] = []

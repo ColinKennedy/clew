@@ -31,6 +31,7 @@ def _step_ids() -> set[str]:
 
 class StepGoldLabels(unittest.TestCase):
     def test_every_expected_intent_is_labelled(self):
+        """Require a step or refusal label for every expected intent."""
         for c in CASES + NEAR_MISS:
             for intent in c.expected or []:
                 with self.subTest(c.id, intent=intent):
@@ -41,15 +42,18 @@ class StepGoldLabels(unittest.TestCase):
                     self.assertIn(intent, ALL_GOLD)
 
     def test_no_label_for_unused_intent(self):
+        """Reject stale labels for intents no longer used."""
         used = {i for c in CASES + HOLDOUT + NEAR for i in c.expected or []}
         for key in ALL_GOLD:
             with self.subTest(key):
                 self.assertIn(key, used)
 
     def test_holdout_gold_does_not_repeat_dev_gold(self):
+        """Keep development and evaluation intents disjoint."""
         self.assertFalse(set(GOLD) & set(HOLDOUT_GOLD))
 
     def test_accepted_steps_exist(self):
+        """Resolve each accepted step ID against the current library."""
         path = _library_path()
         if not path.is_dir():
             self.skipTest(f"scenario library not found at {path}")
@@ -61,6 +65,7 @@ class StepGoldLabels(unittest.TestCase):
                     self.assertEqual(len(set(gold.accept)), len(gold.accept))
 
     def test_every_refuse_has_a_note(self):
+        """Require an explanation for each expected refusal."""
         for key, gold in ALL_GOLD.items():
             if not gold.accept:
                 with self.subTest(key):
@@ -69,10 +74,12 @@ class StepGoldLabels(unittest.TestCase):
 
 class NearMissCases(unittest.TestCase):
     def test_sizes(self):
+        """Preserve the intended development and holdout sample sizes."""
         self.assertEqual(len(NEAR_MISS), 80)
         self.assertEqual(len(NEAR_MISS_HOLDOUT), 40)
 
     def test_ids_unique_and_do_not_clash(self):
+        """Prevent near-miss IDs from colliding with other benchmark cases."""
         ids = [c.id for c in NEAR]
         self.assertEqual(len(ids), len(set(ids)))
         self.assertFalse(set(ids) & {c.id for c in CASES + HOLDOUT})
@@ -82,6 +89,7 @@ class NearMissCases(unittest.TestCase):
         )
 
     def test_tiers_and_splits_follow_contract(self):
+        """Validate difficulty tiers and expected splits for near misses."""
         for c in NEAR:
             with self.subTest(c.id):
                 self.assertIn(c.tier, (0, 1))
@@ -99,6 +107,7 @@ class NearMissCases(unittest.TestCase):
                     pos = at + len(intent)
 
     def test_near_miss_mix(self):
+        """Keep enough mixed and unsupported requests to test refusal behavior."""
         refuse = [i for c in NEAR for i in c.expected if not ALL_GOLD[i].accept]
         self.assertGreater(len(refuse), 100)
         mixed = [c for c in NEAR if len({bool(ALL_GOLD[i].accept) for i in c.expected}) == 2]

@@ -21,6 +21,7 @@ Workflow, make_server = HOST.Workflow, HOST.make_server
 
 class ExternalSaveHostTest(TestCase):
     def test_two_workflows_share_readiness_and_execution_ownership(self) -> None:
+        """Share external readiness while reserving execution for the focused workflow."""
         with TemporaryDirectory() as temporary:
             chair = Workflow(Path(temporary), {})
             table = Workflow(Path(temporary), {}, chair.waits)
@@ -42,6 +43,7 @@ class ExternalSaveHostTest(TestCase):
             self.assertEqual(chair.actions, ["navigate", "blender", "photoshop"])
 
     def test_http_workflow(self) -> None:
+        """Deliver save notifications over HTTP by button, polling and streaming."""
         for mode in ("button", "poll", "sse"):
             with self.subTest(mode=mode), TemporaryDirectory() as temporary:
                 workflow = Workflow(Path(temporary), {})

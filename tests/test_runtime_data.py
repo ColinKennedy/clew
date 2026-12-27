@@ -147,6 +147,7 @@ def make_session(store):
 )
 @pytest.mark.parametrize("suffix", ["41", "82"])
 def test_plan_binds_runtime_data(mode, suffix, record_property):
+    """Substitute runtime values into planned steps."""
     parent = f"asset-{suffix}"
     is_version = mode.startswith("version")
     fault = mode == "version-wrong-result"
@@ -218,6 +219,7 @@ def test_plan_binds_runtime_data(mode, suffix, record_property):
 
 
 def test_gap_waits_for_a_generated_version_id():
+    """Wait for the generated version identifier before continuing a gap."""
     parent, ref = "live-asset", "pending-version"
     with closing(sqlite3.connect(":memory:")) as db:
         store = AssetStore(db, parent, ref, fault=False)

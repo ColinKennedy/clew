@@ -66,6 +66,7 @@ FILES = examples()
 
 @pytest.mark.parametrize("name", [name for name in FILES if not name.endswith(".py")])
 def test_tutorial_data(name: str) -> None:
+    """Validate tutorial data extracted from the documentation."""
     example = FILES[name]
     try:
         if name.endswith(".feature"):
@@ -108,6 +109,7 @@ def markdown_locations(output: str, project: Path) -> str:
 
 
 def test_failure_locations(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Point documentation failures back to the offending source location."""
     monkeypatch.setitem(FILES, "sample.py", Example("docs/guide.md", 40, ""))
     output = (
         f'  File "{tmp_path / "sample.py"}", line 3, in run\n'
@@ -135,6 +137,7 @@ def run(project: Path, *args: str) -> None:
 
 @pytest.mark.parametrize("tool", ["ruff", "mypy"])
 def test_tutorial_quality(project: Path, tool: str) -> None:
+    """Check extracted tutorial scripts for lint and type errors."""
     config = str(ROOT / "pyproject.toml")
     if tool == "ruff":
         run(project, "-m", tool, "check", "--output-format=concise", "--config", config, ".")
@@ -145,6 +148,7 @@ def test_tutorial_quality(project: Path, tool: str) -> None:
 
 @pytest.mark.parametrize("script", [name for name in FILES if name.endswith(".py")])
 def test_tutorial_script(project: Path, script: str) -> None:
+    """Run each documented example as a complete program."""
     if script in {
         "route.py", "chat.py", "review.py", "views.py", "reopen.py",
         "prefer_layout.py", "evaluate_shots.py",

@@ -69,6 +69,7 @@ def fresh(store, driver=None, *, key=CHAT, steps=(SUBMIT,), **kwargs):
 
 
 def test_isolation_and_stale_delete(store):
+    """Isolate owners and reject stale writes or deletes after a chat is recreated."""
     token = store.save(CHAT, "{}", None)
     assert store.list_chats("alice") == ("review",)
     assert not store.list_chats("bob")
@@ -86,6 +87,7 @@ def test_isolation_and_stale_delete(store):
 @pytest.mark.parametrize("order", list(permutations(range(3))))
 @pytest.mark.parametrize("supplied", [False, True], ids=["driver", "snapshot"])
 def test_manual_progress_reopens_after_every_change(store, order, supplied):
+    """Recover the same step IDs and cursor after each out-of-order manual action."""
     from clew import ObservedState
     from test_observed_progress import RESULTS, action, plan_for
 
@@ -123,6 +125,7 @@ def test_manual_progress_reopens_after_every_change(store, order, supplied):
 
 
 def test_stale_manual_progress_cannot_replace_a_newer_step(store):
+    """Prevent stale observations from overwriting another worker's progress."""
     from test_observed_progress import NOTES, SHOT, action, plan_for
 
     first = fresh(store)
@@ -142,6 +145,7 @@ def test_stale_manual_progress_cannot_replace_a_newer_step(store):
 
 
 def test_auto_run_quiet_reopen_repeat_and_stale_answer(store):
+    """Reopen a quiet completion and reject stale consent to repeat it."""
     driver = FakeDriver()
     tools = fresh(store, driver)
     response = tools.propose_plan("open project")
@@ -168,6 +172,7 @@ def test_auto_run_quiet_reopen_repeat_and_stale_answer(store):
 
 
 def test_manual_updates_preserve_the_saved_repeat_decision(store):
+    """Preserve the outstanding repeat question while unrelated steps finish."""
     from test_observed_progress import NOTES, SHOT, action, plan_for
 
     driver = FakeDriver()
@@ -195,7 +200,8 @@ def test_manual_updates_preserve_the_saved_repeat_decision(store):
     ]
 
 
-def test_proposal_denial_and_deleted_scenario(store):
+def test_reapproval_preserves_saved_ids_after_the_source_step_disappears(store):
+    """Reapprove a saved plan with its original IDs after its source step disappears."""
     tools = fresh(store)
     tools.configure_auto_run(0)
     before = tools.propose_plan("open project")["plan"]
@@ -215,6 +221,7 @@ def test_proposal_denial_and_deleted_scenario(store):
 
 
 def test_bad_schema_and_cannot_write_before_dispatch(store):
+    """Reject unknown schemas and stop before dispatch if a save conflicts."""
     token = store.save(CHAT, '{"schema":999}', None)
     with pytest.raises(ValueError, match="schema"):
         fresh(store)
@@ -230,6 +237,7 @@ def test_bad_schema_and_cannot_write_before_dispatch(store):
 
 
 def test_without_storage_is_ephemeral(tmp_path, monkeypatch):
+    """Leave no files or recoverable session when storage is disabled."""
     monkeypatch.chdir(tmp_path)
     tools, _ = setup([OPEN])
     tools.propose_plan("open project")
@@ -238,6 +246,7 @@ def test_without_storage_is_ephemeral(tmp_path, monkeypatch):
 
 
 def test_retained_occurrence_survives_revision(store):
+    """Keep the accepted step's identity when another step is revised."""
     tools = fresh(store, steps=(OPEN, CONFIRM))
     original = tools.propose_plan("open project then confirm project")["plan"]
     revised = tools.revise_plan([2], note="only open", revised_intents=["open project"])["plan"]
@@ -248,6 +257,7 @@ def test_retained_occurrence_survives_revision(store):
 
 
 def test_shutdown_cannot_overwrite_interrupted_dispatch(store):
+    """Protect an uncertain dispatch from a later shutdown checkpoint."""
     class Interrupted(FakeDriver):
         def execute(self, step):
             raise KeyboardInterrupt
@@ -270,6 +280,7 @@ def durable_book(store, driver):
 
 
 def test_new_worker_and_mixed_clients(store):
+    """Share saved progress between fresh Python and MCP clients."""
     import asyncio
 
     pytest.importorskip("mcp")
@@ -310,6 +321,7 @@ def test_new_worker_and_mixed_clients(store):
 
 @pytest.mark.parametrize("dispatched", [True, False])
 def test_process_loss_at_driver_boundary(tmp_path, dispatched):
+    """Prevent duplicate submissions after a crash on either side of dispatch."""
     db = tmp_path / "store.db"
     marker = tmp_path / "external-job"
     code = """
@@ -344,6 +356,7 @@ fresh(SQLitePlanStore(sys.argv[1]), Crash()).propose_plan("open project")
 
 
 def test_wait_while_away(store):
+    """Offer to resume when the expected external result arrives during absence."""
     from clew import ObservedState, Step
     from test_external_waits import SAVED
     from test_repeat_guard import plan
@@ -361,6 +374,7 @@ def test_wait_while_away(store):
 
 
 def test_exit_after_receipt(tmp_path):
+    """Recover a committed receipt even when the worker exits immediately."""
     path = tmp_path / "store.sqlite"
     code = """
 import os, sys
@@ -387,6 +401,7 @@ fresh(ExitAfterCommit(sys.argv[1])).propose_plan("open project")
 
 
 def test_read_cards_without_hydrating_a_plan(tmp_path, monkeypatch):
+    """Read visible summaries and history without opening full sessions."""
     store = SQLitePlanStore(tmp_path / "paged.db")
     book = durable_book(store, FakeDriver())
     plans = [book.propose("open project")["plan"] for _ in range(6)]
@@ -400,6 +415,7 @@ def test_read_cards_without_hydrating_a_plan(tmp_path, monkeypatch):
 
 
 def test_sparse_update_keeps_unrelated_rows(tmp_path):
+    """Write the changed step without rewriting unrelated definitions or progress."""
     from test_repeat_guard import plan
 
     class CountingStore(SQLitePlanStore):
@@ -423,6 +439,7 @@ def test_sparse_update_keeps_unrelated_rows(tmp_path):
 
 
 def test_lost_reply_and_versions(store):
+    """Recover a lost reply by operation ID and reject stale decisions."""
     driver = FakeDriver()
     first = durable_book(store, driver)
     plan = first.propose("open project", "request-1")["plan"]
@@ -440,6 +457,7 @@ def test_lost_reply_and_versions(store):
 
 
 def test_other_worker_publishes_version(tmp_path):
+    """Notify an MCP subscriber after another worker commits a plan."""
     import asyncio
 
     pytest.importorskip("mcp")
@@ -469,6 +487,7 @@ def test_other_worker_publishes_version(tmp_path):
 
 
 def test_fork_after_dispatch(tmp_path):
+    """Copy an existing receipt while giving each branch an independent decision."""
     driver = FakeDriver()
     store = SQLitePlanStore(tmp_path / "fork.db")
     book = durable_book(store, driver)
@@ -488,6 +507,7 @@ def test_fork_after_dispatch(tmp_path):
 
 
 def test_fork_before_submission(tmp_path):
+    """Prevent two pending branches from submitting the same work."""
     from clew.workflows import PlanBook
 
     store = SQLitePlanStore(tmp_path / "fork.db")
@@ -511,6 +531,7 @@ def test_fork_before_submission(tmp_path):
 
 
 def test_one_corrupt_step_is_local(tmp_path):
+    """Report a damaged step without disabling unrelated plans."""
     store = SQLitePlanStore(tmp_path / "damage.db")
     driver = FakeDriver()
     book = durable_book(store, driver)
@@ -526,6 +547,7 @@ def test_one_corrupt_step_is_local(tmp_path):
 
 
 def test_migration_and_cleanup(tmp_path):
+    """Verify a migrated copy and keep cleanup previews read-only."""
     source, target = tmp_path / "source.db", tmp_path / "copy.db"
     store = SQLitePlanStore(source)
     book = durable_book(store, FakeDriver())
@@ -541,6 +563,7 @@ def test_migration_and_cleanup(tmp_path):
 
 
 def test_saved_wait_lookup(tmp_path):
+    """Find saved waits by exact result within the correct owner's chat."""
     from clew import ObservedState, Step
     from test_external_waits import SAVED
     from test_repeat_guard import plan
@@ -557,6 +580,7 @@ def test_saved_wait_lookup(tmp_path):
 
 
 def test_lazy_view(tmp_path, monkeypatch):
+    """Read one saved view without loading the entire workflow."""
     from test_plan_views import Views
 
     class Screen(Views):
@@ -576,6 +600,7 @@ def test_lazy_view(tmp_path, monkeypatch):
 
 
 def test_python_mcp_race(tmp_path):
+    """Commit only one answer when Python and MCP clients race."""
     import asyncio
 
     pytest.importorskip("mcp")
@@ -610,6 +635,7 @@ def test_python_mcp_race(tmp_path):
 
 
 def test_message_fork_and_revoked_access(tmp_path):
+    """Fork at the linked message and enforce revoked access on cached plans."""
     from clew.workflows import PlanBook
 
     driver = FakeDriver()
@@ -636,6 +662,7 @@ def test_message_fork_and_revoked_access(tmp_path):
 
 @pytest.mark.parametrize("stepwise", [False, True])
 def test_reopen_manual_step_after_detour(store, stepwise):
+    """Recover a manual step after a detour in either playback mode."""
     from clew.session import Turn
     from test_short_plan_auto_run import CONFIRMED
 
@@ -660,6 +687,7 @@ def test_reopen_manual_step_after_detour(store, stepwise):
 
 
 def test_pending_gap_round_trip(store):
+    """Preserve a pending gap so the next worker can complete it."""
     from test_gap_issues import mixed_tools
 
     template, driver = mixed_tools()
@@ -679,6 +707,7 @@ def test_pending_gap_round_trip(store):
 
 
 def test_independent_writers(tmp_path):
+    """Allow separate workers to update independent workflows."""
     from concurrent.futures import ThreadPoolExecutor
 
     path = tmp_path / "parallel.db"
@@ -697,6 +726,7 @@ def test_independent_writers(tmp_path):
 
 
 def test_sparse_history_matches_document_store(store):
+    """Return consistent history pages across document and row storage."""
     book = durable_book(store, FakeDriver())
     plan = book.propose("open project")["plan"]
     pid = plan["id"]
@@ -706,6 +736,7 @@ def test_sparse_history_matches_document_store(store):
 
 
 def test_reopen_additive_and_required_changes(store):
+    """Accept compatible additions but block execution on unknown required features."""
     import json
 
     driver = FakeDriver()
@@ -728,6 +759,7 @@ def test_reopen_additive_and_required_changes(store):
 
 
 def test_parallel_branches_claim_one_submission(tmp_path):
+    """Give concurrent branches a single shared submission attempt."""
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier
 
@@ -761,6 +793,7 @@ def test_parallel_branches_claim_one_submission(tmp_path):
 
 
 def test_open_single_card_never_enumerates_chat(tmp_path, monkeypatch):
+    """Check one card's freshness without scanning every plan in the chat."""
     store = SQLitePlanStore(tmp_path / "single.db")
     driver = FakeDriver()
     book = durable_book(store, driver)
@@ -778,6 +811,7 @@ def test_open_single_card_never_enumerates_chat(tmp_path, monkeypatch):
     "plans", "plan_revisions", "execution_attempts", "events", "view_snapshots", "plan_steps",
 ])
 def test_damaged_partition_cannot_dispatch(tmp_path, table):
+    """Block dispatch on damaged storage while keeping readable summaries available."""
     store = SQLitePlanStore(tmp_path / "damage.db")
     driver = FakeDriver()
     book = durable_book(store, driver)
@@ -792,6 +826,7 @@ def test_damaged_partition_cannot_dispatch(tmp_path, table):
 
 
 def test_mcp_lost_create_reply_then_python_resume(store):
+    """Recover a lost MCP creation reply and continue once through Python."""
     import asyncio
 
     pytest.importorskip("mcp")
@@ -821,6 +856,7 @@ def test_mcp_lost_create_reply_then_python_resume(store):
 
 
 def test_consistent_fork_and_delete(tmp_path, monkeypatch):
+    """Abort a fork on concurrent changes and preserve receipts after source deletion."""
     store = SQLitePlanStore(tmp_path / "moving.db")
     driver = FakeDriver()
     book = durable_book(store, driver)
@@ -845,6 +881,7 @@ def test_consistent_fork_and_delete(tmp_path, monkeypatch):
 
 
 def test_three_days_away_and_changed_membership(store):
+    """Recheck expired access and recover the pending decision after a new login."""
     from datetime import UTC, datetime, timedelta
 
     from clew.workflows import PlanBook
@@ -875,6 +912,7 @@ def test_three_days_away_and_changed_membership(store):
 
 
 def test_mixed_card_page(store, monkeypatch):
+    """Keep mixed current, historical and unavailable cards in caller order."""
     driver = FakeDriver()
     book = durable_book(store, driver)
     pid, other = [book.propose("open project")["plan"]["id"] for _ in range(2)]
@@ -895,6 +933,7 @@ def test_mixed_card_page(store, monkeypatch):
 
 @pytest.mark.parametrize("mode", ["memory", "sqlite", "host"])
 def test_two_mcp_clients_reconnect_in_reverse_order(tmp_path, mode):
+    """Restore the same repeat question across two reconnected MCP clients."""
     import asyncio
 
     pytest.importorskip("mcp")

@@ -50,6 +50,7 @@ print(json.dumps([{
 
 
 def test_schema_declaration_and_pair_lint(tmp_path):
+    """Validate schema declarations across both scenario files."""
     assert check_scenario_text(FEATURE, LAYOUT, require_version=True).scenario is not None
     for feature, layout in [
         (FEATURE.split("\n", 1)[1], LAYOUT),
@@ -72,6 +73,7 @@ def test_schema_declaration_and_pair_lint(tmp_path):
 
 
 def test_cli_tutor_protected_action_passes_strict_lint(tmp_path, capsys):
+    """Produce a protected action that passes strict lint from the CLI tutor."""
     _, _, config = make_study(tmp_path)
     assert main(["refine", "tutor", str(config)]) == 0
     text = json.loads(capsys.readouterr().out)["instructions"]
@@ -84,6 +86,7 @@ def test_cli_tutor_protected_action_passes_strict_lint(tmp_path, capsys):
 
 
 def test_cli_evaluates_and_applies_explicitly(tmp_path, capsys):
+    """Separate refinement evaluation from explicitly applying the edits."""
     source, output, config = make_study(tmp_path)
     original = (source / "shot.feature").read_bytes()
     assert main(["refine", "start", str(config)]) == 0
@@ -136,6 +139,7 @@ def test_cli_evaluates_and_applies_explicitly(tmp_path, capsys):
 
 
 def test_apply_reports_conflicts_before_writing(tmp_path):
+    """Report all application conflicts before writing any changes."""
     source, _, config = make_study(tmp_path)
     runner = Refinement.from_config(config)
     runner.start()
@@ -148,6 +152,7 @@ def test_apply_reports_conflicts_before_writing(tmp_path):
 
 
 def test_listed_roots_apply_to_the_matching_original_directories(tmp_path):
+    """Apply each proposed change to its matching original source directory."""
     source, output, config = make_study(tmp_path)
     other = tmp_path / "viewer"
     other.mkdir()
@@ -180,6 +185,7 @@ def test_listed_roots_apply_to_the_matching_original_directories(tmp_path):
 
 
 def test_loop_repairs_invalid_edits_and_reports_visibility(tmp_path):
+    """Repair invalid edits and report which scenarios are discoverable."""
     _, _, config = make_study(tmp_path)
     settings = json.loads(config.read_text(encoding="utf-8"))
     agent = tmp_path / "agent.py"
@@ -214,6 +220,7 @@ print(json.dumps({'edits': {'shot': [feature, layout]}}))
 
 
 def test_disappearing_case_is_coverage_loss(tmp_path):
+    """Count disappearing evaluation cases as lost coverage."""
     source, _, config = make_study(tmp_path)
     evaluator = source.parent / "evaluate.py"
     evaluator.write_text(
@@ -232,6 +239,7 @@ def test_disappearing_case_is_coverage_loss(tmp_path):
 
 
 def test_native_tags_preserve_prompt_conditions_in_multi_run_export(tmp_path, capsys):
+    """Retain prompt conditions when exporting several tagged runs."""
     source, output, config = make_study(tmp_path)
     evaluator = source.parent / "evaluate.py"
     evaluator.write_text(
@@ -268,6 +276,7 @@ def test_native_tags_preserve_prompt_conditions_in_multi_run_export(tmp_path, ca
 
 
 def test_mcp_refinement_is_opt_in(tmp_path):
+    """Expose refinement tools only when the host opts in."""
     pytest.importorskip("mcp")
     import asyncio
 

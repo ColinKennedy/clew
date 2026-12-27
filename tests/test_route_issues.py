@@ -23,6 +23,7 @@ def ranked(library):
 
 @pytest.mark.parametrize("trace", [True, False])
 def test_pins_do_not_turn_an_open_request_into_a_render(trace):
+    """Prevent locks from redirecting an open request to a render."""
     search = ranked(load_library(SCENARIOS))
     assert search.plan_request(OPEN, START).path[-1] == "open_shot/open-shot"
     for widgets, blocked in [
@@ -54,6 +55,7 @@ def test_pins_do_not_turn_an_open_request_into_a_render(trace):
 
 
 def test_a_different_surface_can_still_provide_the_same_result():
+    """Accept an alternative control that produces the requested result."""
     library = load_library(SCENARIOS)
     alternate = replace(
         library["open_shot"].step("open-shot"),
@@ -71,6 +73,7 @@ def test_a_different_surface_can_still_provide_the_same_result():
 
 
 def test_false_pin_reasons_are_not_reported_as_actual_locks():
+    """Avoid attributing a refusal to a lock that does not apply."""
     fixed = Step(
         "pick", action="Open shot sh0040", action_target=Target("shot_list", "row[sh0040]"),
         results_in=frozenset({Fact.of("selected", shot="sh0040")}),
@@ -95,6 +98,7 @@ def test_false_pin_reasons_are_not_reported_as_actual_locks():
 
 @pytest.mark.parametrize("source", ["host.widgets.Player", "qml:src/Player.qml#music"])
 def test_phrase_handoff_identifies_only_the_conflicting_control(source):
+    """Identify the exact conflicting control in a phrase handoff."""
     play = replace(PLAY, action_target=Target("music", "play", source))
     search = planner(PICK, play, check=resolve)
     state = replace(SCREEN, pins=frozenset({Pin(Target("music", "play")), Pin(Target("other"))}))
@@ -108,6 +112,7 @@ def test_phrase_handoff_identifies_only_the_conflicting_control(source):
 
 
 def test_unrelated_pin_is_not_the_reason_for_a_miss_or_unverified_route():
+    """Exclude unrelated locks from explanations of failed searches."""
     state = replace(START, pins=frozenset({Pin(Target("unrelated"))}))
     search = ranked(load_library(SCENARIOS))
     assert search.plan_request(OPEN, state).path[-1] == "open_shot/open-shot"
@@ -125,6 +130,7 @@ def test_unrelated_pin_is_not_the_reason_for_a_miss_or_unverified_route():
 
 
 def test_host_sees_why_the_route_stopped_without_parsing_a_trace():
+    """Expose the reason for stopping directly in the host response."""
     from clew import PlanTools, PlanTracker
     from clew.session import Session
     from fakes import FakeDriver

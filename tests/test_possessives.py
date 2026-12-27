@@ -88,6 +88,7 @@ def assert_handoff(p, request=BOB, start=EMPTY, **kwargs):
      "open <artist>'s latest shot version"],
 )
 def test_first_and_only_step_captures_the_exact_owner(phrase, apostrophe, name, version):
+    """Bind a possessive owner exactly even on a single-step route."""
     p = make_planner(replace(VERSION, phrases=(phrase,)), resolve=verify)
     text = f"Open {name}{apostrophe}s latest shot version"
     tools, driver, result = proposal_for(p, text)
@@ -101,6 +102,7 @@ def test_first_and_only_step_captures_the_exact_owner(phrase, apostrophe, name, 
 
 
 def test_different_kind_of_owner_and_a_read_only_step():
+    """Resolve a different owner type without changing a read into a write."""
     report = Step(
         "hours", look="Read the opening hours", explanation_target=Target("directory", "<branch>"),
         phrases=("show the opening hours of <branch>",),
@@ -113,6 +115,7 @@ def test_different_kind_of_owner_and_a_read_only_step():
 
 @pytest.mark.parametrize("mode", ["classic", "batched", "ai"])
 def test_verified_owners_preserve_the_full_request_in_each_matching_mode(mode):
+    """Keep the complete request associated with its owner in every matching mode."""
     batches = []
 
     def judge(batch):
@@ -140,6 +143,7 @@ def test_verified_owners_preserve_the_full_request_in_each_matching_mode(mode):
     ],
 )
 def test_gherkin_one_step_never_substitutes_the_example_owner(comment):
+    """Prevent an example owner from replacing the requested Gherkin value."""
     feature = f'''Feature: Work
   Scenario Outline: Work
     # step: latest
@@ -164,6 +168,7 @@ def test_gherkin_one_step_never_substitutes_the_example_owner(comment):
 @pytest.mark.parametrize("matching", ["classic", "batched", "ai"])
 @pytest.mark.parametrize("preferences", [[], ["work"]])
 def test_unverified_owner_never_falls_back_to_the_current_record(matching, preferences):
+    """Never substitute the current record for an unverified owner."""
     current = replace(
         VERSION, action="Open the latest shot version", action_target=Target("work", "latest"),
         phrases=("open the latest shot version",),
@@ -192,10 +197,12 @@ def test_unverified_owner_never_falls_back_to_the_current_record(matching, prefe
     ],
 )
 def test_unmatched_words_or_unknown_records_return_the_whole_request(text):
+    """Hand off the entire request when words or owners remain unresolved."""
     assert_handoff(make_planner(VERSION, resolve=verify), text)
 
 
 def test_multiple_distinct_relationships_require_the_host_to_decide():
+    """Defer ambiguous relationships to the host."""
     assigned = replace(
         VERSION, id="assigned", phrases=("open the latest shot version for <assignee>",),
         action="Find work assigned to <assignee>", action_target=Target("assigned", "<assignee>"),
@@ -204,6 +211,7 @@ def test_multiple_distinct_relationships_require_the_host_to_decide():
 
 
 def test_no_automatic_owner_without_a_resolver_or_with_extra_side_effects():
+    """Block implicit owner selection without verification or with extra effects."""
     assert_handoff(make_planner(VERSION))
     write = replace(VERSION, results_in=frozenset({Fact.of("published")}))
     assert_handoff(make_planner(write, resolve=verify))
@@ -211,6 +219,7 @@ def test_no_automatic_owner_without_a_resolver_or_with_extra_side_effects():
 
 @pytest.mark.parametrize("phrases", [VERSION.phrases, ()])
 def test_changing_surfaces_cannot_lose_an_owner_and_the_host_can_correct_it(phrases):
+    """Retain ownership across UI changes and allow a host correction."""
     p = make_planner(replace(VERSION, phrases=phrases), resolve=verify)
     text = BOB.replace("Bob", "Unverified")
     tools, driver, result = proposal_for(p, text)
@@ -225,6 +234,7 @@ def test_changing_surfaces_cannot_lose_an_owner_and_the_host_can_correct_it(phra
 
 
 def test_switching_surfaces_keeps_the_verified_record():
+    """Keep the verified record selected after switching UI surfaces."""
     p = make_planner(VERSION, resolve=verify)
     tools, driver, _ = proposal_for(p, BOB)
     updated = tools.revise_plan([], ui_preferences=["work"])
@@ -276,6 +286,7 @@ PODCASTS = "open POD11, show the newest episode then open POD13's transcript and
     ],
 )
 def test_repeating_a_read_in_an_unrelated_app(phrase):
+    """Apply repeated possessive reads outside the original application."""
     plan = podcast(phrase).plan_request(PODCASTS, EMPTY)
     assert len(plan.steps) == 11
     assert [s.guard["episode"] for s in plan.steps if s.ref == "app/transcript"] == [
@@ -284,6 +295,7 @@ def test_repeating_a_read_in_an_unrelated_app(phrase):
 
 
 def test_one_possessive_can_also_select_a_record_and_then_its_child():
+    """Resolve a parent and its child from a single possessive expression."""
     p = podcast("open the transcript")
     plan = p.plan_request("Open POD11's newest episode", EMPTY)
     assert plan.path == ["app/station", "app/episode"]
@@ -293,6 +305,7 @@ def test_one_possessive_can_also_select_a_record_and_then_its_child():
 
 
 def test_correction_uses_the_marked_record_and_preserves_the_other_record():
+    """Correct only the marked record and preserve its neighbor."""
     planner = podcast("open the transcript")
     request = "Show POD11's newest episode, then show POD13's newest episode"
     tools, driver, original = proposal_for(planner, request)
@@ -309,6 +322,7 @@ def test_correction_uses_the_marked_record_and_preserves_the_other_record():
 
 
 def test_distinct_read_targets_cannot_be_resolved_by_word_order():
+    """Reject competing read targets when wording alone cannot resolve them."""
     alt = Step(
         "alternative", look="View transcript", explanation_target=Target("alternate"),
         requires=frozenset({Fact.of("selected", episode="*")}),
@@ -319,6 +333,7 @@ def test_distinct_read_targets_cannot_be_resolved_by_word_order():
 
 
 def test_compact_latest_version_keeps_the_record_and_rejects_an_unknown_id():
+    """Resolve compact latest-version wording against the named record only."""
     version = replace(VERSION, phrases=("show the latest version of <artist>",))
 
     def resolve(match, state):
@@ -338,6 +353,7 @@ def test_compact_latest_version_keeps_the_record_and_rejects_an_unknown_id():
 
 @pytest.mark.parametrize("apostrophe", ["'", "\u2019"])
 def test_backtick_owner(apostrophe):
+    """Preserve a backtick-delimited owner during possessive resolution."""
     p = make_planner(VERSION, resolve=verify)
     text = f"Open `O'Neil`{apostrophe}s latest shot version"
     _, _, result = proposal_for(p, text)

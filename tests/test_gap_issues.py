@@ -26,6 +26,7 @@ def mixed_tools():
 
 
 def test_uncovered_occurrences_survive_approval_and_clear_individually():
+    """Retain separate uncovered actions until each is resolved."""
     tools, driver = mixed_tools()
     proposal = tools.propose_plan("open and export twice")
     assert [p["details"]["intent_index"] for p in proposal["issues"]] == [2, 3]
@@ -45,6 +46,7 @@ def test_uncovered_occurrences_survive_approval_and_clear_individually():
 
 
 def test_missing_fact_after_detour_identifies_the_action_and_can_recover():
+    """Identify the blocked action and recover its lost prerequisite after a detour."""
     driver = FakeDriver()
     required = Fact.of("selected", version="42")
     step = Step(

@@ -177,6 +177,7 @@ AUTOMATIC = frozenset((ROOT / "automatic.txt").read_text(encoding="utf-8").split
 
 
 def test_case_inventory():
+    """Preserve balanced project coverage and distinct outcome requests."""
     assert len({c.case for c in CASES}) == len({c.request for c in CASES}) == 192
     assert len(AUTOMATIC) >= 80
     assert AUTOMATIC.issubset(c.case for c in CASES if c.result != "-")
@@ -192,6 +193,7 @@ def test_case_inventory():
 
 @pytest.mark.parametrize("case", CASES, ids=lambda case: case.case)
 def test_outcome_project(case):
+    """Keep the previously automated project requests working."""
     success = case.run()
     if case.case in AUTOMATIC:
         assert success, case.request
@@ -209,11 +211,13 @@ class Echo:
 
 @pytest.mark.parametrize("case", CASES, ids=lambda case: case.case)
 def test_installing_a_splitter_never_weakens_record_or_action_checks(case):
+    """Preserve record and action checks when an itemizer is installed."""
     assert case.run(splitter=Echo()) == case.run()
 
 
 @pytest.mark.parametrize("case", [c for c in CASES if c.result == "-"], ids=lambda c: c.case)
 def test_unverified_action_cannot_be_authorized_by_a_splitter_alone(case):
+    """Prevent a literal split from authorizing an unverified action."""
     planner = copy(case.project.planner)
     planner.itemizer = planner.judge = Echo()
     planner.resolve_phrase = None
@@ -223,6 +227,7 @@ def test_unverified_action_cannot_be_authorized_by_a_splitter_alone(case):
 
 @pytest.mark.parametrize("case", [c for c in CASES if c.result == "-"], ids=lambda c: c.case)
 def test_reject_conflicting_changes_before_judging(case):
+    """Reject contradictory changes before involving a judge."""
     class AcceptEverything:
         def judge_batch(self, batch):
             return [0] * len(batch.questions)

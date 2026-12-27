@@ -30,6 +30,7 @@ def replayed():
 
 
 def test_bound_replay_keeps_observations_and_hides_cues():
+    """Retain observations while hiding guidance in a bound replay."""
     test, report = replayed()
     scenario = report.scenario
     before, after = report.outcomes[0].before, report.outcomes[0].after
@@ -48,6 +49,7 @@ def test_bound_replay_keeps_observations_and_hides_cues():
 
 @pytest.mark.parametrize("mode", list(Guidance), ids=str)
 def test_replay_guidance_contains_only_what_its_mode_allows(mode):
+    """Limit each replay to the hints allowed by its guidance level."""
     test, report = replayed()
     case = Case.from_replay(test, report)
     assert case.end is not None
@@ -69,6 +71,7 @@ def test_replay_guidance_contains_only_what_its_mode_allows(mode):
 
 
 def test_factor_report_uses_baseline_and_marks_missing_signals():
+    """Compare factors with the baseline and identify missing signals."""
     trace = [{"cache": [{"candidates": [{"norm": {"ui": 1.0}}]}]}]
     fake = [{"tune": 0.5, "holdout": 0.75}]
     with patch("clew.evaluation._sweep_group", return_value=fake) as scores:
@@ -79,6 +82,7 @@ def test_factor_report_uses_baseline_and_marks_missing_signals():
 
 
 def test_plot_from_invented_values(tmp_path):
+    """Exercise plotting with synthetic data independent of live evaluations."""
     pytest.importorskip("matplotlib")
     rows = [
         dict(model="example", factor=factor, weight=x, baseline=0.5, available=True,
@@ -92,6 +96,7 @@ def test_plot_from_invented_values(tmp_path):
 
 
 def test_ranker_weight_sweep_replans_and_counts_unfilled_gaps(tmp_path):
+    """Replan for each weight combination and count unresolved gaps."""
     action = "Open the shot list"
     library = {"shot": Scenario("Open shot browser", (Step(id="open", action=action),))}
     cases = [
@@ -131,6 +136,7 @@ def test_ranker_weight_sweep_replans_and_counts_unfilled_gaps(tmp_path):
 
 
 def test_ranker_counts_wait_stops_and_required_input_without_changing_grades():
+    """Count waits and required input independently of route grades."""
     action = "Review completed jobs"
     needs = frozenset({Fact.of("finished", job="a"), Fact.of("ready", job="b")})
     step = Step("review", requires=needs, action=action, user_input=True)
@@ -154,6 +160,7 @@ def test_ranker_counts_wait_stops_and_required_input_without_changing_grades():
 
 @pytest.mark.parametrize("meaning", [False, True])
 def test_parallel_ranker_preserves_order_and_keeps_model_in_parent(meaning):
+    """Keep parallel results ordered and model calls in the parent process."""
     import numpy as np
 
     class LocalModel:

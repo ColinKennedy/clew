@@ -66,6 +66,7 @@ def tools_for(driver, steps=None):
 
 
 def test_two_clients_cannot_approve_one_repeat_twice():
+    """Allow only one client to approve a particular repeat."""
     driver = Host()
     tools = tools_for(driver)
     tools.propose_plan("send")
@@ -91,6 +92,7 @@ def test_two_clients_cannot_approve_one_repeat_twice():
 
 @pytest.mark.parametrize("fault", ["before", "during", "after"])
 def test_failures_survive_refresh_and_are_safe_to_read(fault):
+    """Preserve failure evidence across refreshes without retrying the action."""
     driver = Host()
     tools = tools_for(driver)
     tools.propose_plan("send")
@@ -132,6 +134,7 @@ steps:
 
 
 def test_generated_id_is_verified_then_bound_without_redispatch():
+    """Bind a verified generated ID without submitting the operation again."""
     driver = Host()
     tools = tools_for(driver, generated_steps())
     proposal = tools.propose_plan("send", {"shot": "sh0030"})
@@ -170,6 +173,7 @@ def test_generated_id_is_verified_then_bound_without_redispatch():
 
 
 def test_mcp_repeat_roundtrip():
+    """Carry the protected repeat decision through an MCP exchange."""
     pytest.importorskip("mcp")
     from clew.mcp_server import build_server
 
@@ -192,6 +196,7 @@ def test_mcp_repeat_roundtrip():
 
 
 def test_manual_submission_waits_for_the_right_receipt_without_a_second_click():
+    """Wait for the matching manual submission receipt without clicking again."""
     driver = Host()
     submit, inspect = generated_steps()
     tools = tools_for(driver, (replace(submit, user_input=True), inspect))
@@ -212,6 +217,7 @@ def test_manual_submission_waits_for_the_right_receipt_without_a_second_click():
 
 
 def test_manual_repeat_requires_a_new_result_transition_or_receipt():
+    """Require fresh evidence before crediting a repeated manual action."""
     from fakes import FakeDriver
 
     ready = Fact.of("saved", item="note")

@@ -31,6 +31,7 @@ THUMBNAIL = Fact.of("texture_thumbnail")
 
 class AuthoredWaitTest(TestCase):
     def test_wait_is_observed_or_skipped_without_executing(self):
+        """Observe an authored wait without dispatching it as an action."""
         vocabulary = Vocabulary((
             ("the current edit has a saved texture", "saved_texture()"),
             ("the saved texture has a thumbnail", "texture_thumbnail()"),

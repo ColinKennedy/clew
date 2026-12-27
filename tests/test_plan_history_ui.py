@@ -39,6 +39,7 @@ def summaries(start, count):
 
 
 def test_scroll_and_expand_without_loading_every_plan(history, qtbot):
+    """Bound card reads while scrolling and fetch step pages only on expansion."""
     widget, root = history
     pages = []
     details = []
@@ -79,6 +80,7 @@ def test_scroll_and_expand_without_loading_every_plan(history, qtbot):
 
 
 def test_ignore_old_chat_response_and_retry(history, qtbot):
+    """Discard late replies from the previous chat and retry a failed read."""
     widget, root = history
     pending = []
     root.summariesRequested.connect(lambda *args: pending.append(args))
@@ -98,6 +100,7 @@ def test_ignore_old_chat_response_and_retry(history, qtbot):
 
 
 def test_sqlite_history_reads_only_visible_summaries(history, qtbot, tmp_path, monkeypatch):
+    """Read two saved states from SQLite without loading a complete plan."""
     from clew.persistence import SQLitePlanStore
     from test_durable_plans import CHAT, FakeDriver, durable_book
 

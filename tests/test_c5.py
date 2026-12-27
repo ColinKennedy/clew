@@ -11,6 +11,7 @@ from fakes import FakeDriver
 
 
 def test_hybrid_session_observes_gap_facts_and_resumes():
+    """Continue a hybrid workflow once the missing facts are observed."""
     first, gap, last = (Fact.of(name) for name in ("first", "gap", "last"))
     facts = set()
     calls = []
@@ -44,6 +45,7 @@ def test_hybrid_session_observes_gap_facts_and_resumes():
 
 
 def test_unverified_gap_requires_answer():
+    """Ask the user when a gap fill cannot be verified."""
     driver = SimpleNamespace(observe=ObservedState)
     plan = Plan(
         (),
@@ -71,6 +73,7 @@ def test_unverified_gap_requires_answer():
 
 
 def test_gap_verifies_the_bound_fact_even_when_the_agent_reports_failure():
+    """Trust the bound result when observation contradicts a failed fill report."""
     wanted = Fact.of("selected", shot="sh0040")
     facts = {Fact.of("selected", shot="sh0030")}
 
@@ -105,6 +108,7 @@ def test_gap_verifies_the_bound_fact_even_when_the_agent_reports_failure():
     ids=["first-example", "host-value"],
 )
 def test_slot_value_stays_consistent_across_scenarios(bindings, expected):
+    """Keep one binding consistent across stitched scenarios."""
     first = Step("open", action_target=Target("shots", "row[<shot>]"))
     second = Step("review", action_target=Target("versions", "row[<shot>]"))
     scenarios = {
@@ -133,6 +137,7 @@ def test_slot_value_stays_consistent_across_scenarios(bindings, expected):
 @pytest.mark.parametrize("explicit_gap", [False, True], ids=["runtime-gap", "planned-gap"])
 @pytest.mark.parametrize("stepwise", [False, True], ids=["automatic", "stepwise"])
 def test_deferred_gap_runs_its_producer_before_retry(explicit_gap, stepwise):
+    """Run the producer before retrying a deferred requirement."""
     ready = Fact.of("exists", ref="<item>")
     indexed = Fact.of("indexed", ref="<item>")
     prepared = Fact.of("prepared", ref="<item>")
@@ -210,6 +215,7 @@ def test_deferred_gap_runs_its_producer_before_retry(explicit_gap, stepwise):
 @pytest.mark.parametrize("fill_succeeds", [True, False], ids=["observed-fill", "unverified-fill"])
 @pytest.mark.parametrize("explicit_gap", [False, True], ids=["runtime-gap", "planned-gap"])
 def test_deferred_gap_waits_for_exact_external_data_across_detour(fill_succeeds, explicit_gap):
+    """Wait for the exact external record even after a detour."""
     ready = Fact.of("exists", ref="future-version")
     wanted = Fact.of("indexed", ref="future-version")
     facts = {Fact.of("exists", ref="older-version")}
@@ -285,6 +291,7 @@ def test_deferred_gap_waits_for_exact_external_data_across_detour(fill_succeeds,
 @pytest.mark.parametrize("refresh_source", ["poll", "sse", "button"])
 @pytest.mark.parametrize("auto_continue", [False, True], ids=["manual", "automatic"])
 def test_external_save_refresh_and_continuation(refresh_source, auto_continue):
+    """Refresh after an external save and continue the waiting workflow."""
     asset = "chair"
     ready = Fact.of("exists", ref="chair-v2")
     indexed = Fact.of("indexed", ref="chair-v2")
@@ -341,6 +348,7 @@ def test_external_save_refresh_and_continuation(refresh_source, auto_continue):
 
 
 def test_deferred_gap_retries_if_data_arrives_during_the_first_attempt():
+    """Retry when the required data appears during the first fill attempt."""
     ready = Fact.of("exists", ref="future-version")
     wanted = Fact.of("indexed", ref="future-version")
     facts = set()

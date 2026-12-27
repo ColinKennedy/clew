@@ -116,6 +116,7 @@ def drive(session: Session, where: str) -> None:
 @pytest.mark.parametrize("threaded", [False, True], ids=["same thread", "other thread"])
 @pytest.mark.parametrize("where", ["fill", "itemize", "classify", "observe", "execute"])
 def test_a_plugin_cannot_start_planning_again(where: str, threaded: bool) -> None:
+    """Reject attempts to start another plan from inside a plugin callback."""
     host = Host(where)
     session = make_session(host)
     caught: list[object] = []
@@ -140,6 +141,7 @@ def test_a_plugin_cannot_start_planning_again(where: str, threaded: bool) -> Non
 
 
 def test_a_detour_is_guarded_and_keeps_the_paused_plan() -> None:
+    """Protect the paused plan against nested calls during a detour."""
     host = Host()
     session = make_session(host)
     session.state = session.tracker.start(gap_plan())
@@ -153,6 +155,7 @@ def test_a_detour_is_guarded_and_keeps_the_paused_plan() -> None:
 
 
 def test_the_guard_clears_after_a_plugin_fails() -> None:
+    """Release the session guard after a plugin exception."""
     def fail() -> None:
         raise RuntimeError("the agent stopped")
 
@@ -163,6 +166,7 @@ def test_the_guard_clears_after_a_plugin_fails() -> None:
 
 
 def test_mcp_refuses_a_nested_call_quickly_as_a_tool_error() -> None:
+    """Return a prompt MCP tool error for a nested request."""
     pytest.importorskip("mcp")
     from clew.mcp_server import build_server
 
@@ -198,6 +202,7 @@ def test_an_unrelated_call_waits_for_a_quick_plugin(monkeypatch: pytest.MonkeyPa
 
 
 def test_a_plugin_may_read_the_plan_and_use_another_session() -> None:
+    """Allow read access and independent sessions during a plugin call."""
     host = Host("fill")
     session, other = make_session(host), make_session(Host())
     seen: list[object] = []
@@ -212,5 +217,6 @@ def test_a_plugin_may_read_the_plan_and_use_another_session() -> None:
 
 
 def test_no_guard_without_a_session() -> None:
+    """Avoid imposing session guards on standalone plugin calls."""
     with handoff.outside("clew.plugin.judge"):
         assert make_session(Host()).propose("open the shot")

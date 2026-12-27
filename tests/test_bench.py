@@ -49,6 +49,7 @@ def cases_file(tmp_path: Path) -> Path:
 
 
 def test_bench_measures_both_plugins(library, index, cases_file: Path) -> None:
+    """Measure both itemization and judging in one benchmark."""
     def make(cfg, itemizer, judge):
         return Planner(library, index, cfg, itemizer=itemizer, judge=judge)
 
@@ -71,6 +72,7 @@ def test_bench_measures_both_plugins(library, index, cases_file: Path) -> None:
 
 
 def test_bench_with_one_plugin_only(library, index, cases_file: Path) -> None:
+    """Allow benchmarking either plugin independently."""
     def make(cfg, itemizer, judge):
         return Planner(library, index, cfg, itemizer=itemizer, judge=judge)
 
@@ -82,6 +84,7 @@ def test_bench_with_one_plugin_only(library, index, cases_file: Path) -> None:
 def test_cli_bench(
     tmp_path: Path, library, index, cases_file: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    """Exercise benchmark reporting through the command line."""
     saved = index.save(tmp_path / "index")
     config = tmp_path / "config.json"
     config.write_text(json.dumps(KEYWORD_ONLY.to_dict()), encoding="utf-8")

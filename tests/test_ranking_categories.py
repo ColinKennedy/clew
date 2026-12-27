@@ -19,17 +19,20 @@ from fakes import FakeDriver
 
 @pytest.mark.parametrize("bad", [None, [], "ui", [1], ["keyword", "keyword"], ["nonsense"]])
 def test_invalid_categories_fail_at_load(bad):
+    """Reject unknown ranking categories while loading configuration."""
     with pytest.raises(ValueError, match="categories"):
         RankingConfig.from_mapping({"categories": bad})
 
 
 @pytest.mark.parametrize("bad", [-1, True, "0.5", float("inf"), float("nan")])
 def test_invalid_category_weights(bad):
+    """Reject invalid weights before using a ranking category."""
     with pytest.raises(ValueError, match="finite"):
         RankingConfig.from_mapping({"weights": {"selection_continuity": bad}})
 
 
 def test_each_opt_in_is_measured_against_the_screen_before_its_step():
+    """Measure each optional category against its step's starting screen."""
     selected = Fact.of("selected", shot="A")
     step = Step(
         "next", action="Select another shot",
@@ -61,6 +64,7 @@ def test_each_opt_in_is_measured_against_the_screen_before_its_step():
 
 
 def test_opt_in_changes_the_winner_and_cache_matches_live():
+    """Reproduce the changed winner in both cached and live ranking."""
     action = "Inspect shot"
     library = {
         key: Scenario(action, (Step(
@@ -86,6 +90,7 @@ def test_opt_in_changes_the_winner_and_cache_matches_live():
 
 
 def test_mcp_ranking_schema_validation_and_session_isolation():
+    """Validate MCP ranking settings and keep them local to one session."""
     pytest.importorskip("mcp")
     from mcp.server.mcpserver import MCPServer
     from mcp.server.mcpserver.exceptions import ToolError

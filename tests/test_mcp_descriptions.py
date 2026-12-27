@@ -87,11 +87,13 @@ def _sources():
 
 
 def test_static_mcp_descriptions():
+    """Check every MCP declaration for tool and argument documentation offline."""
     problems = [f"{path}:{error}" for path, tree in _sources() for error in _problems(tree)]
     assert not problems, "\n" + "\n".join(problems)
 
 
 def test_lint_reports_undocumented_arguments_even_on_optional_tools():
+    """Detect missing descriptions even on conditionally registered tools."""
     tree = ast.parse('''
 if enabled:
     @server.tool()
@@ -126,6 +128,7 @@ class Choice(BaseModel):
 
 
 def test_docstring_does_not_replace_an_explicit_description():
+    """Require explicit decorator text and nonempty argument documentation."""
     tree = ast.parse('''
 @server.tool()
 def read():
@@ -148,6 +151,7 @@ def show(plan: Annotated[str, Field(description="Plan ID")]):
 
 @pytest.mark.parametrize("version", [1, 2])
 def test_published_mcp_descriptions(version):
+    """Verify clients receive descriptions for tools and nested schema fields."""
     pytest.importorskip("mcp")
     from clew.authoring import AuthoringTools
     from clew.mcp_server import build_server, register_book, register_planning

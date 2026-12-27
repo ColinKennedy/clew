@@ -73,6 +73,7 @@ def planner(
 
 
 def test_examples_load_from_saved_files_and_indexes(tmp_path: Path) -> None:
+    """Retain authored phrase examples across file and index loading."""
     folder, index = tmp_path / "songs", tmp_path / "index"
     scenario = Scenario("Songs", (PICK, PLAY), start=SCREEN.visible, examples=({"song": "ZZ"},))
     write_scenario(scenario, folder, name="music")
@@ -97,6 +98,7 @@ def test_examples_load_from_saved_files_and_indexes(tmp_path: Path) -> None:
     ],
 )
 def test_invalid_example_in_feature(comment: str, error: str) -> None:
+    """Diagnose invalid phrase examples in feature files."""
     feature = f"""Feature: Listen
   Scenario: Songs
     # step: play
@@ -109,12 +111,14 @@ def test_invalid_example_in_feature(comment: str, error: str) -> None:
 
 
 def test_writing_cannot_inject_another_step() -> None:
+    """Prevent phrase text from introducing another executable step."""
     bad = replace(PLAY, phrases=("play it\n    # step: other",))
     with pytest.raises(ValueError, match="one non-empty line"):
         render_feature(Scenario("Songs", (bad,)))
 
 
 def test_three_examples_transfer_only_within_the_same_step() -> None:
+    """Restrict three-example inference to one authored step."""
     p = planner(PLAY)
     assert p.plan_request("WATCH the preview, thanks!", SCREEN).path == ["music/play"]
     assert p.plan_request("roll the selected song", SCREEN).path == ["music/play"]
@@ -131,6 +135,7 @@ def test_three_examples_transfer_only_within_the_same_step() -> None:
 
 
 def test_do_not_infer_an_unscoped_action() -> None:
+    """Reject inferred commands that drop a required scope."""
     step = replace(PLAY, phrases=("send a copy to me", "mail a copy to me", "send a copy"))
     assert planner(step).plan_request("mail a copy", SCREEN).path == ["GAP"]
     named = replace(PICK, phrases=("open song <song>", "select song <song>", "open <song>"))
@@ -138,6 +143,7 @@ def test_do_not_infer_an_unscoped_action() -> None:
 
 
 def test_same_operation_with_different_examples_does_not_duplicate_the_ranking() -> None:
+    """Avoid counting equivalent examples as extra votes for one action."""
     alias = replace(PLAY, id="alias", phrases=("start the music",))
     p = planner(PLAY, alias)
     assert p.lib.template("music", ("play",)) is p.lib.template("music", ("alias",))
@@ -145,6 +151,7 @@ def test_same_operation_with_different_examples_does_not_duplicate_the_ranking()
 
 
 def test_unrelated_prerequisite_is_never_executed() -> None:
+    """Prevent a phrase match from triggering an unrelated prerequisite."""
     def unrelated(match: PhraseMatch, state: ObservedState) -> PhraseResolution:
         return PhraseResolution(before=("music/play",))
 
@@ -154,6 +161,7 @@ def test_unrelated_prerequisite_is_never_executed() -> None:
 
 
 def test_facts_only_driver_cannot_change_the_owner_after_planning() -> None:
+    """Keep ownership fixed when a driver can report only facts."""
     def selected(song: str) -> ObservedState:
         return ObservedState(facts=frozenset({Fact.of("selected", song=song)}))
 
@@ -170,6 +178,7 @@ def test_facts_only_driver_cannot_change_the_owner_after_planning() -> None:
 
 @pytest.mark.parametrize("join", [" then ", " and then ", ", and then ", ". Then ", "\n"])
 def test_whole_compound_bypasses_itemizer_and_judge(join: str) -> None:
+    """Match a complete compound request without model calls."""
     class NoCalls:
         def itemize(self, request: str) -> list[str]:
             raise AssertionError("unexpected model call")
@@ -188,6 +197,7 @@ def test_whole_compound_bypasses_itemizer_and_judge(join: str) -> None:
 
 
 def test_no_slot_guessing_name_changes_or_reading_via_writes() -> None:
+    """Prevent guessed values, renamed records and writes disguised as reads."""
     assert planner(PICK).plan_request("open song Ab3", SCREEN).path == ["GAP"]
     p = planner(PICK, check=resolve)
     assert p.plan_request("open song ab3", SCREEN).path == ["GAP"]
@@ -201,6 +211,7 @@ def test_no_slot_guessing_name_changes_or_reading_via_writes() -> None:
 
 
 def test_live_lookup_can_decline_without_asking_the_itemizer_to_guess() -> None:
+    """Honor a declined live lookup without asking a model to invent a value."""
     calls = []
 
     class Split:
@@ -222,6 +233,7 @@ def test_live_lookup_can_decline_without_asking_the_itemizer_to_guess() -> None:
 
 
 def test_duplicate_id_and_pins_stop_the_entire_request() -> None:
+    """Block the full request on duplicate identifiers or pin conflicts."""
     p = planner(PICK, PLAY, check=resolve)
     pinned = replace(SCREEN, pins=frozenset({Pin(Target("music", "play"))}))
     result = p.plan_request("Open song Ab3 then play the preview", pinned)
@@ -230,6 +242,7 @@ def test_duplicate_id_and_pins_stop_the_entire_request() -> None:
 
 
 def test_explicit_reselections_bind_each_step_to_its_own_record() -> None:
+    """Bind each explicit reselection to its own record."""
     def resolve_song(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:
         if state.selection.get("album") != "collection-A":
             return None
@@ -251,6 +264,7 @@ def test_explicit_reselections_bind_each_step_to_its_own_record() -> None:
 
 
 def test_keep_quoted_text_exactly_and_require_explicit_free_text_slots() -> None:
+    """Preserve quoted input exactly and require an authored free-text slot."""
     write = Step(
         "note",
         action="Save <text>",
@@ -276,6 +290,7 @@ def test_keep_quoted_text_exactly_and_require_explicit_free_text_slots() -> None
 
 
 def test_specific_prerequisite_and_owner_guard_survive_detour_and_restore() -> None:
+    """Retain the precise prerequisite and owner guard after a detour and reload."""
     latest = replace(
         PICK,
         action_target=Target("music", "newest"),
@@ -312,6 +327,7 @@ def test_specific_prerequisite_and_owner_guard_survive_detour_and_restore() -> N
 
 
 def test_rejecting_only_the_last_step_does_not_resplit_a_review() -> None:
+    """Keep accepted clauses intact when correcting only the final action."""
     class KeepWording:
         def itemize_guided(self, request, previous, feedback):
             pytest.fail("No new wording to interpret")
@@ -331,6 +347,7 @@ def test_rejecting_only_the_last_step_does_not_resplit_a_review() -> None:
 
 
 def test_review_cannot_change_a_verified_id_or_replay_a_rejected_step() -> None:
+    """Protect verified identities and rejection bans during review."""
     p = planner(PICK, READ, PLAY, check=resolve)
     driver = FakeDriver(SCREEN)
     session = Session(p, PlanTracker(driver, library=p.lib), FakeGapFiller(driver))
@@ -359,6 +376,7 @@ def test_review_cannot_change_a_verified_id_or_replay_a_rejected_step() -> None:
     ],
 )
 def test_backtick_code_is_one_value(matching, delimiter, snippet):
+    """Treat a backtick-delimited code as one value."""
     note = Step(
         "note", action="Save <text>", action_target=Target("music"), phrases=("save <text>",)
     )
@@ -372,6 +390,7 @@ def test_backtick_code_is_one_value(matching, delimiter, snippet):
 
 @pytest.mark.parametrize("name", ["src/clew/typed.py", "user_id", "v1.2.3", "O'Neil", "北 风"])
 def test_backtick_identifier_spelling(name):
+    """Preserve the exact spelling of backtick-delimited identifiers."""
     p = planner(PICK, check=lambda match, state: PhraseResolution(match.values))
     plan = p.plan_request(f"Open song `{name}`!", SCREEN)
     assert plan.bindings == {"song": name}

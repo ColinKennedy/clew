@@ -88,6 +88,7 @@ def _shown(planner: Planner, state: ObservedState = START) -> set[str]:
 
 @pytest.mark.parametrize("name", ["aaa", "zzz"])
 def test_the_users_layout_wins_whatever_the_folder_is_called(tmp_path: Path, name: str) -> None:
+    """Prefer the user's layout independently of directory naming."""
     assert _shown(_planner(SHIPPED, None)) == {"shot_detail", "project_picker"}
     planner = _planner(SHIPPED, _save(tmp_path / name))
     assert _shown(planner) == {"shot_detail", "notes_panel"}
@@ -95,6 +96,7 @@ def test_the_users_layout_wins_whatever_the_folder_is_called(tmp_path: Path, nam
 
 @pytest.mark.parametrize("ref", ["open_shot", OPEN])
 def test_the_host_can_put_a_shipped_scenario_or_step_first(tmp_path: Path, ref: str) -> None:
+    """Allow an explicit host preference for a shipped scenario or step."""
     mine = _save(tmp_path / "aaa")
     raised = _planner(SHIPPED, mine, priorities={ref: USER_PRIORITY + 1})
     assert _shown(raised) == {"shot_detail", "project_picker"}
@@ -103,6 +105,7 @@ def test_the_host_can_put_a_shipped_scenario_or_step_first(tmp_path: Path, ref: 
 
 
 def test_a_copied_phrase_still_matches_and_the_host_sees_the_shipped_name(tmp_path: Path) -> None:
+    """Preserve the shipped identity when matching a copied phrase."""
     shipped = tmp_path / "shipped"
     shutil.copytree(SHIPPED, shipped)
     feature = shipped / "open_shot.feature"
@@ -115,11 +118,13 @@ def test_a_copied_phrase_still_matches_and_the_host_sees_the_shipped_name(tmp_pa
 
 
 def test_a_phrase_added_by_the_user_reaches_the_shipped_step(tmp_path: Path) -> None:
+    """Route a user-authored phrase to the corresponding shipped action."""
     planner = _planner(SHIPPED, _save(tmp_path / "mine", feature=_with_phrase))
     assert planner.plan_request(PHRASE, START).path == [OPEN]
 
 
 def test_a_planner_with_a_user_folder_can_be_sent_to_another_process(tmp_path: Path) -> None:
+    """Transfer a planner with user scenarios to another process."""
     planner = Planner.from_paths(
         SHIPPED, user_folder=_save(tmp_path / "mine"), config=RankingConfig(use_meaning=False)
     )
@@ -130,6 +135,7 @@ def test_a_planner_with_a_user_folder_can_be_sent_to_another_process(tmp_path: P
 
 
 def test_a_shipped_copy_hidden_from_search_does_not_take_the_users_phrase(tmp_path: Path) -> None:
+    """Prevent hidden shipped copies from taking precedence over user wording."""
     shipped = tmp_path / "shipped"
     shutil.copytree(SHIPPED, shipped)
     feature = shipped / "open_shot.feature"
@@ -140,6 +146,7 @@ def test_a_shipped_copy_hidden_from_search_does_not_take_the_users_phrase(tmp_pa
 
 
 def test_the_higher_priority_keeps_a_phrase_shared_by_different_steps(tmp_path: Path) -> None:
+    """Resolve shared wording in favor of the higher-priority step."""
     shipped = tmp_path / "shipped"
     shutil.copytree(SHIPPED, shipped)
     feature = shipped / "open_shot.feature"
@@ -155,6 +162,7 @@ def test_the_higher_priority_keeps_a_phrase_shared_by_different_steps(tmp_path: 
 
 
 def test_a_pin_brings_back_the_shipped_layout(tmp_path: Path) -> None:
+    """Fall back to a compatible shipped layout when a pin blocks the preferred one."""
     planner = _planner(SHIPPED, _save(tmp_path / "mine"))
     notes = Pin(Target("notes_panel"), PinScope.LAYOUT)
     pinned = ObservedState(START.visible, pins=frozenset({notes}), facts=START.facts)
@@ -164,6 +172,7 @@ def test_a_pin_brings_back_the_shipped_layout(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("name", ["aaa", "zzz"])
 def test_rejecting_a_step_also_rejects_its_copies(tmp_path: Path, name: str) -> None:
+    """Extend a rejection to equivalent copies of the step."""
     planner = _planner(SHIPPED, _save(tmp_path / name))
     plan = planner.plan(ACTION, START)
     (rejected,) = [i for i, ref in enumerate(plan.path) if ref.endswith(OPEN)]
@@ -173,6 +182,7 @@ def test_rejecting_a_step_also_rejects_its_copies(tmp_path: Path, name: str) -> 
 
 
 def test_the_user_cannot_change_their_priority(tmp_path: Path) -> None:
+    """Keep scenario priority under host control."""
     mine = _save(tmp_path / "mine")
     for ref in ("mine/open_shot", "mine/open_shot/open-shot"):
         with pytest.raises(ValueError, match="in the user's folder"):
@@ -191,6 +201,7 @@ def test_the_user_cannot_change_their_priority(tmp_path: Path) -> None:
 
 
 def test_changing_the_ranking_over_mcp_keeps_priorities(tmp_path: Path) -> None:
+    """Retain source priorities when changing ranking settings over MCP."""
     class NoFill:
         def fill(self, *_: object) -> GapFillResult:
             return GapFillResult(False, "no")
@@ -211,6 +222,7 @@ def test_changing_the_ranking_over_mcp_keeps_priorities(tmp_path: Path) -> None:
 
 
 def test_bad_priorities_are_reported(tmp_path: Path) -> None:
+    """Explain invalid source priorities at configuration time."""
     with pytest.raises(ValueError, match="no such scenario or step"):
         _planner(SHIPPED, None, priorities={"open_shto": 1})
     with pytest.raises(ValueError, match="whole number"):
@@ -221,6 +233,7 @@ def test_bad_priorities_are_reported(tmp_path: Path) -> None:
 
 
 def test_the_user_folder_may_be_missing_and_keeps_a_prebuilt_index(tmp_path: Path) -> None:
+    """Keep the prebuilt index usable without a user scenario directory."""
     index = SearchIndex.build(load_library(SHIPPED)).save(tmp_path / "db")
     assert not load_libraries(SHIPPED, index, user_folder=tmp_path / "none").user_scenarios
     libraries = load_libraries(SHIPPED, index, user_folder=_save(tmp_path / "mine"))
@@ -261,6 +274,7 @@ def test_priority_settles_a_tie_between_different_steps(tmp_path: Path, name: st
 
 @pytest.mark.parametrize("pinned", [False, True])
 def test_a_step_inserted_after_a_detour_uses_the_same_layout(tmp_path: Path, pinned: bool) -> None:
+    """Apply the selected layout to repair steps inserted after a detour."""
     planner = _planner(SHIPPED, _save(tmp_path / "mine"))
     shot = Fact.of("selected", shot="sh0040")
     state = replace(START, facts=START.facts | {Fact.of("selected", project="ORBIT"), shot})

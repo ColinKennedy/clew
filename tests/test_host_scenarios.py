@@ -14,6 +14,7 @@ CASES = discover_scenario_tests(SCENARIOS) if SUITE.is_dir() else ()
 
 @pytest.mark.parametrize("case", CASES, ids=[case.id for case in CASES])
 def test_host_scenario(case, monkeypatch):
+    """Replay each discovered scenario through the sibling host's driver."""
     monkeypatch.syspath_prepend(str(HOST_ROOT))
     run_scenario = import_module(f"scenario_tests.test_{package_name()}_scenarios").run_scenario
 

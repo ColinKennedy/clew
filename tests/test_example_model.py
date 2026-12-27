@@ -67,6 +67,7 @@ def outcome(request: str, model: Embedder | None, **settings: object) -> tuple[l
 
 
 def test_a_model_suggests_a_step_that_letters_miss() -> None:
+    """Let semantic matching suggest an action missed by character similarity."""
     assert outcome("통과시켜줘", None)[0] == ["GAP"]
     assert outcome("통과시켜줘", StandIn()) == (["approve"], True)
     assert outcome("통과시켜줘", StandIn(), example_model_ask=0.95)[0] == ["GAP"]
@@ -74,6 +75,7 @@ def test_a_model_suggests_a_step_that_letters_miss() -> None:
 
 
 def test_a_request_runs_when_both_agree_and_one_is_sure() -> None:
+    """Run a shared candidate when at least one matcher is confident."""
     request = "이 샷 바로 승인해줘"
     assert outcome(request, None, near_run=0.99) == (["approve"], True)
     assert outcome(request, StandIn(), near_run=0.99) == (["approve"], False)
@@ -85,6 +87,7 @@ def test_a_request_runs_when_both_agree_and_one_is_sure() -> None:
 
 
 def test_a_disagreement_asks() -> None:
+    """Ask for confirmation when the matchers disagree."""
     sure = {"near_run": 0.4, "near_run_lead": 0.2}
     other = "이 샷 얼른 바로 승인해줘"
     assert outcome(other, None, **sure) == (["approve"], False)
@@ -92,6 +95,7 @@ def test_a_disagreement_asks() -> None:
 
 
 def test_only_letters_being_sure_asks() -> None:
+    """Require review when character similarity alone supports an action."""
     request = "이 샷 당장 승인해줘"  # The model finds nothing.
     sure = {"near_run": 0.4, "near_run_lead": 0.2}
     assert outcome(request, None, **sure) == (["approve"], False)
@@ -99,12 +103,14 @@ def test_only_letters_being_sure_asks() -> None:
 
 
 def test_the_fixed_rules_come_before_the_model() -> None:
+    """Give deterministic matching rules priority over model suggestions."""
     model = StandIn()
     assert outcome("이 샷 통과시키지 마", model)[0] == ["GAP"]
     assert "이 샷 통과시키지 마" not in model.asked
 
 
 def test_exact_and_english_requests_never_use_the_model() -> None:
+    """Avoid model calls for exact matches and supported English requests."""
     model = StandIn()
     both = planner(model)
     assert both.plan_request(APPROVE, STATE).path == ["shots/approve"]
@@ -115,12 +121,14 @@ def test_exact_and_english_requests_never_use_the_model() -> None:
 
 @pytest.mark.parametrize("request_text", ["이 샷 바로 승인해줘", "통과시켜줘", *REFUSED])
 def test_without_its_files_letters_decide_alone(request_text: str) -> None:
+    """Fall back to character matching when the model files are absent."""
     for settings in ({}, {"near_run": 0.99}):
         expected = outcome(request_text, None, **settings)
         assert outcome(request_text, Missing(), **settings) == expected
 
 
 def test_saved_vectors_need_no_model_for_the_lines(tmp_path: Path) -> None:
+    """Use saved example vectors without recomputing them at query time."""
     config = RankingConfig(example_model="stand-in", refused_requests=REFUSED)
     vectors = ExampleVectors(StandIn())
     assert prepare(LIBRARY, config, vectors)
@@ -149,6 +157,7 @@ def test_index_command_saves_the_vectors(
     scenarios: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    """Persist example embeddings when building the index from the CLI."""
     config = tmp_path / "ranking.json"
     config.write_text(
         json.dumps({"example_model": "stand-in", "refused_requests": REFUSED}), encoding="utf-8"
@@ -177,6 +186,7 @@ def test_index_command_saves_the_vectors(
 def test_threshold_tests_compare_with_and_without_the_model(
     scenarios: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Compare the same threshold cases with and without semantic matching."""
     (tmp_path / "cases.feature").write_text(
         "Feature: Cases\n  Scenario: Weather\n    When request 날씨 알려줘\n"
         "    Then reject request\n", encoding="utf-8"
@@ -212,6 +222,7 @@ def test_threshold_tests_compare_with_and_without_the_model(
 
 
 def test_settings_are_checked() -> None:
+    """Reject invalid model settings before attempting inference."""
     config = RankingConfig.from_mapping({"example_model": "any", "refused_requests": ["a"]})
     assert RankingConfig.from_mapping(config.to_dict()) == config
     with pytest.raises(ValueError, match="needs refused_requests"):

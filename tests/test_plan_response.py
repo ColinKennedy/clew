@@ -51,6 +51,7 @@ def check_reads(tools, result):
 
 
 def test_status_size_and_notifications_do_not_grow_with_completed_steps(monkeypatch):
+    """Keep polling and notifications bounded as completed steps accumulate."""
     host = Host()
     steps = tuple(Step(str(i), action="Open panel") for i in range(50))
     updates = []
@@ -77,6 +78,7 @@ def test_status_size_and_notifications_do_not_grow_with_completed_steps(monkeypa
 
 
 def test_listener_failure_never_invites_a_second_dispatch(caplog):
+    """Prevent notification failures from prompting a second dispatch."""
     host = Host()
     original = tools_for(host)
     original.propose_plan("send")
@@ -93,6 +95,7 @@ def test_listener_failure_never_invites_a_second_dispatch(caplog):
 
 
 def test_mcp_status_listener_can_read_but_cannot_approve_for_the_user():
+    """Allow status observers to read progress without granting approval."""
     pytest.importorskip("mcp")
     from clew.handoff import PlanningBusy
     from clew.mcp_server import MCPServer, register_planning
@@ -125,6 +128,7 @@ def test_mcp_status_listener_can_read_but_cannot_approve_for_the_user():
 
 
 def test_default_and_version_validation(tools):
+    """Default to response version two and reject unsupported version selectors."""
     assert tools.response_version == 2
     assert PlanTools(tools.session, response_version=1).show_plan()["phase"] == "none"
     for version in (True, 0, 3, "2"):
@@ -136,6 +140,7 @@ def test_default_and_version_validation(tools):
 
 
 def test_revision_numbers_and_mixed_coverage(tools):
+    """Report revision identity and partial coverage consistently."""
     original = tools.propose_plan(REQUEST)
     check_reads(tools, original)
     plan = tools.session.proposal.plan
@@ -159,6 +164,7 @@ def test_revision_numbers_and_mixed_coverage(tools):
 
 
 def test_cancellation_is_a_decision_and_auto_start_is_an_event():
+    """Separate a cancellation decision from automatic execution events."""
     original, driver = host_for(BY_ID["mixer-01"])
     tools = PlanTools(original.session, response_version=2)
     tools.configure_auto_run(0)
@@ -176,6 +182,7 @@ def test_cancellation_is_a_decision_and_auto_start_is_an_event():
 
 
 def test_denied_revision_is_isolated(tools):
+    """Keep changes to a denied plan isolated from other revisions."""
     tools.propose_plan(REQUEST)
     tools.approve_plan()
     denied = tools.deny_plan()
@@ -193,6 +200,7 @@ def test_denied_revision_is_isolated(tools):
 
 
 def test_same_snapshot_keys_across_lifecycle_and_archive_restore(tools):
+    """Preserve the snapshot structure throughout review and archive recovery."""
     proposal = tools.propose_plan(REQUEST)
     expected = set(proposal["plan"])
     assert not {"cancelled", "auto_started", "revision_status", "covered"} & expected
@@ -209,6 +217,7 @@ def test_same_snapshot_keys_across_lifecycle_and_archive_restore(tools):
 
 
 def test_restore_view_has_a_result_without_dispatch():
+    """Return a view restoration result without executing another step."""
     original, _, ran, _ = setup_plan(Views(), stepwise=False)
     tools = PlanTools(original.session, response_version=2)
     tools.propose_plan("chain")
@@ -221,6 +230,7 @@ def test_restore_view_has_a_result_without_dispatch():
 
 
 def test_no_match_is_distinct_from_cancellation(tools):
+    """Distinguish an unsupported request from an explicit cancellation."""
     tools.session.planner.itemizer = SimpleNamespace(itemize=lambda text: [text])
     proposal = tools.propose_plan("synchronize the quantum toaster")
     assert proposal["plan"]["coverage"] == "none"
@@ -231,6 +241,7 @@ def test_no_match_is_distinct_from_cancellation(tools):
 
 @pytest.mark.parametrize("version", [1, 2])
 def test_repeat_tooltip_reaches_host(version):
+    """Expose the authored repeat tooltip in the host response."""
     step = Step(
         "submit", action="send", repeatable=False, repeat_message="Already sent.",
         repeat_confirm="Send again", repeat_confirm_tip="Send a second copy.",
@@ -244,6 +255,7 @@ def test_repeat_tooltip_reaches_host(version):
 
 
 def test_repeat_question_and_rechecks_never_replay():
+    """Read and recheck a repeat question without replaying its action."""
     host = Host()
     updates = []
     tools = PlanTools(tools_for(host).session, on_status=updates.append)
@@ -263,6 +275,7 @@ def test_repeat_question_and_rechecks_never_replay():
 
 
 def test_unknown_write_survives_reads():
+    """Keep an uncertain write unresolved across status reads."""
     host = Host()
     updates = []
     tools = PlanTools(tools_for(host).session, on_status=updates.append)
@@ -277,6 +290,7 @@ def test_unknown_write_survives_reads():
 
 
 def test_invalid_python_call_preserves_snapshot(tools):
+    """Retain the current snapshot when Python arguments are invalid."""
     tools.propose_plan(REQUEST)
     before = tools.show_plan()
     for action in (lambda: tools.call("continue_at_step", {}), lambda: tools.continue_at_step(0)):
@@ -289,6 +303,7 @@ def test_invalid_python_call_preserves_snapshot(tools):
 
 
 def test_busy_error_has_no_snapshot_and_does_not_replace_the_outer_call():
+    """Prevent a nested busy response from replacing the active call."""
     host = PluginHost("fill")
     session = plugin_session(host)
     tools = PlanTools(session, response_version=2)
@@ -308,6 +323,7 @@ def test_busy_error_has_no_snapshot_and_does_not_replace_the_outer_call():
 
 
 def test_mcp_uses_same_contract_for_reads_and_errors(tools):
+    """Use the same response structure for MCP reads and failures."""
     pytest.importorskip("mcp")
     from mcp.server.mcpserver.exceptions import ToolError
 

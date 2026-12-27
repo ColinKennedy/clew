@@ -75,6 +75,7 @@ def checked(check):
     ],
 )
 def test_keep_the_nine_successes_without_reselecting(checked, number, path, intents, choice):
+    """Preserve the nine known successes without repeating a selection."""
     case = REPLAY[f"archive-ph0_{number:03}"]
     model = Recorded(case["request"], intents, choice)
     plan = checked(case, model)
@@ -83,6 +84,7 @@ def test_keep_the_nine_successes_without_reselecting(checked, number, path, inte
 
 
 def test_decline_previous_unsupported_suggestions(checked):
+    """Keep previously rejected suggestions from becoming executable."""
     source = BENCHMARKS / "splitter" / "generalization" / "selective-audit.tsv"
     with source.open(encoding="utf-8", newline="") as stream:
         cases = [
@@ -114,11 +116,13 @@ def test_decline_previous_unsupported_suggestions(checked):
     ],
 )
 def test_short_requests_preserve_scope_and_outcome(checked, text, path):
+    """Preserve the target and expected result when shortening a request."""
     plan = checked({"request": text, "screen": "screen-35"}, SplitRecorder())
     assert plan.path == path
 
 
 def test_shortened_text_request_still_requires_a_validated_body(checked):
+    """Require validated text even when the user abbreviates a write command."""
     case = {"request": "add review note about the comp", "screen": "screen-35"}
     assert checked(case, SplitRecorder()).bindings["body"] == "the comp"
     case["request"] = "add review note Maybe add one"
@@ -156,6 +160,7 @@ def original(check):
     ],
 )
 def test_even_a_good_proposal_must_respect_the_original_wording(check, original, number, changed):
+    """Reject plausible actions that conflict with the original request."""
     case = REPLAY[f"archive-ph0_{number:03}"]
     state = initial(case)
     plan = original.plan_request(case["request"], state)
@@ -164,6 +169,7 @@ def test_even_a_good_proposal_must_respect_the_original_wording(check, original,
 
 
 def test_rebuild_only_the_prerequisites_the_host_authorizes(check):
+    """Restrict prerequisite repairs to those the host permits."""
     selected = Fact.of("selected", folder="work")
     pick = Step(
         "pick",

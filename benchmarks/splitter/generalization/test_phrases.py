@@ -11,6 +11,7 @@ from .phrases import examples, infer, pad_trim
 
 
 def test_three_examples_are_enough_without_annotations():
+    """Infer a new phrase from three examples without extra labels."""
     pairs = list(
         examples("""
     # step: play
@@ -27,6 +28,7 @@ def test_three_examples_are_enough_without_annotations():
 
 
 def test_the_same_process_works_without_any_demo_vocabulary():
+    """Generalize to unfamiliar vocabulary while rejecting ambiguous phrases."""
     pairs = [
         ("read", "read the current chapter"),
         ("read", "narrate the current chapter"),
@@ -51,6 +53,7 @@ def test_the_same_process_works_without_any_demo_vocabulary():
     ],
 )
 def test_never_learn_a_change_of_scope(a, b):
+    """Reject inferred variants that change which records are affected."""
     pairs = [("one", p) for p in (a, b, a.split()[0] + " the first entry")]
     assert not infer(pairs, {"one"})
 
@@ -81,6 +84,7 @@ def match(text, flags=ALL, selected=None):
 
 
 def test_lookup_reads_the_current_project_every_time():
+    """Resolve records against the currently selected project on each lookup."""
     app = catalog()
     for project in ("A", "B", "A"):
         found = resolve(app, {"project": project}, "shot", "sh0080")
@@ -119,10 +123,12 @@ def test_lookup_reads_the_current_project_every_time():
     ],
 )
 def test_changed_action_or_destination_stops(text):
+    """Stop when a proposed variation changes the action or destination."""
     assert not match(text).goals
 
 
 def test_dont_use_generated_examples_as_training_data():
+    """Exclude generated phrases from the examples used to infer more phrases."""
     original, review = sources()
     assert set(review) <= set(author.suggestions(original))
     assert ("submit-review", "schedule a review job") not in review
@@ -135,6 +141,7 @@ def test_dont_use_generated_examples_as_training_data():
 
 
 def test_question_needs_a_readable_result_and_the_correct_value():
+    """Require a readable answer with the expected value."""
     library = fake_library()
     assert question_index(library)["is this take approved"] == ("read-status", "approved")
     library.steps["read"].action = "approve"
@@ -145,6 +152,7 @@ def test_question_needs_a_readable_result_and_the_correct_value():
 
 
 def test_a_record_is_not_an_extra_demo_prerequisite():
+    """Avoid requiring unrelated demo records before performing the action."""
     a = match("Jump into sh0080 real quick", {IDS, VOCAB, TRIM})
     assert a.records[0].identifier == "A_sh0080"
     assert len(a.goals) == 1 and not a.goals[0].specific
@@ -152,6 +160,7 @@ def test_a_record_is_not_an_extra_demo_prerequisite():
 
 
 def test_separate_changes_really_are_optional():
+    """Allow independent changes without requiring every optional change."""
     assert not match("Show the review result", set()).goals
     assert match("Show the review result", {COMBINE}).goals[0].name == "check-review"
     assert not match("Roll the selected version", set()).goals

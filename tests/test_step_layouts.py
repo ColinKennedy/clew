@@ -151,6 +151,7 @@ def _save_notes_from_step_3(folder: Path, **options: object) -> None:
 def test_the_panel_starts_at_the_step_where_it_appeared_not_where_it_was_saved(
     tmp_path: Path,
 ) -> None:
+    """Apply a saved layout from the panel's first appearance."""
     run = Run(tmp_path).advance(3)
     run.driver.user(show=["notes"])
     run.advance()
@@ -170,12 +171,14 @@ def test_the_panel_starts_at_the_step_where_it_appeared_not_where_it_was_saved(
 
 
 def test_a_moved_panel_the_plan_opened_starts_at_its_own_step(tmp_path: Path) -> None:
+    """Anchor a moved panel to the step that opened it."""
     run = Run(tmp_path).advance(4)
     run.driver.move("versions", "chat")
     assert run.review() == {2: (WidgetChange(SHOW, "versions", "chat"),)}
 
 
 def test_the_range_ends_when_a_later_step_changes_the_panel(tmp_path: Path) -> None:
+    """Stop applying saved placement when a later step changes the panel."""
     library = _library(s5=(WidgetChange(HIDE, "notes"),))
     run = Run(tmp_path, library).advance(3)
     run.driver.user(show=["notes"])
@@ -190,6 +193,7 @@ def test_the_range_ends_when_a_later_step_changes_the_panel(tmp_path: Path) -> N
 
 
 def test_continuing_inside_the_range_after_a_detour_uses_the_layout(tmp_path: Path) -> None:
+    """Recover saved placement when resuming inside its applicable range."""
     _save_notes_from_step_3(tmp_path)
     run = Run(tmp_path).advance()
     run.driver.user(hide=["projects"], show=["reports", "calendar"])  # an unrelated screen
@@ -203,12 +207,14 @@ def test_continuing_inside_the_range_after_a_detour_uses_the_layout(tmp_path: Pa
 
 
 def test_a_plan_without_the_starting_step_does_not_use_the_layout(tmp_path: Path) -> None:
+    """Ignore a saved range whose starting step is absent."""
     _save_notes_from_step_3(tmp_path)
     run = Run(tmp_path, only=range(3, 5)).advance(2)
     assert run.state.status is PlanStatus.DONE and "notes" not in run.open
 
 
 def test_a_panel_the_user_closed_stays_closed_for_the_rest_of_the_run(tmp_path: Path) -> None:
+    """Respect a user closure through the remainder of the run."""
     _save_notes_from_step_3(tmp_path)
     run = Run(tmp_path).advance(3)
     run.driver.user(hide=["notes"])
@@ -218,6 +224,7 @@ def test_a_panel_the_user_closed_stays_closed_for_the_rest_of_the_run(tmp_path: 
 
 
 def test_a_revised_plan_remembers_what_the_user_changed(tmp_path: Path) -> None:
+    """Retain user layout changes through plan revision."""
     _save_notes_from_step_3(tmp_path)
     run = Run(tmp_path)
     plan = run.planner.plan(VERBS, START)
@@ -247,6 +254,7 @@ def test_saved_changes_need_no_question_and_survive_a_detour(tmp_path: Path) -> 
 
 
 def test_a_saved_hide_survives_a_detour_that_drops_the_authored_one(tmp_path: Path) -> None:
+    """Preserve a saved hide when a detour removes the original instruction."""
     library = _library(s2=(WidgetChange(HIDE, "sidebar"),))
     run = Run(tmp_path, library).advance(2)
     run.driver.user(collapse=["chat"])
@@ -259,6 +267,7 @@ def test_a_saved_hide_survives_a_detour_that_drops_the_authored_one(tmp_path: Pa
 
 
 def test_going_back_to_a_step_uses_its_layout_again(tmp_path: Path) -> None:
+    """Restore step-specific placement when navigating backward."""
     library = _library(s5=(WidgetChange(HIDE, "notes"),))
     _save_notes_from_step_3(tmp_path)
     run = Run(tmp_path, library).advance(5)
@@ -268,6 +277,7 @@ def test_going_back_to_a_step_uses_its_layout_again(tmp_path: Path) -> None:
 
 
 def test_a_saved_collapse_ends_where_a_step_needs_the_panel(tmp_path: Path) -> None:
+    """Expand a saved collapsed panel when a step needs it."""
     library = _library()
     steps = list(library["review"].steps)
     steps[3] = replace(steps[3], action_target=Target("projects"))
@@ -282,6 +292,7 @@ def test_a_saved_collapse_ends_where_a_step_needs_the_panel(tmp_path: Path) -> N
 
 
 def test_saving_a_panel_again_replaces_its_earlier_place(tmp_path: Path) -> None:
+    """Replace the previous placement when saving a panel again."""
     _save_notes_from_step_3(tmp_path)
     run = Run(tmp_path).advance(5)
     run.driver.move("notes", "player")
@@ -292,6 +303,7 @@ def test_saving_a_panel_again_replaces_its_earlier_place(tmp_path: Path) -> None
 
 
 def test_pins_win_and_are_not_saved(tmp_path: Path) -> None:
+    """Honor active locks without persisting them as layout preferences."""
     run = Run(tmp_path).advance(3)
     run.driver.user(show=["notes"], hide=["projects"], pins=[Pin(Target("notes"))])
     review = run.session.layouts.open_review()
@@ -306,6 +318,7 @@ def test_pins_win_and_are_not_saved(tmp_path: Path) -> None:
 
 
 def test_a_layout_cannot_close_the_panel_its_step_uses(tmp_path: Path) -> None:
+    """Keep the current step's required panel visible."""
     run = Run(tmp_path).advance(3)
     run.driver.user(hide=["versions"])
     review = run.session.layouts.open_review()
@@ -322,6 +335,7 @@ def test_a_layout_cannot_close_the_panel_its_step_uses(tmp_path: Path) -> None:
 
 
 def test_a_saved_panel_gives_way_when_a_later_step_needs_the_room(tmp_path: Path) -> None:
+    """Make room for later required panels before optional saved panels."""
     _save_notes_from_step_3(tmp_path)
     run = Run(tmp_path).advance(3)
     run.driver.full_for = {"player"}
@@ -336,6 +350,7 @@ def test_a_saved_panel_gives_way_when_a_later_step_needs_the_room(tmp_path: Path
 
 
 def test_a_saved_panel_never_displaces_one_the_user_placed(tmp_path: Path) -> None:
+    """Protect user-placed panels from displacement by saved layouts."""
     _save_notes_from_step_3(tmp_path)
     run = Run(tmp_path).advance(2)
     run.driver.full_for, run.driver.user_panels = {"notes"}, ("shot",)
@@ -345,6 +360,7 @@ def test_a_saved_panel_never_displaces_one_the_user_placed(tmp_path: Path) -> No
 
 
 def test_only_the_users_own_changes_are_offered(tmp_path: Path) -> None:
+    """Offer only user changes for saving as preferences."""
     class Views:
         def capture_view(self) -> str:
             return "view"
@@ -365,6 +381,7 @@ def test_only_the_users_own_changes_are_offered(tmp_path: Path) -> None:
 
 
 def test_panels_a_gap_filler_opened_are_not_offered(tmp_path: Path) -> None:
+    """Exclude panels opened by a gap filler from layout suggestions."""
     library = _library()
     steps = list(library["review"].steps)
     steps[2] = replace(steps[2], requires=frozenset({Fact.of("approved", by="lead")}))
@@ -381,6 +398,7 @@ def test_panels_a_gap_filler_opened_are_not_offered(tmp_path: Path) -> None:
 
 
 def test_a_panel_opened_while_a_question_is_open_is_offered(tmp_path: Path) -> None:
+    """Include user changes made while a question is pending."""
     run = Run(tmp_path).advance(3)
     run.driver.full_for = {"player"}
     run.advance()
@@ -392,6 +410,7 @@ def test_a_panel_opened_while_a_question_is_open_is_offered(tmp_path: Path) -> N
 
 
 def test_a_panel_opened_after_a_failed_step_is_offered(tmp_path: Path) -> None:
+    """Include user changes made after a failed action."""
     run = Run(tmp_path).advance(3)
     run.driver.broken = True
     run.advance()
@@ -402,6 +421,7 @@ def test_a_panel_opened_after_a_failed_step_is_offered(tmp_path: Path) -> None:
 
 
 def test_a_panel_opened_after_a_gap_was_filled_is_offered(tmp_path: Path) -> None:
+    """Include user changes made after a gap is resolved."""
     run = Run(tmp_path)
     fact = Fact.of("approved", by="lead")
     gap = PlannedStep(
@@ -421,6 +441,7 @@ def test_a_panel_opened_after_a_gap_was_filled_is_offered(tmp_path: Path) -> Non
 
 
 def test_panels_opened_by_an_ai_detour_are_not_offered(tmp_path: Path) -> None:
+    """Exclude AI detour panels from user preferences."""
     run = Run(tmp_path).advance(3)
     run.driver.user(show=["notes"])
     run.filler.act = lambda: run.driver.user(show=["generated"])
@@ -431,6 +452,7 @@ def test_panels_opened_by_an_ai_detour_are_not_offered(tmp_path: Path) -> None:
 
 
 def test_changed_ranking_settings_keep_the_saved_layouts(tmp_path: Path) -> None:
+    """Retain saved layouts when ranking settings change."""
     _save_notes_from_step_3(tmp_path)
     run = Run(tmp_path)
     run.session.turn(Turn.ABANDON)
@@ -440,6 +462,7 @@ def test_changed_ranking_settings_keep_the_saved_layouts(tmp_path: Path) -> None
 
 
 def test_undoing_a_change_leaves_nothing_to_save(tmp_path: Path) -> None:
+    """Clear proposed preferences when the user undoes the change."""
     run = Run(tmp_path).advance(2)
     run.driver.user(show=["notes"], collapse=["shot"])
     run.advance()
@@ -448,6 +471,7 @@ def test_undoing_a_change_leaves_nothing_to_save(tmp_path: Path) -> None:
 
 
 def test_saving_changes_neither_the_plan_nor_the_scenario(tmp_path: Path) -> None:
+    """Keep layout preferences separate from plan and scenario data."""
     library = _library()
     before = Run(tmp_path, library).planner.plan(VERBS, START)
     _save_notes_from_step_3(tmp_path)
@@ -459,6 +483,7 @@ def test_saving_changes_neither_the_plan_nor_the_scenario(tmp_path: Path) -> Non
 
 @pytest.mark.parametrize("ref", ["review", "review/s3"])
 def test_a_step_the_host_ranked_first_keeps_its_own_layout(tmp_path: Path, ref: str) -> None:
+    """Apply the layout belonging to the host's top-ranked step."""
     _save_notes_from_step_3(tmp_path)
     raised = {ref: USER_PRIORITY + 1}
     run = Run(tmp_path, priorities=raised).advance(3)
@@ -471,6 +496,7 @@ def test_a_step_the_host_ranked_first_keeps_its_own_layout(tmp_path: Path, ref: 
 
 
 def test_a_changed_step_ignores_its_old_layout_and_says_so(tmp_path: Path) -> None:
+    """Explain when a changed step invalidates its saved placement."""
     _save_notes_from_step_3(tmp_path)
     updated = _library(s3=(WidgetChange(SHOW, "history"),))
     run = Run(tmp_path, updated).advance(3)
@@ -482,6 +508,7 @@ def test_a_changed_step_ignores_its_old_layout_and_says_so(tmp_path: Path) -> No
 
 
 def test_a_user_copy_and_the_shipped_step_share_a_layout(tmp_path: Path) -> None:
+    """Share placement between a shipped step and its user copy."""
     _save_notes_from_step_3(tmp_path)
     library = _library()
     both = {"mine/review": library["review"], "review": library["review"]}
@@ -491,6 +518,7 @@ def test_a_user_copy_and_the_shipped_step_share_a_layout(tmp_path: Path) -> None
 
 
 def test_a_damaged_file_is_ignored_and_never_overwritten(tmp_path: Path) -> None:
+    """Leave damaged preference files untouched when loading fails."""
     file = tmp_path / "step-layouts.yaml"
     file.write_text("steps: [oops", encoding="utf-8")
     run = Run(tmp_path).advance(3)
@@ -510,12 +538,14 @@ def test_a_damaged_file_is_ignored_and_never_overwritten(tmp_path: Path) -> None
     '__version__: "2.0.0"\nsteps: {}',
 ])
 def test_the_file_accepts_only_layout_changes(tmp_path: Path, text: str) -> None:
+    """Reject non-layout changes in preference files."""
     (tmp_path / "step-layouts.yaml").write_text(text, encoding="utf-8")
     with pytest.raises(ValueError, match=r"step-layouts\.yaml"):
         StepLayoutFile(tmp_path).load()
 
 
 def test_tools_review_save_and_undo(tmp_path: Path) -> None:
+    """Review, persist and undo layout changes through host tools."""
     run = Run(tmp_path).advance(3)
     run.driver.user(show=["notes"], collapse=["shot"])
     assert run.tools.show_plan()["layout_review"] is None
@@ -542,6 +572,7 @@ def test_tools_review_save_and_undo(tmp_path: Path) -> None:
 
 
 def test_a_review_closes_unsaved_or_when_the_plan_moves_on(tmp_path: Path) -> None:
+    """Dismiss unfinished layout reviews when cancelled or superseded."""
     run = Run(tmp_path).advance(3)
     run.driver.user(show=["notes"])
     run.tools.review_layout()
@@ -556,6 +587,7 @@ def test_a_review_closes_unsaved_or_when_the_plan_moves_on(tmp_path: Path) -> No
 
 
 def test_a_host_without_a_store_has_no_layout_tools(tmp_path: Path) -> None:
+    """Omit layout tools when the host supplies no preference store."""
     run = Run(tmp_path)
     session = Session(run.planner, run.session.tracker, run.filler)
     tools = PlanTools(session, response_version=1)
@@ -565,6 +597,7 @@ def test_a_host_without_a_store_has_no_layout_tools(tmp_path: Path) -> None:
 
 
 def test_progress_notes_survive_saving_the_tracker_state(tmp_path: Path) -> None:
+    """Retain progress notes through tracker serialization."""
     run = Run(tmp_path).advance(3)
     run.driver.user(show=["notes"])
     run.driver.move("notes", "chat")
@@ -576,6 +609,7 @@ def test_progress_notes_survive_saving_the_tracker_state(tmp_path: Path) -> None
 
 
 def test_the_mcp_server_offers_the_layout_tools(tmp_path: Path) -> None:
+    """Expose layout preference operations to MCP clients."""
     import asyncio
 
     pytest.importorskip("mcp")

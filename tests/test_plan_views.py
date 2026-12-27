@@ -79,6 +79,7 @@ def setup_plan(
 
 @pytest.mark.parametrize("enabled", [False, True])
 def test_mcp_only_adapts_after_wandering_without_a_detour_command(enabled):
+    """Adapt to observed UI changes even without an explicit detour command."""
     pytest.importorskip("mcp")
     from clew.mcp_server import build_server
 
@@ -120,6 +121,7 @@ def test_mcp_only_adapts_after_wandering_without_a_detour_command(enabled):
 
 
 def test_capture_between_automatic_steps_and_release():
+    """Capture each automatic step's view and release obsolete snapshots."""
     views = Views()
     tools, _, ran, _ = setup_plan(views, stepwise=False)
     tools.session.start_plan(chain_plan())
@@ -134,6 +136,7 @@ def test_capture_between_automatic_steps_and_release():
 
 
 def test_jump_failures_and_session_isolation():
+    """Reject inaccessible views and isolate saved handles by session."""
     views = Views()
     tools, facts, _, _ = setup_plan(views)
     other, _, _, _ = setup_plan(Views())
@@ -161,6 +164,7 @@ def test_jump_failures_and_session_isolation():
 
 
 def test_capture_failure_and_expired_handle_do_not_block_execution():
+    """Let execution continue when view capture or restoration is unavailable."""
     views = Views()
     tools, _, ran, _ = setup_plan(views)
     views.offline = True
@@ -178,6 +182,7 @@ def test_capture_failure_and_expired_handle_do_not_block_execution():
 
 
 def test_backwards_jump_invalidates_later_views():
+    """Discard stale future snapshots after navigating back."""
     views = Views()
     tools, facts, _, _ = setup_plan(views)
     tools.session.start_plan(chain_plan())
@@ -191,6 +196,7 @@ def test_backwards_jump_invalidates_later_views():
 
 
 def test_sessions_with_identical_handle_names_are_independent():
+    """Isolate sessions even when their providers reuse handle names."""
     left, right = Views(), Views()
     left.current, right.current = "left", "right"
     a, b = (setup_plan(v)[0] for v in (left, right))
@@ -204,6 +210,7 @@ def test_sessions_with_identical_handle_names_are_independent():
 
 
 def test_step_preview_adapts_after_a_detour_and_restores_the_first_view():
+    """Adapt a new preview to the live UI while retaining the original view."""
     views = Views()
     previews = []
     plan = chain_plan()
@@ -248,6 +255,7 @@ def test_step_preview_adapts_after_a_detour_and_restores_the_first_view():
 
 @pytest.mark.parametrize("detour", ["same shot", "different shot", "pinned row", "record update"])
 def test_viewing_a_completed_step_only_reapplies_a_compatible_selection(detour):
+    """Reapply a completed selection only when the current context allows it."""
     plan = chain_plan()
     planned = plan.steps[0]
     assert planned.step is not None

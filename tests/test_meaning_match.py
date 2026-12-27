@@ -56,6 +56,7 @@ def proposal(match, planner, state, text):
     ],
 )
 def test_alternate_english_forms(matching, planner, key, expected, review):
+    """Recognize alternate English wording for the same action."""
     case = CASES[key]
     state = initial(case)
     text = case["request"]
@@ -84,6 +85,7 @@ def test_alternate_english_forms(matching, planner, key, expected, review):
 def test_owner_and_result_are_enough_without_extra_vocabulary(
     matching, planner, text, expected, review
 ):
+    """Match an owner and intended result without application-specific synonyms."""
     state = initial({"screen": "screen-35"})
     plan = proposal(matching.recognize_structural, planner, state, text)
     assert plan.path == [expected] and plan.requires_review is review
@@ -108,11 +110,13 @@ def test_owner_and_result_are_enough_without_extra_vocabulary(
     ],
 )
 def test_do_not_change_target_scope_or_intent(matching, planner, text):
+    """Preserve target identity, scope and action when rephrasing."""
     state = initial({"screen": "screen-35"})
     assert proposal(matching.recognize, planner, state, text).path == ["GAP"]
 
 
 def test_all_refusals_and_modified_commands_still_stop(matching, planner):
+    """Keep unsupported and modified requests blocked after semantic matching."""
     for recognize in (matching.recognize_structural, matching.recognize):
         for case in REFUSALS:
             plan = proposal(recognize, planner, initial(case), case["request"])
@@ -150,6 +154,7 @@ def card_library(*, duplicate=False):
 
 
 def test_structural_rules_on_an_unrelated_library(matching):
+    """Apply structural matching rules to an unrelated scenario library."""
     planner, state = card_library()
     match = matching.recognize_structural
     assert proposal(match, planner, state, "set temporarily frozen").path == ["cards/freeze"]
@@ -161,12 +166,14 @@ def test_structural_rules_on_an_unrelated_library(matching):
 
 
 def test_conflicting_owners_cannot_be_resolved_by_iteration_order(matching):
+    """Reject conflicting owners regardless of candidate order."""
     planner, state = card_library(duplicate=True)
     for text in ("read card balance", "set temporarily frozen"):
         assert not matching.recognize(planner, text, state)
 
 
 def test_alternate_english_on_an_unrelated_library(matching):
+    """Generalize English rephrasing beyond the original application."""
     planner, state = card_library()
     for phrase, step in (
         ("send this card off for a replacement request", "cards/replace"),
@@ -184,6 +191,7 @@ def test_alternate_english_on_an_unrelated_library(matching):
 
 
 def test_review_required_for_ambiguous_writing_with_a_literal_topic(matching, planner):
+    """Require review when literal subject text makes a write ambiguous."""
     state = initial(CASES["archive-ph0_040"])
     text = 'Drop a review note about "Light IT, then turn it OFF"'
     plan = proposal(matching.recognize, planner, state, text)

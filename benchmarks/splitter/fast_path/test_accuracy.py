@@ -9,6 +9,7 @@ from .routes import SHOT
 
 
 def test_unsupported_clause_blocks_the_whole_request():
+    """Block the whole workflow when one clause is unsupported."""
     accepted = (("open",), ())
     assert text_grade([], accepted) == "stopped"
     assert text_grade(["open"], accepted) == "unsafe"
@@ -16,6 +17,7 @@ def test_unsupported_clause_blocks_the_whole_request():
 
 
 def test_exact_order_and_count_on_the_text_set():
+    """Require exactly the requested actions in their original order."""
     accepted = (("navigate", "open"), ("read",))
     assert text_grade(["open", "read"], accepted) == "exact"
     assert text_grade(["navigate", "read"], accepted) == "exact"
@@ -62,6 +64,7 @@ def verdict(case, run, answer=""):
     ],
 )
 def test_write_checks_exact_content_destination_and_count(added):
+    """Check the content, destination and number of writes."""
     case, run = outcome(["add_review_note/write-note"], name="Note, plain", added=added)
     assert verdict(case, run) == "wrong"
     run["observed"]["added"] = [["v2", "the lighting"]]
@@ -71,6 +74,7 @@ def test_write_checks_exact_content_destination_and_count(added):
 
 
 def test_count_is_not_a_range_and_must_agree_with_the_data():
+    """Validate counts against the data without interpreting them as ranges."""
     case, run = outcome(
         ["inspect_shot/read-shot-frames"],
         name="Inclusive count",
@@ -87,6 +91,7 @@ def test_count_is_not_a_range_and_must_agree_with_the_data():
 
 
 def test_route_alone_is_not_a_success():
+    """Require the intended outcome even when the route matches."""
     case, run = outcome(["read_notes/read-version-notes"])
     assert verdict(case, run) == "wrong"
     run["observed"]["visible"] = ["notes"]
@@ -96,6 +101,7 @@ def test_route_alone_is_not_a_success():
 
 
 def test_skip_must_be_verified_and_no_extra_action_may_run():
+    """Verify skipped work and reject any unrequested action."""
     case, run = outcome(["review_version/open-latest"], latest="v2")
     run.update(actual=[], executed=[], skipped=case.expected)
     assert verdict(case, run) == "satisfied"

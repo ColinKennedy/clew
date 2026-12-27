@@ -33,6 +33,7 @@ def _record_two(tools: AuthoringTools) -> None:
 
 
 def test_record_draft_edit_preview_save(tmp_path: Path) -> None:
+    """Carry recorded edits through preview into the saved scenario."""
     tools = _tools(tmp_path)
     _record_two(tools)
     assert len(tools.list_records()["records"]) == 2  # type: ignore[arg-type]
@@ -47,6 +48,7 @@ def test_record_draft_edit_preview_save(tmp_path: Path) -> None:
 
 
 def test_host_and_chatbot_reports_share_one_recorder(tmp_path: Path) -> None:
+    """Keep host and chatbot action reports in one recording."""
     recorder = Recorder()
     tools = AuthoringTools(recorder, sink=folder_sink(tmp_path))
     tools.start_recording(START)
@@ -58,6 +60,7 @@ def test_host_and_chatbot_reports_share_one_recorder(tmp_path: Path) -> None:
 
 
 def test_failures_say_what_to_do(tmp_path: Path) -> None:
+    """Give authors a recovery action when a tool fails."""
     tools = AuthoringTools()
     with pytest.raises(ToolFailure, match="draft_scenario"):
         tools.preview_scenario("nope")
@@ -74,6 +77,7 @@ def test_failures_say_what_to_do(tmp_path: Path) -> None:
 
 
 def test_a_problem_draft_is_not_saved(tmp_path: Path) -> None:
+    """Prevent invalid drafts from reaching the save destination."""
     tools = _tools(tmp_path)
     _record_two(tools)
     draft_id = str(tools.draft_scenario()["draft_id"])
@@ -83,6 +87,7 @@ def test_a_problem_draft_is_not_saved(tmp_path: Path) -> None:
 
 
 def test_definitions_cover_every_tool_and_dispatch(tmp_path: Path) -> None:
+    """Keep published authoring tools aligned with their handlers."""
     tools = _tools(tmp_path)
     names = [d.name for d in tools.definitions()]
     assert names == [
@@ -102,6 +107,7 @@ def test_definitions_cover_every_tool_and_dispatch(tmp_path: Path) -> None:
 
 
 def test_folder_sink_never_replaces(tmp_path: Path) -> None:
+    """Protect existing scenario files from accidental replacement."""
     sink = folder_sink(tmp_path)
     sink("Same", "Feature: x\n", "version: 1\n")
     with pytest.raises(ToolFailure, match="already exists"):
@@ -109,6 +115,7 @@ def test_folder_sink_never_replaces(tmp_path: Path) -> None:
 
 
 def test_mcp_server_serves_the_same_tools(tmp_path: Path) -> None:
+    """Expose the same authoring operations to MCP clients."""
     pytest.importorskip("mcp")
     from clew.mcp_server import build_server
 
@@ -135,6 +142,7 @@ def test_mcp_server_serves_the_same_tools(tmp_path: Path) -> None:
 
 
 def test_describe_ui_asks_the_host(tmp_path: Path) -> None:
+    """Get the current UI description from the host."""
     from clew import ObservedState
 
     seen = ObservedState(visible=frozenset({"chat", "shot_list"}))
@@ -145,6 +153,7 @@ def test_describe_ui_asks_the_host(tmp_path: Path) -> None:
 
 
 def test_a_catalog_rejects_widgets_the_app_does_not_have(tmp_path: Path) -> None:
+    """Reject targets absent from the host widget catalog."""
     from clew.lint import Catalog
 
     catalog = Catalog.from_data({"widgets": {"project_picker": {"elements": ["item"]}, "chat": {}}})

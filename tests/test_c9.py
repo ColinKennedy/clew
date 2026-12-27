@@ -49,6 +49,7 @@ def labelled_results(planner: Planner, cases_file: Path) -> list[Result]:
 
 
 def test_weight_grid_covers_the_simplex_and_keeps_the_total() -> None:
+    """Cover the weight combinations without changing the overall total."""
     base = RankingConfig()
     grid = weight_grid(base, ["keyword", "meaning", "ui"], step=0.25)
     assert len(grid) == 15  # compositions of 4 units over 3 factors
@@ -68,6 +69,7 @@ def test_weight_grid_covers_the_simplex_and_keeps_the_total() -> None:
     ("factors", "step"), [(["bogus"], 0.25), ([], 0.25), (["ui", "ui"], 0.25), (["ui"], 0.3)]
 )
 def test_weight_grid_rejects_bad_input(factors: list[str], step: float) -> None:
+    """Reject invalid grid settings before starting a sweep."""
     with pytest.raises(ValueError, match=r"factor|step|distinct"):
         weight_grid(RankingConfig(), factors, step)
 
@@ -75,6 +77,7 @@ def test_weight_grid_rejects_bad_input(factors: list[str], step: float) -> None:
 def test_labels_are_recorded_on_results_and_cached_traces(
     planner: Planner, cases_file: Path
 ) -> None:
+    """Keep run labels attached to evaluation results and cached traces."""
     label = {"agent": "fake", "model": "small"}
     [row] = evaluate(load_cases(cases_file), planner, label=label)
     assert row["label"] == label and row["cache"]
@@ -91,6 +94,7 @@ def test_labels_are_recorded_on_results_and_cached_traces(
 def test_guidance_permutations_keep_grading_the_same(
     mode: Guidance, planner: Planner, cases_file: Path,
 ) -> None:
+    """Vary the guidance shown to agents without changing the grading rules."""
     cases_file.write_text(CASES + "    And end-open version_preview\n", encoding="utf-8")
     [case] = load_cases(cases_file)
     original = planner.lib.steps[("quick_play", "play-latest")]
@@ -126,6 +130,7 @@ def test_guidance_permutations_keep_grading_the_same(
 
 
 def test_outcome_is_optional_and_route_is_checked_independently():
+    """Grade the route independently when no end state is specified."""
     route = ("open/notes",)
     start = record_state(ObservedState())
     extra = record_state(ObservedState(visible=frozenset({"job_monitor"})))
@@ -156,6 +161,7 @@ def test_outcome_is_optional_and_route_is_checked_independently():
 
 
 def test_cli_grades_a_saved_record(planner: Planner, cases_file: Path, tmp_path: Path) -> None:
+    """Regrade a saved run from the CLI without starting an agent."""
     cases_file.write_text(CASES + "    And end-open version_preview\n", encoding="utf-8")
     [case] = load_cases(cases_file)
     source = tmp_path / "run.json"
@@ -182,6 +188,7 @@ def test_cli_grades_a_saved_record(planner: Planner, cases_file: Path, tmp_path:
 
 
 def test_sweep_groups_by_model(planner: Planner, cases_file: Path) -> None:
+    """Separate model results when sweeping ranking weights."""
     results = labelled_results(planner, cases_file)
     configs = weight_grid(RankingConfig(), ["keyword", "ui"], step=0.5)
     rows = sweep(results, configs)
@@ -197,6 +204,7 @@ def test_sweep_groups_by_model(planner: Planner, cases_file: Path) -> None:
 def test_cli_evaluate_label_and_grid_sweep(
     tmp_path: Path, cases_file: Path, planner: Planner, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    """Carry CLI evaluation labels into the weight sweep."""
     index = planner.index.save(tmp_path / "index")
     results = tmp_path / "results.json"
     code = main(
@@ -262,6 +270,7 @@ def no_matplotlib(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_without_matplotlib_json_is_written_and_a_hint_is_printed(
     tmp_path: Path, cases_file: Path, planner: Planner, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    """Write JSON and explain the optional chart dependency when it is missing."""
     index = planner.index.save(tmp_path / "index")
     results, report, chart = tmp_path / "r.json", tmp_path / "s.json", tmp_path / "c.png"
     assert (
@@ -299,6 +308,7 @@ def test_without_matplotlib_json_is_written_and_a_hint_is_printed(
 def test_model_by_weights_chart_and_per_model_lines(
     tmp_path: Path, planner: Planner, cases_file: Path
 ) -> None:
+    """Plot the model comparison and each model's weight response."""
     results = labelled_results(planner, cases_file)
     report = tmp_path / "sweep.json"
     report.write_text(json.dumps(sweep(results, weight_grid(RankingConfig(), step=0.5))))

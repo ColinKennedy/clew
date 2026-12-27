@@ -47,6 +47,7 @@ def host():
 
 @pytest.mark.parametrize("order", list(permutations(range(3))))
 def test_manual_progress_in_every_order(host, order):
+    """Recognize independently completed steps in every possible order."""
     tools, driver = host
     tools.configure_auto_continue(True)
     tools.session.start_plan(plan_for(
@@ -74,6 +75,7 @@ def test_manual_progress_in_every_order(host, order):
 
 
 def test_one_snapshot_requires_all_results_and_live_prerequisites(host):
+    """Require all results and current prerequisites in the same observation."""
     tools, driver = host
     tools.session.start_plan(plan_for(
         action("select", SHOT), action("publish", NOTES, READY, requires=[SHOT]),
@@ -154,6 +156,7 @@ def test_every_batch_order_and_dependency_shape(host, batches, shape):
 @pytest.mark.parametrize("order", list(permutations(range(3))))
 @pytest.mark.parametrize("pause_after", [1, 2])
 def test_detour_at_each_boundary_of_every_order(host, order, pause_after):
+    """Preserve manual progress when interrupted at any point in the sequence."""
     tools, driver = host
     session = tools.session
     session.start_plan(plan_for(*(
@@ -178,6 +181,7 @@ def test_detour_at_each_boundary_of_every_order(host, order, pause_after):
 
 
 def test_layout_requires_all_changes_and_no_inference_from_later_steps(host):
+    """Require every layout change without inferring completion from later steps."""
     tools, driver = host
     tools.session.start_plan(plan_for(
         action("send"),
@@ -196,6 +200,7 @@ def test_layout_requires_all_changes_and_no_inference_from_later_steps(host):
 
 
 def test_detour_restore_and_normal_advance_preserve_sparse_progress(host):
+    """Keep out-of-order completions when restoring and continuing normally."""
     tools, driver = host
     session = tools.session
     session.start_plan(plan_for(
@@ -216,6 +221,7 @@ def test_detour_restore_and_normal_advance_preserve_sparse_progress(host):
 
 
 def test_no_receipt_no_completion_even_when_all_results_match(host):
+    """Require a receipt for protected work even when all visible results match."""
     tools, driver = host
     tools.session.start_plan(plan_for(
         action("select", SHOT),
@@ -233,6 +239,7 @@ def test_no_receipt_no_completion_even_when_all_results_match(host):
 
 
 def test_protected_submission_blocks_only_its_dependency_chain(host):
+    """Block only steps that depend on an unverified submission."""
     tools, driver = host
     submitted = Fact.of("submitted", job="42")
     tools.session.start_plan(plan_for(
@@ -248,6 +255,7 @@ def test_protected_submission_blocks_only_its_dependency_chain(host):
 
 
 def test_review_and_delegated_choice_protect_the_route(host):
+    """Keep manual observations from bypassing review or a pending choice."""
     tools, driver = host
     tools.session.propose("select")
     driver.user(add=[SHOT, NOTES])
@@ -263,6 +271,7 @@ def test_review_and_delegated_choice_protect_the_route(host):
 
 
 def test_bound_result_only_matches_the_intended_record(host):
+    """Credit the result only to the record bound to that step."""
     tools, driver = host
     select = action("select", Fact.of("selected", shot="<shot>"))
     tools.session.start_plan(plan_for(select), {"shot": "sh01"})
@@ -274,6 +283,7 @@ def test_bound_result_only_matches_the_intended_record(host):
 
 
 def test_failed_observation_does_not_verify_or_retry(host, monkeypatch):
+    """Avoid marking work complete or retrying after an observation failure."""
     tools, driver = host
     tools.session.start_plan(plan_for(action("save", NOTES)))
 
@@ -288,6 +298,7 @@ def test_failed_observation_does_not_verify_or_retry(host, monkeypatch):
 
 
 def test_unbound_slot_guard_answer_and_gap_cannot_be_bypassed(host):
+    """Prevent observations from bypassing unresolved inputs, decisions or gaps."""
     tools, driver = host
     plan = plan_for(
         action("save <note>", NOTES), action("guarded", READY), action("read", READY),
@@ -306,6 +317,7 @@ def test_unbound_slot_guard_answer_and_gap_cannot_be_bypassed(host):
 
 
 def test_wait_offers_resume_and_does_not_answer_itself(host):
+    """Offer continuation without answering the user's question automatically."""
     tools, driver = host
     tools.session.start_plan(plan_for(
         Step("wait", wait_for_result=True, results_in=frozenset({READY})), action("save", NOTES),
@@ -322,6 +334,7 @@ def test_wait_offers_resume_and_does_not_answer_itself(host):
 
 
 def test_result_arriving_before_a_wait_starts_can_be_verified(host):
+    """Recognize an external result that arrived before the wait began."""
     tools, driver = host
     tools.session.start_plan(plan_for(
         action("select", SHOT), Step("wait", wait_for_result=True, results_in=frozenset({READY})),
@@ -334,6 +347,7 @@ def test_result_arriving_before_a_wait_starts_can_be_verified(host):
 
 @pytest.mark.parametrize("detour", [True, False])
 def test_automatic_continuation_only_runs_after_an_active_wait(host, detour):
+    """Limit automatic continuation to active waits that actually became ready."""
     tools, driver = host
     tools.configure_auto_continue(True)
     tools.session.start_plan(plan_for(

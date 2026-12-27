@@ -92,6 +92,7 @@ def click(qtbot, view, name):
 
 @pytest.mark.parametrize("card", [True], indirect=True)
 def test_navigation_stays_visible_when_scrolling_expanded_plan(qtbot, card):
+    """Keep navigation reachable while scrolling a long expanded card."""
     view, root, calls = card
     viewport = view.rootObject()
     root.setProperty("plan", shown_plan(*(["ran"] * 24), current=3))
@@ -115,6 +116,7 @@ def test_navigation_stays_visible_when_scrolling_expanded_plan(qtbot, card):
 
 
 def test_auto_continue_tracks_session_preference_and_card_clicks(qtbot, card):
+    """Synchronize the automatic continuation control with the session preference."""
     view, root, calls = card
     tools, _, _, _ = setup_plan(None)
     tools.propose_plan("walk")
@@ -134,6 +136,7 @@ def test_auto_continue_tracks_session_preference_and_card_clicks(qtbot, card):
 
 
 def test_navigation_executes_each_step_and_completes_on_the_last(qtbot, card):
+    """Run each step once through the navigation bar and finish on the last."""
     view, root, calls = card
     tools, _, ran, _ = setup_plan(None)
     tools.propose_plan("walk")
@@ -171,6 +174,7 @@ def test_navigation_executes_each_step_and_completes_on_the_last(qtbot, card):
 
 @pytest.mark.parametrize("complete", [False, True])
 def test_navigation_restores_backwards_and_views_forwards(qtbot, card, complete):
+    """Restore earlier views and preview later ones through card navigation."""
     view, root, calls = card
     views = Views()
 
@@ -210,6 +214,7 @@ def test_navigation_restores_backwards_and_views_forwards(qtbot, card, complete)
 
 
 def test_previous_uses_a_preview_when_the_step_has_no_run_snapshot(qtbot, card):
+    """Fall back to a preview when the previous step has no execution snapshot."""
     view, root, calls = card
     root.setProperty("plan", shown_plan("ran", "ran", "ran", "ran"))
     click(qtbot, view, "previousStep")
@@ -218,6 +223,7 @@ def test_previous_uses_a_preview_when_the_step_has_no_run_snapshot(qtbot, card):
 
 
 def test_proposal_navigation_is_disabled_and_below_approve(qtbot, card):
+    """Keep proposal navigation below approval and inactive before acceptance."""
     _, root, _ = card
     tools, _, _, _ = setup_plan(None, explain=lambda _: None)
     tools.propose_plan("walk")
@@ -239,6 +245,7 @@ def test_proposal_navigation_is_disabled_and_below_approve(qtbot, card):
 
 @pytest.mark.parametrize("retry", ["previousStep", "continue_1"])
 def test_retry_reopens_a_skipped_step_for_inline_input(qtbot, card, retry):
+    """Let the user retry a skipped step by supplying an inline value."""
     view, root, calls = card
     original = chain_plan()
     first, second, *_ = original.steps
@@ -296,6 +303,7 @@ def test_retry_reopens_a_skipped_step_for_inline_input(qtbot, card, retry):
 
 
 def test_manual_progress_updates_a_later_badge_without_advancing_the_card(card):
+    """Update a later completion badge without moving the current step."""
     _, root, calls = card
     plan = chain_plan()
     first, second, *later = plan.steps
@@ -317,6 +325,7 @@ def test_manual_progress_updates_a_later_badge_without_advancing_the_card(card):
 
 
 def test_an_already_satisfied_step_shows_as_verified(qtbot, card):
+    """Show observed completion as verified rather than executed."""
     view, root, _ = card
     original = chain_plan()
     views = Views()
@@ -342,6 +351,7 @@ def test_an_already_satisfied_step_shows_as_verified(qtbot, card):
 @pytest.mark.parametrize("card", [True], indirect=True)
 @pytest.mark.parametrize("dismiss_with", ["outside click", "menu button"])
 def test_step_menu_dismisses_on_first_open(qtbot, card, dismiss_with):
+    """Allow the step menu to be dismissed the first time it opens."""
     view, root, calls = card
     root.setProperty("plan", shown_plan("pending", current=1))
     window = view.quickWindow().contentItem()
@@ -362,6 +372,7 @@ def test_step_menu_dismisses_on_first_open(qtbot, card, dismiss_with):
 
 
 def test_collapsed_plan_hides_explanation_controls_and_step_text(qtbot, card):
+    """Hide explanatory details when the user collapses the plan."""
     view, root, calls = card
     plan = shown_plan("ran", "ran", "pending", current=3)
     plan["steps"][0]["text"] = 'the user picks "ORBIT"'
@@ -382,6 +393,7 @@ def test_collapsed_plan_hides_explanation_controls_and_step_text(qtbot, card):
 
 @pytest.mark.parametrize("run_view", [False, True])
 def test_view_and_restore_select_the_step_in_the_bar(qtbot, card, run_view):
+    """Update the navigation selection after viewing or restoring a step."""
     view, root, calls = card
     plan = shown_plan("ran", "ran", "ran", "pending", current=4)
     plan["saved_views"] = [0, 1, 2, 3] if run_view else [0, 1]
@@ -399,6 +411,7 @@ def test_view_and_restore_select_the_step_in_the_bar(qtbot, card, run_view):
 
 
 def test_restore_uses_the_saved_run_view_when_step_was_never_previewed(qtbot, card):
+    """Use the saved execution view when a step has never been previewed."""
     view, root, calls = card
     views = Views()
     tools, _, ran, _ = setup_plan(views)
@@ -425,6 +438,7 @@ def test_restore_uses_the_saved_run_view_when_step_was_never_previewed(qtbot, ca
 
 
 def test_completed_step_can_be_marked_for_revision(qtbot, card):
+    """Let the user request a correction to a completed step."""
     view, root, calls = card
     root.setProperty("plan", shown_plan("ran", "ran"))
     rejected = []
@@ -454,6 +468,7 @@ def test_completed_step_can_be_marked_for_revision(qtbot, card):
 
 
 def test_step_titles_and_badges_share_a_line_when_resized(qtbot, card):
+    """Keep step titles and progress badges aligned as the card resizes."""
     view, root, _ = card
     plan = shown_plan("ran", "ran")
     for step in plan["steps"]:
@@ -503,6 +518,7 @@ def test_step_titles_and_badges_share_a_line_when_resized(qtbot, card):
 
 
 def test_collapsed_proposal_shows_the_request_until_expanded(qtbot, card):
+    """Identify a collapsed proposal by the original request."""
     view, root, calls = card
     tools, *_ = setup_plan(None)
     tools.propose_plan("walk to the shot")
@@ -518,6 +534,7 @@ def test_collapsed_proposal_shows_the_request_until_expanded(qtbot, card):
 
 @pytest.mark.parametrize("button_name", ["approveButton", "expandPlan"])
 def test_plan_button_help_requires_hover_even_when_focused(qtbot, card, button_name):
+    """Avoid showing button tooltips merely because keyboard focus moved."""
     view, root, _ = card
     root.setProperty("controlClickRunsPlan", True)
     root.setProperty("plan", {**shown_plan("pending"), "phase": "proposal"})
@@ -537,6 +554,7 @@ def test_plan_button_help_requires_hover_even_when_focused(qtbot, card, button_n
 
 
 def test_restore_without_a_saved_view_is_disabled_and_explains_why_on_hover(qtbot, card):
+    """Explain why restoration is disabled when no view exists."""
     view, root, calls = card
     root.setProperty("plan", {**shown_plan("pending", current=1), "viewed_steps": []})
     click(qtbot, view, "stepMenu_1")
@@ -552,6 +570,7 @@ def test_restore_without_a_saved_view_is_disabled_and_explains_why_on_hover(qtbo
 
 
 def test_step_tips_show_only_in_explanation_mode(qtbot, card):
+    """Keep step tips hidden unless explanations are enabled."""
     view, root, calls = card
     plan = shown_plan("pending", current=1)
     plan["steps"][0].update(action_tip="Click the row.", look_tip="Read the badge.")
@@ -565,6 +584,7 @@ def test_step_tips_show_only_in_explanation_mode(qtbot, card):
 
 
 def test_correction_is_kept_until_a_revision_is_applied(qtbot, card):
+    """Retain the user's correction until the replacement revision succeeds."""
     _, root, calls = card
     plan = {**shown_plan("pending", "pending"), "phase": "proposal", "revision": 0}
     root.setProperty("plan", plan)
@@ -584,6 +604,7 @@ def test_correction_is_kept_until_a_revision_is_applied(qtbot, card):
 
 
 def test_version_arrows_switch_the_whole_card(qtbot, card):
+    """Switch all displayed plan fields together when browsing revisions."""
     view, root, calls = card
     gaps = [{"step": 1, "slots": ["panel"]}]
     first = {
@@ -663,6 +684,7 @@ def chosen_plan(deferred=frozenset()):
 
 
 def test_only_the_first_step_that_needs_a_value_has_a_field(qtbot, card):
+    """Ask for a missing value only at its first use."""
     _, root, calls = card
     tools, *_ = setup_plan(None, plan=chosen_plan())
     tools.propose_plan("walk")
@@ -676,6 +698,7 @@ def test_only_the_first_step_that_needs_a_value_has_a_field(qtbot, card):
 
 
 def test_a_deferred_value_is_announced_without_asking_for_it(qtbot, card):
+    """Explain a deferred choice without requesting premature input."""
     _, root, _ = card
     tools, *_ = setup_plan(None, plan=chosen_plan(frozenset({"shot"})))
     tools.propose_plan("walk")
@@ -686,6 +709,7 @@ def test_a_deferred_value_is_announced_without_asking_for_it(qtbot, card):
 
 
 def test_an_open_choice_moves_to_the_next_value_with_an_empty_field(qtbot, card):
+    """Clear the previous answer when moving to the next required value."""
     _, root, calls = card
 
     def asking(slot, bindings):
@@ -709,6 +733,7 @@ def test_an_open_choice_moves_to_the_next_value_with_an_empty_field(qtbot, card)
 
 @pytest.mark.parametrize("card", [True], indirect=True)
 def test_deny_and_reapprove_fit_in_collapsed_cards(qtbot, card):
+    """Keep denial and reapproval accessible on collapsed cards."""
     view, root, calls = card
     root.setProperty("expanded", False)
     approved = shown_plan("ran", "pending", current=2)
@@ -731,6 +756,7 @@ def test_deny_and_reapprove_fit_in_collapsed_cards(qtbot, card):
 
 
 def test_revise_sits_beside_its_field_without_starting_view_button(qtbot, card):
+    """Keep revision controls beside their input without an unrelated view action."""
     view, root, calls = card
     root.setProperty("plan", {**shown_plan("ran", "pending", current=2), "saved_views": [0, 1]})
     qtbot.wait(35)
@@ -754,6 +780,7 @@ def layout_plan(review=None):
 
 
 def test_layout_changes_are_reviewed_before_saving(qtbot, card):
+    """Require review before persisting a changed layout."""
     view, root, calls = card
     root.setProperty("expanded", False)
     root.setProperty("plan", layout_plan())
@@ -796,6 +823,7 @@ def test_layout_changes_are_reviewed_before_saving(qtbot, card):
 
 
 def test_steps_show_which_ones_use_a_saved_layout(qtbot, card):
+    """Identify steps that use saved layout preferences."""
     view, root, calls = card
     view.resize(520, 640)
     plan = layout_plan()
@@ -813,6 +841,7 @@ def test_steps_show_which_ones_use_a_saved_layout(qtbot, card):
 
 
 def test_a_host_without_saved_layouts_shows_no_button(qtbot, card):
+    """Hide layout controls when the host lacks layout storage."""
     _view, root, _calls = card
     root.setProperty("plan", shown_plan("ran", "pending", current=2))
     qtbot.wait(35)
@@ -836,6 +865,7 @@ def repeat_question(number=2):
 
 @pytest.mark.parametrize("version", [1, 2])
 def test_collapsed_repeat_blocks_next_and_sends_one_answer(qtbot, card, version):
+    """Prevent forward navigation and duplicate answers on a collapsed repeat."""
     view, root, calls = card
     view.resize(250, 620)
     root.setProperty("expanded", False)
@@ -881,6 +911,7 @@ def test_collapsed_repeat_blocks_next_and_sends_one_answer(qtbot, card, version)
     ("confirmRepeat", "Run another review for sh0030."),
 ])
 def test_repeat_tooltips(qtbot, card, name, expected):
+    """Explain each repeat decision through its button tooltip."""
     view, root, calls = card
     plan = repeat_question()
     if name == "checkRepeat":
@@ -895,6 +926,7 @@ def test_repeat_tooltips(qtbot, card, name, expected):
 
 
 def test_uncertain_result_rechecks_without_answer_and_late_success_clears_it(qtbot, card):
+    """Recheck an uncertain result without granting consent and clear it on success."""
     view, root, calls = card
     root.setProperty("expanded", False)
     plan = {
@@ -918,6 +950,7 @@ def test_uncertain_result_rechecks_without_answer_and_late_success_clears_it(qtb
 
 @pytest.mark.parametrize("card", [True], indirect=True)
 def test_review_repeat_reveals_distant_step_without_a_driver_call(qtbot, card):
+    """Reveal a distant repeat step for review without dispatching its action."""
     view, root, calls = card
     root.setProperty("expanded", False)
     root.setProperty("plan", repeat_question(25))
@@ -930,6 +963,7 @@ def test_review_repeat_reveals_distant_step_without_a_driver_call(qtbot, card):
 
 
 def test_repeat_version_link_and_keyboard_pause(qtbot, card):
+    """Support revision navigation and keyboard pause during repeat review."""
     view, root, calls = card
     root.setProperty("expanded", False)
     root.setProperty("plan", repeat_question())
@@ -948,6 +982,7 @@ def test_repeat_version_link_and_keyboard_pause(qtbot, card):
 
 
 def test_repeat_question_replaced_while_button_pressed(qtbot, card):
+    """Prevent a held button from answering a replacement question."""
     view, root, calls = card
     root.setProperty("expanded", False)
     root.setProperty("plan", repeat_question())
@@ -966,6 +1001,7 @@ def test_repeat_question_replaced_while_button_pressed(qtbot, card):
 
 @pytest.mark.parametrize("subject", ["this plan", "step 4"])
 def test_unrecoverable_data(card, qtbot, subject):
+    """Show damaged data as unavailable and offer a safe retry."""
     view, root, calls = card
     retries = []
     root.recoveryRequested.connect(lambda pid, revision: retries.append((pid, revision)))

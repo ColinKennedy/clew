@@ -19,6 +19,7 @@ from test_reentry import Host, drive, make_session
 
 @pytest.mark.parametrize("detour", [False, True])
 def test_pending_wait_clears_on_arrival(detour):
+    """Clear a pending wait when its result arrives."""
     host = Host()
     session = make_session(host)
     ready = Fact.of("finished", job="42")
@@ -59,6 +60,7 @@ def test_pending_wait_clears_on_arrival(detour):
 
 
 def test_async_last_step_reports_position_instead_of_its_internal_key():
+    """Report a waiting final step by position without leaking internal keys."""
     session = make_session(Host())
     step = Step("submit", action="submit")
     planned = PlannedStep(StepKind.GUIDED, StepRole.MATCH, "submit", (0,), "jobs", step)
@@ -75,6 +77,7 @@ def test_async_last_step_reports_position_instead_of_its_internal_key():
     {"step": 8}, {"step": 1, "extra": True},
 ])
 def test_invalid_calls_never_dispatch_or_change_progress(arguments):
+    """Reject invalid calls before dispatch or changes to progress."""
     host = Host()
     session = make_session(host)
     drive(session, "execute")
@@ -94,6 +97,7 @@ def test_invalid_calls_never_dispatch_or_change_progress(arguments):
 
 @pytest.mark.parametrize(("step", "shown"), [(8, "8"), ("private input", "<invalid>")])
 def test_continue_logs_the_refusal_without_echoing_invalid_text(step, shown, caplog):
+    """Log continuation failures without repeating invalid input."""
     session = make_session(Host())
     drive(session, "execute")
     with pytest.raises(ToolFailure) as caught:
@@ -104,6 +108,7 @@ def test_continue_logs_the_refusal_without_echoing_invalid_text(step, shown, cap
 
 
 def test_busy_is_a_call_failure_and_the_same_tool_works_after_the_plugin_finishes():
+    """Allow a busy tool to run again once its plugin returns."""
     host = Host("fill")
     session = make_session(host)
     tools = PlanTools(session)
@@ -122,6 +127,7 @@ def test_busy_is_a_call_failure_and_the_same_tool_works_after_the_plugin_finishe
 
 
 def test_mcp_errors_are_json_text_without_rejected_strings(monkeypatch):
+    """Return parseable MCP errors without exposing rejected input."""
     pytest.importorskip("mcp")
     from mcp.server.mcpserver.exceptions import ToolError
 

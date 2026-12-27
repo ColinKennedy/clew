@@ -91,6 +91,7 @@ def workflow():
 
 @pytest.mark.parametrize("wording", CHOICE_REQUESTS)
 def test_authored_choice_uses_the_live_shot_once(workflow, wording):
+    """Make a delegated choice once using live shot data."""
     tools, driver, filler, reasoner = workflow
     filler.resolve_slots.return_value = SlotFillResult({"shot": "live-shot"})
     proposal = tools.propose_plan(wording)
@@ -112,6 +113,7 @@ def test_authored_choice_uses_the_live_shot_once(workflow, wording):
 
 
 def test_eager_binding_skips_the_runtime_lookup(workflow):
+    """Skip runtime resolution when the host has already bound the record."""
     tools, driver, filler, reasoner = workflow
     proposed = tools.propose_plan(REQUEST, {"shot": "chosen-in-advance"})
     assert proposed["unbound"] == {} and proposed["deferred_slots"] == []
@@ -128,6 +130,7 @@ def test_eager_binding_skips_the_runtime_lookup(workflow):
 
 
 def test_delayed_lookup_after_detour_recovers_scope_and_keeps_the_chosen_shot(workflow):
+    """Restore lookup scope after a detour and retain the chosen shot."""
     tools, driver, filler, reasoner = workflow
     filler.resolve_slots.side_effect = [
         SlotFillResult(defer_until=frozenset({LIST_READY})),
@@ -178,6 +181,7 @@ def test_delayed_lookup_after_detour_recovers_scope_and_keeps_the_chosen_shot(wo
 
 @pytest.mark.parametrize("bindings", [{}, {"shot": "<shot>"}, {"shot": "*"}, {"other": "value"}])
 def test_failed_lookups_can_be_recovered_with_a_manual_binding(workflow, bindings):
+    """Recover from an unsuccessful lookup with an explicit user binding."""
     tools, driver, filler, _ = workflow
     filler.resolve_slots.return_value = SlotFillResult(bindings)
     tools.propose_plan(REQUEST)
@@ -197,6 +201,7 @@ def test_failed_lookups_can_be_recovered_with_a_manual_binding(workflow, binding
 
 
 def test_the_resolved_target_is_checked_against_live_pins(workflow):
+    """Check live locks again after resolving the target."""
     tools, driver, filler, _ = workflow
     filler.resolve_slots.return_value = SlotFillResult({"shot": "locked"})
     tools.propose_plan(REQUEST)
@@ -216,6 +221,7 @@ def test_the_resolved_target_is_checked_against_live_pins(workflow):
 
 
 def test_auto_run_stops_at_the_first_unresolved_slot(workflow):
+    """Stop automatic execution before the first unresolved choice."""
     tools, driver, filler, reasoner = workflow
     tools.configure_auto_run(3)
     filler.resolve_slots.return_value = SlotFillResult()

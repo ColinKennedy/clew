@@ -51,6 +51,7 @@ def recorded(selected: Sequence[str]) -> RunRecord:
 
 @pytest.mark.parametrize("spams", [1, 10, 100])
 def test_duplicate_and_undo_cannot_earn_credit(spams: int) -> None:
+    """Prevent duplicate and reversed actions from inflating scores."""
     def score(*selected: str):
         return assess(recorded(selected), reference_steps([STEP]), ROUTE, ROUTE, END, ["shots"])
 
@@ -66,6 +67,7 @@ def test_duplicate_and_undo_cannot_earn_credit(spams: int) -> None:
 
 
 def test_transport_replay_and_linked_failure_count_once() -> None:
+    """Count retries and linked failures once per original action."""
     record = recorded(["sh0010"])
     failed = RunEvent(
         id="failed",
@@ -85,6 +87,7 @@ def test_transport_replay_and_linked_failure_count_once() -> None:
 
 
 def test_cue_only_click_can_be_valid_without_an_observed_change() -> None:
+    """Accept a cue-only click even when the observed state stays unchanged."""
     step = Step("play", action_target=Target.parse("preview/play_button"))
     state = record_state(ObservedState(visible=frozenset({"preview"})))
     click = RunEvent(action="select", target="preview/play_button", ok=True, after=state)
@@ -96,6 +99,7 @@ def test_cue_only_click_can_be_valid_without_an_observed_change() -> None:
 
 
 def test_review_after_attempts_and_only_receives_frozen_evidence() -> None:
+    """Give reviewers frozen evidence only after attempts finish."""
     library = {"shots": Scenario("Pick", (STEP,))}
     planner = Planner(library, SearchIndex.build(library))
     case = Case("pick", "Pick a shot", ("Pick a shot",), ROUTE, steps=(STEP,), end=END)
@@ -120,6 +124,7 @@ def test_review_after_attempts_and_only_receives_frozen_evidence() -> None:
 
 
 def test_structured_route_review_keeps_summary_and_explanation() -> None:
+    """Retain the summary and reasoning from a structured route review."""
     library = {"shots": Scenario("Pick", (STEP,))}
     planner = Planner(library, SearchIndex.build(library))
     case = Case("pick", "Pick a shot", ("Pick a shot",), ROUTE, steps=(STEP,), end=END)

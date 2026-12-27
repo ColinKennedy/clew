@@ -21,6 +21,7 @@ class HeldStore(Backend):
 
 
 def test_retention_is_an_explicit_provider_decision():
+    """Honor a provider's retention hold for both cleanup and deletion."""
     store: RetentionStore = HeldStore()
     fresh(store).propose_plan("open project")
     previous = store.load(CHAT)
@@ -37,6 +38,7 @@ def test_retention_is_an_explicit_provider_decision():
     "summaries", "plans", "plan_revisions",
 ])
 def test_recover_only_one_plan(tmp_path, table):
+    """Repair only the damaged workflow in a copy and preserve later unrelated work."""
     store = SQLitePlanStore(tmp_path / "live.db")
     driver = FakeDriver()
     book = durable_book(store, driver)
@@ -60,6 +62,7 @@ def test_recover_only_one_plan(tmp_path, table):
 
 
 def test_stale_backup_cannot_erase_a_later_decision(tmp_path):
+    """Reject a backup that predates the current decision."""
     store = SQLitePlanStore(tmp_path / "live.db")
     tools = fresh(store)
     tools.propose_plan("open project")
@@ -75,6 +78,7 @@ def test_stale_backup_cannot_erase_a_later_decision(tmp_path):
 
 
 def test_restore_missing_receipt_via_cli(tmp_path, capsys):
+    """Restore missing receipt evidence into a separate file through the CLI."""
     store = SQLitePlanStore(tmp_path / "live.db")
     fresh(store).propose_plan("open project")
     backup, target = tmp_path / "backup.db", tmp_path / "restored.db"

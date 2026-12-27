@@ -45,6 +45,7 @@ def experiment(app):
 
 
 def test_outcome_coverage():
+    """Preserve the measured mix of rewrite, selection and review cases."""
     assert len({r["case"] for r in CASES}) == 72
     assert Counter(
         (r["case"].startswith("rewrite-"), "selection" in r, r["review"]) for r in CASES
@@ -99,16 +100,19 @@ def replay(experiment, case, start):
 
 @pytest.mark.parametrize("case", CASES, ids=itemgetter("case"))
 def test_measured_workflow(experiment, case):
+    """Replay measured requests against the experimental matching strategy."""
     replay(experiment, case, initial(case))
 
 
 @pytest.mark.parametrize("case", MEASURED, ids=itemgetter("case"))
 def test_installed_planner_workflow(app, case):
+    """Verify the installed planner reproduces measured workflow outcomes."""
     dataset, planners = app
     replay((dataset, lambda _: planners.success), case, initial(case))
 
 
 def test_send_for_review_also_works_when_the_task_is_still_in_progress(experiment):
+    """Submit a task for review even when it is still in progress."""
     # In the measured run, selecting the task revealed it was already pending.
     case = next(row for row in CASES if row["case"] == "archive-ph0_080")
     state = initial(case)

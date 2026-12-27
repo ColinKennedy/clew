@@ -52,6 +52,7 @@ def planner(artifact) -> Planner:
 
 
 def test_artifact_stores_embeddings(artifact) -> None:
+    """Retain semantic vectors in the saved search artifact."""
     index = SearchIndex.load(artifact, model_cache_dir=CACHE)
     assert (artifact / "embeddings.npy").exists()
     assert index.model_name == DEFAULT_MODEL
@@ -62,6 +63,7 @@ def test_artifact_stores_embeddings(artifact) -> None:
 
 
 def test_meaning_catches_other_words(planner, artifact) -> None:
+    """Match paraphrases that share little vocabulary with the authored step."""
     # No shared keywords strong enough; the meaning factor finds the status badge step.
     result = planner.plan(["see if it was approved"], SHOT_OPEN, trace=True)
     assert result.path == ["review_version/pick-version", "review_version/read-status"]
@@ -90,10 +92,12 @@ def test_meaning_catches_other_words(planner, artifact) -> None:
     ],
 )
 def test_expected_paths_with_meaning(planner, intents, expected) -> None:
+    """Preserve expected routes when semantic ranking is enabled."""
     assert planner.plan(intents, SHOT_OPEN).path == expected
 
 
 def test_ranking_under_50ms_with_meaning(planner) -> None:
+    """Check the ranking latency budget with semantic matching enabled."""
     intents = ["pick version v003", "check its status", "play it", "write a note", "send it"]
     planner.plan(intents, SHOT_OPEN)  # loads the model once
     embed_ms, rank_ms = [], []

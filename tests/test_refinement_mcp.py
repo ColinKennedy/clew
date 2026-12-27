@@ -19,6 +19,7 @@ LAYOUT = '__version__: "1.0.0"\nsteps:\n  open:\n    action: shot_list\n'
 
 
 def test_inline_studies_are_discoverable_and_can_compare_tagged_runs(tmp_path: Path) -> None:
+    """Discover inline studies and compare results across tagged runs."""
     pytest.importorskip("mcp")
     from clew.mcp_server import build_server
 

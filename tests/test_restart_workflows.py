@@ -47,6 +47,7 @@ def review(store, library, index):
 
 
 def test_missing_values_can_be_bound_after_restart(review):
+    """Allow the user to supply missing values after reopening a plan."""
     initial = review().propose("go")
     assert "shot" in initial.unbound
     worker = review()
@@ -61,6 +62,7 @@ def test_missing_values_can_be_bound_after_restart(review):
 
 
 def test_example_and_explicit_values_stay_distinct_after_revision(review):
+    """Keep user choices distinct from example defaults across revisions."""
     first = review(defaults=True).propose("go", {"shot": "sh0099"})
     assert "project" in first.defaults
     changed = review().revise([len(first.plan.steps) - 1], note="no")
@@ -74,6 +76,7 @@ def test_example_and_explicit_values_stay_distinct_after_revision(review):
 
 
 def test_pending_correction_blocks_approval_until_repaired(review):
+    """Block approval of a reopened plan with an unresolved correction."""
     first = review().propose("go")
     rejected = [i for i, step in enumerate(first.plan.steps, 1) if 2 in step.intent_indices]
     note = "Open the task list instead of playing the version."
@@ -87,6 +90,7 @@ def test_pending_correction_blocks_approval_until_repaired(review):
 
 
 def test_discard_revision_recovers_parent_progress(store):
+    """Restore the parent's progress when discarding a saved revision."""
     def reopen():
         return fresh(store, steps=(OPEN, CONFIRM))
 
@@ -110,6 +114,7 @@ def test_discard_revision_recovers_parent_progress(store):
 
 @pytest.mark.parametrize("limit, count, expected", [(0, 1, 0), (1, 1, 1), (1, 2, 0), (2, 2, 2)])
 def test_auto_run_limit_survives_until_next_request(store, limit, count, expected):
+    """Keep the automatic execution limit until a new request begins."""
     inspect = Step(
         "inspect",
         look="Inspect project",
@@ -130,6 +135,7 @@ def test_auto_run_limit_survives_until_next_request(store, limit, count, expecte
 
 
 def test_repair_keeps_original_occurrences(store):
+    """Preserve step identities when repairing a reopened plan."""
     route = chain_plan()
     library = {"chain": Scenario("chain", tuple(s.step for s in route.steps))}
 
@@ -160,6 +166,7 @@ def test_repair_keeps_original_occurrences(store):
 
 
 def test_jump_after_detour_fills_only_missing_prerequisite(store):
+    """Repair only the missing prerequisite after a detour and jump."""
     before = fresh(store).session
     before.start_plan(chain_plan())
     before.turn(Turn.DETOUR)
@@ -181,6 +188,7 @@ class SavedViews(Views):
 
 
 def test_previous_view_respects_current_pin(store):
+    """Honor current locks when restoring a saved view."""
     original = SavedViews()
     original.current = {"selected": "sh0030", "collapsed": ["notes"]}
     tools = fresh(store, views=original, host_state=original)
@@ -198,6 +206,7 @@ def test_previous_view_respects_current_pin(store):
 
 
 def test_preview_survives_reopen_without_running_step(store):
+    """Reopen a preview without executing the previewed action."""
     def reopen(views):
         def preview(step):
             views.current = f"preview {step.id}"
@@ -234,6 +243,7 @@ def repeat_decision(store):
 
 
 def test_reopened_consent_cannot_submit_changed_input(store):
+    """Reject saved permission to repeat when inputs have changed."""
     question, _ = repeat_decision(store)
     session = fresh(store, Jobs()).session
     session.bind({"shot": "sh20"})
@@ -244,6 +254,7 @@ def test_reopened_consent_cannot_submit_changed_input(store):
 
 
 def test_receipt_arriving_while_closed_prevents_repeat(store):
+    """Use receipts received while closed to avoid duplicate submissions."""
     question, attempt = repeat_decision(store)
     service = Jobs()
     service.receipt = StepReceipt(attempt, {"shot": "sh10"}, frozenset())
@@ -260,6 +271,7 @@ def test_receipt_arriving_while_closed_prevents_repeat(store):
     "event", [Fact.of("failed", job="texture"), Fact.of("finished", job="other")]
 )
 def test_wrong_job_or_failure_never_releases_wait(store, event):
+    """Keep waiting when the reported job failed or has a different ID."""
     initial = fresh(store).session
     initial.start_plan(plan(Step("inspect", requires=frozenset({SAVED}))))
     worker = fresh(store).session
@@ -271,6 +283,7 @@ def test_wrong_job_or_failure_never_releases_wait(store, event):
 
 
 def test_rejected_revision_keeps_its_diagnostic(review):
+    """Restore the explanation for rejecting a revision."""
     initial = review().propose("go")
     rejected = [i for i, step in enumerate(initial.plan.steps, 1) if 2 in step.intent_indices]
     replacement = "synchronize the quantum toaster"
@@ -286,6 +299,7 @@ def test_rejected_revision_keeps_its_diagnostic(review):
 
 
 def test_mcp_reconnect_reads_current_progress_without_replaying_events(store):
+    """Read current progress on MCP reconnect without replaying old events."""
     pytest.importorskip("mcp")
     from mcp.client import Client
 
@@ -324,6 +338,7 @@ def test_mcp_reconnect_reads_current_progress_without_replaying_events(store):
 
 
 def test_mcp_resubscribe_after_missing_a_change(store):
+    """Recover missed changes when an MCP client subscribes again."""
     pytest.importorskip("mcp")
     from mcp.client import Client
     from mcp.server import MCPServer

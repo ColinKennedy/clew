@@ -72,6 +72,7 @@ def open_shot() -> Scenario:
 
 
 def test_package_imports_and_version() -> None:
+    """Verify the installed package exposes its version."""
     import clew.cli
     import fakes
 
@@ -80,6 +81,7 @@ def test_package_imports_and_version() -> None:
 
 
 def test_cli_version() -> None:
+    """Keep the CLI version consistent with the package."""
     out = subprocess.run(
         [sys.executable, "-m", "clew.cli", "--version"],
         capture_output=True,
@@ -90,6 +92,7 @@ def test_cli_version() -> None:
 
 
 def test_fakes_satisfy_protocols() -> None:
+    """Ensure the test doubles satisfy their plugin contracts."""
     driver = FakeDriver()
     assert isinstance(driver, Driver)
     assert isinstance(FakeReasoner(), Itemizer) and isinstance(FakeReasoner(), Judge)
@@ -97,6 +100,7 @@ def test_fakes_satisfy_protocols() -> None:
 
 
 def test_fact_and_target_basics() -> None:
+    """Normalize fact arguments and parse widget and element references."""
     fact = Fact.of("selected", shot="<shot>")
     assert str(fact) == "selected(shot=<shot>)"
     assert Fact("x", (("b", "2"), ("a", "1"))) == Fact.of("x", a="1", b="2")
@@ -109,6 +113,7 @@ def test_fact_and_target_basics() -> None:
 
 
 def test_scenario_lookup_and_look_target() -> None:
+    """Resolve scenario steps and their intended explanation targets."""
     scenario = open_shot()
     assert scenario.step("pick-shot").action_target == Target("shot_list", "row[sh0040]")
     check = scenario.step("check-status")
@@ -118,6 +123,7 @@ def test_scenario_lookup_and_look_target() -> None:
 
 
 def test_fake_driver_smoke() -> None:
+    """Apply a simulated UI action and expose the resulting state."""
     scenario = open_shot()
     driver = FakeDriver(
         ObservedState(visible=scenario.start, facts=frozenset({Fact.of("logged_in")}))
@@ -142,6 +148,7 @@ def test_fake_driver_smoke() -> None:
 
 
 def test_fake_reasoner_and_gap_filler() -> None:
+    """Exercise request splitting and gap filling without a live model."""
     reasoner = FakeReasoner(itemized={"open sh0040": ["pick project", "pick shot"]})
     assert reasoner.itemize("open sh0040") == ["pick project", "pick shot"]
     assert reasoner.itemize("open a shot then check status") == ["open a shot", "check status"]

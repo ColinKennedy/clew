@@ -71,6 +71,7 @@ def visibility_fixtures(tmp_path: Path) -> Path:
 
 
 def test_filter_projects_each_feature_and_keeps_explicit_lookup(visibility_fixtures: Path):
+    """Filter discovery per feature while retaining explicit lookup."""
     library = load_library(visibility_fixtures)
     assert set(library) == {*Feature, "x-docs", "shared", "draft", "outline"}
     for consumer in (*Feature, "x-docs"):
@@ -92,12 +93,14 @@ def test_filter_projects_each_feature_and_keeps_explicit_lookup(visibility_fixtu
     ],
 )
 def test_visibility_lists_can_name_multiple_features(tag: str, visible: set[str]):
+    """Allow visibility declarations to cover several features."""
     scenario = parse_scenario(feature("tour", tag), LAYOUT)
     consumers = {"picker", "test", "search", "agent", "x-docs"}
     assert {name for name in consumers if scenario.visibility.allows(name)} == visible
 
 
 def test_agent_and_unit_collectors_keep_original_row_ids(visibility_fixtures: Path):
+    """Keep original example IDs in both agent and unit test discovery."""
     unit = discover_scenario_tests(visibility_fixtures)
     assert {case.id for case in unit} == {
         "outline-example-1", "outline-example-2", "shared", "test",
@@ -114,6 +117,7 @@ def test_agent_and_unit_collectors_keep_original_row_ids(visibility_fixtures: Pa
 
 
 def test_embeddings_and_phrases_use_search_visibility(visibility_fixtures: Path):
+    """Apply search visibility to phrase and embedding matches."""
     library = load_library(visibility_fixtures)
     embedded = []
 
@@ -143,6 +147,7 @@ def test_embeddings_and_phrases_use_search_visibility(visibility_fixtures: Path)
 
 
 def test_stale_artifact_cannot_reintroduce_hidden_scenario(tmp_path: Path):
+    """Prevent an outdated index from exposing hidden scenarios."""
     folder = tmp_path / "scenarios"
     folder.mkdir()
     for name in ("picker", "shared"):
@@ -164,6 +169,7 @@ def test_stale_artifact_cannot_reintroduce_hidden_scenario(tmp_path: Path):
 
 
 def test_picker_only_folder_needs_no_search_artifact(tmp_path: Path):
+    """Allow picker-only libraries without a search index."""
     write_fixture(tmp_path, "picker", feature("Picker", "@only:picker"))
     libraries = load_libraries(tmp_path)
     assert libraries.index is None
@@ -175,6 +181,7 @@ def test_picker_only_folder_needs_no_search_artifact(tmp_path: Path):
 
 @pytest.mark.parametrize("repair_visible", [True, False])
 def test_repair_visibility_during_planning_and_after_a_detour(repair_visible: bool):
+    """Respect repair visibility during planning and detour recovery."""
     ready = Fact.of("ready")
     work = parse_scenario(feature("work"), LAYOUT)
     work = replace(work, steps=(replace(work.steps[0], requires=frozenset({ready})),))
@@ -221,6 +228,7 @@ def test_repair_visibility_during_planning_and_after_a_detour(repair_visible: bo
     ],
 )
 def test_invalid_tags_report_the_source_line(text: str, line: int, message: str):
+    """Point invalid visibility tags to the offending source line."""
     with pytest.raises(ScenarioError, match=message) as caught:
         parse_scenario(text, LAYOUT, name="invalid")
     assert any(item.line == line and item.path.name == "invalid.feature"
@@ -228,6 +236,7 @@ def test_invalid_tags_report_the_source_line(text: str, line: int, message: str)
 
 
 def test_round_trip_compare_and_lint_see_visibility(visibility_fixtures: Path):
+    """Preserve visibility during rewriting, comparison and linting."""
     library = load_library(visibility_fixtures)
     outline = replace(library["outline"], visibility=Visibility(frozenset({"search"}), only=True))
     saved = parse_scenario(

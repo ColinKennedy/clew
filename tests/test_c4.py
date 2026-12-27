@@ -73,12 +73,14 @@ def planner(library, index):
 
 
 def test_ranking_fixture_library_lints_clean() -> None:
+    """Validate ranking fixtures before using them as expected routes."""
     report = lint(SCENARIOS, Catalog.load(RANKING / "catalog.yaml"))
     assert report.ok, [str(d) for d in report.diagnostics]
     assert report.scenario_count == 7
 
 
 def test_docs_cover_three_levels(library) -> None:
+    """Index scenarios, chunks and individual steps for retrieval."""
     docs = build_docs(library)
     levels = {
         level: [d for d in docs if d.level == level] for level in ("scenario", "chunk", "step")
@@ -100,6 +102,7 @@ def test_docs_cover_three_levels(library) -> None:
 
 
 def test_index_artifact_round_trip(library, tmp_path) -> None:
+    """Preserve search results across an index export and reload."""
     built = SearchIndex.build(library)
     path = built.save(tmp_path / "idx")
     assert sorted(p.name for p in path.iterdir()) == ["bm25", "docs.json", "manifest.json"]
@@ -121,6 +124,7 @@ def test_index_artifact_round_trip(library, tmp_path) -> None:
 
 
 def test_index_verify_and_format_errors(library, index, tmp_path) -> None:
+    """Detect stale or malformed search artifacts."""
     changed = dict(library)
     del changed["quick_play"]
     scenario = changed["add_note"]
@@ -151,6 +155,7 @@ def test_index_verify_and_format_errors(library, index, tmp_path) -> None:
 
 
 def test_cli_index(tmp_path, capsys) -> None:
+    """Build and check the search index through the CLI."""
     out = tmp_path / "artifact"
     assert main(["index", str(SCENARIOS), "--output", str(out), "--no-embeddings"]) == 0
     assert "7 scenario(s)" in capsys.readouterr().err
@@ -163,6 +168,7 @@ def test_cli_index(tmp_path, capsys) -> None:
 
 
 def test_fact_satisfied_handles_wildcards_and_slots() -> None:
+    """Resolve slots and wildcard requirements against observed facts."""
     assert fact_satisfied(Fact.of("selected", version="*"), Fact.of("selected", version="v3"))
     assert fact_satisfied(Fact.of("selected", shot="<shot>"), Fact.of("selected", shot="sh1"))
     assert fact_satisfied(Fact.of("selected", shot="sh1"), Fact.of("selected", shot="<shot>"))
@@ -171,6 +177,7 @@ def test_fact_satisfied_handles_wildcards_and_slots() -> None:
 
 
 def test_screen_changes_never_force_the_users_layout() -> None:
+    """Respect the live layout when computing screen changes."""
     step = Step(
         "s",
         action_target=Target("version_list", "row[<v>]"),
@@ -189,6 +196,7 @@ def test_screen_changes_never_force_the_users_layout() -> None:
 
 
 def test_pin_violations_scopes_and_elements() -> None:
+    """Apply pin scope at both widget and element level."""
     step = Step(
         "s",
         action_target=Target("version_list", "row[<v>]"),
@@ -209,6 +217,7 @@ def test_pin_violations_scopes_and_elements() -> None:
 
 
 def test_pinning_one_row_allows_actions_on_other_rows() -> None:
+    """Leave unrelated rows usable when one row is pinned."""
     pin = Pin(Target.parse_address("version_list/row[v001]"))
     for row, blocked in (("v001", True), ("v002", False), ("<version>", True)):
         step = Step("select", action_target=Target("version_list", f"row[{row}]"))
@@ -255,6 +264,7 @@ def test_pinning_one_row_allows_actions_on_other_rows() -> None:
     ],
 )
 def test_expected_step_paths(planner, state, intents, expected) -> None:
+    """Select the expected ordered step path for each ranking fixture."""
     result = planner.plan(intents, state)
     assert result.path == expected
     assert all(step.kind is StepKind.GUIDED for step in result.steps)
@@ -263,6 +273,7 @@ def test_expected_step_paths(planner, state, intents, expected) -> None:
 
 
 def test_longest_match_wins(planner) -> None:
+    """Prefer the longest valid curated match."""
     result = planner.plan(
         ["pick version v003", "check its status", "play it"], SHOT_OPEN, trace=True
     )
@@ -307,6 +318,7 @@ def test_beam_search_beats_greedy(library, index) -> None:
 
 
 def test_curated_step_fills_missing_requirement(planner) -> None:
+    """Insert a known prerequisite before the dependent action."""
     result = planner.plan(["add a note to version v003"], SHOT_OPEN)
     assert result.path == [
         "review_version/pick-version",
@@ -321,6 +333,7 @@ def test_curated_step_fills_missing_requirement(planner) -> None:
 
 
 def test_requirement_gap_when_no_curated_step_supplies_it(planner) -> None:
+    """Isolate a missing prerequisite when no curated repair exists."""
     pins = frozenset({Pin(Target("chat"), PinScope.LAYOUT)})
     result = planner.plan(["set my task status to WIP"], replace(SHOT_OPEN, pins=pins))
     assert result.path == [
@@ -338,6 +351,7 @@ def test_requirement_gap_when_no_curated_step_supplies_it(planner) -> None:
 
 
 def test_no_usable_match_is_one_gap(planner) -> None:
+    """Return one actionable gap when the whole request is unsupported."""
     single = planner.plan(["order a pizza", "bake a cake"], SHOT_OPEN)
     assert single.path == ["GAP"]
     (gap,) = single.steps
@@ -360,6 +374,7 @@ def test_no_usable_match_is_one_gap(planner) -> None:
 
 
 def test_weak_matches_rejected_on_raw_scores(library, index, planner) -> None:
+    """Reject weak candidates before combining their ranks."""
     fridge = planner.plan(["open the fridge"], SHOT_OPEN, trace=True)
     assert fridge.path == ["GAP"]
     assert fridge.trace is not None
@@ -375,6 +390,7 @@ def test_weak_matches_rejected_on_raw_scores(library, index, planner) -> None:
 
 
 def test_pins_filter_steps(planner) -> None:
+    """Exclude actions that would violate a pin."""
     # Scope "all" on the version list: picking a version acts inside it.
     pinned = replace(
         SHOT_OPEN,
@@ -417,6 +433,7 @@ def test_pins_filter_steps(planner) -> None:
 
 
 def test_trace_is_json_serializable(planner) -> None:
+    """Keep ranking traces serializable for host inspection."""
     result = planner.plan(["pick the project", "open shot sh0040"], START, trace=True)
     restored = json.loads(result.trace_json())
     assert restored["version"] == 1
@@ -447,6 +464,7 @@ def test_trace_is_json_serializable(planner) -> None:
 
 
 def test_ai_judge_only_when_close(library, index) -> None:
+    """Consult the judge only for close candidates."""
     # "open the versions tab" ties exactly: review_version and compare_versions share the step.
     plain = Planner(library, index, KEYWORD_ONLY).plan(["open the versions tab"], SHOT_OPEN)
     assert plain.path == ["compare_versions/open-versions"]
@@ -472,6 +490,7 @@ def test_ai_judge_only_when_close(library, index) -> None:
 
 
 def test_plan_request_itemizes_with_reasoner(library, index) -> None:
+    """Use the configured itemizer before matching a compound request."""
     reasoner = FakeReasoner()
     planner = Planner(library, index, KEYWORD_ONLY, itemizer=reasoner, judge=reasoner)
     result = planner.plan_request("write a note then send it", SHOT_OPEN)
@@ -483,6 +502,7 @@ def test_plan_request_itemizes_with_reasoner(library, index) -> None:
 
 
 def test_rrf_fusion(library, index) -> None:
+    """Preserve the version review sequence under reciprocal rank fusion."""
     config = replace(KEYWORD_ONLY, fusion=Fusion.RRF)
     result = Planner(library, index, config).plan(
         ["pick version v003", "check its status", "play it"], SHOT_OPEN, trace=True
@@ -504,6 +524,7 @@ def test_rrf_fusion(library, index) -> None:
 
 
 def test_config_files(tmp_path) -> None:
+    """Load ranking weights and thresholds from YAML and TOML."""
     (tmp_path / "r.yaml").write_text(
         "fusion: rrf\nbeam_width: 2\nweights: {keyword: 2, ui: 0}\n", encoding="utf-8"
     )
@@ -534,6 +555,7 @@ def test_config_files(tmp_path) -> None:
 
 
 def test_meaning_factor_degrades_gracefully(library, tmp_path) -> None:
+    """Keep ranking usable when semantic matching is unavailable."""
     index = SearchIndex.build(library)
     index.embeddings = np.zeros((len(index.docs), 4), dtype=np.float32)
     index.embedder = Embedder("no-such-org/no-such-model", cache_dir=tmp_path)
@@ -566,6 +588,7 @@ def _median_ms(planner: Planner, intents: list[str], state: ObservedState, **kwa
 
 
 def test_ranking_under_50ms(planner) -> None:
+    """Check the local ranking latency budget."""
     intents = ["pick version v003", "check its status", "play it", "write a note", "send it"]
     plain = _median_ms(planner, intents, SHOT_OPEN)
     traced = _median_ms(planner, intents, SHOT_OPEN, trace=True)
@@ -575,6 +598,7 @@ def test_ranking_under_50ms(planner) -> None:
 
 
 def test_default_fused_weights_sum_to_one() -> None:
+    """Keep default factor weights normalized."""
     w = FactorWeights()
     assert w.keyword + w.meaning + w.ui + w.followed == pytest.approx(1.0)
 

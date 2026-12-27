@@ -32,6 +32,7 @@ async def next_change(stream, uri):
 
 
 def test_manual_progress_publishes_the_committed_card_before_the_cursor_moves(tmp_path):
+    """Notify readers of committed manual progress even when the cursor stays put."""
     from dataclasses import replace
 
     from test_durable_plans import CHAT, FakeDriver, SQLitePlanStore, durable_book, fresh
@@ -84,6 +85,7 @@ async def disconnected(tools):
 
 
 def test_clients_subscribe_to_different_reads_and_disconnect():
+    """Keep resource subscriptions independent across clients and disconnects."""
     host = Host()
     updates = []
     tools = PlanTools(tools_for(host).session, on_status=updates.append)
@@ -128,6 +130,7 @@ def test_clients_subscribe_to_different_reads_and_disconnect():
 
 
 def test_external_update_from_another_thread_and_resubscribe():
+    """Deliver cross-thread updates and restore subscriptions after reconnecting."""
     host = WaitingHost()
     tools = PlanTools(waiting_session(host, "save"))
     server = MCPServer(name="embedded")
@@ -160,6 +163,7 @@ def test_external_update_from_another_thread_and_resubscribe():
 
 
 def test_plain_clients_keep_tools_and_authoring_has_no_plan_resources():
+    """Keep tools available without subscriptions and omit plan resources for authors."""
     async def exercise():
         authoring = build_server(AuthoringTools())
         assert await authoring.list_resources() == []

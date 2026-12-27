@@ -72,20 +72,24 @@ def found(index: PhraseIndex, request: str) -> list[tuple[str, dict[str, str]]] 
     ],
 )
 def test_spacing_particles_and_politeness(index: PhraseIndex, request_text: str) -> None:
+    """Recognize Korean requests across spacing, particle and politeness variants."""
     assert found(index, request_text) == [("play", {})]
 
 
 @pytest.mark.parametrize("request_text", ["sh0060 열어줘", "sh0060을 열어줘", "sh0060 샷을 띄워줘"])
 def test_an_id_is_captured_without_its_particle(index: PhraseIndex, request_text: str) -> None:
+    """Keep Korean particles out of captured record identifiers."""
     assert found(index, request_text) == [("open-shot", {"shot": "sh0060"})]
 
 
 @pytest.mark.parametrize("request_text", ["이 버전 승인됐나요?", "이 버전 승인됐는지 확인해줘"])
 def test_question_endings(index: PhraseIndex, request_text: str) -> None:
+    """Recognize Korean question endings as requests for information."""
     assert found(index, request_text) == [("read-status", {})]
 
 
 def test_joined_commands_keep_their_order(index: PhraseIndex) -> None:
+    """Preserve execution order when Korean commands are joined."""
     assert found(index, "sh0060 열고 최신 버전 재생해줘") == [
         ("open-shot", {"shot": "sh0060"}), ("play", {}),
     ]
@@ -105,14 +109,17 @@ def test_joined_commands_keep_their_order(index: PhraseIndex) -> None:
 def test_an_unexplained_word_leaves_the_request_unmatched(
     index: PhraseIndex, request_text: str
 ) -> None:
+    """Reject phrases containing an unexplained word."""
     assert found(index, request_text) is None
 
 
 def test_english_still_matches(index: PhraseIndex) -> None:
+    """Preserve English matching alongside Korean language support."""
     assert found(index, "open shot sh0060") == [("open-shot", {"shot": "sh0060"})]
 
 
 def test_unknown_language_and_slot_are_errors() -> None:
+    """Diagnose unknown language tags and invalid slot references."""
     for old, new, message in (
         ("example(ko): 최신", "example(kr): 최신", "unknown language 'kr'"),
         ("<shot> 샷 열어줘", "<clip>을 열어줘", "unknown slot <clip>"),
@@ -122,6 +129,7 @@ def test_unknown_language_and_slot_are_errors() -> None:
 
 
 def test_tagged_examples_survive_writing() -> None:
+    """Retain language-tagged examples through scenario serialization."""
     scenario = parse_library({"shots": (FEATURE, LAYOUT)})["shots"]
     feature = render_feature(scenario)
     again = parse_library({"shots": (feature, LAYOUT)})["shots"]
@@ -166,6 +174,7 @@ class _Whole:
     ],
 )
 def test_a_korean_file_runs_and_never_guesses(request_text: str, path: list[str]) -> None:
+    """Execute a Korean scenario without guessing missing values."""
     vocabulary = default_vocabulary()
     vocabulary.define("샷이 선택되어 있다", "selected(shot=*)")
     library = parse_library({"shots": (KOREAN_FEATURE, KOREAN_LAYOUT)}, vocabulary=vocabulary)

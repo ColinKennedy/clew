@@ -13,6 +13,7 @@ from clew.run_tags import ordered_tags
 
 
 def test_run_tags_sort_dates_versions_and_natural_text():
+    """Order experiment tags naturally across dates, versions and names."""
     ordered = [
         "2026-02-03", "2026-12-22",
         "v0.1.0-beta.1", "v0.1.0-beta.2", "v0.1.0-beta.10", "v0.1.0",
@@ -25,6 +26,7 @@ def test_run_tags_sort_dates_versions_and_natural_text():
 
 
 def test_matrix_crosses_selected_axes_and_holds_others_fixed():
+    """Vary only the selected dimensions of an evaluation matrix."""
     base = RankingConfig()
     weights = {"base": {}, "keyword": {"keyword": 0.9}}
     prompts = {"base": "", "concise": "Be concise"}
@@ -49,6 +51,7 @@ def test_matrix_crosses_selected_axes_and_holds_others_fixed():
 
 
 def test_matrix_preview_and_reports_use_same_cases(tmp_path):
+    """Keep the preview and final report aligned on the same cases."""
     library = {"sample": Scenario("Example", (Step("show", action="Show the example"),))}
     planner = Planner(library, SearchIndex.build(library))
     cells = conditions({"prompts": {"base": "", "variant": "</script>"}}, planner.config,
@@ -108,6 +111,7 @@ def test_matrix_preview_and_reports_use_same_cases(tmp_path):
 
 
 def test_permutation_plots_keep_failed_and_unreviewed_attempts(tmp_path):
+    """Retain failed and unreviewed attempts in comparison charts."""
     library = {"sample": Scenario("Example", (Step("show", action="Show the example"),))}
     planner = Planner(library, SearchIndex.build(library))
     cells = conditions(

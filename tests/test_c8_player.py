@@ -19,6 +19,7 @@ def statuses(player: Player) -> list[str]:
 
 
 def test_play_forward_to_done() -> None:
+    """Advance through all steps and stop at completion."""
     host = FakeHost()
     player = Player(host)
     assert player.state()["status"] == "idle"
@@ -35,6 +36,7 @@ def test_play_forward_to_done() -> None:
 
 
 def test_previous_restores_checkpoint_and_plays_forward_again() -> None:
+    """Restore the previous checkpoint so playback can continue from it."""
     host = FakeHost()
     player = Player(host)
     player.load("demo")
@@ -54,6 +56,7 @@ def test_previous_restores_checkpoint_and_plays_forward_again() -> None:
 
 
 def test_forward_jump_runs_every_intervening_step_in_order() -> None:
+    """Execute intermediate steps in order when jumping ahead."""
     host = FakeHost()
     player = Player(host)
     player.load("demo")
@@ -69,6 +72,7 @@ def test_forward_jump_runs_every_intervening_step_in_order() -> None:
 
 
 def test_detour_skips_what_user_did_and_repairs_what_they_broke() -> None:
+    """Respect completed user work while repairing requirements lost on a detour."""
     host = FakeHost()
     player = Player(host)
     player.load("demo")
@@ -95,6 +99,7 @@ def test_detour_skips_what_user_did_and_repairs_what_they_broke() -> None:
 
 
 def test_pins_are_respected_and_user_is_asked() -> None:
+    """Ask for help instead of changing a locked widget."""
     host = FakeHost()
     player = Player(host)
     player.load("demo")
@@ -114,6 +119,7 @@ def test_pins_are_respected_and_user_is_asked() -> None:
 
 
 def test_answer_no_pauses_and_next_resumes() -> None:
+    """Leave a declined action paused until the user explicitly resumes it."""
     host = FakeHost()
     player = Player(host)
     player.load("demo")
@@ -130,6 +136,7 @@ def test_answer_no_pauses_and_next_resumes() -> None:
 
 
 def test_next_mid_animation_completes_once_then_advances() -> None:
+    """Finish an in-flight animation once before advancing to the next step."""
     host = FakeHost(animated=True)
     animator = host.animator
     assert isinstance(animator, FakeAnimator)
@@ -151,6 +158,7 @@ def test_next_mid_animation_completes_once_then_advances() -> None:
 
 
 def test_animation_finished_by_host_applies_effect_once() -> None:
+    """Apply an animated action exactly once when the host signals completion."""
     host = FakeHost(animated=True)
     player = Player(host)
     player.load("demo")
@@ -165,6 +173,7 @@ def test_animation_finished_by_host_applies_effect_once() -> None:
 
 
 def test_tick_polls_animation_progress() -> None:
+    """Poll unfinished animations on each player tick."""
     host = FakeHost(animated=True)
     player = Player(host)
     player.load("demo")
@@ -177,6 +186,7 @@ def test_tick_polls_animation_progress() -> None:
 
 
 def test_previous_cancels_animation_without_effect() -> None:
+    """Cancel a pending effect when navigating backwards."""
     host = FakeHost(animated=True)
     animator = host.animator
     assert isinstance(animator, FakeAnimator)
@@ -191,6 +201,7 @@ def test_previous_cancels_animation_without_effect() -> None:
 
 
 def test_unanimated_step_executes_directly() -> None:
+    """Execute a step immediately when it has no animation."""
     host = FakeHost(animated=True)
     animator = host.animator
     assert isinstance(animator, FakeAnimator)
@@ -203,6 +214,7 @@ def test_unanimated_step_executes_directly() -> None:
 
 
 def test_autoplay_ticks_with_speed_and_stops_at_end() -> None:
+    """Respect the playback speed and stop automatic ticks at completion."""
     host = FakeHost()
     player = Player(host)
     player.load("demo")
@@ -219,6 +231,7 @@ def test_autoplay_ticks_with_speed_and_stops_at_end() -> None:
 
 
 def test_autoplay_waits_for_animation() -> None:
+    """Wait for the current animation before autoplay advances."""
     host = FakeHost(animated=True)
     player = Player(host)
     player.load("demo")
@@ -232,6 +245,7 @@ def test_autoplay_waits_for_animation() -> None:
 
 
 def test_command_state_round_trip_is_json() -> None:
+    """Keep player commands and state portable across JSON transport."""
     host = FakeHost(scenarios=[demo_scenario("a"), demo_scenario("b")])
     player = Player(host)
     seen: list[int] = []
@@ -278,11 +292,13 @@ def test_command_state_round_trip_is_json() -> None:
     ],
 )
 def test_bad_commands_set_message_instead_of_raising(cmd: dict[str, object]) -> None:
+    """Explain invalid commands without raising through the UI."""
     player = Player(FakeHost())
     assert player.command(cmd)["message"]
 
 
 def test_reload_uses_library_key_not_scenario_title() -> None:
+    """Reload by stable library key even when the displayed title differs."""
     host = FakeHost()
     host.library = {"file_stem": demo_scenario("Nice Title")}
     player = Player(host)
@@ -302,6 +318,7 @@ def test_reload_uses_library_key_not_scenario_title() -> None:
 
 
 def test_routine_progress_leaves_no_message() -> None:
+    """Keep routine progress from obscuring useful messages."""
     player = Player(FakeHost())
     player.command({"op": "load", "name": "demo"})
     state = player.command({"op": "start"})
@@ -313,6 +330,7 @@ def test_routine_progress_leaves_no_message() -> None:
 
 
 def test_restart_after_done_restores_the_start_and_replays_every_step() -> None:
+    """Restore the starting state before replaying a completed scenario."""
     host = FakeHost()
     player = Player(host)
     player.command({"op": "load", "name": "demo"})
@@ -333,6 +351,7 @@ def test_restart_after_done_restores_the_start_and_replays_every_step() -> None:
 
 
 def test_autoplay_is_a_setting_that_survives_done_restart_and_load() -> None:
+    """Retain autoplay preferences across completion, restart and scenario changes."""
     player = Player(FakeHost())
     player.command({"op": "load", "name": "demo"})
     player.command({"op": "autoplay", "on": True, "speed": 4.0})
@@ -362,6 +381,7 @@ def _playing() -> tuple[FakeHost, FakeAnimator, Player]:
 
 
 def test_one_next_finishes_the_animation_acts_once_and_starts_the_next_step() -> None:
+    """Complete the current action and start the next animation with one press."""
     host, animator, player = _playing()
     player.next()
     assert host.executed == ["pick"] and animator.began == ["pick", "filter"]
@@ -373,6 +393,7 @@ def test_one_next_finishes_the_animation_acts_once_and_starts_the_next_step() ->
 
 
 def test_a_late_callback_for_a_finished_animation_is_ignored() -> None:
+    """Ignore late callbacks to prevent double execution."""
     host, _, player = _playing()
     first = player._animation
     assert first is not None
@@ -385,6 +406,7 @@ def test_a_late_callback_for_a_finished_animation_is_ignored() -> None:
 
 
 def test_repeated_next_presses_run_each_step_exactly_once() -> None:
+    """Prevent repeated Next presses from executing a step more than once."""
     host, _, player = _playing()
     for _ in range(8):
         player.next()
@@ -392,6 +414,7 @@ def test_repeated_next_presses_run_each_step_exactly_once() -> None:
 
 
 def test_stop_cancels_the_scroll_and_the_pending_action() -> None:
+    """Cancel pending scrolling and action dispatch when playback stops."""
     host, animator, player = _playing()
     player.command({"op": "stop"})
     assert animator.cancelled == ["pick"] and host.executed == []
@@ -402,6 +425,7 @@ def test_stop_cancels_the_scroll_and_the_pending_action() -> None:
 
 
 def test_a_forward_jump_during_an_animation_runs_each_step_once_in_order() -> None:
+    """Preserve execution order during a jump that interrupts animation."""
     host, animator, player = _playing()
     player.jump(3)
     assert host.executed[:3] == ["pick", "filter", "open"]
@@ -410,6 +434,7 @@ def test_a_forward_jump_during_an_animation_runs_each_step_once_in_order() -> No
 
 
 def test_a_pin_set_during_the_animation_blocks_the_delayed_action() -> None:
+    """Recheck newly applied pins before dispatching a delayed action."""
     host, animator, player = _playing()
     host.driver.user(pins=[Pin(Target("project_picker"), PinScope.ALL)])
     player.next()

@@ -53,6 +53,7 @@ class RenderHost(FakeDriver):
 
 @pytest.mark.parametrize("collapsed", [frozenset(), frozenset({"render", "notes"})])
 def test_return_to_setup_after_submission_and_a_detour(collapsed):
+    """Restore the earlier render setup after a detour without resubmitting the job."""
     host = RenderHost(collapsed)
     steps = (
         Step("open", action_target=Target("shots")),

@@ -17,6 +17,7 @@ def make_book(host):
 
 
 def test_independent_selection():
+    """Address each plan independently and reject stale versions."""
     host = Host()
     book = make_book(host)
     assert book.summaries() == []
@@ -30,6 +31,7 @@ def test_independent_selection():
 
 
 def test_mcp_book():
+    """Exercise plan selection through an in-process MCP client."""
     pytest.importorskip("mcp")
     from mcp.client import Client
     from mcp.server import MCPServer

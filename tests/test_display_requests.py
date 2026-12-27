@@ -54,6 +54,7 @@ def display():
 
 
 def test_display_vocabulary(display):
+    """Recognize the supported vocabulary for requests to display information."""
     planner, supported = display.display()
     planner.itemizer = planner.judge = UnexpectedAI()
     state = ObservedState(visible=frozenset({"display"}))
@@ -68,6 +69,7 @@ def test_display_vocabulary(display):
 
 
 def test_massive_english_partition(display):
+    """Exercise English display requests on the held-out MASSIVE partition."""
     path = os.environ.get("CLEW_MASSIVE_ARCHIVE")
     if not path:
         pytest.skip("Set CLEW_MASSIVE_ARCHIVE to the local MASSIVE 1.0 archive")
@@ -84,6 +86,7 @@ def test_massive_english_partition(display):
 
 
 def test_massive_batch_keeps_known_matches_and_holds_mistakes_for_review(display):
+    """Retain known batch matches and send mistakes to review."""
     path = os.environ.get("CLEW_MASSIVE_ARCHIVE")
     if not path:
         pytest.skip("Set CLEW_MASSIVE_ARCHIVE to the local MASSIVE 1.0 archive")

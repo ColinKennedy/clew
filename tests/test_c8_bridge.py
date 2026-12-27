@@ -60,17 +60,20 @@ def _req(
 
 
 def test_random_port_and_localhost(bridge: BridgeServer) -> None:
+    """Bind the bridge to a local address and let the OS choose an available port."""
     assert bridge.port > 0
     assert bridge.url.startswith("http://127.0.0.1:")
 
 
 def test_auth_required(bridge: BridgeServer) -> None:
+    """Require authorization before exposing player controls."""
     assert _req(bridge, "GET", "/state")[0] == 401
     assert _req(bridge, "POST", "/command", {"op": "next"})[0] == 401
     assert _req(bridge, "GET", "/state?token=wrong")[0] == 401
 
 
 def test_state_and_command(bridge: BridgeServer) -> None:
+    """Reflect an issued command in the state returned by the bridge."""
     status, body = _req(bridge, "GET", "/state?token=t0k")
     assert status == 200 and json.loads(body)["index"] == 0
     auth = {"Authorization": "Bearer t0k"}
@@ -83,6 +86,7 @@ def test_state_and_command(bridge: BridgeServer) -> None:
 
 
 def test_bad_commands(bridge: BridgeServer) -> None:
+    """Reject invalid bridge commands without disrupting playback."""
     auth = {"Authorization": "Bearer t0k"}
     assert _req(bridge, "POST", "/command", [1], auth)[0] == 400
     assert _req(bridge, "POST", "/command", {"x": 1}, auth)[0] == 400
@@ -91,6 +95,7 @@ def test_bad_commands(bridge: BridgeServer) -> None:
 
 
 def test_events_stream(bridge: BridgeServer) -> None:
+    """Stream player events to connected observers."""
     conn = http.client.HTTPConnection("127.0.0.1", bridge.port, timeout=5)
     conn.request("GET", "/events?token=t0k")
     resp = conn.getresponse()
@@ -104,11 +109,13 @@ def test_events_stream(bridge: BridgeServer) -> None:
 
 
 def test_static_and_traversal(bridge: BridgeServer) -> None:
+    """Serve bundled assets while blocking paths outside the static directory."""
     assert _req(bridge, "GET", "/")[1] == b"<p>hi</p>"
     assert _req(bridge, "GET", "/../pyproject.toml")[0] == 404
 
 
 def test_cors_only_for_allowed_origin(tmp_path: Path) -> None:
+    """Limit cross-origin access to the explicitly allowed origin."""
     with BridgeServer(FakePlayer(), token="x", allowed_origins=("http://app",)) as b:
         conn = http.client.HTTPConnection("127.0.0.1", b.port, timeout=5)
         conn.request("OPTIONS", "/command", headers={"Origin": "http://app"})
@@ -142,6 +149,7 @@ def _wait(predicate: Callable[[], bool], timeout: float = 5.0) -> bool:
 
 
 def test_real_player_command_round_trip() -> None:
+    """Verify that a bridge command changes the real player."""
     with BridgeServer(Player(FakeHost()), token="t0k") as b:
         assert _cmd(b, {"op": "load", "name": "demo"})["status"] == "ready"
         state = _cmd(b, {"op": "start"})
@@ -152,6 +160,7 @@ def test_real_player_command_round_trip() -> None:
 
 
 def test_real_player_subscribe_push() -> None:
+    """Push real player updates to subscribed clients."""
     player = Player(FakeHost())
     with BridgeServer(player, token="t0k") as b:
         conn = http.client.HTTPConnection("127.0.0.1", b.port, timeout=5)
@@ -166,6 +175,7 @@ def test_real_player_subscribe_push() -> None:
 
 
 def test_tick_loop_drives_autoplay() -> None:
+    """Advance automatic playback through scheduled ticks."""
     player = Player(FakeHost())
     with BridgeServer(player, token="t0k", tick_interval=0.01) as b:
         _cmd(b, {"op": "load", "name": "demo"})
@@ -175,6 +185,7 @@ def test_tick_loop_drives_autoplay() -> None:
 
 
 def test_no_ticking_without_interval() -> None:
+    """Leave playback under manual control when no timer is configured."""
     player = Player(FakeHost())
     with BridgeServer(player, token="t0k") as b:
         _cmd(b, {"op": "load", "name": "demo"})
@@ -185,6 +196,7 @@ def test_no_ticking_without_interval() -> None:
 
 
 def test_tick_interval_validation() -> None:
+    """Reject invalid tick intervals before scheduling playback."""
     with pytest.raises(ValueError):
         BridgeServer(FakePlayer(), tick_interval=0.1)  # no tick()
     with pytest.raises(ValueError):

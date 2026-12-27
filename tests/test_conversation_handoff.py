@@ -50,6 +50,7 @@ def host_for(case):
 
 
 def test_inventory():
+    """Account for each expected handoff case in the fixture inventory."""
     assert len(PAIRS) == len({row["case"] for row in PAIRS}) == 24
     assert all(row["case"] in AUTOMATIC for row in PAIRS)
     assert len(UNCERTAIN) == len({text for _, _, text in UNCERTAIN}) == 56
@@ -88,6 +89,7 @@ def assert_handoff(tools, driver, text, mode="classic"):
     "key,style,text", UNCERTAIN, ids=[f"{k}-{s}" for k, s, _ in UNCERTAIN],
 )
 def test_no_prefix_runs_before_host_interpretation(key, style, text, mode):
+    """Wait for host interpretation before executing any recognized prefix."""
     tools, driver = host_for(BY_ID[key])
     packet = assert_handoff(tools, driver, text, mode)
     assert packet["reason"] == "unverified_request"
@@ -97,6 +99,7 @@ def test_no_prefix_runs_before_host_interpretation(key, style, text, mode):
 @pytest.mark.parametrize("row", PAIRS, ids=lambda r: r["case"])
 @pytest.mark.parametrize("style", ["plain", "casual"])
 def test_use_the_local_route_first(row, mode, style):
+    """Prefer an available local route before handing work to the host."""
     case = BY_ID[row["case"]]
     tools, driver = host_for(case)
     result = tools.propose_plan(row.get(style, case.request), matching=mode)
@@ -108,6 +111,7 @@ def test_use_the_local_route_first(row, mode, style):
 @pytest.mark.parametrize("mode", ["classic", "batched"])
 @pytest.mark.parametrize("row", SEQUENCES, ids=lambda r: r["case"])
 def test_a_courtesy_can_surround_two_actions_but_a_condition_still_matters(row, mode):
+    """Ignore surrounding courtesy while preserving conditions on both actions."""
     case = BY_ID[row["case"]]
     tools, driver = host_for(case)
     assert_handoff(tools, driver, row["uncertain"], mode)
@@ -122,6 +126,7 @@ def test_a_courtesy_can_surround_two_actions_but_a_condition_still_matters(row, 
 @pytest.mark.parametrize("row", POSITIONS, ids=lambda r: r["case"])
 @pytest.mark.parametrize("position", [0, 1, 2], ids=["before", "between", "after"])
 def test_keep_a_restriction_even_when_every_sentence_fits(row, position, mode):
+    """Keep user restrictions even when every sentence matches a scenario."""
     case = BY_ID[row["case"]]
     tools, driver = host_for(case)
     actions = [row["first"], row["second"]]
@@ -139,6 +144,7 @@ def test_keep_a_restriction_even_when_every_sentence_fits(row, position, mode):
 
 @pytest.mark.parametrize("key,text", PARAGRAPHS.items(), ids=PARAGRAPHS)
 def test_never_clip_a_long_request_to_a_recognized_first_sentence(key, text):
+    """Preserve the full request when only its first sentence is recognized."""
     case = BY_ID[key]
     tools, driver = host_for(case)
     request = (
@@ -221,6 +227,7 @@ def test_long_text_inside_a_quoted_value_stays_local(text):
     ids=lambda text: text[:38],
 )
 def test_explicit_withdrawal_has_no_work_for_anyone(mode, request_text):
+    """Stop all work after the user withdraws the request."""
     tools, driver = host_for(BY_ID["mixer-01"])
     out = tools.propose_plan(request_text, matching=mode)
     assert out["cancelled"] and not out["covered"] and not out["handoff"]
@@ -237,6 +244,7 @@ def test_explicit_withdrawal_has_no_work_for_anyone(mode, request_text):
 
 
 def test_withdrawal_clears_a_pending_review_without_asking_the_classifier():
+    """Clear pending review immediately on explicit withdrawal."""
     tools, driver = host_for(BY_ID["mixer-01"])
     tools.configure_auto_run(0)
     pending = tools.propose_plan("Mute the channel")
@@ -274,6 +282,7 @@ def test_withdrawal_clears_a_pending_review_without_asking_the_classifier():
     ],
 )
 def test_mentioning_a_stop_is_not_itself_a_cancellation(text):
+    """Distinguish a reference to stopping from an instruction to cancel."""
     tools, driver = host_for(BY_ID["mixer-01"])
     p = tools.session.planner
     p.itemizer = None
@@ -282,6 +291,7 @@ def test_mentioning_a_stop_is_not_itself_a_cancellation(text):
 
 
 def test_authored_action_or_quoted_content_takes_priority_over_politeness():
+    """Preserve authored actions and quoted content when removing courtesy words."""
     thanks = Step(
         "thank", action="Send a thank you", action_target=Target("music", "thank"),
         phrases=("thank you",),
@@ -305,6 +315,7 @@ def test_authored_action_or_quoted_content_takes_priority_over_politeness():
 
 @pytest.mark.parametrize("command", ["Stop playback", "Cancel the recording"])
 def test_named_stop_actions_are_ordinary_commands(command):
+    """Treat named stop actions as ordinary commands."""
     step = Step(
         "transport", action=command, action_target=Target("music", "button"),
         phrases=(command,),
@@ -314,6 +325,7 @@ def test_named_stop_actions_are_ordinary_commands(command):
 
 
 def test_host_retry_still_has_to_resolve_the_exact_record_and_respect_a_pin():
+    """Recheck record identity and live pins when the host retries."""
     p = planner(PICK, PLAY, check=resolve)
     driver = FakeDriver(SCREEN)
     tools = PlanTools(Session(p, PlanTracker(driver, library=p.lib), NoModel()), response_version=1)
