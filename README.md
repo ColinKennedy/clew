@@ -10,15 +10,66 @@ demand is flexible, but it comes with a few problems.
 - When each run looks different, it’s hard to spot UX regressions.
 - Users can lose their place or accidentally repeat an action.
 
-With Clew, you write common workflows once as **scenarios**. For “Open
-the budget and show me the latest version,” you choose which file list
-opens, which row gets selected and which controls to highlight.
-Clew can run those steps locally and let AI handle unfamiliar requests.
+## How Clew helps
 
-You can [review changes](docs/getting_started.md#check-a-scenario-edit)
-and [replay scenarios in CI](docs/testing.md) to catch a click that
-opens the wrong file. With [saved progress](docs/README.md#host-integration-checklist),
-users can return to the budget and [confirm before sharing it again](docs/getting_started.md#ask-before-repeating-an-action).
+Designers describe a workflow once in plain sentences. That’s a **scenario**.
+You can [step through it visually](docs/playback.md) in your running app
+with mock or real data.
+
+Ask “Open the budget and share the latest version,” and Clew can combine
+steps from several scenarios into one plan. It can match familiar requests
+locally without a model call. Your app or AI fills any gaps. Clew checks
+the result before continuing. It can also [save your place](docs/README.md#host-integration-checklist)
+and [ask before sharing twice](docs/getting_started.md#ask-before-repeating-an-action).
+
+Run the same scenarios as [automated tests](docs/testing.md) with pytest or unittest
+in CI. Use them to [review UI changes](docs/getting_started.md#check-a-scenario-edit)
+and [test AI agents](docs/evaluation.md). Reports show where agents went
+off course and how often they finished the task. The
+[authoring tutor](docs/evaluation.md#refine-a-scenario-library) helps you
+improve scenarios and compare results.
+
+## How it works
+
+Write a Gherkin file describing the steps and a YAML file identifying the
+controls. Follow the [adopter guide](docs/README.md)
+to connect them to your app.
+
+<details>
+<summary>Example · Open a file</summary>
+
+**`open_file.feature`**
+
+```gherkin
+# __version__: 1.0.0
+Feature: File browser
+  Scenario Outline: Open a file
+    # step: pick-file
+    # example: open <file>
+    When the user opens file "<file>" in the file list
+    Then file "<file>" is selected
+
+    Examples:
+      | file   |
+      | Budget |
+```
+
+**`open_file.layout.yaml`**
+
+```yaml
+__version__: "1.0.0"
+feature: open_file.feature
+scenario: Open a file
+start: [file_list]
+steps:
+  pick-file:
+    action: file_list/row[<file>]
+```
+
+For “Open Budget,” your app selects `file_list/row[Budget]`. Clew checks
+that the selected file is `Budget`.
+
+</details>
 
 [Run the demo](#try-a-workflow-in-your-browser) · [Add Clew to your app](docs/README.md) · [See the benchmarks](#what-does-it-save)
 
