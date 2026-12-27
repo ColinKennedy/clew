@@ -13,21 +13,25 @@ demand is flexible, but it comes with a few problems.
 ## How Clew helps
 
 Designers describe a workflow once in plain sentences. That’s a **scenario**.
-You can [step through it visually](docs/playback.md) in your running app
-with mock or real data. Designers define the interactions and visual cues.
-Developers connect them to the app’s controls, data and permissions.
+They define the interactions and visual cues. Developers connect them to
+the app’s controls, data and permissions.
 
 Ask “Open the budget and share the latest version,” and Clew can combine
 steps from several scenarios into one plan. It can match familiar requests
-locally without a model call. It can also [save your place](docs/storage.md)
-and [ask before sharing twice](docs/getting_started.md#ask-before-repeating-an-action).
+locally without a model call, [save your place](docs/storage.md) and
+[ask before sharing twice](docs/getting_started.md#ask-before-repeating-an-action).
 
-Run the same scenarios as [automated tests](docs/testing.md) with pytest or unittest
-in CI. Use them to [review UI changes](docs/getting_started.md#check-a-scenario-edit)
-and [test AI agents](docs/evaluation.md). Reports show where agents went
-off course and how often they finished the task. The
-[authoring tutor](docs/evaluation.md#refine-a-scenario-library) helps you
-improve scenarios and compare results.
+You can **view the plan and step through it in your live, interactive app**
+with mocked or real data. [Walk through each step](docs/playback.md) to
+see which controls light up, try the interactions and check what changes
+on screen.
+
+Reuse those same scenarios as [automated tests](docs/testing.md) in CI
+with pytest or unittest. [Review UI changes](docs/getting_started.md#check-a-scenario-edit)
+and [test AI agents](docs/evaluation.md) against the expected steps.
+Reports show where agents went off course and how often they finished.
+The [authoring tutor](docs/evaluation.md#refine-a-scenario-library) helps
+you improve scenarios and compare results.
 
 ## How it works
 
