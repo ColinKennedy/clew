@@ -9,17 +9,20 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
 
+from clew import persistence
 from clew.persistence import TABLES, SQLitePlanStore
 from test_durable_plans import CHAT, FakeDriver, durable_book
 
 
 def run(folder, count):
     store = SQLitePlanStore(folder / "cards.db")
+    inflate = getattr(persistence, "_inflate", zlib.decompress)
+    compress = getattr(store, "_compress", zlib.compress)
     original = durable_book(store, FakeDriver()).propose("open project")["plan"]["id"]
     raw = store.load(replace(CHAT, slot=original)).document
     with store.connection() as db:
         seed = [
-            (table, name, zlib.decompress(payload))
+            (table, name, inflate(payload))
             for table in TABLES
             for name, payload in db.execute(
                 f"SELECT name,payload FROM {table} WHERE slot=?", (original,)
@@ -34,7 +37,7 @@ def run(folder, count):
                 updated = data.replace(original.encode(), slot.encode())
                 db.execute(
                     f"INSERT INTO {table} VALUES(?,?,?,?,?)",
-                    (CHAT.owner, CHAT.chat, slot, name, zlib.compress(updated, 3)),
+                    (CHAT.owner, CHAT.chat, slot, name, compress(updated)),
                 )
     tracemalloc.start()
     start = perf_counter()
@@ -61,7 +64,7 @@ def run(folder, count):
                 setup_ms=round((setup - start) * 1000, 2),
                 cards_ms=round((end - setup) * 1000, 2),
                 peak=peak,
-                payload=sum(len(zlib.decompress(r[0])) for r in records),
+                payload=sum(len(inflate(r[0])) for r in records),
                 output=len(json.dumps({"plans": cards}, separators=(",", ":")).encode()),
             )
         )
