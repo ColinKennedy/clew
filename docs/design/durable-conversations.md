@@ -264,6 +264,11 @@ covers missed replies and updates from a second worker.
 
 ## Forking current plans
 
+The [host's session handler](../planning.md#fork-a-chat-and-its-plans)
+coordinates the chat fork and the plan fork. ClewKit has no subscription
+to chat lifecycle events. The host saves the returned ID mapping with the
+child messages before enabling their controls.
+
 Call `PlanBook.fork(operation_id, plans, destination=other_book)` to copy
 the selected current versions as one transaction. Both books must use
 the same authorized owner and store instance. The optional destination
