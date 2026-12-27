@@ -264,6 +264,10 @@ covers missed replies and updates from a second worker.
 
 ## Forking current plans
 
+The optional [ACP wrappers](../planning.md#connect-an-acp-client) forward successful
+fork and resume requests to the host callbacks. A failed plan publication
+retains the new session ID for repair. See the [adapter tests](../../tests/test_acp.py).
+
 The [host's session handler](../planning.md#fork-a-chat-and-its-plans)
 coordinates the chat fork and the plan fork. ClewKit has no subscription
 to chat lifecycle events. The host saves the returned ID mapping with the

@@ -1237,3 +1237,27 @@ def test_session_hook_callbacks_are_traced(tmp_path: Path) -> None:
         "clew.hooks.resolve", "clew.hooks.references", "clew.hooks.publish",
         "clew.hooks.message", "clew.hooks.resume", "clew.hooks.fork",
     } <= set(names())
+
+
+def test_acp_callbacks_are_traced(tmp_path: Path) -> None:
+    """Keep provider requests and the resulting host callbacks in the same trace."""
+    import asyncio
+
+    from clew.acp import wrap_fork, wrap_resume
+    from test_acp import Response
+    from test_session_hooks import Chats
+
+    host = Chats(tmp_path / "acp.db")
+
+    async def request(session_id: str) -> Response:
+        return Response("child")
+
+    async def run() -> None:
+        await wrap_fork(request, host.hooks)("parent")
+        await wrap_resume(request, host.hooks, lambda _: [], lambda *_: None)("child")
+
+    asyncio.run(run())
+    assert {
+        "clew.acp.fork", "clew.acp.fork_request", "clew.acp.resume",
+        "clew.acp.resume_request", "clew.acp.visible", "clew.acp.display",
+    } <= set(names())

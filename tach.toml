@@ -351,3 +351,8 @@ expose = ["Conversation", "SavedConversation", "PlanStore", "RetentionStore", "S
 [[interfaces]]
 from = ["clew.storage_cli"]
 expose = ["storage_main", "Provider"]
+
+# Wrap optional ACP session methods without importing the SDK.
+[[interfaces]]
+from = ["clew.acp"]
+expose = ["ForkPending", "wrap_fork", "wrap_resume"]
