@@ -3,7 +3,7 @@
 Start with the [host tutorial](docs/README.md) to integrate ClewKit.
 Run `uv run pytest tests/test_docs.py` to check the documentation. Each fenced
 block in `docs/` names its language and project-relative filename on the opening
-line, for example `python shots.py` after the backticks. Use complete files. The tests extract them,
+line, for example `python files.py` after the backticks. Use complete files. The tests extract them,
 run the Python scripts, and check them with Ruff and mypy.
 
 **Install name:** `clewkit` · **Import name:** `clew` · **Language:** Python
@@ -16,6 +16,9 @@ pitfalls. It does this by stitching together **human-written scenarios** instead
 
 ## Contribution guidelines
 
+Use everyday examples throughout the documentation, such as choosing a file or opening a folder.
+Avoid industry-specific terms in prose, sample data and runnable examples.
+
 Run `uv run --locked --extra mcp mypy --strict` from the repository root.
 Type every Python function, including fixtures, nested helpers, tests, benchmarks,
 examples and scripts. Annotate test inputs and use `-> None` even on a test
@@ -25,6 +28,11 @@ Give every test, including benchmark tests and parametrized cases, a descriptive
 name and a one-line docstring explaining what behavior it protects and why.
 Describe the expected outcome in terms a reader can understand without reading
 the test body.
+
+When you add, change or remove a feature, update the
+[ACP, MCP and Python comparison table](docs/design/protocol-review.md#planning-capabilities-by-interface)
+in the same change. Add a row for each new feature. Check all three
+columns and say what the app must provide. List only features that work today.
 
 New features that do not rely on LLMs must include regression tests that run without an LLM.
 
@@ -79,7 +87,7 @@ clewkit doesn't replace free AI-generated UI. It works alongside it, step by ste
 - **Low-confidence steps, or no match:** handed to the host app's free AI UI generation to fill
   the gap.
 - **Strong match missing one requirement:** clewkit keeps the step and hands only the missing requirement to the
-  AI (e.g. "make a version selected"), then continues.
+  AI (e.g. "select a file"), then continues.
 
 A request with no usable matches is simply all free AI, which is where a host starts before clewkit is added. For
 measurement, CI can run with clewkit switched off as a baseline. That's a test setting, not a user-facing mode.
@@ -121,13 +129,13 @@ a test app as one consumer alongside toolkit-independent tests.
 
 ## Core concepts
 
-- **Scenario:** a human-written, human-reviewed walkthrough of a task (e.g. "open a shot"). Scenarios are always
+- **Scenario:** a human-written, human-reviewed walkthrough of a task (e.g. "open a file"). Scenarios are always
   curated and checked into the git repo of the app they describe. clewkit never saves new scenarios by itself.
 - **Chunk:** a tagged run of consecutive steps that make one unit of work (e.g. "update task", "view node data").
   Chunks let a strong multi-step match win even when its first step is a weaker match.
 - **Step:** one move in a scenario. Each step has:
   - **requires:** exact things that must be true first, beyond which widgets are showing:
-    - selection / focus (e.g. "a version is selected")
+    - selection / focus (e.g. "a file is selected")
     - data state (e.g. "task assigned to me", "status is WIP")
     - app / session (e.g. "logged in")
     - waiting on a result (e.g. "the job finished")
@@ -136,7 +144,7 @@ a test app as one consumer alongside toolkit-independent tests.
   - **look (explanation):** where the user should look.
   - **tips:** explanatory text for the action and explanation parts.
   - **widget metadata:** which widgets are visible, expanded or collapsed, and where they sit.
-  - **data slots:** named placeholders for the fake data (e.g. `<shot>`) that get replaced with real data at runtime.
+  - **data slots:** named placeholders for the fake data (e.g. `<file>`) that get replaced with real data at runtime.
 
 ### Scenario format
 
@@ -164,12 +172,12 @@ has neither declaration during migration.
 - `When` = action. Its doc string (`"""`) is the action tip.
 - `Then the user looks at ...` = look. Its doc string is the explanation tip.
 - Other `Then` / `And` lines = results in
-- `Scenario Outline` + `Examples` = data slots (`<shot>`)
+- `Scenario Outline` + `Examples` = data slots (`<file>`)
 - **Every part is optional.** Gherkin doesn't require Given, When or Then, and steps are found by their anchors,
   not by keywords. Explanation-only steps have no `When`. Action-only steps (where you act is also where you
   look) have no "looks at" line. A step with no explanation target means "look at the action target".
 - *requires* and *results in* lines are turned into structured facts by step definitions (patterns, as in
-  behave or pytest-bdd), e.g. `shot "<shot>" is selected` → `selected(shot=<shot>)`. Keep a small, shared
+  behave or pytest-bdd), e.g. `file "<file>" is selected` → `selected(file=<file>)`. Keep a small, shared
   vocabulary.
 
 **`name.layout.yaml` (sidecar): the screen.** Keyed by step id.
@@ -179,7 +187,7 @@ has neither declaration during migration.
 - `start`: the widgets visible before the first step.
 - per step, all optional: `action` and `explanation` targets (`widget` or `widget/element`, slots allowed), and the widget
   changes `show`, `hide`, `collapse`, `expand`.
-- Optional placement hint for widgets the user may not have open: `show: {shot_detail: {next_to: shot_list}}`.
+- Optional placement hint for widgets the user may not have open: `show: {file_detail: {next_to: file_list}}`.
   Without one, the app uses the widget's default spot.
 - **Deliberately minimal.** No docks, sizes, split trees or positions. The ranker only needs which widgets are visible
   or collapsed, and every extra field is authoring cost. Add more only when something concrete needs it.
@@ -350,15 +358,15 @@ def load_tests(
     return tests
 ```
 
-With the sibling `host` repository checked out, run a single outline row from clewkit
+With the sibling `host` repository checked out, list the available examples from ClewKit
 in an environment without Qt:
 
 ```powershell
-uv run --isolated --no-default-groups --with pytest pytest "tests/test_host_scenarios.py::test_host_scenario[open_shot-example-0]"
+uv run --isolated --no-default-groups --with pytest pytest --collect-only -q tests/test_host_scenarios.py
 ```
 
-Run the file by itself to test the whole host library, or add `--collect-only -q` to list
-the selectors. This integration test delegates to the host's own `scenario_tests/` suite,
+Omit `--collect-only -q` to test the whole host library, or run one case using one of
+the listed IDs. This integration test delegates to the host's own `scenario_tests/` suite,
 which also supports running directly from the host with built-in unittest.
 
 ## Agentic CI (local only)
@@ -368,7 +376,7 @@ which also supports running directly from the host with built-in unittest.
 An evaluation case can specify its expected route with `Then path` and optionally add
 `end-open`, `end-collapsed`, `end-hidden`, or `end-fact` requirements. For example,
 `And end-open notes` requires the notes panel to be expanded, and
-`And end-fact selected(version=*)` requires a selected version. When a case has no end
+`And end-fact selected(file=*)` requires a selected file. When a case has no end
 requirements, its grade uses the route threshold alone.
 
 Use `clew evaluate --guidance` with one or more of `intent`, `intent-outcome`,

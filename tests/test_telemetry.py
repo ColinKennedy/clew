@@ -1404,3 +1404,27 @@ def test_mcp_chat_fork_span(tmp_path: Path) -> None:
     register_book(server, host.book("parent"), session_hooks=host.hooks)
     asyncio.run(server.call_tool("complete_session_fork", {"child_session_id": "child"}))
     assert "tools/call complete_session_fork" in names()
+
+
+def test_protocol_input_spans() -> None:
+    """Check the ACP form exchange and nested host authorization."""
+    from test_acp import test_acp_forms_require_explicit_support_and_keep_review_open as exercise
+
+    _EXPORTER.clear()
+    exercise()
+    assert {
+        "clew.forms.begin", "clew.forms.finish", "clew.forms.choices",
+        "clew.acp.input", "clew.acp.elicit",
+    } <= set(names())
+
+
+def test_protocol_mcp_spans(tmp_path: Path) -> None:
+    """Trace an MCP input request and a refinement progress callback."""
+    pytest.importorskip("mcp")
+    from test_protocol_integrations import test_discovery_and_form_round_trip as exercise
+    from test_protocol_integrations import test_refinement_request_progress as progress
+
+    _EXPORTER.clear()
+    exercise(tmp_path)
+    progress(tmp_path)
+    assert {"tools/call ask_plan_input", "clew.refinement.progress"} <= set(names())

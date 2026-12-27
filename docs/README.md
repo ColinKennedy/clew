@@ -7,8 +7,30 @@ The example runs in memory with no UI toolkit, model or server.
 [Set up](#set-up) → [Describe the action](#describe-the-action) →
 [Connect the driver](#connect-the-driver) → [Run it](#run-it)
 
-Already have a working driver? [Add chat and MCP](chat.md) or
-[jump to the host reference](#host-reference).
+## How Clew runs a step
+
+**Already have a Python driver? Keep it.** You can [give a chat agent
+access to Clew’s planning tools over MCP](chat.md) and still use your
+driver to run every step.
+
+A driver tells your app what to do and reads back what happened.
+This tutorial uses direct Python calls. Your driver can combine several
+calls into a single step.
+
+Suppose a walkthrough says to select **doc040** and then open its
+properties. You write that sequence once. A chat agent can ask Clew
+to run the approved plan without choosing each click itself.
+
+Clew checks the current selection. If **doc040** is already selected,
+Clew skips the click. If the user has pinned the list against selection
+changes, Clew leaves it alone. If the app accepts the click but still
+reports **doc050**, Clew keeps the step open. The app also enforces
+pins when it acts, in case a lock changed since Clew checked.
+
+In a [small chat test](../benchmarks/drivers/yaml-driver.md#what-happens-in-chat),
+asking Clew to run and verify two selections in one call took two model
+turns. Having the agent select and check each item took five. Your Python
+driver can run fully specified steps without calling a model.
 
 ## Set up
 
@@ -120,7 +142,6 @@ changes in order, checking pins before making changes. Use `step.look_target`
 to highlight what to inspect. Your app owns docking and scrolling. Before you
 show more than one widget, map every ID in the layout to a real control
 using [the widget catalog](widgets.md).
-Direct calls and MCP calls can share one driver implementation.
 
 ## Run it
 

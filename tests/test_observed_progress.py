@@ -500,3 +500,23 @@ def test_manual_progress_preserves_fact_matching(
         Fact.of("ready", shot="30", variant="v004"),
     ])
     assert bool(tools.external_update()) == ranking.fact_satisfied(requirement, evidence)
+
+
+def test_resume_form_after_wait(host: tuple[PlanTools, FakeDriver]) -> None:
+    """A declined resume form leaves the waiting plan under user control."""
+    from clew.forms import PlanForms
+
+    tools, driver = host
+    tools.session.start_plan(plan_for(
+        Step("wait", wait_for_result=True, results_in=frozenset({READY})), action("save", NOTES),
+    ))
+    tools.session.advance()
+    driver.user(add=[READY])
+    tools.external_update()
+    forms = PlanForms(tools, lambda _: [], allow_running=True)
+    pending = forms.begin("resume", "acp")
+    forms.finish("resume", "acp", pending.token, None)
+    assert not driver.executed
+    pending = forms.begin("resume", "acp")
+    forms.finish("resume", "acp", pending.token, {"value": True})
+    assert present(tools.session.state).status is not PlanStatus.OFFERED

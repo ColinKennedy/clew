@@ -119,6 +119,10 @@ selections. The [full results and method](BENCHMARKS.md#1c-optimized-a2ui-by-mod
 also cover a fourth request to generate a list. Token counts show usage.
 Actual charges depend on pricing and caching.
 
+We also compared direct Python calls with a [YAML driver prototype](benchmarks/drivers/yaml-driver.md).
+Python was faster in both apps. Both approaches saved model turns when
+Clew ran two steps in one call.
+
 ## Try a workflow in your browser
 
 Use Python 3.11 or newer, Git and [uv](https://docs.astral.sh/uv/).

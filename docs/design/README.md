@@ -2,6 +2,9 @@
 
 [Generated records](runtime-data.md) covers SQLite identity checks across creation, pauses and approval.
 
+[Should I use ACP, MCP or Python?](protocol-review.md#planning-capabilities-by-interface)
+Compare what an editor can show, what an agent can do and what the app must provide.
+
 [Durable conversations](durable-conversations.md) covers plan selection, storage,
 reopening, [read-only QML history](durable-conversations.md#read-only-qml-history),
 synchronization, [ACP](../forks.md#connect-an-acp-client), [session hooks](../forks.md#register-host-session-hooks),
@@ -24,6 +27,9 @@ the planner. We used a test app to check the results. Its data, chat
 commands and animation timings belong to that app.
 
 ## What ships today
+
+- [How Clew runs a step](../README.md#how-clew-runs-a-step) explains
+  how the app’s Python driver works with a chat agent.
 
 - [MCP plan subscriptions](../responses.md#subscribe-to-plan-changes-over-mcp)
   let clients watch the progress summary or the full plan separately.
@@ -251,7 +257,16 @@ a splitter or judge. It still required review.
   successes the median fell slightly while total time rose. The gain was
   accuracy. Instant scrolling was only a diagnostic.
 
+## Future work
+
+[Could the editor show Clew’s checklist?](protocol-review.md#future-work-for-acp-v2)
+Revisit this when ACP v2 is final.
+
 ## Other design decisions
+
+[Why we rejected the YAML driver](protocol-review.md#why-we-rejected-the-yaml-driver)
+compares the integration work, [selection times and chat token counts](../../benchmarks/drivers/yaml-driver.md)
+for two apps.
 
 [Returning to export settings](../progress.md#returning-to-export-settings)
 restores the host view while job state and execution progress stay live.

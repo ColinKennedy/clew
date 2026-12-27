@@ -102,9 +102,14 @@ dependency of its own.
 
 The example uses a small stand-in for the client's two async methods.
 In the host, pass `client.fork_session` and either `client.load_session`
-or `client.resume_session`. Supply the session ID first or by
-`session_id=`. The wrappers forward all options and return the original
-response. The fork response must have a `session_id` attribute.
+or `client.resume_session`. Use `cwd="/work"` and `session_id="chat-42"`
+so it’s clear which chat to open. The Python SDK puts the folder first
+when loading a chat and the chat ID first when resuming or forking one.
+If Clew can’t read the method’s parameter names, you must supply
+`session_id=` by name.
+
+Clew forwards your options and returns the original reply. A fork reply
+must include the new chat’s `session_id`.
 
 ```python acp_chat.py
 import asyncio
@@ -142,7 +147,7 @@ async def run(store: SQLitePlanStore) -> None:
         raise AssertionError(slot)
 
     def book(chat: str) -> PlanBook:
-        return PlanBook(unused, store=store, conversation=Conversation("artist", chat))
+        return PlanBook(unused, store=store, conversation=Conversation("user", chat))
 
     def references(parent: str, child: str) -> list[tuple[str, str]]:
         if (parent, child) != ("parent", "child"):
@@ -155,9 +160,9 @@ async def run(store: SQLitePlanStore) -> None:
     )
     fork = wrap_fork(fork_session, hooks)
     resume = wrap_resume(resume_session, hooks, lambda chat: [], display)
-    result = await fork("parent", cwd="/studio")
+    result = await fork(session_id="parent", cwd="/work")
     assert result.session_id in published
-    await resume(result.session_id, cwd="/studio")
+    await resume(session_id=result.session_id, cwd="/work")
 
 
 with TemporaryDirectory() as folder:
