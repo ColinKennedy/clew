@@ -1,4 +1,8 @@
-"""Opt-in storage for one owner's conversation. The host authenticates the owner."""
+"""Read and save plan records through the store supplied by the host.
+
+The host chooses the backend and handles any sign-in and access checks.
+ClewKit uses the supplied keys to locate records. No login is required.
+"""
 
 from __future__ import annotations
 
@@ -30,7 +34,7 @@ __all__ = [
 
 @dataclass(frozen=True)
 class Conversation:
-    """A host-supplied name within an authenticated owner's namespace."""
+    """Host-defined storage keys. The owner groups chats and is never a credential."""
 
     owner: str
     chat: str

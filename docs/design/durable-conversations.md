@@ -19,9 +19,16 @@ See [the two-client boundary](../../tests/test_workflows.py).
 
 ## Storage providers
 
+The host chooses whether to save plans, which storage provider to use and
+who can access the data. ClewKit calls the provider when a plan needs
+saving or reopening. It has no login or identity service.
+
+`Conversation(owner, chat, slot)` identifies a record. A local app can use
+`Conversation("desktop", "review")` without a login. A shared service must
+check access before supplying a key. Knowing a key proves no permission.
+
 Use `clew.persistence.SQLitePlanStore(path)` for a private database.
-A Conversation key contains the authenticated owner, chat and optional
-plan slot. A fresh token guards each write, including after deletion and
+A fresh token guards each write, including after deletion and
 recreation. A service implements PlanStore for documents and RowStore for
 partitioned reads and atomic changes. SQLite uses a composite key per
 record and removes child rows with their parent. Compression provides no
