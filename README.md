@@ -18,8 +18,7 @@ with mock or real data.
 
 Ask “Open the budget and share the latest version,” and Clew can combine
 steps from several scenarios into one plan. It can match familiar requests
-locally without a model call. Your app or AI fills any gaps. Clew checks
-the result before continuing. It can also [save your place](docs/README.md#host-integration-checklist)
+locally without a model call. It can also [save your place](docs/README.md#host-integration-checklist)
 and [ask before sharing twice](docs/getting_started.md#ask-before-repeating-an-action).
 
 Run the same scenarios as [automated tests](docs/testing.md) with pytest or unittest
@@ -66,12 +65,32 @@ steps:
     action: file_list/row[<file>]
 ```
 
-For “Open Budget,” your app selects `file_list/row[Budget]`. Clew checks
-that the selected file is `Budget`.
+Each row in `Examples` is a test case. The `file` column supplies a value
+for `<file>`, so this case selects `file_list/row[Budget]` and checks that
+`Budget` is selected. At runtime, your app can supply any valid file ID.
 
 </details>
 
 [Run the demo](#try-a-workflow-in-your-browser) · [Add Clew to your app](docs/README.md) · [See the benchmarks](#what-does-it-save)
+
+## How Clew works alongside A2UI
+
+Designers decide how a workflow looks and feels. Developers connect it
+to real controls, data and permissions. AI can use tools like A2UI to
+create an interface for the parts nobody anticipated.
+
+Suppose you open the budget yourself while the plan is active. When your
+app [reports the change](docs/README.md#follow-work-done-outside-the-plan),
+Clew can check off that step automatically, even if you never clicked
+**Next**. You can use any layout and take a detour at any time. A detour
+pauses tracking. When you resume, Clew checks what’s on screen and adapts
+the next step to your layout, respecting pinned controls.
+
+Say you ask to share the budget with “the team,” but three groups match.
+Clew can report the missing recipient selection to your app through the
+[`GapFiller` API](src/clew/plugins.py). Your AI assistant could use A2UI
+to show a group picker. You choose the recipients, and Clew checks the
+selection before continuing.
 
 ## What does it save?
 
