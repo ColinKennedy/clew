@@ -24,3 +24,5 @@ To test one model or your own plugin directly: `clew bench CASES SCENARIOS --ind
 The A2UI-vs-clewkit latency script (needs Qt) is `host/benchmarks/latency.py`.
 
 End-to-end statistics (A2UI, Claude splitter, local splitter on CPU and GPU): `python benchmarks/e2e_stats.py benchmarks/results/e2e --output benchmarks/results/e2e/stats.md`. The inputs are the `latency.py` result files in `results/e2e/`.
+
+A2UI routes by model (full session, slim session, A2UI Express, app-built UI): `python benchmarks/a2ui_stats.py benchmarks/results/e2e/a2ui-variants.json --output benchmarks/results/e2e/a2ui-variants.md`. The input comes from `host/benchmarks/a2ui_matrix.py`, which needs Qt and a signed-in Claude agent.

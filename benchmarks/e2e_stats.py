@@ -1,7 +1,7 @@
 """Summarise host/benchmarks/latency.py result files into one statistics table.
 
 Usage: python benchmarks/e2e_stats.py benchmarks/results/e2e -o benchmarks/results/e2e/stats.md
-Rows: A2UI alone, clewkit + Claude splitter (live.json), clewkit + local model on CPU/GPU
+Rows: Agent with A2UI tools, clewkit + Claude splitter (live.json), clewkit + local model on CPU/GPU
 (live-localsplit-*.json, split into first request after server start and steady state).
 """
 
@@ -42,7 +42,7 @@ def load(path: Path) -> dict:
 def rows(folder: Path) -> list[dict]:
     out = []
     live = load(folder / "live.json")["runs"]
-    out.append(_row("A2UI alone", [r for r in live if r["mode"] == "a2ui"]))
+    out.append(_row("Agent with A2UI tools", [r for r in live if r["mode"] == "a2ui"]))
     out.append(_row("clewkit + Claude splitter", [r for r in live if r["mode"] == "clew"]))
     for dev in ("cpu", "gpu"):
         runs = load(folder / f"live-localsplit-{dev}.json")["runs"]

@@ -1,0 +1,115 @@
+"""Summarise host/benchmarks/a2ui_matrix.py results: A2UI route timings with a column per model.
+
+Usage: python benchmarks/a2ui_stats.py benchmarks/results/e2e/a2ui-variants.json -o OUTPUT.md
+Values are medians over the attempts that passed. The first table shows how many did.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import statistics
+from collections.abc import Callable
+from pathlib import Path
+from types import MappingProxyType
+
+ROUTES = MappingProxyType(
+    {
+        "a2ui": "Full session, A2UI JSON",
+        "a2ui-slim": "Slim session, A2UI JSON",
+        "a2ui-express": "Slim session, A2UI Express",
+        "a2ui-macros": "Slim session, app-built UI",
+    }
+)
+_LIST_TURN = 3  # the fourth message asks for a list of shots; the first three select a record
+
+
+def _total_wait(run: dict) -> float:
+    return sum(turn["seconds"] for turn in run["turns"])
+
+
+def _selection_wait(run: dict) -> float:
+    return sum(turn["seconds"] for turn in run["turns"][:_LIST_TURN])
+
+
+def _selection_tokens(run: dict) -> float:
+    return sum(
+        prompt["usage"]["total_tokens"]
+        for turn in run["turns"][:_LIST_TURN]
+        for prompt in turn["ai_usage"]
+    )
+
+
+def _wait_after_ui(run: dict) -> float:
+    return sum(turn["seconds"] - turn["last_ui_s"] for turn in run["turns"])
+
+
+def _output_tokens(run: dict) -> float:
+    return run["tokens_reported"]["output_tokens"]
+
+
+METRICS: tuple[tuple[str, Callable[[dict], float], str], ...] = (
+    ("Total wait, all four turns", _total_wait, "{:.1f} s"),
+    ("Total wait, the three selections", _selection_wait, "{:.1f} s"),
+    ("List turn: list appears", lambda run: run["turns"][_LIST_TURN]["last_ui_s"], "{:.1f} s"),
+    (
+        "List turn: chat control returns",
+        lambda run: run["turns"][_LIST_TURN]["seconds"],
+        "{:.1f} s",
+    ),
+    ("Chat still locked after the UI is ready, all four turns", _wait_after_ui, "{:.1f} s"),
+    ("Total tokens, all four turns", lambda run: run["total_tokens"], "{:,.0f}"),
+    ("Total tokens, the three selections", _selection_tokens, "{:,.0f}"),
+    ("Output tokens, all four turns", _output_tokens, "{:,.0f}"),
+    ("Estimated cost, all four turns", lambda run: run["cost_usd"], "${:.4f}"),
+)
+
+
+def _table(title: str, models: tuple[str, ...], cell: Callable[[str, str], str]) -> str:
+    rows = (
+        f"| {label} | " + " | ".join(cell(mode, model) for model in models) + " |"
+        for mode, label in ROUTES.items()
+    )
+    lines = [
+        f"### {title}",
+        "",
+        "| Route | " + " | ".join(models) + " |",
+        "|---" + "|---:" * len(models) + "|",
+        *rows,
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def markdown(report: dict) -> str:
+    """One Markdown table per metric. A route with no passing attempt on a model shows "-"."""
+    runs = report["runs"]
+    models = tuple(dict.fromkeys(run["model"] for run in runs))
+
+    def select(mode: str, model: str) -> list[dict]:
+        return [run for run in runs if run["mode"] == mode and run["model"] == model]
+
+    def passed(mode: str, model: str) -> str:
+        group = select(mode, model)
+        return f"{sum(run['passed'] for run in group)} / {len(group)}"
+
+    def median(measure: Callable[[dict], float], style: str) -> Callable[[str, str], str]:
+        def cell(mode: str, model: str) -> str:
+            values = [measure(run) for run in select(mode, model) if run["passed"]]
+            return style.format(statistics.median(values)) if values else "-"
+
+        return cell
+
+    tables = [_table("Attempts passed", models, passed)]
+    tables += [_table(title, models, median(measure, style)) for title, measure, style in METRICS]
+    return "\n".join(tables)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("report", type=Path)
+    parser.add_argument("-o", "--output", type=Path)
+    args = parser.parse_args()
+    text = markdown(json.loads(args.report.read_text(encoding="utf-8")))
+    print(text)
+    if args.output:
+        args.output.write_text(text, encoding="utf-8")
