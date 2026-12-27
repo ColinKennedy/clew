@@ -8,6 +8,7 @@ from clew.storage_cli import storage_main
 
 
 def test_plugin():
+    """Forward provider flags and nested storage commands to their handler."""
     calls = []
 
     def studio(parser):
@@ -28,6 +29,7 @@ def test_plugin():
 
 
 def test_storage(tmp_path, capsys):
+    """Reject invalid storage edits and protect private record contents."""
     path = str(tmp_path / "test.db")
     store = SQLitePlanStore(path)
     key = Conversation("user", "chat", "P")
@@ -49,6 +51,7 @@ def test_storage(tmp_path, capsys):
 
 
 def test_plugin_boundaries(monkeypatch):
+    """Isolate unavailable providers and enforce provider argument requirements."""
     from types import SimpleNamespace
 
     def missing():
@@ -73,6 +76,7 @@ def test_plugin_boundaries(monkeypatch):
 
 
 def test_scoped_desktop_inspection(tmp_path, capsys):
+    """Limit desktop inspection to the selected storage scope."""
     from test_durable_plans import CHAT, FakeDriver, durable_book, fresh
 
     path = tmp_path / "mixed.db"
@@ -86,6 +90,7 @@ def test_scoped_desktop_inspection(tmp_path, capsys):
 
 
 def test_provider_failure_does_not_print_credentials(capsys):
+    """Keep credentials out of provider failure messages."""
     def fail(args):
         raise RuntimeError("secret-token")
 

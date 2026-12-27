@@ -28,6 +28,7 @@ def _user_folder(tmp_path: Path, name: str = "mine") -> Path:
 
 
 def test_one_folder_is_indexed_in_memory_and_writes_nothing(tmp_path: Path) -> None:
+    """Build a searchable in-memory library without modifying its directory."""
     folder = tmp_path / "dev"
     shutil.copytree(FIXTURES, folder)
     before = sorted(p.name for p in folder.rglob("*"))
@@ -39,6 +40,7 @@ def test_one_folder_is_indexed_in_memory_and_writes_nothing(tmp_path: Path) -> N
 
 
 def test_prebuilt_index_is_used_when_it_matches(tmp_path: Path) -> None:
+    """Reuse a prebuilt index only when it matches the source."""
     index_dir = SearchIndex.build(load_library(FIXTURES)).save(tmp_path / "db")
     libraries = load_libraries(FIXTURES, index_dir)
     assert libraries.index is not None
@@ -46,6 +48,7 @@ def test_prebuilt_index_is_used_when_it_matches(tmp_path: Path) -> None:
 
 
 def test_two_sources_merge_and_a_clash_keeps_both(tmp_path: Path) -> None:
+    """Keep both scenarios when merged sources share a name."""
     mine = _user_folder(tmp_path)
     libraries = load_libraries(FIXTURES, mine)
     clash = next(iter(load_library(FIXTURES)))
@@ -60,6 +63,7 @@ def test_two_sources_merge_and_a_clash_keeps_both(tmp_path: Path) -> None:
 
 
 def test_prebuilt_index_plus_user_folder_search_finds_both(tmp_path: Path) -> None:
+    """Search indexed and user-authored scenarios together."""
     index_dir = SearchIndex.build(load_library(FIXTURES)).save(tmp_path / "db")
     libraries = load_libraries(FIXTURES, index_dir, _user_folder(tmp_path))
     assert libraries.index is not None
@@ -71,6 +75,7 @@ def test_prebuilt_index_plus_user_folder_search_finds_both(tmp_path: Path) -> No
 
 
 def test_a_renamed_folder_does_not_use_a_stale_index(tmp_path: Path) -> None:
+    """Invalidate the index when the source directory changes identity."""
     mine = _user_folder(tmp_path)
     own_index = SearchIndex.build(load_library(mine)).save(tmp_path / "mine_db")
     libraries = load_libraries(FIXTURES, mine, own_index)
@@ -79,6 +84,7 @@ def test_a_renamed_folder_does_not_use_a_stale_index(tmp_path: Path) -> None:
 
 
 def test_bad_paths_are_reported(tmp_path: Path) -> None:
+    """Identify invalid library paths at load time."""
     with pytest.raises(ValueError, match="neither"):
         load_libraries(tmp_path / "missing")
     index_dir = SearchIndex.build(load_library(FIXTURES)).save(tmp_path / "db")
@@ -88,6 +94,7 @@ def test_bad_paths_are_reported(tmp_path: Path) -> None:
 
 
 def test_a_stale_index_says_how_to_fix_it(tmp_path: Path, capsys) -> None:
+    """Explain how to rebuild an outdated search index."""
     from clew.cli import main
 
     folder = _user_folder(tmp_path)
@@ -101,6 +108,7 @@ def test_a_stale_index_says_how_to_fix_it(tmp_path: Path, capsys) -> None:
 
 
 def test_planner_from_paths_finds_a_users_scenario(tmp_path: Path) -> None:
+    """Find user-authored scenarios through the path-based planner."""
     from clew import ObservedState, Planner
 
     planner = Planner.from_paths(FIXTURES, _user_folder(tmp_path))
@@ -109,6 +117,7 @@ def test_planner_from_paths_finds_a_users_scenario(tmp_path: Path) -> None:
 
 
 def test_session_swaps_planner_only_when_idle(tmp_path: Path) -> None:
+    """Prevent planner replacement from disrupting an active session."""
     from clew import Planner
     from clew.plugins import GapFiller, GapFillResult
     from clew.session import Session

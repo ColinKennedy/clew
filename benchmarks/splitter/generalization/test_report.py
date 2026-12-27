@@ -14,6 +14,7 @@ from .timing import paired_timing, slowdowns
 
 
 def test_skip_needs_a_real_task_in_the_expected_state():
+    """Verify the task exists and already has the desired state before skipping it."""
     pick, send = "update_task/pick-task", "submit_task/send-task-for-review"
     request = SimpleNamespace(group="archive", accepted=((pick,), (send,)))
     before = {"state": {"selection": {}}}
@@ -37,6 +38,7 @@ def test_skip_needs_a_real_task_in_the_expected_state():
 
 
 def test_skip_can_reuse_a_selection_made_in_the_same_request():
+    """Reuse a selection established earlier in the same request."""
     select, pick = "submit_task/choose-animation-task", "update_task/pick-task"
     start = "update_task/start-task"
     request = SimpleNamespace(group="archive", accepted=((select,), (start,)))
@@ -52,6 +54,7 @@ def test_skip_can_reuse_a_selection_made_in_the_same_request():
 
 
 def test_skip_checks_the_project_and_the_actual_list_of_shots():
+    """Check project membership and actual shot availability before skipping."""
     choose, show = "browse_project/choose-project", "browse_project/inspect-shot-list"
     request = SimpleNamespace(group="archive", accepted=((show,),))
     before = {"state": {"selection": {"project": "ORBIT"}}}
@@ -72,6 +75,7 @@ def test_skip_checks_the_project_and_the_actual_list_of_shots():
 
 
 def test_production_comparison_does_not_trade_a_lost_case_for_a_gain():
+    """Reject regressions even when new successes improve the total."""
     def outcome(name, grade):
         return dict(group="prior", suite="", case=name, request=name, supported=True, grade=grade)
 
@@ -96,6 +100,7 @@ def trial(case, old, new, before=10, after=15):
 
 
 def test_measure_finished_actions_separately_from_new_successes_and_refusals():
+    """Count completed actions independently of whole-request outcomes."""
     rows = [
         trial("A", "exact", "exact"),
         trial("B", "satisfied", "satisfied", 40, 50),
@@ -116,6 +121,7 @@ def test_measure_finished_actions_separately_from_new_successes_and_refusals():
 
 
 def test_both_relative_and_absolute_time_limits_apply():
+    """Enforce both absolute and relative performance limits."""
     local = {
         "matcher_ms": {
             "without_questions": dict(median=0.1, p90=3),
@@ -132,6 +138,7 @@ def test_both_relative_and_absolute_time_limits_apply():
 
 
 def test_second_comparison_requires_both_orders_and_the_same_outcome():
+    """Compare both execution orders and require identical outcomes."""
     cases = []
     wall = []
     for i in range(159):
@@ -155,6 +162,7 @@ def test_second_comparison_requires_both_orders_and_the_same_outcome():
 
 
 def test_repeated_play_may_change_time_but_not_a_reply():
+    """Allow timing variation across runs while requiring stable replies."""
     rows = [trial("A", "exact", "exact")]
     second = deepcopy(rows)
     second[0]["methods"]["all"]["ms"] = 123
@@ -165,6 +173,7 @@ def test_repeated_play_may_change_time_but_not_a_reply():
 
 
 def test_a_gain_cannot_offset_a_wrong_action():
+    """Block a wrong action even when other requests improve."""
     good = dict(
         supported=True,
         methods={m: dict(grade="exact" if m == "all" else "deferred") for m in METHODS},
@@ -178,6 +187,7 @@ def test_a_gain_cannot_offset_a_wrong_action():
 
 
 def test_different_shots_can_exercise_the_same_command():
+    """Exercise one command on different shots."""
     results = rewrite_evidence(
         [
             dict(

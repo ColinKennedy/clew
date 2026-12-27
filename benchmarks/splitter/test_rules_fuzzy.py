@@ -33,6 +33,7 @@ class Grammar(unittest.TestCase):
     ]
 
     def test_slips(self):
+        """Recover command boundaries despite common typing slips."""
         for text, want in self.CASES:
             with self.subTest(text):
                 self.assertEqual(new.split(text), want)
@@ -43,6 +44,7 @@ class Verbs(unittest.TestCase):
     library do not."""
 
     def test_library_nouns_do_not_split(self):
+        """Avoid treating a known noun as the start of another action."""
         for text in (
             "Look at the shot description and frame range",
             "Open shot sh0010 and sh0100 and sh0200",
@@ -53,6 +55,7 @@ class Verbs(unittest.TestCase):
                 self.assertEqual(len(new.split(text)), 1)
 
     def test_library_verbs_split(self):
+        """Recognize a new clause beginning with an authored verb."""
         self.assertEqual(
             new.split("open shot sh0040 and play it and check the job monitor"),
             ["open shot sh0040", "play it", "check the job monitor"],
@@ -60,12 +63,14 @@ class Verbs(unittest.TestCase):
 
     @unittest.skipUnless(HAVE_LEXICON, "needs lemminflect for verbs the library does not use")
     def test_unsupported_verbs_split(self):
+        """Separate unsupported actions so they can be refused independently."""
         self.assertEqual(
             new.split("print the shot list and approve the take then export the notes"),
             ["print the shot list", "approve the take", "export the notes"],
         )
 
     def test_real_noun_after_next_is_not_a_clause(self):
+        """Keep a noun following next within its original clause."""
         self.assertEqual(
             new.split("open the next shot then play it"), ["open the next shot", "play it"]
         )
@@ -82,11 +87,13 @@ class AgainstVersionOne(unittest.TestCase):
     ]
 
     def test_same_answers_on_clean_text(self):
+        """Preserve the clean-input behavior of the original splitter."""
         for text in self.TEXTS:
             with self.subTest(text):
                 self.assertEqual(new.split(text), old.split(text))
 
     def test_pieces_are_cut_from_the_input(self):
+        """Return spans from the user's text without inventing wording."""
         for text in (
             "umway openway otshay sh0040",
             "Openshot sh0040 and print it",
@@ -107,6 +114,7 @@ class RealWordSlips(unittest.TestCase):
     fit."""
 
     def test_pronoun_slot(self):  # "I men" -> "I mean"; "Cold you" -> "Could you"
+        """Recognize misspelled conversational corrections and polite requests."""
         self.assertEqual(
             new.split("Read the notes, I men, add a review note about lighting"),
             ["add a review note about lighting"],
@@ -117,6 +125,7 @@ class RealWordSlips(unittest.TestCase):
         )
 
     def test_preposition_slip_is_not_a_new_command(self):  # "sh0040 form the" -> "from"
+        """Avoid splitting a clause at a misspelled preposition."""
         self.assertEqual(
             new.split(
                 "Dont print the shot list, bring up the details for sh0040 form the "
@@ -133,12 +142,14 @@ class RealWordSlips(unittest.TestCase):
         )
 
     def test_bare_slip_of_a_library_noun_is_not_a_clause(self):  # "next shoot" -> "next shot"
+        """Keep a misspelled library noun within the current action."""
         self.assertEqual(
             new.split("open thee neext shoot, then check the jov monitro"),
             ["open thee neext shoot", "check the jov monitro"],
         )
 
     def test_clean_text_is_untouched(self):
+        """Pass correctly spelled requests through without edits."""
         for text, want in (
             ("Read the notes, I mean, add a review note", ["add a review note"]),
             ("Could you open shot sh0040", ["open shot sh0040"]),
@@ -149,6 +160,7 @@ class RealWordSlips(unittest.TestCase):
                 self.assertEqual(new.split(text), want)
 
     def test_take_back_survives_a_slip_in_instead(self):
+        """Honor a replacement command even when instead is misspelled."""
         self.assertEqual(
             new.split("Dont print the shot list, bring up the details inswtead"),
             ["bring up the details"],

@@ -12,6 +12,7 @@ FIXTURES = Path(__file__).parent / "fixtures" / "good"
 
 
 def test_discovery_expands_each_row_and_matrix():
+    """Collect each example row and matrix combination as a distinct case."""
     attempts = discover_agent_tests(FIXTURES)
     assert len(attempts) == 18
     assert [a.guidance for a in attempts[:6]] == list(Guidance)
@@ -38,6 +39,7 @@ def test_discovery_expands_each_row_and_matrix():
 
 
 def test_plugin_collect_and_select(pytester, monkeypatch):
+    """Allow individual scenarios to be discovered and selected through pytest."""
     monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
     pytester.makeconftest('pytest_plugins = ["clew.pytest_plugin"]')
     pytester.makepyfile(

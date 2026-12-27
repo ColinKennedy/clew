@@ -30,6 +30,7 @@ def payload_size(store):
 
 
 def test_migration_preserves_old_source_and_reduces_identical_payload(tmp_path):
+    """Keep the old database intact and shrink repeated payloads during migration."""
     old = legacy_store(tmp_path / "old.db")
     fresh(old).session.start_plan(plan(*([OPEN] * 20)), auto_run=True)
     saved = old.load(CHAT)
@@ -47,6 +48,7 @@ def test_migration_preserves_old_source_and_reduces_identical_payload(tmp_path):
 
 
 def test_partition_does_not_mutate_snapshots(tmp_path):
+    """Partition a snapshot without modifying the caller's data."""
     store = SQLitePlanStore(tmp_path / "plans.db")
     tools = fresh(store)
     tools.configure_auto_run(0)
@@ -63,6 +65,7 @@ def test_partition_does_not_mutate_snapshots(tmp_path):
 
 @pytest.mark.parametrize("extra", [False, True])
 def test_reject_truncated_and_trailing_data(tmp_path, extra):
+    """Reject incomplete records and unexpected bytes after a record."""
     store = SQLitePlanStore(tmp_path / "plans.db")
     store.save(CHAT, "{}", None)
     with store.connection() as db:

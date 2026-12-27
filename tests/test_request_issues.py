@@ -13,6 +13,7 @@ from test_phrases import PICK, PLAY, SCREEN, planner, resolve
 
 
 def test_keep_the_entire_conditional_request():
+    """Preserve the condition when handing off a compound request."""
     text = "open song Ab3 then play the preview if approved"
     driver = FakeDriver(SCREEN)
     p = planner(PICK, PLAY, check=resolve)
@@ -28,6 +29,7 @@ def test_keep_the_entire_conditional_request():
 
 @pytest.mark.parametrize(("song", "album"), [("Ab4", "collection-A"), ("Ab3", "wrong")])
 def test_failed_child_keeps_only_the_relevant_context(song, album):
+    """Limit failure details to the context needed to repair that child."""
     source = "qml:src/Songs.qml#music"
     pick = replace(PICK, action_target=Target("music", "song[<song>]", source))
     p = planner(pick, PLAY, check=resolve)
@@ -43,6 +45,7 @@ def test_failed_child_keeps_only_the_relevant_context(song, album):
 
 
 def test_host_approved_duplicate_names_never_auto_select():
+    """Ask which record to use when approved names collide."""
     def duplicate(match: PhraseMatch, state: ObservedState) -> PhraseResolution:
         if match.values.get("song") == "Echo":
             return PhraseResolution(
@@ -66,6 +69,7 @@ def test_host_approved_duplicate_names_never_auto_select():
 
 
 def test_only_the_next_choice_is_actionable():
+    """Allow only the first unresolved choice to change the plan."""
     driver = FakeDriver(ObservedState(visible=frozenset({"songs"})))
     session = empty_session(driver, Chooser(driver))
     [first] = request_issues(session.propose(REQUEST).plan)

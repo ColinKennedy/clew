@@ -120,6 +120,7 @@ def check_screen(ui, observed, state, *, replay):
 
 @pytest.mark.parametrize("case", APP_SUCCESSES, ids=itemgetter("case"))
 def test_request_executes(app, case):
+    """Execute the matched host route and verify the requested result."""
     UiDriver = host_module("integration.drivers").UiDriver
     call_workflow = host_module("integration.drivers").call_workflow
     read_answer = host_module("integration.phrases").read_answer
@@ -158,12 +159,14 @@ def test_request_executes(app, case):
 
 @pytest.mark.parametrize("case", REFUSALS, ids=itemgetter("case"))
 def test_request_stops_before_execution(app, case):
+    """Stop unsupported requests before the host performs any action."""
     _, engines = app
     check_refusal(engines.refusal, case["request"], initial(case))
 
 
 @pytest.mark.parametrize("case", SUPPORTED, ids=itemgetter("case"))
 def test_modifiers_stop_before_execution(app, case):
+    """Prevent unsupported qualifiers from being dropped during execution."""
     _, engines = app
     for unsafe in modifiers(case["request"]):
         check_refusal(engines.refusal, unsafe, initial(case))
@@ -171,6 +174,7 @@ def test_modifiers_stop_before_execution(app, case):
 
 @pytest.mark.parametrize("case", REWRITES, ids=itemgetter("case"))
 def test_rewrite_resolves_with_app_records(app, case):
+    """Resolve rewritten requests against real application records."""
     _, engines = app
     expected = OUTCOMES[case["outcome"]]
     plan = engines.success.plan_request(case["request"], initial(case))
@@ -207,6 +211,7 @@ def test_live_scenarios_open_latest_for_the_chosen_shot(app):
 
 
 def test_first_request_for_a_named_shots_latest_version_uses_the_right_record(app):
+    """Open the named shot's latest version on the first request."""
     DataService = host_module("data").DataService
     UiDriver = host_module("integration.drivers").UiDriver
     call_workflow = host_module("integration.drivers").call_workflow
@@ -290,6 +295,7 @@ def run_numbered_shots(dataset, planner, project, codes, with_notes):
 
 @pytest.mark.parametrize("with_notes", [False, True], ids=["shots", "notes"])
 def test_raw_numbered_shots_reach_the_app_without_chat_rewriting(app, with_notes):
+    """Resolve numeric shot references without relying on chat preprocessing."""
     DataService = host_module("data").DataService
     ResolvePhrase = host_module("integration.phrases").ResolvePhrase
 

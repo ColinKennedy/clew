@@ -14,6 +14,7 @@ FIXTURES = Path(__file__).parent / "fixtures" / "good"
 
 
 def test_discover_scenarios_and_each_outline_example():
+    """Discover plain scenarios and individual outline rows."""
     cases = discover_scenario_tests(FIXTURES)
     assert [case.id for case in cases] == [
         "plain",
@@ -29,6 +30,7 @@ def test_discover_scenarios_and_each_outline_example():
     ids=lambda case: case.id,
 )
 def test_outline_example(case: ScenarioTest) -> None:
+    """Replay each outline row with its own bindings."""
     bindings = case.example_bindings
     state = ObservedState(
         visible=case.scenario.start,
@@ -52,6 +54,7 @@ def test_outline_example(case: ScenarioTest) -> None:
 
 
 def test_unittest_load_tests_reports_each_result():
+    """Report separate scenario results through unittest discovery."""
     module = ModuleType("scenario_tests")
     module.load_tests = lambda *_: unittest_suite(
         discover_scenario_tests(FIXTURES), lambda case: case.replay(FakeDriver())

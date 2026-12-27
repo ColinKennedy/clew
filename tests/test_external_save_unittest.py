@@ -62,6 +62,7 @@ class TextureHost:
 
 class ExternalSaveTest(TestCase):
     def test_authored_requirement_waits_for_photoshop_save(self) -> None:
+        """Wait for the Photoshop save required by the scenario."""
         for source in ("poll", "sse", "button"):
             for auto_continue in (False, True):
                 with (
@@ -134,6 +135,7 @@ class ExternalSaveTest(TestCase):
         self.assertEqual(host.registered, ["chair-v2"])
 
     def test_skip_wait_rechecks_downstream_requirements(self) -> None:
+        """Recheck downstream requirements even when the wait can be skipped."""
         for outcome in (
             "independent", "already-indexed", "curated", "recover", "ask", "unverified", "wait",
             "defer",

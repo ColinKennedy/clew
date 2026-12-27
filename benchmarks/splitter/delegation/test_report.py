@@ -6,6 +6,7 @@ from .report import compare, split_decisions
 
 
 def test_keeps_successes_even_when_total_goes_up():
+    """Retain individual successes when aggregate counts change."""
     old = [{"case": n, "grade": g} for n, g in enumerate(["exact", "deferred", "deferred"])]
     new = [{"case": n, "grade": g} for n, g in enumerate(["deferred", "exact", "exact"])]
     with pytest.raises(ValueError, match="Lost success"):
@@ -13,6 +14,7 @@ def test_keeps_successes_even_when_total_goes_up():
 
 
 def test_checks_observations_and_order():
+    """Require the expected observations in the order the user requested."""
     original = {"request": "read", "initial": "A", "grade": "exact", "selection": "A"}
     for change in (
         {"initial": "B"},
@@ -27,6 +29,7 @@ def test_checks_observations_and_order():
 
 
 def test_stops_and_successes_are_counted_separately():
+    """Report stopped workflows separately from completed ones."""
     stopped = {"case": 1, "grade": "stopped"}
     missed = {"case": 2, "grade": "deferred"}
     result = compare([stopped, missed], [stopped, dict(missed, grade="exact")], ("case",))
@@ -37,6 +40,7 @@ def test_stops_and_successes_are_counted_separately():
 
 
 def test_distinguish_a_split_from_an_unresolved_gap():
+    """Distinguish incorrect splitting from a correctly identified gap."""
     case = {"request": "choose a song", "test": "targeted", "supported": True}
     row = dict(case, before="missed", after="completed")
     before = dict(case, decision="itemizer")

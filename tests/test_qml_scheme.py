@@ -87,24 +87,29 @@ def app(tmp_path: Path) -> Path:
 
 
 def test_widget_alone_resolves(app: Path) -> None:
+    """Resolve a QML widget without requiring an element."""
     assert _scheme(app).check("qml:qml/Panels.qml#shot_list") == []
 
 
 def test_element_declared_in_the_widgets_own_file(app: Path) -> None:
+    """Find a control declared in its widget's own file."""
     assert _scheme(app).check("qml:qml/Panels.qml#shot_list/filter") == []
 
 
 def test_element_inherited_from_the_base_type(app: Path) -> None:
+    """Resolve a control inherited from a QML base type."""
     assert _scheme(app).check("qml:qml/Panels.qml#shot_list/row") == []
     assert _scheme(app).check("qml:qml/Panels.qml#notes/row") == []
 
 
 def test_element_key_in_brackets_is_ignored_by_the_check(app: Path) -> None:
+    """Ignore runtime row keys when validating a declared element."""
     assert _scheme(app).check("qml:qml/Panels.qml#shot_list/row[<shot>]") == []
     assert _scheme(app).check("qml:qml/Panels.qml#shot_list/row[latest]") == []
 
 
 def test_another_widgets_element_does_not_leak(app: Path) -> None:
+    """Keep one widget's elements out of another widget's namespace."""
     found = _scheme(app).check("qml:qml/Panels.qml#notes/filter")
     assert len(_errors(found)) == 1
     assert "filter" in found[0].message and "notes" in found[0].message
@@ -112,6 +117,7 @@ def test_another_widgets_element_does_not_leak(app: Path) -> None:
 
 
 def test_multi_level_base_chain(tmp_path: Path) -> None:
+    """Follow multiple levels of QML inheritance."""
     _write(
         tmp_path,
         {
@@ -126,18 +132,21 @@ def test_multi_level_base_chain(tmp_path: Path) -> None:
 
 
 def test_deeper_path_checks_only_the_first_element_segment(app: Path) -> None:
+    """Validate the first declared control in a deeper runtime path."""
     # Matches clew's catalog rule: ``panel/tabs/first`` needs element ``tabs``.
     assert _scheme(app).check("qml:qml/Panels.qml#shot_list/filter/anything") == []
     assert len(_errors(_scheme(app).check("qml:qml/Panels.qml#shot_list/nope/anything"))) == 1
 
 
 def test_several_widgets_in_one_file_stay_separate(app: Path) -> None:
+    """Resolve widgets independently even when they share a QML file."""
     scheme = _scheme(app)
     assert scheme.check("qml:qml/Panels.qml#shot_list/filter") == []
     assert scheme.check("qml:qml/Panels.qml#notes/input") == []
 
 
 def test_elements_declared_in_place_without_a_separate_type(tmp_path: Path) -> None:
+    """Recognize inline controls without separate component files."""
     _write(
         tmp_path,
         {
@@ -156,12 +165,14 @@ Item {
 
 
 def test_same_element_name_in_different_widgets_is_fine(app: Path) -> None:
+    """Allow separate widgets to reuse an element name."""
     assert _scheme(app).lint_file("qml/Panels.qml") == []
     assert _scheme(app).lint_file("qml/ShotList.qml") == []
     assert _scheme(app).lint_file("qml/NotesPanel.qml") == []
 
 
 def test_delegate_inside_repeater_counts_as_an_element(tmp_path: Path) -> None:
+    """Find addressable controls inside repeater delegates."""
     _write(
         tmp_path,
         {
@@ -180,6 +191,7 @@ Item {
 
 
 def test_file_only_target_has_no_widget_to_check(app: Path) -> None:
+    """Accept a file-only QML reference without attempting widget lookup."""
     assert _scheme(app).check("qml:qml/Panels.qml") == []
 
 
@@ -187,12 +199,14 @@ def test_file_only_target_has_no_widget_to_check(app: Path) -> None:
 
 
 def test_missing_file(app: Path) -> None:
+    """Identify missing QML source files."""
     found = _scheme(app).check("qml:qml/Nope.qml#shot_list")
     assert [d.severity for d in found] == ["error"]
     assert found[0].message == "qml:qml/Nope.qml not found"
 
 
 def test_unknown_widget_suggests_the_closest_name(app: Path) -> None:
+    """Suggest a close widget name when the requested one is misspelled."""
     found = _scheme(app).check("qml:qml/Panels.qml#shot_lst")
     assert len(found) == 1 and found[0].severity == "error"
     assert 'no widget "shot_lst" in qml/Panels.qml' in found[0].message
@@ -200,11 +214,13 @@ def test_unknown_widget_suggests_the_closest_name(app: Path) -> None:
 
 
 def test_unknown_widget_with_nothing_close_gives_no_suggestion(app: Path) -> None:
+    """Avoid misleading suggestions when no widget name is close."""
     found = _scheme(app).check("qml:qml/Panels.qml#zzzzzz")
     assert "did you mean" not in found[0].message
 
 
 def test_empty_fragment_is_an_error(app: Path) -> None:
+    """Reject a QML target with an empty widget fragment."""
     assert len(_errors(_scheme(app).check("qml:qml/Panels.qml#"))) == 1
     assert len(_errors(_scheme(app).check("qml:qml/Panels.qml#/row"))) == 1
 
@@ -212,17 +228,20 @@ def test_empty_fragment_is_an_error(app: Path) -> None:
 def test_path_is_resolved_from_the_project_root_not_the_working_directory(
     app: Path, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Resolve relative QML paths from the project regardless of working directory."""
     elsewhere = tmp_path_factory.mktemp("elsewhere")
     monkeypatch.chdir(elsewhere)
     assert _scheme(app).check("qml:qml/Panels.qml#shot_list") == []
 
 
 def test_no_git_repository_is_needed_or_consulted(app: Path) -> None:
+    """Keep source checks usable outside a Git checkout."""
     assert not (app / ".git").exists()
     assert _scheme(app).check("qml:qml/Panels.qml#shot_list") == []
 
 
 def test_path_cannot_escape_the_project_root(app: Path, tmp_path_factory) -> None:
+    """Reject references that leave the declared project directory."""
     outside = tmp_path_factory.mktemp("outside")
     _write(outside, {"Evil.qml": 'import QtQuick\nItem { Item { objectName: "w" } }\n'})
     for target in (
@@ -235,6 +254,7 @@ def test_path_cannot_escape_the_project_root(app: Path, tmp_path_factory) -> Non
 
 
 def test_windows_separators_are_accepted_and_reported_with_forward_slashes(app: Path) -> None:
+    """Normalize Windows separators in portable QML diagnostics."""
     assert _scheme(app).check("qml:qml\\Panels.qml#shot_list") == []
     found = _scheme(app).check("qml:qml\\Gone.qml#x")
     assert "\\" not in str(found[0])
@@ -244,6 +264,7 @@ def test_windows_separators_are_accepted_and_reported_with_forward_slashes(app: 
 
 
 def test_non_literal_object_name_is_an_error_at_its_line(tmp_path: Path) -> None:
+    """Report a nonliteral object name at the declaration line."""
     _write(
         tmp_path,
         {
@@ -266,11 +287,13 @@ Item {
 
 
 def test_single_quoted_literal_is_still_a_literal(tmp_path: Path) -> None:
+    """Accept single-quoted literal names during QML inspection."""
     _write(tmp_path, {"qml/P.qml": "import QtQuick\nItem { Item { objectName: 'w' } }\n"})
     assert _scheme(tmp_path).check("qml:qml/P.qml#w") == []
 
 
 def test_duplicate_widget_reports_every_location(tmp_path: Path) -> None:
+    """Report every location involved in a duplicate widget name."""
     _write(
         tmp_path,
         {
@@ -295,6 +318,7 @@ Item {
 
 
 def test_duplicate_element_inside_one_widget_is_an_error(tmp_path: Path) -> None:
+    """Reject duplicate element names within one widget."""
     _write(
         tmp_path,
         {
@@ -315,6 +339,7 @@ Item {
 
 
 def test_object_name_in_comments_and_strings_is_ignored(tmp_path: Path) -> None:
+    """Ignore apparent object names embedded in comments or strings."""
     _write(
         tmp_path,
         {
@@ -336,12 +361,14 @@ Item {
 
 
 def test_syntax_error_is_reported_with_a_location_not_a_crash(tmp_path: Path) -> None:
+    """Report QML syntax errors with locations instead of crashing."""
     _write(tmp_path, {"qml/Bad.qml": "import QtQuick\nItem {\n    Item { objectName: \n"})
     found = _scheme(tmp_path).lint_file("qml/Bad.qml")
     assert found and found[0].severity == "error" and found[0].line is not None
 
 
 def test_empty_file_has_no_widgets(tmp_path: Path) -> None:
+    """Treat an empty QML file as having no declared widgets."""
     _write(tmp_path, {"qml/Empty.qml": ""})
     assert len(_errors(_scheme(tmp_path).check("qml:qml/Empty.qml#w"))) == 1
 
@@ -350,6 +377,7 @@ def test_empty_file_has_no_widgets(tmp_path: Path) -> None:
 
 
 def test_type_in_a_subfolder_via_import_path(tmp_path: Path) -> None:
+    """Locate types in subdirectories reached through import paths."""
     _write(
         tmp_path,
         {
@@ -363,6 +391,7 @@ def test_type_in_a_subfolder_via_import_path(tmp_path: Path) -> None:
 
 
 def test_qmldir_maps_a_type_to_a_file(tmp_path: Path) -> None:
+    """Resolve component filenames through qmldir declarations."""
     _write(
         tmp_path,
         {
@@ -375,6 +404,7 @@ def test_qmldir_maps_a_type_to_a_file(tmp_path: Path) -> None:
 
 
 def test_same_folder_wins_over_import_path(tmp_path: Path) -> None:
+    """Prefer a local QML component over a conflicting imported type."""
     _write(
         tmp_path,
         {
@@ -389,6 +419,7 @@ def test_same_folder_wins_over_import_path(tmp_path: Path) -> None:
 
 
 def test_builtin_qt_types_are_not_warned_about(tmp_path: Path) -> None:
+    """Avoid false unresolved-type warnings for built-in Qt controls."""
     _write(
         tmp_path,
         {"qml/P.qml": 'import QtQuick\nRectangle { Text { objectName: "label" } }\n'},
@@ -397,6 +428,7 @@ def test_builtin_qt_types_are_not_warned_about(tmp_path: Path) -> None:
 
 
 def test_unresolved_type_is_a_warning_not_an_error(tmp_path: Path) -> None:
+    """Warn about unknown QML types without rejecting the entire file."""
     _write(
         tmp_path,
         {"qml/P.qml": 'import QtQuick\nItem { Mystery { objectName: "m" } }\n'},
@@ -409,6 +441,7 @@ def test_unresolved_type_is_a_warning_not_an_error(tmp_path: Path) -> None:
 
 
 def test_inheritance_cycle_terminates_with_a_warning(tmp_path: Path) -> None:
+    """Stop following cyclic inheritance and explain the incomplete lookup."""
     _write(
         tmp_path,
         {
@@ -425,6 +458,7 @@ def test_inheritance_cycle_terminates_with_a_warning(tmp_path: Path) -> None:
 
 
 def test_a_type_that_instantiates_itself_terminates(tmp_path: Path) -> None:
+    """Terminate inspection when a QML type instantiates itself."""
     _write(
         tmp_path,
         {
@@ -438,6 +472,7 @@ def test_a_type_that_instantiates_itself_terminates(tmp_path: Path) -> None:
 def test_inherited_elements_are_cached_not_reparsed(
     app: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Reuse inherited element information rather than parsing each base again."""
     scheme = _scheme(app)
     reads: list[Path] = []
     original = Path.read_bytes
@@ -456,6 +491,7 @@ def test_inherited_elements_are_cached_not_reparsed(
 
 
 def test_vimgrep_format_with_line_and_column() -> None:
+    """Include line and column in editor-compatible diagnostics."""
     from clew.qml import QmlDiagnostic
 
     diagnostic = QmlDiagnostic("qml/Panels.qml", 12, 5, "error", "objectName is not a literal")
@@ -463,6 +499,7 @@ def test_vimgrep_format_with_line_and_column() -> None:
 
 
 def test_vimgrep_format_drops_unknown_parts() -> None:
+    """Omit unavailable coordinates from editor diagnostics."""
     from clew.qml import QmlDiagnostic
 
     assert str(QmlDiagnostic("a/B.qml", 3, None, "error", "m")) == "a/B.qml:3: error: m"
@@ -470,12 +507,14 @@ def test_vimgrep_format_drops_unknown_parts() -> None:
 
 
 def test_diagnostic_paths_are_relative_to_the_project_root(app: Path) -> None:
+    """Report source locations relative to the project root."""
     found = _scheme(app).check("qml:qml/Nope.qml#x")
     assert not Path(found[0].path).is_absolute()
     assert str(app) not in str(found[0])
 
 
 def test_scheme_is_registered_for_the_qml_name() -> None:
+    """Route QML references to the registered scheme implementation."""
     from clew.schemes import handler
 
     assert handler("qml") is not None
@@ -484,6 +523,7 @@ def test_scheme_is_registered_for_the_qml_name() -> None:
 
 
 def test_unknown_scheme_is_a_lint_error_not_a_crash() -> None:
+    """Diagnose unknown schemes during lint without crashing."""
     from clew.schemes import check_target
 
     found = check_target("qmlx:qml/Panels.qml#w", root=Path("."))
@@ -492,6 +532,7 @@ def test_unknown_scheme_is_a_lint_error_not_a_crash() -> None:
 
 
 def test_plain_widget_ids_are_not_treated_as_schemes() -> None:
+    """Keep plain widget names outside scheme dispatch."""
     from clew.schemes import split_scheme
 
     assert split_scheme("shot_list/row[<shot>]") == (None, "shot_list/row[<shot>]")
@@ -501,6 +542,7 @@ def test_plain_widget_ids_are_not_treated_as_schemes() -> None:
 
 
 def test_widget_elements_lists_declared_and_inherited_names(app: Path) -> None:
+    """Expose both local and inherited elements for widget discovery."""
     scheme = _scheme(app)
     assert scheme.widget_elements("qml/Panels.qml", "shot_list") == {"row", "filter"}
     assert scheme.widget_elements("qml/Panels.qml", "shot_list", inherited=False) == frozenset()
@@ -512,6 +554,7 @@ def test_widget_elements_lists_declared_and_inherited_names(app: Path) -> None:
 def test_lint_checks_a_sidecars_widget_alias_against_the_qml(
     app: Path, element: str, ok: bool
 ) -> None:
+    """Validate the sidecar alias against its actual QML declaration."""
     from clew.lint import Catalog, lint
 
     scenarios = app / "scenarios"

@@ -7,6 +7,7 @@ from clew.cli import main
 
 
 def test_audit_prompt_accepts_multiple_paths(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
+    """Include every supplied path in the duplicate audit."""
     folder = tmp_path / "main scenarios"
     folder.mkdir()
     feature = tmp_path / "other.feature"
@@ -28,6 +29,7 @@ def test_audit_prompt_accepts_multiple_paths(tmp_path: Path, capsys: pytest.Capt
 
 
 def test_audit_prompt_rejects_invalid_paths(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
+    """Reject invalid audit inputs before building the prompt."""
     assert main(["audit-duplicates", str(tmp_path), str(tmp_path / "missing.feature")]) == 2
     output = capsys.readouterr()
     assert "missing.feature" in output.err

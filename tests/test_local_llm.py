@@ -37,11 +37,13 @@ def step(step_id: str, action: str | None = None) -> Step:
 
 
 def test_plays_both_roles() -> None:
+    """Allow one local backend to serve as both itemizer and judge."""
     llm = LocalLLM(ScriptedBackend())
     assert isinstance(llm, Itemizer) and isinstance(llm, Judge)
 
 
 def test_itemize_happy_path() -> None:
+    """Convert a valid model reply into ordered intents."""
     backend = ScriptedBackend('["open shot sh0040", " read its frames ", ""]')
     llm = LocalLLM(backend)
     assert llm.itemize("open sh0040 then read frames") == ["open shot sh0040", "read its frames"]
@@ -50,6 +52,7 @@ def test_itemize_happy_path() -> None:
 
 
 def test_itemize_retries_then_accepts() -> None:
+    """Accept a valid retry after a malformed itemization."""
     llm = LocalLLM(ScriptedBackend("sure! here you go", '["a b"]'))
     assert llm.itemize("x y") == ["a b"]
     assert len(llm.latency_ms["itemize"]) == 2 and llm.stats["itemize_failed"] == 0
@@ -57,12 +60,14 @@ def test_itemize_retries_then_accepts() -> None:
 
 @pytest.mark.parametrize("bad", ["not json", "[]", '["ok", 3]', '{"a": 1}'])
 def test_itemize_falls_back_to_the_whole_request(bad: str) -> None:
+    """Keep the complete request when the model cannot split it reliably."""
     llm = LocalLLM(ScriptedBackend(bad, bad))
     assert llm.itemize("do the thing") == ["do the thing"]
     assert llm.stats["itemize_failed"] == 1
 
 
 def test_oserror_falls_back_instead_of_raising() -> None:
+    """Fall back to local behavior when the model transport fails."""
     llm = LocalLLM(ScriptedBackend(ConnectionRefusedError("down"), TimeoutError("slow")))
     assert llm.itemize("hello world") == ["hello world"]
     assert llm.stats["itemize_failed"] == 1
@@ -72,6 +77,7 @@ def test_oserror_falls_back_instead_of_raising() -> None:
 
 
 def test_judge_filters_and_dedupes_indexes() -> None:
+    """Discard invalid and duplicate candidate indexes from judge replies."""
     backend = ScriptedBackend("[2, 7, 2, -1, 0]")
     llm = LocalLLM(backend)
     assert llm.judge("play it", [[step("a")], [step("b", "click b")], [step("c")]]) == [2, 0]
@@ -80,6 +86,7 @@ def test_judge_filters_and_dedupes_indexes() -> None:
 
 
 def test_judge_fallback_keeps_local_order() -> None:
+    """Preserve local ranking when model judgment is unavailable."""
     llm = LocalLLM(ScriptedBackend("nope", "nope"))
     assert llm.judge("x", [[step("a")], [step("b")]]) == []
 
@@ -119,6 +126,7 @@ def server() -> Iterator[str]:
 
 
 def test_openai_compat_request_and_usage(server: str) -> None:
+    """Verify the compatible request format and token usage accounting."""
     backend = OpenAICompatBackend(server + "/", model="tiny", api_key="k")
     schema = {"type": "array", "items": {"type": "string"}}
     assert backend.complete("sys", "usr", schema, 99) == '["one"]'
@@ -140,10 +148,12 @@ def test_openai_compat_request_and_usage(server: str) -> None:
 
 
 def test_local_llm_over_http(server: str) -> None:
+    """Exercise the local model adapter through an HTTP endpoint."""
     assert LocalLLM(OpenAICompatBackend(server)).itemize("anything") == ["one"]
 
 
 def test_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Construct the local backend from environment settings."""
     monkeypatch.setenv("CLEW_LLM_URL", "http://127.0.0.1:1")
     monkeypatch.setenv("CLEW_LLM_MODEL", "m")
     backend = from_env().backend

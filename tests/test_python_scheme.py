@@ -58,6 +58,7 @@ def project(tmp_path: Path) -> Path:
 
 
 def test_scheme_less_dotted_path_is_a_python_class() -> None:
+    """Resolve an unprefixed dotted path as a Python class."""
     ref = parse_reference("foo.bar.Fizz/row[<shot>]")
     assert (ref.scheme, ref.widget, ref.element, ref.source) == (
         "python",
@@ -68,15 +69,18 @@ def test_scheme_less_dotted_path_is_a_python_class() -> None:
 
 
 def test_explicit_python_scheme_matches_the_scheme_less_form() -> None:
+    """Treat explicit and implicit Python references equivalently."""
     assert parse_reference("python:foo.bar.Fizz/row") == parse_reference("foo.bar.Fizz/row")
 
 
 def test_plain_id_is_not_a_reference() -> None:
+    """Keep a plain widget ID available for catalog lookup."""
     ref = parse_reference("shot_list/row")
     assert (ref.scheme, ref.widget, ref.element, ref.source) == (None, "shot_list", "row", None)
 
 
 def test_qml_reference_splits_path_widget_and_element() -> None:
+    """Separate the QML file, widget and element in a target reference."""
     ref = parse_reference("qml:qml/Panels.qml#shot_list/row[<shot>]")
     assert (ref.scheme, ref.widget, ref.element) == ("qml", "shot_list", "row[<shot>]")
     assert ref.source == "qml:qml/Panels.qml#shot_list"
@@ -86,43 +90,51 @@ def test_qml_reference_splits_path_widget_and_element() -> None:
 
 
 def test_class_and_own_element(project: Path) -> None:
+    """Resolve a public element declared directly on its Python class."""
     scheme = PythonScheme(project)
     assert scheme.check("app.shots.ShotList") == []
     assert scheme.check("app.shots.ShotList/filter") == []
 
 
 def test_inherited_element_resolved_across_modules(project: Path) -> None:
+    """Find inherited controls defined in another Python module."""
     assert PythonScheme(project).check("app.shots.ShotList/row[<shot>]") == []
 
 
 def test_private_attribute_is_not_an_element(project: Path) -> None:
+    """Exclude private attributes from addressable UI elements."""
     found = PythonScheme(project).check("app.shots.ShotList/_private")
     assert len(found) == 1 and found[0].severity == "error"
 
 
 def test_missing_element_lists_what_exists(project: Path) -> None:
+    """List available controls when an element lookup fails."""
     found = PythonScheme(project).check("app.shots.Plain/row")
     assert found[0].severity == "error"
     assert 'no element "row"' in found[0].message and "known: none" in found[0].message
 
 
 def test_missing_class_suggests_the_closest(project: Path) -> None:
+    """Suggest the closest available class for a misspelled reference."""
     found = PythonScheme(project).check("app.shots.ShotLst")
     assert 'did you mean "ShotList"' in found[0].message
     assert found[0].path == "app/shots.py"
 
 
 def test_missing_module(project: Path) -> None:
+    """Explain which Python module could not be located."""
     found = PythonScheme(project).check("app.nope.Thing")
     assert 'module "app.nope" not found' in found[0].message
 
 
 def test_src_layout_is_searched(tmp_path: Path) -> None:
+    """Discover referenced classes in projects using a src directory."""
     _write(tmp_path, {"src/pkg/w.py": "class W:\n    row = 1\n"})
     assert PythonScheme(tmp_path).check("pkg.w.W/row") == []
 
 
 def test_unresolvable_base_class_is_a_warning(tmp_path: Path) -> None:
+    """Warn when an unresolved base prevents complete element discovery."""
     _write(tmp_path, {"m.py": "from elsewhere import Thing\nclass W(Thing):\n    a = 1\n"})
     scheme = PythonScheme(tmp_path)
     assert scheme.check("m.W/a") == []
@@ -131,6 +143,7 @@ def test_unresolvable_base_class_is_a_warning(tmp_path: Path) -> None:
 
 
 def test_relative_import_of_a_base(tmp_path: Path) -> None:
+    """Follow relative imports when locating inherited controls."""
     _write(
         tmp_path,
         {
@@ -143,6 +156,7 @@ def test_relative_import_of_a_base(tmp_path: Path) -> None:
 
 
 def test_base_cycle_terminates(tmp_path: Path) -> None:
+    """Terminate lookup on cyclic Python inheritance."""
     _write(tmp_path, {"m.py": "class A(B):\n    a = 1\nclass B(A):\n    b = 1\n"})
     scheme = PythonScheme(tmp_path)
     assert scheme.check("m.A/b") == []
@@ -150,12 +164,14 @@ def test_base_cycle_terminates(tmp_path: Path) -> None:
 
 
 def test_syntax_error_is_reported_with_a_line(tmp_path: Path) -> None:
+    """Locate Python syntax errors on their source lines."""
     _write(tmp_path, {"m.py": "class A(:\n"})
     found = PythonScheme(tmp_path).check("m.A")
     assert found[0].severity == "error" and found[0].line == 1
 
 
 def test_check_target_routes_scheme_less_dotted_paths(project: Path) -> None:
+    """Send unprefixed dotted targets to the Python checker."""
     assert check_target("app.shots.ShotList/row", root=project) == []
     assert check_target("shot_list/row", root=project) == []
     assert check_target("python:app.shots.Nope", root=project)[0].severity == "error"
@@ -177,6 +193,7 @@ def _scenario_dir(root: Path, layout: str) -> Path:
 
 
 def test_lint_checks_python_references_in_a_sidecar(project: Path) -> None:
+    """Validate sidecar references against Python source."""
     layout = """\
 version: 1
 feature: open.feature
@@ -194,6 +211,7 @@ steps:
 
 
 def test_widgets_alias_expands_and_keeps_the_short_id(project: Path) -> None:
+    """Keep short widget IDs usable after resolving their aliases."""
     layout = """\
 version: 1
 feature: open.feature
@@ -216,6 +234,7 @@ steps:
 
 
 def test_alias_target_is_checked_through_its_reference(project: Path) -> None:
+    """Validate each alias target against its declared source."""
     layout = """\
 version: 1
 feature: open.feature
@@ -232,6 +251,7 @@ steps:
 
 
 def test_bad_aliases_are_reported(project: Path) -> None:
+    """Report invalid widget alias definitions."""
     layout = """\
 version: 1
 feature: open.feature
@@ -252,6 +272,7 @@ steps:
 
 
 def test_unknown_scheme_in_a_sidecar_is_an_error(project: Path) -> None:
+    """Reject unknown target schemes in layout files."""
     layout = """\
 version: 1
 feature: open.feature
@@ -266,6 +287,7 @@ steps:
 
 
 def test_catalog_ids_still_go_through_the_catalog(project: Path) -> None:
+    """Keep ordinary widget IDs subject to catalog validation."""
     layout = """\
 version: 1
 feature: open.feature
@@ -284,6 +306,7 @@ steps:
 
 
 def test_qml_references_in_a_sidecar(project: Path) -> None:
+    """Resolve QML targets declared alongside scenario steps."""
     pytest.importorskip("tree_sitter_qmljs", reason="needs clewkit[qtpy]")
     _write(
         project,
@@ -314,6 +337,7 @@ steps:
 
 
 def test_root_defaults_to_the_nearest_pyproject_not_git(tmp_path: Path) -> None:
+    """Use the nearest Python project boundary when resolving references."""
     from clew.lint import _project_root
 
     (tmp_path / ".git").mkdir()

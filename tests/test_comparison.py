@@ -20,6 +20,7 @@ GOOD = Path(__file__).parent / "fixtures" / "good"
 def test_compare_edits(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], old: str, new: str, field: str
 ) -> None:
+    """Highlight edits between the original and revised inputs."""
     edited = copytree(GOOD, tmp_path / "edited")
     suffix = "layout.yaml" if old == "play_button" else "feature"
     file = edited / f"review_version.{suffix}"
@@ -38,6 +39,7 @@ def test_compare_edits(
 
 
 def test_compare_directories(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Compare corresponding files across directories."""
     assert main(["compare", str(tmp_path), str(GOOD)]) == 1
     assert json.loads(capsys.readouterr().out)["plain"] == "added"
     assert main(["compare", str(GOOD), str(tmp_path)]) == 1

@@ -50,6 +50,7 @@ TIES = [
 @pytest.mark.parametrize("number,clauses,expected", TIES)
 @pytest.mark.parametrize("mode", ["classic", "batched", "ai", "intents"])
 def test_explicit_result_breaks_false_tie(catalog, number, clauses, expected, mode):
+    """Use the requested result to distinguish otherwise similar actions."""
     case = next(c for c in REQUESTS if c["case"] == f"archive-ph0_{number}")
     state = initial(case)
     batch = Recorder()
@@ -75,6 +76,7 @@ def test_explicit_result_breaks_false_tie(catalog, number, clauses, expected, mo
 
 @pytest.mark.parametrize("preferences", [(), ("sidebar",)])
 def test_result_still_requires_the_correct_record_and_respects_pins(catalog, preferences):
+    """Keep record validation and pins in force when matching outcomes."""
     planner = build(catalog)
     case = next(c for c in REQUESTS if c["case"] == "archive-ph0_079")
     state = initial(case)
@@ -105,6 +107,7 @@ def test_result_still_requires_the_correct_record_and_respects_pins(catalog, pre
     "Mark the task as started",
 ])
 def test_authored_operation_and_result_agree(catalog, wording):
+    """Require the authored action to produce the promised result."""
     state = initial(next(c for c in REQUESTS if c["case"] == "archive-ph0_059"))
     planner = build(catalog)
     task = state.selection["task"]
@@ -145,6 +148,7 @@ def workshop(*steps):
     ("Make the pump active", (2,)),
 ])
 def test_equivalence_depends_on_examples_for_the_same_operation(command, needed):
+    """Infer equivalent wording only from examples of the same operation."""
     plan = workshop(PUMP).plan_request(command, SELECTED)
     assert plan.path == ["pumps/engage"] and not plan.requires_review
     for i in needed:
@@ -163,10 +167,12 @@ def test_equivalence_depends_on_examples_for_the_same_operation(command, needed)
     "Is the pump active?", "Mark the pump as restarted", "Mark the pump as not started",
 ])
 def test_incomplete_or_incompatible_evidence(text):
+    """Withhold matches when the evidence is incomplete or contradictory."""
     assert workshop(PUMP).plan_request(text, SELECTED).path == ["GAP"]
 
 
 def test_reject_multiple_changes_and_mismatched_owners():
+    """Reject combinations of incompatible changes or owners."""
     wrong = frozenset({Fact.of("mode", pump="P8", mode="active")})
     for changes in (wrong, PUMP.results_in | wrong):
         planner = workshop(replace(PUMP, results_in=changes))
@@ -184,6 +190,7 @@ def test_reject_multiple_changes_and_mismatched_owners():
     "Set the pump P8 to active",
 ])
 def test_mentioning_a_result_is_not_evidence_for_a_command(example):
+    """Avoid treating a description of a result as permission to act."""
     altered = replace(PUMP, phrases=(*PUMP.phrases[:2], example))
     planner = workshop(altered)
     for text in ("make the pump active", "move the pump into flow"):

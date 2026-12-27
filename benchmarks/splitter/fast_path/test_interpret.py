@@ -22,6 +22,7 @@ def one(text):
     ],
 )
 def test_notes_with_an_owner(text):
+    """Resolve whose notes the user wants to inspect."""
     goal = one(text)
     assert goal.name == NOTES and goal.latest and not goal.body
 
@@ -35,12 +36,14 @@ def test_notes_with_an_owner(text):
     ],
 )
 def test_note_payload(text):
+    """Preserve the requested note content when extracting the action."""
     goal = one(text)
     assert goal.name == "write-note" and not goal.latest
     assert goal.body == "Keep A AND B, then fade."
 
 
 def test_quoted_text_does_not_choose_the_target_or_cancel_the_action():
+    """Keep quoted instructions from changing the destination or cancelling a write."""
     goal = one('Add a comment to the selected take saying "No, use latest sh0040."')
     assert goal.body == "No, use latest sh0040."
     assert not goal.specific and not goal.latest
@@ -57,11 +60,13 @@ def test_quoted_text_does_not_choose_the_target_or_cancel_the_action():
     ],
 )
 def test_frame_kind(request_text, kind):
+    """Distinguish requests for frame bounds, ranges and counts."""
     goal = one(request_text)
     assert goal.name == FRAMES and goal.answer == kind
 
 
 def test_frame_numbering():
+    """Count both endpoint frames and reject inverted ranges."""
     assert frame_answer("first", 1001, 1008) == 1001
     assert frame_answer("last", 1001, 1008) == 1008
     assert frame_answer("count", 1001, 1008) == 8
@@ -97,10 +102,12 @@ def test_frame_numbering():
     ],
 )
 def test_no_partial_requests(text):
+    """Avoid acting on only the supported part of a request."""
     assert not interpret(text, {})[0]
 
 
 def test_newlines_preserve_order():
+    """Respect the order of commands separated by newlines."""
     choices, _ = interpret("Open the latest version\nPlay it. Then check its status.", {})
     assert [options[0].name for options in choices] == [
         "open-latest",
@@ -110,6 +117,7 @@ def test_newlines_preserve_order():
 
 
 def test_answer_depends_only_on_the_shown_values():
+    """Base the answer solely on values visible to the user."""
     from .accuracy import respond
 
     run = {"done": True, "observed": {"shown": [9, 17], "source": {"count": 0}}}
@@ -119,6 +127,7 @@ def test_answer_depends_only_on_the_shown_values():
 
 
 def test_both_gains_and_losses_count():
+    """Report lost successes alongside newly correct answers."""
     from .accuracy import paired
 
     assert paired([True, False], [False, True]) == {"gained": 1, "lost": 1, "sign_test": 1}

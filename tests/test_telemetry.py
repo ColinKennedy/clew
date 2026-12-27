@@ -37,6 +37,7 @@ def names() -> list[str]:
 
 
 def test_visibility_discovery_reports_kept_and_hidden_cases(tmp_path: Path) -> None:
+    """Report both visible and excluded cases during discovery."""
     from clew.testing import discover_scenario_tests
 
     for name, tag in (("kept", ""), ("hidden", "@hide:test\n")):
@@ -58,6 +59,7 @@ def test_visibility_discovery_reports_kept_and_hidden_cases(tmp_path: Path) -> N
 
 
 def test_compiling_field_names_is_nested_in_matching() -> None:
+    """Nest field compilation inside the matching trace."""
     from clew import ObservedState, Planner, Scenario, SearchIndex, Step, Target
 
     step = Step(
@@ -78,6 +80,7 @@ def test_compiling_field_names_is_nested_in_matching() -> None:
 
 
 def test_conversation_benchmark_checks_the_original_data_and_retries(capsys) -> None:
+    """Check conversation benchmark input and retry behavior."""
     import csv
 
     from benchmarks.splitter.generalization.conversation_run import measure
@@ -98,6 +101,7 @@ def test_conversation_benchmark_checks_the_original_data_and_retries(capsys) -> 
 
 
 def test_outcome_report_records_creation(tmp_path, monkeypatch) -> None:
+    """Trace the creation of an outcome report."""
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "benchmarks"))
     from splitter.generalization.outcome_run import save_trials
 
@@ -114,6 +118,7 @@ def test_outcome_report_records_creation(tmp_path, monkeypatch) -> None:
 
 
 def test_compare_identical_screens_and_actions(tmp_path, monkeypatch) -> None:
+    """Compare matching screens and actions without inventing differences."""
     import json
 
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "benchmarks"))
@@ -140,6 +145,7 @@ def test_compare_identical_screens_and_actions(tmp_path, monkeypatch) -> None:
 
 
 def test_refinement_traces_validation_and_evaluation(tmp_path) -> None:
+    """Trace both validation and evaluation of refinements."""
     from clew.refinement import Refinement
     from test_refinement import FEATURE, LAYOUT, make_study
 
@@ -163,6 +169,7 @@ def test_refinement_traces_validation_and_evaluation(tmp_path) -> None:
 
 
 def test_span_records_attributes_and_errors() -> None:
+    """Record span attributes and propagate exceptions with error details."""
     _EXPORTER.clear()
     with pytest.raises(ValueError), span("clew.test.work", clew_item_count=3, clew_skip=None):
         raise ValueError("boom")
@@ -173,6 +180,7 @@ def test_span_records_attributes_and_errors() -> None:
 
 
 def test_external_wait_routing_spans() -> None:
+    """Trace routing for external wait results."""
     from test_external_waits import ExternalWaitRoutingTest
 
     _EXPORTER.clear()
@@ -195,6 +203,7 @@ def test_external_wait_routing_spans() -> None:
 
 
 def test_state_change_is_an_event_and_skips_no_ops() -> None:
+    """Emit state events only for actual changes."""
     _EXPORTER.clear()
     with span("clew.test.change"):
         state_change("plan.status", "active", "waiting")
@@ -208,6 +217,7 @@ def test_state_change_is_an_event_and_skips_no_ops() -> None:
 
 
 def test_overlay_explanations_toggle_records_the_user_action(qtbot) -> None:
+    """Record the user toggling explanations on the overlay."""
     pytest.importorskip("qtpy")
     pytest.importorskip("PySide6")
     from clew.overlay.qt import PlayerOverlay
@@ -227,6 +237,7 @@ def test_overlay_explanations_toggle_records_the_user_action(qtbot) -> None:
 
 
 def test_extract_context_joins_the_callers_trace() -> None:
+    """Join a remote caller's trace using its propagated context."""
     _EXPORTER.clear()
     carrier = {"traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"}
     with extract_context(carrier), span("clew.test.child"):
@@ -237,6 +248,7 @@ def test_extract_context_joins_the_callers_trace() -> None:
 
 
 def test_loading_a_library_spans_the_file_reads(tmp_path: Path) -> None:
+    """Trace each scenario file read during library loading."""
     _EXPORTER.clear()
     assert load_library(tmp_path) == {}
     assert "clew.load.library" in names()
@@ -246,6 +258,7 @@ def test_loading_a_library_spans_the_file_reads(tmp_path: Path) -> None:
 def test_threshold_run_traces_observations_and_replies(
     request: pytest.FixtureRequest, tmp_path: Path,
 ) -> None:
+    """Record observations and responses during threshold runs."""
     project = request.getfixturevalue("threshold_project")
     _EXPORTER.clear()
     path = project(host="test_thresholds:host", replies="replies.jsonl")
@@ -274,18 +287,21 @@ def test_threshold_run_traces_observations_and_replies(
 
 
 def test_compare_cli_has_a_span(tmp_path: Path) -> None:
+    """Trace the comparison command."""
     _EXPORTER.clear()
     assert main(["compare", str(tmp_path), str(tmp_path)]) == 0
     assert "clew.cli.compare" in names()
 
 
 def test_audit_duplicates_cli_has_a_span(tmp_path: Path) -> None:
+    """Trace the duplicate audit command."""
     _EXPORTER.clear()
     assert main(["audit-duplicates", str(tmp_path)]) == 0
     assert "clew.cli.audit-duplicates" in names()
 
 
 def test_cli_help_map_has_a_span() -> None:
+    """Trace generation of the command help map."""
     _EXPORTER.clear()
     with pytest.raises(SystemExit) as exc:
         main(["index", "--help-map"])
@@ -296,6 +312,7 @@ def test_cli_help_map_has_a_span() -> None:
 
 
 def test_worker_trace_carrier_preserves_the_sweep_parent() -> None:
+    """Connect worker traces to the originating sweep."""
     _EXPORTER.clear()
     with span("clew.test.sweep"):
         carrier = trace_carrier()
@@ -308,6 +325,7 @@ def test_worker_trace_carrier_preserves_the_sweep_parent() -> None:
 
 
 def test_planning_guide_records_a_span() -> None:
+    """Trace requests for the planning guide."""
     from clew.index import SearchIndex
     from clew.model import Scenario, Step
     from clew.plan_tools import planning_guide
@@ -327,6 +345,7 @@ def test_planning_guide_records_a_span() -> None:
 
 
 def test_saving_a_scenario_spans_the_write_and_logs_the_change(tmp_path: Path) -> None:
+    """Record both the file write and the resulting scenario change."""
     _EXPORTER.clear()
     folder_sink(tmp_path)("Open a shot", "Feature: x\n", "feature: x\n")
     write = next(s for s in finished() if s.name == "clew.write.scenario")
@@ -334,12 +353,14 @@ def test_saving_a_scenario_spans_the_write_and_logs_the_change(tmp_path: Path) -
 
 
 def test_authoring_tool_calls_have_a_span() -> None:
+    """Expose individual authoring tool calls in traces."""
     _EXPORTER.clear()
     AuthoringTools().call("list_records")
     assert "clew.tool.list_records" in names()
 
 
 def test_ranker_weight_sweep_spans_planning_and_plot_writes(tmp_path: Path) -> None:
+    """Trace planning and plot output during a ranking sweep."""
     from clew.evaluation import Case, ranker_weight_effects, write_json
     from clew.index import SearchIndex
     from clew.model import Scenario, Step
@@ -362,6 +383,7 @@ def test_ranker_weight_sweep_spans_planning_and_plot_writes(tmp_path: Path) -> N
 
 
 def test_replay_spans_every_driver_call() -> None:
+    """Include every replay driver interaction in the trace."""
     from clew import Step
     from clew.model import Scenario
     from clew.replay import replay
@@ -376,6 +398,7 @@ def test_replay_spans_every_driver_call() -> None:
 
 
 def test_plan_review_has_spans_and_state_changes() -> None:
+    """Capture plan review actions and the resulting state transitions."""
     from types import SimpleNamespace
 
     from clew.plugins import GapFillResult
@@ -396,6 +419,7 @@ def test_plan_review_has_spans_and_state_changes() -> None:
 
 
 def test_slot_gap_waits_for_live_data_and_preserves_its_choice_after_a_detour() -> None:
+    """Keep a live slot choice through a detour while awaiting data."""
     from clew import (
         EventKind,
         Fact,
@@ -471,6 +495,7 @@ def test_slot_gap_waits_for_live_data_and_preserves_its_choice_after_a_detour() 
 
 
 def test_advance_plan_traces_one_step() -> None:
+    """Limit each advance trace to the requested step."""
     import asyncio
     from types import SimpleNamespace
 
@@ -498,6 +523,7 @@ def test_advance_plan_traces_one_step() -> None:
 
 
 def test_proposing_and_replanning_have_spans() -> None:
+    """Distinguish an initial proposal from subsequent replanning in traces."""
     from pathlib import Path
     from types import SimpleNamespace
 
@@ -544,6 +570,7 @@ def test_proposing_and_replanning_have_spans() -> None:
 
 
 def test_mcp_resource_read_and_change_spans() -> None:
+    """Trace MCP resource reads and change notifications."""
     import asyncio
 
     pytest.importorskip("mcp")
@@ -574,6 +601,7 @@ def test_mcp_resource_read_and_change_spans() -> None:
 
 
 def test_host_status_notification_span() -> None:
+    """Record host status notifications in the trace."""
     from clew import PlanTools
     from test_recovery_contract import Host, tools_for
 
@@ -586,6 +614,7 @@ def test_host_status_notification_span() -> None:
 
 
 def test_manual_progress_observes_once_and_records_both_steps() -> None:
+    """Observe once and trace both manually completed steps."""
     from clew import Fact, ObservedState, Step
     from clew.tracking import PlanTracker
     from fakes import FakeDriver
@@ -603,6 +632,7 @@ def test_manual_progress_observes_once_and_records_both_steps() -> None:
 
 
 def test_ranking_configuration_spans_and_session_change() -> None:
+    """Trace ranking configuration and its effect on the current session."""
     import asyncio
 
     pytest.importorskip("mcp")
@@ -645,6 +675,7 @@ def test_ranking_configuration_spans_and_session_change() -> None:
 
 
 def test_batch_judging_spans_and_per_session_defaults() -> None:
+    """Record batch judging and isolate defaults between sessions."""
     import asyncio
 
     pytest.importorskip("mcp")
@@ -682,6 +713,7 @@ def test_batch_judging_spans_and_per_session_defaults() -> None:
 
 
 def test_view_provider_spans() -> None:
+    """Expose host view provider calls in traces."""
     import asyncio
 
     pytest.importorskip("mcp")
@@ -732,6 +764,7 @@ def test_view_provider_spans() -> None:
 
 
 def test_phrase_matching_and_host_lookup_are_traced() -> None:
+    """Capture local phrase matching and host record lookup."""
     from clew import (
         ObservedState,
         PhraseResolution,
@@ -781,6 +814,7 @@ def test_phrase_matching_and_host_lookup_are_traced() -> None:
 
 
 def test_matching_a_korean_request_by_similar_wording_is_traced() -> None:
+    """Trace similar wording matches for Korean requests."""
     from test_nearest import REFUSED, STATE, planner
 
     _EXPORTER.clear()
@@ -797,6 +831,7 @@ def test_matching_a_korean_request_by_similar_wording_is_traced() -> None:
 
 
 def test_the_optional_korean_model_is_traced() -> None:
+    """Make optional Korean model calls visible in traces."""
     from test_example_model import Missing, StandIn, planner
     from test_nearest import STATE
 
@@ -809,6 +844,7 @@ def test_the_optional_korean_model_is_traced() -> None:
 
 
 def test_filler_and_verification_of_a_choice_have_separate_spans() -> None:
+    """Distinguish filling a choice from verifying its result."""
     from clew import (
         Fact,
         ObservedState,
@@ -848,6 +884,7 @@ def test_filler_and_verification_of_a_choice_have_separate_spans() -> None:
 
 
 def test_secondary_search_runs_only_on_a_miss_and_never_calls_a_model() -> None:
+    """Search locally after a miss without invoking a model."""
     from clew import ObservedState, Planner, RankingConfig, Scenario, SearchIndex, Step, Target
 
     read = Step(
@@ -869,6 +906,7 @@ def test_secondary_search_runs_only_on_a_miss_and_never_calls_a_model() -> None:
 
 
 def test_deny_and_reapprove_have_mcp_and_session_spans() -> None:
+    """Connect MCP denial and reapproval calls to session operations."""
     import asyncio
 
     pytest.importorskip("mcp")
@@ -899,6 +937,7 @@ def test_deny_and_reapprove_have_mcp_and_session_spans() -> None:
 
 
 def test_agent_attempt_spans_and_grading() -> None:
+    """Trace agent attempts and their grades."""
     from unittest.mock import Mock
 
     from clew import Planner, SearchIndex
@@ -936,6 +975,7 @@ def test_agent_attempt_spans_and_grading() -> None:
 
 
 def test_route_review_and_permutation_plot_spans(tmp_path: Path) -> None:
+    """Record route review and permutation plot generation."""
     from clew import Planner, SearchIndex
     from clew.evaluation import AgentRun, Case, evaluate, review_routes, write_json
     from clew.model import ObservedState, Scenario, Step
@@ -962,6 +1002,7 @@ def test_route_review_and_permutation_plot_spans(tmp_path: Path) -> None:
 
 
 def test_settling_priorities_is_traced(tmp_path: Path) -> None:
+    """Expose priority resolution in traces."""
     from clew import Planner
 
     shipped = Path(__file__).parent / "fixtures" / "ranking" / "scenarios"
@@ -976,6 +1017,7 @@ def test_settling_priorities_is_traced(tmp_path: Path) -> None:
 
 
 def test_saving_a_step_layout_is_traced(tmp_path: Path) -> None:
+    """Record persistence of a step's preferred layout."""
     from test_step_layouts import Run
 
     run = Run(tmp_path).advance(3)
@@ -997,6 +1039,7 @@ def test_saving_a_step_layout_is_traced(tmp_path: Path) -> None:
 
 
 def test_recovery_checks_are_observations_under_the_calling_tool() -> None:
+    """Nest recovery observations under the tool that requested them."""
     from test_recovery_contract import Host, tools_for
 
     tools = tools_for(Host())
@@ -1016,6 +1059,7 @@ def test_recovery_checks_are_observations_under_the_calling_tool() -> None:
 
 
 def test_independent_plans():
+    """Trace operations on separate plans independently."""
     from test_workflows import Host, make_book
 
     book = make_book(Host())
@@ -1027,6 +1071,7 @@ def test_independent_plans():
 
 
 def test_storage_trace(tmp_path):
+    """Capture storage operations in telemetry."""
     from clew.persistence import Conversation, SQLitePlanStore
     from clew.storage_cli import storage_main
 
@@ -1044,6 +1089,7 @@ def test_storage_trace(tmp_path):
 
 
 def test_durable_conversation_storage_and_host_calls(tmp_path):
+    """Trace durable conversation storage and calls to host adapters."""
     from clew.persistence import SQLitePlanStore
     from test_durable_plans import CHAT, fresh
 
@@ -1070,6 +1116,7 @@ def test_durable_conversation_storage_and_host_calls(tmp_path):
 
 
 def test_book_page(tmp_path):
+    """Trace loading a page of plan summaries."""
     from clew.persistence import SQLitePlanStore
     from test_durable_plans import FakeDriver, durable_book
 
@@ -1079,6 +1126,7 @@ def test_book_page(tmp_path):
 
 
 def test_wait_reconciliation():
+    """Record reconciliation of pending external results."""
     from test_durable_plans import Backend, test_wait_while_away
 
     test_wait_while_away(Backend())
@@ -1086,6 +1134,7 @@ def test_wait_reconciliation():
 
 
 def test_history_pages(tmp_path):
+    """Trace paginated history requests."""
     from clew.persistence import SQLitePlanStore
     from test_durable_plans import FakeDriver, durable_book
 
@@ -1097,6 +1146,7 @@ def test_history_pages(tmp_path):
 
 
 def test_book_version_lookup(tmp_path):
+    """Expose plan version lookups in traces."""
     from clew.persistence import SQLitePlanStore
     from test_durable_plans import FakeDriver, durable_book
 
@@ -1106,6 +1156,7 @@ def test_book_version_lookup(tmp_path):
 
 
 def test_branch_publication(tmp_path):
+    """Trace publication of a forked plan."""
     from clew.persistence import SQLitePlanStore
     from test_durable_plans import FakeDriver, durable_book
 
@@ -1116,6 +1167,7 @@ def test_branch_publication(tmp_path):
 
 
 def test_database_maintenance(tmp_path):
+    """Record database maintenance operations."""
     from test_durable_plans import test_migration_and_cleanup
 
     test_migration_and_cleanup(tmp_path)
@@ -1123,6 +1175,7 @@ def test_database_maintenance(tmp_path):
 
 
 def test_selective_recovery_reads(tmp_path):
+    """Trace the reads needed for selective recovery."""
     from clew.persistence import SQLitePlanStore
     from test_durable_plans import FakeDriver, durable_book
     from test_external_waits import SAVED
@@ -1137,6 +1190,7 @@ def test_selective_recovery_reads(tmp_path):
 
 
 def test_revoke_access_before_read():
+    """Record authorization failure before any plan data is read."""
     from clew.workflows import PlanBook
 
     book = PlanBook(lambda _: pytest.fail("Unauthorized access"), authorize=lambda: False)
@@ -1146,6 +1200,7 @@ def test_revoke_access_before_read():
 
 
 def test_message_link(tmp_path):
+    """Trace linking a message to a plan."""
     from clew.persistence import SQLitePlanStore
     from test_durable_plans import FakeDriver, durable_book
 
@@ -1156,6 +1211,7 @@ def test_message_link(tmp_path):
 
 
 def test_storage_recovery_span(tmp_path):
+    """Expose storage recovery attempts in traces."""
     from clew.persistence import SQLitePlanStore
     from test_durable_plans import CHAT, fresh
 

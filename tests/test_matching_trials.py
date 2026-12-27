@@ -45,11 +45,13 @@ def local(planners):
 
 
 def test_keep_every_previously_local_plan_without_ai(local):
+    """Keep previously local routes independent of AI plugins."""
     for case in SUCCESSES:
         check_answer(local, case)
 
 
 def test_refusals_and_scope_changes_never_produce_a_partial_plan(planners):
+    """Block partial plans when scope changes or a clause is refused."""
     planner = planners(SplitRecorder())
     for case in REFUSALS:
         plan = planner.plan_request(case["request"], initial(case))
@@ -72,6 +74,7 @@ def test_refusals_and_scope_changes_never_produce_a_partial_plan(planners):
     ],
 )
 def test_whole_requests_recovered_without_an_ai_call(local, key, steps, review):
+    """Recover complete requests without invoking an AI plugin."""
     case = REPLAY[key]
     plan = local.plan_request(case["request"], initial(case))
     assert plan.request == case["request"]
@@ -80,6 +83,7 @@ def test_whole_requests_recovered_without_an_ai_call(local, key, steps, review):
 
 
 def test_abbreviated_playback_checks_the_actual_version(local):
+    """Resolve abbreviated playback against the actual version."""
     state = initial({"screen": "screen-35"})
     plan = local.plan_request("play version latest", state)
     assert plan.path == ["review_version/open-latest", "play_version/play-preview"]
@@ -97,6 +101,7 @@ def test_abbreviated_playback_checks_the_actual_version(local):
     ],
 )
 def test_ranked_look_returns_the_requested_answer(local, text):
+    """Return the requested value when ranking an inspection step."""
     state = initial({"screen": "screen-35"})
     plan = local.plan_request(text, state)
     assert plan.path == ["inspect_shot/read-shot-frames"]
@@ -127,6 +132,7 @@ REPLIES = {
 
 
 def test_replay_every_measured_plan_and_target(planners, local):
+    """Reproduce each measured route and its exact UI targets."""
     root = BENCHMARKS / "splitter" / "generalization"
     cases = dict(REPLAY)
     for line in (root / "reserved.tsv").read_text(encoding="utf-8").splitlines():

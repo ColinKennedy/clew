@@ -183,6 +183,7 @@ def local():
 
 
 def test_frozen_coverage():
+    """Guard suite counts so relabeling examples cannot shrink success coverage."""
     # Changing a row from a positive to a refusal must never silently shrink the suite.
     assert Counter(r["suite"] for r in SUCCESSES) == {
         "replay": 200,
@@ -238,10 +239,12 @@ def check_answer(planner, case):
 
 @pytest.mark.parametrize("case", SUCCESSES, ids=itemgetter("case"))
 def test_known_success(local, case):
+    """Preserve the expected route for each previously supported request."""
     check_answer(local.success, case)
 
 
 def test_local_improvement_inventory():
+    """Track the measured rewrites and the two cases requiring review."""
     assert len(REWRITES) == 56
     assert Counter(
         (c["case"].startswith("rewrite-"), c["review"]) for c in MEASURED
@@ -251,6 +254,7 @@ def test_local_improvement_inventory():
 
 @pytest.mark.parametrize("case", MEASURED, ids=itemgetter("case"))
 def test_automatic_results_without_a_sibling_or_model(local, case):
+    """Run local matches without a sibling checkout or model."""
     expected = EXPECTED[case["outcome"]]
     for planner in (local.success, local.refusal):
         plan = planner.plan_request(case["request"], initial(case))
@@ -261,6 +265,7 @@ def test_automatic_results_without_a_sibling_or_model(local, case):
 
 @pytest.mark.parametrize("case", REWRITES, ids=itemgetter("case"))
 def test_preserve_changed_instructions_in_short_requests(local, case):
+    """Preserve meaningful instruction changes even in very short requests."""
     text = case["request"].rstrip(".!?")
     for changed in (
         *modifiers(text),
@@ -272,6 +277,7 @@ def test_preserve_changed_instructions_in_short_requests(local, case):
 
 @pytest.mark.parametrize("case", CHOICES, ids=itemgetter("case"))
 def test_gap_filler_only_chooses_the_record_on_approval(local, case):
+    """Defer record selection by the gap filler until approval."""
     expected = OUTCOMES[case["outcome"]]
     driver = FakeDriver(initial(case))
     tracker = PlanTracker(driver, library=local.success.lib, stepwise=True)
@@ -289,17 +295,20 @@ def test_gap_filler_only_chooses_the_record_on_approval(local, case):
 
 @pytest.mark.parametrize("case", REFUSALS, ids=itemgetter("case"))
 def test_known_refusal(local, case):
+    """Keep unsupported examples from silently acquiring a route."""
     check_refusal(local.refusal, case["request"], initial(case))
 
 
 @pytest.mark.parametrize("case", SUPPORTED, ids=itemgetter("case"))
 def test_modifiers_block_the_whole_request(local, case):
+    """Reject the whole instruction when modifiers invalidate part of it."""
     for unsafe in modifiers(case["request"]):
         check_refusal(local.refusal, unsafe, initial(case))
 
 
 @pytest.mark.parametrize("case", EXAMPLES, ids=itemgetter("case"))
 def test_literal_example(local, case):
+    """Check the expected answer for a verbatim example."""
     check_answer(local.success, case)
 
 
@@ -310,6 +319,7 @@ def catalog():
 
 @pytest.mark.parametrize("case", RECOVERED, ids=itemgetter("case"))
 def test_recovered_without_its_example(catalog, case):
+    """Recover the route after removing its exact example from the library."""
     phrase = case["example"]
     reduced = {
         key: replace(

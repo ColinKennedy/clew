@@ -41,12 +41,14 @@ GO = Step(
 
 
 def test_slot_names_can_differ_in_both_gherkin_and_layout_fields() -> None:
+    """Match renamed slots consistently across scenario text and layout."""
     renamed = replace(bind_step(GO, {"task-1": "<task-2>"}), id="other")
     library = Library({"tasks": Scenario("Start tasks", (GO, renamed))})
     assert library.template("tasks", ("go",)) is library.template("tasks", ("other",))
 
 
 def test_loaded_steps_share_a_template_before_binding(tmp_path: Path) -> None:
+    """Identify shared templates before binding example values."""
     source = Path(__file__).parent / "fixtures/ranking/scenarios/compare_versions"
     first = load_scenario(source.with_suffix(".feature"))
     for suffix in (".feature", ".layout.yaml"):
@@ -109,6 +111,7 @@ def test_loaded_steps_share_a_template_before_binding(tmp_path: Path) -> None:
     ],
 )
 def test_each_step_field_can_make_a_template_unique(field: str, value: object) -> None:
+    """Distinguish templates when a significant step field changes."""
     scenario = Scenario("Start tasks", (GO, replace(GO, id="variant", **{field: value})))
     library = Library({"tasks": scenario})
     assert library.template("tasks", ("go",)) is not library.template("tasks", ("variant",))
@@ -116,6 +119,7 @@ def test_each_step_field_can_make_a_template_unique(field: str, value: object) -
 
 @pytest.mark.parametrize("field", ["action_tip", "explanation_tip"])
 def test_tips_and_tip_only_slots_do_not_change_template(field: str) -> None:
+    """Ignore tips and their private slots when comparing templates."""
     variant = replace(GO, id="variant", slots=frozenset({"hint"}), **{field: "Hint <hint>"})
     library = Library({"tasks": Scenario("Start tasks", (GO, variant))})
     assert library.template("tasks", ("go",)) is library.template("tasks", ("variant",))
@@ -123,6 +127,7 @@ def test_tips_and_tip_only_slots_do_not_change_template(field: str) -> None:
 
 
 def test_repeated_slot_and_distinct_slots_are_different_steps() -> None:
+    """Distinguish a reused slot from two independent slots."""
     other = replace(GO, id="other", results_in=frozenset({Fact.of("started", task="<task-2>")}))
     library = Library({"tasks": Scenario("Start tasks", (GO, other))})
     assert library.template("tasks", ("go",)) is not library.template("tasks", ("other",))
@@ -130,6 +135,7 @@ def test_repeated_slot_and_distinct_slots_are_different_steps() -> None:
 
 @pytest.mark.parametrize("slots", list(permutations(("<a>", "<b>", "<c>"))))
 def test_step_template_matches_every_consistent_slot_renaming(slots: tuple[str, ...]) -> None:
+    """Treat consistent slot renamings as the same step template."""
     transfer = Step(
         id="transfer",
         requires=frozenset({Fact.of("selected", task="<a>"), Fact.of("ready", task="<b>")}),
@@ -143,6 +149,7 @@ def test_step_template_matches_every_consistent_slot_renaming(slots: tuple[str, 
 
 
 def test_widget_change_order_is_preserved() -> None:
+    """Preserve the order of widget changes in template comparisons."""
     hide = WidgetChange(WidgetChangeKind.HIDE, SHOW.widget)
     first = replace(GO, changes=(SHOW, hide))
     second = replace(GO, id="other", changes=(hide, SHOW))
@@ -161,6 +168,7 @@ def test_widget_change_order_is_preserved() -> None:
     ],
 )
 def test_chunk_templates_preserve_order_and_slot_links(variant: str, duplicates: bool) -> None:
+    """Keep step order and cross-step slot relationships in chunks."""
     def scenario(slot: str, suffix: str) -> Scenario:
         select = Step(id="select", results_in=frozenset({Fact.of("selected", task=slot)}))
         go = Step(id="go", requires=frozenset({Fact.of("selected", task=slot)}), action="Click Go")
@@ -189,6 +197,7 @@ def test_chunk_templates_preserve_order_and_slot_links(variant: str, duplicates:
 def test_chunk_template_matches_only_the_original_step_order(
     order: tuple[int, ...], slots: tuple[str, ...]
 ) -> None:
+    """Reject reordered steps when matching a chunk template."""
     steps = (
         Step(id="select", results_in=frozenset({Fact.of("selected", task="<a>")})),
         Step(
@@ -215,6 +224,7 @@ def test_chunk_template_matches_only_the_original_step_order(
 
 
 def test_unordered_facts_preserve_slot_relationships() -> None:
+    """Preserve slot links while comparing unordered facts."""
     def step(step_id: str, links: tuple[tuple[str, str], ...]) -> Step:
         return Step(
             id=step_id,
@@ -235,6 +245,7 @@ def test_unordered_facts_preserve_slot_relationships() -> None:
 
 @pytest.mark.parametrize("distinct_choice", [False, True])
 def test_judge_sees_each_template_once(distinct_choice: bool) -> None:
+    """Send one representative of each template to the judge."""
     library = {
         f"scenario-{i}": Scenario("Click Go", (Step(id=f"go-{i}", action="Click Go"),))
         for i in range(5)
@@ -259,6 +270,7 @@ def test_judge_sees_each_template_once(distinct_choice: bool) -> None:
 
 
 def test_duplicate_templates_share_retrieval_slots() -> None:
+    """Share retrieval capacity between identical templates."""
     scenarios = {
         f"copy-{i}": Scenario("Click Go", (Step(id="go", action="Click Go"),)) for i in range(5)
     }
@@ -279,6 +291,7 @@ def test_duplicate_templates_share_retrieval_slots() -> None:
 
 
 def test_duplicates_do_not_displace_competing_factor_ranks() -> None:
+    """Prevent duplicates from crowding competing candidates out of rankings."""
     values = [{"keyword": score} for score in (0.9, 0.9, 0.9, 0.8, 0.7)]
     config = RankingConfig(fusion=Fusion.RRF)
     scores, ranks = fuse(values, ["keyword"], config, templates=["A", "A", "A", "B", "A"])
@@ -290,6 +303,7 @@ def test_duplicates_do_not_displace_competing_factor_ranks() -> None:
 
 
 def test_retrieval_keeps_the_occurrence_that_continues_the_current_route() -> None:
+    """Prefer the matching occurrence that continues the current route."""
     prep = Step(id="prepare", action="Prepare task")
     go = Step(id="go", action="Click Go")
     scenarios = {f"copy-{i}": Scenario("Launch", (prep, go)) for i in reversed(range(5))}

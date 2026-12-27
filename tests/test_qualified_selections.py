@@ -72,6 +72,7 @@ def check(plan, wording=REQUEST):
 ])
 @pytest.mark.parametrize("split", [True, False])
 def test_verified_row_precedes_generic_relative_target(mode, wording, split):
+    """Prefer a verified row over a generic relative selection."""
     judge = Recorder()
     p = planner(judge=judge)
     if split:
@@ -96,6 +97,7 @@ def test_verified_row_precedes_generic_relative_target(mode, wording, split):
       for row in ("", "*", "latest", "<draft>", "D2]", "D3/D4", " D2", "D2\nD3")),
 ])
 def test_no_row_or_missing_confirmation_is_not_permission_to_drop_a_word(mode, reply):
+    """Keep selection qualifiers when a row or its confirmation is missing."""
     judge = Recorder()
     p = planner(lambda match, state: reply, judge=judge)
     for plan in (
@@ -108,6 +110,7 @@ def test_no_row_or_missing_confirmation_is_not_permission_to_drop_a_word(mode, r
 
 
 def test_old_host_and_missing_context_do_not_get_an_unrestricted_selection():
+    """Block unrestricted selection when the host cannot verify the context."""
     assert planner(None).plan_request(REQUEST, FOLDER).path == ["GAP"]
     assert planner().plan_request(REQUEST, ObservedState()).path == ["GAP"]
     for text in ("open the newest unsigned draft", "open the newest signed draft and delete it"):
@@ -116,11 +119,13 @@ def test_old_host_and_missing_context_do_not_get_an_unrestricted_selection():
 
 @pytest.mark.parametrize("element", [None, "row", "row[D2]"])
 def test_exact_target_honors_pins(element):
+    """Protect pinned targets even when the requested row is exact."""
     state = replace(FOLDER, pins=frozenset({Pin(Target("drafts", element))}))
     assert planner().plan_request(REQUEST, state).path == ["GAP"]
 
 
 def test_revision_keeps_owner_and_row_and_rejection_cannot_revert_to_first_row():
+    """Preserve owner and row through revision without reverting to the first item."""
     p = planner()
     session = Session(p, PlanTracker(FakeDriver(FOLDER), library=p.lib), UnexpectedAI())
     proposal = session.propose(REQUEST, bindings=FOLDER.selection)
@@ -131,6 +136,7 @@ def test_revision_keeps_owner_and_row_and_rejection_cannot_revert_to_first_row()
 
 
 def test_detour_does_not_apply_the_row_to_another_folder():
+    """Prevent a detour from applying a row selection to another folder."""
     p = planner()
     driver = FakeDriver(FOLDER)
     session = Session(p, PlanTracker(driver, library=p.lib), UnexpectedAI())
@@ -141,6 +147,7 @@ def test_detour_does_not_apply_the_row_to_another_folder():
 
 
 def test_matching_keeps_live_rows_and_authored_template_separate():
+    """Keep live row identities separate from the reusable authored template."""
     p = planner()
     check(p.plan_request(REQUEST, FOLDER))
     generic = p.plan_request("open the latest draft", FOLDER)
@@ -150,6 +157,7 @@ def test_matching_keeps_live_rows_and_authored_template_separate():
 
 
 def test_preserve_original_wording_when_a_host_has_already_dropped_the_restriction():
+    """Recover the user's qualifier when a host rewrite omitted it."""
     shortened = ["Open the latest draft"]
     check(planner().plan(shortened, FOLDER, request=REQUEST))
     assert planner(None).plan(shortened, FOLDER, request=REQUEST).path == ["GAP"]
@@ -157,6 +165,7 @@ def test_preserve_original_wording_when_a_host_has_already_dropped_the_restricti
 
 @pytest.mark.parametrize("target", ["row[D9]", "row", "other/row[latest]"])
 def test_never_rewrite_a_fixed_or_nested_authored_control(target):
+    """Protect fixed and nested authored controls from rewriting."""
     p = planner(step=replace(DRAFT, action_target=Target("drafts", target)))
     assert p.plan_request(REQUEST, FOLDER).path == ["GAP"]
 
@@ -166,6 +175,7 @@ def test_never_rewrite_a_fixed_or_nested_authored_control(target):
     "Open F1 then open the newest signed draft",
 ])
 def test_named_parent_cannot_drop_the_restriction(wording):
+    """Retain selection restrictions under an explicitly named parent."""
     folder = Step(
         "folder", action="open <folder>", action_target=Target("folders", "row[<folder>]"),
         results_in=frozenset({Fact.of("selected", folder="<folder>")}),

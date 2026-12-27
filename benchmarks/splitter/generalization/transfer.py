@@ -111,6 +111,7 @@ class Display:
 
 
 def test_partition(path):
+    """Read only the English test partition for transfer evaluation."""
     if hashlib.sha256(path.read_bytes()).hexdigest() != DIGEST:
         raise ValueError("Expected the published MASSIVE 1.0 archive")
     with tarfile.open(path, "r:gz") as tar, tar.extractfile("1.0/data/en-US.jsonl") as source:

@@ -52,6 +52,7 @@ def scenarios(tmp_path: Path) -> Path:
 def test_index_and_planner_need_no_model(
     scenarios: Path, tmp_path: Path, lookups: list[str], capsys: pytest.CaptureFixture[str]
 ) -> None:
+    """Build and search an index offline without installing a model."""
     index = tmp_path / "index"
     assert main(["index", str(scenarios), "--output", str(index)]) == 0
     assert "model none" in capsys.readouterr().err
@@ -63,6 +64,7 @@ def test_index_and_planner_need_no_model(
 
 
 def test_index_help_says_how_to_get_the_model_back(capsys: pytest.CaptureFixture[str]) -> None:
+    """Explain how to restore optional model support in CLI help."""
     with pytest.raises(SystemExit) as stopped:
         main(["index", "--help"])
     text = " ".join(capsys.readouterr().out.split())
@@ -73,6 +75,7 @@ def test_index_help_says_how_to_get_the_model_back(capsys: pytest.CaptureFixture
 def test_threshold_tests_need_no_model(
     scenarios: Path, tmp_path: Path, lookups: list[str]
 ) -> None:
+    """Run threshold evaluation without a model or network connection."""
     (tmp_path / "cases.feature").write_text(
         "Feature: Cases\n  Scenario: Weather\n    When request show the weather\n"
         "    Then reject request\n", encoding="utf-8"
@@ -92,6 +95,7 @@ def test_threshold_tests_need_no_model(
 def test_a_missing_model_fails_at_once_and_says_what_to_do(
     scenarios: Path, tmp_path: Path, lookups: list[str], capsys: pytest.CaptureFixture[str]
 ) -> None:
+    """Report missing model files immediately with recovery instructions."""
     command = ["index", str(scenarios), "--output", str(tmp_path / "index"), "--model"]
     with pytest.warns(RuntimeWarning, match="does not download models by itself"):
         assert main([*command, DEFAULT_MODEL]) == 2
@@ -103,6 +107,7 @@ def test_a_missing_model_fails_at_once_and_says_what_to_do(
 def test_only_an_explicit_request_may_download(
     scenarios: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Allow model downloads only after an explicit request."""
     local_only = []
 
     def refuse(*_args: object, local_files_only: bool, **_options: object) -> None:
@@ -120,6 +125,7 @@ def test_only_an_explicit_request_may_download(
 def test_korean_requests_work_when_the_configured_model_is_missing(
     scenarios: Path, lookups: list[str]
 ) -> None:
+    """Keep Korean matching usable when configured model files disappear."""
     config = RankingConfig(refused_requests=REFUSED, example_model=EXAMPLE_MODEL)
     planner = Planner.from_paths(scenarios, config=config, resolve_phrase=resolve)
     with pytest.warns(RuntimeWarning, match="does not download models by itself") as warned:
@@ -134,6 +140,7 @@ def test_korean_requests_work_when_the_configured_model_is_missing(
 def test_an_index_with_a_model_still_plans_without_its_files(
     scenarios: Path, tmp_path: Path, lookups: list[str]
 ) -> None:
+    """Search a model-built index offline without its original model."""
     index = tmp_path / "index"
     assert main(["index", str(scenarios), "--output", str(index)]) == 0
     manifest = json.loads((index / "manifest.json").read_text(encoding="utf-8"))

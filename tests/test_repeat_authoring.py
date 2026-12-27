@@ -40,6 +40,7 @@ PLAIN = GENERIC.replace("    # repeatable: false\n", "")
 def test_strict_lint_is_per_invocation(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], path: str,
 ) -> None:
+    """Ensure strict repeat checks apply only to the invocation that requests them."""
     feature = tmp_path / "render.feature"
     feature.write_text(GENERIC, encoding="utf-8")
     (tmp_path / "render.layout.yaml").write_text(LAYOUT, encoding="utf-8")
@@ -62,6 +63,7 @@ def test_strict_lint_is_per_invocation(
 
 
 def test_legacy_and_protected_versions(tmp_path: Path) -> None:
+    """Distinguish legacy scenarios from versions supporting protected actions."""
     for version in ("", "1.0.0"):
         def convert(text: str, version: str = version) -> str:
             return text.replace("1.1.0", version) if version else text.split("\n", 1)[1]
@@ -103,12 +105,14 @@ def test_legacy_and_protected_versions(tmp_path: Path) -> None:
     ],
 )
 def test_invalid_even_without_strict(old: str, new: str, problem: str) -> None:
+    """Reject malformed repeat metadata even when strict checks are off."""
     result = check_scenario_text(FEATURE.replace(old, new), LAYOUT)
     assert result.scenario is None
     assert any(problem in d.message and d.line for d in result.diagnostics), result.diagnostics
 
 
 def test_roundtrip_keeps_policy_out_of_action_and_request_phrases() -> None:
+    """Keep repeat instructions out of searchable phrases when rewriting a scenario."""
     scenario = parse_scenario(FEATURE, LAYOUT)
     submit = scenario.steps[0]
     assert not submit.repeatable and submit.repeat_confirm == "Submit again"
@@ -134,6 +138,7 @@ def job_vocabulary() -> Vocabulary:
 
 
 def test_generated_output_roundtrip() -> None:
+    """Preserve generated output declarations through a load and save cycle."""
     vocab = job_vocabulary()
     scenario = parse_scenario(OUTPUT, JOB_LAYOUT, vocabulary=vocab)
     assert scenario.steps[0].output_slots == {"job"}
@@ -160,12 +165,14 @@ def test_generated_output_roundtrip() -> None:
     ],
 )
 def test_invalid_generated_slots(feature: str, layout: str, problem: str) -> None:
+    """Reject invalid slots before a generated result can be bound."""
     result = check_scenario_text(feature, layout, vocabulary=job_vocabulary())
     assert result.scenario is None
     assert any(problem in d.message for d in result.diagnostics), result.diagnostics
 
 
 def test_output_contract_requires_known_unique_argument_names() -> None:
+    """Require each output argument to be known and listed once."""
     vocabulary = default_vocabulary()
     for outputs in (("unknown",), ("job", "job"), ("",)):
         with pytest.raises(ValueError, match="output"):

@@ -16,6 +16,11 @@ pitfalls. It does this by stitching together **human-written scenarios** instead
 
 ## Contribution guidelines
 
+Give every test, including benchmark tests and parametrized cases, a descriptive
+name and a one-line docstring explaining what behavior it protects and why.
+Describe the expected outcome in terms a reader can understand without reading
+the test body.
+
 New features that do not rely on LLMs must include regression tests that run without an LLM.
 
 ClewKit must work on computers with no internet connection. No feature may need a downloaded

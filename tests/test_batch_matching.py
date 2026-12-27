@@ -89,6 +89,7 @@ def tools_for(planner):
 @pytest.mark.parametrize("phrases", [True, False], ids=["phrases", "ranked"])
 @pytest.mark.parametrize("matching", ["batched", "ai"])
 def test_multiple_ties_make_one_call_in_order(phrases, matching):
+    """Resolve tied matches in one call while preserving clause order."""
     judge = Recorder([1, 0])
     p = sample(judge, phrases=phrases)
     plan = p.plan_request(REQUEST, EMPTY, matching=matching, trace=True)
@@ -106,6 +107,7 @@ def test_multiple_ties_make_one_call_in_order(phrases, matching):
 
 @pytest.mark.parametrize("phrases", [True, False])
 def test_six_ties_still_make_one_call_and_never_drop_a_seventh_clause(phrases):
+    """Keep the seventh clause when batching six ambiguous matches."""
     items = ("album", "folder", "calendar", "mailbox", "journal", "document")
     request = " then ".join(f"open the {item}" for item in items)
     judge = Recorder([1, 0, 1, 0, 1, 0])
@@ -122,6 +124,7 @@ def test_six_ties_still_make_one_call_and_never_drop_a_seventh_clause(phrases):
 
 @pytest.mark.parametrize("matching", ["batched", "ai"])
 def test_uncertain_steps_are_matched_in_their_original_positions(matching):
+    """Return uncertain matches to their original request positions."""
     judge = Recorder()
     p = sample(judge, items=("album", "folder", "calendar", "mailbox"))
     text = (
@@ -159,6 +162,7 @@ def test_uncertain_steps_are_matched_in_their_original_positions(matching):
     ],
 )
 def test_batch_never_approves_a_prefix_or_retries(phrases, reply):
+    """Prevent partial approval and implicit retries after a batch failure."""
     judge = Recorder(reply)
     tools = tools_for(sample(judge, phrases=phrases))
     result = tools.propose_plan(REQUEST, matching="batched")
@@ -171,6 +175,7 @@ def test_batch_never_approves_a_prefix_or_retries(phrases, reply):
 
 
 def test_default_is_local_to_one_session_and_overrides_last_one_call():
+    """Keep session defaults isolated and scope overrides to one request."""
     judge = Recorder()
     p = sample(judge)
     first, other = tools_for(p), tools_for(p)
@@ -196,6 +201,7 @@ def test_default_is_local_to_one_session_and_overrides_last_one_call():
 
 @pytest.mark.parametrize("bad", ["", "AI", "sometimes", 2, False, []])
 def test_invalid_mode_cannot_mutate_session_or_pending_proposal(bad):
+    """Preserve the current session and proposal after an invalid mode."""
     tools = tools_for(sample(Recorder()))
     tools.propose_plan("open the local album")
     before = tools.session.proposal
@@ -209,6 +215,7 @@ def test_invalid_mode_cannot_mutate_session_or_pending_proposal(bad):
 
 
 def test_an_old_judge_is_never_called_as_a_substitute():
+    """Avoid passing batch decisions to an incompatible legacy judge."""
     tools = tools_for(sample(UnexpectedAI()))
     assert tools.propose_plan("open the local album")["covered"]
     with pytest.raises(ToolFailure, match="BatchJudge"):
@@ -220,6 +227,7 @@ def test_an_old_judge_is_never_called_as_a_substitute():
 
 @pytest.mark.parametrize("config", [{"max_judge_calls": 0}, {"weights": FactorWeights(judge=0)}])
 def test_respect_disabled_judging(config):
+    """Honor the setting that disables model judging."""
     judge = Recorder()
     tools = tools_for(sample(judge, **config))
     with pytest.raises(ToolFailure, match="disabled"):
@@ -228,6 +236,7 @@ def test_respect_disabled_judging(config):
 
 
 def test_revision_keeps_accepted_steps_and_cannot_restore_rejected_steps_after_a_detour():
+    """Preserve accepted steps and rejection bans across a detour."""
     judge = Recorder()
     tools = tools_for(sample(judge))
     tools.propose_plan(REQUEST, matching="batched")
@@ -251,6 +260,7 @@ def test_revision_keeps_accepted_steps_and_cannot_restore_rejected_steps_after_a
 
 
 def test_reconfigure_ranking_keeps_resolver_slots_and_batch_judge():
+    """Keep slot resolution and batch judging intact when ranking changes."""
     library = load_library(FIXTURES / "scenarios")
     judge = Recorder()
     p = Planner(
@@ -271,6 +281,7 @@ def test_reconfigure_ranking_keeps_resolver_slots_and_batch_judge():
 
 @pytest.mark.parametrize("phrases", [True, False])
 def test_preferred_surface_can_resolve_ties_and_change_after_a_detour(phrases):
+    """Allow a new surface preference to settle a tie after a detour."""
     judge = Recorder()
     p = sample(judge, phrases=phrases)
     p.ui_surfaces = {name: name.split("-")[0] for name in p.lib.scenarios}
@@ -304,6 +315,7 @@ def frozen_planner(frozen, judge):
 
 @pytest.mark.parametrize("matching", ["batched", "ai"])
 def test_surface_preferences_do_not_bypass_record_checks_or_review(frozen, matching):
+    """Keep record validation and review mandatory across surface preferences."""
     judge = Recorder()
     tools = tools_for(frozen_planner(frozen, judge))
     tools.session.tracker.driver.state = initial({"screen": "screen-31"})
@@ -321,6 +333,7 @@ def test_surface_preferences_do_not_bypass_record_checks_or_review(frozen, match
 
 
 def test_all_known_successes_keep_their_existing_results_without_judging(frozen, monkeypatch):
+    """Preserve known successful routes without extra judge calls."""
     judge = Recorder()
     planner = frozen_planner(frozen, judge)
     plan_request = planner.plan_request
@@ -357,6 +370,7 @@ def test_all_known_successes_keep_their_existing_results_without_judging(frozen,
     ],
 )
 def test_successes_from_the_qml_replay(frozen, case_id, expected, field, bindings):
+    """Reproduce successful QML matches using recorded inputs without a live model."""
     # Check what the first choice would do, independently of any model or Qt installation.
     case = next(r for r in REQUESTS if r["case"] == f"archive-ph0_{case_id}")
     judge = Recorder([0])
@@ -372,6 +386,7 @@ def test_successes_from_the_qml_replay(frozen, case_id, expected, field, binding
 @pytest.mark.parametrize("screen", ["screen-30", "screen-31", "screen-32"])
 @pytest.mark.parametrize("text", [GET, GET.replace("any", "a")])
 def test_delegated_reference_uses_original_record_rules(frozen, screen, text):
+    """Apply the original record constraints to delegated references."""
     judge = Recorder()
     planner = frozen_planner(frozen, judge)
     state = initial({"screen": screen})
@@ -393,6 +408,7 @@ def test_delegated_reference_uses_original_record_rules(frozen, screen, text):
 
 @pytest.mark.parametrize("wording", ["delete", "rename", "download", "do not get"])
 def test_weak_similarity_blocks_the_entire_request_before_calling_ai(frozen, wording):
+    """Block weak requests before spending a model call."""
     judge = Recorder()
     planner = frozen_planner(frozen, judge)
     state = initial({"screen": "screen-31"})
@@ -404,6 +420,7 @@ def test_weak_similarity_blocks_the_entire_request_before_calling_ai(frozen, wor
 @pytest.mark.parametrize("matching", ["classic", "batched", "ai"])
 @pytest.mark.parametrize("verb", ["open", "show"])
 def test_selected_child_cannot_switch_to_a_literal_parent(frozen, matching, verb):
+    """Prevent a selected child record from silently changing its parent."""
     planner = frozen_planner(frozen, Recorder())
     state = initial({"screen": "screen-30"})
     text = f"Open any shot and {verb} its latest version of sh0040"
@@ -419,6 +436,7 @@ def test_selected_child_cannot_switch_to_a_literal_parent(frozen, matching, verb
     ],
 )
 def test_whole_commands_with_extra_or_missing_words_are_not_substitutions(frozen, text):
+    """Reject whole-command substitutions with extra or missing words."""
     judge = Recorder()
     planner = frozen_planner(frozen, judge)
     result = planner.plan_request(text, initial({"screen": "screen-21"}), matching="ai")
@@ -426,6 +444,7 @@ def test_whole_commands_with_extra_or_missing_words_are_not_substitutions(frozen
 
 
 def test_unsupported_requests_cannot_run_even_if_judge_always_accepts(frozen):
+    """Keep unsupported commands blocked even when the judge accepts everything."""
     judge = Recorder()
     planner = frozen_planner(frozen, judge)
     cases = [(case, case["request"]) for case in REFUSALS]
@@ -445,6 +464,7 @@ def test_unsupported_requests_cannot_run_even_if_judge_always_accepts(frozen):
     [(GET, "screen-31"), ("Delete the selected version", "screen-21")],
 )
 def test_an_overconfident_judge_cannot_auto_run_approximate_matches(frozen, text, screen):
+    """Require review for approximate matches despite high judge confidence."""
     judge = Recorder()
     planner = frozen_planner(frozen, judge)
     state = initial({"screen": screen})
@@ -463,6 +483,7 @@ def test_an_overconfident_judge_cannot_auto_run_approximate_matches(frozen, text
 
 
 def test_matching_an_exact_command_does_not_require_extra_review():
+    """Let exact commands proceed without an unnecessary review."""
     judge = Recorder()
     p = sample(judge)
     driver = FakeDriver(EMPTY)
@@ -473,6 +494,7 @@ def test_matching_an_exact_command_does_not_require_extra_review():
 
 
 def test_reviewing_a_gap_can_ask_once_without_changing_default(frozen):
+    """Allow a one-time gap review without changing the session default."""
     judge = Recorder()
     tools = tools_for(frozen_planner(frozen, judge))
     tools.session.tracker.driver.state = initial({"screen": "screen-31"})
@@ -484,6 +506,7 @@ def test_reviewing_a_gap_can_ask_once_without_changing_default(frozen):
 
 
 def test_forced_review_preserves_quoted_text_and_refuses_a_bad_id(frozen):
+    """Preserve quoted text and reject invalid IDs during forced review."""
     judge = Recorder()
     p = frozen_planner(frozen, judge)
     state = initial({"screen": "screen-21"})
@@ -503,6 +526,7 @@ def test_forced_review_preserves_quoted_text_and_refuses_a_bad_id(frozen):
 
 
 def test_pin_overrides_batch_selection():
+    """Honor a pin even when the batch judge selects its target."""
     judge = Recorder()
     p = sample(judge)
     obs = replace(EMPTY, pins=frozenset({Pin(Target("local-album"))}))
@@ -511,6 +535,7 @@ def test_pin_overrides_batch_selection():
 
 
 def test_mcp_exposes_default_and_per_call_choices():
+    """Expose session and per-request matching preferences through MCP."""
     pytest.importorskip("mcp")
     from mcp.server.mcpserver import MCPServer
     from mcp.server.mcpserver.exceptions import ToolError
@@ -556,6 +581,7 @@ def test_mcp_exposes_default_and_per_call_choices():
     ],
 )
 def test_local_backend_uses_one_call_and_preserves_repeated_indices(response, ok):
+    """Keep repeated positions distinct within a single local model request."""
     calls = []
 
     def complete(system, user, schema, max_tokens):

@@ -15,6 +15,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
+      - name: Require a docstring on every test and benchmark test
+        run: uv run --locked pytest --disable-plugin-autoload -q tests/test_test_docstrings.py
       - name: Ruff
         run: uv run --locked ruff check .
       - name: MCP tool and argument descriptions

@@ -32,6 +32,7 @@ def setup(steps: Sequence[Step], *, stepwise: bool = True) -> tuple[PlanTools, F
 
 
 def test_auto_run_default_and_session_override() -> None:
+    """Distinguish the default automatic limit from a session override."""
     tools, driver = setup([OPEN, CONFIRM])
     assert tools.propose_plan("open project")["status"] == "done"
     assert [step.id for step in driver.executed] == ["open"]
@@ -46,6 +47,7 @@ def test_auto_run_default_and_session_override() -> None:
 
 @pytest.mark.parametrize("stepwise", [False, True])
 def test_auto_run_stops_for_personal_action_and_resumes_after_detour(stepwise: bool) -> None:
+    """Pause for user input and resume automatic execution after a detour."""
     tools, driver = setup([OPEN, CONFIRM], stepwise=stepwise)
     tools.configure_auto_run(2)
     result = tools.propose_plan("open project then confirm project")
@@ -61,6 +63,7 @@ def test_auto_run_stops_for_personal_action_and_resumes_after_detour(stepwise: b
 
 
 def test_auto_run_completes_multiple_steps_when_no_input_is_needed() -> None:
+    """Finish consecutive automatic steps without unnecessary prompts."""
     tools, driver = setup([OPEN, Step(
         "inspect", look="Inspect project", phrases=("inspect project",),
         requires=frozenset({OPENED}),
@@ -74,6 +77,7 @@ def test_auto_run_completes_multiple_steps_when_no_input_is_needed() -> None:
 
 @pytest.mark.parametrize("configured", [False, True])
 def test_run_through_on_approval_stops_at_input(configured: bool) -> None:
+    """Stop approved continuous execution at the first required input."""
     tools, driver = setup([OPEN, CONFIRM])
     request = "open project then confirm project"
     assert tools.propose_plan(request)["phase"] == "proposal"
@@ -92,6 +96,7 @@ def test_run_through_on_approval_stops_at_input(configured: bool) -> None:
 
 
 def test_run_through_approval_preserves_revised_progress() -> None:
+    """Keep completed work when approving a revised continuous run."""
     inspect = Step("inspect", look="Inspect project", phrases=("inspect project",))
     tools, driver = setup([OPEN, inspect])
     assert tools.propose_plan("open project then inspect project")["phase"] == "proposal"
@@ -104,6 +109,7 @@ def test_run_through_approval_preserves_revised_progress() -> None:
 
 
 def test_denied_plan_revision_is_new_and_reapproval_restores_progress_after_a_detour() -> None:
+    """Restore prior progress when reapproving a denied plan after a detour."""
     inspect = Step("inspect", look="Inspect project", phrases=("inspect project",))
     tools, driver = setup([OPEN, inspect])
     request = "open project then inspect project"

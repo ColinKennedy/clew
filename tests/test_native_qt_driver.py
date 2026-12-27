@@ -108,6 +108,7 @@ class NativeQtDriver:
 
 
 def test_scenario_replays_on_native_qt_controls_without_moving_them(qtbot) -> None:
+    """Replay a native Qt scenario without repositioning the controls."""
     window = QMainWindow()
     qtbot.addWidget(window)
     driver = NativeQtDriver(window)

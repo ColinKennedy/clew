@@ -31,14 +31,17 @@ def make(classifier=None):
 
 
 def test_protocol_is_runtime_checkable():
+    """Allow runtime checks for the classifier plugin contract."""
     assert isinstance(Recorder(Turn.RESUME), TurnClassifier)
 
 
 def test_no_classifier_means_detour():
+    """Treat an unclassified turn as a detour so progress is preserved."""
     assert make().classify("what's the weather?") is Turn.DETOUR
 
 
 def test_classifier_answer_is_used_with_the_active_plan():
+    """Use the active plan when applying the classifier's decision."""
     classifier = Recorder(Turn.RESUME)
     session = make(classifier)
     assert session.classify("back to it") is Turn.RESUME
@@ -46,5 +49,6 @@ def test_classifier_answer_is_used_with_the_active_plan():
 
 
 def test_failing_or_invalid_classifier_falls_back_to_detour():
+    """Pause safely when classification fails or returns an unknown label."""
     assert make(Recorder(RuntimeError("model down"))).classify("x") is Turn.DETOUR
     assert make(Recorder("resume")).classify("x") is Turn.DETOUR  # a plain string is not a Turn

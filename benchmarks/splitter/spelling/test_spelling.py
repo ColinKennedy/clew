@@ -49,11 +49,13 @@ class Corrections(unittest.TestCase):
     ]
 
     def test_corrections(self):
+        """Correct common spelling mistakes to the intended command text."""
         for raw, want in self.CASES:
             with self.subTest(raw):
                 self.assertEqual(fixed(raw), want)
 
     def test_changes_have_offsets(self):
+        """Locate every correction in the original request."""
         text = "paly the selected version"
         result = get_fixer().fix(text)
         self.assertEqual(result.changes, ((0, 4, "paly", "play"),))
@@ -61,6 +63,7 @@ class Corrections(unittest.TestCase):
         self.assertEqual(result.flags, ())
 
     def test_case_is_kept(self):
+        """Preserve capitalization when replacing a misspelled word."""
         self.assertEqual(fixed("Paly it"), "Play it")
         self.assertEqual(fixed("PALY IT"), "PLAY IT")
 
@@ -91,12 +94,14 @@ class LeftAlone(unittest.TestCase):
     ]
 
     def test_unchanged(self):
+        """Leave clean text alone."""
         for raw in self.CASES:
             with self.subTest(raw):
                 self.assertEqual(fixed(raw), raw)
                 self.assertEqual(get_fixer().fix(raw).changes, ())
 
     def test_known_name_in_any_case(self):
+        """Recognize known names regardless of capitalization."""
         for raw in ("open project orbit", "open project Orbit", "show halcyon"):
             with self.subTest(raw):
                 self.assertEqual(fixed(raw), raw)
@@ -104,37 +109,46 @@ class LeftAlone(unittest.TestCase):
 
 class Identifiers(unittest.TestCase):
     def test_suspect_id_is_flagged_not_changed(self):
+        """Flag suspicious identifiers without silently editing them."""
         self.assertEqual(fixed("sh040"), "sh040")
         self.assertEqual(flags("sh040"), [("sh040", "suspect_id", ("sh0040",))])
 
     def test_suspect_id_with_other_typos(self):
+        """Protect identifiers while correcting surrounding typos."""
         self.assertEqual(fixed("opne shot sh040"), "open shot sh040")
         self.assertEqual(flags("opne shot sh040"), [("sh040", "suspect_id", ("sh0040",))])
 
     def test_swapped_capitals(self):
+        """Handle transposed capital letters without losing case."""
         self.assertEqual(fixed("archive project ORBTI"), "archive project ORBTI")
         self.assertEqual(flags("archive project ORBTI"), [("ORBTI", "suspect_id", ("ORBIT",))])
 
     def test_composite_id(self):
+        """Keep compound identifiers intact during spelling correction."""
         self.assertEqual(fixed("select task ORBIT_sh040_anim"), "select task ORBIT_sh040_anim")
         self.assertEqual(flags("select task ORBIT_sh040_anim")[0][1], "suspect_id")
 
     def test_version_id(self):
+        """Protect version identifiers from automatic spelling changes."""
         self.assertEqual(flags("play v02"), [("v02", "suspect_id", ("v002",))])
 
     def test_far_id_is_left_alone_and_unflagged(self):
+        """Leave distant identifier candidates alone without raising a false alarm."""
         self.assertEqual(fixed("open sh9999"), "open sh9999")
         self.assertEqual(flags("open sh9999"), [])
 
     def test_known_id_not_flagged(self):
+        """Avoid flagging identifiers already known to the host."""
         self.assertEqual(flags("open sh0040"), [])
 
     def test_typo_next_to_a_good_id(self):
+        """Correct an adjacent typo without modifying a valid identifier."""
         self.assertEqual(fixed("opne shot sh0040 adn sh0050"), "open shot sh0040 and sh0050")
 
 
 class Ambiguous(unittest.TestCase):
     def test_coose_is_flagged(self):
+        """Ask whether an ambiguous typo means choose or close."""
         self.assertEqual(fixed("coose project ORBIT"), "coose project ORBIT")
         found = flags("coose project ORBIT")
         self.assertEqual(len(found), 1)
@@ -143,6 +157,7 @@ class Ambiguous(unittest.TestCase):
         self.assertIn("close", found[0][2])
 
     def test_two_equally_good_fixes_are_flagged(self):
+        """Report equally plausible corrections instead of picking one."""
         for raw, typed, options in (
             ("open shot sh0040 thne play it", "thne", ("the", "then")),
             ("check the job montor", "montor", ("monitor", "motor")),
@@ -156,6 +171,7 @@ class Ambiguous(unittest.TestCase):
                     self.assertIn(option, found[2])
 
     def test_flag_offsets(self):
+        """Point spelling warnings at the affected text."""
         result = get_fixer().fix("please coose it")
         ((start, end, original, kind, _),) = result.flags
         self.assertEqual("please coose it"[start:end], original)
@@ -172,24 +188,29 @@ class Merged(unittest.TestCase):
     ]
 
     def test_merged_words(self):
+        """Separate accidentally joined words when both parts are recognized."""
         for raw, want in self.CASES:
             with self.subTest(raw):
                 self.assertEqual(fixed(raw), want)
 
     def test_unknown_halves_are_not_split(self):
+        """Keep a word intact when splitting it would invent unknown tokens."""
         self.assertEqual(fixed("xyzzyplugh"), "xyzzyplugh")
 
     def test_extra_space_is_joined(self):
+        """Join a word split by an accidental space."""
         self.assertEqual(fixed("open the lat est version"), "open the latest version")
 
 
 class RealWordsAndTies(unittest.TestCase):
     def test_a_real_compound_is_never_split(self):
+        """Protect valid compound words from speculative splitting."""
         for raw in ("play the playback", "open playback", "slow down the playback"):
             with self.subTest(raw):
                 self.assertEqual(fixed(raw), raw)
 
     def test_equal_edit_cost_is_flagged_not_guessed(self):
+        """Flag competing corrections with equal edit cost."""
         # "hwo" is one swap from "how" and one neighbor-key slip from "who"; neither is the
         # app's own word
         text = "tell me hwo it went"
@@ -197,9 +218,11 @@ class RealWordsAndTies(unittest.TestCase):
         self.assertEqual(flags(text), [("hwo", "ambiguous", ("who", "how"))])
 
     def test_the_apps_own_word_wins_a_tie(self):
+        """Prefer host vocabulary when two corrections tie."""
         self.assertEqual(fixed("opne shot sh0040"), "open shot sh0040")
 
     def test_a_clear_slip_is_still_fixed(self):
+        """Apply an unambiguous correction without requiring confirmation."""
         self.assertEqual(fixed("whta is it"), "what is it")
 
 
@@ -214,11 +237,13 @@ class Punctuation(unittest.TestCase):
     ]
 
     def test_repeated_marks_collapse(self):
+        """Normalize repeated punctuation without adding commands."""
         for raw, want in self.CASES:
             with self.subTest(raw):
                 self.assertEqual(fixed(raw), want)
 
     def test_single_marks_untouched(self):
+        """Preserve intentional separators and numbered instructions."""
         for raw in (
             "open shot sh0040, play it.",
             "open sh0040 ; play it",
@@ -230,10 +255,12 @@ class Punctuation(unittest.TestCase):
 
 class Behaviour(unittest.TestCase):
     def test_deterministic(self):
+        """Produce identical spelling decisions for identical input."""
         text = "opne shot sh040 adn paly it,, coose it"
         self.assertEqual(get_fixer().fix(text), get_fixer().fix(text))
 
     def test_changes_rebuild_the_text(self):
+        """Reconstruct the corrected request from the reported edits."""
         text = "opne shot sh0040 adn paly it.."
         result = get_fixer().fix(text)
         out, pos = [], 0
@@ -245,10 +272,12 @@ class Behaviour(unittest.TestCase):
         self.assertEqual("".join(out), result.text)
 
     def test_language_pack_holds_no_domain_words(self):
+        """Keep application terminology out of the general language pack."""
         for word in ("shot", "version", "play", "open", "project", "task", "notes"):
             self.assertNotIn(word, ENGLISH.grammar)
 
     def test_library_and_names_come_from_the_sources(self):
+        """Build the command and name dictionaries from their source data."""
         fixer = get_fixer()
         self.assertIn("sh0040", fixer.ids)
         self.assertIn("orbit", fixer.ids)

@@ -100,6 +100,7 @@ def project(tmp_path: Path):
 
 
 def test_command_needs_no_ai_and_checks_limits(project, tmp_path, monkeypatch, capsys):
+    """Check threshold limits offline without an AI provider."""
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary.md"))
     test = project(
         sweeps={"min_coverage": [0.5, 1]},
@@ -125,6 +126,7 @@ def test_command_needs_no_ai_and_checks_limits(project, tmp_path, monkeypatch, c
 
 
 def test_replies_are_asked_once_then_replayed(project, tmp_path, capsys):
+    """Collect each answer once and reuse it on replay."""
     fields = dict(host="test_thresholds:host", replies="replies.jsonl", models=["plain", "eager"])
     path = project(**fields)
     out = tmp_path / "out"
@@ -153,6 +155,7 @@ def observing_host() -> ThresholdHost:
 
 
 def test_host_supplies_the_state_its_app_reports(project, tmp_path, monkeypatch):
+    """Evaluate against observations supplied by the host."""
     seen = []
     plan_request = Planner.plan_request
 
@@ -167,6 +170,7 @@ def test_host_supplies_the_state_its_app_reports(project, tmp_path, monkeypatch)
 
 
 def test_judge_replies_are_replayed_too(project, tmp_path):
+    """Replay recorded judge responses without another model call."""
     path = project(host="test_thresholds:judging_host", replies="replies.jsonl",
                    settings={"min_keyword": 0, "judge_margin": 1})
     live = run_thresholds(ThresholdTest.load(path), tmp_path / "out", live=True)
@@ -178,6 +182,7 @@ def test_judge_replies_are_replayed_too(project, tmp_path):
 
 
 def test_bad_answers_are_saved_but_outages_are_not(project, tmp_path):
+    """Save incorrect replies for review while excluding service outages."""
     fields = dict(host="test_thresholds:host", replies="replies.jsonl")
     broken = ThresholdTest.load(project(**fields, models=["broken"]))
     report = run_thresholds(broken, tmp_path / "out", live=True)
@@ -190,6 +195,7 @@ def test_bad_answers_are_saved_but_outages_are_not(project, tmp_path):
 
 
 def test_worker_processes_give_the_same_rows(project, tmp_path):
+    """Produce the same evaluation rows with multiple worker processes."""
     sweeps = {"min_coverage": [0, 0.3, 0.5, 0.8, 1], "beam_width": [1, 2, 4]}
     test = ThresholdTest.load(project(sweeps=sweeps))
     serial = run_thresholds(test, tmp_path / "one", jobs=1)
@@ -211,12 +217,14 @@ def test_worker_processes_give_the_same_rows(project, tmp_path):
     {"matching": ["psychic"]}, {"cases": []},
 ])
 def test_bad_files_fail_before_any_work(project, tmp_path, changes):
+    """Validate threshold files before starting evaluation."""
     with pytest.raises(ValueError):
         run_thresholds(ThresholdTest.load(project(**changes)), tmp_path / "out")
     assert not (tmp_path / "out").exists()
 
 
 def test_rejected_request_is_graded_by_evaluate(project, tmp_path):
+    """Include refused requests in evaluation grades."""
     path = project()
     library = load_library(path.parent / "scenarios")
     planner = Planner(library, SearchIndex.build(library))
@@ -233,6 +241,7 @@ def test_rejected_request_is_graded_by_evaluate(project, tmp_path):
 def test_route_grading_checks_extra_actions_and_gaps(
     project, tmp_path, monkeypatch, extra, outcome,
 ):
+    """Penalize extra actions and gaps in route scores."""
     plan_request = Planner.plan_request
 
     def add_extra(self, request, state, **options):
@@ -251,6 +260,7 @@ def test_route_grading_checks_extra_actions_and_gaps(
 
 
 def test_settings_by_name_reach_config_and_matrix():
+    """Pass named settings through both configuration and matrix expansion."""
     config = RankingConfig().with_settings({"weights.ui": 0.5, "beam_width": 2, "fusion": "rrf"})
     assert (config.weights.ui, config.beam_width, config.fusion) == (0.5, 2, "rrf")
     assert RankingConfig().with_settings({}) == RankingConfig()

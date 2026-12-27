@@ -32,6 +32,7 @@ def planners():
 
 
 def test_local_successes_need_no_split_or_judgment(planners):
+    """Resolve local successes without invoking an itemizer or judge."""
     planner = planners("HybridPlanner", UnexpectedAI())
     for case in SUCCESSES:
         check_answer(planner, case)
@@ -79,6 +80,7 @@ START = [REVIEW[0], "update_task/pick-task", "update_task/start-task"]
     ],
 )
 def test_nine_classic_wins_and_two_failure_inspections(planners, number, path, intents, choice):
+    """Preserve classic matches and inspect failures in the comparison set."""
     case = REPLAY[f"archive-ph0_{number:03}"]
     model = Recorded(case["request"], intents, choice)
     planner = planners("HybridPlanner", model)
@@ -90,6 +92,7 @@ def test_nine_classic_wins_and_two_failure_inspections(planners, number, path, i
 
 @pytest.mark.parametrize("request_text", ["play version the preview", "play version IT"])
 def test_unusual_word_order_keeps_playback(planners, request_text):
+    """Recognize playback even when the request uses unusual word order."""
     state = initial({"screen": "screen-35"})
     plan = planners("HybridPlanner", UnexpectedAI()).plan_request(request_text, state)
     assert plan.path == ["play_version/play-preview"]
@@ -97,6 +100,7 @@ def test_unusual_word_order_keeps_playback(planners, request_text):
 
 @pytest.mark.parametrize("shot", ["sh0010", "sh0100", "sh0050"])
 def test_do_not_read_another_shots_frames(planners, shot):
+    """Avoid taking frame ranges from a different shot."""
     state = initial({"screen": "screen-35"})
     plan = planners("HybridPlanner", UnexpectedAI()).plan_request(
         f"read frame range of {shot}", state
@@ -122,6 +126,7 @@ class SplitRecorder:
 
 
 def test_filter_preserves_every_successful_fallback(planners):
+    """Retain working fallback routes after filtering candidates."""
     source = BENCHMARKS / "splitter" / "generalization" / "batch-audit.tsv"
     model = SplitRecorder()
     planner = planners("CautiousPlanner", model)
@@ -141,6 +146,7 @@ def test_filter_preserves_every_successful_fallback(planners):
 
 
 def test_hybrid_respects_classic_refusals_and_never_returns_partial_plans(planners):
+    """Respect classic refusals and reject incomplete hybrid plans."""
     model = SplitRecorder()
     planner = planners("DelegatedPlanner", model)
     source = BENCHMARKS / "splitter" / "generalization" / "batch-audit.tsv"
@@ -160,6 +166,7 @@ def test_hybrid_respects_classic_refusals_and_never_returns_partial_plans(planne
 
 @pytest.mark.parametrize("article", ["a", "any"])
 def test_only_offer_an_approximate_second_step_for_review(planners, article):
+    """Require review when only an approximate second action matches."""
     model = SplitRecorder()
     planner = planners("DelegatedPlanner", model)
     state = initial(REPLAY["archive-ph0_008"])

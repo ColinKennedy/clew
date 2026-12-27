@@ -14,10 +14,12 @@ ORIGINALS = {c.id: c for c in ALL}
 
 class CaseFileSanity(unittest.TestCase):
     def test_unique_ids(self):
+        """Ensure each benchmark case can be addressed independently."""
         ids = [c.id for c in EVERYTHING]
         self.assertEqual(len(ids), len(set(ids)))
 
     def test_tiers_and_none_rule(self):
+        """Enforce tier-specific expectations for unsplittable requests."""
         for c in EVERYTHING:
             with self.subTest(c.id):
                 self.assertIn(c.tier, range(5))
@@ -27,6 +29,7 @@ class CaseFileSanity(unittest.TestCase):
                     self.assertIsInstance(c.expected, list)
 
     def test_expected_words_come_from_input(self):
+        """Prevent expected splits from introducing words absent from the request."""
         for c in EVERYTHING:
             if c.expected is None:
                 continue
@@ -37,6 +40,7 @@ class CaseFileSanity(unittest.TestCase):
                     self.assertTrue(set(harness.words(intent)) <= allowed)
 
     def test_sizes(self):
+        """Maintain minimum sample sizes across clean and damaged datasets."""
         self.assertGreaterEqual(len(CASES), 160)
         self.assertGreaterEqual(len(HOLDOUT), 70)
         self.assertGreaterEqual(len(TYPO_DEV), 1000)
@@ -48,6 +52,7 @@ class CaseFileSanity(unittest.TestCase):
 
 class TypoSets(unittest.TestCase):
     def test_level_in_id(self):
+        """Keep the case identifier consistent with its difficulty level."""
         for cases, levels in (
             (TYPO_DEV, typos.LEVELS),
             (TYPO_HOLDOUT, typos.LEVELS),
@@ -62,6 +67,7 @@ class TypoSets(unittest.TestCase):
         self.assertEqual(level_of(CASES[0]), "")
 
     def test_tier4_stays_none_and_others_keep_shape(self):
+        """Preserve the original split structure and refusal labels after mutation."""
         for c in GENERATED:
             orig = ORIGINALS[c.id.split("~")[0]]
             with self.subTest(c.id):
@@ -73,11 +79,13 @@ class TypoSets(unittest.TestCase):
                         self.assertTrue(all(s.strip() for s in c.expected))
 
     def test_variants_differ_from_original(self):
+        """Require generated variants to exercise genuinely different inputs."""
         for c in GENERATED:
             with self.subTest(c.id):
                 self.assertNotEqual(c.text, ORIGINALS[c.id.split("~")[0]].text)
 
     def test_identifiers_never_damaged_in_main_sets(self):
+        """Protect identifiers during ordinary typo generation."""
         import re
 
         kinds = re.compile(r"[A-Za-z]+_[A-Za-z0-9_]+|\bsh\d+\b|\bv\d+\b|\bORBIT\b|\bNOVA\b|\bPDF\b")
@@ -91,6 +99,7 @@ class TypoSets(unittest.TestCase):
                         self.assertIn(phrase, c.text.lower())
 
     def test_id_typos_damage_only_identifiers(self):
+        """Limit identifier-specific mutations to the identifiers themselves."""
         for c in ID_TYPOS:
             orig = ORIGINALS[c.id.split("~")[0]]
             with self.subTest(c.id):
@@ -103,6 +112,7 @@ class TypoSets(unittest.TestCase):
                 )
 
     def test_generation_is_deterministic(self):
+        """Reproduce the same damaged dataset across benchmark runs."""
         self.assertEqual(
             typos.make_variants(CASES[:60], seed=1, per_case=10),
             typos.make_variants(CASES[:60], seed=1, per_case=10),
@@ -116,6 +126,7 @@ class TypoSets(unittest.TestCase):
         )
 
     def test_every_damage_function_changes_input_or_skips(self):
+        """Require each mutation to change its input or explicitly skip it."""
         words = sorted(
             {w for c in ALL for w in c.text.replace(",", " ").split()} | set(typos.MISSPELLINGS)
         )
@@ -139,6 +150,7 @@ class TypoSets(unittest.TestCase):
                     self.assertTrue(got is None or got != w, (name, w, got))
 
     def test_damaged_words_are_not_other_meaningful_words(self):
+        """Avoid substituting meaningful words that alter the intended command."""
         self.assertTrue(typos.rejected("so", "do"))
         self.assertTrue(typos.rejected("go", "to"))
         self.assertFalse(typos.rejected("don't", "dont"))
@@ -146,6 +158,7 @@ class TypoSets(unittest.TestCase):
         self.assertFalse(typos.rejected("play", "plsy"))
 
     def test_qwerty_map_is_symmetric(self):
+        """Model neighboring keyboard keys consistently in both directions."""
         for a, near in typos.QWERTY.items():
             self.assertNotIn(a, near)
             for b in near:
@@ -158,6 +171,7 @@ class TypoSets(unittest.TestCase):
 
 class SplitterInvariants(unittest.TestCase):
     def test_every_splitter(self):
+        """Run every eligible splitter and validate the shape of its answers."""
         splitters = harness.discover()
         self.assertTrue(splitters)
         for name, fn in splitters.items():
@@ -192,18 +206,21 @@ class SimplificationGold(unittest.TestCase):
         return {e for c in cases for e in (c.expected or [])}
 
     def test_keys_are_real_expected_intents_and_complete(self):
+        """Require one simplification label for every expected intent."""
         dev, hold = self._expected(CASES), self._expected(HOLDOUT)
         self.assertEqual(set(self.dev_gold), dev)
         self.assertEqual(set(self.holdout_gold), hold - dev)
         self.assertFalse(set(self.dev_gold) & set(self.holdout_gold))
 
     def test_verb_not_empty_and_lowercase(self):
+        """Require a usable lowercase verb in each simplification label."""
         for key, s in self.gold.items():
             with self.subTest(key):
                 self.assertTrue(s.verb.strip())
                 self.assertEqual(s.verb, s.verb.lower())
 
     def test_words_and_ids_come_from_the_intent(self):
+        """Keep simplified words and identifiers grounded in the original intent."""
         for key, s in self.gold.items():
             allowed = set(harness.words(key))
             with self.subTest(key):
@@ -222,6 +239,7 @@ class SimplificationGold(unittest.TestCase):
                         self.assertEqual(w, w.lower())
 
     def test_verb_is_in_the_intent_order(self):
+        """Preserve the order of action words during simplification."""
         for key, s in self.gold.items():
             toks = harness.words(key)
             with self.subTest(key):
@@ -230,6 +248,7 @@ class SimplificationGold(unittest.TestCase):
                 self.assertTrue(all(w in it for w in v))
 
     def test_carried_typo_gold_is_deterministic_and_well_formed(self):
+        """Generate reproducible labels for misspelled requests."""
         from .typos import SIMPLE_TYPO_DEV, SIMPLE_TYPO_HOLDOUT, carry_simple_gold
 
         self.assertGreaterEqual(len(SIMPLE_TYPO_DEV), 500)
@@ -249,6 +268,7 @@ class SimplificationGold(unittest.TestCase):
                     self.assertIn(i, text)
 
     def test_every_carried_intent_is_a_variant_intent(self):
+        """Associate each transferred label with an actual variant intent."""
         from .typos import SIMPLE_TYPO_DEV, SIMPLE_TYPO_HOLDOUT
 
         dev = {e for c in TYPO_DEV for e in (c.expected or [])}
@@ -259,6 +279,7 @@ class SimplificationGold(unittest.TestCase):
 
 class SimplifierScorer(unittest.TestCase):
     def test_first_word_runs_and_scores(self):
+        """Exercise the first-word baseline through the scoring pipeline."""
         from . import simplify_report as sr
 
         fns = sr.discover()
@@ -270,6 +291,7 @@ class SimplifierScorer(unittest.TestCase):
         self.assertLess(r["exact"], 0.5)
 
     def test_gold_scores_perfectly_against_itself(self):
+        """Calibrate scoring by comparing reference answers with themselves."""
         from . import simplify_report as sr
 
         sr.all_gold()
@@ -277,6 +299,7 @@ class SimplifierScorer(unittest.TestCase):
             self.assertTrue(sr.score_pair(text, g, g.as_dict())["exact"], text)
 
     def test_not_renamed(self):
+        """Allow spelling repairs without crediting a change of action."""
         from .simplify_report import not_renamed
 
         self.assertTrue(not_renamed("print", "print", "Print the shot list"))

@@ -57,6 +57,7 @@ def index(*steps: Step, text_slots: tuple[str, ...] = ()) -> PhraseIndex:
     ],
 )
 def test_one_choice_from_existing_examples(text: str) -> None:
+    """Derive a single delegated choice from existing scenario examples."""
     phrases = index(PICK, READ)
     found = phrases.match(text + ", and show the title")
     assert found and [m.ref for m in found] == ["library/pick", "library/title"]
@@ -82,10 +83,12 @@ def test_one_choice_from_existing_examples(text: str) -> None:
     ],
 )
 def test_qualifiers_are_not_dropped(text: str) -> None:
+    """Preserve qualifiers that restrict the eligible records."""
     assert not index(PICK).match(text, state=ObservedState())
 
 
 def test_only_a_unique_selection_may_offer_a_choice() -> None:
+    """Offer delegation only for an unambiguous selection."""
     assert not index(PICK, replace(PICK, id="other")).match("pick a song")
     assert not index(PICK, text_slots=("song",)).match("pick a song")
     assert not index(replace(PICK, user_input=True)).match("pick a song")
@@ -136,6 +139,7 @@ def session_for(driver: FakeDriver, filler: FakeGapFiller, *, stepwise: bool = F
 
 
 def test_choice_is_pending_until_approval_and_never_uses_an_example() -> None:
+    """Keep the choice pending until approval without substituting example data."""
     driver = FakeDriver(SCREEN)
     filler = Chooser(driver)
     session = session_for(driver, filler)
@@ -154,6 +158,7 @@ def test_choice_is_pending_until_approval_and_never_uses_an_example() -> None:
 
 
 def test_review_accepts_only_verified_records_and_can_discard() -> None:
+    """Allow review to discard a choice and accept only verified records."""
     driver = FakeDriver(SCREEN)
     filler = Chooser(driver)
     session = session_for(driver, filler)
@@ -173,6 +178,7 @@ def test_review_accepts_only_verified_records_and_can_discard() -> None:
 
 
 def test_pending_choice_cannot_be_skipped_after_loading_or_jump() -> None:
+    """Require pending decisions even after reloading or jumping ahead."""
     driver = FakeDriver(SCREEN)
     filler = Chooser(driver)
     session = session_for(driver, filler, stepwise=True)
@@ -194,6 +200,7 @@ def test_pending_choice_cannot_be_skipped_after_loading_or_jump() -> None:
 
 
 def test_parent_change_before_approval_never_selects_elsewhere() -> None:
+    """Block selection if its parent changes before approval."""
     driver = FakeDriver(SCREEN)
     filler = Chooser(driver)
     session = session_for(driver, filler)
@@ -206,6 +213,7 @@ def test_parent_change_before_approval_never_selects_elsewhere() -> None:
 
 @pytest.mark.parametrize("unavailable", [None, "UNKNOWN", "*"])
 def test_missing_invalid_or_wildcard_choice_asks_then_checks_reply(unavailable: str | None) -> None:
+    """Validate the answer when a choice is missing, invalid or a wildcard."""
     driver = FakeDriver(SCREEN)
     filler = Chooser(driver, unavailable)
     session = session_for(driver, filler)
@@ -221,6 +229,7 @@ def test_missing_invalid_or_wildcard_choice_asks_then_checks_reply(unavailable: 
 
 
 def test_regular_gap_filler_must_really_select_the_requested_record() -> None:
+    """Verify that the gap filler selected the requested record."""
     class Selector(FakeGapFiller):
         def fill(self, facts, intent, pins):
             assert facts == {Fact.of("selected", song="*")}
@@ -244,6 +253,7 @@ def test_regular_gap_filler_must_really_select_the_requested_record() -> None:
 
 
 def test_unknown_clause_and_pins_do_not_allow_partial_selection() -> None:
+    """Prevent partial selection when another clause is unknown or blocked."""
     driver = FakeDriver(SCREEN)
     session = session_for(driver, Chooser(driver))
     for text in ("pick any song and delete it", "pick any song and select song B"):
@@ -255,6 +265,7 @@ def test_unknown_clause_and_pins_do_not_allow_partial_selection() -> None:
 
 @pytest.mark.parametrize("followup", ["show its title", "tell me its title"])
 def test_its_means_the_record_chosen_by_this_request(followup: str) -> None:
+    """Resolve possessive references to the record selected by this request."""
     driver = FakeDriver(SCREEN)
     filler = Chooser(driver)
     session = session_for(driver, filler)
@@ -269,6 +280,7 @@ def test_its_means_the_record_chosen_by_this_request(followup: str) -> None:
 
 
 def test_references_do_not_cross_record_types_or_enable_a_write() -> None:
+    """Keep references within their record type and prevent implicit writes."""
     cover = replace(
         READ,
         id="cover",
@@ -296,6 +308,7 @@ def test_references_do_not_cross_record_types_or_enable_a_write() -> None:
 
 
 def test_reference_preserves_a_body_and_requires_the_same_selected_id_after_a_detour() -> None:
+    """Preserve message text and recheck the selected record after a detour."""
     note = Step(
         "note", action="note", action_target=Target("songs", "note"), phrases=("write <body>",)
     )
@@ -314,6 +327,7 @@ def test_reference_preserves_a_body_and_requires_the_same_selected_id_after_a_de
 
 
 def test_examples_can_teach_a_selection_verb_across_scoped_record_types() -> None:
+    """Learn a selection verb across record types while retaining their scopes."""
     album = replace(
         PICK,
         id="album",
@@ -332,6 +346,7 @@ def test_examples_can_teach_a_selection_verb_across_scoped_record_types() -> Non
 
 
 def test_exchange_of_a_subject_requires_same_context_and_never_changes_which_record() -> None:
+    """Require matching context and identity before exchanging subject wording."""
     base = replace(
         READ,
         phrases=(
@@ -351,6 +366,7 @@ def test_exchange_of_a_subject_requires_same_context_and_never_changes_which_rec
 
 
 def test_second_search_needs_both_evidence_and_rank_and_exact_lookup(monkeypatch) -> None:
+    """Require evidence, ranking and exact lookup for a second search."""
     step = replace(PICK, action='the user clicks song "<song>" in the song list')
     lib = {"library": Scenario("Songs", (step, READ), start=SCREEN.visible)}
     real_index = SearchIndex.build(lib)
@@ -392,6 +408,7 @@ def test_second_search_needs_both_evidence_and_rank_and_exact_lookup(monkeypatch
 
 
 def test_ranker_cannot_override_conflicting_owners_or_use_unreviewed_actions() -> None:
+    """Keep ownership and review checks authoritative over ranking."""
     song = replace(PICK, action='the user clicks song "<song>" in the song list')
     other = replace(song, id="also", phrases=("pick song <song>",))
     for steps in ((song, other), (replace(song, phrases=()), READ)):
@@ -401,6 +418,7 @@ def test_ranker_cannot_override_conflicting_owners_or_use_unreviewed_actions() -
 
 
 def test_two_pairs_may_reuse_a_name_for_the_same_operation() -> None:
+    """Allow the same operation name in two compatible example pairs."""
     examples = (
         "read the lyrics of the newest song",
         "read the lyrics of the newest track",
@@ -423,6 +441,7 @@ def test_two_pairs_may_reuse_a_name_for_the_same_operation() -> None:
 
 
 def test_shortened_commands_still_honor_the_selected_record_and_qualifiers() -> None:
+    """Preserve qualifiers and selection when shortening a command."""
     read = replace(READ, phrases=("read the lyrics of this song",))
     play = replace(READ, id="play", action="the user plays the song", phrases=("play the song",))
     lib = {"music": Scenario("Song player", (play,), start=SCREEN.visible)}
@@ -445,6 +464,7 @@ def test_shortened_commands_still_honor_the_selected_record_and_qualifiers() -> 
 
 
 def test_shorter_message_form_never_edits_a_suffix_inside_free_text() -> None:
+    """Leave suffixes inside free-form message content untouched."""
     step = Step(
         "note",
         action="note",
@@ -498,6 +518,7 @@ def empty_session(driver: FakeDriver, filler: FakeGapFiller) -> Session:
 
 
 def test_review_can_supply_the_parent_then_the_choice_without_acting() -> None:
+    """Collect a parent and child during review without executing either action."""
     driver = FakeDriver(ObservedState(visible=SCREEN.visible))
     filler = Chooser(driver, None)
     session = empty_session(driver, filler)
@@ -521,6 +542,7 @@ def test_review_can_supply_the_parent_then_the_choice_without_acting() -> None:
 
 
 def test_no_suggestion_asks_for_each_missing_value_once_and_checks_each_answer() -> None:
+    """Ask once per missing value and validate each answer independently."""
     driver = FakeDriver(ObservedState(visible=SCREEN.visible))
     filler = Chooser(driver, None)
     session = empty_session(driver, filler)
@@ -540,6 +562,7 @@ def test_no_suggestion_asks_for_each_missing_value_once_and_checks_each_answer()
 
 
 def test_plan_card_reports_only_the_record_needed_at_the_open_choice() -> None:
+    """Display only the input needed for the current decision."""
     driver = FakeDriver(ObservedState(visible=SCREEN.visible))
     session = empty_session(driver, Chooser(driver, None))
     tools = PlanTools(session, response_version=1)
@@ -564,6 +587,7 @@ def test_plan_card_reports_only_the_record_needed_at_the_open_choice() -> None:
 
 
 def test_fill_can_supply_the_verified_parent_and_child_by_selecting_them() -> None:
+    """Accept parent and child records verified through live selection."""
     class Selector(FakeGapFiller):
         def fill(self, facts, intent, pins):
             self.driver.state = replace(SCREEN, selection={"album": "A", "song": "B"})
@@ -577,6 +601,7 @@ def test_fill_can_supply_the_verified_parent_and_child_by_selecting_them() -> No
 
 
 def test_pin_added_during_review_blocks_choice_before_gap_filler_runs() -> None:
+    """Recheck locks before sending a reviewed choice to the gap filler."""
     driver = FakeDriver(SCREEN)
     filler = Chooser(driver)
     session = session_for(driver, filler)
@@ -588,6 +613,7 @@ def test_pin_added_during_review_blocks_choice_before_gap_filler_runs() -> None:
 
 
 def test_review_can_name_a_child_before_a_parent_but_never_substitute_either() -> None:
+    """Preserve both supplied identities when the child is named first."""
     driver = FakeDriver(ObservedState(visible=SCREEN.visible))
     filler = Chooser(driver, "A")
     session = empty_session(driver, filler)
@@ -608,6 +634,7 @@ def test_review_can_name_a_child_before_a_parent_but_never_substitute_either() -
 
 
 def test_second_search_only_adds_complete_requests() -> None:
+    """Include only complete requests in the second search."""
     song = replace(PICK, action='the user clicks song "<song>" in the song list')
     phrases = index(song, READ)
     text = "click song B then wait for playback"
@@ -618,6 +645,7 @@ def test_second_search_only_adds_complete_requests() -> None:
 
 
 def test_verified_parent_scopes_the_suggestion_before_any_ui_action() -> None:
+    """Scope the suggestion to the verified parent before touching the UI."""
     class Scoped(Chooser):
         def choose(self, slot, intent, state):
             self.context = state
@@ -638,6 +666,7 @@ def test_verified_parent_scopes_the_suggestion_before_any_ui_action() -> None:
 
 @pytest.mark.parametrize("stepwise", [False, True])
 def test_choice_waits_for_data_after_a_detour_then_rechecks_the_selected_parent(stepwise) -> None:
+    """Wait for data after a detour and recheck the selected parent."""
     ready = Fact.of("loaded", album="A")
 
     class Delayed(FakeGapFiller):
@@ -679,6 +708,7 @@ def test_choice_waits_for_data_after_a_detour_then_rechecks_the_selected_parent(
 
 
 def test_short_reads_preserve_the_qualified_record() -> None:
+    """Keep the qualified record when interpreting a short read request."""
     read = replace(READ, phrases=("read its title", "read the lyrics of the newest song"))
     phrases = index(read)
 
@@ -697,6 +727,7 @@ def test_short_reads_preserve_the_qualified_record() -> None:
 
 
 def test_navigation_to_a_named_option_needs_the_complete_label_and_current_owner() -> None:
+    """Require the complete option label and its current owner before navigation."""
     step = replace(
         PICK,
         action="the user selects the opening song",
@@ -720,6 +751,7 @@ def test_navigation_to_a_named_option_needs_the_complete_label_and_current_owner
     [({"album": "A"}, {"song": "B"}), ({"song": "B"}, {"album": "A"})],
 )
 def test_revision_keeps_a_partly_typed_choice_after_a_detour(first, other) -> None:
+    """Retain a partially entered choice when revising after a detour."""
     driver = FakeDriver(ObservedState(visible=SCREEN.visible))
     filler = Chooser(driver, None)
     session = empty_session(driver, filler)
@@ -739,6 +771,7 @@ def test_revision_keeps_a_partly_typed_choice_after_a_detour(first, other) -> No
 
 
 def test_revision_can_reference_the_original_selection_in_a_new_clause() -> None:
+    """Allow new revision clauses to refer to the original selection."""
     driver = FakeDriver(SCREEN)
     filler = Chooser(driver)
     session = session_for(driver, filler)
@@ -753,6 +786,7 @@ def test_revision_can_reference_the_original_selection_in_a_new_clause() -> None
 
 
 def test_rejecting_a_completed_reference_keeps_the_verified_choice_after_a_detour() -> None:
+    """Preserve the verified choice when correcting a completed reference."""
     artist = replace(
         READ, id="artist", look="the artist", explanation_target=Target("songs", "artist"),
         phrases=("show the artist",),

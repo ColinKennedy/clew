@@ -40,6 +40,7 @@ class ExternalWaitRoutingTest(TestCase):
         return self.routing.refresh(self.routing.refresh_ticket(), self.observed)
 
     def test_one_observation_readies_both_plans_and_only_owner_runs(self):
+        """Mark both plans ready while letting only the focused one advance."""
         self.routing.set_auto_continue("first", True)
         self.routing.set_auto_continue("second", True)
         first, second = self.publish_save()
@@ -55,6 +56,7 @@ class ExternalWaitRoutingTest(TestCase):
         self.assertEqual(self.executed, ["first", "second"])
 
     def test_manual_default_rechecks_current_observations(self):
+        """Reobserve the UI before accepting a manual continuation."""
         first, _ = self.publish_save()
         self.assertEqual(self.executed, [])
         self.observed = ObservedState()
@@ -65,6 +67,7 @@ class ExternalWaitRoutingTest(TestCase):
         self.assertEqual(self.executed, ["first"])
 
     def test_revision_replaces_queued_refresh_and_old_manual_offer(self):
+        """Invalidate queued updates and offers when a plan is revised."""
         first, _ = self.publish_save()
         ticket = self.routing.refresh_ticket()
         self.observed = ObservedState()
@@ -79,6 +82,7 @@ class ExternalWaitRoutingTest(TestCase):
         self.assertEqual(self.executed, ["replacement"])
 
     def test_session_review_and_approval_reroute_the_wait(self):
+        """Route external readiness to the correct plan through review and approval."""
         step = Step("register", requires=frozenset({SAVED}), action="register the texture")
         planned = PlannedStep(
             StepKind.GUIDED, StepRole.MATCH, "register the texture", (0,), step=step,
@@ -109,6 +113,7 @@ class ExternalWaitRoutingTest(TestCase):
         self.assertEqual(self.executed, ["register"])
 
     def test_newer_refresh_supersedes_older_and_duplicate_callbacks(self):
+        """Ignore obsolete refreshes and duplicate notifications."""
         self.routing.set_auto_continue("first", True)
         old = self.routing.refresh_ticket()
         latest = self.routing.refresh_ticket()
@@ -119,6 +124,7 @@ class ExternalWaitRoutingTest(TestCase):
         self.assertEqual(self.executed, [])
 
     def test_replaced_session_state_invalidates_refresh_and_manual_offer(self):
+        """Invalidate previous offers when a session's tracker state is replaced."""
         first, _ = self.publish_save()
         ticket = self.routing.refresh_ticket()
         self.observed = ObservedState()
@@ -129,6 +135,7 @@ class ExternalWaitRoutingTest(TestCase):
         self.assertEqual(self.executed, [])
 
     def test_partial_native_tick_does_not_hide_a_disappeared_requirement(self):
+        """Detect a lost prerequisite during a partial native update."""
         exported = Fact.of("finished", job="export")
         session = waiting_session(self.driver, "replacement", exported)
         self.routing.register("first", 2, session)
@@ -140,6 +147,7 @@ class ExternalWaitRoutingTest(TestCase):
         self.assertEqual(self.executed, [])
 
     def test_plan_under_review_is_ineligible_for_auto_continue(self):
+        """Suspend automatic continuation while the user reviews a plan."""
         self.routing.set_auto_continue("first", True)
         self.first.proposal = SimpleNamespace()
         (second,) = self.publish_save()
@@ -147,6 +155,7 @@ class ExternalWaitRoutingTest(TestCase):
         self.assertEqual(self.executed, [])
 
     def test_deferred_gap_waits_for_external_fact_before_retrying(self):
+        """Retry a deferred fill only after observing the external fact."""
         indexed = Fact.of("indexed", version="texture-v2")
         calls = []
 

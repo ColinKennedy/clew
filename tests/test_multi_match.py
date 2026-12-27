@@ -39,6 +39,7 @@ def match(planner):
 @pytest.mark.parametrize("screen", ["screen-31", "screen-30"])
 @pytest.mark.parametrize("article", ["any", "a"])
 def test_delegated_follow_up_requires_review_and_defers_the_choice(match, article, screen):
+    """Defer a delegated follow-up choice until review."""
     text = f"Open {article} shot and get its latest version"
     plan = match(text, initial({"screen": screen}), callback=None)
     assert plan.request == text and plan.requires_review
@@ -66,17 +67,20 @@ def test_delegated_follow_up_requires_review_and_defers_the_choice(match, articl
     ],
 )
 def test_never_discard_unknown_modifiers_or_a_different_owner(match, follow_up):
+    """Reject unknown modifiers and conflicting owners in compound requests."""
     state = initial({"screen": "screen-31"})
     assert match("Open any shot and " + follow_up, state) is None
 
 
 def test_delegated_reference_still_respects_pins(match):
+    """Protect pinned targets when resolving a delegated reference."""
     state = initial({"screen": "screen-30"})
     pinned = replace(state, pins=frozenset({Pin(Target("version_list"))}))
     assert match("Open a shot and get its latest version", pinned) is None
 
 
 def test_reviews_the_whole_note_route_preserving_quoted_text(match):
+    """Review the entire note workflow without altering quoted content."""
     case = CASES["archive-ph0_074"]
     state = initial(case)
     plan = match(case["request"], state)
@@ -92,6 +96,7 @@ def test_reviews_the_whole_note_route_preserving_quoted_text(match):
 
 
 def test_two_looks_keep_the_job_and_host_field(match):
+    """Preserve both job identity and the requested field across inspections."""
     case = CASES["archive-ph0_078"]
     state = initial(case)
     plan = match(case["request"], state)
@@ -104,6 +109,7 @@ def test_two_looks_keep_the_job_and_host_field(match):
 
 
 def test_task_follow_up_needs_the_exact_named_task(match):
+    """Require an exact task identity for a dependent action."""
     case = CASES["archive-ph0_080"]
     state = initial(case)
     plan = match(case["request"], state)
@@ -115,6 +121,7 @@ def test_task_follow_up_needs_the_exact_named_task(match):
 
 @pytest.mark.parametrize("number", [74, 78])
 def test_review_prevents_executing_even_a_recognized_prefix(planner, match, number):
+    """Hold even a recognized prefix while the rest of the request needs review."""
     case = CASES[f"archive-ph0_{number:03}"]
     state = initial(case)
     plan = match(case["request"], state)
@@ -139,6 +146,7 @@ def test_review_prevents_executing_even_a_recognized_prefix(planner, match, numb
     ],
 )
 def test_wrong_order_or_owner_is_not_a_paraphrase(match, number, before, after):
+    """Reject paraphrases that change action order or ownership."""
     case = CASES[f"archive-ph0_{number:03}"]
     text = case["request"].replace(before, after)
     assert text != case["request"] and match(text, initial(case)) is None
@@ -146,6 +154,7 @@ def test_wrong_order_or_owner_is_not_a_paraphrase(match, number, before, after):
 
 @pytest.mark.parametrize("number", [74, 78, 80])
 def test_changed_permission_or_timing_stops_the_entire_plan(match, number):
+    """Block the full request when timing or permission changes."""
     case = CASES[f"archive-ph0_{number:03}"]
     for text in modifiers(case["request"]):
         assert match(text, initial(case)) is None, text
@@ -153,10 +162,12 @@ def test_changed_permission_or_timing_stops_the_entire_plan(match, number):
 
 @pytest.mark.parametrize("number", [69, 75, 76, 84])
 def test_missing_record_or_future_job_cannot_authorize_a_prefix(match, number):
+    """Prevent early execution when a required record or job is unavailable."""
     case = CASES[f"archive-ph0_{number:03}"]
     assert match(case["request"], initial(case)) is None
 
 
 def test_frozen_refusals_cannot_be_retried_as_partial_sequences(match):
+    """Keep previously refused sequences from being retried as partial routes."""
     for case in REFUSALS:
         assert match(case["request"], initial(case)) is None, case["case"]

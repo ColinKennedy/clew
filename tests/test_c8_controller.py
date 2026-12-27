@@ -37,6 +37,7 @@ class MinimalWidget:
 
 
 def test_view_before_loading_a_scenario() -> None:
+    """Render a usable idle view before a scenario is selected."""
     _host, controller = make()
     view = controller.view()
     assert view.scenarios == ("demo",)
@@ -50,6 +51,7 @@ def test_view_before_loading_a_scenario() -> None:
 
 
 def test_custom_widget_plays_a_scenario_through_the_controller_only() -> None:
+    """Drive playback from a custom widget using only the controller API."""
     host, controller = make()
     widget = MinimalWidget(controller)
     assert widget.type_search_and_enter("DEM")  # partial, case-insensitive
@@ -76,6 +78,7 @@ def test_custom_widget_plays_a_scenario_through_the_controller_only() -> None:
 
 
 def test_current_step_is_expanded_with_action_and_explanation_cues() -> None:
+    """Present both the action and its explanation on the expanded current step."""
     _host, controller = make()
     controller.load_match("demo")
     controller.primary()
@@ -89,6 +92,7 @@ def test_current_step_is_expanded_with_action_and_explanation_cues() -> None:
 
 
 def test_search_ranks_exact_then_prefix_then_contains() -> None:
+    """Order scenario matches by exact name, prefix and then substring."""
     host = FakeHost(
         scenarios=[
             demo_scenario("Add a review note"),
@@ -103,6 +107,7 @@ def test_search_ranks_exact_then_prefix_then_contains() -> None:
 
 
 def test_no_match_reports_through_the_player_message() -> None:
+    """Explain an unsuccessful search through the player message."""
     _host, controller = make()
     assert controller.load_match("nothing like this") is False
     assert controller.view().message
@@ -110,6 +115,7 @@ def test_no_match_reports_through_the_player_message() -> None:
 
 
 def test_autoplay_and_tick_are_controller_actions() -> None:
+    """Allow the controller to start autoplay and advance its clock."""
     host, controller = make()
     controller.load_match("demo")
     controller.primary()

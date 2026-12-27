@@ -35,6 +35,7 @@ HOST_SCENARIOS = HOST_ROOT / "scenarios"
 
 
 def test_fact_parse_round_trip() -> None:
+    """Preserve the meaning of a fact across parsing and formatting."""
     for text in ("logged_in()", "selected(shot=<shot>)", "status(shot=sh1, status=WIP)"):
         assert str(Fact.parse(text)) == text
     assert Fact.parse("logged_in") == Fact.of("logged_in")
@@ -44,6 +45,7 @@ def test_fact_parse_round_trip() -> None:
 
 
 def test_wildcard_matching_is_one_way() -> None:
+    """Allow wildcards in requirements without treating unknown results as proof."""
     any_version = Fact.of("selected", version="*")
     v3 = Fact.of("selected", version="v003")
     assert any_version.matches(v3) and any_version.matches(any_version)
@@ -58,6 +60,7 @@ def test_wildcard_matching_is_one_way() -> None:
 
 
 def test_default_vocabulary() -> None:
+    """Recognize the built-in vocabulary used by authored scenarios."""
     vocab = default_vocabulary()
     assert vocab.parse("the user is logged in") == Fact.of("logged_in")
     assert vocab.parse('shot "<shot>" is selected') == Fact.of("selected", shot="<shot>")
@@ -74,6 +77,7 @@ def test_default_vocabulary() -> None:
 
 
 def test_app_vocabulary_extends_and_overrides() -> None:
+    """Allow hosts to extend or replace built-in fact patterns."""
     vocab = default_vocabulary()
     vocab.define('the node "{node}" is cooked', "cooked(node={node})")
     vocab.define("the user is logged in", "session(state=active)")  # later wins
@@ -92,6 +96,7 @@ def test_app_vocabulary_extends_and_overrides() -> None:
 
 
 def test_personal_action_needs_a_result_and_round_trips() -> None:
+    """Require observable results for personal actions and preserve them on reload."""
     from clew.loader import parse_scenario
     from clew.writer import render_layout
 
@@ -108,6 +113,7 @@ def test_personal_action_needs_a_result_and_round_trips() -> None:
 
 
 def test_load_good_scenario() -> None:
+    """Load a valid Gherkin scenario together with its layout."""
     scenario = load_scenario(GOOD / "review_version.feature")
     assert scenario.name == "Play a version of a shot"
     assert scenario.feature == "review_version.feature"
@@ -146,6 +152,7 @@ def test_load_good_scenario() -> None:
 
 
 def test_visible_set_replay() -> None:
+    """Reconstruct widget visibility by replaying layout changes."""
     scenario = load_scenario(GOOD / "review_version.feature")
     screens = scenario.screens()
     assert len(screens) == len(scenario.steps) + 1
@@ -157,12 +164,14 @@ def test_visible_set_replay() -> None:
 
 
 def test_wildcard_requirement_met_by_bound_result() -> None:
+    """Accept a concrete result that satisfies a wildcard requirement."""
     scenario = load_scenario(GOOD / "review_version.feature")
     after_pick = ObservedState(facts=frozenset({Fact.of("selected", version="v003")}))
     assert not after_pick.missing(scenario.step("read-status").requires)
 
 
 def test_load_library_and_plain_scenario() -> None:
+    """Discover both plain scenarios and outlines in a scenario library."""
     library = load_library(GOOD)
     assert sorted(library) == ["plain", "review_version"]
     plain = library["plain"]
@@ -171,6 +180,7 @@ def test_load_library_and_plain_scenario() -> None:
 
 
 def test_load_errors_raise_with_all_diagnostics() -> None:
+    """Report all loading problems together so authors can fix them in one pass."""
     with pytest.raises(ScenarioError) as info:
         load_scenario(BROKEN / "targets.feature")
     assert len(info.value.diagnostics) == 6
@@ -179,6 +189,7 @@ def test_load_errors_raise_with_all_diagnostics() -> None:
 
 
 def test_slot_in_plain_scenario_is_an_error(tmp_path: Path) -> None:
+    """Require an outline when a scenario uses data placeholders."""
     (tmp_path / "x.feature").write_text(
         'Feature: f\n  Scenario: s\n    # step: a\n    Given shot "<shot>" is selected\n'
     )
@@ -229,6 +240,7 @@ EXPECTED_BROKEN = [
 
 
 def test_lint_broken_fixtures_report_each_error() -> None:
+    """Report every expected authoring error in the broken fixtures."""
     report = lint(BROKEN, Catalog.load(CATALOG))
     found = [(d.path.name, d.line, d.message) for d in report.diagnostics]
     for name, line, text in EXPECTED_BROKEN:
@@ -240,12 +252,14 @@ def test_lint_broken_fixtures_report_each_error() -> None:
 
 
 def test_lint_good_fixtures_clean() -> None:
+    """Keep valid scenarios free of lint diagnostics."""
     report = lint(GOOD, Catalog.load(CATALOG))
     assert report.ok, "\n".join(map(str, report.diagnostics))
     assert report.scenario_count == 2
 
 
 def test_catalog_formats(tmp_path: Path) -> None:
+    """Accept the supported widget catalog representations."""
     listed = Catalog.load(FIXTURES / "catalog.json")
     assert listed.widgets == {"project_picker": frozenset(), "shot_list": frozenset()}
     assert Catalog.load(CATALOG).widgets["shot_list"] == {"row", "filter"}
@@ -256,6 +270,7 @@ def test_catalog_formats(tmp_path: Path) -> None:
 
 
 def test_cli_lint(capsys: pytest.CaptureFixture[str]) -> None:
+    """Surface scenario lint results through the command line."""
     assert main(["lint", str(GOOD), "--catalog", str(CATALOG)]) == 0
     assert "2 scenario(s), 0 error(s)" in capsys.readouterr().err
     assert main(["lint", str(BROKEN), "--catalog", str(CATALOG)]) == 1
@@ -266,6 +281,7 @@ def test_cli_lint(capsys: pytest.CaptureFixture[str]) -> None:
 
 
 def test_cli_lint_custom_vocabulary(capsys: pytest.CaptureFixture[str]) -> None:
+    """Honor host vocabulary when linting from the command line."""
     assert main(["lint", str(GOOD), "--vocabulary", "clew.vocabulary:Vocabulary"]) == 1
     assert "unknown fact phrasing: 'the user is logged in'" in capsys.readouterr().out
     assert main(["lint", str(GOOD), "--vocabulary", "clew.vocabulary:default_vocabulary"]) == 0
@@ -276,6 +292,7 @@ def test_cli_lint_custom_vocabulary(capsys: pytest.CaptureFixture[str]) -> None:
 
 @pytest.mark.skipif(not HOST_SCENARIOS.is_dir(), reason="host/scenarios not checked out")
 def test_host_scenarios_load_and_lint_clean() -> None:
+    """Validate the sibling host's authored scenarios against the shared loader."""
     app_catalog = HOST_ROOT / "src" / package_name() / "widgets/catalog.json"
     # Current host sidecars point directly at the QML widget definitions.
     catalog = Catalog.load(app_catalog) if app_catalog.is_file() else None
@@ -302,6 +319,7 @@ def test_host_scenarios_load_and_lint_clean() -> None:
 
 @pytest.mark.parametrize("old,new", [("blue", "action"), ("orange", "explanation")])
 def test_renamed_target_key_names_its_replacement(old: str, new: str) -> None:
+    """Name the replacement key when an author uses an obsolete target name."""
     from clew.loader import parse_scenario
 
     layout = f'__version__: "1.0.0"\nsteps:\n  go: {{{old}: toolbar}}\n'

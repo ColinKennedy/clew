@@ -87,6 +87,7 @@ class Jobs(FakeDriver):
 
 @pytest.mark.parametrize("stepwise", [False, True])
 def test_repeat_after_detour_restoration_and_rejection(stepwise):
+    """Protect a completed action through detours, restoration and rejection."""
     driver = Jobs()
     tracker = PlanTracker(driver, stepwise=stepwise)
     state = tracker.start(plan(SUBMIT), {"shot": "sh10"})
@@ -124,6 +125,7 @@ def test_repeat_after_detour_restoration_and_rejection(stepwise):
 
 
 def test_changed_bindings_and_pin_invalidate_consent():
+    """Invalidate repeat permission when inputs or locks change."""
     driver = Jobs()
     tracker = PlanTracker(driver)
     state = tracker.start(plan(SUBMIT), {"shot": "sh10"})
@@ -146,6 +148,7 @@ def test_changed_bindings_and_pin_invalidate_consent():
 
 @pytest.mark.parametrize("fault", ["before", "execute", "after", "missing"])
 def test_failed_attempt_survives_status_rechecks_without_redispatch(fault):
+    """Keep a failed dispatch visible without retrying it during status polling."""
     driver = Jobs(fault)
     tracker = PlanTracker(driver)
     step = replace(SUBMIT, results_in=frozenset({JOB}), repeatable=True)
@@ -180,6 +183,7 @@ def test_failed_attempt_survives_status_rechecks_without_redispatch(fault):
 
 
 def test_protected_write_requires_attempt_proof_even_with_open_panel_and_old_job():
+    """Require evidence for this write even when an older job is visible."""
     step = replace(
         SUBMIT,
         changes=(WidgetChange(WidgetChangeKind.SHOW, "render"),),
@@ -211,6 +215,7 @@ def test_protected_write_requires_attempt_proof_even_with_open_panel_and_old_job
 
 
 def test_late_receipt_wins_over_a_confirmed_repeat():
+    """Use a late receipt to prevent an already authorized duplicate."""
     driver = Jobs()
     tracker = PlanTracker(driver)
     state = tracker.start(plan(SUBMIT), {"shot": "sh20"})
@@ -222,6 +227,7 @@ def test_late_receipt_wins_over_a_confirmed_repeat():
 
 
 def test_skips_and_separate_occurrences_do_not_count_as_previous_writes():
+    """Distinguish skipped steps and separate occurrences from a repeat."""
     driver = Jobs()
     tracker = PlanTracker(driver)
     state = tracker.start(plan(SUBMIT, SUBMIT))
@@ -234,6 +240,7 @@ def test_skips_and_separate_occurrences_do_not_count_as_previous_writes():
 
 
 def test_repair_of_completed_action_keeps_its_repeat_guard():
+    """Require permission before repairing a completed protected action."""
     driver = FakeDriver(PANEL)
     submit = replace(SUBMIT, results_in=frozenset({JOB}))
     inspect = replace(INSPECT, requires=frozenset({JOB}))
@@ -247,6 +254,7 @@ def test_repair_of_completed_action_keeps_its_repeat_guard():
 
 
 def test_revision_preserves_uncertainty_without_copying_question():
+    """Carry uncertainty into a revision without reusing a stale prompt."""
     driver = Jobs("after")
     tracker = PlanTracker(driver)
     original = tracker.start(plan(SUBMIT))
