@@ -9,13 +9,10 @@ if TYPE_CHECKING:
 
 from dataclasses import dataclass
 
-from fast_path_fixtures import study_cases
-
 from clew.evaluation import Case
 from clew.model import Fact, ObservedState
 
 from ..e2e.pipeline import load_set
-from ..fast_path import study
 from ..fast_path.routes import SHOT, TASK
 
 
@@ -32,6 +29,11 @@ class Fixture:
 
 
 def reference_cases() -> Iterator[Fixture]:
+    """Yield the earlier study cases, which need the optional host checkout."""
+    from fast_path_fixtures import study_cases
+
+    from ..fast_path import study
+
     for group, case in study.cases(phrases=True):
         yield Fixture("prior", case, tuple((s,) for s in case.expected), suite=group)
     for case in study_cases(study.DIR / "accuracy-pairs.feature"):

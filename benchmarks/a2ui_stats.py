@@ -12,6 +12,7 @@ import statistics
 from collections.abc import Callable
 from pathlib import Path
 from types import MappingProxyType
+from typing import NotRequired, TypedDict, cast
 
 ROUTES = MappingProxyType(
     {
@@ -24,15 +25,50 @@ ROUTES = MappingProxyType(
 _LIST_TURN = 3  # the fourth message asks for a list of shots; the first three select a record
 
 
-def _total_wait(run: dict) -> float:
+class Usage(TypedDict):
+    total_tokens: int
+
+
+class Prompt(TypedDict):
+    usage: Usage
+
+
+class Turn(TypedDict):
+    seconds: float
+    last_ui_s: float
+    ai_usage: list[Prompt]
+
+
+class TokensReported(TypedDict):
+    output_tokens: int
+
+
+class Run(TypedDict):
+    """One attempt. An attempt that failed early has no measurements."""
+
+    model: str
+    mode: str
+    passed: bool
+    turns: NotRequired[list[Turn]]
+    total_tokens: NotRequired[int]
+    tokens_reported: NotRequired[TokensReported]
+    cost_usd: NotRequired[float]
+    error: NotRequired[str]
+
+
+class Report(TypedDict):
+    runs: list[Run]
+
+
+def _total_wait(run: Run) -> float:
     return sum(turn["seconds"] for turn in run["turns"])
 
 
-def _selection_wait(run: dict) -> float:
+def _selection_wait(run: Run) -> float:
     return sum(turn["seconds"] for turn in run["turns"][:_LIST_TURN])
 
 
-def _selection_tokens(run: dict) -> float:
+def _selection_tokens(run: Run) -> float:
     return sum(
         prompt["usage"]["total_tokens"]
         for turn in run["turns"][:_LIST_TURN]
@@ -40,15 +76,15 @@ def _selection_tokens(run: dict) -> float:
     )
 
 
-def _wait_after_ui(run: dict) -> float:
+def _wait_after_ui(run: Run) -> float:
     return sum(turn["seconds"] - turn["last_ui_s"] for turn in run["turns"])
 
 
-def _output_tokens(run: dict) -> float:
+def _output_tokens(run: Run) -> float:
     return run["tokens_reported"]["output_tokens"]
 
 
-METRICS: tuple[tuple[str, Callable[[dict], float], str], ...] = (
+METRICS: tuple[tuple[str, Callable[[Run], float], str], ...] = (
     ("Total wait, all four turns", _total_wait, "{:.1f} s"),
     ("Total wait, the three selections", _selection_wait, "{:.1f} s"),
     ("List turn: list appears", lambda run: run["turns"][_LIST_TURN]["last_ui_s"], "{:.1f} s"),
@@ -80,19 +116,23 @@ def _table(title: str, models: tuple[str, ...], cell: Callable[[str, str], str])
     return "\n".join(lines) + "\n"
 
 
-def markdown(report: dict) -> str:
+def load(path: Path) -> Report:
+    return cast(Report, json.loads(path.read_text(encoding="utf-8")))
+
+
+def markdown(report: Report) -> str:
     """One Markdown table per metric. A route with no passing attempt on a model shows "-"."""
     runs = report["runs"]
     models = tuple(dict.fromkeys(run["model"] for run in runs))
 
-    def select(mode: str, model: str) -> list[dict]:
+    def select(mode: str, model: str) -> list[Run]:
         return [run for run in runs if run["mode"] == mode and run["model"] == model]
 
     def passed(mode: str, model: str) -> str:
         group = select(mode, model)
         return f"{sum(run['passed'] for run in group)} / {len(group)}"
 
-    def median(measure: Callable[[dict], float], style: str) -> Callable[[str, str], str]:
+    def median(measure: Callable[[Run], float], style: str) -> Callable[[str, str], str]:
         def cell(mode: str, model: str) -> str:
             values = [measure(run) for run in select(mode, model) if run["passed"]]
             return style.format(statistics.median(values)) if values else "-"
@@ -109,7 +149,7 @@ if __name__ == "__main__":
     parser.add_argument("report", type=Path)
     parser.add_argument("-o", "--output", type=Path)
     args = parser.parse_args()
-    text = markdown(json.loads(args.report.read_text(encoding="utf-8")))
+    text = markdown(load(args.report))
     print(text)
     if args.output:
         args.output.write_text(text, encoding="utf-8")
