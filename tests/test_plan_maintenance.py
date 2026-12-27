@@ -1,0 +1,91 @@
+"""Provider policy and recovery without replay or in-place replacement."""
+
+import json
+from dataclasses import replace
+
+import pytest
+
+from clew.persistence import DamagedRecord, RetentionStore, SQLitePlanStore
+from clew.storage_cli import storage_main
+from test_durable_plans import CHAT, Backend, FakeDriver, durable_book, fresh
+
+
+class HeldStore(Backend):
+    def cleanup(self, key, expected, *, apply=False):
+        if apply:
+            raise PermissionError("Retention hold")
+        return {"held": 1}
+
+    def delete(self, key, expected):
+        raise PermissionError("Retention hold")
+
+
+def test_retention_is_an_explicit_provider_decision():
+    store: RetentionStore = HeldStore()
+    fresh(store).propose_plan("open project")
+    previous = store.load(CHAT)
+    assert store.cleanup(CHAT, previous.token) == {"held": 1}
+    with pytest.raises(PermissionError):
+        store.cleanup(CHAT, previous.token, apply=True)
+    with pytest.raises(PermissionError):
+        store.delete(CHAT, previous.token)
+    assert store.load(CHAT) == previous
+
+
+@pytest.mark.parametrize("table", [
+    "revision_steps", "plan_steps", "events", "execution_attempts", "view_snapshots",
+    "summaries", "plans", "plan_revisions",
+])
+def test_recover_only_one_plan(tmp_path, table):
+    store = SQLitePlanStore(tmp_path / "live.db")
+    driver = FakeDriver()
+    book = durable_book(store, driver)
+    pid = book.propose("open project")["plan"]["id"]
+    key = replace(CHAT, slot=pid)
+    original = store.load(key)
+    backup, restored = tmp_path / "backup.db", tmp_path / "restored.db"
+    SQLitePlanStore.migrate(store.path, backup)
+    unrelated = book.propose("open project")["plan"]["id"]
+    with store.connection() as db:
+        count = db.execute(f"UPDATE {table} SET payload=? WHERE slot=?", (b"bad", pid)).rowcount
+    damaged = store.path.read_bytes()
+    assert store.recover(key, backup, restored) == count > 0
+    assert store.path.read_bytes() == damaged
+    copy = SQLitePlanStore(restored)
+    assert copy.load(key).read() == original.read()
+    assert copy.version(key) != original.token
+    assert copy.version(replace(CHAT, slot=unrelated)) == book.versions()[unrelated]
+    assert durable_book(copy, driver).open(pid).session.state.attempts
+    assert len(driver.executed) == 2
+
+
+def test_stale_backup_cannot_erase_a_later_decision(tmp_path):
+    store = SQLitePlanStore(tmp_path / "live.db")
+    tools = fresh(store)
+    tools.propose_plan("open project")
+    backup, target = tmp_path / "backup.db", tmp_path / "restored.db"
+    SQLitePlanStore.migrate(store.path, backup)
+    tools.continue_at_step(1)
+    with pytest.raises(ValueError, match="exact version"):
+        store.recover(CHAT, backup, target)
+    assert not target.exists()
+    with pytest.raises(FileExistsError):
+        store.recover(CHAT, backup, store.path)
+    assert fresh(store).show_plan()["plan"]["question"]
+
+
+def test_restore_missing_receipt_via_cli(tmp_path, capsys):
+    store = SQLitePlanStore(tmp_path / "live.db")
+    fresh(store).propose_plan("open project")
+    backup, target = tmp_path / "backup.db", tmp_path / "restored.db"
+    SQLitePlanStore.migrate(store.path, backup)
+    with store.connection() as db:
+        count = db.execute("DELETE FROM execution_attempts").rowcount
+    with pytest.raises(DamagedRecord):
+        store.load(CHAT)
+    assert storage_main([
+        "recover", str(store.path), "--backup", str(backup), "--to", str(target),
+        "--owner", CHAT.owner, "--chat", CHAT.chat,
+    ]) == 0
+    assert json.loads(capsys.readouterr().out)["repaired"] == count > 0
+    assert fresh(SQLitePlanStore(target)).session.state.attempts

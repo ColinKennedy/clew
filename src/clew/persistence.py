@@ -29,6 +29,7 @@ __all__ = [
     "DamagedRecord",
     "HostState",
     "PlanStore",
+    "RetentionStore",
     "Row",
     "RowStore",
     "SQLitePlanStore",
@@ -270,6 +271,18 @@ class PlanStore(Protocol):
     def list_slots(self, key: Conversation, offset: int, limit: int) -> tuple[str, ...]: ...
     def list_chats(self, owner: str) -> tuple[str, ...]: ...  # noqa: DC04
     def delete(self, key: Conversation, expected: str) -> None: ...  # noqa: DC04
+
+
+class RetentionStore(PlanStore, Protocol):
+    """Optional provider policy. Only host administrators request maintenance.
+
+    Return provider-defined counts. Preview by default. Apply only against the
+    expected version. A provider can refuse cleanup or deletion with PermissionError.
+    """
+
+    def cleanup(
+        self, key: Conversation, expected: str, *, apply: bool = False
+    ) -> dict[str, int]: ...  # noqa: DC04
 
 
 TABLES = (
@@ -713,6 +726,62 @@ class SQLitePlanStore:
             "rows": before - len(_records.split(updated)),
             "bytes": len(record.document.encode()) - len(updated.encode()),
         }
+
+    @traced("clew.store.recover")
+    def recover(self, key: Conversation, backup: Path, destination: Path) -> int:
+        """Repair a copy using a trusted backup of the same record at the same version."""
+        trusted = SQLitePlanStore(backup, readonly=True)
+        saved = trusted.load(key)
+        if not saved:
+            raise ValueError("The backup does not contain this plan.")
+        data = saved.read()
+        if (data.get("owner"), data.get("chat"), data.get("slot", "")) != (
+            key.owner, key.chat, key.slot
+        ) or data.get("schema") != 1:
+            raise ValueError("Unexpected backup identity or format.")
+        rows = _records.split(saved.document)
+        destination.touch(exist_ok=False)
+        try:
+            with self.connection() as original, closing(sqlite3.connect(destination)) as target:
+                original.backup(target)
+            copy = SQLitePlanStore(destination)
+            if copy.version(key) != saved.token:
+                raise ValueError("The backup must match the damaged plan's exact version.")
+            repairs = copy._damaged_rows(key, rows)
+            if repairs:
+                copy.commit(key, saved.token, repairs)
+            restored = copy.load(key)
+            if not restored or restored.read() != data:
+                raise ValueError("Recovered data does not match the backup.")
+            state_change("recovery.rows", None, len(repairs))
+            return len(repairs)
+        except BaseException:
+            destination.unlink(missing_ok=True)
+            raise
+
+    def _damaged_rows(
+        self, key: Conversation, verified: dict[Row, bytes]
+    ) -> dict[Row, bytes | None]:
+        missing = dict(verified)
+        with self.connection() as db:
+            for table in TABLES:
+                if table == "operations":
+                    continue
+                for name, payload in db.execute(
+                    f"SELECT name,payload FROM {table} WHERE owner=? AND chat=? AND slot=?",
+                    (key.owner, key.chat, key.slot),
+                ):
+                    expected = verified.get((table, name))
+                    if expected is None:
+                        raise ValueError("Unexpected record. Check the backup and schema.")
+                    try:
+                        actual = _decode(table, name, payload)
+                    except DamagedRecord:
+                        # The replacement comes from the same version of this exact row.
+                        continue
+                    if actual == expected or json.loads(actual) == json.loads(expected):
+                        del missing[table, name]
+        return {row: data for row, data in missing.items()}
 
     @staticmethod
     @traced("clew.store.migrate")

@@ -12,7 +12,7 @@ from typing import cast
 from clew.persistence import TABLES, Conversation, SQLitePlanStore
 from clew.telemetry import span, traced
 
-_BUILTINS = ("inspect", "stats", "validate", "export", "cleanup", "migrate")
+_BUILTINS = ("inspect", "stats", "validate", "export", "cleanup", "migrate", "recover")
 Provider = Callable[[argparse.ArgumentParser], None]
 
 
@@ -35,6 +35,13 @@ def _redact(value: object) -> object:
 def _local(args: argparse.Namespace) -> int:
     if args.provider == "migrate":
         print(json.dumps({"records": SQLitePlanStore.migrate(Path(args.database), args.to)}))
+        return 0
+    if args.provider == "recover":
+        if not args.owner or not args.chat:
+            raise ValueError("Supply --owner and --chat.")
+        key = Conversation(args.owner, args.chat, args.plan or "")
+        store = SQLitePlanStore(args.database, readonly=True)
+        print(json.dumps({"repaired": store.recover(key, args.backup, args.to)}))
         return 0
     if args.provider == "cleanup":
         if not args.owner or not args.chat or not args.plan:
@@ -140,7 +147,9 @@ def storage_main(argv: Sequence[str], providers: dict[str, Provider] | None = No
     for command in _BUILTINS:
         child = commands.add_parser(command)
         child.add_argument("database")
-        if command == "migrate":
+        if command == "recover":
+            child.add_argument("--backup", type=Path, required=True)
+        if command in ("migrate", "recover"):
             child.add_argument("--to", type=Path, required=True)
         if command == "cleanup":
             child.add_argument("--apply", action="store_true", help="Remove preview views.")
