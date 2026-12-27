@@ -31,6 +31,52 @@ async def next_change(stream, uri):
     assert await asyncio.wait_for(anext(stream), 5) == ResourceUpdated(uri=uri)
 
 
+def test_manual_progress_publishes_the_committed_card_before_the_cursor_moves(tmp_path):
+    from dataclasses import replace
+
+    from test_durable_plans import CHAT, FakeDriver, SQLitePlanStore, durable_book, fresh
+    from test_short_plan_auto_run import CONFIRM, CONFIRMED, OPEN, OPENED
+
+    path = tmp_path / "progress.db"
+    driver = FakeDriver()
+    key = replace(CHAT, slot="review-1")
+    steps = (OPEN, replace(CONFIRM, requires=frozenset()))
+    tools = fresh(SQLitePlanStore(path), driver, key=key, steps=steps)
+    tools.session.tracker.stepwise = True
+    tools.session.next_plan_id = key.slot
+    tools.propose_plan("open project then confirm project")
+    tools.approve_plan(run_through=False)
+    server = build_server(AuthoringTools(), plan=tools)
+    reader = durable_book(SQLitePlanStore(path), FakeDriver())
+
+    async def exercise():
+        async with (
+            Client(server) as client,
+            client.listen(resource_subscriptions=[CURRENT]) as changes,
+        ):
+            before = await read(client, STATUS)
+            attempts = reader.history(key.slot, "attempts")
+            driver.user(add=[CONFIRMED])
+            tools.external_update()
+            await next_change(changes, CURRENT)
+            assert await read(client, STATUS) == before
+            assert await read(client, CURRENT) == reader.open(key.slot).show_plan()
+            assert reader.summaries()[0]["completed_count"] == 1
+            assert [s["progress"] for s in reader.history(key.slot, "steps")] == [
+                "pending", "verified",
+            ]
+            assert reader.history(key.slot, "attempts") == attempts
+            driver.user(add=[OPENED])
+            tools.external_update()
+            await next_change(changes, CURRENT)
+            assert reader.open(key.slot).plan_status()["plan"]["status"] == "done"
+            assert reader.summaries()[0]["completed_count"] == 2
+            assert reader.history(key.slot, "attempts") == attempts
+            assert not driver.executed
+
+    asyncio.run(exercise())
+
+
 async def disconnected(tools):
     async with asyncio.timeout(5):
         while tools._listeners:

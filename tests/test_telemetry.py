@@ -585,6 +585,23 @@ def test_host_status_notification_span() -> None:
     assert names().count("clew.plugin.on_status") == 1
 
 
+def test_manual_progress_observes_once_and_records_both_steps() -> None:
+    from clew import Fact, ObservedState, Step
+    from clew.tracking import PlanTracker
+    from fakes import FakeDriver
+    from test_observed_progress import plan_for
+
+    facts = frozenset({Fact.of("ready"), Fact.of("saved")})
+    tracker = PlanTracker(FakeDriver(ObservedState(facts=facts)))
+    state = tracker.start(plan_for(*(Step(f.name, results_in=frozenset({f})) for f in facts)))
+    _EXPORTER.clear()
+    tracker.reconcile(state)
+    observed, progress = finished()
+    assert progress.name == "clew.tracker.reconcile"
+    assert observed.name == "clew.driver.observe" and observed.parent == progress.context
+    assert len([e for e in progress.events if e.name == "clew.state.change"]) == 3
+
+
 def test_ranking_configuration_spans_and_session_change() -> None:
     import asyncio
 

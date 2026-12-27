@@ -692,7 +692,7 @@ class PlanTools:
         return {"auto_continue_after_wait": auto_continue_after_wait}
 
     def external_update(self) -> list[TrackerEvent]:
-        """Apply a host observation using the session's wait preference."""
+        """Verify manual progress and apply the session's preference for native waits."""
         with self.session.lock, self._watch_status():
             return self.session.external_update(auto_continue=self._auto_continue_after_wait)
 

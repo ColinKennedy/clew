@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 from dataclasses import replace
+from itertools import permutations
 from pathlib import Path
 from uuid import uuid4
 
@@ -82,6 +83,64 @@ def test_isolation_and_stale_delete(store):
         store.save(CHAT, "{}", token)
 
 
+@pytest.mark.parametrize("order", list(permutations(range(3))))
+@pytest.mark.parametrize("supplied", [False, True], ids=["driver", "snapshot"])
+def test_manual_progress_reopens_after_every_change(store, order, supplied):
+    from clew import ObservedState
+    from test_observed_progress import RESULTS, action, plan_for
+
+    tools = fresh(store)
+    tools.session.tracker.stepwise = True
+    tools.session.start_plan(plan_for(*(action(f.name, f) for f in RESULTS)))
+    initial = tools.show_plan()["plan"]
+    remaining = {0, 1, 2}
+    for index in order:
+        remaining.remove(index)
+        # Only the newly observed fact is still visible on the next worker.
+        snapshot = ObservedState(facts=frozenset({RESULTS[index]}))
+        driver = FakeDriver() if supplied else FakeDriver(snapshot)
+        worker = fresh(store, driver)
+        token = store.load(CHAT).token
+        update = worker.session.reconcile if supplied else worker.external_update
+        args = (snapshot,) if supplied else ()
+        assert update(*args)[0].step == index
+        saved = store.load(CHAT).token
+        assert saved != token
+        assert update(*args) == []
+        assert store.load(CHAT).token == saved
+        reopened = fresh(store)
+        plan = reopened.show_plan()["plan"]
+        assert plan["id"] == initial["id"] and plan["revision"] == initial["revision"]
+        assert [s["id"] for s in plan["steps"]] == [s["id"] for s in initial["steps"]]
+        assert [s["progress"] for s in plan["steps"]] == [
+            "pending" if i in remaining else "verified" for i in range(3)
+        ]
+        compact = reopened.plan_status()["plan"]
+        assert compact["current_step"] == (min(remaining) + 1 if remaining else None)
+        assert compact["status"] == ("active" if remaining else "done")
+        assert store.load(CHAT).token == saved
+        assert not driver.executed and not reopened.session.tracker.driver.executed
+
+
+def test_stale_manual_progress_cannot_replace_a_newer_step(store):
+    from test_observed_progress import NOTES, SHOT, action, plan_for
+
+    first = fresh(store)
+    first.session.tracker.stepwise = True
+    first.session.start_plan(plan_for(action("select", SHOT), action("save", NOTES)))
+    stale = fresh(store)
+    first.session.tracker.driver.user(add=[NOTES])
+    stale.session.tracker.driver.user(add=[SHOT])
+    first.external_update()
+    with pytest.raises(StaleConversation):
+        stale.external_update()
+    reopened = fresh(store)
+    assert reopened.show_plan() == first.show_plan()
+    reopened.session.tracker.driver.user(add=[SHOT])
+    reopened.external_update()
+    assert fresh(store).plan_status()["plan"]["status"] == "done"
+
+
 def test_auto_run_quiet_reopen_repeat_and_stale_answer(store):
     driver = FakeDriver()
     tools = fresh(store, driver)
@@ -106,6 +165,34 @@ def test_auto_run_quiet_reopen_repeat_and_stale_answer(store):
     record = store.load(CHAT).read()
     attempts = [e["attempt_id"] for e in record["events"] if e["operation"] == "dispatch"]
     assert attempts == [s.attempt_id for s in driver.executed]
+
+
+def test_manual_updates_preserve_the_saved_repeat_decision(store):
+    from test_observed_progress import NOTES, SHOT, action, plan_for
+
+    driver = FakeDriver()
+    tools = fresh(store, driver)
+    tools.session.tracker.stepwise = True
+    tools.session.start_plan(plan_for(SUBMIT, action("select", SHOT), action("save", NOTES)))
+    tools.session.advance()
+    assert len(driver.executed) == 1
+    driver.user(add=[NOTES])
+    assert [event.step for event in tools.external_update()] == [2]
+    reopened = fresh(store, driver)
+    assert [s["progress"] for s in reopened.show_plan()["plan"]["steps"]] == [
+        "ran", "pending", "verified",
+    ]
+    question = reopened.continue_at_step(1)["plan"]["question"]
+    assert question["kind"] == "confirm_repeat"
+    saved = store.load(CHAT)
+    driver.user(add=[SHOT])
+    assert fresh(store, driver).external_update() == []
+    assert store.load(CHAT).token == saved.token
+    assert fresh(store).show_plan()["plan"]["question"] == question
+    assert len(driver.executed) == 1
+    assert [e["attempt_id"] for e in saved.read()["events"] if e["operation"] == "dispatch"] == [
+        driver.executed[0].attempt_id,
+    ]
 
 
 def test_proposal_denial_and_deleted_scenario(store):

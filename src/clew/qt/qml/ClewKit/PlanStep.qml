@@ -33,6 +33,7 @@ Pane {
         if (upNext) return qsTr("Next")
         if (pending) return current ? (step.user_input ? qsTr("Your action") : qsTr("Current")) : qsTr("Pending")
         if (skipped) return qsTr("Skipped")
+        if (verified) return qsTr("Verified")
         if (step.progress === "filled") return qsTr("Gap filled")
         if (step.progress === "adapted") return qsTr("Ran with changes")
         return qsTr("Ran")
