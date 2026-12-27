@@ -543,6 +543,69 @@ class _Decision:
     reasons: tuple[str, ...] = ()
 
 
+class _ProgressFacts:
+    """Index one observation or the growing set of unverified prerequisites.
+
+    Concrete facts match by equality. Only a required pattern or a known slot
+    can match a different fact. Restrict those comparisons to the same predicate.
+    """
+
+    def __init__(self) -> None:
+        self._exact: set[Fact] = set()
+        self._groups: dict[tuple[str, tuple[str, ...]], list[Fact]] = {}
+        self._arguments: dict[tuple[str, int, str, str | None], list[Fact]] = {}
+        self._templates: set[str] = set()
+
+    def update(self, facts: Iterable[Fact]) -> None:
+        for fact in facts:
+            if fact in self._exact:
+                continue
+            self._exact.add(fact)
+            keys = tuple(key for key, _ in fact.args)
+            self._groups.setdefault((fact.name, keys), []).append(fact)
+            for position, (key, value) in enumerate(fact.args):
+                slot = is_slot(value)
+                if slot:
+                    self._templates.add(fact.name)
+                index = (fact.name, position, key, None if slot else value)
+                self._arguments.setdefault(index, []).append(fact)
+
+    def matches(self, required: Fact) -> bool:
+        if required in self._exact:
+            return True
+        if required.name not in self._templates and not any(
+            value == WILDCARD or is_slot(value) for _, value in required.args
+        ):
+            return False
+
+        # For ready(shot=sh0030, version=*), check only this shot and unbound shots.
+        keys = tuple(key for key, _ in required.args)
+        candidates = self._groups.get((required.name, keys), [])
+        slots: list[Fact] = []
+        for position, (key, value) in enumerate(required.args):
+            if value == WILDCARD or is_slot(value):
+                continue
+            same = self._arguments.get((required.name, position, key, value), [])
+            unbound = self._arguments.get((required.name, position, key, None), [])
+            if len(same) + len(unbound) < len(candidates) + len(slots):
+                candidates, slots = same, unbound
+        return any(
+            fact_satisfied(required, fact) for group in (candidates, slots) for fact in group
+        )
+
+    def selections(self, observed: ObservedState) -> dict[str, set[str]]:
+        """Use the stable host selection in preference to names in selected facts."""
+        selected: dict[str, set[str]] = {}
+        for fact in self._exact:
+            if fact.name != "selected":
+                continue
+            for kind, value in fact.args:
+                selected.setdefault(kind, set()).add(value)
+        for kind, value in observed.selection.items():
+            selected[kind] = {value}
+        return selected
+
+
 class PlanTracker:
     """Runs plans turn by turn against ``driver``. Holds no plan state: pass a ``TrackerState``.
 
@@ -628,7 +691,10 @@ class PlanTracker:
     ) -> None:
         """Carry unverified results forward only along declared dependencies."""
         waiting = state.current if state.status is PlanStatus.WAITING else None
-        unverified: set[Fact] = set()
+        visible = _ProgressFacts()
+        visible.update(facts)
+        selections = visible.selections(observed)
+        unverified = _ProgressFacts()
         for i, tracked in enumerate(state.steps):
             if tracked.done:
                 continue
@@ -639,14 +705,14 @@ class PlanTracker:
             if planned.step is None:
                 unverified.update(bind_fact(f, state.bindings) for f in planned.facts)
                 continue
-            step = _bind(planned.step, state.bindings)
+            slots = slots_of(planned.step)
+            bindings = {key: state.bindings[key] for key in slots if key in state.bindings}
+            step = _bind(planned.step, bindings) if bindings else planned.step
             if (
                 i == waiting or tracked.key in state.deferred or tracked.key in state.attempts
-                or slots_of(planned.step) - state.bindings.keys()
-                or any(
-                    fact_satisfied(req, result) for req in step.requires for result in unverified
-                )
-                or not self._observed_completion(planned, step, observed, facts)
+                or len(bindings) != len(slots)
+                or any(unverified.matches(req) for req in step.requires)
+                or not self._observed_completion(planned, step, observed, visible, selections)
             ):
                 # A stale result cannot stand in for a required earlier occurrence.
                 unverified.update(step.results_in)
@@ -660,7 +726,7 @@ class PlanTracker:
     @staticmethod
     def _observed_completion(
         planned: PlannedStep, step: Step, observed: ObservedState,
-        facts: frozenset[Fact],
+        facts: _ProgressFacts, selections: Mapping[str, set[str]],
     ) -> bool:
         """Require direct evidence for this bound occurrence in its intended context."""
         if planned.kind is StepKind.GAP or planned.answer is not None:
@@ -669,14 +735,14 @@ class PlanTracker:
         if not step.repeatable or step.output_slots:
             return False
         if any(
-            selected_ids(observed, kind) != ({value} if value is not None else set())
+            selections.get(kind, set()) != ({value} if value is not None else set())
             for kind, value in planned.guard.items()
         ):
             return False
-        if missing_facts(step.requires, facts):
+        if not all(facts.matches(req) for req in step.requires):
             return False
         if step.results_in:
-            return not missing_facts(step.results_in, facts)
+            return all(facts.matches(result) for result in step.results_in)
         return bool(step.changes) and not step.user_input and not _effective(
             step.changes, _screen(observed)
         )
