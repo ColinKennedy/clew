@@ -6,12 +6,13 @@ import sqlite3
 import zlib
 from collections.abc import Callable, Sequence
 from importlib.metadata import entry_points
+from pathlib import Path
 from typing import cast
 
 from clew.persistence import TABLES, Conversation, SQLitePlanStore
 from clew.telemetry import span, traced
 
-_BUILTINS = ("inspect", "stats", "validate", "export")
+_BUILTINS = ("inspect", "stats", "validate", "export", "cleanup", "migrate")
 Provider = Callable[[argparse.ArgumentParser], None]
 
 
@@ -32,6 +33,19 @@ def _redact(value: object) -> object:
 
 
 def _local(args: argparse.Namespace) -> int:
+    if args.provider == "migrate":
+        print(json.dumps({"records": SQLitePlanStore.migrate(Path(args.database), args.to)}))
+        return 0
+    if args.provider == "cleanup":
+        if not args.owner or not args.chat or not args.plan:
+            raise ValueError("Supply --owner, --chat and --plan.")
+        key = Conversation(args.owner, args.chat, args.plan)
+        store = SQLitePlanStore(args.database, readonly=not args.apply)
+        record = store.load(key)
+        if not record:
+            raise ValueError("Missing plan.")
+        print(json.dumps(store.cleanup(key, record.token, apply=args.apply)))
+        return 0
     store = SQLitePlanStore(args.database, readonly=True)
     with store.connection() as db:
         if args.provider == "stats":
@@ -115,6 +129,10 @@ def storage_main(argv: Sequence[str], providers: dict[str, Provider] | None = No
     for command in _BUILTINS:
         child = commands.add_parser(command)
         child.add_argument("database")
+        if command == "migrate":
+            child.add_argument("--to", type=Path, required=True)
+        if command == "cleanup":
+            child.add_argument("--apply", action="store_true", help="Remove preview views.")
         child.add_argument("--limit", type=int, default=25)
         child.add_argument("--offset", type=int, default=0)
         child.add_argument("--owner")

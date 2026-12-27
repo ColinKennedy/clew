@@ -488,7 +488,7 @@ def register_book(mcp: MCPServer[None], book: PlanBook) -> None:
     @mcp.tool(description="Read a page of plan history without restoring a workspace.")
     async def plan_history(  # noqa: DC02
         plan_id: Annotated[str, Field(description="ID of the saved plan.")],
-        section: Annotated[str, Field(description="Choose revisions, steps, details or events.")],
+        section: Annotated[str, Field(description="Choose revisions, steps, details, attempts or events.")],
         position: Annotated[int, Field(description="History position returned by revisions.")] = 0,
         offset: Annotated[int, Field(description="Number of records to skip.")] = 0,
         limit: Annotated[int, Field(description="Page size from 1 to 100.")] = 25,

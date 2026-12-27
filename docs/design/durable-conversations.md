@@ -250,3 +250,30 @@ Inspect shows the origin and source version. A custom provider needs
 atomic fork_many and matching claim enforcement before enabling forks.
 The [branch tests](../../tests/test_durable_plans.py) cover pending and
 completed jobs. The host still controls cancellation of an external job.
+
+## Recovery and maintenance
+
+Use `clew storage migrate OLD --to NEW` to create a separate checked copy.
+It accepts the original clew_chats prototype or a version 1 database.
+The destination must be new. Keep the original until a host restore drill
+verifies current records and external service outcomes. Check for outstanding
+submissions with the service before resuming a backup.
+
+Run `clew storage cleanup FILE --owner OWNER --chat CHAT --plan ID` to
+preview the disposable preview count, removed rows and logical bytes.
+Add `--apply` to remove preview references for that workflow. Run views
+and submission evidence remain. Retention for external snapshots and
+backups belongs to the host. Close active editors before maintenance.
+
+PlanBook.command returns a scoped read failure for damaged steps and plans.
+The QML card displays the problem. Its Retry button emits
+`recoveryRequested(planId, revision)` to let the host repeat the read.
+The card cannot dispatch a step while unavailable. A transport outage
+needs a later read. Do not use an empty replacement database as a fallback.
+
+The host can call `book.waiting(fact)` for an exact service result and
+`book.snapshot(plan_id, position, step_key)` for a single saved view.
+Preview and snapshot payloads stay host-side. The `attempts` history
+section contains receipt and attempt evidence. All history settings
+apply to that read only. See [QML recovery tests](../../tests/test_qml_plan_card.py)
+and [mixed-client and failure tests](../../tests/test_durable_plans.py).

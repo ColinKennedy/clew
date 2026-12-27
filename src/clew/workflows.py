@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import asyncio
 import json
+import sqlite3
 from collections.abc import AsyncIterator, Callable, Mapping
 from dataclasses import replace
 from threading import RLock
 from typing import cast
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
-from clew.persistence import Conversation, PlanStore, StaleConversation
+from clew.model import Fact
+from clew.persistence import Conversation, DamagedRecord, PlanStore, StaleConversation
 from clew.plan_tools import PlanTools
 from clew.telemetry import span, state_change, traced
 
@@ -229,6 +231,31 @@ class PlanBook:
             publish(source, dest, expected, documents)
         return mapping
 
+    @traced("clew.book.waiting")
+    def waiting(self, fact: Fact) -> tuple[str, ...]:  # noqa: DC04
+        """Return matching IDs only. The host must still authorize and verify each result."""
+        lookup = getattr(self.store, "waiting", None)
+        if lookup and self.conversation:
+            with span("clew.book.page"):
+                return cast(tuple[str, ...], lookup(self.conversation, fact))
+        if self.store:
+            raise ValueError("The configured store must support waiting lookups.")
+        with self._lock:
+            return tuple(
+                pid
+                for pid, tools in self._plans.items()
+                if tools.session.state and fact in tools.session.state.waiting_for
+            )
+
+    @traced("clew.book.snapshot")
+    def snapshot(self, plan_id: str, position: int, step_key: int) -> object:  # noqa: DC04
+        """Return a host snapshot for an authorized renderer. No UI or driver call is made."""
+        lookup = getattr(self.store, "snapshot", None)
+        if not lookup or not plan_id or not self.conversation:
+            raise ValueError("Choose a saved plan and a provider supporting view lookup.")
+        with span("clew.book.page"):
+            return lookup(replace(self.conversation, slot=plan_id), position, step_key)
+
     @traced("clew.book.history")
     def history(
         self, plan_id: str, section: str, position: int = 0, offset: int = 0, limit: int = 25
@@ -245,6 +272,7 @@ class PlanBook:
             "steps": ("summaries", f"step:{position:012}:"),
             "details": ("revision_steps", f"{position:012}:"),
             "events": ("events", ""),
+            "attempts": ("execution_attempts", ""),
         }[section]
         with span("clew.book.page"):
             return cast(list[object], page(key, table, prefix, offset, limit))
@@ -262,6 +290,19 @@ class PlanBook:
         """Route an existing planning action. A new proposal always gets a separate session."""
         try:
             tools = self.open(plan_id)
+        except DamagedRecord as error:
+            result = _refusal("damaged_step" if error.step else "damaged_plan", str(error))
+            result["plan"] = {
+                "id": plan_id,
+                "revision": revision,
+                "status": "unavailable",
+                "phase": "unavailable",
+                "damaged_step": error.step,
+                "steps": [],
+            }
+            return result
+        except (OSError, sqlite3.OperationalError):
+            return _refusal("storage_offline", "Cannot reach plan storage. Retry when connected.")
         except KeyError:
             return _refusal("plan_unavailable", "Check your access and refresh the plan list.")
         with tools.session.lock:

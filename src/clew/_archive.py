@@ -154,6 +154,7 @@ class Journal:
         data = record.read()
         if (
             data.get("schema") != 1
+            or str(data.get("format", "1.0.0")).split(".")[0] != "1"
             or data.get("owner") != self.key.owner
             or data.get("chat") != self.key.chat
             or data.get("slot", "") != self.key.slot
@@ -281,6 +282,8 @@ class Journal:
                 "chat": self.key.chat,
                 "slot": self.key.slot,
                 "format": "1.0.0",
+                "formats": {"plan": "1.0.0", "host": host.get("version"),
+                            "tracker": state.to_dict()["version"] if state else None},
                 "created": self.created,
                 "updated": now,
                 "current": current,

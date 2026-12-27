@@ -16,6 +16,7 @@ Pane {
     property bool expanded: false
     signal toolRequested(string name, var arguments)
     signal rejectionRequested(int step)
+    signal recoveryRequested(string planId, int revision)
 
     property int browsedVersion: -1
     readonly property int latestVersion: earlierVersions.length
@@ -41,7 +42,8 @@ Pane {
     }
     readonly property var latestPlan: cardPlan(plan)
     readonly property var shownPlan: showingLatest ? latestPlan : cardPlan(earlierVersions[version])
-    readonly property bool active: live && showingLatest
+    readonly property bool damaged: shownPlan.status === "unavailable"
+    readonly property bool active: live && showingLatest && !damaged
     // The chat host can offer a link here even when the card is offscreen.
     readonly property int pendingDecisionStep: live && latestPlan.question
         && (latestPlan.question_kind === "confirm_repeat" || latestPlan.question_kind === "confirm_retry")
@@ -186,6 +188,27 @@ Pane {
 
     contentItem: ColumnLayout {
         spacing: 9
+
+        RowLayout {
+            visible: root.damaged
+            Layout.fillWidth: true
+            Label {
+                objectName: "recoveryMessage"
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+                color: root.danger
+                text: root.shownPlan.guidance || qsTr("Unable to open this saved plan.")
+            }
+            Button {
+                objectName: "retryRead"
+                text: qsTr("Retry")
+                enabled: !root.busy
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("Read this saved plan again without running a step.")
+                onClicked: root.recoveryRequested(root.shownPlan.id, root.shownPlan.revision)
+            }
+        }
 
         RowLayout {
             Layout.fillWidth: true
@@ -522,7 +545,7 @@ Pane {
                 objectName: "planGuidance"
                 Layout.fillWidth: true
                 visible: text !== ""
-                text: root.shownPlan.guidance || ""
+                text: root.damaged ? "" : root.shownPlan.guidance || ""
                 color: root.attention
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap

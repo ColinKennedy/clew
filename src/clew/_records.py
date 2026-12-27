@@ -27,6 +27,7 @@ def split(document: str) -> dict[Record, bytes]:
     archive = data.pop("archive")
     data["archived"] = len(archive)
     current = data.pop("current")
+    origins: dict[str, int] = {}
     for index, revision in enumerate([*archive, current]):
         name = f"{index:012}"
         state = (revision.get("state") or {}).get("tracker")
@@ -42,9 +43,14 @@ def split(document: str) -> dict[Record, bytes]:
             progress = fields.get("progress", "pending")
             complete += int(progress != "pending")
             row_id = f"{name}:{number:012}"
+            occurrence = fields.get("occurrence_id")
+            inherited = origins.get(occurrence) if progress != "pending" else None
+            if occurrence and progress != "pending":
+                origins[occurrence] = index
             rows["summaries", "step:" + row_id] = _encode(
                 {
                     "number": number,
+                    "previous_completion": inherited,
                     "id": fields.get("occurrence_id"),
                     "title": fields.get("intent"),
                     "progress": progress,
@@ -83,6 +89,10 @@ def split(document: str) -> dict[Record, bytes]:
                 rows["plan_revisions", "template:" + label + name] = _encode(template["fields"])
                 template["fields"] = None
         if state:
+            if index == len(archive) and not proposal and state["status"] in ("waiting", "paused"):
+                for fact in state["waiting_for"]:
+                    digest = sha256(_encode(fact)).hexdigest()
+                    rows["waits", "active:" + digest] = _encode(fact)
             for number, step in enumerate(tracked, 1):
                 rows["revision_steps", f"{name}:{number:012}"] = _encode(step)
             state["steps"] = len(tracked)
@@ -94,6 +104,9 @@ def split(document: str) -> dict[Record, bytes]:
             ):
                 rows[table, "tracker:" + name] = _encode(state.pop(field))
         host = revision.pop("host")
+        views = revision.get("views", {})
+        for step, handle in views.get("runs", {}).get("entries", []):
+            rows["summaries", f"view:{name}:{step}:"] = _encode(handle)
         if isinstance(host.get("views"), dict):
             for handle, view in host["views"].items():
                 rows["view_snapshots", f"{name}:{handle}"] = _encode(view)

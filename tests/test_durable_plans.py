@@ -417,3 +417,102 @@ def test_fork_before_submission(tmp_path):
     assert len(driver.executed) == 1
     assert other.session.state.attempts[0]["id"] == driver.executed[0].attempt_id
     assert other.show_plan()["issues"][0]["code"] == "outcome_unknown"
+
+
+def test_one_corrupt_step_is_local(tmp_path):
+    store = SQLitePlanStore(tmp_path / "damage.db")
+    driver = FakeDriver()
+    book = durable_book(store, driver)
+    one, two = [book.propose("open project")["plan"] for _ in range(2)]
+    with store.connection() as db:
+        db.execute("UPDATE revision_steps SET payload=? WHERE slot=?", (b"bad", one["id"]))
+    cold = durable_book(store, driver)
+    result = cold.command(one["id"], 0, "show_plan")
+    assert result["issues"][0]["code"] == "damaged_step"
+    assert result["plan"]["damaged_step"] == 1
+    assert cold.open(two["id"]).show_plan()["plan"] == two
+    assert len(driver.executed) == 2
+
+
+def test_migration_and_cleanup(tmp_path):
+    source, target = tmp_path / "source.db", tmp_path / "copy.db"
+    store = SQLitePlanStore(source)
+    book = durable_book(store, FakeDriver())
+    plan = book.propose("open project")["plan"]
+    key = replace(CHAT, slot=plan["id"])
+    token = store.load(key).token
+    assert not store.cleanup(key, token)["previews"]
+    assert store.load(key).token == token
+    assert SQLitePlanStore.migrate(source, target) == 1
+    with pytest.raises(FileExistsError):
+        SQLitePlanStore.migrate(source, target)
+    assert SQLitePlanStore(target).load(key).read() == store.load(key).read()
+
+
+def test_saved_wait_lookup(tmp_path):
+    from clew import ObservedState, Step
+    from test_external_waits import SAVED
+    from test_repeat_guard import plan
+
+    store = SQLitePlanStore(tmp_path / "offline.db")
+    book = durable_book(store, FakeDriver())
+    key = replace(CHAT, slot="waiting")
+    tools = fresh(store, key=key)
+    tools.session.start_plan(plan(Step("inspect", requires=frozenset({SAVED}))))
+    assert book.waiting(SAVED) == ("waiting",)
+    assert not store.waiting(Conversation("bob", CHAT.chat), SAVED)
+    fresh(store, key=key).session.reconcile(ObservedState(facts=frozenset({SAVED})))
+    assert not book.waiting(SAVED)
+
+
+def test_lazy_view(tmp_path, monkeypatch):
+    from test_plan_views import Views
+
+    class Screen(Views):
+        def capture(self):
+            return {"views": self.saved.copy()}
+
+        def reopen(self, data):
+            self.saved = data["views"]
+
+    store = SQLitePlanStore(tmp_path / "views.db")
+    key = replace(CHAT, slot="P")
+    screen = Screen()
+    tools = fresh(store, key=key, host_state=screen, views=screen)
+    tools.propose_plan("open project")
+    monkeypatch.setattr(store, "load", lambda *_: pytest.fail("Full document read"))
+    assert durable_book(store, FakeDriver()).snapshot("P", 0, -1) == "start"
+
+
+def test_python_mcp_race(tmp_path):
+    import asyncio
+
+    pytest.importorskip("mcp")
+    from mcp.client import Client
+    from mcp.server import MCPServer
+
+    from clew.mcp_server import register_book
+
+    path = tmp_path / "race.db"
+    driver = FakeDriver()
+    first = durable_book(SQLitePlanStore(path), driver)
+    second = durable_book(SQLitePlanStore(path), driver)
+    plan = first.propose("open project")["plan"]
+    pid = plan["id"]
+    question = first.open(pid).continue_at_step(1)["plan"]["question"]
+    version = first.versions()[pid]
+    second.open(pid)
+    answer = {"yes": True, "question_id": question["id"]}
+    server = MCPServer("server")
+    register_book(server, second)
+
+    async def exercise():
+        async with Client(server) as client:
+            response, local = await asyncio.gather(client.call_tool("plan_command", {
+                "plan_id": pid, "revision": 0, "action": "answer_plan",
+                "arguments": answer, "state_version": version,
+            }), asyncio.to_thread(first.command, pid, 0, "answer_plan", answer, version))
+            assert "rejected" in (response.structured_content["outcome"], local["outcome"])
+
+    asyncio.run(exercise())
+    assert len(driver.executed) == 2

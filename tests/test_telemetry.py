@@ -1096,3 +1096,24 @@ def test_branch_publication(tmp_path):
     pid = book.propose("open project")["plan"]["id"]
     book.fork("one", (pid,))
     assert {"clew.book.fork", "clew.book.publish", "clew.store.fork"} <= set(names())
+
+
+def test_database_maintenance(tmp_path):
+    from test_durable_plans import test_migration_and_cleanup
+
+    test_migration_and_cleanup(tmp_path)
+    assert {"clew.store.cleanup", "clew.store.migrate"} <= set(names())
+
+
+def test_selective_recovery_reads(tmp_path):
+    from clew.persistence import SQLitePlanStore
+    from test_durable_plans import FakeDriver, durable_book
+    from test_external_waits import SAVED
+
+    book = durable_book(SQLitePlanStore(tmp_path / "test.db"), FakeDriver())
+    assert not book.waiting(SAVED)
+    with pytest.raises(KeyError):
+        book.snapshot("unknown", 0, -1)
+    for area in ("store", "book"):
+        for method in ("waiting", "snapshot"):
+            assert f"clew.{area}.{method}" in names()

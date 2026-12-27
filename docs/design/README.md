@@ -1,6 +1,6 @@
 # ClewKit design
 
-[Durable conversations](durable-conversations.md) · [Forking current plans](durable-conversations.md#forking-current-plans) · [Worker synchronization](durable-conversations.md#worker-synchronization) · [History pages](durable-conversations.md#history-pages) · [Reconcile external work](durable-conversations.md#reconcile-external-work) · [Opening saved plans](durable-conversations.md#opening-saved-plans) · [Storage providers](durable-conversations.md#storage-providers) · [Live plan selection](durable-conversations.md#live-plan-selection)
+[Durable conversations](durable-conversations.md) · [Recovery and maintenance](durable-conversations.md#recovery-and-maintenance) · [Forking current plans](durable-conversations.md#forking-current-plans) · [Worker synchronization](durable-conversations.md#worker-synchronization) · [History pages](durable-conversations.md#history-pages) · [Reconcile external work](durable-conversations.md#reconcile-external-work) · [Opening saved plans](durable-conversations.md#opening-saved-plans) · [Storage providers](durable-conversations.md#storage-providers) · [Live plan selection](durable-conversations.md#live-plan-selection)
 
 [Shipped behavior](#what-ships-today) · [Experiments](#which-changes-improved-matching) ·
 [AI calls](#ai-calls-and-automatic-completion) · [Rejected approaches](#what-we-set-aside-and-why) ·

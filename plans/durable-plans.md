@@ -633,6 +633,10 @@ and model calls. The sparse update reduces payload but regresses elapsed time.
 
 Fork the current versions of explicit plan IDs. Arbitrary message-time rewind requires the host to retain the corresponding snapshot. Test branch independence and the shared claim guard in tests/test_durable_plans.py.
 
+### Stack check 8
+
+144 focused checks passed including real QML retry clicks, a Python and MCP race, a selective snapshot read with full hydration disabled, indexed waits and migration into a new file. Host login and retention policy require host-level verification.
+
 ## Local evidence and remaining work
 
 [The persistence tests](../tests/test_durable_plans.py) exercise SQLite and
