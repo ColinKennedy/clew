@@ -2,41 +2,30 @@
 
 # Clew
 
-Clew is a Python library for giving an AI assistant repeatable workflows
-in your existing UI. **Describe the experience once. Run it from chat, a
-button or a test.**
+Clew is a Python library for AI-driven UIs. Generating an interface on
+demand is flexible, but it comes with a few problems.
 
-Say an artist asks, “Open shot sh0030 and show me the latest render.”
-You want the shot list to select sh0030, the viewer to open the right
-version and the review controls to be visible. Write those steps as a
-scenario. Your app performs each action and reports what changed. Clew
-checks the result before moving on.
+- Rebuilding the UI for every request can be slow and expensive.
+- Designers can’t predict exactly what users will see.
+- When each run looks different, it’s hard to spot UX regressions.
+- Users can lose their place or accidentally repeat an action.
+
+With Clew, you write common workflows once as **scenarios**. For “Open
+the budget and show me the latest version,” you choose which file list
+opens, which row gets selected and which controls to highlight.
+Clew can run those steps locally and let AI handle unfamiliar requests.
+
+You can [review changes](docs/getting_started.md#check-a-scenario-edit)
+and [replay scenarios in CI](docs/testing.md) to catch a click that
+opens the wrong file. With [saved progress](docs/README.md#host-integration-checklist),
+users can return to the budget and [confirm before sharing it again](docs/getting_started.md#ask-before-repeating-an-action).
 
 [Run the demo](#try-a-workflow-in-your-browser) · [Add Clew to your app](docs/README.md) · [See the benchmarks](#what-does-it-save)
 
-## Why use Clew?
-
-- **Control what people see.** Specify the controls, what to highlight and
-  what each step must accomplish. Match several phrasings to the same
-  workflow while respecting the user's layout and pinned panels.
-- **Catch UX regressions.** Review a [scenario diff](docs/getting_started.md#check-a-scenario-edit)
-  when the UI changes. [Replay the examples](docs/testing.md) in CI to
-  catch a click that still works but opens the wrong version.
-- **Keep the user’s place.** When someone switches tasks during a render,
-  check their current screen on return. With [storage and saved views](docs/README.md#host-integration-checklist),
-  a reopened chat can restore progress and the relevant controls.
-- **Avoid duplicate work.** Mark a submission as [nonrepeatable](docs/getting_started.md#ask-before-repeating-an-action).
-  Reuse a verified result when possible. Ask before submitting again.
-- **Handle new requests.** Combine steps from different scenarios. If only
-  part of a request is covered, the host can ask a question, use app logic
-  or delegate the missing part to AI.
-
 ## What does it save?
 
-A2UI gives an assistant flexibility to build a new interface. For familiar
-tasks, generating UI on every turn can add waiting time and model costs.
 In a [QML-test benchmark](https://github.com/ColinKennedy/clewkit/pull/58),
-the user selected a project, a shot and its latest version.
+the user made three selections in a row to find the latest version of an item.
 
 | Three selections | Time until chat control returned | Total model tokens |
 |---|---:|---:|
@@ -58,17 +47,13 @@ From a terminal, run
 ```sh
 git clone https://github.com/ColinKennedy/clewkit.git
 cd clewkit
-uv run --locked --no-default-groups python -m examples.external_save.host ./external-save-work
+uv run --locked --no-default-groups python web/demo/serve.py
 ```
 
-Open [localhost:8765](http://127.0.0.1:8765/). Select an asset and choose
-**Open asset**. Save the model in the simulated Blender panel, then click
-**Refresh** and **Continue**. Do the same for the texture in the Photoshop
-panel. The [demo](examples/external_save/README.md) records both paths in
-`external-save-work/assets.sqlite3`. Stop the server with Ctrl+C.
-
-Try **Refresh** before saving. The workflow waits for the file. That check
-is what lets you replace the simulated editor with a real one.
+Open the URL printed in your terminal. Choose **Open a file**, click
+**Start**, then use **Next** and **Previous** to see which control Clew
+highlights at each step. The [demo](web/demo/serve.py) simulates the
+actions in memory. Stop it with Ctrl+C.
 
 ## Add it to your app
 

@@ -1,7 +1,7 @@
 # Add Clew to your app
 
-Build a shot picker that you can call from a button or a chat. The button
-opens a known shot. The chat handler accepts “pull up sh0050”, returns a proposed
+Build a file picker that you can call from a button or a chat. The button
+opens a known file. The chat handler accepts “pull up doc050”, returns a proposed
 action and waits for approval. Both use the same code to select a row and
 check the result. The example runs in memory, so you can try it before
 connecting your own widgets.
@@ -20,94 +20,94 @@ existing uv project next to a Clew checkout, run
 `uv add --editable ../clewkit`. For a new example project, start in the
 directory containing the `clewkit` checkout and run
 
-    uv init --bare shot-picker
-    cd shot-picker
+    uv init --bare file-picker
+    cd file-picker
     uv add --editable ../clewkit
     mkdir scenarios
 
-Run the remaining commands from `shot-picker`. The four files below are
+Run the remaining commands from `file-picker`. The four files below are
 complete. You can stop after the first run for a fixed workflow. No UI
 toolkit, model, database or MCP server is needed.
 
 ## Describe the action
 
-Create **`scenarios/open_shot.feature`**. The line beginning with `When`
+Create **`scenarios/open_file.feature`**. The line beginning with `When`
 describes the action for a person. The `Then` line gives Clew something
 it can check. The two example rows let us try the same workflow twice.
 
 The comments beginning with `# example:` are phrases for chat. The
-`Examples:` rows are test values. Both use the same `<shot>` placeholder.
+`Examples:` rows are test values. Both use the same `<file>` placeholder.
 At runtime, supply the actual record ID from your application.
 
-```gherkin scenarios/open_shot.feature
+```gherkin scenarios/open_file.feature
 # __version__: 1.0.0
-Feature: Shot browser
-  Scenario Outline: Open a shot
-    # step: pick-shot
-    # example: open shot <shot>
-    # example: pull up <shot>
-    # example: go to shot <shot>
-    When the user opens shot "<shot>" in the shot list
+Feature: File browser
+  Scenario Outline: Open a file
+    # step: pick-file
+    # example: open file <file>
+    # example: pull up <file>
+    # example: go to file <file>
+    When the user opens file "<file>" in the file list
       """
-      Click the row to select the shot.
+      Click the row to select the file.
       """
-    Then shot "<shot>" is selected
+    Then file "<file>" is selected
 
     Examples:
-      | shot   |
-      | sh0040 |
-      | sh0050 |
+      | file   |
+      | doc040 |
+      | doc050 |
 ```
 
-Create **`scenarios/open_shot.layout.yaml`** beside it. The matching
-`pick-shot` ID connects the sentence to a control. Here the list is already
+Create **`scenarios/open_file.layout.yaml`** beside it. The matching
+`pick-file` ID connects the sentence to a control. Here the list is already
 open. The `action` target tells the app where to act. If you add a separate
 “Then the user looks at …” line, give it an `explanation` target to direct attention.
 
-```yaml scenarios/open_shot.layout.yaml
+```yaml scenarios/open_file.layout.yaml
 __version__: "1.0.0"
-feature: open_shot.feature
-scenario: Open a shot
-start: [shot_list]
+feature: open_file.feature
+scenario: Open a file
+start: [file_list]
 steps:
-  pick-shot:
-    action: shot_list/row[<shot>]
+  pick-file:
+    action: file_list/row[<file>]
 ```
 
 ## Connect the driver
 
-Save **`shots.py`**. This small app stores the selected row in memory.
+Save **`files.py`**. This small app stores the selected row in memory.
 In a desktop app, replace the assignment with your selection command and
 read back the actual selection from the UI. Keeping those two operations
 independent lets Clew catch a click that had no effect.
 
-```python shots.py
+```python files.py
 from clew import DriverError, Fact, ObservedState, Pin, Step, load_library
 
 library = load_library("scenarios")
-SHOT_IDS = ("sh0040", "sh0050")
+FILE_IDS = ("doc040", "doc050")
 
 
-class ShotList:
+class FileList:
     def __init__(self) -> None:
         self.selected: str | None = None
         self.pins: set[Pin] = set()
 
     def execute(self, step: Step) -> None:
         target = step.action_target
-        if target is None or target.widget != "shot_list" or step.changes:
-            raise DriverError("This example only selects rows in the open shot list")
+        if target is None or target.widget != "file_list" or step.changes:
+            raise DriverError("This example only selects rows in the open file list")
         element, key = target.element_address
-        if element != "row" or key not in SHOT_IDS:
+        if element != "row" or key not in FILE_IDS:
             raise DriverError(f"Unknown row: {target}")
         if any(pin.blocks_content(target) for pin in self.pins):
             raise DriverError("This row is pinned")
         self.selected = key
 
     def observe(self) -> ObservedState:
-        selection = {"shot": self.selected} if self.selected else {}
+        selection = {"file": self.selected} if self.selected else {}
         return ObservedState(
-            visible=frozenset({"shot_list"}),
+            visible=frozenset({"file_list"}),
             selection=selection,
             facts=frozenset({Fact.of("selected", **selection)}) if selection else frozenset(),
             pins=frozenset(self.pins),
@@ -129,35 +129,35 @@ Direct calls and MCP calls can share one driver implementation.
 
 ## Run it
 
-Save **`open_shot.py`** and run `uv run python open_shot.py`. The library
-key comes from the feature filename. The value for `shot` fills the slot
+Save **`open_file.py`** and run `uv run python open_file.py`. The library
+key comes from the feature filename. The value for `file` fills the slot
 in both the control address and the fact that Clew checks.
 
-```python open_shot.py
+```python open_file.py
 from clew import Pin, Target, replay
-from shots import ShotList, library
+from files import FileList, library
 
-app = ShotList()
-scenario = library["open_shot"]
-report = replay(scenario, app, {"shot": "sh0040"})
+app = FileList()
+scenario = library["open_file"]
+report = replay(scenario, app, {"file": "doc040"})
 assert report.ok, report.problems
-assert app.selected == "sh0040"
+assert app.selected == "doc040"
 
-app.pins.add(Pin(Target("shot_list")))
-blocked = replay(scenario, app, {"shot": "sh0050"})
+app.pins.add(Pin(Target("file_list")))
+blocked = replay(scenario, app, {"file": "doc050"})
 assert not blocked.ok
-assert app.selected == "sh0040"
+assert app.selected == "doc040"
 print(app.selected)
 ```
 
-You should see `sh0040`. The second request deliberately tries to change
+You should see `doc040`. The second request deliberately tries to change
 a pinned list. Inspect `blocked.problems` to see why it failed. In a real
 app, show the problem to the user and let them decide whether to unpin.
 
 
 ## Add chat
 
-Save **`adopter.py`** next to `shots.py`. The resolver checks that the shot
+Save **`adopter.py`** next to `files.py`. The resolver checks that the file
 exists before offering a route. The fallback refuses unsupported work.
 In a real app, restrict the lookup to records this user can access.
 
@@ -178,18 +178,18 @@ from clew import (
     SearchIndex,
 )
 from clew.session import Session
-from shots import SHOT_IDS, ShotList, library
+from files import FILE_IDS, FileList, library
 
 
 def resolve(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:
-    if match.ref == "open_shot/pick-shot" and match.values.get("shot") in SHOT_IDS:
+    if match.ref == "open_file/pick-file" and match.values.get("file") in FILE_IDS:
         return PhraseResolution(bindings=match.values)
     return None
 
 
 class Help:
     def fill(self, facts: Collection[Fact], intent: str, pins: Collection[Pin]) -> GapFillResult:
-        return GapFillResult(False, "Choose an available shot.")
+        return GapFillResult(False, "Choose an available file.")
 
 
 planner = Planner(
@@ -198,7 +198,7 @@ planner = Planner(
 )
 
 
-def connect(app: ShotList) -> PlanTools:
+def connect(app: FileList) -> PlanTools:
     tracker = PlanTracker(app, library=planner.lib, stepwise=True)
     tools = PlanTools(Session(planner, tracker, Help()))
     tools.configure_auto_run(0)
@@ -206,18 +206,18 @@ def connect(app: ShotList) -> PlanTools:
 
 
 if __name__ == "__main__":
-    app = ShotList()
+    app = FileList()
     tools = connect(app)
-    proposal = tools.propose_plan("pull up sh0050")
+    proposal = tools.propose_plan("pull up doc050")
     assert proposal["outcome"] == "applied" and app.selected is None
     tools.approve_plan()
     assert app.selected is None
     tools.advance_plan()
-    assert app.selected == "sh0050"
+    assert app.selected == "doc050"
     print(app.selected)
 ```
 
-Run `uv run python adopter.py`. You should see `sh0050`. The two assertions
+Run `uv run python adopter.py`. You should see `doc050`. The two assertions
 before `advance_plan()` check that neither the request nor approval changed
 the selection. Connect approval to **Accept** and advancement to **Next**.
 Keep the tools instance alive between calls. Use `show_plan()` to redraw
@@ -238,7 +238,7 @@ appropriate thread.
 
 | User action | MCP call | What the host does |
 |---|---|---|
-| “Pull up sh0050” | `propose_plan` with `{"request":"pull up sh0050"}` | Check `outcome`, `issues` and `events` before showing a proposal. |
+| “Pull up doc050” | `propose_plan` with `{"request":"pull up doc050"}` | Check `outcome`, `issues` and `events` before showing a proposal. |
 | Accept | `approve_plan` | In this example, display the first step. |
 | Next | `advance_plan` | Check the observed result. Show any question and wait for the user. |
 | Reopen the card | `show_plan` | Replace the displayed plan without advancing. |
@@ -539,9 +539,9 @@ The setting lasts until you change it or the session ends.
 | `batched` | Keep confident phrase matches local. Split other requests locally and send all uncertain matches in one call to the batch judge. |
 | `ai` | Also ask the batch judge to check confident matches, even if there is only one candidate. |
 
-For “Please use AI for this. Open any shot and get its latest version,” the
+For “Please use AI for this. Open any file and get its latest version,” the
 host can call `propose_plan` with
-`{"request":"Open any shot and get its latest version","matching":"ai"}`.
+`{"request":"Open any file and get its latest version","matching":"ai"}`.
 The next call uses the session default again. To retry an uncovered
 one-step request with AI, call `revise_plan` with
 `{"rejected_steps":[1],"matching":"ai"}`.
@@ -619,13 +619,13 @@ their settings. Call the tool while idle. Hosts can also call
 
 Pass `ui_surfaces` to `Planner` or `Planner.from_paths`. Map the widget IDs
 already used in your layouts to the surface names you expose to your agent.
-For example, derive `{"chat": "chat", "shot_list": "standalone"}` from your
+For example, derive `{"chat": "chat", "file_list": "standalone"}` from your
 app's widget registry. Both `chat` and `chat/input` use the widget ID
 `chat`. You can reuse the same scenario files and bundled search index.
 
 Advertise your supported surface names in your agent's instructions. For
 “chat first, standalone panels if needed,” call `propose_plan` with
-`{"request": "Inspect shot sh0040", "ui_preferences": ["chat", "standalone"]}`.
+`{"request": "Inspect file doc040", "ui_preferences": ["chat", "standalone"]}`.
 The first name is the strongest preference. The agent needs your surface
 names and can leave widget resolution to the app.
 
@@ -655,7 +655,7 @@ generated UI. See the [design notes](design/ui-preferences.md) for scoring.
 ### Revising a proposal over MCP
 
 Send the user's correction in the same `revise_plan` call as the rejected step numbers,
-for example `{"rejected_steps": [3, 4], "note": "Show this shot's tasks instead of its versions"}`.
+for example `{"rejected_steps": [3, 4], "note": "Show this file's tasks instead of its versions"}`.
 Check `outcome` and read the `guidance` in any remaining `issues`.
 
 - With `outcome` set to `rejected`, the existing plan is still current. The host can ask a
@@ -726,14 +726,14 @@ call until the driver has returned and the changes are visible to
 `observe()`. Refresh the card from `show_plan()` when events arrive.
 Reading plan status alone leaves progress unchanged.
 
-For example, a user can open notes before selecting a shot. The notes step
-shows `verified` while the shot step remains current. Selecting the shot can
+For example, a user can open notes before selecting a file. The notes step
+shows `verified` while the file step remains current. Selecting the file can
 then finish the plan. Each newly verified step emits a `skipped` event
 because Clew has no action to execute. Repeated notifications are harmless.
 
 The same observation must satisfy the step's selection guards, requirements
 and all declared results. Include record IDs in facts so a save on another
-shot cannot count. A step with only layout changes needs every change to
+file cannot count. A step with only layout changes needs every change to
 hold. Personal actions need explicit results. A later result alone never
 proves an earlier action. Verified steps retain their progress if the user
 changes screens. Execution still checks the requirements of remaining steps.
@@ -772,12 +772,12 @@ the starting view when listed. The response includes `result.restored` and the p
 with its progress unchanged. A pin or a deleted selection can prevent
 restoration. Tell the user why and leave the plan in place.
 
-### Returning to a configured render
+### Returning to export settings
 
-Suppose steps 1 and 2 select sh0030 and v004. Step 3 configures a render,
-step 4 submits it and step 5 opens another shot. For "show me how I
-configured that render", call `restore_plan_view(step=3)` if 3 is saved.
-The host saves the selection, editable preset and frame range, dock
+Suppose steps 1 and 2 select doc030 and v004. Step 3 configures a PDF export,
+step 4 submits it and step 5 opens another file. For "show me how I
+configured that export", call `restore_plan_view(step=3)` if 3 is saved.
+The host saves the selection, export format and page range, dock
 positions and which panels are expanded or collapsed. It keeps the
 submitted job and its current status outside the saved view. A job that
 finished during the detour stays finished. The plan still shows step 5
@@ -800,7 +800,7 @@ to refuse a restore. Leave data, jobs and the current pins intact.
 
 Save **`views.py`** alongside the earlier examples.
 This example reuses the planner from `adopter.py` and
-creates a new shot list. It exercises the handlers behind MCP locally
+creates a new file list. It exercises the handlers behind MCP locally
 so the example also works without the optional MCP package.
 
 ```python views.py
@@ -809,11 +809,11 @@ from uuid import uuid4
 from adopter import Help, planner
 from clew import PlanTools, PlanTracker
 from clew.session import Session
-from shots import ShotList
+from files import FileList
 
 
-class ShotViews:
-    def __init__(self, app: ShotList) -> None:
+class FileViews:
+    def __init__(self, app: FileList) -> None:
         self.app = app
         self.saved: dict[str, str | None] = {}
 
@@ -824,7 +824,7 @@ class ShotViews:
 
     def restore_view(self, handle: str) -> None:
         if self.app.pins:
-            raise ValueError("The shot list is pinned.")
+            raise ValueError("The file list is pinned.")
         if handle not in self.saved:
             raise ValueError("This view has expired.")
         self.app.selected = self.saved[handle]
@@ -833,23 +833,23 @@ class ShotViews:
         self.saved.pop(handle, None)
 
 
-app = ShotList()
+app = FileList()
 tracker = PlanTracker(app, library=planner.lib, stepwise=True)
-session = Session(planner, tracker, Help(), views=ShotViews(app))
+session = Session(planner, tracker, Help(), views=FileViews(app))
 updates: list[dict[str, object]] = []
 tools = PlanTools(session, on_status=updates.append)
 tools.configure_auto_run(0)
-tools.propose_plan("open shot in the shot list", {"shot": "sh0040"})
+tools.propose_plan("open file in the file list", {"file": "doc040"})
 tools.approve_plan()
 tools.advance_plan()
 assert updates[-1] == tools.plan_status()
 snapshot = tools.show_plan()["plan"]
 assert isinstance(snapshot, dict)
 assert snapshot["views"]["saved_views"] == [0, 1]
-app.selected = "sh0050"
+app.selected = "doc050"
 before = tools.plan_status()
 tools.restore_plan_view(1)
-assert app.selected == "sh0040" and tools.plan_status() == before
+assert app.selected == "doc040" and tools.plan_status() == before
 tools.restore_plan_view(0)
 assert app.selected is None
 session.views.clear()
@@ -876,15 +876,15 @@ from adopter import Help, planner
 from clew import ObservedState, PlanTools, PlanTracker, Step, WidgetChangeKind
 from clew.session import Session
 from clew.step_layouts import StepLayoutFile
-from shots import ShotList
+from files import FileList
 
 
-class Workspace(ShotList):
-    """The shot list and a notes panel."""
+class Workspace(FileList):
+    """The file list and a notes panel."""
 
     def __init__(self) -> None:
         super().__init__()
-        self.panels = {"shot_list"}
+        self.panels = {"file_list"}
 
     def execute(self, step: Step) -> None:
         for change in step.changes:
@@ -896,24 +896,24 @@ class Workspace(ShotList):
         return replace(super().observe(), visible=frozenset(self.panels))
 
 
-def open_shot() -> tuple[Workspace, PlanTools]:
+def open_file() -> tuple[Workspace, PlanTools]:
     app = Workspace()
     tracker = PlanTracker(app, library=planner.lib, stepwise=True)
     session = Session(planner, tracker, Help(), layouts=StepLayoutFile("my-layouts"))
     tools = PlanTools(session)
     tools.configure_auto_run(0)
-    tools.propose_plan("open shot in the shot list", {"shot": "sh0040"})
+    tools.propose_plan("open file in the file list", {"file": "doc040"})
     tools.approve_plan()
     tools.advance_plan()
     return app, tools
 
 
-app, tools = open_shot()
+app, tools = open_file()
 app.panels.add("notes")  # The user opens the notes.
 print(tools.review_layout()["changes"])
 tools.prefer_layout()
 
-app, tools = open_shot()
+app, tools = open_file()
 assert "notes" in app.panels
 tools.use_original_layout(1)
 ```
@@ -953,10 +953,10 @@ lists the saved panels for each step.
 
 ## Let the host choose a record during the plan
 
-For requests such as “pick any shot and open its latest version,” author an
+For requests such as “pick any file and open its latest version,” author an
 example phrase for the delegated choice. A phrase resolver can return a
 `PhraseResolution` with known `bindings`, curated prerequisite steps in
-`before`, and `deferred_slots=frozenset({"shot"})`. Use `<shot>` in every step that
+`before`, and `deferred_slots=frozenset({"file"})`. Use `<file>` in every step that
 refers to that record, including the facts and control addresses. Mark a slot
 as deferred only when the user has delegated the choice.
 
@@ -1133,14 +1133,14 @@ from clew import PlanTools, PlanTracker
 from clew.persistence import Conversation, SQLitePlanStore
 from clew.session import Session
 from clew.workflows import PlanBook, SessionHooks
-from shots import ShotList
+from files import FileList
 
 
 def worker(store: SQLitePlanStore, chat_id: str) -> PlanBook:
     chat = Conversation("artist", chat_id)
 
     def open_workflow(slot: str) -> PlanTools:
-        tracker = PlanTracker(ShotList(), library=planner.lib, stepwise=True)
+        tracker = PlanTracker(FileList(), library=planner.lib, stepwise=True)
         session = Session(
             planner, tracker, Help(), store=store, conversation=replace(chat, slot=slot)
         )
@@ -1155,7 +1155,7 @@ def worker(store: SQLitePlanStore, chat_id: str) -> PlanBook:
 with TemporaryDirectory() as folder:
     database = Path(folder) / "review.sqlite"
     first = worker(SQLitePlanStore(database), "daily-review")
-    plan = first.propose("open shot in the shot list")["plan"]
+    plan = first.propose("open file in the file list")["plan"]
     assert isinstance(plan, dict)
     shared = SQLitePlanStore(database)
     second = worker(shared, "daily-review")
@@ -1181,11 +1181,11 @@ with TemporaryDirectory() as folder:
     ) == copied
 
     # A second fork, this time through the host's shared session handler.
-    books = {"daily-review": second, "lighting": worker(shared, "lighting")}
+    books = {"daily-review": second, "budget-review": worker(shared, "budget-review")}
     cards: dict[str, dict[str, str]] = {}
 
     def references(parent: str, branch: str) -> list[tuple[str, str]]:
-        if (parent, branch) != ("daily-review", "lighting"):
+        if (parent, branch) != ("daily-review", "budget-review"):
             raise PermissionError("Unknown fork")
         return [(source_id, "message-6")]
 
@@ -1193,9 +1193,9 @@ with TemporaryDirectory() as folder:
         books.__getitem__, references, lambda chat, ids: cards.update({chat: dict(ids)})
     )
     hooks.on_message("daily-review", "message-6", [source_id])
-    hooks.on_fork("daily-review", "lighting")
-    visible = [cards["lighting"][source_id]]
-    assert hooks.on_resume("lighting", visible)[0]["id"] == visible[0]
+    hooks.on_fork("daily-review", "budget-review")
+    visible = [cards["budget-review"][source_id]]
+    assert hooks.on_resume("budget-review", visible)[0]["id"] == visible[0]
 ```
 
 For MCP, call `register_book(server, book)` from `clew.mcp_server` on a
@@ -1415,7 +1415,7 @@ The caller cannot choose another owner or override the copied history.
 
 | Request or reply | Example |
 |---|---|
-| Tool arguments | `{"child_session_id":"lighting"}` |
+| Tool arguments | `{"child_session_id":"budget-review"}` |
 | Success | `{"outcome":"applied","plan":null,"events":[],"result":{"plans":{"old-id":"new-id"}},"issues":[]}` |
 | Missing access or checkpoint | `{"outcome":"rejected","plan":null,"events":[],"result":{},"issues":[{"code":"fork_unavailable","details":{},"next":"ask_user","guidance":"Check chat access, parentage and retained message checkpoints."}]}` |
 | Publication failed | `{"outcome":"rejected","plan":null,"events":[],"result":{},"issues":[{"code":"fork_pending","details":{},"next":"retry","guidance":"Keep child cards inactive. Retry linking the same child chat."}]}` |

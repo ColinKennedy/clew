@@ -8,40 +8,40 @@ app, then tries each Examples row against a fresh instance of the host.
 
 Save **`catalog.yaml`** at the project root. It is the same list your app
 uses to build its controls; see [Widgets and the catalog](widgets.md). List stable names that your driver
-understands. Values like `sh0040` come from your data and stay out of the catalog.
+understands. Values like `doc040` come from your data and stay out of the catalog.
 
 ```yaml catalog.yaml
 widgets:
-  shot_list:
+  file_list:
     elements: [row]
 ```
 
 ## Run the examples
 
-Save **`check_shots.py`** and run `uv run python check_shots.py`. You should
+Save **`check_files.py`** and run `uv run python check_files.py`. You should
 see two case IDs. For pytest, call `discover_scenario_tests` at collection
 time and parametrize on those cases. For unittest, pass the cases and a
 replay callback to `clew.testing.unittest_suite`.
 
-```python check_shots.py
+```python check_files.py
 from clew import Catalog, default_vocabulary
 from clew.lint import lint
 from clew.testing import discover_scenario_tests
-from shots import ShotList
+from files import FileList
 
 vocabulary = default_vocabulary()
-vocabulary.define('shot "{code}" is active', "selected(shot={code})")
-assert vocabulary.parse('shot "sh0040" is active') == vocabulary.parse('shot "sh0040" is selected')
+vocabulary.define('file "{code}" is active', "selected(file={code})")
+assert vocabulary.parse('file "doc040" is active') == vocabulary.parse('file "doc040" is selected')
 
 checks = lint("scenarios", Catalog.load("catalog.yaml"), vocabulary=vocabulary)
 assert checks.ok, checks.diagnostics
 cases = discover_scenario_tests("scenarios", vocabulary=vocabulary)
 assert len(cases) == 2
 for case in cases:
-    app = ShotList()
+    app = FileList()
     report = case.replay(app)
     assert report.ok, report.problems
-    assert app.selected == case.example_bindings["shot"]
+    assert app.selected == case.example_bindings["file"]
     print(case.id)
 ```
 
@@ -62,7 +62,7 @@ scenario and row for an explicit full-library run.
 
 Install with `pip install "clewkit[pytest]"` for pytest. The base package
 already includes `clew.testing` and works with Python's built-in unittest.
-Save **`test_replay.py`** beside `shots.py`. Both runners below use the same
+Save **`test_replay.py`** beside `files.py`. Both runners below use the same
 cases. Choose one runner per invocation.
 
 ```python test_replay.py
@@ -70,7 +70,7 @@ import unittest
 from pathlib import Path
 
 from clew.testing import ScenarioTest, discover_scenario_tests, unittest_suite
-from shots import ShotList
+from files import FileList
 
 cases = discover_scenario_tests(Path(__file__).parent / "scenarios", pattern="open_*")
 
@@ -78,7 +78,7 @@ cases = discover_scenario_tests(Path(__file__).parent / "scenarios", pattern="op
 def load_tests(
     loader: unittest.TestLoader, tests: unittest.TestSuite, pattern: str | None
 ) -> unittest.TestSuite:
-    tests.addTests(unittest_suite(cases, lambda case: case.replay(ShotList())))
+    tests.addTests(unittest_suite(cases, lambda case: case.replay(FileList())))
     return tests
 
 
@@ -89,13 +89,13 @@ except ImportError:
 else:
     @pytest.mark.parametrize("case", cases, ids=[case.id for case in cases])
     def test_replay(case: ScenarioTest) -> None:
-        report = case.replay(ShotList())
+        report = case.replay(FileList())
         assert report.ok, str(report)
 ```
 
 Run `python -m unittest test_replay` or `pytest test_replay.py`.
 Use `pytest --collect-only -q test_replay.py` to list IDs or
-`pytest "test_replay.py::test_replay[open_shot-example-1]"` for the second row.
+`pytest "test_replay.py::test_replay[open_file-example-1]"` for the second row.
 Discovery matches relative file stems against the glob, loads the feature and
 layout sidecar and returns a case for each plain scenario or Examples row.
 Each replay gets a fresh app. To compare agent guidance on those rows, see

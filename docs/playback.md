@@ -1,27 +1,27 @@
 # Optional · Give users Next and Previous
 
-Start with [the shot list](README.md). No index or reasoner is required.
+Start with [the file list](README.md). No index or reasoner is required.
 The player runs a named scenario. Your application supplies the initial
 screen and enough state to undo a step.
 
 ## Required for playback · Supply a host
 
 Save **`walkthrough.py`**. Run `uv run python walkthrough.py`. Start should
-select the first example shot. Previous should clear that selection.
+select the first example file. Previous should clear that selection.
 
 ```python walkthrough.py
 from collections.abc import Mapping
 
 from clew import Scenario
 from clew.playback import Player
-from shots import ShotList, library
+from files import FileList, library
 
 
 class Walkthrough:
     animator = None
 
     def __init__(self) -> None:
-        self.driver = ShotList()
+        self.driver = FileList()
 
     def scenarios(self) -> Mapping[str, Scenario]:
         return library
@@ -43,9 +43,9 @@ class Walkthrough:
 if __name__ == "__main__":
     host = Walkthrough()
     player = Player(host)
-    player.load("open_shot")
+    player.load("open_file")
     player.start()
-    assert host.driver.selected == "sh0040"
+    assert host.driver.selected == "doc040"
     player.previous()
     assert host.driver.selected is None
 ```

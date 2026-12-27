@@ -23,7 +23,7 @@ from walkthrough import Walkthrough
 app = QApplication([])
 overlay = PlayerOverlay(Player(Walkthrough()))
 overlay.show()
-assert overlay.controller.load_match("open_shot")
+assert overlay.controller.load_match("open_file")
 app.processEvents()
 assert overlay.isVisible()
 overlay.close()
@@ -68,9 +68,9 @@ import ClewKit 1.0
 
 PlanCard {
     width: 300
-    plan: ({ phase: "proposal", request: "Open a shot",
-             steps: [{ number: 1, text: "Select the shot" }],
-             gaps: [{ step: 1, slots: ["shot"] }] })
+    plan: ({ phase: "proposal", request: "Open a file",
+             steps: [{ number: 1, text: "Select the file" }],
+             gaps: [{ step: 1, slots: ["file"] }] })
 }
 """,
     QUrl(),
@@ -78,7 +78,7 @@ PlanCard {
 card = component.create()
 assert card is not None, component.errorString()
 assert card.property("expanded") is False
-assert card.property("summary") == "Open a shot"
+assert card.property("summary") == "Open a file"
 assert card.property("needsInput") is True
 ```
 
@@ -171,7 +171,7 @@ with (
     BridgeServer(Player(Walkthrough()), tick_interval=0.1) as server,
     urlopen(f"{server.url}/state?token={server.token}", timeout=5) as response,
 ):
-    assert json.load(response)["scenarios"] == ["open_shot"]
+    assert json.load(response)["scenarios"] == ["open_file"]
 ```
 
 Keep the server context open while the browser is connected. For a working

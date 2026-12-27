@@ -1,6 +1,6 @@
 # Author and check scenarios
 
-[Start with the adopter guide](README.md) for installation, the shot picker
+[Start with the adopter guide](README.md) for installation, the file picker
 and the driver. Use this page when editing a feature and its layout together.
 
 ## The pieces
@@ -15,7 +15,7 @@ and the driver. Use this page when editing a feature and its layout together.
 
 ## Inspect the loaded steps
 
-Run `uv run python list_scenarios.py` in the shot picker project to check
+Run `uv run python list_scenarios.py` in the file picker project to check
 the step IDs, targets and visible widgets.
 
 ```python list_scenarios.py
@@ -31,8 +31,8 @@ for key, scenario in library.items():
 
 Expected output for the first lesson:
 
-    open_shot - Open a shot
-       pick-shot -> shot_list/row[<shot>] ['shot_list']
+    open_file - Open a file
+       pick-file -> file_list/row[<file>] ['file_list']
 
 A parse problem is reported for every file at once, with the file and line.
 
@@ -73,29 +73,29 @@ under the step anchor before the Gherkin lines. Use schema `1.1.0` on
 both files so earlier readers reject the pair instead of silently
 ignoring the protection. Ordinary `1.0.0` pairs still load.
 
-```gherkin protected/render.feature
+```gherkin protected/export.feature
 # __version__: 1.1.0
-Feature: Render a shot
-  Scenario Outline: Submit a render
+Feature: Export a file
+  Scenario Outline: Submit an export
     # step: submit
     # repeatable: false
-    # repeat-message: Another render for <shot> could duplicate the job.
+    # repeat-message: Another export for <file> could duplicate the job.
     # repeat-confirm: Submit another job
-    # repeat-confirm-tip: Submit a new render for <shot> and leave the previous job intact.
-    Given shot "<shot>" is selected
-    When the user clicks Submit Render
+    # repeat-confirm-tip: Submit a new export for <file> and leave the previous job intact.
+    Given file "<file>" is selected
+    When the user clicks Submit Export
 
     Examples:
-      | shot   |
-      | sh0010 |
+      | file   |
+      | doc010 |
 ```
 
-```yaml protected/render.layout.yaml
+```yaml protected/export.layout.yaml
 __version__: "1.1.0"
-start: [render_panel]
+start: [export_panel]
 steps:
   submit:
-    action: render_panel/submit
+    action: export_panel/submit
 ```
 
 Omitting `repeatable` or setting it to `true` preserves ordinary replay.
@@ -123,9 +123,9 @@ scenarios but cannot waive the version required for a protected step.
 ### Declare a generated result
 
 For an ID assigned by the application, the host can register
-`vocabulary.define('render job "{id}" is created', "created(job={id})", outputs=("job",))`.
+`vocabulary.define('export job "{id}" is created', "created(job={id})", outputs=("job",))`.
 The output name identifies a **fact argument**. A result line such as
-`Then render job "<ticket>" is created` now produces `<ticket>`.
+`Then export job "<ticket>" is created` now produces `<ticket>`.
 Only later steps can consume that slot, for example in
 `monitor/row[<ticket>]`. Keep generated slots out of Examples. Define
 each output once and use schema `1.1.0` on both files. Supply the host

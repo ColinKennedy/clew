@@ -37,7 +37,7 @@ unless you passed `--no-embeddings`. It now builds a keyword index.
 
 To get the old behavior back, name the model:
 
-    clew index scenarios --output shot-index --model BAAI/bge-small-en-v1.5 --download
+    clew index scenarios --output file-index --model BAAI/bge-small-en-v1.5 --download
 
 You need `--download` only the first time on each computer. An index you built
 earlier still has its model, but a computer without the model file now warns and
@@ -53,18 +53,18 @@ a request.
 from unittest.mock import patch
 
 from clew import ObservedState, PhraseMatch, PhraseResolution, Planner
-from shots import SHOT_IDS
+from files import FILE_IDS
 
 
 def resolve(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:
-    return PhraseResolution(match.values) if match.values.get("shot") in SHOT_IDS else None
+    return PhraseResolution(match.values) if match.values.get("file") in FILE_IDS else None
 
 
 blocked = OSError("something tried to use the network")
 with patch("socket.getaddrinfo", side_effect=blocked):
     planner = Planner.from_paths("scenarios", resolve_phrase=resolve)
-    plan = planner.plan_request("open shot sh0050", ObservedState())
-assert plan.path == ["open_shot/pick-shot"]
+    plan = planner.plan_request("open file doc050", ObservedState())
+assert plan.path == ["open_file/pick-file"]
 ```
 
 ## Install on an isolated computer
@@ -81,10 +81,10 @@ Skip this unless you have measured that a model helps your app.
 
 1. On a connected computer, run one of these.
    - Meaning search:
-     `clew index scenarios --output shot-index --model BAAI/bge-small-en-v1.5 --model-cache-dir models --download`
+     `clew index scenarios --output file-index --model BAAI/bge-small-en-v1.5 --model-cache-dir models --download`
    - Korean requests:
-     `clew index scenarios --output shot-index --config korean_model_ranking.yaml --model-cache-dir models --download`
-2. Copy `shot-index` and `models` to the isolated computer. **`models` contains
+     `clew index scenarios --output file-index --config korean_model_ranking.yaml --model-cache-dir models --download`
+2. Copy `file-index` and `models` to the isolated computer. **`models` contains
    links, and an ordinary copy can break them.** Use `cp -rL` on Linux
    and macOS, or `robocopy models TARGET /E` on Windows. Each link becomes a file, so
    the copy is larger: about 190 MB for meaning search and 810 MB for Korean.

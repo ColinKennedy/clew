@@ -21,20 +21,20 @@ The examples use Qt. You can apply the same pattern in any toolkit.
 ## 1. Write the catalog
 
 List stable widget ids and the named parts inside each. Do not list data
-values such as `sh0040`. They are slots that scenarios fill from examples.
+values such as `doc040`. They are slots that scenarios fill from examples.
 
 ```yaml ui_catalog.yaml
 widgets:
   project_picker:
     elements: [item]          # project_picker/item[<project>]
-  shot_list:
-    elements: [row, filter]   # shot_list/row[<shot>], shot_list/filter
-  shot_detail: {}             # a widget with no named parts
+  file_list:
+    elements: [row, filter]   # file_list/row[<file>], file_list/filter
+  file_detail: {}             # a widget with no named parts
   version_preview:
     elements: [status_badge, play_button]
 ```
 
-JSON works too (`{"widgets": {"shot_list": {"elements": ["row"]}}}`), and
+JSON works too (`{"widgets": {"file_list": {"elements": ["row"]}}}`), and
 `widgets` may be a plain list of ids when none has named parts. A target
 `widget/element[key]` is valid when `element` is listed. Check scenarios with
 `clew lint scenarios --catalog ui_catalog.yaml`, or `Catalog.load(...)` in a test.
@@ -65,9 +65,9 @@ class PanelSpec:
 
 SPECS = [
     PanelSpec("project_picker", "left"),
-    PanelSpec("shot_list", "left"),
-    PanelSpec("shot_detail", "top"),
-    PanelSpec("version_preview", "top", tab_with="shot_detail"),
+    PanelSpec("file_list", "left"),
+    PanelSpec("file_detail", "top"),
+    PanelSpec("version_preview", "top", tab_with="file_detail"),
 ]
 
 drift = {spec.id for spec in SPECS} ^ CATALOG.keys()
@@ -124,9 +124,9 @@ class Shell(QMainWindow):
 
 app = QApplication.instance() or QApplication([])
 shell = Shell()
-shell.show_panel("shot_detail")
-shell.show_panel("version_preview")  # tabbed with shot_detail by default
-assert shell.observe().visible == {"shot_detail", "version_preview"}
+shell.show_panel("file_detail")
+shell.show_panel("version_preview")  # tabbed with file_detail by default
+assert shell.observe().visible == {"file_detail", "version_preview"}
 print(sorted(shell.observe().visible))
 ```
 

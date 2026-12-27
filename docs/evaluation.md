@@ -1,8 +1,8 @@
 # Evaluate planning and agentic runs
 
-Use [the planning lesson](planning.md) to create `shot-index` and
+Use [the planning lesson](planning.md) to create `file-index` and
 `ranking.yaml`. This lesson checks two different things. Did the agent
-take the expected route? Did the app actually select the right shot?
+take the expected route? Did the app actually select the right file?
 
 ## Choose an evaluation report
 
@@ -28,22 +28,22 @@ by spaces. Use `GAP` for an uncovered part.
 
 ```gherkin requests.feature
 Feature: Requests
-  Scenario: Select a specific shot
-    Given visible shot_list
-    When request open shot sh0040 in the shot list
-    And intents open shot in the shot list
-    Then path open_shot/pick-shot
-    And end-fact selected(shot=sh0040)
+  Scenario: Select a specific file
+    Given visible file_list
+    When request open file doc040 in the file list
+    And intents open file in the file list
+    Then path open_file/pick-file
+    And end-fact selected(file=doc040)
 ```
 
 ## Optional · Connect an agent and record what happened
 
-Save **`evaluate_shots.py`**. The first call runs only the planner.
+Save **`evaluate_files.py`**. The first call runs only the planner.
 The second uses a tiny deterministic stand-in for an agent. It reads the
-request and operates the shot list. The adapter maps the observed action to
+request and operates the file list. The adapter maps the observed action to
 a route ID. It never reads the expected path to produce the answer.
 
-```python evaluate_shots.py
+```python evaluate_files.py
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -51,20 +51,20 @@ from clew import Planner, RankingConfig, Step, Target
 from clew.config import weight_grid
 from clew.evaluation import AgentRun, Case, Guidance, evaluate, load_cases, sweep, write_json
 from clew.run_scoring import RunRecord, record_state
-from shots import ShotList
+from files import FileList
 
 config = RankingConfig.load("ranking.yaml")
-planner = Planner.from_paths("scenarios", "shot-index", config=config)
+planner = Planner.from_paths("scenarios", "file-index", config=config)
 cases = load_cases(Path("requests.feature"))
 baseline = evaluate(cases, planner)
 assert baseline[0]["distance"] == 0
 
 
 def run_agent(case: Case, context: Sequence[object]) -> AgentRun:
-    app = ShotList()
+    app = FileList()
     before = record_state(app.observe())
-    key = next(word for word in case.request.split() if word.startswith("sh00"))
-    target = Target.parse(f"shot_list/row[{key}]")
+    key = next(word for word in case.request.split() if word.startswith("doc0"))
+    target = Target.parse(f"file_list/row[{key}]")
     app.execute(Step("click", action_target=target))
     after = record_state(app.observe())
     record: RunRecord = {
@@ -72,7 +72,7 @@ def run_agent(case: Case, context: Sequence[object]) -> AgentRun:
         "events": [{"action": "select", "target": str(target), "ok": True, "after": after}],
         "end": after,
     }
-    path = ("open_shot/pick-shot",) if app.selected != before["selection"].get("shot") else ()
+    path = ("open_file/pick-file",) if app.selected != before["selection"].get("file") else ()
     return AgentRun(path, record=record)
 
 
@@ -92,9 +92,9 @@ grid = weight_grid(config, factors=["keyword", "ui"], step=0.5)
 write_json(Path("weights.json"), sweep(results, grid))
 ```
 
-Run `uv run python evaluate_shots.py`. Inspect `runs.json` for the four
+Run `uv run python evaluate_files.py`. Inspect `runs.json` for the four
 attempts and `weights.json` for cached comparisons. Change only the expected
-end fact to `sh0050` to see a correct route fail the final-state check.
+end fact to `doc050` to see a correct route fail the final-state check.
 Restore it before continuing.
 
 For a real agent, reset the app to `case.state` for every attempt. Send
@@ -129,7 +129,7 @@ do. Include such requests and end them with `reject request`.
 ```gherkin refusals.feature
 Feature: Requests the app cannot do
   Scenario: Another app's job
-    Given visible shot_list
+    Given visible file_list
     When request email the weather report to finance
     Then reject request
 ```
@@ -406,7 +406,7 @@ folders. Put `output` outside that library. Evaluation uses snapshots under
 For several non-overlapping libraries, use a list such as
 `"scenarios": ["apps/editor/scenarios", "apps/viewer/scenarios"]`.
 Clew labels the snapshots `root-1`, `root-2`, and so on, in list order.
-The edit key `root-1/open_shot` identifies a pair in the first root.
+The edit key `root-1/open_file` identifies a pair in the first root.
 Changing the paths or their order requires a fresh baseline and output directory.
 Set `evaluator` to an argument list for your evaluator and, for an
 automatic loop, `agent` to an argument list for your authoring adapter.
@@ -508,12 +508,12 @@ Applying an evaluated snapshot is an explicit CLI operation.
 ## Collect agent attempts in pytest
 
 Install `pip install "clewkit[pytest]"`. Save **`test_agents.py`** next to
-`shots.py` and build the index with `python build_index.py`. Enable the
+`files.py` and build the index with `python build_index.py`. Enable the
 plugin with `pytest_plugins = ["clew.pytest_plugin"]` in the test module
 or the root `conftest.py`. Only marked tests expand.
 
-This deterministic adapter gets the shot code as task input because the
-tutorial scenario title is just “Open a shot”. It ignores hints. Use a fresh
+This deterministic adapter gets the file code as task input because the
+tutorial scenario title is just “Open a file”. It ignores hints. Use a fresh
 agent session in its place for a real comparison. Pass the request and hints
 to the agent and keep the expected steps and reference observations private.
 
@@ -526,26 +526,26 @@ from clew import Planner, Step, Target
 from clew.evaluation import AgentRun, Case
 from clew.pytest_plugin import AgentTest
 from clew.run_scoring import record_state
-from shots import ShotList
+from files import FileList
 
 pytest_plugins = ["clew.pytest_plugin"]
 root = Path(__file__).parent
 
 
-@pytest.mark.clew_agentic(root / "scenarios", pattern="open_shot")
+@pytest.mark.clew_agentic(root / "scenarios", pattern="open_file")
 def test_agent(clew_attempt: AgentTest) -> None:
     scenario = clew_attempt.scenario
-    reference = scenario.replay(ShotList())
-    planner = Planner.from_paths(root / "scenarios", root / "shot-index")
+    reference = scenario.replay(FileList())
+    planner = Planner.from_paths(root / "scenarios", root / "file-index")
 
     def agent(case: Case, hints: Sequence[object]) -> AgentRun:
-        app = ShotList()
+        app = FileList()
         start = record_state(app.observe())
-        shot = scenario.example_bindings["shot"]
-        target = Target.parse(f"shot_list/row[{shot}]")
+        file = scenario.example_bindings["file"]
+        target = Target.parse(f"file_list/row[{file}]")
         app.execute(Step("click", action_target=target))
         end = record_state(app.observe())
-        path = ("open_shot/pick-shot",) if app.selected == shot else ()
+        path = ("open_file/pick-file",) if app.selected == file else ()
         return AgentRun(path, record={
             "start": start,
             "events": [{"action": "select", "target": str(target), "ok": True, "after": end}],
@@ -557,7 +557,7 @@ def test_agent(clew_attempt: AgentTest) -> None:
 
 Run `pytest --collect-only -q test_agents.py` to see 12 attempts without
 starting a session. Run `pytest test_agents.py` for all of them or
-`pytest "test_agents.py::test_agent[open_shot-example-1-explanation-run-1]"`
+`pytest "test_agents.py::test_agent[open_file-example-1-explanation-run-1]"`
 for one. A failed replay, route score below `min_route_score` (default 1.0)
 or missing expected end state fails that test. A passing `run` returns the
 evaluation result.
@@ -584,7 +584,7 @@ Use a `requests.feature` with several named evaluation cases. Leaving out
 `--case` runs every case. This example runs three attempts per case with
 one guidance setting and saves them under the `Baseline` tag.
 
-    clew evaluate requests.feature scenarios --index shot-index --agent my_host.evaluation:run_agent --guidance action --repeats 3 --min-route-score 0.8 --config ranking.yaml --tag Baseline --output matrix.json
+    clew evaluate requests.feature scenarios --index file-index --agent my_host.evaluation:run_agent --guidance action --repeats 3 --min-route-score 0.8 --config ranking.yaml --tag Baseline --output matrix.json
     clew plot matrix.json --agentic --output scenario-reliability.html
 
 Open `scenario-reliability.html` and compare the **Pass rate** column in
@@ -599,11 +599,11 @@ case against both. `--case` takes the name in `requests.feature`.
 
     clew index before/scenarios --output before/index
     clew index after/scenarios --output after/index
-    clew evaluate requests.feature before/scenarios --index before/index --agent my_host.evaluation:run_agent --guidance action --repeats 3 --min-route-score 0.8 --case "Select a specific shot" --config ranking.yaml --tag Before --output before.json
-    clew evaluate requests.feature after/scenarios --index after/index --agent my_host.evaluation:run_agent --guidance action --repeats 3 --min-route-score 0.8 --case "Select a specific shot" --config ranking.yaml --tag After --output after.json
-    clew plot before.json after.json --case "Select a specific shot" --agentic --output shot-comparison.html
+    clew evaluate requests.feature before/scenarios --index before/index --agent my_host.evaluation:run_agent --guidance action --repeats 3 --min-route-score 0.8 --case "Select a specific file" --config ranking.yaml --tag Before --output before.json
+    clew evaluate requests.feature after/scenarios --index after/index --agent my_host.evaluation:run_agent --guidance action --repeats 3 --min-route-score 0.8 --case "Select a specific file" --config ranking.yaml --tag After --output after.json
+    clew plot before.json after.json --case "Select a specific file" --agentic --output file-comparison.html
 
-Open `shot-comparison.html`. Under **All attempts**, choose `Before` as
+Open `file-comparison.html`. Under **All attempts**, choose `Before` as
 the reference run tag to see the signed changes for `After`. Include more
 tagged JSON files in the same `clew plot` command to compare additional runs.
 If you already ran a [refinement study](#refine-a-scenario-library), its comparison

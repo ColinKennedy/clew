@@ -151,7 +151,7 @@ def test_tutorial_script(project: Path, script: str) -> None:
     """Run each documented example as a complete program."""
     if script in {
         "route.py", "chat.py", "review.py", "views.py", "reopen.py",
-        "prefer_layout.py", "evaluate_shots.py",
+        "prefer_layout.py", "evaluate_files.py",
         "test_agents.py",
     }:
         run(project, "build_index.py")

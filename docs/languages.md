@@ -16,26 +16,26 @@ Create a `korean` directory and save **`korean/notes.feature`**.
 
 ```gherkin korean/notes.feature
 # __version__: 1.0.0
-Feature: Shot notes
-  Scenario Outline: Read the notes of a shot
-    # step: pick-shot
-    # example: open shot <shot>
-    # example(ko): <shot> 샷 열어줘
-    # example(ko): <shot> 샷 선택해줘
-    When the user opens shot "<shot>" in the shot list
-    Then shot "<shot>" is selected
+Feature: File notes
+  Scenario Outline: Read the notes of a file
+    # step: pick-file
+    # example: open file <file>
+    # example(ko): <file> 파일 열어줘
+    # example(ko): <file> 파일 선택해줘
+    When the user opens file "<file>" in the file list
+    Then file "<file>" is selected
 
     # step: read-notes
     # example: show the notes
     # example(ko): 노트 보여줘
-    # example(ko): 이 샷 노트 확인해줘
-    Given shot "<shot>" is selected
+    # example(ko): 이 파일 노트 확인해줘
+    Given file "<file>" is selected
     Then the user looks at the notes
 
     Examples:
-      | shot   |
-      | sh0040 |
-      | sh0050 |
+      | file   |
+      | doc040 |
+      | doc050 |
 ```
 
 Save **`korean/notes.layout.yaml`** beside it.
@@ -43,15 +43,15 @@ Save **`korean/notes.layout.yaml`** beside it.
 ```yaml korean/notes.layout.yaml
 __version__: "1.0.0"
 feature: notes.feature
-scenario: Read the notes of a shot
-start: [shot_list, notes]
+scenario: Read the notes of a file
+start: [file_list, notes]
 steps:
-  pick-shot: {action: shot_list}
+  pick-file: {action: file_list}
   read-notes: {explanation: notes}
 ```
 
 A line also covers other spacing, particles, polite endings and common verbs
-with the same meaning. “sh0050 샷을 열어 주세요” matches the first line above.
+with the same meaning. “doc050 파일을 열어 주세요” matches the first line above.
 Two commands joined with “-고” or “다음에” are split. Every word of
 the request must be explained by a line. Otherwise nothing runs.
 
@@ -67,17 +67,17 @@ Clew also matches requests that are close to a line. Save
 ```yaml korean_ranking.yaml
 use_meaning: false
 refused_requests:
-  - 샷 삭제해줘
-  - 샷 이름 바꿔줘
-  - 샷 복제해줘
-  - 샷 공유해줘
+  - 파일 삭제해줘
+  - 파일 이름 바꿔줘
+  - 파일 복제해줘
+  - 파일 공유해줘
   - 노트 삭제해줘
   - 노트 수정해줘
   - 노트 내보내줘
   - 담당자 바꿔줘
 ```
 
-There is always a nearest line, even for “delete the shot”. The list tells
+There is always a nearest line, even for “delete the file”. The list tells
 Clew when a request is closer to something you don't support. Cover
 each kind of thing people might ask for, such as delete, rename, share, export
 and undo. In our test app with 11 scenarios, a list of 90 let no wrong action run
@@ -87,26 +87,26 @@ Save **`korean_requests.py`**.
 
 ```python korean_requests.py
 from clew import ObservedState, PhraseMatch, PhraseResolution, Planner, RankingConfig
-from shots import SHOT_IDS
+from files import FILE_IDS
 
 
 def resolve(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:
-    shot = match.values.get("shot", state.selection.get("shot"))
-    return PhraseResolution({"shot": shot}) if shot in SHOT_IDS else None
+    file = match.values.get("file", state.selection.get("file"))
+    return PhraseResolution({"file": file}) if file in FILE_IDS else None
 
 
 config = RankingConfig.load("korean_ranking.yaml")
 planner = Planner.from_paths("korean", config=config, resolve_phrase=resolve)
-screen = ObservedState(selection={"shot": "sh0040"})
+screen = ObservedState(selection={"file": "doc040"})
 
 # An example line explains every word, so it runs.
-plan = planner.plan_request("sh0050 샷을 열어 주세요", screen)
-assert plan.path == ["notes/pick-shot"] and not plan.requires_review
+plan = planner.plan_request("doc050 파일을 열어 주세요", screen)
+assert plan.path == ["notes/pick-file"] and not plan.requires_review
 # No line has this wording, but it is very close to one, so it runs too.
-plan = planner.plan_request("이 샷에 달린 노트 보여줘", screen)
+plan = planner.plan_request("이 파일 노트 보여줘", screen)
 assert plan.path == ["notes/read-notes"] and not plan.requires_review
 # Less close. The user approves it first.
-plan = planner.plan_request("이 샷 노트 내용 확인해줘", screen)
+plan = planner.plan_request("이 파일 노트 내용 확인해줘", screen)
 assert plan.path == ["notes/read-notes"] and plan.requires_review
 # Your app cannot do these.
 assert planner.plan_request("이 노트 삭제해줘", screen).path == ["GAP"]
@@ -169,9 +169,9 @@ To turn it on, add `example_model` to your ranking settings. It needs
 use_meaning: false
 example_model: google/embeddinggemma-300m-q4
 refused_requests:
-  - 샷 삭제해줘
-  - 샷 이름 바꿔줘
-  - 샷 복제해줘
+  - 파일 삭제해줘
+  - 파일 이름 바꿔줘
+  - 파일 복제해줘
   - 노트 삭제해줘
 ```
 
@@ -236,6 +236,6 @@ in lowercase, below the version line. It matches requests no better than
 Korean lines in an English file, so do this only if people read the steps.
 The `# example(ko):` lines are still needed. Two parts need care:
 
-- Facts such as “샷이 선택되어 있다” need Korean patterns in
+- Facts such as “파일이 선택되어 있다” need Korean patterns in
   the vocabulary that you pass to Clew.
 - A look line still starts with the English words `the user looks at`.

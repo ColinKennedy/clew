@@ -252,7 +252,7 @@ a splitter or judge. It still required review.
 
 ## Other design decisions
 
-[Returning to a configured render](../README.md#returning-to-a-configured-render)
+[Returning to export settings](../README.md#returning-to-export-settings)
 restores the host view while job state and execution progress stay live.
 The [acceptance test](../../tests/test_render_history.py) checks collapsed
 controls, a completed job and a repeat request.
