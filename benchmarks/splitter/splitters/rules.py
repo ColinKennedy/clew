@@ -4,7 +4,10 @@ Works on word/punctuation tokens that keep their original offsets, so every inte
 built from the user's own text. See rules_notes.md for the rule families.
 """
 
+from __future__ import annotations
+
 import re
+from collections.abc import Iterable
 
 _TOKEN = re.compile(r"[A-Za-z0-9_]+(?:['\u2019][A-Za-z]+)*|[^\sA-Za-z0-9_]")
 
@@ -321,25 +324,27 @@ _ID_RE = re.compile(r"^(?:sh\d+|[A-Za-z]+_[A-Za-z0-9_]+|[A-Z]{3,}|\w*\d\w*)$")
 class _Tok:
     __slots__ = ("end", "low", "start", "text")
 
-    def __init__(self, text, start):
+    def __init__(self, text: str, start: int) -> None:
         self.text = text
         self.low = text.lower().replace("\u2019", "'")
         self.start = start
         self.end = start + len(text)
 
 
-def _tokenize(text):
+def _tokenize(text: str) -> list[_Tok]:
     toks = []
     for m in _TOKEN.finditer(text):
         toks.append(_Tok(m.group(), m.start()))
     return toks
 
 
-def _is_word(t):
+def _is_word(t: _Tok) -> bool:
     return t.low[0].isalnum() or t.low[0] == "_"
 
 
-def _match_at(toks, i, phrases, limit=None):
+def _match_at(
+    toks: list[_Tok], i: int, phrases: Iterable[tuple[str, ...]], limit: int | None = None
+) -> int:
     """Longest phrase (tuple of lowercase words) matching at toks[i]; returns its length or 0."""
     n = len(toks) if limit is None else limit
     for ph in phrases:
@@ -349,7 +354,7 @@ def _match_at(toks, i, phrases, limit=None):
     return 0
 
 
-def _skip_edge(toks, i, n):
+def _skip_edge(toks: list[_Tok], i: int, n: int) -> int:
     """Skip filler, joiners and punctuation (not quotes) starting at i."""
     while i < n:
         t = toks[i]
@@ -364,7 +369,7 @@ def _skip_edge(toks, i, n):
     return i
 
 
-def _starts_clause(toks, i, n):
+def _starts_clause(toks: list[_Tok], i: int, n: int) -> bool:
     """True when a new clause (a verb phrase, "I ...", a negation) begins at toks[i] after
     filler."""
     i = _skip_edge(toks, i, n)
@@ -374,16 +379,16 @@ def _starts_clause(toks, i, n):
     return bool(w in VERBS or w == "i" or w in _NEGATION or w == "actually")
 
 
-def _split_segments(text, toks):
+def _split_segments(text: str, toks: list[_Tok]) -> list[tuple[str, list[int]]]:
     """Return [(kind, [token indexes])] where kind is how the segment was begun."""
     n = len(toks)
-    segs = []
-    cur = []
+    segs: list[tuple[str, list[int]]] = []
+    cur: list[int] = []
     kind = "hard"
     last_num = 0
     i = 0
 
-    def flush(newkind):
+    def flush(newkind: str) -> None:
         nonlocal cur, kind
         segs.append((kind, cur))
         cur = []
@@ -465,7 +470,7 @@ def _split_segments(text, toks):
     return segs
 
 
-def _trim(toks, idx):
+def _trim(toks: list[_Tok], idx: list[int]) -> list[int]:
     """Trim edge filler/joiners/punctuation; keep balanced edge quotes."""
     idx = list(idx)
     changed = True
@@ -493,14 +498,14 @@ def _trim(toks, idx):
     return idx
 
 
-def _unbalanced(toks, idx):
+def _unbalanced(toks: list[_Tok], idx: list[int]) -> bool:
     return sum(1 for i in idx if toks[i].low == '"') % 2 == 1 or (
         sum(1 for i in idx if toks[i].low == "'") % 2 == 1
         and not any(_is_word(toks[i]) and "'" in toks[i].low for i in idx)
     )
 
 
-def _skip_edge_list(toks, idx):
+def _skip_edge_list(toks: list[_Tok], idx: list[int]) -> int:
     sub = [toks[i] for i in idx]
     return _skip_edge(sub, 0, len(sub))
 
@@ -524,7 +529,7 @@ _TAIL = [
 ]
 
 
-def _tail_edge(toks, idx):
+def _tail_edge(toks: list[_Tok], idx: list[int]) -> int:
     sub = [toks[i] for i in idx]
     n = len(sub)
     for ph in sorted(_TAIL, key=lambda p: -len(p)):
@@ -534,7 +539,7 @@ def _tail_edge(toks, idx):
     return 0
 
 
-def _kind_of(tok):
+def _kind_of(tok: _Tok) -> str | None:
     low = tok.low
     if "_" in low:
         return "task"
@@ -547,14 +552,14 @@ def _kind_of(tok):
     return None
 
 
-def _first_word(toks, idx):
+def _first_word(toks: list[_Tok], idx: list[int]) -> str:
     for i in idx:
         if _is_word(toks[i]):
             return toks[i].low
     return ""
 
 
-def _has_verb(toks, idx):
+def _has_verb(toks: list[_Tok], idx: list[int]) -> bool:
     w = _first_word(toks, idx)
     if w in VERBS or w == "i":
         return True
@@ -562,7 +567,7 @@ def _has_verb(toks, idx):
     return len(content) > 4
 
 
-def _swap(toks, prev, rep):
+def _swap(toks: list[_Tok], prev: list[int], rep: list[int]) -> list[int]:
     """Apply a verbless correction `rep` to the earlier intent `prev` (lists of token indexes)."""
     rep = [i for i in rep]
     for i in reversed(rep):
@@ -581,13 +586,13 @@ def _swap(toks, prev, rep):
         for j in range(len(prev) - 1, 0, -1):
             if toks[prev[j]].low == toks[rep[0]].low:
                 return prev[:j] + rep
-    k = len(rep)
-    if len(prev) > k:
-        return prev[:-k] + rep
+    count = len(rep)
+    if len(prev) > count:
+        return prev[:-count] + rep
     return rep
 
 
-def _render(text, toks, idx):
+def _render(text: str, toks: list[_Tok], idx: list[int]) -> str:
     out = []
     for n, i in enumerate(idx):
         if n:
@@ -597,7 +602,7 @@ def _render(text, toks, idx):
     return "".join(out)
 
 
-def _strip_not_but(toks, idx):
+def _strip_not_but(toks: list[_Tok], idx: list[int]) -> list[int]:
     low = [toks[i].low for i in idx]
     if "not" in low and "but" in low:
         a, b = low.index("not"), low.index("but")
@@ -606,7 +611,7 @@ def _strip_not_but(toks, idx):
     return idx
 
 
-def _unsure(text, toks, flips):
+def _unsure(text: str, toks: list[_Tok], flips: int) -> bool:
     if flips >= 3:
         return True
     if _HEDGE_RE.search(text):
@@ -626,19 +631,19 @@ def _unsure(text, toks, flips):
     return False
 
 
-def _vague(toks, idx):
+def _vague(toks: list[_Tok], idx: list[int]) -> bool:
     words = [toks[i].low for i in idx if _is_word(toks[i])]
     if not words:
         return True
     return bool(words[0] in _VAGUE_VERBS and all(w in _VAGUE_REST for w in words[1:]))
 
 
-def _split(text):
+def _split(text: str) -> list[str] | None:
     text = text.replace("\u2019", "'")
     toks = _tokenize(text)
     segs = _split_segments(text, toks)
     len(toks)
-    out = []
+    out: list[list[int]] = []
     pending = False
     retracted = False
     flips = len(_DROP_RE.findall(text))

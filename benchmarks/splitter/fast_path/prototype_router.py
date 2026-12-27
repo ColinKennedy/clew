@@ -2,6 +2,12 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, cast
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator, Sequence
+
+
 from collections import defaultdict
 from pathlib import Path
 
@@ -11,36 +17,36 @@ from benchmarks.splitter.e2e import pipeline
 from clew.index import Embedder
 from clew.loader import load_library
 
-from .authored_router import identifier_shape, normalized, tokens
+from .authored_router import CapabilityStep, identifier_shape, normalized, tokens
 
 HERE = Path(__file__).resolve().parent
 REFUSE = "<unsupported>"
 DEVELOPMENT_SETS = ("dev", "near-miss", "paraphrase")
 
 
-def mask(text):
+def mask(text: str) -> str:
     return " ".join(identifier_shape(w) or w.casefold() for w in normalized(tokens(text)))
 
 
-def grams(text):
+def grams(text: str) -> set[str]:
     s = f" {text} "
     return {s[i : i + 3] for i in range(max(1, len(s) - 2))}
 
 
-def lexical(a, b):
+def lexical(a: set[str], b: set[str]) -> float:
     return len(a & b) / (len(a) * len(b)) ** 0.5 if a and b else 0.0
 
 
 class Router:
-    def __init__(self, scenarios):
+    def __init__(self, scenarios: Path | str) -> None:
         library = load_library(scenarios)
         self.ref = {
-            f"{scenario}/{step.id}": step.capability.phrase
+            f"{scenario}/{step.id}": cap.phrase
             for scenario, spec in library.items()
             for step in spec.steps
-            if step.capability
+            if (cap := cast(CapabilityStep, step).capability)
         }
-        labels = defaultdict(set)
+        labels: defaultdict[str, set[str]] = defaultdict(set)
         for name in DEVELOPMENT_SETS:
             for case in pipeline.load_set(name):
                 for text, accepted in zip(case.intents, case.accept, strict=True):
@@ -48,7 +54,7 @@ class Router:
         self.dev = {t: frozenset(ls) for t, ls in labels.items() if t and ls}
         for spec in library.values():
             for step in spec.steps:
-                if cap := step.capability:
+                if cap := cast(CapabilityStep, step).capability:
                     for sample in (cap.phrase, *(text for text, _ in cap.examples)):
                         labels[mask(sample)].add(cap.phrase)
         self.labels_by_text = {t: frozenset(ls) for t, ls in labels.items() if t and ls}
@@ -59,17 +65,19 @@ class Router:
         self.model = Embedder()
         self.vectors = self.model.embed_documents(self.texts)
 
-    def labels(self, refs):
+    def labels(self, refs: Sequence[str]) -> set[str]:
         return {self.ref[ref] for ref in refs if ref in self.ref} if refs else {REFUSE}
 
-    def ranks(self, texts, *, leave_normalized_out=False):
+    def ranks(
+        self, texts: list[str], *, leave_normalized_out: bool = False
+    ) -> Iterator[dict[float, tuple[str, float, float]]]:
         """Yield top class and confidence for each fixed lexical/semantic mixture."""
         vecs = self.model.embed_documents(texts)
         meaning = vecs @ self.vectors.T
         query_grams = [grams(t) for t in texts]
         for i, (text, gs) in enumerate(zip(texts, query_grams, strict=True)):
             ls = np.array([lexical(gs, g) for g in self.grams])
-            scores = {}
+            scores: dict[float, tuple[str, float, float]] = {}
             for weight in (0.0, 0.25, 0.5):
                 row = meaning[i] * (1 - weight) + ls * weight
                 if leave_normalized_out:
@@ -81,12 +89,12 @@ class Router:
             yield scores
 
 
-def approved(rank, minimum, margin):
+def approved(rank: tuple[str, float, float], minimum: float, margin: float) -> str | None:
     label, score, spread = rank
     return label if label != REFUSE and score >= minimum and spread >= margin else None
 
 
-def calibrate(router):
+def calibrate(router: Router) -> tuple[float, float, float]:
     data = list(router.dev)
     ranked = list(router.ranks(data, leave_normalized_out=True))
     results = []

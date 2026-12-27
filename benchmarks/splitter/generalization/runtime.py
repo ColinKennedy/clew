@@ -1,6 +1,17 @@
 """Bind verified records, plan the whole request, and read replies from displayed values."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from latency import UI, DataService
+
+    from clew.model import ObservedState
+    from clew.ranking import Library
+
+    from .engine import Matcher
 
 from ..fast_path.interpret import frame_answer
 from ..fast_path.routes import BINDINGS, FRAMES, SHOT, SHOT_STEP, TASK, Goal, plan_clauses
@@ -10,12 +21,19 @@ from .engine import IDS, Decision
 
 @dataclass(frozen=True)
 class Route:
-    plan: tuple
-    bindings: tuple
+    plan: tuple[float, tuple[str, ...], str | None, str | None]
+    bindings: tuple[tuple[str, str], ...]
     field: str
 
 
-def route(model, text, lib, state, data, banned=()):
+def route(
+    model: Matcher,
+    text: str,
+    lib: Library,
+    state: ObservedState,
+    data: DataService,
+    banned: tuple[str, ...] = (),
+) -> Route | None:
     d = model.match(text, data, state.selection)
     if not d.goals:
         return None
@@ -85,7 +103,7 @@ def route(model, text, lib, state, data, banned=()):
     return Route(plans[0], tuple(sorted(bindings.items())), d.question or frame)
 
 
-def reply(ui, field):
+def reply(ui: UI, field: str) -> str | bool | list[str] | list[int] | int | None:
     """No case, expected answer or data service is available to this reader."""
     if not field:
         return None
@@ -100,18 +118,20 @@ def reply(ui, field):
         return None
     row = rows[0]
     if version:
-        return {
+        version_values: dict[str, str | bool] = {
             "status": row["label"],
             "approved": row["label"] == "approved",
             "review": row["label"] == "pending_review",
-        }[field]
+        }
+        return version_values[field]
     if job:
         status = row["detail"].partition(" · ")[0]
-        return {
+        job_values: dict[str, str | bool] = {
             "job": status,
             "done": status in ("passed", "failed"),
             "passed": status == "passed",
-        }[field]
+        }
+        return job_values[field]
     span = row["detail"].rpartition(" · ")[2].split("\u2013")
     if len(span) != 2 or not all(n.isdecimal() for n in span):
         return None

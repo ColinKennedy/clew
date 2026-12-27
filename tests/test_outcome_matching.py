@@ -1,9 +1,13 @@
 """A known result takes priority over a familiar succession of steps."""
 
+from __future__ import annotations
+
 from dataclasses import replace
+from typing import Literal
 
 import pytest
 
+from checks import present
 from clew import (
     Fact,
     ObservedState,
@@ -22,12 +26,14 @@ from test_request_regressions import resolve
 
 
 @pytest.fixture(scope="module")
-def catalog():
+def catalog() -> tuple[dict[str, Scenario], SearchIndex]:
     library = load_library(FIXTURES / "scenarios")
     return library, SearchIndex.build(library)
 
 
-def build(catalog, *, batch=None):
+def build(
+    catalog: tuple[dict[str, Scenario], SearchIndex], *, batch: Recorder | None = None
+) -> Planner:
     return Planner(
         *catalog,
         config=RankingConfig(use_meaning=False),
@@ -49,7 +55,13 @@ TIES = [
 
 @pytest.mark.parametrize("number,clauses,expected", TIES)
 @pytest.mark.parametrize("mode", ["classic", "batched", "ai", "intents"])
-def test_explicit_result_breaks_false_tie(catalog, number, clauses, expected, mode):
+def test_explicit_result_breaks_false_tie(
+    catalog: tuple[dict[str, Scenario], SearchIndex],
+    number: str,
+    clauses: list[str],
+    expected: list[str],
+    mode: Literal["classic", "batched", "ai", "intents"],
+) -> None:
     """Use the requested result to distinguish otherwise similar actions."""
     case = next(c for c in REQUESTS if c["case"] == f"archive-ph0_{number}")
     state = initial(case)
@@ -63,19 +75,24 @@ def test_explicit_result_breaks_false_tie(catalog, number, clauses, expected, mo
             task = "ORBIT_sh0040_anim"
             assert plan.bindings == {"task": task}
             assert plan.steps[-1].guard["task"] == task
-            assert next(iter(plan.steps[-1].step.results_in)).kwargs["status"] == "in_progress"
+            assert (
+                next(iter(present(plan.steps[-1].step).results_in)).kwargs["status"]
+                == "in_progress"
+            )
         else:
             assert plan.steps[-1].answer == "shots"
     assert plan.path == expected
     assert not plan.requires_review
-    assert plan.trace["judge_calls"] == len(batch.batches) == int(mode == "ai")
+    assert present(plan.trace)["judge_calls"] == len(batch.batches) == int(mode == "ai")
     if mode == "ai":
         assert len(batch.batches[0].questions) == len(clauses)
         assert all(len(q.candidates) == 1 for q in batch.batches[0].questions)
 
 
 @pytest.mark.parametrize("preferences", [(), ("sidebar",)])
-def test_result_still_requires_the_correct_record_and_respects_pins(catalog, preferences):
+def test_result_still_requires_the_correct_record_and_respects_pins(
+    catalog: tuple[dict[str, Scenario], SearchIndex], preferences: tuple[str]
+) -> None:
     """Keep record validation and pins in force when matching outcomes."""
     planner = build(catalog)
     case = next(c for c in REQUESTS if c["case"] == "archive-ph0_079")
@@ -86,7 +103,7 @@ def test_result_still_requires_the_correct_record_and_respects_pins(catalog, pre
     state = replace(state, selection={**state.selection, "task": task})
     cmd = planner.plan_request(change, state, ui_preferences=preferences)
     assert cmd.path == START[1:]
-    widget = cmd.steps[0].step.action_target.widget
+    widget = present(present(cmd.steps[0].step).action_target).widget
     blocked = replace(state, pins=frozenset({Pin(Target(widget))}))
     assert planner.plan_request(change, blocked, ui_preferences=preferences).path == ["GAP"]
     for text in (
@@ -100,13 +117,18 @@ def test_result_still_requires_the_correct_record_and_respects_pins(catalog, pre
         assert planner.plan_request(text, state, ui_preferences=preferences).path == ["GAP"]
 
 
-@pytest.mark.parametrize("wording", [
-    "Make the task in progress",
-    "Start working on the task",
-    "Move the task into work",
-    "Mark the task as started",
-])
-def test_authored_operation_and_result_agree(catalog, wording):
+@pytest.mark.parametrize(
+    "wording",
+    [
+        "Make the task in progress",
+        "Start working on the task",
+        "Move the task into work",
+        "Mark the task as started",
+    ],
+)
+def test_authored_operation_and_result_agree(
+    catalog: tuple[dict[str, Scenario], SearchIndex], wording: str
+) -> None:
     """Require the authored action to produce the promised result."""
     state = initial(next(c for c in REQUESTS if c["case"] == "archive-ph0_059"))
     planner = build(catalog)
@@ -114,7 +136,9 @@ def test_authored_operation_and_result_agree(catalog, wording):
     plan = planner.plan_request(wording, state)
     assert not plan.requires_review and plan.path == START[1:]
     assert plan.steps[0].guard["task"] == task
-    assert plan.steps[0].step.results_in == {Fact.of("status", task=task, status="in_progress")}
+    assert present(plan.steps[0].step).results_in == {
+        Fact.of("status", task=task, status="in_progress")
+    }
     for changed in (
         "Don't " + wording,
         wording + " tomorrow",
@@ -136,42 +160,58 @@ PUMP = Step(
 SELECTED = ObservedState(selection={"pump": "P7"})
 
 
-def workshop(*steps):
+def workshop(*steps: Step) -> Planner:
     catalog = {"pumps": Scenario("workshop", steps)}
     return Planner(catalog, SearchIndex.build(catalog), judge=UnexpectedAI())
 
 
-@pytest.mark.parametrize("command,needed", [
-    ("Start flowing on the pump", (0, 1, 2)),
-    ("Move the pump into flow", (0, 1, 2)),
-    ("Mark the pump as started", (0, 2)),
-    ("Make the pump active", (2,)),
-])
-def test_equivalence_depends_on_examples_for_the_same_operation(command, needed):
+@pytest.mark.parametrize(
+    "command,needed",
+    [
+        ("Start flowing on the pump", (0, 1, 2)),
+        ("Move the pump into flow", (0, 1, 2)),
+        ("Mark the pump as started", (0, 2)),
+        ("Make the pump active", (2,)),
+    ],
+)
+def test_equivalence_depends_on_examples_for_the_same_operation(
+    command: str, needed: tuple[int, int, int] | tuple[int, int] | tuple[int]
+) -> None:
     """Infer equivalent wording only from examples of the same operation."""
     plan = workshop(PUMP).plan_request(command, SELECTED)
     assert plan.path == ["pumps/engage"] and not plan.requires_review
     for i in needed:
-        fewer = replace(PUMP, phrases=PUMP.phrases[:i] + PUMP.phrases[i + 1:])
+        fewer = replace(PUMP, phrases=PUMP.phrases[:i] + PUMP.phrases[i + 1 :])
         assert workshop(fewer).plan_request(command, SELECTED).path == ["GAP"]
     other = replace(PUMP, id="alternate", action_target=Target("pumps", "other"))
     for steps in ((PUMP, other), (other, PUMP)):
         assert workshop(*steps).plan_request(command, SELECTED).path == ["GAP"]
 
 
-@pytest.mark.parametrize("text", [
-    "Stop the pump", "Stop flowing on the pump", "Start flowing on the motor",
-    "Move the pump out of flow", "Move it into partial flow", "Set mode to inactive",
-    "Mark both pumps as started", "Make the pump active so I can stop flow",
-    "Set the pump mode to active if it is cold", "Set the pump P8 to active",
-    "Is the pump active?", "Mark the pump as restarted", "Mark the pump as not started",
-])
-def test_incomplete_or_incompatible_evidence(text):
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Stop the pump",
+        "Stop flowing on the pump",
+        "Start flowing on the motor",
+        "Move the pump out of flow",
+        "Move it into partial flow",
+        "Set mode to inactive",
+        "Mark both pumps as started",
+        "Make the pump active so I can stop flow",
+        "Set the pump mode to active if it is cold",
+        "Set the pump P8 to active",
+        "Is the pump active?",
+        "Mark the pump as restarted",
+        "Mark the pump as not started",
+    ],
+)
+def test_incomplete_or_incompatible_evidence(text: str) -> None:
     """Withhold matches when the evidence is incomplete or contradictory."""
     assert workshop(PUMP).plan_request(text, SELECTED).path == ["GAP"]
 
 
-def test_reject_multiple_changes_and_mismatched_owners():
+def test_reject_multiple_changes_and_mismatched_owners() -> None:
     """Reject combinations of incompatible changes or owners."""
     wrong = frozenset({Fact.of("mode", pump="P8", mode="active")})
     for changes in (wrong, PUMP.results_in | wrong):
@@ -179,17 +219,20 @@ def test_reject_multiple_changes_and_mismatched_owners():
         assert planner.plan_request("make the pump active", SELECTED).path == ["GAP"]
 
 
-@pytest.mark.parametrize("example", [
-    "Is the pump active?",
-    "Change the valve if the pump is active",
-    "Don't set the pump to active",
-    "Do not set the pump to active",
-    "Set the pump to not active",
-    "Set the other pump to active",
-    "Set the valve to active",
-    "Set the pump P8 to active",
-])
-def test_mentioning_a_result_is_not_evidence_for_a_command(example):
+@pytest.mark.parametrize(
+    "example",
+    [
+        "Is the pump active?",
+        "Change the valve if the pump is active",
+        "Don't set the pump to active",
+        "Do not set the pump to active",
+        "Set the pump to not active",
+        "Set the other pump to active",
+        "Set the valve to active",
+        "Set the pump P8 to active",
+    ],
+)
+def test_mentioning_a_result_is_not_evidence_for_a_command(example: str) -> None:
     """Avoid treating a description of a result as permission to act."""
     altered = replace(PUMP, phrases=(*PUMP.phrases[:2], example))
     planner = workshop(altered)

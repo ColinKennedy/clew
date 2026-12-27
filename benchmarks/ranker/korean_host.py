@@ -10,11 +10,18 @@ Run from the host checkout with both packages on the path::
     python -m benchmarks.ranker.korean_host HOST.integration.thresholds:local_host
 """
 
+from __future__ import annotations
+
 import argparse
 import shutil
 import tempfile
 from collections import Counter
 from pathlib import Path
+from typing import TYPE_CHECKING, cast
+from unittest.mock import patch
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
 
 from clew import _korean
 from clew.index import Embedder
@@ -24,7 +31,11 @@ from .korean import MULTILINGUAL
 
 CUTOFFS = (0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7)
 TUNING = (
-    "bench", "capabilities_regression", "capabilities_fresh", "capabilities_blind", "tuning_extra",
+    "bench",
+    "capabilities_regression",
+    "capabilities_fresh",
+    "capabilities_blind",
+    "tuning_extra",
 )
 WRITTEN = "written_by_model"
 """Requests by a language model that never saw an example line. Only ``korean_model`` uses them."""
@@ -37,27 +48,25 @@ def scenarios(source: Path, target: Path, *, examples: bool) -> Path:
         if path.suffix not in {".feature", ".yaml"}:
             continue
         lines = path.read_text(encoding="utf-8").splitlines()
-        kept = [
-            line for line in lines
-            if examples or not line.lstrip().startswith("# example")
-        ]
+        kept = [line for line in lines if examples or not line.lstrip().startswith("# example")]
         (target / path.name).write_text("\n".join(kept) + "\n", encoding="utf-8")
     return target
 
 
-def grade(case, same) -> str:
+def grade(case: Mapping[str, object], same: Mapping[str, str]) -> str:
     """Steps that do the same thing in two scenarios count as one."""
     wanted, actual = (
-        [same.get(ref, ref) for ref in case[key] if ref != "GAP"] for key in ("expected", "actual")
+        [same.get(ref, ref) for ref in cast("Sequence[str]", case[key]) if ref != "GAP"]
+        for key in ("expected", "actual")
     )
     if not wanted:
         return "refused" if not actual else "acted on an unsupported request"
-    if actual == wanted and "GAP" not in case["actual"]:
+    if actual == wanted and "GAP" not in cast("Sequence[str]", case["actual"]):
         return "right"
     return "missed" if set(actual) <= set(wanted) else "wrong"
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("host")
     parser.add_argument("--scenarios", type=Path, default=Path("scenarios"))
@@ -81,10 +90,12 @@ def main():
         "model": run_thresholds(model, work / "b", jobs=1),
     }
     embed = Embedder.embed_queries
-    Embedder.embed_queries = lambda self, texts: embed(
-        self, [_korean._ENDING.sub("", text.rstrip(" ?!.")) for text in texts]
-    )
-    reports["model, ending removed"] = run_thresholds(model, work / "c", jobs=1)
+
+    def without_ending(self: Embedder, texts: list[str]) -> object:
+        return embed(self, [_korean._ENDING.sub("", text.rstrip(" ?!.")) for text in texts])
+
+    with patch.object(Embedder, "embed_queries", without_ending):
+        reports["model, ending removed"] = run_thresholds(model, work / "c", jobs=1)
     for name, report in reports.items():
         for row in report.rows:
             for part, held in (("tuning", False), ("holdout", True)):

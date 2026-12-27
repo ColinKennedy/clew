@@ -1,9 +1,17 @@
 """File compatibility and physical payload costs on the same logical records."""
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from checks import present, record
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
 
 import json
 import zlib
 from copy import deepcopy
-from pathlib import Path
 
 import pytest
 
@@ -14,14 +22,14 @@ from test_repeat_guard import plan
 from test_short_plan_auto_run import OPEN
 
 
-def legacy_store(path):
+def legacy_store(path: Path) -> SQLitePlanStore:
     store = SQLitePlanStore(path)
     with store.connection() as db:
         db.execute("PRAGMA user_version=1")
     return SQLitePlanStore(path)
 
 
-def payload_size(store):
+def payload_size(store: SQLitePlanStore) -> int:
     with store.connection() as db:
         return sum(
             db.execute(f"SELECT coalesce(sum(length(payload)),0) FROM {table}").fetchone()[0]
@@ -29,7 +37,7 @@ def payload_size(store):
         )
 
 
-def test_migration_preserves_old_source_and_reduces_identical_payload(tmp_path):
+def test_migration_preserves_old_source_and_reduces_identical_payload(tmp_path: Path) -> None:
     """Keep the old database intact and shrink repeated payloads during migration."""
     old = legacy_store(tmp_path / "old.db")
     fresh(old).session.start_plan(plan(*([OPEN] * 20)), auto_run=True)
@@ -47,7 +55,7 @@ def test_migration_preserves_old_source_and_reduces_identical_payload(tmp_path):
             assert json.loads(zlib.decompress(payload))["operation"]
 
 
-def test_partition_does_not_mutate_snapshots(tmp_path):
+def test_partition_does_not_mutate_snapshots(tmp_path: Path) -> None:
     """Partition a snapshot without modifying the caller's data."""
     store = SQLitePlanStore(tmp_path / "plans.db")
     tools = fresh(store)
@@ -55,8 +63,8 @@ def test_partition_does_not_mutate_snapshots(tmp_path):
     tools.propose_plan("open project")
     tools.revise_plan([])
     tools.approve_plan()
-    checkpoint = store.load(CHAT).read()
-    checkpoint["current"]["host"]["views"] = {"view": {"notes": ["café"]}}
+    checkpoint = present(store.load(CHAT)).read()
+    record(checkpoint["current"])["host"]["views"] = {"view": {"notes": ["café"]}}
     original = deepcopy(checkpoint)
     rows = _records.partition(checkpoint)
     assert checkpoint == original
@@ -64,7 +72,7 @@ def test_partition_does_not_mutate_snapshots(tmp_path):
 
 
 @pytest.mark.parametrize("extra", [False, True])
-def test_reject_truncated_and_trailing_data(tmp_path, extra):
+def test_reject_truncated_and_trailing_data(tmp_path: Path, extra: bool) -> None:
     """Reject incomplete records and unexpected bytes after a record."""
     store = SQLitePlanStore(tmp_path / "plans.db")
     store.save(CHAT, "{}", None)

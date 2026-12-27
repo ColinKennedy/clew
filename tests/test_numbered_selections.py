@@ -1,5 +1,16 @@
 """A numbered list must resolve in order, entirely against the same parent's data."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Literal
+
+from checks import present, record
+
+if TYPE_CHECKING:
+    from clew.phrases import Inspection, PhraseMatch, ShortSelection
+    from clew.plugins import BatchJudge, JudgeBatch
+
+
 from dataclasses import replace
 
 import pytest
@@ -59,8 +70,19 @@ NOTES = Step(
 )
 
 
-def planner(records=SHOTS, shot=SHOT, notes=NOTES, latest=LATEST, *, batch_judge=None):
-    def check(match, state):
+def planner(
+    records: tuple[str, str, str, str]
+    | tuple[str, str, str, str, str]
+    | tuple[str, str, str] = SHOTS,
+    shot: Step = SHOT,
+    notes: Step = NOTES,
+    latest: Step = LATEST,
+    *,
+    batch_judge: BatchJudge | None = None,
+) -> Planner:
+    def check(
+        match: PhraseMatch | ShortSelection | Inspection, state: ObservedState
+    ) -> PhraseResolution | None:
         if match.ref == "film/notes":
             return PhraseResolution()
         if match.ref == "film/latest":
@@ -73,7 +95,7 @@ def planner(records=SHOTS, shot=SHOT, notes=NOTES, latest=LATEST, *, batch_judge
         parent = state.selection.get("project")
         project = match.values.get("project", parent)
         code = match.values.get("shot")
-        if project != "ORBIT" or code not in records:
+        if project != "ORBIT" or code is None or code not in records:
             return None
         return PhraseResolution(
             {"project": project, "shot": code},
@@ -83,14 +105,17 @@ def planner(records=SHOTS, shot=SHOT, notes=NOTES, latest=LATEST, *, batch_judge
 
     library = {"film": Scenario("film", (PROJECT, shot, latest, notes), start=EMPTY.visible)}
     return Planner(
-        library, SearchIndex.build(library),
-        itemizer=UnexpectedAI(), judge=UnexpectedAI(),
-        batch_judge=batch_judge, resolve_phrase=check,
+        library,
+        SearchIndex.build(library),
+        itemizer=UnexpectedAI(),
+        judge=UnexpectedAI(),
+        batch_judge=batch_judge,
+        resolve_phrase=check,
     )
 
 
 class Driver(FakeDriver):
-    def execute(self, step):
+    def execute(self, step: Step) -> None:
         super().execute(step)
         selected = dict(self.state.selection)
         if step.id == "shot":
@@ -100,7 +125,7 @@ class Driver(FakeDriver):
         self.state = replace(self.state, facts=frozenset(), selection=selected)
 
 
-def test_numbered_shots_have_distinct_targets_and_execute_in_order():
+def test_numbered_shots_have_distinct_targets_and_execute_in_order() -> None:
     """Preserve distinct shot targets and their requested order."""
     p = planner()
     driver = Driver(EMPTY)
@@ -113,7 +138,7 @@ def test_numbered_shots_have_distinct_targets_and_execute_in_order():
     assert proposal.plan.steps[2].facts == {Fact.of("selected", version="sh0060_latest")}
     assert all(s.guard["project"] == "ORBIT" for s in proposal.plan.steps[1:])
     session.approve()
-    assert session.state.status == PlanStatus.DONE
+    assert present(session.state).status == PlanStatus.DONE
     assert [str(s.action_target) for s in driver.executed] == [
         "projects/ORBIT",
         "shots/sh0060",
@@ -124,12 +149,12 @@ def test_numbered_shots_have_distinct_targets_and_execute_in_order():
     ]
 
 
-def test_mcp_plan_preserves_raw_request_and_displays_the_full_ids():
+def test_mcp_plan_preserves_raw_request_and_displays_the_full_ids() -> None:
     """Keep the user's original wording alongside resolved IDs in MCP output."""
     p = planner()
     driver = Driver(EMPTY)
     tools = PlanTools(Session(p, PlanTracker(driver, library=p.lib), UnexpectedAI()))
-    reply = tools.propose_plan(REQUEST)["plan"]
+    reply = record(tools.propose_plan(REQUEST)["plan"])
     assert reply["coverage"] == "full" and not reply["gaps"]
     assert not reply["matching"]["requires_review"]
     assert reply["request"] == REQUEST
@@ -141,16 +166,23 @@ def test_mcp_plan_preserves_raw_request_and_displays_the_full_ids():
 
 
 @pytest.mark.parametrize("apostrophe", ["'", "\u2019"])
-def test_numbered_inspection_keeps_the_property_and_resolves_each_version(apostrophe):
+def test_numbered_inspection_keeps_the_property_and_resolves_each_version(apostrophe: str) -> None:
     """Carry the property through a numbered list and resolve each version."""
     p = planner()
     driver = Driver(EMPTY)
     session = Session(p, PlanTracker(driver, library=p.lib), UnexpectedAI())
     text = NOTES_REQUEST.replace("'", apostrophe)
     proposal = session.propose(text)
-    assert proposal.plan.path == ["film/project", "film/shot", "film/latest"] + [
-        "film/shot", "film/latest", "film/notes",
-    ] * 3
+    assert (
+        proposal.plan.path
+        == ["film/project", "film/shot", "film/latest"]
+        + [
+            "film/shot",
+            "film/latest",
+            "film/notes",
+        ]
+        * 3
+    )
     assert proposal.plan.request == text and not proposal.unbound
     assert proposal.plan.intents[-2:] == ("0130", "0010")
     assert not proposal.plan.requires_review and not driver.executed
@@ -162,19 +194,27 @@ def test_numbered_inspection_keeps_the_property_and_resolves_each_version(apostr
         assert latest.guard["shot"] == code
         assert view.guard["version"] == code + "_latest"
     session.approve()
-    assert session.state.status == PlanStatus.DONE
+    assert present(session.state).status == PlanStatus.DONE
     assert [s.id for s in driver.executed] == ["project", "shot", "latest"] + [
-        "shot", "latest", "notes",
+        "shot",
+        "latest",
+        "notes",
     ] * 3
 
 
-def test_explicit_step_after_possessive_ends_the_list_of_inspections():
+def test_explicit_step_after_possessive_ends_the_list_of_inspections() -> None:
     """End a possessive inspection list at the next explicit command."""
     text = NOTES_REQUEST.replace("and then 0130", "and then open sh0130")
     result = planner().plan_request(text, EMPTY)
     assert result.path == [
-        "film/project", "film/shot", "film/latest",
-        "film/shot", "film/latest", "film/notes", "film/shot", "film/shot",
+        "film/project",
+        "film/shot",
+        "film/latest",
+        "film/shot",
+        "film/latest",
+        "film/notes",
+        "film/shot",
+        "film/shot",
     ]
 
 
@@ -195,23 +235,27 @@ def test_explicit_step_after_possessive_ends_the_list_of_inspections():
         ("0010", "0010 and delete them"),
     ],
 )
-def test_invalid_inspections_never_run_the_prefix(old, new):
+def test_invalid_inspections_never_run_the_prefix(old: str, new: str) -> None:
     """Block the entire sequence when any numbered inspection is invalid."""
     result = planner().plan_request(NOTES_REQUEST.replace(old, new), EMPTY)
     assert result.path == ["GAP"] and not result.bindings
 
 
-def test_another_authored_property_and_id_family_work_without_new_examples():
+def test_another_authored_property_and_id_family_work_without_new_examples() -> None:
     """Generalize numbered inspection to another authored property and ID format."""
     credits = replace(
-        NOTES, look="View the credits", explanation_target=Target("credits"),
+        NOTES,
+        look="View the credits",
+        explanation_target=Target("credits"),
         phrases=("open the credits for this version",),
     )
     p = planner(records=("AB11", "AB13", "AB15", "AB18"), notes=credits)
     text = "open AB11 from ORBIT, show the latest version then open AB13's credits, 15 and 18"
     result = p.plan_request(text, EMPTY)
     assert [s.guard["version"] for s in result.steps if s.ref == "film/notes"] == [
-        "AB13_latest", "AB15_latest", "AB18_latest",
+        "AB13_latest",
+        "AB15_latest",
+        "AB18_latest",
     ]
     assert p.plan_request(text.replace("credits", "notes"), EMPTY).path == ["GAP"]
 
@@ -225,12 +269,12 @@ def test_another_authored_property_and_id_family_work_without_new_examples():
         replace(NOTES, phrases=("open the notes for another version",)),
     ],
 )
-def test_conflicting_owner_or_write_cannot_be_repeated_as_a_read(notes):
+def test_conflicting_owner_or_write_cannot_be_repeated_as_a_read(notes: Step) -> None:
     """Reject conflicting owners and prevent writes from becoming repeated reads."""
     assert planner(notes=notes).plan_request(NOTES_REQUEST, EMPTY).path == ["GAP"]
 
 
-def test_a_child_without_explicit_latest_context_is_not_invented():
+def test_a_child_without_explicit_latest_context_is_not_invented() -> None:
     """Require explicit latest-version context before inferring a child."""
     text = NOTES_REQUEST.replace(", show the latest version", "")
     assert planner().plan_request(text, EMPTY).path == ["GAP"]
@@ -239,23 +283,25 @@ def test_a_child_without_explicit_latest_context_is_not_invented():
     assert planner(latest=older).plan_request(request, EMPTY).path == ["GAP"]
 
 
-def test_nested_inspections_reject_ambiguous_numbers_and_stale_versions():
+def test_nested_inspections_reject_ambiguous_numbers_and_stale_versions() -> None:
     """Reject ambiguous numbers and stale versions in nested inspections."""
     assert planner((*SHOTS, "0130")).plan_request(NOTES_REQUEST, EMPTY).path == ["GAP"]
     p = planner()
-    resolve = p.resolve_phrase
+    resolve = present(p.resolve_phrase)
 
-    def stale(match, state):
+    def stale(
+        match: PhraseMatch | Inspection | ShortSelection, state: ObservedState
+    ) -> PhraseResolution | None:
         result = resolve(match, state)
         if match.ref == "film/latest" and state.selection.get("shot") == "sh0130":
-            return replace(result, selections={"version": "sh0150_latest"})
+            return replace(present(result), selections={"version": "sh0150_latest"})
         return result
 
     p.resolve_phrase = stale
     assert p.plan_request(NOTES_REQUEST, EMPTY).path == ["GAP"]
 
 
-def test_detour_cannot_show_notes_from_the_wrong_version():
+def test_detour_cannot_show_notes_from_the_wrong_version() -> None:
     """Recheck version identity before showing notes after a detour."""
     p = planner()
     driver = Driver(EMPTY)
@@ -263,19 +309,22 @@ def test_detour_cannot_show_notes_from_the_wrong_version():
     run = tracker.start(p.plan_request(NOTES_REQUEST, EMPTY))
     tracker.pause(run, "detour")
     driver.state = replace(
-        EMPTY, selection={"project": "ORBIT", "shot": "sh0150", "version": "sh0150_old"},
+        EMPTY,
+        selection={"project": "ORBIT", "shot": "sh0150", "version": "sh0150_old"},
     )
     tracker.jump(run, 5)
     assert run.status == PlanStatus.PAUSED and not driver.executed
 
 
 @pytest.mark.parametrize("mode", ["classic", "batched", "ai"])
-def test_numbered_inspections_share_one_decision_per_clause(mode):
+def test_numbered_inspections_share_one_decision_per_clause(
+    mode: Literal["classic", "batched", "ai"],
+) -> None:
     """Make one decision per numbered inspection clause."""
     batches = []
 
     class Judge:
-        def judge_batch(self, batch):
+        def judge_batch(self, batch: JudgeBatch) -> list[int]:
             batches.append(batch)
             return [0] * len(batch.questions)
 
@@ -309,14 +358,14 @@ def test_numbered_inspections_share_one_decision_per_clause(mode):
         '"0130"',
     ],
 )
-def test_never_run_a_prefix_or_guess_digits(tail):
+def test_never_run_a_prefix_or_guess_digits(tail: str) -> None:
     """Reject ambiguous digits before executing any part of the list."""
     request = REQUEST.partition("0130")[0] + tail
     result = planner().plan_request(request, EMPTY)
     assert result.path == ["GAP"] and not result.bindings
 
 
-def test_ambiguous_number_pin_or_changed_parent_stops_the_list():
+def test_ambiguous_number_pin_or_changed_parent_stops_the_list() -> None:
     """Stop the list on ambiguity, a pin or a changed parent record."""
     assert planner((*SHOTS, "0130")).plan_request(REQUEST, EMPTY).path == ["GAP"]
     pinned = replace(EMPTY, pins=frozenset({Pin(Target("shots", "sh0130"))}))
@@ -331,14 +380,14 @@ def test_ambiguous_number_pin_or_changed_parent_stops_the_list():
     assert run.status == PlanStatus.PAUSED and not driver.executed
 
 
-def test_no_shorthand_after_a_different_step_or_for_actions_with_extra_effects():
+def test_no_shorthand_after_a_different_step_or_for_actions_with_extra_effects() -> None:
     """Limit shorthand to compatible actions without extra effects."""
     assert planner().plan_request(REQUEST.split(" then ")[0] + " and 0130", EMPTY).path == ["GAP"]
     change = replace(SHOT, results_in=SHOT.results_in | {Fact.of("edited")})
     assert planner(shot=change).plan_request(REQUEST, EMPTY).path == ["GAP"]
     other = planner(("AB11", "AB13", "AB15"))
     plan = other.plan_request("open AB11 from ORBIT then 13 and 15", EMPTY)
-    assert [str(s.step.action_target) for s in plan.steps] == [
+    assert [str(present(s.step).action_target) for s in plan.steps] == [
         "projects/ORBIT",
         "shots/AB11",
         "shots/AB13",
@@ -346,7 +395,7 @@ def test_no_shorthand_after_a_different_step_or_for_actions_with_extra_effects()
     ]
 
 
-def test_literal_selection_keeps_priority_unless_one_template_can_handle_the_list():
+def test_literal_selection_keeps_priority_unless_one_template_can_handle_the_list() -> None:
     """Prefer literal selection unless one template covers the entire list."""
     fixed = Step(
         "featured",
@@ -357,7 +406,7 @@ def test_literal_selection_keeps_priority_unless_one_template_can_handle_the_lis
         phrases=("open sh0150",),
     )
 
-    def index(literal, *templates):
+    def index(literal: Step, *templates: Step) -> PhraseIndex:
         steps = {("test", s.id): s for s in (literal, SHOT, *templates)}
         return PhraseIndex(steps, frozenset())
 
@@ -378,11 +427,15 @@ def test_literal_selection_keeps_priority_unless_one_template_can_handle_the_lis
     assert index(fixed, replace(SHOT, id="duplicate")).match(text) == ()
 
 
-def test_backtick_numbered_selections_preserve_leading_zeros():
+def test_backtick_numbered_selections_preserve_leading_zeros() -> None:
     """Retain leading zeros in quoted numeric identifiers."""
     request = "Open `sh0060` from `ORBIT`, then open `sh0150` and `0130` and `0010`"
     plan = planner().plan_request(request, EMPTY)
-    assert [str(s.step.action_target) for s in plan.steps] == [
-        "projects/ORBIT", "shots/sh0060", "shots/sh0150", "shots/sh0130", "shots/sh0010",
+    assert [str(present(s.step).action_target) for s in plan.steps] == [
+        "projects/ORBIT",
+        "shots/sh0060",
+        "shots/sh0150",
+        "shots/sh0130",
+        "shots/sh0010",
     ]
     assert planner(records=(*SHOTS, "0130")).plan_request(request, EMPTY).gaps

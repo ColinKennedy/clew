@@ -6,17 +6,19 @@ import csv
 import json
 from copy import copy
 from dataclasses import replace
+from typing import Literal
 from unittest.mock import Mock
 
 import pytest
 
+from checks import present, record, records
 from clew import Pin, PlanStatus, PlanTools, PlanTracker, Step, Target
 from clew.authoring import ToolFailure
 from clew.phrases import split_clauses
 from clew.session import Session, Turn
 from fakes import FakeDriver
 from request_suite import UnexpectedAI
-from test_outcome_projects import AUTOMATIC, CASES, ROOT, Driver
+from test_outcome_projects import AUTOMATIC, CASES, ROOT, Case, Driver
 from test_phrases import PICK, PLAY, SCREEN, planner, resolve
 
 BY_ID = {c.case: c for c in CASES}
@@ -29,17 +31,16 @@ with (ROOT / "positions.tsv").open(encoding="utf-8", newline="") as f:
 PARAGRAPHS = json.loads((ROOT / "paragraphs.json").read_text(encoding="utf-8"))
 
 UNCERTAIN = [
-    (row["case"], style, row[style])
-    for row in PAIRS for style in ("uncertain", "verbose")
+    (row["case"], style, row[style]) for row in PAIRS for style in ("uncertain", "verbose")
 ] + [(key, "paragraph", text) for key, text in PARAGRAPHS.items()]
 
 
 class NoModel(UnexpectedAI):
-    def judge_batch(self, batch):
+    def judge_batch(self, batch: object) -> list[int]:
         pytest.fail("An incomplete request is not a choice between verified alternatives")
 
 
-def host_for(case):
+def host_for(case: Case) -> tuple[PlanTools, Driver]:
     driver = Driver(case.project, case.start)
     p = copy(case.project.planner)
     p.itemizer = p.judge = p.batch_judge = NoModel()
@@ -49,7 +50,7 @@ def host_for(case):
     return tools, driver
 
 
-def test_inventory():
+def test_inventory() -> None:
     """Account for each expected handoff case in the fixture inventory."""
     assert len(PAIRS) == len({row["case"] for row in PAIRS}) == 24
     assert all(row["case"] in AUTOMATIC for row in PAIRS)
@@ -63,20 +64,25 @@ def test_inventory():
     assert len(POSITIONS) == len({BY_ID[r["case"]].project.name for r in POSITIONS}) == 4
 
 
-def assert_handoff(tools, driver, text, mode="classic"):
+def assert_handoff(
+    tools: PlanTools,
+    driver: Driver,
+    text: str,
+    mode: Literal["classic", "batched", "ai"] = "classic",
+) -> dict[str, object]:
     before = driver.observe()
     result = tools.call("propose_plan", {"request": text, "matching": mode})
     assert not result["auto_started"] and not result["covered"]
     assert not result["cancelled"] and not result["batch_called"]
     assert result["request"] == text and result["uncovered_intents"] == [text]
-    assert [s["ref"] for s in result["steps"]] == ["GAP"]
-    gap, = result["gaps"]
+    assert [s["ref"] for s in records(result["steps"])] == ["GAP"]
+    (gap,) = records(result["gaps"])
     assert gap["needs_agent"] and not gap["awaiting_reply"]
     assert not result["bindings"] and not result["unbound"] and not result["example_defaults"]
-    packet = result["handoff"]
-    assert tools.session.proposal.plan.handoff == packet
-    assert packet["request"] == text and packet["reason"] and packet["detail"]
-    assert packet["detail"] in result["guidance"]
+    packet = record(result["handoff"])
+    assert present(tools.session.proposal).plan.handoff == packet
+    assert record(packet)["request"] == text and packet["reason"] and packet["detail"]
+    assert str(packet["detail"]) in str(result["guidance"])
     assert tools.show_plan()["handoff"] == packet
     with pytest.raises(ToolFailure):
         tools.call("approve_plan", {})
@@ -86,9 +92,13 @@ def assert_handoff(tools, driver, text, mode="classic"):
 
 @pytest.mark.parametrize("mode", ["classic", "batched", "ai"])
 @pytest.mark.parametrize(
-    "key,style,text", UNCERTAIN, ids=[f"{k}-{s}" for k, s, _ in UNCERTAIN],
+    "key,style,text",
+    UNCERTAIN,
+    ids=[f"{k}-{s}" for k, s, _ in UNCERTAIN],
 )
-def test_no_prefix_runs_before_host_interpretation(key, style, text, mode):
+def test_no_prefix_runs_before_host_interpretation(
+    key: str, style: str, text: str, mode: Literal["classic", "batched", "ai"]
+) -> None:
     """Wait for host interpretation before executing any recognized prefix."""
     tools, driver = host_for(BY_ID[key])
     packet = assert_handoff(tools, driver, text, mode)
@@ -98,11 +108,13 @@ def test_no_prefix_runs_before_host_interpretation(key, style, text, mode):
 @pytest.mark.parametrize("mode", ["classic", "batched"])
 @pytest.mark.parametrize("row", PAIRS, ids=lambda r: r["case"])
 @pytest.mark.parametrize("style", ["plain", "casual"])
-def test_use_the_local_route_first(row, mode, style):
+def test_use_the_local_route_first(
+    row: dict[str, str], mode: Literal["classic", "batched", "ai"], style: str
+) -> None:
     """Prefer an available local route before handing work to the host."""
     case = BY_ID[row["case"]]
     tools, driver = host_for(case)
-    result = tools.propose_plan(row.get(style, case.request), matching=mode)
+    result = tools.propose_plan(row.get(style) or case.request, matching=mode)
     assert result["auto_started"] and result["status"] == PlanStatus.DONE
     assert not result["handoff"] and not result["cancelled"] and not result["batch_called"]
     case.check_result(driver)
@@ -110,7 +122,9 @@ def test_use_the_local_route_first(row, mode, style):
 
 @pytest.mark.parametrize("mode", ["classic", "batched"])
 @pytest.mark.parametrize("row", SEQUENCES, ids=lambda r: r["case"])
-def test_a_courtesy_can_surround_two_actions_but_a_condition_still_matters(row, mode):
+def test_a_courtesy_can_surround_two_actions_but_a_condition_still_matters(
+    row: dict[str, str], mode: Literal["classic", "batched", "ai"]
+) -> None:
     """Ignore surrounding courtesy while preserving conditions on both actions."""
     case = BY_ID[row["case"]]
     tools, driver = host_for(case)
@@ -125,7 +139,9 @@ def test_a_courtesy_can_surround_two_actions_but_a_condition_still_matters(row, 
 @pytest.mark.parametrize("mode", ["classic", "batched", "ai"])
 @pytest.mark.parametrize("row", POSITIONS, ids=lambda r: r["case"])
 @pytest.mark.parametrize("position", [0, 1, 2], ids=["before", "between", "after"])
-def test_keep_a_restriction_even_when_every_sentence_fits(row, position, mode):
+def test_keep_a_restriction_even_when_every_sentence_fits(
+    row: dict[str, str], position: int, mode: Literal["classic", "batched", "ai"]
+) -> None:
     """Keep user restrictions even when every sentence matches a scenario."""
     case = BY_ID[row["case"]]
     tools, driver = host_for(case)
@@ -143,7 +159,7 @@ def test_keep_a_restriction_even_when_every_sentence_fits(row, position, mode):
 
 
 @pytest.mark.parametrize("key,text", PARAGRAPHS.items(), ids=PARAGRAPHS)
-def test_never_clip_a_long_request_to_a_recognized_first_sentence(key, text):
+def test_never_clip_a_long_request_to_a_recognized_first_sentence(key: str, text: str) -> None:
     """Preserve the full request when only its first sentence is recognized."""
     case = BY_ID[key]
     tools, driver = host_for(case)
@@ -160,7 +176,7 @@ def test_never_clip_a_long_request_to_a_recognized_first_sentence(key, text):
 
 
 @pytest.mark.parametrize("row", PAIRS, ids=lambda r: r["case"])
-def test_host_can_clarify_a_ramble_and_retry_once(row):
+def test_host_can_clarify_a_ramble_and_retry_once(row: dict[str, str]) -> None:
     """The host supplies a known-good interpretation. This does not test an AI's accuracy."""
     case = BY_ID[row["case"]]
     tools, driver = host_for(case)
@@ -169,9 +185,9 @@ def test_host_can_clarify_a_ramble_and_retry_once(row):
     result = tools.propose_plan(text)
     cleanup = Mock(return_value=case.request)
     if not result["covered"]:
-        packet = result["handoff"]
+        packet = record(result["handoff"])
         assert not result["auto_started"] and not driver.actions and driver.observe() == before
-        assert packet["request"] == text and packet["reason"] == "unverified_request"
+        assert record(packet)["request"] == text and packet["reason"] == "unverified_request"
         tools.discard_plan()
         result = tools.propose_plan(cleanup(packet))
         cleanup.assert_called_once_with(packet)
@@ -187,10 +203,12 @@ def test_host_can_clarify_a_ramble_and_retry_once(row):
     [pytest.param(r["verbose"], id=r["case"]) for r in PAIRS]
     + [pytest.param(t, id=f"{key}-paragraph") for key, t in PARAGRAPHS.items()],
 )
-def test_long_text_inside_a_quoted_value_stays_local(text):
+def test_long_text_inside_a_quoted_value_stays_local(text: str) -> None:
     """A quoted line is data. Line breaks must survive a handoff unchanged."""
     write = Step(
-        "note", action="Save <text>", action_target=Target("music", "note[<text>]"),
+        "note",
+        action="Save <text>",
+        action_target=Target("music", "note[<text>]"),
         phrases=("save <text>",),
     )
     p = planner(write, PLAY, check=resolve, text=("text",))
@@ -198,7 +216,7 @@ def test_long_text_inside_a_quoted_value_stays_local(text):
     if "\n" in text:
         request = f'Please save "{text}"'
         declined = p.plan_request(request, SCREEN)
-        assert declined.path == ["GAP"] and declined.handoff["request"] == request
+        assert declined.path == ["GAP"] and record(declined.handoff)["request"] == request
         # A separate one-line input of exactly the same length.
         text = text.replace("\n", " ")
     plan = p.plan_request(f'Please save "{text}"', SCREEN)
@@ -226,7 +244,9 @@ def test_long_text_inside_a_quoted_value_stays_local(text):
     ],
     ids=lambda text: text[:38],
 )
-def test_explicit_withdrawal_has_no_work_for_anyone(mode, request_text):
+def test_explicit_withdrawal_has_no_work_for_anyone(
+    mode: Literal["classic", "batched", "ai"], request_text: str
+) -> None:
     """Stop all work after the user withdraws the request."""
     tools, driver = host_for(BY_ID["mixer-01"])
     out = tools.propose_plan(request_text, matching=mode)
@@ -243,7 +263,7 @@ def test_explicit_withdrawal_has_no_work_for_anyone(mode, request_text):
     assert not driver.actions and tools.session.state is None
 
 
-def test_withdrawal_clears_a_pending_review_without_asking_the_classifier():
+def test_withdrawal_clears_a_pending_review_without_asking_the_classifier() -> None:
     """Clear pending review immediately on explicit withdrawal."""
     tools, driver = host_for(BY_ID["mixer-01"])
     tools.configure_auto_run(0)
@@ -255,7 +275,7 @@ def test_withdrawal_clears_a_pending_review_without_asking_the_classifier():
     classifier.classify.assert_not_called()
     withdrawn = tools.propose_plan("Actually, never mind.", bindings={"channel": "C8"})
     assert withdrawn["cancelled"] and not withdrawn["bindings"]
-    issue, = withdrawn["issues"]
+    (issue,) = records(withdrawn["issues"])
     assert issue["code"] == "cancelled" and issue["next"] == "stop"
     assert tools.show_plan()["phase"] == "none" and tools.session.proposal is None
     with pytest.raises(ToolFailure):
@@ -281,7 +301,7 @@ def test_withdrawal_clears_a_pending_review_without_asking_the_classifier():
         'Save "Actually, never mind."',
     ],
 )
-def test_mentioning_a_stop_is_not_itself_a_cancellation(text):
+def test_mentioning_a_stop_is_not_itself_a_cancellation(text: str) -> None:
     """Distinguish a reference to stopping from an instruction to cancel."""
     tools, driver = host_for(BY_ID["mixer-01"])
     p = tools.session.planner
@@ -290,10 +310,12 @@ def test_mentioning_a_stop_is_not_itself_a_cancellation(text):
     assert not result["cancelled"] and result["handoff"] and not driver.actions
 
 
-def test_authored_action_or_quoted_content_takes_priority_over_politeness():
+def test_authored_action_or_quoted_content_takes_priority_over_politeness() -> None:
     """Preserve authored actions and quoted content when removing courtesy words."""
     thanks = Step(
-        "thank", action="Send a thank you", action_target=Target("music", "thank"),
+        "thank",
+        action="Send a thank you",
+        action_target=Target("music", "thank"),
         phrases=("thank you",),
     )
     p = planner(PICK, PLAY, thanks, check=resolve)
@@ -303,7 +325,9 @@ def test_authored_action_or_quoted_content_takes_priority_over_politeness():
         text = f"Hey there, open song Ab3, {extra}, then play the preview."
         assert p.plan_request(text, SCREEN).path == ["GAP"]
     write = Step(
-        "note", action="Save <text>", action_target=Target("music", "note[<text>]"),
+        "note",
+        action="Save <text>",
+        action_target=Target("music", "note[<text>]"),
         phrases=("save <text>",),
     )
     p = planner(PICK, write, check=resolve, text=("text",))
@@ -314,17 +338,19 @@ def test_authored_action_or_quoted_content_takes_priority_over_politeness():
 
 
 @pytest.mark.parametrize("command", ["Stop playback", "Cancel the recording"])
-def test_named_stop_actions_are_ordinary_commands(command):
+def test_named_stop_actions_are_ordinary_commands(command: str) -> None:
     """Treat named stop actions as ordinary commands."""
     step = Step(
-        "transport", action=command, action_target=Target("music", "button"),
+        "transport",
+        action=command,
+        action_target=Target("music", "button"),
         phrases=(command,),
     )
     plan = planner(step).plan_request(command, SCREEN)
     assert not plan.cancelled and plan.path == ["music/transport"]
 
 
-def test_host_retry_still_has_to_resolve_the_exact_record_and_respect_a_pin():
+def test_host_retry_still_has_to_resolve_the_exact_record_and_respect_a_pin() -> None:
     """Recheck record identity and live pins when the host retries."""
     p = planner(PICK, PLAY, check=resolve)
     driver = FakeDriver(SCREEN)
@@ -332,12 +358,12 @@ def test_host_retry_still_has_to_resolve_the_exact_record_and_respect_a_pin():
     tools.configure_auto_run(10)
     original = "I think the song was Ab3 or Ab4, play the preview for the newer one"
     first = tools.propose_plan(original)
-    assert first["handoff"]["request"] == original
+    assert record(first["handoff"])["request"] == original
     missing = tools.propose_plan("open song Ab4 then play the preview")
-    assert missing["handoff"]["reason"] == "unverified_target"
+    assert record(missing["handoff"])["reason"] == "unverified_target"
     assert not missing["auto_started"] and not missing["bindings"]
     driver.state = replace(SCREEN, pins=frozenset({Pin(Target("music", "play"))}))
     blocked = tools.propose_plan("open song Ab3 then play the preview")
-    assert blocked["handoff"]["reason"] == "blocked_by_pin"
-    assert blocked["handoff"]["pins"] == [{"target": "music/play", "scope": "all"}]
+    assert record(blocked["handoff"])["reason"] == "blocked_by_pin"
+    assert record(blocked["handoff"])["pins"] == [{"target": "music/play", "scope": "all"}]
     assert not blocked["auto_started"] and not driver.executed

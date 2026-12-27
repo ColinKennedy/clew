@@ -8,6 +8,14 @@ See "Simplification contract" in README.md.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, TypedDict, cast
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable, Sequence
+
+    from benchmarks.splitter.cases import Case
+
+
 import argparse
 import difflib
 import importlib
@@ -34,7 +42,7 @@ def all_gold() -> dict[str, Simple]:
     return {**GOLD, **HOLDOUT_GOLD}
 
 
-def _clean(cases) -> list[tuple[str, Simple]]:
+def _clean(cases: list[Case]) -> list[tuple[str, Simple]]:
     gold = all_gold()
     seen: list[str] = []
     for c in cases:
@@ -55,8 +63,8 @@ def load_sets() -> dict[str, list[tuple[str, Simple]]]:
     }
 
 
-def discover() -> dict[str, object]:
-    out = {}
+def discover() -> dict[str, Callable[[str], object]]:
+    out: dict[str, Callable[[str], object]] = {}
     for info in pkgutil.iter_modules(_pkg.__path__):
         mod = importlib.import_module(f"{_pkg.__name__}.{info.name}")
         if getattr(mod, "SKIP_REASON", None):
@@ -67,17 +75,18 @@ def discover() -> dict[str, object]:
     return out
 
 
-def as_simple(got) -> Simple | None:
+def as_simple(got: object) -> Simple | None:
     if isinstance(got, Simple):
         return got
     if not isinstance(got, dict):
         return None
     try:
+        values = cast(dict[str, object], got)
         return Simple(
-            str(got["verb"]).strip().lower(),
-            " ".join(str(got.get("object", "")).split()),
-            " ".join(str(got.get("value", "")).split()),
-            tuple(str(i) for i in got.get("ids", [])),
+            str(values["verb"]).strip().lower(),
+            " ".join(str(values.get("object", "")).split()),
+            " ".join(str(values.get("value", "")).split()),
+            tuple(str(i) for i in cast("Iterable[object]", values.get("ids", []))),
         )
     except (KeyError, TypeError):
         return None
@@ -94,7 +103,7 @@ def not_renamed(pred_verb: str, gold_verb: str, text: str) -> bool:
     return any(first == w or difflib.SequenceMatcher(None, first, w).ratio() >= 0.75 for w in typed)
 
 
-def score_pair(text: str, gold: Simple, got) -> dict[str, bool]:
+def score_pair(text: str, gold: Simple, got: object) -> dict[str, bool]:
     s = as_simple(got)
     if s is None:
         return dict.fromkeys(("exact", "verb", "object", "value", "ids", "kept"), False)
@@ -109,8 +118,26 @@ def score_pair(text: str, gold: Simple, got) -> dict[str, bool]:
     return flags
 
 
-def run_set(simplify, pairs) -> dict:
-    rows, ms, errors, bad = [], [], 0, []
+class SimplificationResult(TypedDict):
+    exact: float
+    verb: float
+    object: float
+    value: float
+    ids: float
+    kept: float
+    n: int
+    p50: float
+    errors: int
+    bad: list[tuple[str, Simple, object]]
+
+
+def run_set(
+    simplify: Callable[[str], object], pairs: list[tuple[str, Simple]]
+) -> SimplificationResult:
+    rows: list[dict[str, bool]] = []
+    ms: list[float] = []
+    errors = 0
+    bad: list[tuple[str, Simple, object]] = []
     for text, gold in pairs:
         got, t0 = None, time.perf_counter()
         try:
@@ -123,20 +150,34 @@ def run_set(simplify, pairs) -> dict:
         if not flags["exact"]:
             bad.append((text, gold, got))
     n = len(rows) or 1
-    out = {
-        k: sum(r[k] for r in rows) / n for k in ("exact", "verb", "object", "value", "ids", "kept")
+    return {
+        "exact": sum(r["exact"] for r in rows) / n,
+        "verb": sum(r["verb"] for r in rows) / n,
+        "object": sum(r["object"] for r in rows) / n,
+        "value": sum(r["value"] for r in rows) / n,
+        "ids": sum(r["ids"] for r in rows) / n,
+        "kept": sum(r["kept"] for r in rows) / n,
+        "n": len(rows),
+        "p50": sorted(ms)[len(ms) // 2] if ms else 0.0,
+        "errors": errors,
+        "bad": bad,
     }
-    out.update(n=len(rows), p50=sorted(ms)[len(ms) // 2] if ms else 0.0, errors=errors, bad=bad)
-    return out
 
 
-def gemma_verbs(cases, gold) -> dict | None:
+class GemmaResult(TypedDict):
+    total: int
+    hits: int
+    skipped: int
+    renamed: Counter[tuple[str, str]]
+
+
+def gemma_verbs(cases: Sequence[Case], gold: dict[str, Simple]) -> GemmaResult | None:
     """Gemma's verb match on cases where its split count equals the expected count."""
     if not BASELINE.exists():
         return None
     rows = json.loads(BASELINE.read_text(encoding="utf-8"))["rows"]
     total = hits = skipped = 0
-    renamed: Counter = Counter()
+    renamed: Counter[tuple[str, str]] = Counter()
     for c in cases:
         row = rows.get(c.text)
         if (
@@ -163,7 +204,7 @@ def _pct(v: float) -> str:
     return f"{v * 100:5.1f}"
 
 
-def main(argv=None) -> int:
+def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="benchmarks.splitter.simplify_report")
     ap.add_argument("--simplifier", help="only this simplifier module name")
     ap.add_argument(
@@ -198,9 +239,9 @@ def main(argv=None) -> int:
         "\nGemma baseline verbs (clean cases where its split count matches; "
         "first word(s) vs gold verb)"
     )
-    gold = all_gold()
+    gold_table = all_gold()
     for label, cases in (("clean-dev", CASES), ("clean-holdout", HOLDOUT)):
-        g = gemma_verbs(cases, gold)
+        g = gemma_verbs(cases, gold_table)
         if g is None:
             print(f"  {label}: no baseline cache")
             continue

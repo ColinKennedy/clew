@@ -1,13 +1,29 @@
 """Local comparison for the ORBIT fixture. No case labels or model calls."""
 
+from __future__ import annotations
+
 import re
+from collections.abc import Mapping, Sequence
+from typing import TYPE_CHECKING, Protocol
+
+if TYPE_CHECKING:
+    from latency import Version
+
+    from clew.model import ObservedState
 from dataclasses import dataclass
 from pathlib import Path
 
 from clew.binding import bind_step
 from clew.config import RankingConfig
 from clew.model import Screen
-from clew.ranking import missing_facts, observed_facts, pin_violations, screen_changes
+from clew.ranking import Library, missing_facts, observed_facts, pin_violations, screen_changes
+
+
+class LatestSource(Protocol):
+    def latest_shot_version(self, shot_id: str) -> Version | None: ...
+
+    def versions(self, *, shot_id: str | None = None) -> list[Version]: ...
+
 
 TASK = "ORBIT_sh0040_anim"
 SHOT = "ORBIT_sh0040"
@@ -40,20 +56,20 @@ MODES = {
 }
 
 
-def normalize(text):
+def normalize(text: str) -> str:
     text = re.sub(r"\b(?:most recent|newest)\b", "latest", text.lower())
     text = re.sub(r"\b(?:selected|current|this)\s+(?=version|shot)", "", text)
     return " ".join(w for w in text.split() if w not in ("a", "the", "its", "me"))
 
 
-def index(lib, count, outcomes):
-    entries = {}
+def index(lib: Library, count: int, outcomes: int) -> dict[str, dict[str, int]]:
+    entries: dict[str, dict[str, int]] = {}
 
-    def add(phrase, step, weight):
+    def add(phrase: str, step: str, weight: int) -> None:
         entries.setdefault(normalize(phrase), {})[step] = weight
 
-    for step, phrase in BASE.items():
-        add(phrase, step, 3)
+    for step_name, phrase in BASE.items():
+        add(phrase, step_name, 3)
     if outcomes:
         for (_, name), step in lib.steps.items():
             if name in ("pick-project", "pick-shot", "pick-version", "check-status"):
@@ -98,7 +114,7 @@ class Goal:
     needs_task: bool = False
 
 
-def split(request):
+def split(request: str) -> list[tuple[str, str]]:
     quotes = re.findall(r'"([^"]*)"', request)
     if request.count('"') != 2 * len(quotes) or len(quotes) > 1 or "<" in request:
         return []
@@ -108,7 +124,9 @@ def split(request):
     return [(p, quotes[0] if quotes else "") for p in parts]
 
 
-def match(part, quote, entries, *, strict_notes=False):
+def match(
+    part: str, quote: str, entries: dict[str, dict[str, int]], *, strict_notes: bool = False
+) -> list[Goal]:
     body = ""
     if re.search(r"\b(?:actually|instead|cancel|never mind|except|but|every|all)\b", part, re.I):
         return []
@@ -155,7 +173,7 @@ def match(part, quote, entries, *, strict_notes=False):
     return goals
 
 
-def latest_id(data, shot):
+def latest_id(data: LatestSource, shot: str | None) -> str | None:
     if not shot:
         return None
     value = data.latest_shot_version(shot)
@@ -164,7 +182,9 @@ def latest_id(data, shot):
     return value.id
 
 
-def clauses_for(request, entries, *, strict_notes=False):
+def clauses_for(
+    request: str, entries: dict[str, dict[str, int]], *, strict_notes: bool = False
+) -> tuple[list[list[Goal]], str]:
     parts = split(request)
     if not parts:
         return [], "split"
@@ -174,16 +194,37 @@ def clauses_for(request, entries, *, strict_notes=False):
     return clauses, "matched"
 
 
-def routes(lib, state, data, request, entries, mode, banned=(), *, strict_notes=False):
+def routes(
+    lib: Library,
+    state: ObservedState,
+    data: LatestSource,
+    request: str,
+    entries: dict[str, dict[str, int]],
+    mode: str,
+    banned: Sequence[str] = (),
+    *,
+    strict_notes: bool = False,
+) -> tuple[list[RoutePlan], str]:
     clauses, stage = clauses_for(request, entries, strict_notes=strict_notes)
     if not clauses:
         return [], stage
     return plan_clauses(lib, state, data, clauses, mode, banned)
 
 
+RoutePlan = tuple[float, tuple[str, ...], str, str | None]
+
+
 def plan_clauses(
-    lib, state, data, clauses, mode, banned=(), *, bindings=BINDINGS, target_shot=None
-):
+    lib: Library,
+    state: ObservedState,
+    data: LatestSource,
+    clauses: Sequence[Sequence[Goal]],
+    mode: str,
+    banned: Sequence[str] = (),
+    *,
+    bindings: Mapping[str, str] = BINDINGS,
+    target_shot: str | None = None,
+) -> tuple[list[RoutePlan], str]:
     """Use the same plan search and constraints for every wording experiment."""
     if not clauses or not all(clauses):
         return [], "match"
@@ -195,16 +236,16 @@ def plan_clauses(
 
     # This fixture has one authored shot and task. Never bind unknown IDs by example.
     # After changing shot, use the destination scenario to restore its own panels.
-    def search(reverse):
-        path = []
-        score = 0
+    def search(reverse: bool) -> list[RoutePlan]:
+        path: list[str] = []
+        score = 0.0
         have = facts
         view = screen
         shot = selected.get("shot")
         version = selected.get("version")
         body = ""
 
-        def push(name, stack=()):
+        def push(name: str, stack: tuple[str, ...] = ()) -> bool:
             nonlocal have, view, shot, version, score
             if name in stack or len(stack) > 3 or name in banned:
                 return False

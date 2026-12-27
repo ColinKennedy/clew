@@ -1,5 +1,17 @@
 """Paired, whole-request scoring. No gold split or proposed answer reaches a matcher."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, TypedDict
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Iterator, Mapping, Sequence
+
+    from clew.ranking import Library
+
+    from ..e2e.pipeline import EvalCase
+
+
 import argparse
 import json
 from collections import Counter
@@ -20,32 +32,58 @@ SELECTION = {"project": "ORBIT", "shot": "ORBIT_sh0040"}
 SETS = ("paraphrase-holdout", "holdout", "near-miss-holdout", "typo-holdout")
 
 
-def make_entries(lib):
+class MeasurementRow(TypedDict):
+    supported: bool
+    grades: dict[str, str]
+
+
+class TextRow(MeasurementRow):
+    case: str
+    request: str
+    accepted: tuple[tuple[str, ...], ...]
+    paths: dict[str, list[str]]
+
+
+class Measurement(TypedDict):
+    supported: int
+    unsupported: int
+    methods: dict[str, dict[str, int | float]]
+
+
+def make_entries(lib: Library) -> dict[str, dict[str, int]]:
     return expand(index(lib, *MODES["both"]), edits=True)
 
 
-def measure(rows, reference="previous"):
-    result = {}
+def measure(rows: Sequence[MeasurementRow], reference: str = "previous") -> Measurement:
+    result: dict[str, dict[str, int | float]] = {}
     supported = [r for r in rows if r["supported"]]
 
-    def scores(method):
+    def scores(method: str) -> list[bool]:
         return [r["grades"][method] in GOOD for r in supported]
 
     for name in METHODS:
         counts = Counter(r["grades"][name] for r in rows)
         delta = paired(scores(reference), scores(name))
-        result[name] = dict(completed=sum(scores(name)), **counts, **delta)
+        result[name] = dict(
+            completed=sum(scores(name)),
+            **counts,
+            gained=delta["gained"],
+            lost=delta["lost"],
+            sign_test=delta["sign_test"],
+        )
     return dict(supported=len(supported), unsupported=len(rows) - len(supported), methods=result)
 
 
-def score(cases, lib, models):
+def score(
+    cases: Iterable[EvalCase], lib: Library, models: Mapping[str, Matcher]
+) -> Iterator[TextRow]:
     DataService = host_module("data.service").DataService
 
     data = DataService()
     refs = {key[1]: "/".join(key) for key in lib.steps}
     assert len(refs) == len(lib.steps)
     for c in cases:
-        paths = {}
+        paths: dict[str, list[str]] = {}
         for name, model in models.items():
             decision = model.match(c.text, data, SELECTION)
             paths[name] = [refs[goal.name] for goal in decision.goals]
@@ -60,13 +98,13 @@ def score(cases, lib, models):
         )
 
 
-def save(path, rows):
+def save(path: Path, rows: Iterable[object]) -> None:
     with path.open("w", encoding="utf-8") as out:
         for row in rows:
             print(json.dumps(row, ensure_ascii=False), file=out)
 
 
-def run(output, include_reserved):
+def run(output: Path, include_reserved: bool) -> None:
     from fast_path_fixtures import study_library
 
     from ..e2e.pipeline import load_set
@@ -77,7 +115,7 @@ def run(output, include_reserved):
     examples = sources()
     models = {k: Matcher(lib, entries, features, examples) for k, features in METHODS.items()}
     output.mkdir(exist_ok=True, parents=True)
-    details = dict(
+    details: dict[str, object] = dict(
         authored=len(examples[0]),
         proposed=len(author.suggestions(examples[0])),
         accepted=len(examples[1]),

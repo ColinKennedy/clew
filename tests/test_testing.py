@@ -1,5 +1,7 @@
 """The public scenario test API supports pytest parametrization and unittest discovery."""
 
+from __future__ import annotations
+
 import unittest
 from pathlib import Path
 from types import ModuleType
@@ -13,7 +15,7 @@ from fakes import FakeDriver
 FIXTURES = Path(__file__).parent / "fixtures" / "good"
 
 
-def test_discover_scenarios_and_each_outline_example():
+def test_discover_scenarios_and_each_outline_example() -> None:
     """Discover plain scenarios and individual outline rows."""
     cases = discover_scenario_tests(FIXTURES)
     assert [case.id for case in cases] == [
@@ -53,10 +55,10 @@ def test_outline_example(case: ScenarioTest) -> None:
     )
 
 
-def test_unittest_load_tests_reports_each_result():
+def test_unittest_load_tests_reports_each_result() -> None:
     """Report separate scenario results through unittest discovery."""
     module = ModuleType("scenario_tests")
-    module.load_tests = lambda *_: unittest_suite(
+    module.__dict__["load_tests"] = lambda *_: unittest_suite(
         discover_scenario_tests(FIXTURES), lambda case: case.replay(FakeDriver())
     )
 

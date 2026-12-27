@@ -5,9 +5,11 @@ from __future__ import annotations
 import asyncio
 import json
 from dataclasses import replace
+from typing import cast
 
 import pytest
 
+from checks import present, record, records
 from clew import AuthoringTools, Fact, PlanTools, handoff
 from clew.authoring import ToolFailure
 from clew.model import Step, Target
@@ -18,31 +20,35 @@ from test_reentry import Host, drive, make_session
 
 
 @pytest.mark.parametrize("detour", [False, True])
-def test_pending_wait_clears_on_arrival(detour):
+def test_pending_wait_clears_on_arrival(detour: bool) -> None:
     """Clear a pending wait when its result arrives."""
     host = Host()
     session = make_session(host)
     ready = Fact.of("finished", job="42")
     step = Step(
-        "wait", results_in=frozenset({ready}), wait_for_result=True,
+        "wait",
+        results_in=frozenset({ready}),
+        wait_for_result=True,
         explanation_target=Target("jobs", "status", "qml:Jobs.qml#jobs"),
     )
     planned = PlannedStep(StepKind.GUIDED, StepRole.MATCH, "wait", (0,), "jobs", step)
     session.start_plan(Plan(("wait",), (planned,), 1.0))
-    state = session.state
+    state = present(session.state)
     assert state.status == PlanStatus.WAITING
-    updates = []
+    updates: list[dict[str, object]] = []
     tools = PlanTools(session, on_status=updates.append)
     for _ in range(100):
         tools.external_update()
     assert not updates
-    assert tools.plan_status()["plan"]["step"]["ref"] == "jobs/wait"
-    (issue,) = tools.plan_status()["issues"]
+    assert record(tools.plan_status()["plan"])["step"]["ref"] == "jobs/wait"
+    (issue,) = records(tools.plan_status()["issues"])
     assert tools.show_plan()["issues"] == [issue]
     assert issue["code"] == "waiting" and issue["next"] == "wait"
     details = issue["details"]
     assert details["target"] == {
-        "widget": "jobs", "element": "status", "source": "qml:Jobs.qml#jobs",
+        "widget": "jobs",
+        "element": "status",
+        "source": "qml:Jobs.qml#jobs",
     }
     assert details["step"] == 1 and details["waiting_for"] == ["finished(job=42)"]
     if detour:
@@ -51,15 +57,15 @@ def test_pending_wait_clears_on_arrival(detour):
     assert waiting == {**details, **{k: issue[k] for k in ("code", "next", "guidance")}}
     host.facts.add(ready)
     tools.external_update()
-    assert state.status == PlanStatus.OFFERED
+    assert present(state).status == PlanStatus.OFFERED
     assert not tools.plan_status()["issues"]
     tools.external_update()
     assert updates == [tools.plan_status()]
-    assert updates[0]["plan"]["question"]["kind"] == "resume_offer"
+    assert record(record(updates[0]["plan"])["question"])["kind"] == "resume_offer"
     assert "execute" not in host.calls
 
 
-def test_async_last_step_reports_position_instead_of_its_internal_key():
+def test_async_last_step_reports_position_instead_of_its_internal_key() -> None:
     """Report a waiting final step by position without leaking internal keys."""
     session = make_session(Host())
     step = Step("submit", action="submit")
@@ -72,17 +78,25 @@ def test_async_last_step_reports_position_instead_of_its_internal_key():
     assert _waiting_issues(state)[0]["step"] == 1
 
 
-@pytest.mark.parametrize("arguments", [
-    {}, {"step": True}, {"step": "1"}, {"step": -1}, {"step": 1.9},
-    {"step": 8}, {"step": 1, "extra": True},
-])
-def test_invalid_calls_never_dispatch_or_change_progress(arguments):
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        {},
+        {"step": True},
+        {"step": "1"},
+        {"step": -1},
+        {"step": 1.9},
+        {"step": 8},
+        {"step": 1, "extra": True},
+    ],
+)
+def test_invalid_calls_never_dispatch_or_change_progress(arguments: dict[str, object]) -> None:
     """Reject invalid calls before dispatch or changes to progress."""
     host = Host()
     session = make_session(host)
     drive(session, "execute")
     tools = PlanTools(session)
-    before = session.state.to_dict()
+    before = present(session.state).to_dict()
     with pytest.raises(ToolFailure) as caught:
         tools.call("continue_at_step", arguments)
     (issue,) = caught.value.issues
@@ -91,29 +105,31 @@ def test_invalid_calls_never_dispatch_or_change_progress(arguments):
     assert issue["tool"] == "continue_at_step"
     if arguments.get("step") == 8:
         assert issue["received"] == 8 and issue["allowed_range"] == [1, 1]
-    assert session.state.to_dict() == before
+    assert present(session.state).to_dict() == before
     assert host.calls.count("execute") == 1
 
 
 @pytest.mark.parametrize(("step", "shown"), [(8, "8"), ("private input", "<invalid>")])
-def test_continue_logs_the_refusal_without_echoing_invalid_text(step, shown, caplog):
+def test_continue_logs_the_refusal_without_echoing_invalid_text(
+    step: int | str, shown: str, caplog: pytest.LogCaptureFixture
+) -> None:
     """Log continuation failures without repeating invalid input."""
     session = make_session(Host())
     drive(session, "execute")
     with pytest.raises(ToolFailure) as caught:
-        PlanTools(session).continue_at_step(step)
+        PlanTools(session).continue_at_step(cast(int, step))
     assert caught.value.issues[0]["code"] == "invalid_input"
     assert f"continue_at_step rejected step {shown} (invalid_input)" in caplog.messages
     assert "private input" not in caplog.text
 
 
-def test_busy_is_a_call_failure_and_the_same_tool_works_after_the_plugin_finishes():
+def test_busy_is_a_call_failure_and_the_same_tool_works_after_the_plugin_finishes() -> None:
     """Allow a busy tool to run again once its plugin returns."""
     host = Host("fill")
     session = make_session(host)
     tools = PlanTools(session)
 
-    def recurse():
+    def recurse() -> None:
         with pytest.raises(ToolFailure) as refused:
             tools.call("propose_plan", {"request": "open the shot"})
         (issue,) = refused.value.issues
@@ -123,13 +139,14 @@ def test_busy_is_a_call_failure_and_the_same_tool_works_after_the_plugin_finishe
     host.during = recurse
     drive(session, "fill")
     assert session.proposal is None
-    assert tools.propose_plan("open the shot")["plan"]["steps"]
+    assert record(tools.propose_plan("open the shot")["plan"])["steps"]
 
 
-def test_mcp_errors_are_json_text_without_rejected_strings(monkeypatch):
+def test_mcp_errors_are_json_text_without_rejected_strings(monkeypatch: pytest.MonkeyPatch) -> None:
     """Return parseable MCP errors without exposing rejected input."""
     pytest.importorskip("mcp")
     from mcp.server.mcpserver.exceptions import ToolError
+    from mcp.types import CallToolResult
 
     from clew.mcp_server import build_server
 
@@ -139,18 +156,26 @@ def test_mcp_errors_are_json_text_without_rejected_strings(monkeypatch):
     drive(session, "execute")
     server = build_server(AuthoringTools(), plan=PlanTools(session))
 
-    async def error(name, args):
+    async def error(name: str, args: dict[str, object]) -> dict[str, object]:
         with pytest.raises(ToolError) as rejected:
             await server.call_tool(name, args)
         assert "private-content" not in str(rejected.value)
         (issue,) = json.loads(str(rejected.value))["issues"]
-        return issue
+        return cast(dict[str, object], issue)
 
-    for args in ({}, {"step": True}, {"step": "private-content"}, {"step": 8}):
+    invalid: tuple[dict[str, object], ...] = (
+        {},
+        {"step": True},
+        {"step": "private-content"},
+        {"step": 8},
+    )
+    for args in invalid:
         issue = asyncio.run(error("continue_at_step", args))
-        assert issue["code"] == "invalid_input" and issue["details"]["argument"] == "step"
+        assert issue["code"] == "invalid_input"
+        assert record(issue["details"])["argument"] == "step"
     with session.lock, handoff.outside("clew.plugin.gap_filler"):
         issue = asyncio.run(error("show_plan", {}))
         assert issue["code"] == "planning_busy"
-    assert not asyncio.run(server.call_tool("show_plan", {})).is_error
+    result = asyncio.run(server.call_tool("show_plan", {}))
+    assert isinstance(result, CallToolResult) and not result.is_error
     assert host.calls.count("execute") == 1

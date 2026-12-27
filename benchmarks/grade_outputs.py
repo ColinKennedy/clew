@@ -15,10 +15,14 @@ import random
 import re
 import statistics
 import subprocess
+import sys
 from collections import defaultdict
 from pathlib import Path
 
-from host_fixture import HOST_ROOT
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from benchmarks.host_fixture import HOST_ROOT
 
 PROMPT = (
     "You are grading how well different systems split a user's request about a "

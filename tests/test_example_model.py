@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from numpy.typing import NDArray
 
 from clew import Planner, RankingConfig, SearchIndex
 from clew._nearest import prepare
@@ -32,7 +33,7 @@ class StandIn(Embedder):
         self.asked: list[str] = []
         self.axes: dict[str, int] = {}
 
-    def embed_similar(self, texts: Sequence[str]) -> np.ndarray:
+    def embed_similar(self, texts: Sequence[str]) -> NDArray[np.float32]:
         self.asked += texts
         rows = np.zeros((len(texts), 256), dtype=np.float32)
         for row, text in zip(rows, texts, strict=True):
@@ -51,13 +52,17 @@ class Missing(StandIn):
 
 def planner(model: Embedder | None, **settings: object) -> Planner:
     config = RankingConfig(
-        use_meaning=False, refused_requests=REFUSED,
+        use_meaning=False,
+        refused_requests=REFUSED,
         example_model=model.model_name if model else None,
     ).with_settings(settings)
     vectors = ExampleVectors(model) if model else None
     return Planner(
-        LIBRARY, SearchIndex.build(LIBRARY, examples=vectors), config,
-        text_slots=frozenset({"body"}), resolve_phrase=resolve,
+        LIBRARY,
+        SearchIndex.build(LIBRARY, examples=vectors),
+        config,
+        text_slots=frozenset({"body"}),
+        resolve_phrase=resolve,
     )
 
 
@@ -132,9 +137,7 @@ def test_saved_vectors_need_no_model_for_the_lines(tmp_path: Path) -> None:
     config = RankingConfig(example_model="stand-in", refused_requests=REFUSED)
     vectors = ExampleVectors(StandIn())
     assert prepare(LIBRARY, config, vectors)
-    loaded = SearchIndex.load(
-        SearchIndex.build(LIBRARY, examples=vectors).save(tmp_path / "index")
-    )
+    loaded = SearchIndex.load(SearchIndex.build(LIBRARY, examples=vectors).save(tmp_path / "index"))
     assert loaded.examples is not None and loaded.examples.embedder.model_name == "stand-in"
     assert {"open shot sh0040", APPROVE, *REFUSED} <= set(loaded.examples.saved)
     model = loaded.examples.embedder = StandIn()
@@ -154,7 +157,9 @@ def scenarios(tmp_path: Path) -> Path:
 
 
 def test_index_command_saves_the_vectors(
-    scenarios: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    scenarios: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Persist example embeddings when building the index from the CLI."""
@@ -189,10 +194,12 @@ def test_threshold_tests_compare_with_and_without_the_model(
     """Compare the same threshold cases with and without semantic matching."""
     (tmp_path / "cases.feature").write_text(
         "Feature: Cases\n  Scenario: Weather\n    When request 날씨 알려줘\n"
-        "    Then reject request\n", encoding="utf-8"
+        "    Then reject request\n",
+        encoding="utf-8",
     )
     data = {
-        "scenarios": "scenarios", "cases": ["cases.feature"],
+        "scenarios": "scenarios",
+        "cases": ["cases.feature"],
         "settings": {"refused_requests": ["샷 삭제해줘"]},
         "candidates": {"model": {"example_model": "stand-in"}},
     }

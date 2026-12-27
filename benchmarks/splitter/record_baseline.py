@@ -20,6 +20,12 @@ import time
 import types
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import TYPE_CHECKING, Protocol, TypedDict, cast
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
+    from clew.model import Scenario
 
 from benchmarks.host_fixture import HOST_ROOT
 
@@ -31,7 +37,43 @@ OUT = HERE / "baseline_cache" / "gemma4_e4b.json"
 STUDY_SPLITS = Path(os.getenv("BASELINE_SPLITS", HOST_ROOT / ".local/splits.json"))
 SCENARIOS = os.getenv("BASELINE_SCENARIOS", str(HOST_ROOT / "scenarios"))
 URL, MODEL = "http://127.0.0.1:11434", "gemma4:e4b"
-OPTIONS = {"think": False, "reasoning_effort": "none", "temperature": 0.0, "seed": 0}
+OPTIONS: dict[str, bool | str | float | int] = {
+    "think": False,
+    "reasoning_effort": "none",
+    "temperature": 0.0,
+    "seed": 0,
+}
+
+
+class StudyModel(Protocol):
+    itemize_prompt: str
+    stats: dict[str, int]
+
+    def configure_library(
+        self,
+        library: Mapping[str, Scenario],
+        *,
+        include_examples: bool = True,
+        unsupported: Sequence[tuple[str, str]] = (),
+        grounded: bool = False,
+    ) -> None: ...
+
+    def itemize(self, request: str) -> list[str]: ...
+
+
+class CacheRow(TypedDict):
+    intents: list[str]
+    failed: bool
+    ms: float
+
+
+class Cache(TypedDict):
+    model: str
+    options: dict[str, bool | str | float | int]
+    prompt_sha256: str
+    prompt: str
+    wall_seconds: float
+    rows: dict[str, CacheRow]
 
 
 def load_cases(extra: tuple[str, ...] = ()) -> list[str]:
@@ -43,6 +85,7 @@ def load_cases(extra: tuple[str, ...] = ()) -> list[str]:
     mods = {}
     for name in ("cases", "cases_holdout", "typos", "cases_typos", *extra):
         spec = importlib.util.spec_from_file_location(f"_splitcases.{name}", HERE / f"{name}.py")
+        assert spec is not None and spec.loader is not None
         mod = importlib.util.module_from_spec(spec)
         sys.modules[spec.name] = mod
         spec.loader.exec_module(mod)
@@ -103,8 +146,12 @@ def main() -> None:
         parser.error("--set needs --sample N")
     library = load_library(SCENARIOS)
 
-    def model() -> LocalLLM:
-        llm = LocalLLM(OpenAICompatBackend(URL, MODEL, timeout=300.0, extra=dict(OPTIONS)))
+    def model() -> StudyModel:
+        # The study checkout extends LocalLLM with its library-specific prompt.
+        llm = cast(
+            StudyModel,
+            LocalLLM(OpenAICompatBackend(URL, MODEL, timeout=300.0, extra=dict(OPTIONS))),
+        )
         llm.configure_library(library, include_examples=True, unsupported=[], grounded=True)
         return llm
 
@@ -123,7 +170,7 @@ def main() -> None:
 
     if args.check_prompt:
         return
-    data = {
+    data: Cache = {
         "model": MODEL,
         "options": OPTIONS,
         "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest(),
@@ -132,7 +179,7 @@ def main() -> None:
         "rows": {},
     }
     if (args.resume or args.set) and OUT.exists():
-        data = json.loads(OUT.read_text(encoding="utf-8"))
+        data = cast(Cache, json.loads(OUT.read_text(encoding="utf-8")))
     if args.set:
         if data["prompt_sha256"] != hashlib.sha256(prompt.encode()).hexdigest():
             sys.exit("prompt differs from the stored recording; not appending")
@@ -146,7 +193,7 @@ def main() -> None:
     texts = [t for t in dict.fromkeys(wanted) if t not in data["rows"]]
     print(f"{len(texts)} requests to record")
 
-    def one(text: str):
+    def one(text: str) -> tuple[str, CacheRow]:
         llm = model()
         t0 = time.perf_counter()
         intents = llm.itemize(text)

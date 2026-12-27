@@ -2,11 +2,23 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, Literal, Protocol
+
+from checks import present
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator, Sequence
+
+    from clew.planning import Plan
+    from clew.plugins import JudgeBatch
+
+
 import csv
 from copy import copy
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
@@ -21,6 +33,7 @@ from clew import (
     RankingConfig,
     Step,
 )
+from clew.plugins import GapFiller, Itemizer, Judge
 from clew.session import Session
 from clew.vocabulary import default_vocabulary
 
@@ -73,11 +86,11 @@ PROJECTS = (
 class Driver:
     """Operate the targets in the layouts, independently of the planner's predicted facts."""
 
-    def __init__(self, project: Project, start: str):
+    def __init__(self, project: Project, start: str) -> None:
         self.project = project
         self.selected = start
         self.data = dict.fromkeys(project.records, "initial")
-        self.actions = []
+        self.actions: list[tuple[str, str]] = []
 
     def observe(self) -> ObservedState:
         kind, field = self.project.kind, self.project.field
@@ -110,6 +123,10 @@ class Driver:
             self.actions.append((self.selected, "read"))
 
 
+class Reasoner(Itemizer, Judge, Protocol):
+    """A host plugin providing both itemization and judging."""
+
+
 @dataclass(frozen=True)
 class Case:
     project: Project
@@ -119,14 +136,16 @@ class Case:
     result: str
     request: str
 
-    def run(self, *, splitter=None) -> bool:
+    def run(self, *, splitter: Reasoner | None = None) -> bool:
         """Return whether an automatic plan worked. An incorrect proposal always fails."""
         driver = Driver(self.project, self.start)
         planner = self.project.planner
         if splitter:
             planner = copy(planner)
             planner.itemizer = planner.judge = splitter
-        session = Session(planner, PlanTracker(driver, library=planner.lib), filler=None)
+        session = Session(
+            planner, PlanTracker(driver, library=planner.lib), filler=Mock(spec=GapFiller)
+        )
         expected = driver.data.copy()
         proposal = session.propose(self.request)
         plan = proposal.plan
@@ -142,7 +161,7 @@ class Case:
         answers = [s.answer for s in plan.steps if s.answer]
         assert answers == ([self.project.display] if self.result == "read" else [])
         session.approve()
-        assert session.state.status is PlanStatus.DONE, session.state
+        assert present(session.state).status is PlanStatus.DONE, session.state
         self.check_result(driver)
         return True
 
@@ -158,14 +177,14 @@ class Case:
         assert driver.actions == actions
         assert driver.selected == self.target and driver.data == expected
 
-    def check_refusal(self, plan) -> None:
+    def check_refusal(self, plan: Plan) -> None:
         withdrawn = self.case == "mixer-46"
         assert plan.cancelled == withdrawn, self.request
         assert plan.path == ([] if withdrawn else ["GAP"]), self.request
         assert not plan.bindings
 
 
-def load_cases():
+def load_cases() -> Iterator[Case]:
     for project in PROJECTS:
         with (ROOT / project.name / "requests.tsv").open(encoding="utf-8", newline="") as f:
             for row in csv.DictReader(f, delimiter="\t"):
@@ -176,7 +195,7 @@ CASES = tuple(load_cases())
 AUTOMATIC = frozenset((ROOT / "automatic.txt").read_text(encoding="utf-8").split())
 
 
-def test_case_inventory():
+def test_case_inventory() -> None:
     """Preserve balanced project coverage and distinct outcome requests."""
     assert len({c.case for c in CASES}) == len({c.request for c in CASES}) == 192
     assert len(AUTOMATIC) >= 80
@@ -192,7 +211,7 @@ def test_case_inventory():
 
 
 @pytest.mark.parametrize("case", CASES, ids=lambda case: case.case)
-def test_outcome_project(case):
+def test_outcome_project(case: Case) -> None:
     """Keep the previously automated project requests working."""
     success = case.run()
     if case.case in AUTOMATIC:
@@ -202,21 +221,21 @@ def test_outcome_project(case):
 class Echo:
     """Reproduce the accidental authorization that a literal split used to allow."""
 
-    def itemize(self, text):
+    def itemize(self, text: str) -> list[str]:
         return [text]
 
-    def judge(self, text, candidates):
+    def judge(self, text: str, candidates: Sequence[Sequence[Step]]) -> list[int]:
         return [0]
 
 
 @pytest.mark.parametrize("case", CASES, ids=lambda case: case.case)
-def test_installing_a_splitter_never_weakens_record_or_action_checks(case):
+def test_installing_a_splitter_never_weakens_record_or_action_checks(case: Case) -> None:
     """Preserve record and action checks when an itemizer is installed."""
     assert case.run(splitter=Echo()) == case.run()
 
 
 @pytest.mark.parametrize("case", [c for c in CASES if c.result == "-"], ids=lambda c: c.case)
-def test_unverified_action_cannot_be_authorized_by_a_splitter_alone(case):
+def test_unverified_action_cannot_be_authorized_by_a_splitter_alone(case: Case) -> None:
     """Prevent a literal split from authorizing an unverified action."""
     planner = copy(case.project.planner)
     planner.itemizer = planner.judge = Echo()
@@ -226,16 +245,18 @@ def test_unverified_action_cannot_be_authorized_by_a_splitter_alone(case):
 
 
 @pytest.mark.parametrize("case", [c for c in CASES if c.result == "-"], ids=lambda c: c.case)
-def test_reject_conflicting_changes_before_judging(case):
+def test_reject_conflicting_changes_before_judging(case: Case) -> None:
     """Reject contradictory changes before involving a judge."""
+
     class AcceptEverything:
-        def judge_batch(self, batch):
+        def judge_batch(self, batch: JudgeBatch) -> list[int]:
             return [0] * len(batch.questions)
 
     planner = copy(case.project.planner)
     planner.batch_judge = AcceptEverything()
     state = Driver(case.project, case.start).observe()
-    for mode in ("batched", "ai"):
+    modes: tuple[Literal["batched", "ai"], ...] = ("batched", "ai")
+    for mode in modes:
         plan = planner.plan_request(case.request, state, matching=mode)
         case.check_refusal(plan)
         assert not plan.batch_called, case.request

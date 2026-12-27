@@ -1,4 +1,11 @@
 """Exercise the experimental grammar without a UI, an index or a model."""
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from benchmarks.splitter.fast_path.routes import Goal
+
 
 import pytest
 
@@ -6,7 +13,7 @@ from .interpret import frame_answer, interpret
 from .routes import FRAMES, NOTES
 
 
-def one(text):
+def one(text: str) -> Goal:
     choices, stage = interpret(text, {})
     assert stage == "matched" and len(choices) == 1
     return choices[0][0]
@@ -21,7 +28,7 @@ def one(text):
         "What feedback does the latest version have?",
     ],
 )
-def test_notes_with_an_owner(text):
+def test_notes_with_an_owner(text: str) -> None:
     """Resolve whose notes the user wants to inspect."""
     goal = one(text)
     assert goal.name == NOTES and goal.latest and not goal.body
@@ -35,14 +42,14 @@ def test_notes_with_an_owner(text):
         "Post a review note: 'Keep A AND B, then fade.'",
     ],
 )
-def test_note_payload(text):
+def test_note_payload(text: str) -> None:
     """Preserve the requested note content when extracting the action."""
     goal = one(text)
     assert goal.name == "write-note" and not goal.latest
     assert goal.body == "Keep A AND B, then fade."
 
 
-def test_quoted_text_does_not_choose_the_target_or_cancel_the_action():
+def test_quoted_text_does_not_choose_the_target_or_cancel_the_action() -> None:
     """Keep quoted instructions from changing the destination or cancelling a write."""
     goal = one('Add a comment to the selected take saying "No, use latest sh0040."')
     assert goal.body == "No, use latest sh0040."
@@ -59,13 +66,13 @@ def test_quoted_text_does_not_choose_the_target_or_cancel_the_action():
         ("Show me the first and last frames of this shot.", "range"),
     ],
 )
-def test_frame_kind(request_text, kind):
+def test_frame_kind(request_text: str, kind: str) -> None:
     """Distinguish requests for frame bounds, ranges and counts."""
     goal = one(request_text)
     assert goal.name == FRAMES and goal.answer == kind
 
 
-def test_frame_numbering():
+def test_frame_numbering() -> None:
     """Count both endpoint frames and reject inverted ranges."""
     assert frame_answer("first", 1001, 1008) == 1001
     assert frame_answer("last", 1001, 1008) == 1008
@@ -101,12 +108,12 @@ def test_frame_numbering():
         'Write a note on the current latest version saying "Keep it."',
     ],
 )
-def test_no_partial_requests(text):
+def test_no_partial_requests(text: str) -> None:
     """Avoid acting on only the supported part of a request."""
     assert not interpret(text, {})[0]
 
 
-def test_newlines_preserve_order():
+def test_newlines_preserve_order() -> None:
     """Respect the order of commands separated by newlines."""
     choices, _ = interpret("Open the latest version\nPlay it. Then check its status.", {})
     assert [options[0].name for options in choices] == [
@@ -116,17 +123,19 @@ def test_newlines_preserve_order():
     ]
 
 
-def test_answer_depends_only_on_the_shown_values():
+def test_answer_depends_only_on_the_shown_values() -> None:
     """Base the answer solely on values visible to the user."""
-    from .accuracy import respond
+    from .accuracy import RunResult, respond
 
-    run = {"done": True, "observed": {"shown": [9, 17], "source": {"count": 0}}}
+    run: RunResult = {"done": True, "observed": {"shown": [9, 17], "source": {"count": 0}}}
     assert respond(run, "count")["reply"] == 9
-    assert "reply" not in respond(dict(run, done=False), "count")
+    stopped = run.copy()
+    stopped["done"] = False
+    assert "reply" not in respond(stopped, "count")
     assert "reply" not in respond({"done": True, "observed": {}}, "count")
 
 
-def test_both_gains_and_losses_count():
+def test_both_gains_and_losses_count() -> None:
     """Report lost successes alongside newly correct answers."""
     from .accuracy import paired
 

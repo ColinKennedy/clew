@@ -1,20 +1,27 @@
 """Warm, rotating wall-clock measurements. End-to-end plays are in ui.py."""
 
+from __future__ import annotations
+
 import argparse
 import gc
 import json
 from collections import defaultdict
+from collections.abc import Iterable
 from math import ceil
 from pathlib import Path
 from statistics import median
 from time import perf_counter_ns
+from typing import TYPE_CHECKING, TypeVar, overload
+
+if TYPE_CHECKING:
+    from .report import Record
 
 from benchmarks.host_fixture import host_module
 
 TRIALS = ("previous", "without_questions", "all", "lean")
 
 
-def stats(samples):
+def stats(samples: Iterable[float]) -> dict[str, int | float]:
     ordered = sorted(samples)
     if not ordered:
         return {}
@@ -25,13 +32,27 @@ def stats(samples):
     }
 
 
-def rotated(group, i):
+_T = TypeVar("_T")
+
+
+@overload
+def rotated(group: tuple[_T, ...], i: int) -> tuple[_T, ...]: ...
+
+
+@overload
+def rotated(group: list[_T], i: int) -> list[_T]: ...
+
+
+def rotated(group: tuple[_T, ...] | list[_T], i: int) -> tuple[_T, ...] | list[_T]:
     i = i % len(group)
+    if isinstance(group, tuple):
+        return group[i:] + group[:i]
     return group[i:] + group[:i]
 
 
-def time_local():
+def time_local() -> object:
     from fast_path_fixtures import study_library
+
     DataService = host_module("data.service").DataService
 
     from ..e2e.pipeline import load_set
@@ -59,7 +80,7 @@ def time_local():
     for model in models.values():
         for request in requests:
             model.match(request, data, SELECTION)
-    raw = {m: defaultdict(list) for m in TRIALS}
+    raw: dict[str, dict[str, list[float]]] = {m: defaultdict(list) for m in TRIALS}
     for i in range(24):
         for j, request in enumerate(rotated(requests, i)):
             for method in rotated(TRIALS, i + j):
@@ -74,8 +95,10 @@ def time_local():
     }
 
 
-def paired_timing(rows, baseline="without_questions"):
-    groups = defaultdict(lambda: defaultdict(lambda: defaultdict(list)))
+def paired_timing(rows: list[Record], baseline: str = "without_questions") -> Record:
+    groups: dict[str, dict[str, dict[tuple[str, str, str], list[float]]]] = defaultdict(
+        lambda: defaultdict(lambda: defaultdict(list))
+    )
     done = {"exact", "satisfied"}
     for row in rows:
         key = (row["group"], row["suite"], row["case"])
@@ -94,7 +117,7 @@ def paired_timing(rows, baseline="without_questions"):
             for name, result in methods.items():
                 for metric in ("ms", "match_ms"):
                     groups[group][name + "_" + metric][key].append(result[metric])
-    output = {}
+    output: Record = {}
     for group, metrics in groups.items():
         output[group] = {}
         for name, by_case in metrics.items():
@@ -116,7 +139,7 @@ def paired_timing(rows, baseline="without_questions"):
     return output
 
 
-def slowdowns(local, wall, baseline="without_questions"):
+def slowdowns(local: Record, wall: Record, baseline: str = "without_questions") -> list[str]:
     flags = []
     for metric, source, old, new, tolerance in (
         ("match", local["matcher_ms"], baseline, "all", 2),

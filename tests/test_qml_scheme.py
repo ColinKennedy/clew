@@ -22,6 +22,13 @@ The API these tests pin:
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from clew.qml import QmlScheme
+    from clew.schemes import SchemeDiagnostic
+
+
 from pathlib import Path
 
 import pytest
@@ -29,7 +36,7 @@ import pytest
 pytest.importorskip("tree_sitter_qmljs", reason="needs clewkit[qtpy]")
 
 
-def _scheme(root: Path, *import_paths: str):
+def _scheme(root: Path, *import_paths: str) -> QmlScheme:
     from clew.qml import QmlScheme
 
     return QmlScheme(root, import_paths=import_paths)
@@ -42,7 +49,7 @@ def _write(root: Path, files: dict[str, str]) -> None:
         path.write_text(text, encoding="utf-8")
 
 
-def _errors(diagnostics) -> list:
+def _errors(diagnostics: list[SchemeDiagnostic]) -> list[SchemeDiagnostic]:
     return [d for d in diagnostics if d.severity == "error"]
 
 
@@ -240,7 +247,9 @@ def test_no_git_repository_is_needed_or_consulted(app: Path) -> None:
     assert _scheme(app).check("qml:qml/Panels.qml#shot_list") == []
 
 
-def test_path_cannot_escape_the_project_root(app: Path, tmp_path_factory) -> None:
+def test_path_cannot_escape_the_project_root(
+    app: Path, tmp_path_factory: pytest.TempPathFactory
+) -> None:
     """Reject references that leave the declared project directory."""
     outside = tmp_path_factory.mktemp("outside")
     _write(outside, {"Evil.qml": 'import QtQuick\nItem { Item { objectName: "w" } }\n'})
@@ -544,7 +553,7 @@ def test_plain_widget_ids_are_not_treated_as_schemes() -> None:
 def test_widget_elements_lists_declared_and_inherited_names(app: Path) -> None:
     """Expose both local and inherited elements for widget discovery."""
     scheme = _scheme(app)
-    assert scheme.widget_elements("qml/Panels.qml", "shot_list") == {"row", "filter"}
+    assert scheme.widget_elements("qml/Panels.qml", "shot_list") == frozenset({"row", "filter"})
     assert scheme.widget_elements("qml/Panels.qml", "shot_list", inherited=False) == frozenset()
     assert scheme.widget_elements("qml/Panels.qml", "nope") is None
     assert scheme.widget_elements("qml/Gone.qml", "x") is None

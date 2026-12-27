@@ -1,10 +1,23 @@
 """Time the reported sentence from chat.send to turnFinished on a fresh QML screen."""
 
+from __future__ import annotations
+
 import argparse
 import json
 import os
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING, Never, Protocol, TypedDict, cast
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Collection
+
+    from latency import Version
+    from PySide6.QtWidgets import QApplication
+
+    from clew.model import Fact, ObservedState, Pin
+    from clew.plugins import GapFillResult
+    from clew.tracking import TrackerState
 from tempfile import TemporaryDirectory
 from time import perf_counter
 
@@ -22,7 +35,22 @@ from .report import stats
 REQUEST = "I want you to pick a shot, any shot, and open its latest version"
 
 
-def trial(app, index, kind):
+class InstrumentedFiller(Protocol):
+    choose: Callable[[str, str, ObservedState], dict[str, str] | None]
+    fill: Callable[[Collection[Fact], str, Collection[Pin]], GapFillResult]
+
+
+class ChatRow(TypedDict):
+    driver: str
+    selection: dict[str, str]
+    choices: list[tuple[str, str]]
+    model_calls: int
+    plan_ms: float
+    actions_ms: float
+    wall_ms: float
+
+
+def trial(app: QApplication, index: Path, kind: str) -> ChatRow:
     case = Case("delegated shot", REQUEST, (), (), start("empty"))
     agent = [sys.executable, "-m", f"{package_name()}.acp.fake_agent"]
     shell, _, runtime = latency._make(app, case, agent, None)
@@ -30,21 +58,25 @@ def trial(app, index, kind):
         runtime.enable_clew(agent, SCENARIOS, index, kind)
         assert not runtime.ui.selection
         session = runtime.hybrid.session
-        calls, choices, done = [], [], []
-        plans, actions = [], []
-        choose = session.filler.choose
+        calls: list[str] = []
+        choices: list[tuple[str, str]] = []
+        done: list[tuple[str, float]] = []
+        plans: list[float] = []
+        actions: list[float] = []
+        filler = cast(InstrumentedFiller, session.filler)
+        choose = filler.choose
 
-        def block(*args, **kwargs):
+        def block(*args: object, **kwargs: object) -> Never:
             calls.append("unexpected model call")
             raise AssertionError(calls[-1])
 
-        def select(slot, intent, state):
+        def select(slot: str, intent: str, state: ObservedState) -> dict[str, str] | None:
             choices.append((slot, intent))
             return choose(slot, intent, state)
 
         runtime.reasoner.itemize = runtime.reasoner.judge = runtime.reasoner.ask = block
-        runtime.hybrid.delegate = session.filler.fill = block
-        session.filler.choose = select
+        runtime.hybrid.delegate = filler.fill = block
+        filler.choose = select
         latency._wrap_timing(session.planner, "plan_request", plans)
         latency._wrap_timing(session.tracker.driver, "execute", actions)
         runtime.chat.turnFinished.connect(lambda reason: done.append((reason, perf_counter())))
@@ -54,16 +86,20 @@ def trial(app, index, kind):
             raise TimeoutError(kind)
         reason, end = done[0]
         selected = dict(runtime.ui.selection)
-        assert reason == "end_turn" and session.state.status is PlanStatus.DONE
+        state = cast("TrackerState", session.state)
+        assert reason == "end_turn" and state.status is PlanStatus.DONE
         assert choices == [("shot", "pick a shot")] and not calls
         assert len(plans) == 1 and len(actions) == 3
-        assert session.state.path == [
+        assert state.path == [
             "open_shot/pick-project",
             "open_shot/pick-shot",
             "review_version/open-latest",
         ]
         assert runtime.ui.data.shot(selected["shot"]).project_id == selected["project"]
-        assert runtime.ui.data.latest_shot_version(selected["shot"]).id == selected["version"]
+        assert (
+            cast("Version", runtime.ui.data.latest_shot_version(selected["shot"])).id
+            == selected["version"]
+        )
         return dict(
             driver=kind,
             selection=selected,
@@ -78,7 +114,7 @@ def trial(app, index, kind):
         app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--repeats", type=int, default=11)

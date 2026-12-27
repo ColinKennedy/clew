@@ -6,7 +6,9 @@ import importlib
 import pkgutil
 import re
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
+from typing import TypeGuard, cast
 
 from . import splitters as _pkg
 from .cases import Case
@@ -68,7 +70,7 @@ def load_cases(name: str) -> list[Case]:
     }
     if name not in table:
         raise ValueError(f"unknown set {name!r}; choose from {', '.join(SET_NAMES)}")
-    return getattr(cases_typos, table[name])
+    return cast(list[Case], getattr(cases_typos, table[name]))
 
 
 def level_order(cases: list[Case]) -> list[str]:
@@ -94,14 +96,14 @@ def no_answers(results: list[Result]) -> int:
     return sum(1 for r in results if r.error and r.error.startswith("KeyError"))
 
 
-def discover() -> dict[str, object]:
+def discover() -> dict[str, Callable[[str], object]]:
     """Every module in splitters/ that defines a callable `split`.
 
     A module whose optional dependency is missing sets `SKIP_REASON` to a string; it is left
     out and recorded in SKIPPED. A module that sets `MEASURED_ONLY = True` (the recorded
     baseline) is scored but exempt from the hard rules in test_splitters.
     """
-    out = {}
+    out: dict[str, Callable[[str], object]] = {}
     for info in pkgutil.iter_modules(_pkg.__path__):
         mod = importlib.import_module(f"{_pkg.__name__}.{info.name}")
         if getattr(mod, "SKIP_REASON", None):
@@ -125,7 +127,7 @@ class Result:
     deterministic: bool
 
 
-def run(split, cases: list[Case]) -> list[Result]:
+def run(split: Callable[[str], object], cases: list[Case]) -> list[Result]:
     results = []
     for case in cases:
         error = None
@@ -144,7 +146,7 @@ def run(split, cases: list[Case]) -> list[Result]:
     return results
 
 
-def valid_shape(got) -> bool:
+def valid_shape(got: object) -> TypeGuard[list[str] | None]:
     return got is None or (isinstance(got, list) and all(isinstance(s, str) for s in got))
 
 
@@ -184,8 +186,8 @@ def ids_kept(r: Result) -> bool | None:
 
 
 def _rate(flags: list[bool | None]) -> float | None:
-    flags = [f for f in flags if f is not None]
-    return sum(flags) / len(flags) if flags else None
+    present = [f for f in flags if f is not None]
+    return sum(present) / len(present) if present else None
 
 
 def _pct(values: list[float], q: float) -> float:
@@ -195,7 +197,7 @@ def _pct(values: list[float], q: float) -> float:
     return s[min(len(s) - 1, round(q * (len(s) - 1)))]
 
 
-def _summ(rs: list[Result]) -> dict:
+def _summ(rs: list[Result]) -> dict[str, int | float | None]:
     ms = [r.ms for r in rs]
     return {
         "n": len(rs),
@@ -210,15 +212,15 @@ def _summ(rs: list[Result]) -> dict:
     }
 
 
-def score(results: list[Result]) -> dict:
+def score(results: list[Result]) -> dict[str | int, dict[str, int | float | None]]:
     """{'total': {...}, 0: {...}, ..., 4: {...}}"""
-    out = {"total": _summ(results)}
+    out: dict[str | int, dict[str, int | float | None]] = {"total": _summ(results)}
     for tier in sorted({r.case.tier for r in results}):
         out[tier] = _summ([r for r in results if r.case.tier == tier])
     return out
 
 
-def failures(results: list[Result], limit: int | None = None) -> list[dict]:
+def failures(results: list[Result], limit: int | None = None) -> list[dict[str, object]]:
     bad = [r for r in results if not is_exact(r)]
     if limit is not None:
         bad = bad[:limit]

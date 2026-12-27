@@ -8,12 +8,14 @@ import csv
 import os
 from collections import Counter, defaultdict
 from dataclasses import replace
+from unittest.mock import Mock
 
 import pytest
 
 from clew import Planner, PlanStatus, PlanTracker, SearchIndex
 from clew._nearest import prepare
 from clew.index import EXAMPLE_MODEL, Embedder, ExampleVectors
+from clew.plugins import GapFiller
 from clew.session import Session
 from test_outcome_projects import CASES, PROJECTS, ROOT, Case, Driver
 
@@ -32,7 +34,9 @@ for _app, _request in _table("korean-refused.txt"):
 def _outcome(planner: Planner, case: Case) -> str:
     """How a request ended: "ran right", "asked right", "ran wrong", "asked wrong" or "refused"."""
     driver = Driver(case.project, case.start)
-    session = Session(planner, PlanTracker(driver, library=planner.lib), filler=None)
+    session = Session(
+        planner, PlanTracker(driver, library=planner.lib), filler=Mock(spec=GapFiller)
+    )
     plan = session.propose(REQUESTS[case.case]).plan
     if plan.gaps or not plan.steps:
         return "refused"
@@ -65,19 +69,23 @@ def _ask_all(vectors: ExampleVectors | None = None) -> tuple[Counter[str], str]:
     for project in PROJECTS:
         base = project.planner
         config = replace(
-            base.config, refused_requests=tuple(REFUSED[project.name]),
+            base.config,
+            refused_requests=tuple(REFUSED[project.name]),
             example_model=vectors.embedder.model_name if vectors else None,
         )
         if vectors:
             assert prepare(base.lib.scenarios, config, vectors, REQUESTS.values())
         planners[project.name] = Planner(
-            base.lib.scenarios, SearchIndex.build(base.lib.scenarios, examples=vectors), config,
+            base.lib.scenarios,
+            SearchIndex.build(base.lib.scenarios, examples=vectors),
+            config,
             resolve_phrase=base.resolve_phrase,
         )
     results = {case.case: _outcome(planners[case.project.name], case) for case in CASES}
     outcomes = Counter(results.values())
     summary = f"{dict(outcomes)} " + "; ".join(
-        f"{case} {REQUESTS[case]}: {result}" for case, result in results.items()
+        f"{case} {REQUESTS[case]}: {result}"
+        for case, result in results.items()
         if result.endswith("wrong")
     )
     print(summary)

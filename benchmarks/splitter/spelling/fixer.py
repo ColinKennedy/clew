@@ -17,9 +17,11 @@ from __future__ import annotations
 import os
 import re
 import sys
+from collections.abc import Iterable
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from benchmarks.host_fixture import HOST_ROOT, host_module
 
@@ -96,7 +98,7 @@ def _deletes(word: str, depth: int) -> set[str]:
 class _Index:
     """Deletion index (SymSpell style): finds every word within `depth` edits quickly."""
 
-    def __init__(self, words, depth: int) -> None:
+    def __init__(self, words: Iterable[str], depth: int) -> None:
         self.depth = depth
         self.words = frozenset(words)
         self._map: dict[str, list[str]] = {}
@@ -120,7 +122,7 @@ def library_vocabulary(
     """(words lowercased, identifiers) of every scenario in the library."""
     from clew.loader import load_library
 
-    texts: list[str] = []
+    texts: list[str | None] = []
     names: list[str] = []
     for key, scenario in load_library(directory).items():
         names += [key, scenario.name]
@@ -139,7 +141,9 @@ def library_vocabulary(
     return _split_tokens(texts, names)
 
 
-def _split_tokens(texts, words_only=()) -> tuple[set[str], dict[str, str]]:
+def _split_tokens(
+    texts: Iterable[str | None], words_only: Iterable[str | None] = ()
+) -> tuple[set[str], dict[str, str]]:
     """(words lowercased, {lowercase: as-typed} identifiers). `words_only` texts contribute
     words only."""
     words: set[str] = set()
@@ -219,8 +223,8 @@ class Fixer:
         lang: LanguagePack = ENGLISH,
         scenarios: Path | str | None = DEFAULT_SCENARIOS,
         app_src: Path | str | None = DEFAULT_APP_SRC,
-        extra_words=(),
-        extra_ids=(),
+        extra_words: Iterable[str] = (),
+        extra_ids: Iterable[str] = (),
     ) -> None:
         from wordfreq import top_n_list, zipf_frequency
 
@@ -424,7 +428,13 @@ class Fixer:
             len(g) >= 2 and (low.startswith(g) or low.endswith(g)) for g in self.lang.function_words
         )
 
-    def _word(self, text: str, quoted: bool, shouting: bool):
+    def _word(
+        self, text: str, quoted: bool, shouting: bool
+    ) -> (
+        tuple[Literal["keep"]]
+        | tuple[Literal["change"], str]
+        | tuple[Literal["flag"], str, list[str]]
+    ):
         """-> ('keep',) | ('change', replacement) | ('flag', kind, candidates)."""
         lang = self.lang
         low = text.lower()
@@ -524,7 +534,9 @@ class Fixer:
         out.append(text[pos:])
         return Fixed("".join(out), tuple(changes), tuple(sorted(flags)))
 
-    def _join_fragments(self, text, tokens):
+    def _join_fragments(
+        self, text: str, tokens: list[tuple[int, int, str]]
+    ) -> list[tuple[int, int, str, str]]:
         """'clo se' -> 'close': two neighbours, at least one not a word, whose join is a known
         word."""
         found = []

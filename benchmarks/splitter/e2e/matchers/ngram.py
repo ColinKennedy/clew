@@ -5,19 +5,21 @@ still overlap. Accepted if n-gram cosine >= min_ngram or meaning cosine >= min_m
 Strength mixes the n-gram cosine and the normalized meaning cosine (weights w_keyword/w_meaning).
 """
 
+from __future__ import annotations
+
 from typing import ClassVar
 
 import numpy as np
 
-from ._core import Matcher, Pick, run_gates
+from ._core import Matcher, Pick, StepInfo, run_gates
 from ._params import NGRAM
 
 
 class NGram(Matcher):
     name = "ngram"
-    DEFAULTS: ClassVar[dict] = dict(NGRAM)
+    DEFAULTS: ClassVar[dict[str, object]] = dict(NGRAM)
 
-    def _cands(self, intent):
+    def _cands(self, intent: str) -> list[tuple[StepInfo, float]]:
         core, p = self.core, self.p
         g = core.ngram_scores(intent)
         f = core.feat(intent)

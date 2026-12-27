@@ -24,7 +24,10 @@ import sys
 import zipfile
 from pathlib import Path
 
-from host_fixture import HOST_ROOT
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from benchmarks.host_fixture import HOST_ROOT
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent  # the clewkit checkout
@@ -40,9 +43,9 @@ MODELS = [  # (Hugging Face repo, file, license)
 ]
 
 
-def run(cmd: list[str], **kw: object) -> None:
+def run(cmd: list[str]) -> None:
     print("+", " ".join(map(str, cmd)), flush=True)
-    subprocess.run(cmd, check=True, **kw)  # type: ignore[arg-type]
+    subprocess.run(cmd, check=True)
 
 
 def fetch_server(work: Path, flavor: str) -> Path:

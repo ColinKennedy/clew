@@ -1,5 +1,14 @@
 """C9: host-tunable weights, opt-in plots and the model axis."""
 
+from __future__ import annotations
+
+from collections.abc import Sequence
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from clew.evaluation import Case
+
+
 import json
 import sys
 from dataclasses import replace
@@ -92,7 +101,9 @@ def test_labels_are_recorded_on_results_and_cached_traces(
 
 @pytest.mark.parametrize("mode", list(Guidance), ids=str)
 def test_guidance_permutations_keep_grading_the_same(
-    mode: Guidance, planner: Planner, cases_file: Path,
+    mode: Guidance,
+    planner: Planner,
+    cases_file: Path,
 ) -> None:
     """Vary the guidance shown to agents without changing the grading rules."""
     cases_file.write_text(CASES + "    And end-open version_preview\n", encoding="utf-8")
@@ -107,12 +118,13 @@ def test_guidance_permutations_keep_grading_the_same(
         action_tip="action instruction",
         explanation_tip="explanation instruction",
     )
-    received = []
+    received: list[object] = []
 
-    def agent(_case, context):
+    def agent(_case: Case, context: Sequence[object]) -> AgentRun:
         received.extend(context)
         return AgentRun(
-            case.expected, record={
+            case.expected,
+            record={
                 "start": record_state(case.state),
                 "events": [],
                 "end": record_state(ObservedState(visible=frozenset({"version_preview"}))),
@@ -129,32 +141,44 @@ def test_guidance_permutations_keep_grading_the_same(
     assert ("explanation instruction" in encoded) == (mode in (Guidance.EXPLANATION, Guidance.BOTH))
 
 
-def test_outcome_is_optional_and_route_is_checked_independently():
+def test_outcome_is_optional_and_route_is_checked_independently() -> None:
     """Grade the route independently when no end state is specified."""
     route = ("open/notes",)
     start = record_state(ObservedState())
     extra = record_state(ObservedState(visible=frozenset({"job_monitor"})))
     end = record_state(
         ObservedState(
-            visible=frozenset({"notes"}), facts=frozenset({Fact.of("selected", version="v003")}),
+            visible=frozenset({"notes"}),
+            facts=frozenset({Fact.of("selected", version="v003")}),
         )
     )
     record: RunRecord = {
-        "start": start, "end": end,
+        "start": start,
+        "end": end,
         "events": [{"action": "show", "target": "job_monitor", "ok": True, "after": extra}],
     }
     expected_end = ExpectedEnd(
-        open=frozenset({"notes"}), facts=frozenset({Fact.of("selected", version="*")}),
+        open=frozenset({"notes"}),
+        facts=frozenset({Fact.of("selected", version="*")}),
     )
     grade = grade_run(
-        route, route, record, threshold=0.75, expected_end=expected_end, allowed_widgets={"notes"},
+        route,
+        route,
+        record,
+        threshold=0.75,
+        expected_end=expected_end,
+        allowed_widgets={"notes"},
     )
     assert grade["end_state_ok"] and grade["route_score"] == 0.5
     assert grade["off_route_events"] == [0] and not grade["passed"]
     no_end = grade_run(route, route, record, threshold=0.5, allowed_widgets={"notes"})
     assert no_end["end_state_ok"] is None and no_end["passed"]
     wrong_end = grade_run(
-        route, route, {**record, "end": start}, threshold=0, expected_end=expected_end,
+        route,
+        route,
+        {**record, "end": start},
+        threshold=0,
+        expected_end=expected_end,
     )
     assert wrong_end["end_state_ok"] is False and not wrong_end["passed"]
     assert not grade_run(route, route, None, threshold=0, expected_end=expected_end)["passed"]
@@ -166,12 +190,18 @@ def test_cli_grades_a_saved_record(planner: Planner, cases_file: Path, tmp_path:
     [case] = load_cases(cases_file)
     source = tmp_path / "run.json"
     target = tmp_path / "graded.json"
-    rows = evaluate([case], planner, agent=lambda *_: AgentRun(
-        case.expected, record={
-            "start": record_state(case.state), "events": [],
-            "end": record_state(ObservedState(visible=frozenset({"version_preview"}))),
-        },
-    ))
+    rows = evaluate(
+        [case],
+        planner,
+        agent=lambda *_: AgentRun(
+            case.expected,
+            record={
+                "start": record_state(case.state),
+                "events": [],
+                "end": record_state(ObservedState(visible=frozenset({"version_preview"}))),
+            },
+        ),
+    )
     source.write_text(json.dumps(rows), encoding="utf-8")
     args = [
         "grade",
@@ -262,8 +292,8 @@ def test_cli_evaluate_label_and_grid_sweep(
 @pytest.fixture
 def no_matplotlib(monkeypatch: pytest.MonkeyPatch) -> None:
     for name in [m for m in sys.modules if m == "matplotlib" or m.startswith("matplotlib.")]:
-        monkeypatch.setitem(sys.modules, name, None)  # type: ignore[arg-type]
-    monkeypatch.setitem(sys.modules, "matplotlib", None)  # type: ignore[arg-type]
+        monkeypatch.setitem(sys.modules, name, None)
+    monkeypatch.setitem(sys.modules, "matplotlib", None)
 
 
 @pytest.mark.usefixtures("no_matplotlib")

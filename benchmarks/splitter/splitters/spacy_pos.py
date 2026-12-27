@@ -12,6 +12,12 @@ verbless correction is swapped in. Output is sliced from the original text.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+
 import re
 from functools import lru_cache
 
@@ -97,7 +103,7 @@ else:
         re.compile(r"^[A-Z]{3,}$"),
     )
 
-    def _trim(text: str, s: int, e: int):
+    def _trim(text: str, s: int, e: int) -> tuple[int, int, list[str]]:
         """Trim filler/joiners/punctuation; return (s, e, markers). Markers: drop, repl, neg."""
         marks: list[str] = []
         while True:
@@ -135,7 +141,7 @@ else:
                 continue
             return s, e, marks
 
-    def _pieces(text: str):
+    def _pieces(text: str) -> Iterator[tuple[int, int]]:
         """Yield (start, end) spans: lines -> list markers -> punctuation -> joiners (tagger)."""
         pos = 0
         for line in text.split("\n"):
@@ -161,7 +167,7 @@ else:
                     last = pm.end()
                 yield from _joiner_split(text, last, b)
 
-    def _joiner_split(text: str, a: int, b: int):
+    def _joiner_split(text: str, a: int, b: int) -> Iterator[tuple[int, int]]:
         cut = a
         lead = _trim(text, a, b)[0]  # leading filler such as "go ahead and" is not a joiner
         for m in _JOIN_SCAN.finditer(text, lead, b):

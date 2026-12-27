@@ -1,7 +1,11 @@
 """The turn classifier is an optional AI slot; without it a message during a plan is a detour."""
 
-from types import SimpleNamespace
+from __future__ import annotations
 
+from types import SimpleNamespace
+from typing import cast
+
+from clew import Planner, Scenario, SearchIndex, Step
 from clew.model import ObservedState
 from clew.planning import Plan
 from clew.plugins import TurnClassifier
@@ -10,37 +14,41 @@ from clew.tracking import PlanTracker
 
 
 class Recorder:
-    def __init__(self, answer):
+    def __init__(self, answer: Turn | RuntimeError | str) -> None:
         self.answer = answer
-        self.calls = []
+        self.calls: list[tuple[str, str]] = []
 
-    def classify(self, message, plan):
+    def classify(self, message: str, plan: str) -> Turn:
         self.calls.append((message, plan))
         if isinstance(self.answer, Exception):
             raise self.answer
-        return self.answer
+        return cast(Turn, self.answer)
 
 
-def make(classifier=None):
+def make(classifier: Recorder | None = None) -> Session:
+    library = {"example": Scenario("example", (Step("open", action="Open it"),))}
     driver = SimpleNamespace(observe=ObservedState)
     session = Session(
-        SimpleNamespace(), PlanTracker(driver), SimpleNamespace(), classifier=classifier
+        Planner(library, SearchIndex.build(library)),
+        PlanTracker(driver),
+        SimpleNamespace(),
+        classifier=classifier,
     )
     session.start_plan(Plan(("open it", "read it"), (), 0))
     return session
 
 
-def test_protocol_is_runtime_checkable():
+def test_protocol_is_runtime_checkable() -> None:
     """Allow runtime checks for the classifier plugin contract."""
     assert isinstance(Recorder(Turn.RESUME), TurnClassifier)
 
 
-def test_no_classifier_means_detour():
+def test_no_classifier_means_detour() -> None:
     """Treat an unclassified turn as a detour so progress is preserved."""
     assert make().classify("what's the weather?") is Turn.DETOUR
 
 
-def test_classifier_answer_is_used_with_the_active_plan():
+def test_classifier_answer_is_used_with_the_active_plan() -> None:
     """Use the active plan when applying the classifier's decision."""
     classifier = Recorder(Turn.RESUME)
     session = make(classifier)
@@ -48,7 +56,7 @@ def test_classifier_answer_is_used_with_the_active_plan():
     assert classifier.calls == [("back to it", "open it → read it")]
 
 
-def test_failing_or_invalid_classifier_falls_back_to_detour():
+def test_failing_or_invalid_classifier_falls_back_to_detour() -> None:
     """Pause safely when classification fails or returns an unknown label."""
     assert make(Recorder(RuntimeError("model down"))).classify("x") is Turn.DETOUR
     assert make(Recorder("resume")).classify("x") is Turn.DETOUR  # a plain string is not a Turn

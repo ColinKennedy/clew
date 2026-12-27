@@ -1,30 +1,43 @@
 """Experiment with withholding unpromising AI splits. No change to shipped matching."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, TypedDict, Unpack
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from clew.config import Matching
+    from clew.model import ObservedState, Step
+    from clew.planning import Plan
+
+
 from copy import copy
 from dataclasses import replace
 from functools import cached_property
 
 from clew import Planner
+from clew._phrase_text import ENDINGS as _ENDINGS
+from clew._phrase_text import PREFIXES as _PREFIXES
+from clew._phrase_text import PROTECTED as _PROTECTED
+from clew._phrase_text import literals as _literals
+from clew._phrase_text import tokens as _tokens
+from clew._phrase_text import trim as _trim
 from clew.index import tokenize
-from clew.phrases import (
-    _ENDINGS,
-    _PREFIXES,
-    _PROTECTED,
-    PhraseIndex,
-    _literals,
-    _only_added_words,
-    _tokens,
-    _trigrams,
-    _trim,
-    split_clauses,
-)
+from clew.phrases import PhraseIndex, _only_added_words, _trigrams, split_clauses
 
 
-def terms(words):
+class PlanningOptions(TypedDict, total=False):
+    trace: bool
+    ui_preferences: Sequence[str] | None
+    matching: Matching
+
+
+def terms(words: list[str]) -> set[str]:
     return set(tokenize(" ".join(w for w in words if w.casefold() not in _PROTECTED)))
 
 
-def trim(tokens):
+def trim(tokens: list[str]) -> list[str]:
     return _trim(_trim(tokens, _PREFIXES, start=True), _ENDINGS, start=False)
 
 
@@ -33,7 +46,7 @@ class SplitCheck:
 
     called = False
 
-    def itemize(self, request):
+    def itemize(self, request: str) -> list[str]:
         self.called = True
         return []
 
@@ -46,18 +59,18 @@ class SelectivePlanner(Planner):
     """
 
     @cached_property
-    def _phrase_index(self):
+    def _phrase_index(self) -> PhraseIndex:
         # Keep the recorded experiment on its original literal and phrase search.
         return PhraseIndex(self.lib.steps, self.text_slots)
 
     @cached_property
-    def vocabulary(self):
+    def vocabulary(self) -> dict[str, set[str]]:
         return {
             "/".join(key): terms(" ".join((*s.phrases, s.action or "", s.look or "")).split())
             for key, s in self.lib.steps.items()
         }
 
-    def evidence(self, request, state):
+    def evidence(self, request: str, state: ObservedState) -> bool:
         ranked = self._rank_steps(request, state)
         if not ranked:
             return False
@@ -80,24 +93,31 @@ class SelectivePlanner(Planner):
             return False
         grams = _trigrams(request)
         similar = False
+        assert self._phrases is not None
         for ref, phrase, other in self._phrases._examples.get(_literals(tokens), ()):
             # An extra condition or negation must not disappear in the split.
             example = phrase.split()
             if ref in ranked and len(words) > len(example) and _only_added_words(words, example):
                 return False
-            if len(grams & other) ** 2 >= 0.4 ** 2 * len(grams) * len(other):
+            if len(grams & other) ** 2 >= 0.4**2 * len(grams) * len(other):
                 similar = True
         return similar
 
-    def allows(self, request, plan):
+    def allows(self, request: str, plan: Plan) -> bool:
         return True
 
-    def fallback(self, request, state, **kwargs):
+    def fallback(
+        self, request: str, state: ObservedState, **kwargs: Unpack[PlanningOptions]
+    ) -> Plan | None:
         return super().plan_request(request, state, **kwargs)
 
-    def plan_request(self, request, state, **kwargs):
+    def plan_request(
+        self, request: str, state: ObservedState, **kwargs: Unpack[PlanningOptions]
+    ) -> Plan:
         if (
-            self.itemizer is None or self._phrases is None or kwargs.get("ui_preferences")
+            self.itemizer is None
+            or self._phrases is None
+            or kwargs.get("ui_preferences")
             or kwargs.get("matching", "classic") != "classic"
         ):
             return super().plan_request(request, state, **kwargs)
@@ -120,16 +140,17 @@ class ReorderedPlanner(SelectivePlanner):
     """Also give classic requests with the same leading word and same search terms."""
 
     @cached_property
-    def signatures(self):
+    def signatures(self) -> dict[str, set[tuple[str, tuple[str, ...]]]]:
         return {
             "/".join(key): {
                 (phrase.split()[0].casefold(), tuple(sorted(tokenize(phrase))))
-                for phrase in step.phrases if phrase.split() and "<" not in phrase
+                for phrase in step.phrases
+                if phrase.split() and "<" not in phrase
             }
             for key, step in self.lib.steps.items()
         }
 
-    def evidence(self, request, state):
+    def evidence(self, request: str, state: ObservedState) -> bool:
         if super().evidence(request, state):
             return True
         tokens = _tokens(request.strip().rstrip(".?!"))
@@ -145,10 +166,11 @@ class ReorderedPlanner(SelectivePlanner):
 class CautiousPlanner(ReorderedPlanner):
     """Veto an AI action when the nearby authored phrases only describe looking."""
 
-    def allows(self, request, plan):
+    def allows(self, request: str, plan: Plan) -> bool:
         if not any(s.step and s.step.action for s in plan.steps):
             return True
         tokens = _tokens(request.strip().rstrip(".?!"))
+        assert self._phrases is not None
         matches = self._phrases._nearby(request, tokens, len(self.lib.steps), frozenset())
         return not matches or any(
             self._phrases._steps[m.ref].action or not self._phrases._steps[m.ref].look
@@ -159,10 +181,12 @@ class CautiousPlanner(ReorderedPlanner):
 class LocalSplitPlanner(CautiousPlanner):
     """Use classic ranking and tie-breaking on locally split text."""
 
-    def allows(self, request, plan):
+    def allows(self, request: str, plan: Plan) -> bool:
         return not plan.gaps and super().allows(request, plan)
 
-    def fallback(self, request, state, **kwargs):
+    def fallback(
+        self, request: str, state: ObservedState, **kwargs: Unpack[PlanningOptions]
+    ) -> Plan | None:
         tokens = _tokens(request.strip().rstrip(".?!"))
         clauses = split_clauses(" ".join(trim(tokens)))
         if not clauses:
@@ -176,7 +200,7 @@ class TieDetector:
 
     tied = False
 
-    def judge(self, intent, candidates):
+    def judge(self, intent: str, candidates: Sequence[Sequence[Step]]) -> list[int]:
         self.tied = True
         return []
 
@@ -184,7 +208,9 @@ class TieDetector:
 class HybridPlanner(LocalSplitPlanner):
     """Use classic's entire fallback on any tie in the local plan."""
 
-    def fallback(self, request, state, **kwargs):
+    def fallback(
+        self, request: str, state: ObservedState, **kwargs: Unpack[PlanningOptions]
+    ) -> Plan | None:
         probe = copy(self)
         detector = TieDetector()
         probe.judge = detector
@@ -197,11 +223,16 @@ class HybridPlanner(LocalSplitPlanner):
 class DelegatedPlanner(HybridPlanner):
     """Test a separate, review-only fallback after an explicit delegated choice."""
 
-    def plan_request(self, request, state, **kwargs):
+    def plan_request(
+        self, request: str, state: ObservedState, **kwargs: Unpack[PlanningOptions]
+    ) -> Plan:
         result = super().plan_request(request, state, **kwargs)
         if (
-            not result.gaps or not self._phrases or not self.batch_judge
-            or kwargs.get("matching", "classic") != "classic" or kwargs.get("ui_preferences")
+            not result.gaps
+            or not self._phrases
+            or not self.batch_judge
+            or kwargs.get("matching", "classic") != "classic"
+            or kwargs.get("ui_preferences")
         ):
             return result
         clauses = split_clauses(request)
@@ -210,6 +241,6 @@ class DelegatedPlanner(HybridPlanner):
         groups = self._phrase_options(clauses, state, ())
         if not groups or not any(m.choice and not m.approximate for m in groups[0]):
             return result
-        options = dict(kwargs, matching="batched")
+        options: PlanningOptions = {**kwargs, "matching": "batched"}
         reviewed = Planner.plan_request(self, request, state, **options)
         return reviewed if reviewed.requires_review and not reviewed.gaps else result

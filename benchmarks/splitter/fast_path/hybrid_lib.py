@@ -4,11 +4,43 @@ dir only."""
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING, Protocol, cast
 
-from clew.gates import _ID_LIKE, _TOKEN, FlexGateMatcher, FlexPick
+if TYPE_CHECKING:
+    from ._study_gates import _ID_LIKE, _TOKEN, FlexGateMatcher, FlexPick
+else:
+    from importlib import import_module
+
+    try:
+        gates_module = import_module("clew.gates")
+    except ModuleNotFoundError as exc:
+        raise ModuleNotFoundError(
+            "This experiment requires the capability study checkout of ClewKit."
+        ) from exc
+    FlexGateMatcher = gates_module.FlexGateMatcher
+    FlexPick = gates_module.FlexPick
+    _ID_LIKE = gates_module._ID_LIKE
+    _TOKEN = gates_module._TOKEN
 
 from clew.config import RankingConfig
 from clew.planning import Planner
+
+
+class StudyConfigFactory(Protocol):
+    def __call__(
+        self, *, capability_checks: bool, max_judge_calls: int, matcher_flex: bool
+    ) -> object: ...
+
+
+class StudyPlanner(Protocol):
+    gates: FlexGateMatcher
+
+
+class StudyPlannerFactory(Protocol):
+    def from_paths(
+        self, scenarios: Path, index: Path, *, config: object, itemizer: None, intent_parser: object
+    ) -> StudyPlanner: ...
+
 
 HERE = Path(__file__).resolve().parent
 
@@ -17,11 +49,12 @@ class ConfFlex(FlexGateMatcher):
     """Same decisions as FlexGateMatcher. Also records, for a PASS, min(verb fit, object fit) of
     the winning step."""
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         super().__post_init__()
         self.conf: dict[str, float] = {}
 
-    def _pick(self, intent):  # copy of FlexGateMatcher._pick with the PASS confidence recorded
+    # Copy of FlexGateMatcher._pick, recording PASS confidence.
+    def _pick(self, intent: str) -> FlexPick:
         p = self.params
         parsed = self._flex_parsed.get(intent)
         if parsed is None:
@@ -39,7 +72,7 @@ class ConfFlex(FlexGateMatcher):
                 if s.key not in have and self._id_relation(ids, s) == "hit"
             ]
         why = "" if cands else "no accepted step"
-        best = {}
+        best: dict[int, tuple[tuple[float, float, bool, bool, float], tuple[str, str], float]] = {}
         for step, strength in cands:
             level, fit = self._verb_level(parsed, step)
             if level == 0:
@@ -69,20 +102,23 @@ class ConfFlex(FlexGateMatcher):
 def make_router(scenarios: Path | None = None, index: Path | None = None) -> ConfFlex:
     from .clew_parser import RulesParser
 
-    planner = Planner.from_paths(
+    planner = cast(StudyPlannerFactory, Planner).from_paths(
         scenarios or HERE / "scenarios",
         index or HERE / "index",
-        config=RankingConfig(capability_checks=False, max_judge_calls=0, matcher_flex=True),
+        config=cast(StudyConfigFactory, RankingConfig)(
+            capability_checks=False, max_judge_calls=0, matcher_flex=True
+        ),
         itemizer=None,
         intent_parser=RulesParser(),
     )
     gates = planner.gates
     gates.__class__ = ConfFlex
-    gates.conf = {}
-    return gates
+    adapted = cast(ConfFlex, gates)
+    adapted.conf = {}
+    return adapted
 
 
-def route(gates: ConfFlex, intents: list[str]):
+def route(gates: ConfFlex, intents: list[str]) -> tuple[str, float]:
     """('pass', min confidence) when every intent is a flex PASS; else ('ask'|'refuse', 0)."""
     if not intents:
         return "none", 0.0

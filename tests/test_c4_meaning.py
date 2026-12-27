@@ -17,6 +17,7 @@ from pathlib import Path
 
 import pytest
 
+from checks import record
 from clew import Fact, ObservedState
 from clew.config import RankingConfig
 from clew.index import DEFAULT_MODEL, Embedder, SearchIndex
@@ -35,7 +36,7 @@ SHOT_OPEN = ObservedState(
 
 
 @pytest.fixture(scope="module")
-def artifact(tmp_path_factory) -> Path:
+def artifact(tmp_path_factory: pytest.TempPathFactory) -> Path:
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         embedder = Embedder(DEFAULT_MODEL, cache_dir=CACHE, download="CI" in os.environ)
@@ -47,22 +48,22 @@ def artifact(tmp_path_factory) -> Path:
 
 
 @pytest.fixture(scope="module")
-def planner(artifact) -> Planner:
+def planner(artifact: Path) -> Planner:
     return Planner.from_paths(SCENARIOS, artifact, config=RankingConfig(model_cache_dir=CACHE))
 
 
-def test_artifact_stores_embeddings(artifact) -> None:
+def test_artifact_stores_embeddings(artifact: Path) -> None:
     """Retain semantic vectors in the saved search artifact."""
     index = SearchIndex.load(artifact, model_cache_dir=CACHE)
     assert (artifact / "embeddings.npy").exists()
     assert index.model_name == DEFAULT_MODEL
-    assert index.manifest["model"]["dim"] == 384
+    assert record(index.manifest["model"])["dim"] == 384
     assert index.embeddings is not None and index.embeddings.shape == (len(index.docs), 384)
     keyword_only = SearchIndex.load(artifact, use_meaning=False)
     assert keyword_only.embeddings is None
 
 
-def test_meaning_catches_other_words(planner, artifact) -> None:
+def test_meaning_catches_other_words(planner: Planner, artifact: Path) -> None:
     """Match paraphrases that share little vocabulary with the authored step."""
     # No shared keywords strong enough; the meaning factor finds the status badge step.
     result = planner.plan(["see if it was approved"], SHOT_OPEN, trace=True)
@@ -91,12 +92,14 @@ def test_meaning_catches_other_words(planner, artifact) -> None:
         ),
     ],
 )
-def test_expected_paths_with_meaning(planner, intents, expected) -> None:
+def test_expected_paths_with_meaning(
+    planner: Planner, intents: list[str], expected: list[str]
+) -> None:
     """Preserve expected routes when semantic ranking is enabled."""
     assert planner.plan(intents, SHOT_OPEN).path == expected
 
 
-def test_ranking_under_50ms_with_meaning(planner) -> None:
+def test_ranking_under_50ms_with_meaning(planner: Planner) -> None:
     """Check the ranking latency budget with semantic matching enabled."""
     intents = ["pick version v003", "check its status", "play it", "write a note", "send it"]
     planner.plan(intents, SHOT_OPEN)  # loads the model once

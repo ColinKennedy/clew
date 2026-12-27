@@ -28,6 +28,8 @@ from .step_gold import (
     STATUS,
     SUBMIT,
     WRITE,
+    NearRow,
+    Part,
     StepGold,
     build_near,
     r,
@@ -106,7 +108,7 @@ _SINGLE = [
 ]
 
 # (sep, [(intent, accept)...]) rows with 2-3 intents
-_MULTI = [
+_MULTI: list[tuple[str, list[tuple[str, tuple[str, ...]]]]] = [
     (
         " and then ",
         [("Hop over to project HALO", CHOOSE_PROJECT), ("pull up the list of shots", SHOT_LIST)],
@@ -206,7 +208,7 @@ _UNSUPPORTED = [
 # Left out on purpose as ambiguous: "Open the job monitor" style requests that only differ from the
 # supported look by verb, "Reset the task" (could mean back to in progress), "Approve the task".
 
-_MIXED = [
+_MIXED: list[tuple[str, list[Part]]] = [
     (
         " and then ",
         [s("Take me to sh0040", OPEN_SHOT), r("duplicate the shot", "duplicating is unsupported")],
@@ -245,10 +247,10 @@ _MIXED = [
     ),
 ]
 
-_ROWS = (
-    [(0, [s(t, a)]) for t, a in _SINGLE]
-    + [(0, [s(t, a) for t, a in parts], sep) for sep, parts in _MULTI]
-    + [(0, [r(t, n)]) for t, n in _UNSUPPORTED]
-    + [(0, parts, sep) for sep, parts in _MIXED]
-)
+_ROWS: list[NearRow] = [
+    *((0, [s(t, a)]) for t, a in _SINGLE),
+    *((0, [s(t, a) for t, a in parts], sep) for sep, parts in _MULTI),
+    *((0, [r(t, n)]) for t, n in _UNSUPPORTED),
+    *((0, parts, sep) for sep, parts in _MIXED),
+]
 PARA_HOLDOUT: list[Case] = build_near("ph", PARA_HOLDOUT_GOLD, _ROWS)

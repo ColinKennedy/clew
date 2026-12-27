@@ -15,6 +15,7 @@ Rules used:
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from .cases import Case, build
@@ -65,12 +66,18 @@ def label(table: dict[str, StepGold], key: str, accept: tuple[str, ...], note: s
 GOLD: dict[str, StepGold] = {}
 
 
-def g(key, accept, note=""):
+def g(key: str, accept: tuple[str, ...], note: str = "") -> None:
     label(GOLD, key, accept, note)
 
 
 # --------------------------------------------------------------------- near-miss builder
 Part = tuple[str, tuple[str, ...], str]
+NearRow = (
+    tuple[int, list[Part]]
+    | tuple[int, list[Part], str]
+    | tuple[int, list[Part], str, str]
+    | tuple[int, list[Part], str, str, str]
+)
 
 
 def r(intent: str, note: str) -> Part:
@@ -83,7 +90,7 @@ def s(intent: str, steps: tuple[str, ...], note: str = "") -> Part:
     return (intent, steps, note)
 
 
-def build_near(prefix: str, table: dict[str, StepGold], rows: list[tuple]) -> list[Case]:
+def build_near(prefix: str, table: dict[str, StepGold], rows: Sequence[NearRow]) -> list[Case]:
     """rows: (tier, parts[, sep[, pre[, post]]]). Text = pre + intents joined by sep + post;
     the expected split is the intents as typed. Labels are registered in `table`."""
     built = []
@@ -294,7 +301,7 @@ g(
 # ------------------------------------------------------------------ dev near-miss cases
 # Familiar noun with an unsupported action, or a supported action on an unsupported object,
 # and mixed requests. Ids are n<tier>_<nnn>.
-_NEAR_ROWS: list[tuple] = [
+_NEAR_ROWS: list[NearRow] = [
     # ---------------------------------------------------------------- tier 0
     (0, [r("Delete the shot list", "delete is unsupported; the shot list step only looks at it")]),
     (0, [r("Rename shot sh0040", "no step renames a shot; open-shot only opens it")]),

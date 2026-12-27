@@ -3,6 +3,13 @@
 The study froze its candidate before printing the requests. See the separate
 labels file for the human-readable answer key. No model runs as part of this.
 """
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
 
 import json
 from pathlib import Path
@@ -14,11 +21,11 @@ HERE = Path(__file__).parent
 CACHE = HERE.parent / "baseline_cache" / "gemma4_e4b.json"
 
 
-def normalized(text):
+def normalized(text: str) -> str:
     return " ".join(text.casefold().split()).strip(".!?")
 
 
-def phrases():
+def phrases() -> list[str]:
     cache = json.loads(CACHE.read_text(encoding="utf-8"))["rows"]
     known = {normalized(f.case.request) for f in reference_cases()}
     for name in (
@@ -31,7 +38,7 @@ def phrases():
     ):
         known.update(normalized(c.text) for c in load_set(name))
     known.update(normalized(k) for k in cache)
-    result = []
+    result: list[str] = []
     for row in cache.values():
         for text in row["intents"] or []:
             key = normalized(text)
@@ -41,7 +48,7 @@ def phrases():
     return result
 
 
-def cases():
+def cases() -> Iterator[EvalCase]:
     labels = (HERE / "reserved.tsv").read_text(encoding="utf-8").splitlines()
     for i, (text, line) in enumerate(zip(phrases(), labels, strict=True), 1):
         number, answer, original = line.split("\t", 2)

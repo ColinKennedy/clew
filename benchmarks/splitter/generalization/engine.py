@@ -1,5 +1,19 @@
 """Six optional treatments around the unchanged previous benchmark."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+    from types import SimpleNamespace
+
+    from benchmarks.splitter.generalization.catalog import Record
+    from latency import DataService
+
+    from clew.ranking import Library
+
+
 from dataclasses import dataclass
 
 from ..fast_path.interpret import interpret
@@ -36,12 +50,12 @@ METHODS = {
 
 @dataclass(frozen=True)
 class Decision:
-    goals: tuple = ()
-    records: tuple = ()
+    goals: tuple[Goal, ...] = ()
+    records: tuple[Record, ...] = ()
     question: str = ""
 
 
-def plain_goal(step, phrase):
+def plain_goal(step: str, phrase: str) -> Goal:
     return Goal(
         step,
         3,
@@ -51,12 +65,12 @@ def plain_goal(step, phrase):
     )
 
 
-def _base(text, entries):
+def _base(text: str, entries: dict[str, dict[str, int]]) -> tuple[Goal, ...]:
     clauses, _ = interpret(text, entries)
     return tuple(max(c, key=lambda g: g.strength) for c in clauses)
 
 
-def _clean(text):
+def _clean(text: str) -> str:
     text = text.strip().rstrip(".?!")
     for pre in (
         "please ",
@@ -77,7 +91,7 @@ def _clean(text):
     return text
 
 
-def _pieces(text):
+def _pieces(text: str) -> list[str]:
     # Leave quotes and double imperatives to the reference matcher if it can
     # understand them. Never split a note body to rescue a partial instruction.
     if any(c in text for c in '"“”\u2018\u2019') or " '" in text:
@@ -97,7 +111,7 @@ def _pieces(text):
     return text.splitlines()
 
 
-def _editable(text):
+def _editable(text: str) -> bool:
     # Treat an unquoted note topic as opaque. A conversational ending may be
     # part of the requested note itself.
     return bool({"note", "comment", "feedback"}.intersection(text.casefold().split()))
@@ -106,11 +120,18 @@ def _editable(text):
 class Matcher:
     """Compile once per library. No evaluation case or score enters a decision."""
 
-    def __init__(self, lib, entries, features, sources):
+    def __init__(
+        self,
+        lib: Library | SimpleNamespace,
+        entries: dict[str, dict[str, int]],
+        features: frozenset[str] | set[str] | None,
+        sources: tuple[list[tuple[str, str]], list[tuple[str, str]]] | None,
+    ) -> None:
         self.entries = entries
         self.features = features
         if features is None:
             return
+        assert sources is not None
         authored, approved = sources
         self.evidence = infer(authored, INFERABLE) if COMBINE in features else []
         self.phrases = unique(
@@ -128,7 +149,9 @@ class Matcher:
             if s == NOTE and p.endswith(" <body>")
         }
 
-    def _literal(self, text, data, selected):
+    def _literal(
+        self, text: str, data: DataService | SimpleNamespace, selected: Mapping[str, str]
+    ) -> tuple[Goal, None, str] | tuple[Goal, Record, str] | None:
         low = words(text)
         step = self.phrases.get(low)
         if step and step != NOTE and "<" not in text:
@@ -141,7 +164,7 @@ class Matcher:
         if self.questions and (query := self.questions.get(low)):
             name, field = query
             return plain_goal(name, low), None, field
-        if REVIEW in self.features and _editable(text):
+        if self.features is not None and REVIEW in self.features and _editable(text):
             for head in self.notes:
                 if low.startswith(head + " "):
                     goals = _base("Add a review note" + text[len(head) :], self.entries)
@@ -149,7 +172,7 @@ class Matcher:
                         return goals[0], None, ""
         return None
 
-    def _known_question(self, text, last):
+    def _known_question(self, text: str, last: Goal) -> str:
         if self.questions:
             subject = _clean(_pieces(text)[-1])
             hit = self.questions.get(words(subject))
@@ -157,7 +180,9 @@ class Matcher:
                 return hit[1]
         return ""
 
-    def _single(self, text, data, selection):
+    def _single(
+        self, text: str, data: DataService | SimpleNamespace, selection: Mapping[str, str]
+    ) -> tuple[Goal, None, str] | tuple[Goal, Record, str] | None:
         goals = _base(text, self.entries)
         if len(goals) == 1:
             return goals[0], None, self._known_question(text, goals[0])
@@ -166,7 +191,7 @@ class Matcher:
             return None
         if exact := self._literal(text, data, selection):
             return exact
-        if VOCAB not in self.features:
+        if self.features is None or VOCAB not in self.features:
             return None
         hits = set()
         for candidate, allowed in alternatives(text):
@@ -181,7 +206,9 @@ class Matcher:
                 hits.add(found)
         return next(iter(hits)) if len(hits) == 1 else None
 
-    def match(self, request, data, selection):
+    def match(
+        self, request: str, data: DataService | SimpleNamespace, selection: Mapping[str, str]
+    ) -> Decision:
         direct = _base(request, self.entries)
         if self.features is None:
             return Decision(direct)
@@ -191,7 +218,7 @@ class Matcher:
             return Decision()
         current = dict(selection)
         records = []
-        goals = []
+        goals: list[Goal] = []
         question = ""
         if TRIM in self.features and not _editable(request):
             request = pad_trim(request)
@@ -231,6 +258,6 @@ class Matcher:
         return Decision(tuple(goals), tuple(records), question)
 
 
-def sources():
+def sources() -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
     authored = author.source()
     return authored, author.approved(authored)

@@ -1,5 +1,7 @@
 """Seed 1,000 records then measure a cold five-card read against either checkout."""
 
+from __future__ import annotations
+
 import json
 import sys
 import tracemalloc
@@ -9,17 +11,23 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
 
+from checks import record
 from clew import persistence
 from clew.persistence import TABLES, SQLitePlanStore
-from test_durable_plans import CHAT, FakeDriver, durable_book
+from fakes import FakeDriver
+from test_durable_plans import CHAT, durable_book
 
 
-def run(folder, count):
+def run(folder: Path, count: int) -> None:
     store = SQLitePlanStore(folder / "cards.db")
     inflate = getattr(persistence, "_inflate", zlib.decompress)
     compress = getattr(store, "_compress", zlib.compress)
-    original = durable_book(store, FakeDriver()).propose("open project")["plan"]["id"]
-    raw = store.load(replace(CHAT, slot=original)).document
+    original_value = record(durable_book(store, FakeDriver()).propose("open project")["plan"])["id"]
+    assert isinstance(original_value, str)
+    original = original_value
+    saved = store.load(replace(CHAT, slot=original))
+    assert saved is not None
+    raw = saved.document
     with store.connection() as db:
         seed = [
             (table, name, inflate(payload))

@@ -1,5 +1,21 @@
 """Replay the same requests in both repositories. No external agent or model."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, TypedDict, cast
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator, Mapping, Sequence
+
+    from latency import UI, Version
+    from latency import DataService as HostDataService
+    from PySide6.QtWidgets import QApplication
+
+    from clew.model import ObservedState, Scenario, Step
+    from clew.planning import Plan, PlannedStep
+    from clew.tracking import TrackerState
+
+
 import argparse
 import csv
 import json
@@ -24,12 +40,21 @@ ResolvePhrase = host_module("integration.phrases").ResolvePhrase
 CASES = Path(__file__).with_name("requests.tsv")
 
 
-def cases():
+class Result(TypedDict, total=False):
+    group: str
+    grade: str
+    plan_ms: float
+    wall_ms: float
+    actions: list[str]
+    selection: dict[str, str]
+
+
+def cases() -> Iterator[dict[str, str]]:
     with CASES.open(encoding="utf-8") as src:
         yield from csv.DictReader(src, delimiter="\t")
 
 
-def screen(name):
+def screen(name: str) -> ObservedState:
     state = start(name)
     values = dict(state.selection)
     if "version" in values:
@@ -41,12 +66,15 @@ def screen(name):
     return replace(state, facts=frozenset(facts), selection=values)
 
 
-def names(steps):
+def names(steps: Sequence[PlannedStep]) -> str:
     return " ".join(s.step_id or "GAP" for s in steps)
 
 
-def proposed(planner, state, row, repeat):
+def proposed(
+    planner: Planner, state: ObservedState, row: dict[str, str], repeat: int
+) -> tuple[Plan, Result]:
     times = []
+    plan: Plan
     for _ in range(repeat):
         t = perf_counter()
         plan = planner.plan_request(row["request"], state)
@@ -58,14 +86,21 @@ def proposed(planner, state, row, repeat):
         grade = "planned"
     else:
         grade = "missed" if path == "GAP" else "wrong"
-    return plan, dict(row, path_seen=path, grade=grade, plan_ms=round(median(times), 4))
+    result = cast(Result, dict(row, path_seen=path, grade=grade, plan_ms=round(median(times), 4)))
+    return plan, result
 
 
-def verified(row, ui, initial, state, actions):
+def verified(
+    row: dict[str, str],
+    ui: UI,
+    initial: Mapping[str, str],
+    state: TrackerState | None,
+    actions: list[str],
+) -> bool:
     selected = ui.selection
     target = row["target"]
     path = row["path"].split()
-    if str(state.status) != "done" or actions != path:
+    if str(cast("TrackerState", state).status) != "done" or actions != path:
         return False
     if target == "*":
         if not selected.get("shot") or not selected.get("project"):
@@ -78,7 +113,8 @@ def verified(row, ui, initial, state, actions):
     elif target not in selected.values():
         return False
     if "open-latest" in path:
-        if selected.get("version") != ui.data.latest_shot_version(selected["shot"]).id:
+        latest = cast("Version", ui.data.latest_shot_version(selected["shot"]))
+        if selected.get("version") != latest.id:
             return False
     elif "version" in initial and selected.get("version") != initial["version"]:
         return False
@@ -90,9 +126,12 @@ def verified(row, ui, initial, state, actions):
     return jobs == ([target] if "submit-review" in path else [])
 
 
-def real(row, app, library, index):
+def real(
+    row: dict[str, str], app: QApplication, library: Mapping[str, Scenario], index: SearchIndex
+) -> Result:
     import latency
     from PySide6.QtCore import QEvent
+
     AcpGapFiller = host_module("integration.chat").AcpGapFiller
     InProcessDriver = host_module("integration.drivers").InProcessDriver
 
@@ -111,16 +150,16 @@ def real(row, app, library, index):
         if result["grade"] != "planned":
             assert before == snapshot(ui, driver)
             return result
-        actions = []
+        actions: list[str] = []
         execute = driver.execute
 
-        def recording(step):
+        def recording(step: Step) -> None:
             actions.append(step.id)
             execute(step)
 
         driver.execute = recording
 
-        def no_agent(*args):
+        def no_agent(*args: object) -> None:
             raise AssertionError("Unexpected agent call")
 
         options = {"data": ui.data} if hasattr(AcpGapFiller, "choose") else {}
@@ -135,16 +174,19 @@ def real(row, app, library, index):
             done.result()
         result["wall_ms"] = round((perf_counter() - t) * 1000, 3)
         ok = verified(row, ui, before["state"]["selection"], session.state, actions)
-        return dict(
-            result, grade="completed" if ok else "wrong", actions=actions, selection=ui.selection
-        )
+        result["grade"] = "completed" if ok else "wrong"
+        result["actions"] = actions
+        result["selection"] = ui.selection
+        return result
     finally:
         ui.jobs.finish_running()
         latency._close(app, shell, runtime)
         app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
-def make_planner(library, index, data):
+def make_planner(
+    library: Mapping[str, Scenario], index: SearchIndex, data: HostDataService
+) -> Planner:
     return Planner(
         library,
         index,
@@ -154,7 +196,7 @@ def make_planner(library, index, data):
     )
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--execute", action="store_true")
@@ -169,7 +211,7 @@ def main():
     library = load_library(SCENARIOS)
     index = SearchIndex.build(library)
     planner = make_planner(library, index, DataService())
-    counts = Counter()
+    counts: Counter[tuple[str, str]] = Counter()
     with args.output.open("w", encoding="utf-8") as out:
         for row in cases():
             if args.groups and row["group"] not in args.groups:

@@ -5,6 +5,25 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+from typing import NotRequired, TypedDict
+
+
+class DeviceRow(TypedDict):
+    itemize_ms_median: float
+    itemize_ms_p95: float
+    judge_ms_median: float
+    split_route_ok: float
+    count_ok: float
+    ids_kept: float
+    judge_route_ok: float
+
+
+class ModelRow(TypedDict):
+    size_mb: float | None
+    cpu: NotRequired[DeviceRow]
+    gpu: NotRequired[DeviceRow]
+    reference: NotRequired[object]
+    claude_quality: NotRequired[float]
 
 
 def main() -> int:
@@ -16,12 +35,12 @@ def main() -> int:
     args = ap.parse_args()
     quality = json.loads(args.quality.read_text())["summary"] if args.quality else {}
     sizes = json.loads(args.sizes.read_text()) if args.sizes else {}
-    table: dict[str, dict[str, object]] = {}
+    table: dict[str, ModelRow] = {}
     for path in sorted(args.matrix_dir.glob("*.json")):
         model, device = path.stem.rsplit(".", 1)
         r = json.loads(path.read_text(encoding="utf-8"))
         e = table.setdefault(model, {"size_mb": sizes.get(model)})
-        e[device] = {
+        device_row: DeviceRow = {
             "itemize_ms_median": r["itemizer"]["latency_ms"]["median"],
             "itemize_ms_p95": r["itemizer"]["latency_ms"]["p95"],
             "judge_ms_median": r["judge"]["latency_ms"]["median"],
@@ -30,11 +49,21 @@ def main() -> int:
             "ids_kept": r["itemizer"]["ids_kept_rate"],
             "judge_route_ok": r["judge"]["plan_ok_rate"],
         }
+        if device == "cpu":
+            e["cpu"] = device_row
+        elif device == "gpu":
+            e["gpu"] = device_row
+        else:
+            # Other devices remain part of the JSON output.
+            from typing import cast
+
+            cast(dict[str, object], e)[device] = device_row
         e["reference"] = r["reference"]
         if model in quality:
             e["claude_quality"] = quality[model]["mean"]
     args.output.write_text(json.dumps(table, indent=2), encoding="utf-8")
-    pct = lambda v: f"{100 * v:.0f}%"  # noqa: E731
+    def pct(value: float) -> str:
+        return f"{100 * value:.0f}%"
     print(
         "| model | size MB | split ms CPU (p95) | split ms GPU | judge ms CPU "
         "| route ok (split) | count ok | ids kept | route ok (judge) | Claude "

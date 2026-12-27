@@ -2,6 +2,14 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
+from checks import present, record
+
+if TYPE_CHECKING:
+    from pytestqt.qtbot import QtBot
+
+
 from itertools import pairwise
 from pathlib import Path
 
@@ -46,16 +54,23 @@ def test_visibility_discovery_reports_kept_and_hidden_cases(tmp_path: Path) -> N
             encoding="utf-8",
         )
         (tmp_path / f"{name}.layout.yaml").write_text(
-            "steps: {inspect: {}}\n", encoding="utf-8",
+            "steps: {inspect: {}}\n",
+            encoding="utf-8",
         )
     _EXPORTER.clear()
     assert [case.id for case in discover_scenario_tests(tmp_path)] == ["kept"]
     [selection] = [s for s in finished() if s.name == "clew.visibility.filter"]
     [discovery] = [s for s in finished() if s.name == "clew.testing.discover"]
     assert selection.parent == discovery.context
-    assert selection.attributes == discovery.attributes == {
-        "clew.feature": "test", "clew.kept.count": 1, "clew.hidden.count": 1,
-    }
+    assert (
+        selection.attributes
+        == discovery.attributes
+        == {
+            "clew.feature": "test",
+            "clew.kept.count": 1,
+            "clew.hidden.count": 1,
+        }
+    )
 
 
 def test_compiling_field_names_is_nested_in_matching() -> None:
@@ -63,7 +78,9 @@ def test_compiling_field_names_is_nested_in_matching() -> None:
     from clew import ObservedState, Planner, Scenario, SearchIndex, Step, Target
 
     step = Step(
-        "look", look="the user looks at pressure", explanation_target=Target("meter"),
+        "look",
+        look="the user looks at pressure",
+        explanation_target=Target("meter"),
         phrases=("check the ambient pressure",),
     )
     library = {"gauge": Scenario("Telemetry gauge", (step,))}
@@ -74,12 +91,12 @@ def test_compiling_field_names_is_nested_in_matching() -> None:
             "gauge/look"
         ]
     [compiled] = [s for s in finished() if s.name == "clew.phrases.compile_commands"]
-    assert any(
-        s.name == "clew.phrases.match" and compiled.parent == s.context for s in finished()
-    )
+    assert any(s.name == "clew.phrases.match" and compiled.parent == s.context for s in finished())
 
 
-def test_conversation_benchmark_checks_the_original_data_and_retries(capsys) -> None:
+def test_conversation_benchmark_checks_the_original_data_and_retries(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
     """Check conversation benchmark input and retry behavior."""
     import csv
 
@@ -100,33 +117,48 @@ def test_conversation_benchmark_checks_the_original_data_and_retries(capsys) -> 
     assert data.parent == run.context
 
 
-def test_outcome_report_records_creation(tmp_path, monkeypatch) -> None:
+def test_outcome_report_records_creation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Trace the creation of an outcome report."""
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "benchmarks"))
-    from splitter.generalization.outcome_run import save_trials
+    from benchmarks.splitter.generalization.fixtures import Fixture
+    from benchmarks.splitter.generalization.outcome_run import save_trials
+    from benchmarks.splitter.generalization.production import ProductionResult
 
-    def trial(case, **kwargs):
-        return dict(case=case, grade="stopped", ms=0)
+    from clew.evaluation import Case
+
+    def trial(f: Fixture, *, with_session: bool, include_start: bool) -> ProductionResult:
+        return {"case": f.case.name, "grade": "stopped", "ms": 0}
 
     _EXPORTER.clear()
     output = tmp_path / "report.jsonl"
-    save_trials(output, {"example": ["one"]}, trial)
+    save_trials(output, {"example": [Fixture("example", Case("one", "one", (), ()), ())]}, trial)
     [written] = [s for s in finished() if s.name == "clew.bench.outcomes"]
     assert written.attributes["clew.path"] == str(output)
     assert any(e.name == "clew.state.change" for e in written.events)
     assert output.is_file()
 
 
-def test_compare_identical_screens_and_actions(tmp_path, monkeypatch) -> None:
+def test_compare_identical_screens_and_actions(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Compare matching screens and actions without inventing differences."""
     import json
 
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "benchmarks"))
-    from splitter.generalization.outcome_run import compare_runs
+    from benchmarks.splitter.generalization.outcome_run import compare_runs
 
     row = dict(
-        group="group", suite="", case="demo", dataset="original", request="open",
-        supported=True, initial={}, result="automatic", executed=["open"], ms=2, match_ms=1,
+        group="group",
+        suite="",
+        case="demo",
+        dataset="original",
+        request="open",
+        supported=True,
+        initial={},
+        result="automatic",
+        executed=["open"],
+        ms=2,
+        match_ms=1,
     )
     before, after = tmp_path / "before", tmp_path / "after"
     before.write_text(json.dumps(row), encoding="utf-8")
@@ -137,14 +169,19 @@ def test_compare_identical_screens_and_actions(tmp_path, monkeypatch) -> None:
     reads = [s for s in finished() if s.name == "clew.bench.read_outcomes"]
     assert len(reads) == 2 and all(s.parent == report.context for s in reads)
     assert any(e.name == "clew.state.change" for e in report.events)
-    for change in (dict(initial={"folder": "F2"}), dict(executed=[]), dict(result="review")):
+    changes: tuple[dict[str, object], ...] = (
+        dict(initial={"folder": "F2"}),
+        dict(executed=[]),
+        dict(result="review"),
+    )
+    for change in changes:
         after.write_text(json.dumps({**row, **change}), encoding="utf-8")
         with pytest.raises(ValueError):
             compare_runs(before, after, tmp_path / "invalid.tsv")
     assert not (tmp_path / "invalid.tsv").exists()
 
 
-def test_refinement_traces_validation_and_evaluation(tmp_path) -> None:
+def test_refinement_traces_validation_and_evaluation(tmp_path: Path) -> None:
     """Trace both validation and evaluation of refinements."""
     from clew.refinement import Refinement
     from test_refinement import FEATURE, LAYOUT, make_study
@@ -157,14 +194,28 @@ def test_refinement_traces_validation_and_evaluation(tmp_path) -> None:
     runner.compare([("baseline", None), (str(report["run_id"]), None)])
     runner.apply(str(report["run_id"]))
     assert {
-        "clew.refinement.load_config", "clew.refinement.read_inventory",
-        "clew.refinement.read_results", "clew.refinement.start", "clew.refinement.lint",
-        "clew.refinement.snapshot", "clew.refinement.write_pair", "clew.refinement.command",
-        "clew.refinement.collect_results", "clew.refinement.iterate", "clew.refinement.apply",
-        "clew.refinement.apply_files", "clew.refinement.tutor", "clew.refinement.read_tutor",
-        "clew.refinement.lock", "clew.refinement.visibility", "clew.refinement.read_inputs",
-        "clew.refinement.compare", "clew.refinement.configure",
-        "clew.refinement.read_matrix_plan", "clew.write.matrix_html", "clew.write.agentic_html",
+        "clew.refinement.load_config",
+        "clew.refinement.read_inventory",
+        "clew.refinement.read_results",
+        "clew.refinement.start",
+        "clew.refinement.lint",
+        "clew.refinement.snapshot",
+        "clew.refinement.write_pair",
+        "clew.refinement.command",
+        "clew.refinement.collect_results",
+        "clew.refinement.iterate",
+        "clew.refinement.apply",
+        "clew.refinement.apply_files",
+        "clew.refinement.tutor",
+        "clew.refinement.read_tutor",
+        "clew.refinement.lock",
+        "clew.refinement.visibility",
+        "clew.refinement.read_inputs",
+        "clew.refinement.compare",
+        "clew.refinement.configure",
+        "clew.refinement.read_matrix_plan",
+        "clew.write.matrix_html",
+        "clew.write.agentic_html",
     } <= set(names())
 
 
@@ -216,7 +267,7 @@ def test_state_change_is_an_event_and_skips_no_ops() -> None:
     assert event.attributes["clew.state.after"] == "waiting"
 
 
-def test_overlay_explanations_toggle_records_the_user_action(qtbot) -> None:
+def test_overlay_explanations_toggle_records_the_user_action(qtbot: QtBot) -> None:
     """Record the user toggling explanations on the overlay."""
     pytest.importorskip("qtpy")
     pytest.importorskip("PySide6")
@@ -256,7 +307,8 @@ def test_loading_a_library_spans_the_file_reads(tmp_path: Path) -> None:
 
 
 def test_threshold_run_traces_observations_and_replies(
-    request: pytest.FixtureRequest, tmp_path: Path,
+    request: pytest.FixtureRequest,
+    tmp_path: Path,
 ) -> None:
     """Record observations and responses during threshold runs."""
     project = request.getfixturevalue("threshold_project")
@@ -267,8 +319,12 @@ def test_threshold_run_traces_observations_and_replies(
     run_thresholds(ThresholdTest.load(path), tmp_path / "offline")
 
     required = {
-        "clew.load.thresholds", "clew.load.replies", "clew.thresholds.connect",
-        "clew.thresholds.observe", "clew.write.replies_directory", "clew.write.reply",
+        "clew.load.thresholds",
+        "clew.load.replies",
+        "clew.thresholds.connect",
+        "clew.thresholds.observe",
+        "clew.write.replies_directory",
+        "clew.write.reply",
         "clew.write.thresholds",
     }
     assert required <= set(names())
@@ -280,8 +336,7 @@ def test_threshold_run_traces_observations_and_replies(
     assert offline.context is not None and observed.parent is not None
     assert observed.parent.span_id == offline.context.span_id
     scored = [
-        s for s in finished()
-        if s.name == "clew.thresholds.score" and s.parent == offline.context
+        s for s in finished() if s.name == "clew.thresholds.score" and s.parent == offline.context
     ]
     assert any(s.attributes and s.attributes["clew.setup"] == "start" for s in scored)
 
@@ -340,7 +395,9 @@ def test_planning_guide_records_a_span() -> None:
     assert selection.name == "clew.visibility.filter"
     assert selection.parent == guide.context
     assert selection.attributes == {
-        "clew.feature": "guide", "clew.kept.count": 1, "clew.hidden.count": 0,
+        "clew.feature": "guide",
+        "clew.kept.count": 1,
+        "clew.hidden.count": 0,
     }
 
 
@@ -408,7 +465,11 @@ def test_plan_review_has_spans_and_state_changes() -> None:
 
     driver, _ = facts_driver(set())
     filler = SimpleNamespace(fill=lambda facts, intent, pins: GapFillResult(True))
-    session = Session(SimpleNamespace(), PlanTracker(driver), filler)
+    from unittest.mock import Mock
+
+    from clew.planning import Planner
+
+    session = Session(Mock(spec=Planner), PlanTracker(driver), filler)
     _EXPORTER.clear()
     session.start_plan(chain_plan())
     session.jump_to(1)
@@ -481,7 +542,7 @@ def test_slot_gap_waits_for_live_data_and_preserves_its_choice_after_a_detour() 
     assert state.status is PlanStatus.NEEDS_GAP
     driver.user(add=[concrete])
     tracker.resume(state)
-    assert state.status is PlanStatus.DONE
+    assert state.to_dict()["status"] == PlanStatus.DONE.value
     assert driver.executed[-1].results_in == {Fact.of("opened", shot="live-shot")}
     fills = [s for s in finished() if s.name == "clew.plugin.resolve_slots"]
     assert len(calls) == len(fills) == 2
@@ -507,7 +568,11 @@ def test_advance_plan_traces_one_step() -> None:
     from test_plan_review import chain_plan, facts_driver
 
     driver, ran = facts_driver(set())
-    planner = SimpleNamespace(lib=SimpleNamespace(scenarios={}))
+    from unittest.mock import Mock
+
+    from clew.planning import Planner
+
+    planner = Mock(spec=Planner, lib=SimpleNamespace(scenarios={}))
     session = Session(planner, PlanTracker(driver, stepwise=True), SimpleNamespace())
     session.start_plan(chain_plan())
     tools = PlanTools(session, response_version=1)
@@ -605,7 +670,7 @@ def test_host_status_notification_span() -> None:
     from clew import PlanTools
     from test_recovery_contract import Host, tools_for
 
-    updates = []
+    updates: list[dict[str, object]] = []
     tools = PlanTools(tools_for(Host()).session, on_status=updates.append)
     _EXPORTER.clear()
     tools.propose_plan("send")
@@ -663,13 +728,20 @@ def test_ranking_configuration_spans_and_session_change() -> None:
     tools.call("configure_ranking", {"categories": ["keyword"]})
     asyncio.run(server.call_tool("configure_ranking", {"categories": ["ui"]}))
     assert {
-        "clew.tool.configure_auto_run", "tools/call configure_auto_run",
-        "clew.planning.configure_auto_run", "clew.planning.configure_run_on_approve",
-        "clew.tool.configure_run_on_approve", "tools/call configure_run_on_approve",
-        "clew.tool.configure_auto_continue", "tools/call configure_auto_continue",
-        "clew.planning.configure_auto_continue", "clew.session.external_update",
-        "clew.tool.configure_ranking", "tools/call configure_ranking",
-        "clew.planning.configure_ranking", "clew.session.use_planner",
+        "clew.tool.configure_auto_run",
+        "tools/call configure_auto_run",
+        "clew.planning.configure_auto_run",
+        "clew.planning.configure_run_on_approve",
+        "clew.tool.configure_run_on_approve",
+        "tools/call configure_run_on_approve",
+        "clew.tool.configure_auto_continue",
+        "tools/call configure_auto_continue",
+        "clew.planning.configure_auto_continue",
+        "clew.session.external_update",
+        "clew.tool.configure_ranking",
+        "tools/call configure_ranking",
+        "clew.planning.configure_ranking",
+        "clew.session.use_planner",
     } <= set(names())
     assert any(e.name == "clew.state.change" for s in finished() for e in s.events)
 
@@ -690,19 +762,23 @@ def test_batch_judging_spans_and_per_session_defaults() -> None:
     asyncio.run(server.call_tool("configure_matching", {"default_matching": "ai"}))
     asyncio.run(server.call_tool("propose_plan", {"request": REQUEST}))
     assert {
-        "clew.tool.configure_matching", "tools/call configure_matching",
-        "clew.session.configure_matching", "tools/call propose_plan", "clew.planner.request",
+        "clew.tool.configure_matching",
+        "tools/call configure_matching",
+        "clew.session.configure_matching",
+        "tools/call propose_plan",
+        "clew.planner.request",
     } <= set(names())
     assert any(
         e.name == "clew.state.change"
-        and e.attributes["clew.state.what"] == "session.default_matching"
-        for s in finished() for e in s.events
+        and present(e.attributes)["clew.state.what"] == "session.default_matching"
+        for s in finished()
+        for e in s.events
     )
     (call,) = [s for s in finished() if s.name == "clew.plugin.judge_batch"]
     assert call.attributes["clew.question.count"] == 2
     assert call.attributes["clew.candidate.count"] == 4
     assert call.attributes["clew.batch.result"] == "accepted"
-    assert call.parent.span_id == next(
+    assert present(call.parent).span_id == next(
         s.context.span_id for s in finished() if s.name == "clew.planner.request"
     )
     assert not {"clew.plugin.itemizer", "clew.plugin.judge"}.intersection(names())
@@ -717,25 +793,31 @@ def test_view_provider_spans() -> None:
     import asyncio
 
     pytest.importorskip("mcp")
+    from mcp.types import CallToolResult
+
+    from clew import Step
     from clew.mcp_server import build_server
     from test_plan_views import Views, setup_plan
 
-    previews, explaining = [], []
+    previews: list[Step] = []
+    explaining: list[bool] = []
     tools, _, _, _ = setup_plan(Views(), preview=previews.append, explain=explaining.append)
     server = build_server(AuthoringTools(), plan=tools)
     _EXPORTER.clear()
     tools.propose_plan("walk")
     mode = asyncio.run(server.call_tool("set_explanation_mode", {"enabled": True}))
-    assert mode.structured_content["explanation_mode"] is True
+    assert isinstance(mode, CallToolResult)
+    assert present(mode.structured_content)["explanation_mode"] is True
     assert tools.show_plan()["previous_step_action"] == "restore"
     setting = asyncio.run(
         server.call_tool("configure_navigation", {"previous_step_action": "view"})
     )
+    assert isinstance(setting, CallToolResult)
     assert setting.structured_content == {"previous_step_action": "view"}
     assert tools.show_plan()["previous_step_action"] == "view"
-    assert asyncio.run(server.call_tool("view_plan_step", {"step": 1})).structured_content[
-        "viewed_steps"
-    ] == [1]
+    viewed = asyncio.run(server.call_tool("view_plan_step", {"step": 1}))
+    assert isinstance(viewed, CallToolResult)
+    assert present(viewed.structured_content)["viewed_steps"] == [1]
     assert len(previews) == 1 and explaining == [True]
     tools.approve_plan()
     asyncio.run(server.call_tool("restore_step_view", {"step": 1}))
@@ -809,7 +891,8 @@ def test_phrase_matching_and_host_lookup_are_traced() -> None:
     assert not is_withdrawal('Write "never mind"')
     assert [
         s.attributes["clew.cancelled"]
-        for s in finished() if s.name == "clew.phrases.withdrawal" and s.attributes
+        for s in finished()
+        if s.name == "clew.phrases.withdrawal" and s.attributes
     ] == [True, False]
 
 
@@ -823,7 +906,9 @@ def test_matching_a_korean_request_by_similar_wording_is_traced() -> None:
     nearest = spans["clew.phrases.nearest"]
     assert nearest.parent == spans["clew.phrases.match"].context
     assert nearest.attributes and nearest.attributes["clew.decision"] == "run"
-    assert nearest.attributes["clew.score"] > nearest.attributes["clew.lead"] > 0
+    score, lead = nearest.attributes["clew.score"], nearest.attributes["clew.lead"]
+    assert isinstance(score, (int, float)) and isinstance(lead, (int, float))
+    assert score > lead > 0
     _EXPORTER.clear()
     planner().plan_request(REFUSED[0], STATE)
     attributes = {s.name: s for s in finished()}["clew.phrases.nearest"].attributes
@@ -864,13 +949,16 @@ def test_filler_and_verification_of_a_choice_have_separate_spans() -> None:
             return {slot: "B"}
 
     song = Step(
-        "pick", action="open song <song>", action_target=Target("songs", "row[<song>]"),
+        "pick",
+        action="open song <song>",
+        action_target=Target("songs", "row[<song>]"),
         phrases=("open song <song>",),
         results_in=frozenset({Fact.of("selected", song="<song>")}),
     )
     library = {"songs": Scenario("Songs", (song,), start=frozenset({"songs"}))}
     planner = Planner(
-        library, SearchIndex.build(library),
+        library,
+        SearchIndex.build(library),
         resolve_phrase=lambda match, _: PhraseResolution(match.values),
     )
     driver = FakeDriver(ObservedState(visible=frozenset({"songs"})))
@@ -888,7 +976,9 @@ def test_secondary_search_runs_only_on_a_miss_and_never_calls_a_model() -> None:
     from clew import ObservedState, Planner, RankingConfig, Scenario, SearchIndex, Step, Target
 
     read = Step(
-        "inspect", look="the user looks at the album title", explanation_target=Target("album"),
+        "inspect",
+        look="the user looks at the album title",
+        explanation_target=Target("album"),
         phrases=("inspect this record",),
     )
     lib = {"music": Scenario("Album details", (read,), start=frozenset({"album"}))}
@@ -919,21 +1009,31 @@ def test_deny_and_reapprove_have_mcp_and_session_spans() -> None:
     server = build_server(AuthoringTools(), plan=tools)
     _EXPORTER.clear()
 
-    async def check():
+    async def check() -> None:
         denied = await server.call_tool("deny_plan", {})
-        number = denied.structured_content["denied_plan"]
+        from mcp.types import CallToolResult
+
+        assert isinstance(denied, CallToolResult)
+        number = present(denied.structured_content)["denied_plan"]
         await server.call_tool("reapprove_plan", {"denied_plan": number})
 
     asyncio.run(check())
     tools.session.clear_denied_plans()
     assert {
-        "tools/call deny_plan", "tools/call reapprove_plan", "clew.session.deny",
-        "clew.session.reapprove", "clew.session.clear_denied_plans",
+        "tools/call deny_plan",
+        "tools/call reapprove_plan",
+        "clew.session.deny",
+        "clew.session.reapprove",
+        "clew.session.clear_denied_plans",
     } <= set(names())
-    assert sum(
-        e.attributes.get("clew.state.what") == "session.denied_plan.1"
-        for s in finished() for e in s.events
-    ) == 2
+    assert (
+        sum(
+            present(e.attributes).get("clew.state.what") == "session.denied_plan.1"
+            for s in finished()
+            for e in s.events
+        )
+        == 2
+    )
 
 
 def test_agent_attempt_spans_and_grading() -> None:
@@ -960,14 +1060,19 @@ def test_agent_attempt_spans_and_grading() -> None:
     start = record_state(driver.observe())
     report = attempt.scenario.replay(driver)
     end = record_state(driver.observe())
-    agent = Mock(return_value=AgentRun(
-        ("plain/open-chat",), record={"start": start, "events": [], "end": end}
-    ))
+    agent = Mock(
+        return_value=AgentRun(
+            ("plain/open-chat",), record={"start": start, "events": [], "end": end}
+        )
+    )
     result = attempt.run(planner, report, agent)
     assert result["repeat"] == 2 and result["guidance"] == "action"
     assert agent.call_args.args[1][-1]["steps"][0]["action_target"] == "chat"
     assert {
-        "clew.pytest.collect", "clew.pytest.discover", "clew.pytest.run", "clew.pytest.agent",
+        "clew.pytest.collect",
+        "clew.pytest.discover",
+        "clew.pytest.run",
+        "clew.pytest.agent",
         "clew.evaluate.assess",
     } <= set(names())
     with pytest.raises(AssertionError, match="No end state was recorded"):
@@ -1027,14 +1132,18 @@ def test_saving_a_step_layout_is_traced(tmp_path: Path) -> None:
     run.tools.call("prefer_layout", {})
     run.tools.call("use_original_layout", {"step": 3})
     assert {
-        "clew.layout.review", "clew.layout.prefer", "clew.layout.forget",
-        "clew.load.step_layouts", "clew.write.step_layouts",
+        "clew.layout.review",
+        "clew.layout.prefer",
+        "clew.layout.forget",
+        "clew.load.step_layouts",
+        "clew.write.step_layouts",
     } <= set(names())
     (prefer,) = [span for span in finished() if span.name == "clew.layout.prefer"]
     (change,) = [e for e in prefer.events if e.name == "clew.state.change"]
     assert change.attributes is not None
     assert (change.attributes["clew.state.before"], change.attributes["clew.state.after"]) == (
-        0, 1,
+        0,
+        1,
     )
 
 
@@ -1051,26 +1160,29 @@ def test_recovery_checks_are_observations_under_the_calling_tool() -> None:
     by_name = {s.name: s for s in finished()}
     assert "clew.driver.execute" not in by_name
     chain = [
-        "clew.tool.recheck_plan", "clew.session.recheck",
-        "clew.tracker.recheck", "clew.driver.lookup_result",
+        "clew.tool.recheck_plan",
+        "clew.session.recheck",
+        "clew.tracker.recheck",
+        "clew.driver.lookup_result",
     ]
     for parent, child in pairwise(chain):
         assert by_name[child].parent == by_name[parent].context
 
 
-def test_independent_plans():
+def test_independent_plans() -> None:
     """Trace operations on separate plans independently."""
-    from test_workflows import Host, make_book
+    from test_recovery_contract import Host
+    from test_workflows import make_book
 
     book = make_book(Host())
-    plan = book.propose("send")["plan"]
+    plan = record(book.propose("send")["plan"])
     book.summaries()
     book.command(plan["id"], plan["revision"], "show_plan")
     operations = ("propose", "list", "open", "factory", "command")
     assert {"clew.book." + op for op in operations} <= set(names())
 
 
-def test_storage_trace(tmp_path):
+def test_storage_trace(tmp_path: Path) -> None:
     """Capture storage operations in telemetry."""
     from clew.persistence import Conversation, SQLitePlanStore
     from clew.storage_cli import storage_main
@@ -1088,16 +1200,16 @@ def test_storage_trace(tmp_path):
     assert {"clew.storage." + op for op in ("command", "providers", "handler")} <= set(names())
 
 
-def test_durable_conversation_storage_and_host_calls(tmp_path):
+def test_durable_conversation_storage_and_host_calls(tmp_path: Path) -> None:
     """Trace durable conversation storage and calls to host adapters."""
     from clew.persistence import SQLitePlanStore
     from test_durable_plans import CHAT, fresh
 
     class View:
-        def capture(self):
+        def capture(self) -> dict[str, object]:
             return {"view": "sensitive-workspace"}
 
-        def reopen(self, data):
+        def reopen(self, data: dict[str, object]) -> None:
             assert data == self.capture()
 
     store = SQLitePlanStore(tmp_path / "saved.db")
@@ -1106,26 +1218,35 @@ def test_durable_conversation_storage_and_host_calls(tmp_path):
     assert store.list_chats(CHAT.owner)
     store.list_slots(CHAT, 0, 10)
     assert "clew.store.slots" in names()
-    store.delete(CHAT, store.load(CHAT).token)
+    store.delete(CHAT, present(store.load(CHAT)).token)
     assert {
-        "clew.store.open", "clew.store.save", "clew.store.load", "clew.store.list",
-        "clew.store.delete", "clew.history.open", "clew.history.load", "clew.history.save",
-        "clew.history.commit", "clew.history.capture_host", "clew.history.reopen_host",
+        "clew.store.open",
+        "clew.store.save",
+        "clew.store.load",
+        "clew.store.list",
+        "clew.store.delete",
+        "clew.history.open",
+        "clew.history.load",
+        "clew.history.save",
+        "clew.history.commit",
+        "clew.history.capture_host",
+        "clew.history.reopen_host",
     } <= set(names())
     assert all("sensitive-workspace" not in str(s.attributes) for s in finished())
 
 
-def test_book_page(tmp_path):
+def test_book_page(tmp_path: Path) -> None:
     """Trace loading a page of plan summaries."""
     from clew.persistence import SQLitePlanStore
-    from test_durable_plans import FakeDriver, durable_book
+    from fakes import FakeDriver
+    from test_durable_plans import durable_book
 
     book = durable_book(SQLitePlanStore(tmp_path / "db"), FakeDriver())
     assert not book.summaries()
     assert "clew.book.page" in names()
 
 
-def test_wait_reconciliation():
+def test_wait_reconciliation() -> None:
     """Record reconciliation of pending external results."""
     from test_durable_plans import Backend, test_wait_while_away
 
@@ -1133,40 +1254,43 @@ def test_wait_reconciliation():
     assert {"clew.session.reconcile", "clew.tracker.reconcile"} <= set(names())
 
 
-def test_history_pages(tmp_path):
+def test_history_pages(tmp_path: Path) -> None:
     """Trace paginated history requests."""
     from clew.persistence import SQLitePlanStore
-    from test_durable_plans import FakeDriver, durable_book
+    from fakes import FakeDriver
+    from test_durable_plans import durable_book
 
     book = durable_book(SQLitePlanStore(tmp_path / "test.db"), FakeDriver())
-    plan = book.propose("open project")["plan"]
+    plan = record(book.propose("open project")["plan"])
     book.summaries()
     book.history(plan["id"], "steps")
     assert {"clew.book.history", "clew.store.page", "clew.store.summaries"} <= set(names())
 
 
-def test_book_version_lookup(tmp_path):
+def test_book_version_lookup(tmp_path: Path) -> None:
     """Expose plan version lookups in traces."""
     from clew.persistence import SQLitePlanStore
-    from test_durable_plans import FakeDriver, durable_book
+    from fakes import FakeDriver
+    from test_durable_plans import durable_book
 
     book = durable_book(SQLitePlanStore(tmp_path / "test.db"), FakeDriver())
     assert not book.versions()
     assert {"clew.store.versions", "clew.book.versions"} <= set(names())
 
 
-def test_branch_publication(tmp_path):
+def test_branch_publication(tmp_path: Path) -> None:
     """Trace publication of a forked plan."""
     from clew.persistence import SQLitePlanStore
-    from test_durable_plans import FakeDriver, durable_book
+    from fakes import FakeDriver
+    from test_durable_plans import durable_book
 
     book = durable_book(SQLitePlanStore(tmp_path / "db"), FakeDriver())
-    pid = book.propose("open project")["plan"]["id"]
+    pid = record(book.propose("open project")["plan"])["id"]
     book.fork("one", (pid,))
     assert {"clew.book.fork", "clew.book.publish", "clew.store.fork"} <= set(names())
 
 
-def test_database_maintenance(tmp_path):
+def test_database_maintenance(tmp_path: Path) -> None:
     """Record database maintenance operations."""
     from test_durable_plans import test_migration_and_cleanup
 
@@ -1174,10 +1298,11 @@ def test_database_maintenance(tmp_path):
     assert {"clew.store.cleanup", "clew.store.migrate"} <= set(names())
 
 
-def test_selective_recovery_reads(tmp_path):
+def test_selective_recovery_reads(tmp_path: Path) -> None:
     """Trace the reads needed for selective recovery."""
     from clew.persistence import SQLitePlanStore
-    from test_durable_plans import FakeDriver, durable_book
+    from fakes import FakeDriver
+    from test_durable_plans import durable_book
     from test_external_waits import SAVED
 
     book = durable_book(SQLitePlanStore(tmp_path / "test.db"), FakeDriver())
@@ -1189,7 +1314,7 @@ def test_selective_recovery_reads(tmp_path):
             assert f"clew.{area}.{method}" in names()
 
 
-def test_revoke_access_before_read():
+def test_revoke_access_before_read() -> None:
     """Record authorization failure before any plan data is read."""
     from clew.workflows import PlanBook
 
@@ -1199,18 +1324,19 @@ def test_revoke_access_before_read():
     assert "clew.book.authorize" in names()
 
 
-def test_message_link(tmp_path):
+def test_message_link(tmp_path: Path) -> None:
     """Trace linking a message to a plan."""
     from clew.persistence import SQLitePlanStore
-    from test_durable_plans import FakeDriver, durable_book
+    from fakes import FakeDriver
+    from test_durable_plans import durable_book
 
     book = durable_book(SQLitePlanStore(tmp_path / "db"), FakeDriver())
-    pid = book.propose("open project")["plan"]["id"]
+    pid = record(book.propose("open project")["plan"])["id"]
     book.link(pid, "first-message")
     assert "clew.book.link" in names()
 
 
-def test_storage_recovery_span(tmp_path):
+def test_storage_recovery_span(tmp_path: Path) -> None:
     """Expose storage recovery attempts in traces."""
     from clew.persistence import SQLitePlanStore
     from test_durable_plans import CHAT, fresh

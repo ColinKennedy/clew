@@ -1,5 +1,17 @@
 """Real SDK clients share one plan but subscribe and disconnect independently."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from checks import present, record
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from mcp.client.subscriptions import Subscription
+
+
 import asyncio
 import json
 
@@ -14,6 +26,7 @@ pytest.importorskip("mcp")
 from mcp.client import Client
 from mcp.server import MCPServer
 from mcp.shared.subscriptions import ResourceUpdated
+from mcp.types import TextResourceContents
 
 from clew.mcp_server import build_server, register_planning
 
@@ -21,21 +34,26 @@ STATUS = "clew://plan/status"
 CURRENT = "clew://plan/current"
 
 
-async def read(client, uri):
-    item, = (await client.read_resource(uri)).contents
+async def read(client: Client, uri: str) -> dict[str, object]:
+    (item,) = (await client.read_resource(uri)).contents
     assert item.uri == uri and item.mime_type == "application/json"
-    return json.loads(item.text)
+    assert isinstance(item, TextResourceContents)
+    return record(json.loads(item.text))
 
 
-async def next_change(stream, uri):
+async def next_change(stream: Subscription, uri: str) -> None:
     assert await asyncio.wait_for(anext(stream), 5) == ResourceUpdated(uri=uri)
 
 
-def test_manual_progress_publishes_the_committed_card_before_the_cursor_moves(tmp_path):
+def test_manual_progress_publishes_the_committed_card_before_the_cursor_moves(
+    tmp_path: Path,
+) -> None:
     """Notify readers of committed manual progress even when the cursor stays put."""
     from dataclasses import replace
 
-    from test_durable_plans import CHAT, FakeDriver, SQLitePlanStore, durable_book, fresh
+    from clew.persistence import SQLitePlanStore
+    from fakes import FakeDriver
+    from test_durable_plans import CHAT, durable_book, fresh
     from test_short_plan_auto_run import CONFIRM, CONFIRMED, OPEN, OPENED
 
     path = tmp_path / "progress.db"
@@ -50,7 +68,7 @@ def test_manual_progress_publishes_the_committed_card_before_the_cursor_moves(tm
     server = build_server(AuthoringTools(), plan=tools)
     reader = durable_book(SQLitePlanStore(path), FakeDriver())
 
-    async def exercise():
+    async def exercise() -> None:
         async with (
             Client(server) as client,
             client.listen(resource_subscriptions=[CURRENT]) as changes,
@@ -63,14 +81,15 @@ def test_manual_progress_publishes_the_committed_card_before_the_cursor_moves(tm
             assert await read(client, STATUS) == before
             assert await read(client, CURRENT) == reader.open(key.slot).show_plan()
             assert reader.summaries()[0]["completed_count"] == 1
-            assert [s["progress"] for s in reader.history(key.slot, "steps")] == [
-                "pending", "verified",
+            assert [record(s)["progress"] for s in reader.history(key.slot, "steps")] == [
+                "pending",
+                "verified",
             ]
             assert reader.history(key.slot, "attempts") == attempts
             driver.user(add=[OPENED])
             tools.external_update()
             await next_change(changes, CURRENT)
-            assert reader.open(key.slot).plan_status()["plan"]["status"] == "done"
+            assert record(reader.open(key.slot).plan_status()["plan"])["status"] == "done"
             assert reader.summaries()[0]["completed_count"] == 2
             assert reader.history(key.slot, "attempts") == attempts
             assert not driver.executed
@@ -78,27 +97,29 @@ def test_manual_progress_publishes_the_committed_card_before_the_cursor_moves(tm
     asyncio.run(exercise())
 
 
-async def disconnected(tools):
+async def disconnected(tools: PlanTools) -> None:
     async with asyncio.timeout(5):
         while tools._listeners:
             await asyncio.sleep(0.01)
 
 
-def test_clients_subscribe_to_different_reads_and_disconnect():
+def test_clients_subscribe_to_different_reads_and_disconnect() -> None:
     """Keep resource subscriptions independent across clients and disconnects."""
     host = Host()
-    updates = []
+    updates: list[dict[str, object]] = []
     tools = PlanTools(tools_for(host).session, on_status=updates.append)
     tools.configure_auto_run(0)
     server = build_server(AuthoringTools(), plan=tools)
 
-    async def exercise():
+    async def exercise() -> None:
         async with Client(server) as first, Client(server) as second:
-            assert first.server_capabilities.resources.subscribe
+            assert present(first.server_capabilities.resources).subscribe
             resources = (await first.list_resources()).resources
             assert {r.uri for r in resources if r.description} == {STATUS, CURRENT}
-            async with (first.listen(resource_subscriptions=[STATUS]) as status,
-                        second.listen(resource_subscriptions=[CURRENT]) as current):
+            async with (
+                first.listen(resource_subscriptions=[STATUS]) as status,
+                second.listen(resource_subscriptions=[CURRENT]) as current,
+            ):
                 assert await read(first, STATUS) == tools.plan_status()
                 assert await read(second, CURRENT) == tools.show_plan()
                 await first.call_tool("propose_plan", {"request": "send"})
@@ -106,12 +127,13 @@ def test_clients_subscribe_to_different_reads_and_disconnect():
                 await next_change(current, CURRENT)
                 assert await read(first, STATUS) == updates[-1]
                 assert await read(second, CURRENT) == tools.show_plan()
-                assert "steps" not in updates[-1]["plan"]
+                assert "steps" not in record(updates[-1]["plan"])
 
                 # A preference only affects the full plan. A read changes neither resource.
                 pending = asyncio.create_task(anext(status))
                 await second.call_tool(
-                    "configure_auto_continue", {"auto_continue_after_wait": True},
+                    "configure_auto_continue",
+                    {"auto_continue_after_wait": True},
                 )
                 await next_change(current, CURRENT)
                 assert not pending.done()
@@ -119,27 +141,27 @@ def test_clients_subscribe_to_different_reads_and_disconnect():
                 await first.call_tool("approve_plan", {})
                 assert await asyncio.wait_for(pending, 5) == ResourceUpdated(uri=STATUS)
                 await next_change(current, CURRENT)
-                assert (await read(first, STATUS))["plan"]["status"] == "done"
+                assert record((await read(first, STATUS))["plan"])["status"] == "done"
                 assert len(host.calls) == 1
             await disconnected(tools)
             await second.call_tool("continue_at_step", {"step": 1})
-            assert updates[-1]["plan"]["question"]["kind"] == "confirm_repeat"
+            assert record(record(updates[-1]["plan"])["question"])["kind"] == "confirm_repeat"
             assert len(host.calls) == 1
 
     asyncio.run(exercise())
 
 
-def test_external_update_from_another_thread_and_resubscribe():
+def test_external_update_from_another_thread_and_resubscribe() -> None:
     """Deliver cross-thread updates and restore subscriptions after reconnecting."""
     host = WaitingHost()
     tools = PlanTools(waiting_session(host, "save"))
     server = MCPServer(name="embedded")
     register_planning(server, tools)
 
-    async def exercise():
+    async def exercise() -> None:
         async with Client(server) as client:
             async with client.listen(resource_subscriptions=[STATUS]) as stream:
-                assert (await read(client, STATUS))["plan"]["status"] == "waiting"
+                assert record((await read(client, STATUS))["plan"])["status"] == "waiting"
                 pending = asyncio.create_task(anext(stream))
                 await asyncio.to_thread(tools.external_update)
                 await client.call_tool("plan_status", {})
@@ -147,14 +169,18 @@ def test_external_update_from_another_thread_and_resubscribe():
                 host.facts.add(SAVED)
                 await asyncio.to_thread(tools.external_update)
                 assert await asyncio.wait_for(pending, 5) == ResourceUpdated(uri=STATUS)
-                assert (await read(client, STATUS))["plan"]["question"]["kind"] == "resume_offer"
+                assert (
+                    record(record((await read(client, STATUS))["plan"])["question"])["kind"]
+                    == "resume_offer"
+                )
             await disconnected(tools)
             async with client.listen(resource_subscriptions=[STATUS, CURRENT]) as both:
                 assert await read(client, STATUS) == tools.plan_status()
                 await client.call_tool("answer_plan", {"yes": False})
                 async with asyncio.timeout(5):
                     assert {await anext(both), await anext(both)} == {
-                        ResourceUpdated(uri=STATUS), ResourceUpdated(uri=CURRENT),
+                        ResourceUpdated(uri=STATUS),
+                        ResourceUpdated(uri=CURRENT),
                     }
             await disconnected(tools)
             assert "execute" not in host.calls
@@ -162,9 +188,10 @@ def test_external_update_from_another_thread_and_resubscribe():
     asyncio.run(exercise())
 
 
-def test_plain_clients_keep_tools_and_authoring_has_no_plan_resources():
+def test_plain_clients_keep_tools_and_authoring_has_no_plan_resources() -> None:
     """Keep tools available without subscriptions and omit plan resources for authors."""
-    async def exercise():
+
+    async def exercise() -> None:
         authoring = build_server(AuthoringTools())
         assert await authoring.list_resources() == []
         legacy = tools_for(Host())
@@ -172,7 +199,7 @@ def test_plain_clients_keep_tools_and_authoring_has_no_plan_resources():
         tools = PlanTools(legacy.session)
         server = build_server(AuthoringTools(), plan=tools)
         async with Client(server, mode="legacy") as client:
-            assert not client.server_capabilities.resources.subscribe
+            assert not present(client.server_capabilities.resources).subscribe
             result = await client.call_tool("plan_status", {})
             assert result.structured_content == tools.plan_status()
             assert await read(client, STATUS) == tools.plan_status()

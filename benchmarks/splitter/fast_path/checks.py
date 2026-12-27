@@ -1,7 +1,14 @@
 """Run the planner checks with the same frozen scenarios as the UI benchmark."""
+from __future__ import annotations
 
 from dataclasses import replace
 from types import SimpleNamespace
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from .routes import RoutePlan
 
 from fast_path_fixtures import study_library
 
@@ -12,7 +19,7 @@ from .phrase_groups import expand
 from .routes import MODES, SHOT, index, plan_clauses, routes
 
 
-def main():
+def main() -> None:
     lib = study_library()
     entries = index(lib, *MODES["both"])
     latest = SimpleNamespace(id=SHOT + "_anim_v003")
@@ -21,7 +28,7 @@ def main():
         versions=lambda shot_id: [latest],
     )
 
-    def screen(shot, version):
+    def screen(shot: str, version: str) -> ObservedState:
         selection = dict(project="ORBIT", shot=shot, version=version)
         return ObservedState(
             selection=selection,
@@ -30,7 +37,10 @@ def main():
             ),
         )
 
-    def plan(state, request="Play the latest version of sh0040", banned=()):
+    def plan(
+        state: ObservedState, request: str="Play the latest version of sh0040",
+        banned: Sequence[str]=()
+    ) -> tuple[str, ...] | None:
         choices, _ = routes(lib, state, data, request, entries, "fallback", banned)
         return choices[0][1] if choices else None
 
@@ -54,7 +64,7 @@ def main():
     expanded = expand(entries, edits=True)
     assert all(expanded[key] == value for key, value in entries.items())
 
-    def shared(request, state=current):
+    def shared(request: str, state: ObservedState=current) -> list[RoutePlan]:
         choices, _ = routes(lib, state, data, request, expanded, "fallback", strict_notes=True)
         return choices
 
@@ -63,8 +73,8 @@ def main():
         "select-latest-version",
         "read-version-notes",
     )
-    note = shared('Leave a comment "Keep A AND B, then fade."')[0]
-    assert note[1:3] == (("write-note",), "Keep A AND B, then fade.")
+    note_plan = shared('Leave a comment "Keep A AND B, then fade."')[0]
+    assert note_plan[1:3] == (("write-note",), "Keep A AND B, then fade.")
     assert not shared("Leave feedback on this version")
     assert not shared("Post a review note on the selected version")
     assert not shared("Let me see every version")
@@ -77,7 +87,10 @@ def main():
         replace(current, pins=frozenset({Pin(Target("version_preview"))})),
     )
 
-    def interpreted(state, request="Can I read the latest version's comments?", banned=()):
+    def interpreted(
+        state: ObservedState, request: str="Can I read the latest version's comments?",
+        banned: Sequence[str]=()
+    ) -> tuple[str, ...] | None:
         clauses, _ = interpret(request, expanded)
         choices, _ = plan_clauses(lib, state, data, clauses, "fallback", banned)
         return choices[0][1] if choices else None

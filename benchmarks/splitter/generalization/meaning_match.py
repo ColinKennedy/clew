@@ -1,25 +1,34 @@
 """Experiment with alternate ways of stating an authored operation and its result."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+    from clew.model import ObservedState
+    from clew.phrases import PhraseIndex
+    from clew.planning import Planner
+
+
 from collections import Counter
 from dataclasses import replace
 from functools import lru_cache
 
 from clew import PhraseMatch
-from clew.phrases import (
-    _ENDINGS,
-    _PREFIXES,
-    _PROTECTED,
-    _READ,
-    _normal,
-    _read_only,
-    _tokens,
-    _trim,
-    selection_kind,
-    split_clauses,
-)
+from clew._phrase_text import ENDINGS as _ENDINGS
+from clew._phrase_text import PREFIXES as _PREFIXES
+from clew._phrase_text import PROTECTED as _PROTECTED
+from clew._phrase_text import READ as _READ
+from clew._phrase_text import normal as _normal
+from clew._phrase_text import read_only as _read_only
+from clew._phrase_text import tokens as _tokens
+from clew._phrase_text import trim as _trim
+from clew.phrases import selection_kind, split_clauses
 
 
-def _english(index, words):
+def _english(index: PhraseIndex, words: list[str]) -> Iterator[PhraseMatch]:
     """Optional English paraphrases, measured separately from the example-based rules."""
     lower = [word.casefold() for word in words]
     if lower[:2] == ["dig", "into"]:
@@ -28,15 +37,15 @@ def _english(index, words):
                 yield match
     if lower[0] == "hand" and "over" in lower:
         i = lower.index("over")
-        if i > 1 and lower[i + 1:i + 2] == ["for"]:
-            for match in index._find(["send", *words[1:i], *words[i + 1:]]):
+        if i > 1 and lower[i + 1 : i + 2] == ["for"]:
+            for match in index._find(["send", *words[1:i], *words[i + 1 :]]):
                 if not match.values and match.phrase.startswith("send "):
                     yield match
     if lower[0] == "send" and "for" in lower:
         i = lower.index("for")
-        obj = words[1:i - 1] if lower[i - 1] == "off" else words[1:i]
+        obj = words[1 : i - 1] if lower[i - 1] == "off" else words[1:i]
         if obj and len(words) > i + 1:
-            for match in index._find(["submit", *words[i + 1:], "for", *obj]):
+            for match in index._find(["submit", *words[i + 1 :], "for", *obj]):
                 if not match.values and match.phrase.startswith("submit "):
                     yield match
     if lower[0] == "drop":
@@ -47,12 +56,12 @@ def _english(index, words):
                 if marker not in lower:
                     continue
                 i = lower.index(marker)
-                for match in index._find([head, *words[1:i], "about", *words[i + 1:]]):
+                for match in index._find([head, *words[1:i], "about", *words[i + 1 :]]):
                     if index._free.intersection(match.values) and " about <" in match.phrase:
                         yield replace(match, approximate=True)
 
 
-def _same_purpose(phrases, owner, purpose):
+def _same_purpose(phrases: list[str], owner: str, purpose: str) -> bool:
     """An infinitive can repeat a declared action on this same owner.
 
     Only accept an entire authored purpose. Two unrelated actions sharing
@@ -68,7 +77,7 @@ def _same_purpose(phrases, owner, purpose):
     return purpose in candidates
 
 
-def _outcomes(index, words, english):
+def _outcomes(index: PhraseIndex, words: list[str], english: bool) -> Iterator[PhraseMatch]:
     """Resolve a property change by the exact value and owner of a declared result."""
     lower = [w.casefold() for w in words]
     goal, motive, purpose = " ".join(lower).partition(" so i can ")
@@ -102,9 +111,7 @@ def _outcomes(index, words, english):
             properties.add("state")
         # The owner may be named explicitly. Preserve its spelling for
         # verification by the same host resolver that handles a direct match.
-        names = [
-            i for i, t in enumerate(tokens[1:], 1) if "_" in t or any(c.isdigit() for c in t)
-        ]
+        names = [i for i, t in enumerate(tokens[1:], 1) if "_" in t or any(c.isdigit() for c in t)]
         values = {}
         if names:
             if len(names) != 1:
@@ -122,14 +129,16 @@ def _outcomes(index, words, english):
         # Require a contiguous value and at most one owner, never a bag of
         # keywords. A target cannot sit inside the value or be repeated.
         tail = [
-            part for i, token in enumerate(tokens[1:], 1)
+            part
+            for i, token in enumerate(tokens[1:], 1)
             for part in (["<id>"] if i in names else token.split("-"))
         ]
         subjects = [[owner, "<id>"], ["<id>"]] if names else [[owner], ["the", owner], []]
-        prop = [[]] + [[p] for p in properties]
+        prop: list[list[str]] = [[]] + [[p] for p in properties]
         values_in_context = {
             tuple(layout)
-            for subject in subjects for field in prop
+            for subject in subjects
+            for field in prop
             for layout in (
                 [*subject, *field, *labels],
                 [*subject, *field, "to", *labels],
@@ -145,14 +154,14 @@ def _outcomes(index, words, english):
 _READ_VERBS = sorted(_READ, key=len, reverse=True)
 
 
-def _read_content(text):
+def _read_content(text: str) -> str | None:
     for verb in _READ_VERBS:
         if text.startswith(verb + " "):
-            return text[len(verb) + 1:].removeprefix("the ")
+            return text[len(verb) + 1 :].removeprefix("the ")
     return None
 
 
-def _examples(index):
+def _examples(index: PhraseIndex) -> Iterator[tuple[str, str, str | None, tuple[str, ...]]]:
     """Share only authored text between planners using the same library."""
     for ref, step in index._steps.items():
         if _read_only(step):
@@ -162,14 +171,16 @@ def _examples(index):
 
 
 @lru_cache(maxsize=8)
-def _read_forms(examples):
+def _read_forms(
+    examples: tuple[tuple[str, str, str | None, tuple[str, ...]], ...],
+) -> dict[tuple[bool, str], set[tuple[str, str, bool, tuple[str, ...]]]]:
     """Shorten a qualified owner only when other examples support that noun.
 
     For example, 'check the library card balance' and 'show the library
     card expiry' support 'read card balance'. A numbered identifier can
     stand in for its own noun but is copied verbatim from the example.
     """
-    counts = Counter()
+    counts: Counter[tuple[str, str]] = Counter()
     templates = []
     for ref, owner, look, phrases in examples:
         panel = _normal(look or "").removeprefix("the user looks at ").removeprefix("the ")
@@ -185,17 +196,17 @@ def _read_forms(examples):
                         counts[owner, prior] += 1
             ids = tuple(w for w in raw.split() if "_" in w or any(c.isdigit() for c in w))
             templates.append((ref, panel, phrase, owner, ids))
-    forms = {}
+    forms: dict[tuple[bool, str], set[tuple[str, str, bool, tuple[str, ...]]]] = {}
     for ref, panel, phrase, owner, ids in templates:
         content = _read_content(phrase)
         pieces = (content or phrase).split()
         variants = []
         for i, term in enumerate(pieces):
             if term == owner and i + 1 < len(pieces) and any(c.isdigit() for c in pieces[i + 1]):
-                variants.append((pieces[:i] + pieces[i + 1:], False))
+                variants.append((pieces[:i] + pieces[i + 1 :], False))
             if counts[owner, term] >= 2:
-                if pieces[i + 1:i + 2] == [owner]:
-                    variants.append((pieces[:i] + pieces[i + 1:], True))
+                if pieces[i + 1 : i + 2] == [owner]:
+                    variants.append((pieces[:i] + pieces[i + 1 :], True))
                 elif i == 0 and len(pieces) == 2:
                     variants.append(([owner, pieces[1]], True))
         for words, tentative in variants:
@@ -207,7 +218,7 @@ def _read_forms(examples):
     return forms
 
 
-def _reading(index, words):
+def _reading(index: PhraseIndex, words: list[str]) -> Iterator[PhraseMatch]:
     text = " ".join(words).casefold()
     content = _read_content(text)
     key = content is not None, content or text
@@ -220,7 +231,7 @@ def _reading(index, words):
             yield PhraseMatch(ref, "", phrase, {}, approximate=tentative)
 
 
-def _recognize(planner, clause, *, english):
+def _recognize(planner: Planner, clause: str, *, english: bool) -> tuple[PhraseMatch, ...]:
     """Propose one distinct end result. The caller verifies it with Planner._local."""
     index = planner._phrases
     if index is None or len(split_clauses(clause)) != 1:
@@ -229,7 +240,7 @@ def _recognize(planner, clause, *, english):
     words = _trim(plain, _ENDINGS, start=False)
     if not words:
         return ()
-    hits = {}
+    hits: dict[tuple[str, tuple[tuple[str, str], ...]], PhraseMatch] = {}
     # Unquoted words after a topic can be part of the requested message.
     transfer = plain if words[0].casefold() == "drop" else words
     extra = _english(index, transfer) if english else ()
@@ -241,11 +252,13 @@ def _recognize(planner, clause, *, english):
     return tuple(hits.values())
 
 
-def recognize_structural(planner, clause, state) -> tuple[PhraseMatch, ...]:
+def recognize_structural(
+    planner: Planner, clause: str, state: ObservedState
+) -> tuple[PhraseMatch, ...]:
     """Only use declared outcomes and owner names found in examples."""
     return _recognize(planner, clause, english=False)
 
 
-def recognize(planner, clause, state) -> tuple[PhraseMatch, ...]:
+def recognize(planner: Planner, clause: str, state: ObservedState) -> tuple[PhraseMatch, ...]:
     """Also allow the optional language-specific alternations."""
     return _recognize(planner, clause, english=True)

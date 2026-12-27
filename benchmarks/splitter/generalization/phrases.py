@@ -4,16 +4,24 @@ No application words, regular expressions or UI dependencies. All evidence is
 authored. Inferred phrases are never evidence for more substitutions.
 """
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+
 from collections import defaultdict
 from dataclasses import dataclass
 from itertools import combinations
 
 
-def words(text):
+def words(text: str) -> str:
     return " ".join(text.casefold().split()).rstrip(".?!")
 
 
-def examples(feature):
+def examples(feature: str) -> Iterator[tuple[str, str]]:
     """Read the existing convention. Historical '=> ...' annotations are optional."""
     step = None
     for line in feature.splitlines():
@@ -90,7 +98,7 @@ PROTECTED = set(
 )
 
 
-def _beginning(tokens):
+def _beginning(tokens: list[str]) -> bool:
     return (
         1 <= len(tokens) <= 3
         and tokens[0].isalpha()
@@ -99,7 +107,7 @@ def _beginning(tokens):
     )
 
 
-def _pairs(left, right):
+def _pairs(left: str, right: str) -> Iterator[tuple[str, str]]:
     a, b = left.split(), right.split()
     common = 0
     while common < min(len(a), len(b)) and a[-common - 1] == b[-common - 1]:
@@ -114,14 +122,14 @@ def _pairs(left, right):
         yield " ".join(q), " ".join(p)
 
 
-def unique(entries):
+def unique(entries: list[tuple[str, str]] | set[tuple[str, str]]) -> dict[str, str]:
     buckets = defaultdict(set)
     for step, phrase in entries:
         buckets[phrase].add(step)
     return {p: next(iter(steps)) for p, steps in buckets.items() if len(steps) == 1}
 
 
-def infer(entries, permitted):
+def infer(entries: list[tuple[str, str]], permitted: set[str] | frozenset[str]) -> list[Evidence]:
     """Retain the original two lines and the third line used to make a new one."""
     groups = defaultdict(set)
     authored = {text for _, text in entries}
@@ -129,7 +137,7 @@ def infer(entries, permitted):
     for phrase, step in distinct.items():
         if step in permitted:
             groups[step].add(phrase)
-    found = defaultdict(dict)
+    found: dict[str, dict[str, Evidence]] = defaultdict(dict)
     for step, phrases in sorted(groups.items()):
         for left, right in combinations(sorted(phrases), 2):
             for old, new in _pairs(left, right):
@@ -146,14 +154,14 @@ def infer(entries, permitted):
     return [next(iter(items.values())) for items in found.values() if len(items) == 1]
 
 
-def replace_beginning(phrase, replacement, beginnings):
+def replace_beginning(phrase: str, replacement: str, beginnings: tuple[str, ...]) -> str | None:
     for old in beginnings:
         if phrase.startswith(old + " "):
             return replacement + phrase[len(old) :]
     return None
 
 
-def pad_trim(text):
+def pad_trim(text: str) -> str:
     """Conservative edge edits. Keep the original case and all interior characters."""
     prefix = (
         "if you have a moment",

@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from pathlib import Path
 
 import pytest
@@ -11,7 +13,7 @@ pytest_plugins = ["pytester"]
 FIXTURES = Path(__file__).parent / "fixtures" / "good"
 
 
-def test_discovery_expands_each_row_and_matrix():
+def test_discovery_expands_each_row_and_matrix() -> None:
     """Collect each example row and matrix combination as a distinct case."""
     attempts = discover_agent_tests(FIXTURES)
     assert len(attempts) == 18
@@ -28,17 +30,19 @@ def test_discovery_expands_each_row_and_matrix():
     assert selected[-1].condition == cells[-1]
     assert "model=B" in selected[-1].id and "prompt=second" in selected[-1].id
     assert selected[-1].repeat == 2
-    for invalid in (
-        dict(guidance=[]),
-        dict(repeats=0),
-        dict(guidance=["action", "action"]),
-        dict(cells=cells, guidance=["action"]),
-    ):
-        with pytest.raises(ValueError):
-            discover_agent_tests(FIXTURES, **invalid)
+    with pytest.raises(ValueError):
+        discover_agent_tests(FIXTURES, guidance=[])
+    with pytest.raises(ValueError):
+        discover_agent_tests(FIXTURES, repeats=0)
+    with pytest.raises(ValueError):
+        discover_agent_tests(FIXTURES, guidance=["action", "action"])
+    with pytest.raises(ValueError):
+        discover_agent_tests(FIXTURES, cells=cells, guidance=["action"])
 
 
-def test_plugin_collect_and_select(pytester, monkeypatch):
+def test_plugin_collect_and_select(
+    pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Allow individual scenarios to be discovered and selected through pytest."""
     monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
     pytester.makeconftest('pytest_plugins = ["clew.pytest_plugin"]')
@@ -46,11 +50,15 @@ def test_plugin_collect_and_select(pytester, monkeypatch):
         test_agent=f"""
         import pytest
 
+        from clew.pytest_plugin import AgentTest
+
         @pytest.mark.clew_agentic({str(FIXTURES)!r}, repeats=2)
-        def test_agent(clew_attempt):
+        def test_agent(clew_attempt: AgentTest) -> None:
+            '''Run only the selected guidance and repeat combination.'''
             assert clew_attempt.id == "review_version-example-1-explanation-run-2"
 
-        def test_unrelated():
+        def test_unrelated() -> None:
+            '''Keep unrelated tests independent of the agent fixture.'''
             pass
         """
     )

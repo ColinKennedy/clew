@@ -23,6 +23,7 @@ from .step_gold import (  # noqa: F401
     STATUS,
     SUBMIT,
     WRITE,
+    NearRow,
     R,
     StepGold,
     build_near,
@@ -35,7 +36,7 @@ from .step_gold import GOLD as _DEV_GOLD
 GOLD: dict[str, StepGold] = {}
 
 
-def g(key, accept, note=""):
+def g(key: str, accept: tuple[str, ...], note: str = "") -> None:
     label(GOLD, key, accept, note)
 
 
@@ -107,7 +108,7 @@ g(
 
 # ------------------------------------------------------------------ holdout near-miss cases
 # Ids are nh<tier>_<nnn>. Intents already labelled in step_gold.GOLD are not repeated in GOLD above.
-_NEAR_HOLDOUT_ROWS: list[tuple] = [
+_NEAR_HOLDOUT_ROWS: list[NearRow] = [
     # ---------------------------------------------------------------- tier 0
     (
         0,

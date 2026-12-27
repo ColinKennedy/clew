@@ -8,8 +8,17 @@ Embeddings (fastembed, BAAI/bge-small-en-v1.5, the model clewkit's index uses) d
 Output is always slices of the user's text (or the previous slice with one identifier swapped).
 See embed_notes.md for results and the ablation.
 """
-
 from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+    from numpy import float64
+    from numpy.typing import NDArray
+
+
 
 import os
 import re
@@ -104,11 +113,9 @@ _VAGUE_MARGIN = 0.05  # a piece is vague if vague_sim - act_sim > this
 
 # ---------------------------------------------------------------- model
 _MODEL = None
-_ANCH: dict[str, np.ndarray] = {}
-np = None
+_ANCH: dict[str, NDArray[float64]] = {}
 try:  # offline first: the model is normally cached
     os.environ.setdefault("HF_HUB_OFFLINE", "1")
-    import numpy as np
     from fastembed import TextEmbedding
 
     try:
@@ -120,19 +127,24 @@ except Exception as exc:
     SKIP_REASON = f"embedding model unavailable: {type(exc).__name__}: {exc}"
 
 
-def _embed_uncached(text: str):
+def _embed_uncached(text: str) -> NDArray[float64]:
     # One text per call: no batch padding, so the vector never depends on neighbours.
+    import numpy as np
+
+    assert _MODEL is not None
     v = next(iter(_MODEL.embed([text])))
     v = np.asarray(v, dtype=np.float64)
     return v / (np.linalg.norm(v) or 1.0)
 
 
 @lru_cache(maxsize=4096)
-def _embed(text: str):
+def _embed(text: str) -> NDArray[float64]:
     return _embed_uncached(text)
 
 
 if _MODEL is not None:
+    import numpy as np
+
     _ANCH = {
         k: np.stack([_embed(t) for t in v])
         for k, v in (("act", ACTION_ANCHORS), ("obj", OBJECT_ANCHORS), ("vague", VAGUE_ANCHORS))
@@ -140,7 +152,7 @@ if _MODEL is not None:
 
 
 def _best(text: str, kind: str) -> float:
-    return float((_ANCH[kind] @ _embed(text.lower())).max())
+    return float(np.max(_ANCH[kind] @ _embed(text.lower())))
 
 
 def action_margin(text: str) -> float:
@@ -227,7 +239,7 @@ _ID_ONLY = re.compile(r"^(?:sh\d+|[A-Za-z]+_[A-Za-z0-9_]+)$")
 class _Tok:
     __slots__ = ("e", "s", "t", "w")
 
-    def __init__(self, s, e, t):
+    def __init__(self, s: int, e: int, t: str) -> None:
         self.s, self.e, self.t, self.w = s, e, t, t.lower()
 
 
@@ -250,14 +262,14 @@ def _match(words: list[str], i: int, phrases: list[str]) -> int:
     return best
 
 
-def _lines(text: str):
+def _lines(text: str) -> Iterator[tuple[str, int]]:
     pos = 0
     for raw in text.split("\n"):
         yield raw, pos
         pos += len(raw) + 1
 
 
-def _chunks(text: str):
+def _chunks(text: str) -> Iterator[tuple[list[_Tok], str]]:
     """Yield (tokens, kinds): token chunks between hard boundaries and soft joiners.
 
     kinds is the boundary that ended the chunk: 'hard', 'soft', or 'and' (a candidate).
@@ -288,13 +300,14 @@ def _chunks(text: str):
         words = [t.w if t is not None else "\0" for t in keep]
         i = 0
         while i < len(keep):
-            t = keep[i]
-            if t is None or t.t in _HARD:
+            maybe_token = keep[i]
+            if maybe_token is None or maybe_token.t in _HARD:
                 if cur:
                     yield cur, "hard"
                 cur = []
                 i += 1
                 continue
+            t = maybe_token
             n = _match(words, i, _SOFT_PHRASES)
             if n:
                 if cur:
@@ -335,7 +348,7 @@ def _chunks(text: str):
         yield [], "line"
 
 
-def _trim(toks: list[_Tok]):
+def _trim(toks: list[_Tok]) -> tuple[list[_Tok], bool, bool]:
     """Strip edge filler/joiners/punctuation. Returns (tokens, replace_flag, drop_flag, negated)."""
     replace = drop = False
     toks = list(toks)

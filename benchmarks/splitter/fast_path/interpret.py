@@ -4,6 +4,8 @@ These English constructions use the demo's reviewed actions. They have no access
 evaluation cases, the UI, scores or expected results. All other wording defers.
 """
 
+from __future__ import annotations
+
 import re
 from dataclasses import replace
 
@@ -72,11 +74,11 @@ SPLIT = re.compile(
 )
 
 
-def _goal(step, text, *, body="", answer=""):
+def _goal(step: str, text: str, *, body: str = "", answer: str = "") -> Goal:
     return Goal(step, 3, bool(re.search(rf"\b{RECENT}\b", text)), SHOT_CODE in text, body, answer)
 
 
-def _read(text):
+def _read(text: str) -> Goal | None:
     """Questions can name the thing being read before or after its owner."""
     # A read needs an attribute. A bare request to open a record is navigation.
     forms = (
@@ -118,7 +120,7 @@ def _read(text):
     return None
 
 
-def _navigate(text):
+def _navigate(text: str) -> Goal | None:
     if re.fullmatch(
         rf"(?:{NAVIGATE}|click on) (?:the )?(?:shot )?{SHOT_CODE}(?: in the shot list)?", text
     ):
@@ -147,7 +149,7 @@ def _navigate(text):
     return None
 
 
-def _work(text):
+def _work(text: str) -> Goal | None:
     """Only imperative, unambiguous transitions. A job and task review are different."""
     submit = r"(?:start|kick off|submit|queue(?: up)?|run|launch|send off)"
     job = r"(?:a |the )?review (?:job|run)"
@@ -181,7 +183,7 @@ ENDPOINTS = r"(?:(?:first|start|starting) (?:frame )?and (?:last|end|ending) fra
 SHOW = r"(?:show(?: me)?|pull (?:it|that) up|bring (?:it|that) up|let me see (?:it|that))"
 
 
-def _frame(text):
+def _frame(text: str) -> Goal | None:
     """Recognize a whole frame question before splitting an endpoint pair on 'and'."""
     owner = rf"(?:(?:for|on) {SHOT_REF},? )?"
     suffix = rf"(?: (?:of|on|for|in) {SHOT_REF})?"
@@ -224,11 +226,17 @@ def _frame(text):
     return None
 
 
-def frame_answer(kind, first, last):
+def frame_answer(kind: str, first: int, last: int) -> list[int] | int:
     """Return the requested value in the host's frame numbering, both endpoints inclusive."""
     if type(first) is not int or type(last) is not int or last < first:
         raise ValueError("Invalid frame endpoints")
-    return {"first": first, "last": last, "count": last - first + 1, "range": [first, last]}[kind]
+    answers: dict[str, int | list[int]] = {
+        "first": first,
+        "last": last,
+        "count": last - first + 1,
+        "range": [first, last],
+    }
+    return answers[kind]
 
 
 WRITE = r"(?:post|add|leave|write|make|put(?: in)?|record|enter|create|jot down)"
@@ -236,7 +244,7 @@ MESSAGE = r"(?:a |an |some |the )?(?:review )?(?:note|comment|feedback)"
 DEST = rf"(?:(?:on|for|to|in) {VERSION_REF})"
 
 
-def _write(part, quote):
+def _write(part: str, quote: str) -> Goal | None:
     """Validate the destination outside the body, retaining the original text verbatim."""
     head = re.match(rf"^{WRITE} {MESSAGE}\b", part, re.I)
     if not head:
@@ -283,7 +291,7 @@ def _write(part, quote):
     return _goal("write-note", owner, body=body)
 
 
-def _clean(part):
+def _clean(part: str) -> str:
     """Remove polite wrappers, never identifiers, changes of mind or new commands."""
     part = PREFIX.sub("", part.strip())
     part = re.sub(r",? please$", "", part, flags=re.I)
@@ -291,7 +299,9 @@ def _clean(part):
     return part
 
 
-def _clause(part, quote, entries, features):
+def _clause(
+    part: str, quote: str, entries: dict[str, dict[str, int]], features: frozenset[str]
+) -> list[Goal]:
     text = " ".join(part.lower().split())
     if DENY.search(text):
         return []
@@ -310,7 +320,9 @@ def _clause(part, quote, entries, features):
     return options
 
 
-def interpret(request, entries, features=ALL):
+def interpret(
+    request: str, entries: dict[str, dict[str, int]], features: frozenset[str] = ALL
+) -> tuple[list[list[Goal]], str]:
     """Return one complete list of goals or no plan. Resolve state separately."""
     if not features:
         return clauses_for(request, entries, strict_notes=True)
@@ -347,7 +359,7 @@ def interpret(request, entries, features=ALL):
     parts = SPLIT.split(raw)
     if len(parts) > 6:
         return [], "split"
-    goals = []
+    goals: list[list[Goal]] = []
     for part in parts:
         if QUESTIONS in features:
             part = _clean(part)

@@ -1,5 +1,18 @@
 """The demo's plain English vocabulary and its existing record lookup interface."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator, Mapping
+    from types import SimpleNamespace
+
+    from latency import DataService
+
+    from clew.ranking import Library
+
+
 from dataclasses import dataclass
 from itertools import product
 
@@ -103,7 +116,7 @@ FAMILIES = (
 
 # Pairs specific to one action. Never reinterpret an approval or a status
 # question as a request to change a status.
-def alternatives(text):
+def alternatives(text: str) -> Iterator[tuple[str, tuple[str, ...]]]:
     low = text.casefold()
     for prefixes, verb, steps in FAMILIES:
         rewritten = replace_beginning(low, verb, prefixes)
@@ -132,33 +145,37 @@ class Record:
     shot: str = ""
 
 
-def resolve(data, selected, kind, key):
+def resolve(
+    data: DataService | SimpleNamespace, selected: Mapping[str, str], kind: str, key: str
+) -> Record | None:
     """Consult the current parent every time. A slot example is never evidence."""
     project = selected.get("project")
     shot = selected.get("shot")
     if kind == "project":
-        rows = [p for p in data.projects() if p.id == key]
-    elif kind == "shot" and project:
-        rows = [s for s in data.shots(project_id=project) if s.code == key or s.id == key]
-    elif kind == "task" and shot and project:
-        rows = [t for t in data.tasks(shot_id=shot) if t.id == key]
-    else:
-        return None
-    if len(rows) != 1:
-        return None
-    row = rows[0]
-    if kind == "project":
-        return Record(kind, row.id, row.id, row.id)
-    if kind == "shot":
-        if row.project_id != project:
+        projects = [p for p in data.projects() if p.id == key]
+        if len(projects) != 1:
             return None
-        return Record(kind, row.code, row.id, project, row.id)
-    if row.shot_id == shot and any(s.id == shot for s in data.shots(project_id=project)):
-        return Record(kind, row.id, row.id, project, shot)
+        row = projects[0]
+        return Record(kind, row.id, row.id, row.id)
+    if kind == "shot" and project:
+        shots = [s for s in data.shots(project_id=project) if s.code == key or s.id == key]
+        if len(shots) != 1:
+            return None
+        shot_row = shots[0]
+        if shot_row.project_id != project:
+            return None
+        return Record(kind, shot_row.code, shot_row.id, project, shot_row.id)
+    if kind == "task" and shot and project:
+        tasks = [t for t in data.tasks(shot_id=shot) if t.id == key]
+        if len(tasks) != 1:
+            return None
+        task = tasks[0]
+        if task.shot_id == shot and any(s.id == shot for s in data.shots(project_id=project)):
+            return Record(kind, task.id, task.id, project, shot)
     return None
 
 
-def record_templates(entries):
+def record_templates(entries: dict[str, str]) -> dict[tuple[str, str], tuple[str, str]]:
     """Match a variable record as one token in a literal surrounding phrase."""
     templates = {}
     for phrase, step in entries.items():
@@ -171,7 +188,12 @@ def record_templates(entries):
     return templates
 
 
-def reference(text, templates, data, selection):
+def reference(
+    text: str,
+    templates: dict[tuple[str, str], tuple[str, str]],
+    data: DataService | SimpleNamespace,
+    selection: Mapping[str, str],
+) -> tuple[str, Record] | None:
     found = set()
     for (before, after), (kind, step) in templates.items():
         if not text.lower().startswith(before) or not text.lower().endswith(after):
@@ -186,12 +208,12 @@ def reference(text, templates, data, selection):
     return next(iter(found)) if len(found) == 1 else None
 
 
-def question_index(lib):
+def question_index(lib: Library | SimpleNamespace) -> dict[str, tuple[str, str]]:
     """Invert observations to questions. Only read-only steps with actual evidence qualify."""
     available = {step.id: step for step in lib.steps.values() if step.look and not step.action}
-    result = {}
+    result: dict[str, tuple[str, str] | None] = {}
 
-    def add(name, field, *groups):
+    def add(name: str, field: str, *groups: tuple[str, ...]) -> None:
         for parts in product(*groups):
             key = " ".join(parts)
             previous = result.setdefault(key, (name, field))
@@ -212,7 +234,7 @@ def question_index(lib):
     step = available.get("read-status")
     if (
         step
-        and "status" in step.look
+        and "status" in (step.look or "")
         and step.explanation_target
         and step.explanation_target.element == "status_badge"
     ):
@@ -238,7 +260,7 @@ def question_index(lib):
     step = available.get("check-review")
     if (
         step
-        and "job monitor" in step.look
+        and "job monitor" in (step.look or "")
         and step.explanation_target
         and "passed" in (step.explanation_tip or "")
     ):
@@ -253,7 +275,7 @@ def question_index(lib):
         add(step.id, "job", ("what happened to", "what happened with"), jobs)
         add(step.id, "job", reads, ("the status of", "the result of"), jobs)
     step = available.get("inspect-shot-list")
-    if step and "list of shots" in step.look:
+    if step and "list of shots" in (step.look or ""):
         add(
             step.id,
             "shots",

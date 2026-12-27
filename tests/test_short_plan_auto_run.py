@@ -2,6 +2,7 @@ from collections.abc import Sequence
 
 import pytest
 
+from checks import records
 from clew import Fact, PlanTools
 from clew.authoring import ToolFailure
 from clew.index import SearchIndex
@@ -14,21 +15,32 @@ from fakes import FakeDriver, FakeGapFiller
 OPENED = Fact.of("opened")
 CONFIRMED = Fact.of("confirmed")
 OPEN = Step(
-    "open", action="Open project", phrases=("open project",), results_in=frozenset({OPENED}),
+    "open",
+    action="Open project",
+    phrases=("open project",),
+    results_in=frozenset({OPENED}),
 )
 CONFIRM = Step(
-    "confirm", action="Confirm project", phrases=("confirm project",),
-    requires=frozenset({OPENED}), results_in=frozenset({CONFIRMED}), user_input=True,
+    "confirm",
+    action="Confirm project",
+    phrases=("confirm project",),
+    requires=frozenset({OPENED}),
+    results_in=frozenset({CONFIRMED}),
+    user_input=True,
 )
 
 
 def setup(steps: Sequence[Step], *, stepwise: bool = True) -> tuple[PlanTools, FakeDriver]:
     library = {"project": Scenario("Manage project", tuple(steps))}
     driver = FakeDriver()
-    return PlanTools(Session(
-        Planner(library, SearchIndex.build(library)),
-        PlanTracker(driver, stepwise=stepwise), FakeGapFiller(driver),
-    ), response_version=1), driver
+    return PlanTools(
+        Session(
+            Planner(library, SearchIndex.build(library)),
+            PlanTracker(driver, stepwise=stepwise),
+            FakeGapFiller(driver),
+        ),
+        response_version=1,
+    ), driver
 
 
 def test_auto_run_default_and_session_override() -> None:
@@ -53,7 +65,7 @@ def test_auto_run_stops_for_personal_action_and_resumes_after_detour(stepwise: b
     result = tools.propose_plan("open project then confirm project")
     assert result["auto_started"] is True
     assert result["status"] == "active"
-    assert [event["kind"] for event in result["events"]][-1] == "waiting"
+    assert [event["kind"] for event in records(result["events"])][-1] == "waiting"
     assert [step.id for step in driver.executed] == ["open"]
     tools.session.turn(Turn.DETOUR)
     driver.user(add=[CONFIRMED], show=["another-view"])
@@ -64,10 +76,17 @@ def test_auto_run_stops_for_personal_action_and_resumes_after_detour(stepwise: b
 
 def test_auto_run_completes_multiple_steps_when_no_input_is_needed() -> None:
     """Finish consecutive automatic steps without unnecessary prompts."""
-    tools, driver = setup([OPEN, Step(
-        "inspect", look="Inspect project", phrases=("inspect project",),
-        requires=frozenset({OPENED}),
-    )])
+    tools, driver = setup(
+        [
+            OPEN,
+            Step(
+                "inspect",
+                look="Inspect project",
+                phrases=("inspect project",),
+                requires=frozenset({OPENED}),
+            ),
+        ]
+    )
     tools.configure_auto_run(2)
     result = tools.propose_plan("open project then inspect project")
     assert result["auto_started"] is True
@@ -118,8 +137,9 @@ def test_denied_plan_revision_is_new_and_reapproval_restores_progress_after_a_de
     tools.advance_plan()
     denial = tools.deny_plan()
     denied_id = denial["denied_plan"]
+    assert isinstance(denied_id, int)
     for result in (denial, tools.show_plan(), tools.plan_status()):
-        issue = result["issues"][0]
+        issue = records(result["issues"])[0]
         assert issue["code"] == "plan_denied" and issue["next"] == "stop"
         assert issue["denied_plan"] == denied_id
     assert tools.show_plan()["phase"] == "none"
@@ -130,17 +150,17 @@ def test_denied_plan_revision_is_new_and_reapproval_restores_progress_after_a_de
     driver.user(show=["another-view"])
     result = tools.revise_plan([], revised_intents=["open project", "inspect project"])
     assert result["revision_applied"] and result["revision"] == 0
-    assert all(step["progress"] == "pending" for step in tools.show_plan()["steps"])
+    assert all(step["progress"] == "pending" for step in records(tools.show_plan()["steps"]))
     assert [step.id for step in driver.executed] == ["open"]
 
     tools.reapprove_plan(denied_id)
     reopened = tools.show_plan()
-    assert not any(i["code"] == "plan_denied" for i in reopened["issues"])
+    assert not any(i["code"] == "plan_denied" for i in records(reopened["issues"]))
     assert reopened["reapproved_plan"] == denied_id
-    assert reopened["current_step"] == 2 and reopened["steps"][0]["progress"] == "ran"
+    assert reopened["current_step"] == 2 and records(reopened["steps"])[0]["progress"] == "ran"
     revised = tools.revise_plan([], revised_intents=["open project", "inspect project"])
     assert revised["revision_applied"] and revised["revision"] == 1
-    assert tools.show_plan()["steps"][0]["progress"] == "ran"
+    assert records(tools.show_plan()["steps"])[0]["progress"] == "ran"
     tools.approve_plan()
     assert tools.advance_plan()["status"] == "done"
     assert [step.id for step in driver.executed] == ["open", "inspect"]

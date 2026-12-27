@@ -41,9 +41,13 @@ import re
 from functools import lru_cache
 from typing import ClassVar
 
+from ...simplifiers.rules_simple import simplify
 from ._core import (
     _ID_LIKE,
     _TOKEN,
+    Core,
+    Params,
+    Parsed,
     Pick,
     StepInfo,
     _is_modifier_word,
@@ -51,7 +55,6 @@ from ._core import (
     _strong_verb,
     content_words,
     parse_intent,
-    simplify,
     stem,
     typo_close,
     verb_score,
@@ -62,9 +65,9 @@ from .ngram import NGram
 # ------------------------------------------------------------------------------ step facts
 
 
-def _target(core, step: StepInfo) -> str:
+def _target(core: Core, step: StepInfo) -> str:
     """The step's own object phrase ("job monitor", "latest version"), from its Gherkin sentence."""
-    cache = core.__dict__.setdefault("_target_cache", {})
+    cache = core._target_cache
     got = cache.get(step.ref)
     if got is None:
         sent = re.sub(r"^the user\s+", "", (step.action or step.look).strip())
@@ -74,8 +77,8 @@ def _target(core, step: StepInfo) -> str:
     return got
 
 
-def _library_stems(core) -> frozenset[str]:
-    got = core.__dict__.get("_lib_stems")
+def _library_stems(core: Core) -> frozenset[str]:
+    got = core._lib_stems
     if got is None:
         got = core._lib_stems = frozenset(w for s in core.steps for w in s.words)
     return got
@@ -84,7 +87,7 @@ def _library_stems(core) -> frozenset[str]:
 def shape(token: str) -> str:
     """ "sh0040" -> "a0", "ORBIT" -> "A", "ORBIT_sh0040_anim" -> "A_a0_a": the form of an
     identifier."""
-    out = []
+    out: list[str] = []
     for ch in token:
         c = "A" if ch.isupper() else "a" if ch.islower() else "0" if ch.isdigit() else ch
         if not out or out[-1] != c:
@@ -98,10 +101,10 @@ def _shapes_agree(a: str, b: str) -> bool:
     return a == b or (min(len(a), len(b)) >= 3 and osa(a, b) <= 1)
 
 
-def step_ids(core, step: StepInfo) -> frozenset[str]:
+def step_ids(core: Core, step: StepInfo) -> frozenset[str]:
     """Identifiers the step takes: literals in its sentences and the example values of its slots
     (lowercase)."""
-    cache = core.__dict__.setdefault("_ids_cache", {})
+    cache = core._ids_cache
     got = cache.get(step.ref)
     if got is None:
         scenario, sid = step.ref.split("/", 1)
@@ -123,7 +126,7 @@ def intent_ids(intent: str) -> list[str]:
     return [t for t in _TOKEN.findall(intent) if _ID_LIKE.fullmatch(t)]
 
 
-def id_relation(core, ids: list[str], step: StepInfo) -> str:
+def id_relation(core: Core, ids: list[str], step: StepInfo) -> str:
     """ "none" (no id or the step takes none), "hit" (the step holds this very id), "shape"
     (same form), "clash"."""
     have = step_ids(core, step)
@@ -137,7 +140,9 @@ def id_relation(core, ids: list[str], step: StepInfo) -> str:
     return "clash"
 
 
-def with_id_candidates(core, intent: str, cands):
+def with_id_candidates(
+    core: Core, intent: str, cands: list[tuple[StepInfo, float]]
+) -> list[tuple[StepInfo, float]]:
     """Steps that hold an id of the intent join the candidates; steps that take ids of another
     form drop out."""
     ids = intent_ids(intent)
@@ -157,7 +162,7 @@ _is_modifier = lru_cache(maxsize=None)(_is_modifier_word)
 
 
 def object_fit(
-    core, words: tuple[str, ...], step: StepInfo, p: dict, question: bool
+    core: Core, words: tuple[str, ...], step: StepInfo, p: Params, question: bool
 ) -> tuple[float, str]:
     """Worst word score and the word. 1.0 = in the step (same stem or one typo)."""
     lib = _library_stems(core)
@@ -182,7 +187,7 @@ def object_fit(
     return worst, who
 
 
-def context_score(core, verb: str, step: StepInfo) -> float:
+def context_score(core: Core, verb: str, step: StepInfo) -> float:
     """Cosine of "verb target" and "step verb target": the verb read in the context of the
     step's own object."""
     tgt = _target(core, step)
@@ -190,7 +195,7 @@ def context_score(core, verb: str, step: StepInfo) -> float:
     return max(core.cos(a, f"{b} {tgt}".strip()) for b in step.verbs)
 
 
-def verb_level(core, parsed, step: StepInfo, p: dict) -> tuple[int, float]:
+def verb_level(core: Core, parsed: Parsed, step: StepInfo, p: Params) -> tuple[int, float]:
     """(2 pass | 1 ask | 0 no, fit in [0, 1])."""
     a = parsed.verb
     base = verb_score(core, a, step, p["verb_template"])
@@ -214,7 +219,7 @@ def verb_level(core, parsed, step: StepInfo, p: dict) -> tuple[int, float]:
     return 0, base
 
 
-def _cover(core, parsed, step: StepInfo) -> float:
+def _cover(core: Core, parsed: Parsed, step: StepInfo) -> float:
     """Share of the step's own object words that the intent names ("shot list" for "the list of
     shots")."""
     tgt = [stem(w) for w in _target(core, step).split()]
@@ -228,12 +233,12 @@ def _own_verb(step: StepInfo, verb: str) -> bool:
     return first in own
 
 
-def run_flex(core, intent: str, cands, p: dict) -> Pick:
+def run_flex(core: Core, intent: str, cands: list[tuple[StepInfo, float]], p: Params) -> Pick:
     parsed = parse_intent(intent)
     ids = intent_ids(intent)
     cands = with_id_candidates(core, intent, cands)
     why = "no accepted step" if not cands else ""
-    best: dict[int, tuple] = {}
+    best: dict[int, tuple[tuple[float, float, bool, bool, float], str, float]] = {}
     for step, strength in cands:
         lvl, vf = verb_level(core, parsed, step, p)
         if lvl == 0:
@@ -261,7 +266,7 @@ def run_flex(core, intent: str, cands, p: dict) -> Pick:
 
 class Flex(NGram):
     name = "flex"
-    DEFAULTS: ClassVar[dict] = dict(FLEX)
+    DEFAULTS: ClassVar[dict[str, object]] = dict(FLEX)
 
     def pick(self, intent: str) -> Pick:
         out = run_flex(self.core, intent, self._cands(intent), self.p)

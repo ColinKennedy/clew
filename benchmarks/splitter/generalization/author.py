@@ -1,4 +1,5 @@
 """One small authoring experiment. Print suggestions for people, never apply them."""
+from __future__ import annotations
 
 from pathlib import Path
 
@@ -8,7 +9,7 @@ DIR = Path(__file__).parent
 OLD = DIR.parent / "fast_path"
 
 
-def source():
+def source() -> list[tuple[str, str]]:
     return list(
         dict.fromkeys(
             entry
@@ -40,7 +41,7 @@ NOUNS = {
 }
 
 
-def suggestions(authored):
+def suggestions(authored: list[tuple[str, str]]) -> list[tuple[str, str]]:
     proposed = set()
     existing = {p for _, p in authored}
     for step, phrase in authored:
@@ -58,7 +59,7 @@ def suggestions(authored):
     return sorted((step, p) for p, step in unique(proposed).items())
 
 
-def approved(authored):
+def approved(authored: list[tuple[str, str]]) -> list[tuple[str, str]]:
     pairs = list(examples((DIR / "reviewed.feature").read_text(encoding="utf-8")))
     if not set(pairs).issubset(suggestions(authored)):
         raise ValueError("An accepted phrase needs a matching source suggestion")

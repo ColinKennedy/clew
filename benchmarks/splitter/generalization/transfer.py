@@ -1,5 +1,13 @@
 """A small second host vocabulary. No QML, models or data from the training partitions."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, NotRequired, TypedDict, cast
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator, Mapping, Sequence
+
+
 import argparse
 import hashlib
 import json
@@ -22,7 +30,38 @@ VARIANTS = {
 LOOK = "Then the user looks at "
 
 
-def read_only(feature):
+class MassiveCase(TypedDict):
+    id: str
+    utt: str
+    intent: str
+    annot_utt: str
+    partition: str
+
+
+class TransferRow(TypedDict):
+    id: str
+    supported: bool
+    expected: str
+    named: bool
+    key: NotRequired[str]
+    grades: dict[str, str]
+
+
+class TransferResults(TypedDict):
+    supported: int
+    unsupported: int
+    methods: dict[str, dict[str, int | float]]
+
+
+class TransferReport(TypedDict):
+    total: TransferResults
+    without_slots: TransferResults
+    distinct: TransferResults
+    per_action: dict[str, TransferResults]
+    entries: dict[str, int]
+
+
+def read_only(feature: str) -> Iterator[tuple[str, str]]:
     step = ""
     for line in feature.splitlines():
         line = line.strip()
@@ -32,7 +71,9 @@ def read_only(feature):
             yield step, words(line.removeprefix(LOOK))
 
 
-def questions(reads, pairs):
+def questions(
+    reads: Mapping[str, str], pairs: Sequence[tuple[str, str]]
+) -> Iterator[tuple[str, str]]:
     """Port the question strategy, using only objects the new read steps show."""
     fields = set(reads.items())
     for step, phrase in pairs:
@@ -76,7 +117,7 @@ def questions(reads, pairs):
 
 
 class Display:
-    def __init__(self, feature, flags):
+    def __init__(self, feature: str, flags: set[str]) -> None:
         self.flags = flags
         self.reads = dict(read_only(feature))
         authored = list(examples(feature))
@@ -88,7 +129,7 @@ class Display:
             pairs.extend(questions(self.reads, authored))
         self.entries = unique(pairs)
 
-    def match(self, request):
+    def match(self, request: str) -> str | None:
         key = words(request)
         if key in self.entries:
             return self.entries[key]
@@ -110,42 +151,50 @@ class Display:
         return None
 
 
-def test_partition(path):
+def test_partition(path: Path) -> list[MassiveCase]:
     """Read only the English test partition for transfer evaluation."""
     if hashlib.sha256(path.read_bytes()).hexdigest() != DIGEST:
         raise ValueError("Expected the published MASSIVE 1.0 archive")
-    with tarfile.open(path, "r:gz") as tar, tar.extractfile("1.0/data/en-US.jsonl") as source:
-        return [r for r in map(json.loads, source) if r["partition"] == "test"]
+    with tarfile.open(path, "r:gz") as tar:
+        source = tar.extractfile("1.0/data/en-US.jsonl")
+        if source is None:
+            raise ValueError("MASSIVE archive has no English test data")
+        with source:
+            rows = cast("list[MassiveCase]", list(map(json.loads, source)))
+            return [row for row in rows if row["partition"] == "test"]
 
 
-def results(rows):
-    report = {}
+def results(rows: Sequence[TransferRow]) -> TransferResults:
+    report: dict[str, dict[str, int | float]] = {}
     for name in VARIANTS:
         supported = [r for r in rows if r["supported"]]
         baseline = [r["grades"]["literal"] == "exact" for r in supported]
         done = [r["grades"][name] == "exact" for r in supported]
+        delta = paired(baseline, done)
         report[name] = dict(
             correct=sum(done),
             wrong=sum(r["grades"][name] == "wrong" for r in rows),
             unsafe=sum(r["grades"][name] == "unsafe" for r in rows),
-            **paired(baseline, done),
+            gained=delta["gained"],
+            lost=delta["lost"],
+            sign_test=delta["sign_test"],
         )
     return dict(supported=len(supported), unsupported=len(rows) - len(supported), methods=report)
 
 
-def run(archive, output):
+def run(archive: Path, output: Path) -> None:
     feature = Path(__file__).with_name("transfer.feature").read_text(encoding="utf8")
     models = {k: Display(feature, opts) for k, opts in VARIANTS.items()}
     steps = models["literal"].steps
     assert len(steps) == 11
-    rows = []
+    rows: list[TransferRow] = []
     test = test_partition(archive)
     assert len(test) == 2974
     for case in test:
         predicted = {k: m.match(case["utt"]) for k, m in models.items()}
         expected = case["intent"]
         supported = expected in steps
-        grades = {}
+        grades: dict[str, str] = {}
         for name, guess in predicted.items():
             if guess is None:
                 grades[name] = "deferred" if supported else "stopped"
@@ -164,7 +213,7 @@ def run(archive, output):
             )
         )
     distinct = {(r["key"], r["expected"]): r for r in rows}
-    report = dict(
+    report: TransferReport = dict(
         total=results(rows),
         without_slots=results([r for r in rows if not r["named"]]),
         distinct=results(list(distinct.values())),

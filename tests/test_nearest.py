@@ -4,7 +4,8 @@ import io
 import sys
 from dataclasses import replace
 from pathlib import Path
-from typing import ClassVar
+from types import SimpleNamespace
+from typing import ClassVar, TypedDict, Unpack
 
 import pytest
 
@@ -63,8 +64,21 @@ steps:
 LIBRARY = parse_library({"shots": (FEATURE, LAYOUT)})
 REFUSED = ("샷 삭제해줘", "샷 이름 바꿔줘")
 STATE = ObservedState(visible=frozenset({"shots"}), selection={"shot": "sh0010"})
-ANYTHING = {
-    "near_run": 0.0, "near_run_lead": 0.0, "near_ask": 0.0, "near_ask_lead": 0.0,
+
+
+class Settings(TypedDict, total=False):
+    near_run: float
+    near_run_lead: float
+    near_ask: float
+    near_ask_lead: float
+    refused_requests: tuple[str, ...]
+
+
+ANYTHING: Settings = {
+    "near_run": 0.0,
+    "near_run_lead": 0.0,
+    "near_ask": 0.0,
+    "near_ask_lead": 0.0,
     "refused_requests": ("날씨",),
 }
 """Cutoffs that accept any score, so that only the fixed rules can stop a request."""
@@ -77,15 +91,18 @@ def resolve(match: PhraseMatch, state: ObservedState) -> PhraseResolution:
     return PhraseResolution({"shot": state.selection["shot"], **match.values})
 
 
-def planner(**settings: object) -> Planner:
+def planner(**settings: Unpack[Settings]) -> Planner:
     config = RankingConfig(use_meaning=False, refused_requests=REFUSED)
     return Planner(
-        LIBRARY, SearchIndex.build(LIBRARY), replace(config, **settings),
-        text_slots=frozenset({"body"}), resolve_phrase=resolve,
+        LIBRARY,
+        SearchIndex.build(LIBRARY),
+        replace(config, **settings),
+        text_slots=frozenset({"body"}),
+        resolve_phrase=resolve,
     )
 
 
-def outcome(request: str, **settings: object) -> tuple[list[str], bool]:
+def outcome(request: str, **settings: Unpack[Settings]) -> tuple[list[str], bool]:
     plan = planner(**settings).plan_request(request, STATE)
     return [ref.removeprefix("shots/") for ref in plan.path], plan.requires_review
 
@@ -164,6 +181,7 @@ def test_joined_commands_each_need_an_example() -> None:
 
 def test_an_unsure_match_waits_for_approval_and_can_be_rejected() -> None:
     """Allow rejection of uncertain matches before execution."""
+
     class App:
         ran: ClassVar[list[str]] = []
 
@@ -174,7 +192,7 @@ def test_an_unsure_match_waits_for_approval_and_can_be_rejected() -> None:
             self.ran.append(step.id)
 
     near = planner(near_run=0.99)
-    session = Session(near, PlanTracker(App(), library=near.lib), filler=None)
+    session = Session(near, PlanTracker(App(), library=near.lib), filler=SimpleNamespace())
     assert session.propose("이 샷 바로 승인해줘").plan.requires_review
     assert not App.ran
     assert "shots/approve" not in session.revise([0]).plan.path

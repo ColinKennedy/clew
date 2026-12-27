@@ -1,5 +1,17 @@
 """Replay measured requests through the sibling workflow, without Qt or a model."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator
+
+    from clew.model import ObservedState
+    from local_outcomes import MeasuredCase
+    from request_suite import Planners
+
+
 from collections import Counter
 from dataclasses import replace
 from functools import partial
@@ -8,7 +20,8 @@ from operator import itemgetter
 import pytest
 from benchmarks.host_fixture import host_module
 
-from clew import Fact, PlanStatus, PlanTracker, SearchIndex, load_library
+from clew import Fact, Planner, PlanStatus, PlanTracker, SearchIndex, Step, load_library
+from clew.plugins import Driver as DriverContract
 from clew.session import Session
 from local_outcomes import CASES, MEASURED
 from request_suite import FIXTURES, UnexpectedAI, initial
@@ -19,32 +32,38 @@ from test_selective_matching import BENCHMARKS, Recorded
 
 
 @pytest.fixture(scope="module")
-def experiment(app):
+def experiment(
+    app: tuple[object, Planners],
+) -> Iterator[tuple[object, Callable[[MeasuredCase], Planner]]]:
     DataService = host_module("data").DataService
     ResolvePhrase = host_module("integration.phrases").ResolvePhrase
 
     dataset, _ = app
     with pytest.MonkeyPatch.context() as patch:
         patch.syspath_prepend(str(BENCHMARKS))
-        from splitter.generalization.matching_trials import Combined
+        from benchmarks.splitter.generalization.matching_trials import Combined
 
         library = load_library(FIXTURES / "scenarios")
         index = SearchIndex.build(library)
         resolver = ResolvePhrase(DataService(dataset))
 
-        def build(case):
+        def build(case: MeasuredCase) -> Planner:
             model = UnexpectedAI()
             if case["case"] in REPLIES:
                 model = Recorded(case["request"], *REPLIES[case["case"]])
             return Combined(
-                library, index, itemizer=model, judge=model,
-                resolve_phrase=resolver, text_slots=("body",),
+                library,
+                index,
+                itemizer=model,
+                judge=model,
+                resolve_phrase=resolver,
+                text_slots=("body",),
             )
 
         yield dataset, build
 
 
-def test_outcome_coverage():
+def test_outcome_coverage() -> None:
     """Preserve the measured mix of rewrite, selection and review cases."""
     assert len({r["case"] for r in CASES}) == 72
     assert Counter(
@@ -58,7 +77,11 @@ def test_outcome_coverage():
     }
 
 
-def replay(experiment, case, start):
+def replay(
+    experiment: tuple[object, Callable[[MeasuredCase], Planner]],
+    case: MeasuredCase,
+    start: ObservedState,
+) -> None:
     UiDriver = host_module("integration.drivers").UiDriver
     call_workflow = host_module("integration.drivers").call_workflow
     read_answer = host_module("integration.phrases").read_answer
@@ -68,12 +91,18 @@ def replay(experiment, case, start):
     ui = prepare(dataset, start)
     actions = []
 
-    class Driver(UiDriver):
-        def execute(self, step):
-            super().execute(step)
+    class Driver:
+        def __init__(self) -> None:
+            self.delegate: DriverContract = UiDriver(partial(call_workflow, ui))
+
+        def observe(self) -> ObservedState:
+            return self.delegate.observe()
+
+        def execute(self, step: Step) -> None:
+            self.delegate.execute(step)
             actions.append(step.id)
 
-    driver = Driver(partial(call_workflow, ui))
+    driver = Driver()
     before, jobs = ui.data.snapshot(), ui.jobs.jobs()
     observed = driver.observe()
     session = Session(planner, PlanTracker(driver, library=planner.lib), UnexpectedAI())
@@ -99,19 +128,23 @@ def replay(experiment, case, start):
 
 
 @pytest.mark.parametrize("case", CASES, ids=itemgetter("case"))
-def test_measured_workflow(experiment, case):
+def test_measured_workflow(
+    experiment: tuple[object, Callable[[MeasuredCase], Planner]], case: MeasuredCase
+) -> None:
     """Replay measured requests against the experimental matching strategy."""
     replay(experiment, case, initial(case))
 
 
 @pytest.mark.parametrize("case", MEASURED, ids=itemgetter("case"))
-def test_installed_planner_workflow(app, case):
+def test_installed_planner_workflow(app: tuple[object, Planners], case: MeasuredCase) -> None:
     """Verify the installed planner reproduces measured workflow outcomes."""
     dataset, planners = app
     replay((dataset, lambda _: planners.success), case, initial(case))
 
 
-def test_send_for_review_also_works_when_the_task_is_still_in_progress(experiment):
+def test_send_for_review_also_works_when_the_task_is_still_in_progress(
+    experiment: tuple[object, Callable[[MeasuredCase], Planner]],
+) -> None:
     """Submit a task for review even when it is still in progress."""
     # In the measured run, selecting the task revealed it was already pending.
     case = next(row for row in CASES if row["case"] == "archive-ph0_080")
@@ -119,10 +152,10 @@ def test_send_for_review_also_works_when_the_task_is_still_in_progress(experimen
     task = case["selection"]["task"]
     changed = frozenset(
         Fact.of("status", task=task, status="in_progress")
-        if f.name == "status" and f.kwargs.get("task") == task else f for f in state.facts
+        if f.name == "status" and f.kwargs.get("task") == task
+        else f
+        for f in state.facts
     )
     assert changed != state.facts
-    replay(
-        experiment, dict(case, executed=["pick-task", "send-task-for-review"]),
-        replace(state, facts=changed),
-    )
+    updated: MeasuredCase = {**case, "executed": ["pick-task", "send-task-for-review"]}
+    replay(experiment, updated, replace(state, facts=changed))

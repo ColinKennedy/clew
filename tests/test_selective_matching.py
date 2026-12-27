@@ -1,11 +1,23 @@
 """Keep the automatic results and the model budget independently checkable offline."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Protocol, cast
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator, Sequence
+
+    from clew.model import Step
+    from clew.plugins import JudgeBatch
+
+
 import csv
+from importlib import import_module
 from pathlib import Path
 
 import pytest
 
-from clew import SearchIndex, load_library
+from clew import Planner, SearchIndex, load_library
 from request_suite import FIXTURES, REQUESTS, SUCCESSES, UnexpectedAI, assert_refusal, initial
 from test_request_regressions import check_answer, resolve
 
@@ -13,25 +25,34 @@ BENCHMARKS = Path(__file__).resolve().parents[1] / "benchmarks"
 REPLAY = {r["case"]: r for r in REQUESTS if r["suite"] == "replay"}
 
 
+class PlannerFactory(Protocol):
+    def __call__(self, name: str, reasoner: UnexpectedAI | Recorded | SplitRecorder) -> Planner: ...
+
+
 @pytest.fixture(scope="module")
-def planners():
+def planners() -> Iterator[PlannerFactory]:
     with pytest.MonkeyPatch.context() as patch:
         patch.syspath_prepend(str(BENCHMARKS))
-        from splitter.generalization import selective
+        selective = import_module("splitter.generalization.selective")
 
         library = load_library(FIXTURES / "scenarios")
         index = SearchIndex.build(library)
 
-        def make(name, reasoner):
-            return getattr(selective, name)(
-                library, index, itemizer=reasoner, judge=reasoner,
-                resolve_phrase=resolve, text_slots=("body",),
+        def make(name: str, reasoner: UnexpectedAI | Recorded | SplitRecorder) -> Planner:
+            planner_class = cast(type[Planner], getattr(selective, name))
+            return planner_class(
+                library,
+                index,
+                itemizer=reasoner,
+                judge=reasoner,
+                resolve_phrase=resolve,
+                text_slots=("body",),
             )
 
         yield make
 
 
-def test_local_successes_need_no_split_or_judgment(planners):
+def test_local_successes_need_no_split_or_judgment(planners: PlannerFactory) -> None:
     """Resolve local successes without invoking an itemizer or judge."""
     planner = planners("HybridPlanner", UnexpectedAI())
     for case in SUCCESSES:
@@ -41,17 +62,19 @@ def test_local_successes_need_no_split_or_judgment(planners):
 class Recorded(UnexpectedAI):
     """Return only the recorded model replies. A second call is a failure."""
 
-    def __init__(self, request, intents=None, choice=None):
+    def __init__(
+        self, request: str, intents: list[str] | None = None, choice: int | None = None
+    ) -> None:
         self.request = request
         self.intents = intents
         self.choice = choice
 
-    def itemize(self, request):
+    def itemize(self, request: str) -> list[str]:
         assert request == self.request and self.intents is not None
         intents, self.intents = self.intents, None
         return intents
 
-    def judge(self, intent, candidates):
+    def judge(self, intent: str, candidates: Sequence[Sequence[Step]]) -> list[int]:
         assert self.choice is not None and self.choice < len(candidates)
         choice, self.choice = self.choice, None
         return [choice]
@@ -79,7 +102,13 @@ START = [REVIEW[0], "update_task/pick-task", "update_task/start-task"]
         (79, START, ["go to the animation task", "set it to in progress"], 0),
     ],
 )
-def test_nine_classic_wins_and_two_failure_inspections(planners, number, path, intents, choice):
+def test_nine_classic_wins_and_two_failure_inspections(
+    planners: PlannerFactory,
+    number: int,
+    path: list[str],
+    intents: list[str] | None,
+    choice: int | None,
+) -> None:
     """Preserve classic matches and inspect failures in the comparison set."""
     case = REPLAY[f"archive-ph0_{number:03}"]
     model = Recorded(case["request"], intents, choice)
@@ -91,7 +120,7 @@ def test_nine_classic_wins_and_two_failure_inspections(planners, number, path, i
 
 
 @pytest.mark.parametrize("request_text", ["play version the preview", "play version IT"])
-def test_unusual_word_order_keeps_playback(planners, request_text):
+def test_unusual_word_order_keeps_playback(planners: PlannerFactory, request_text: str) -> None:
     """Recognize playback even when the request uses unusual word order."""
     state = initial({"screen": "screen-35"})
     plan = planners("HybridPlanner", UnexpectedAI()).plan_request(request_text, state)
@@ -99,7 +128,7 @@ def test_unusual_word_order_keeps_playback(planners, request_text):
 
 
 @pytest.mark.parametrize("shot", ["sh0010", "sh0100", "sh0050"])
-def test_do_not_read_another_shots_frames(planners, shot):
+def test_do_not_read_another_shots_frames(planners: PlannerFactory, shot: str) -> None:
     """Avoid taking frame ranges from a different shot."""
     state = initial({"screen": "screen-35"})
     plan = planners("HybridPlanner", UnexpectedAI()).plan_request(
@@ -109,23 +138,23 @@ def test_do_not_read_another_shots_frames(planners, shot):
 
 
 class SplitRecorder:
-    def __init__(self):
-        self.requests = []
-        self.batches = []
+    def __init__(self) -> None:
+        self.requests: list[str] = []
+        self.batches: list[JudgeBatch] = []
 
-    def itemize(self, request):
+    def itemize(self, request: str) -> list[str]:
         self.requests.append(request)
         return [request]
 
-    def judge(self, intent, candidates):
+    def judge(self, intent: str, candidates: Sequence[Sequence[Step]]) -> list[int]:
         return []
 
-    def judge_batch(self, batch):
+    def judge_batch(self, batch: JudgeBatch) -> list[int]:
         self.batches.append(batch)
         return [0] * len(batch.questions)
 
 
-def test_filter_preserves_every_successful_fallback(planners):
+def test_filter_preserves_every_successful_fallback(planners: PlannerFactory) -> None:
     """Retain working fallback routes after filtering candidates."""
     source = BENCHMARKS / "splitter" / "generalization" / "batch-audit.tsv"
     model = SplitRecorder()
@@ -145,7 +174,9 @@ def test_filter_preserves_every_successful_fallback(planners):
     assert seen == REPLAY.keys()
 
 
-def test_hybrid_respects_classic_refusals_and_never_returns_partial_plans(planners):
+def test_hybrid_respects_classic_refusals_and_never_returns_partial_plans(
+    planners: PlannerFactory,
+) -> None:
     """Respect classic refusals and reject incomplete hybrid plans."""
     model = SplitRecorder()
     planner = planners("DelegatedPlanner", model)
@@ -165,7 +196,9 @@ def test_hybrid_respects_classic_refusals_and_never_returns_partial_plans(planne
 
 
 @pytest.mark.parametrize("article", ["a", "any"])
-def test_only_offer_an_approximate_second_step_for_review(planners, article):
+def test_only_offer_an_approximate_second_step_for_review(
+    planners: PlannerFactory, article: str
+) -> None:
     """Require review when only an approximate second action matches."""
     model = SplitRecorder()
     planner = planners("DelegatedPlanner", model)

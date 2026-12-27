@@ -1,11 +1,14 @@
 """Opt-in ranking signals must leave the default plan alone."""
 
+from __future__ import annotations
+
 import asyncio
 from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
 
+from checks import present, record
 from clew.config import DEFAULT_CATEGORIES, EXPERIMENTAL_CATEGORIES, RankingConfig, weight_grid
 from clew.evaluation import Case, evaluate, ranker_weight_effects, sweep
 from clew.index import SearchIndex
@@ -18,44 +21,56 @@ from fakes import FakeDriver
 
 
 @pytest.mark.parametrize("bad", [None, [], "ui", [1], ["keyword", "keyword"], ["nonsense"]])
-def test_invalid_categories_fail_at_load(bad):
+def test_invalid_categories_fail_at_load(bad: str | list[int] | list[str] | None) -> None:
     """Reject unknown ranking categories while loading configuration."""
     with pytest.raises(ValueError, match="categories"):
         RankingConfig.from_mapping({"categories": bad})
 
 
 @pytest.mark.parametrize("bad", [-1, True, "0.5", float("inf"), float("nan")])
-def test_invalid_category_weights(bad):
+def test_invalid_category_weights(bad: int | bool | str | float) -> None:
     """Reject invalid weights before using a ranking category."""
     with pytest.raises(ValueError, match="finite"):
         RankingConfig.from_mapping({"weights": {"selection_continuity": bad}})
 
 
-def test_each_opt_in_is_measured_against_the_screen_before_its_step():
+def test_each_opt_in_is_measured_against_the_screen_before_its_step() -> None:
     """Measure each optional category against its step's starting screen."""
     selected = Fact.of("selected", shot="A")
     step = Step(
-        "next", action="Select another shot",
+        "next",
+        action="Select another shot",
         requires=frozenset({selected, Fact.of("login"), Fact.of("finished")}),
         results_in=frozenset({Fact.of("selected", shot="B")}),
         changes=(WidgetChange(WidgetChangeKind.HIDE, "notes"),),
     )
-    library = {"review": Scenario(
-        "Review shots", (Step("first", action="Open browser"), step),
-        chunks=(Chunk("pair", ("first", "next")),), start=frozenset({"notes"}),
-    )}
+    library = {
+        "review": Scenario(
+            "Review shots",
+            (Step("first", action="Open browser"), step),
+            chunks=(Chunk("pair", ("first", "next")),),
+            start=frozenset({"notes"}),
+        )
+    }
     index = SearchIndex.build(library)
     state = ObservedState(visible=frozenset({"notes"}), facts=frozenset({selected}))
-    config = RankingConfig.from_mapping({
-        "categories": list(EXPERIMENTAL_CATEGORIES), "min_keyword": 0, "ui_hide_cost": 6,
-        "weights": {"chunk_continuity": 1.5},
-    })
+    config = RankingConfig.from_mapping(
+        {
+            "categories": list(EXPERIMENTAL_CATEGORIES),
+            "min_keyword": 0,
+            "ui_hide_cost": 6,
+            "weights": {"chunk_continuity": 1.5},
+        }
+    )
     assert RankingConfig.from_mapping(config.to_dict()) == config
     result = Planner(library, index, config).plan(
-        [step.action], state, previous=("review", "first"), trace=True
+        [present(step.action)], state, previous=("review", "first"), trace=True
     )
-    row = next(r for r in result.trace["expansions"][0]["candidates"]
-               if r.get("step_ids") == ["next"])
+    row = next(
+        r
+        for r in present(result.trace)["expansions"][0]["candidates"]
+        if r.get("step_ids") == ["next"]
+    )
     assert set(row["ranks"]) == set(EXPERIMENTAL_CATEGORIES)
     assert row["norm"]["ui_disruption"] == 0.25
     assert row["norm"]["selection_continuity"] == 0.5
@@ -63,13 +78,15 @@ def test_each_opt_in_is_measured_against_the_screen_before_its_step():
     assert row["norm"]["chunk_continuity"] == 1.0
 
 
-def test_opt_in_changes_the_winner_and_cache_matches_live():
+def test_opt_in_changes_the_winner_and_cache_matches_live() -> None:
     """Reproduce the changed winner in both cached and live ranking."""
     action = "Inspect shot"
     library = {
-        key: Scenario(action, (Step(
-            "look", action=action, results_in=frozenset({Fact.of("selected", shot=shot)})
-        ),)) for key, shot in (("a", "B"), ("z", "A"))
+        key: Scenario(
+            action,
+            (Step("look", action=action, results_in=frozenset({Fact.of("selected", shot=shot)})),),
+        )
+        for key, shot in (("a", "B"), ("z", "A"))
     }
     case = Case("inspect", action, (action,), ("z/look",), ObservedState(selection={"shot": "A"}))
     index = SearchIndex.build(library)
@@ -89,11 +106,12 @@ def test_opt_in_changes_the_winner_and_cache_matches_live():
     assert point["factor"] == "selection_continuity"
 
 
-def test_mcp_ranking_schema_validation_and_session_isolation():
+def test_mcp_ranking_schema_validation_and_session_isolation() -> None:
     """Validate MCP ranking settings and keep them local to one session."""
     pytest.importorskip("mcp")
     from mcp.server.mcpserver import MCPServer
     from mcp.server.mcpserver.exceptions import ToolError
+    from mcp.types import CallToolResult
 
     from clew.mcp_server import register_planning
 
@@ -107,21 +125,27 @@ def test_mcp_ranking_schema_validation_and_session_isolation():
     server = MCPServer(name="ranking")
     register_planning(server, tools)
 
-    async def run():
-        schema = next(t.input_schema for t in await server.list_tools()
-                      if t.name == "configure_ranking")
+    async def run() -> None:
+        schema = next(
+            t.input_schema for t in await server.list_tools() if t.name == "configure_ranking"
+        )
         names = schema["properties"]["categories"]
         assert names["minItems"] == 1 and names["uniqueItems"]
         assert names["items"]["enum"] == [*DEFAULT_CATEGORIES, *EXPERIMENTAL_CATEGORIES]
-        for args in (
-            {}, {"categories": []}, {"categories": ["ui", "ui"]}, {"categories": ["fake"]},
+        invalid: list[dict[str, object]] = [
+            {},
+            {"categories": []},
+            {"categories": ["ui", "ui"]},
+            {"categories": ["fake"]},
             {"categories": ["keyword"], "weights": {"ui": 1}},
             {"categories": ["keyword"], "weights": {"ui_preference": -1}},
             {"categories": ["meaning"]},
             {"categories": ["ui"], "ui_costs": {"hide": 2}},
             {"categories": ["ui_disruption"], "ui_costs": {"move": 1}},
-            *({"categories": ["ui"], "weights": {"ui": v}} for v in (-1, 0, True, "1")),
-        ):
+        ]
+        for value in (-1, 0, True, "1"):
+            invalid.append({"categories": ["ui"], "weights": {"ui": value}})
+        for args in invalid:
             with pytest.raises(ToolError):
                 await server.call_tool("configure_ranking", args)
             assert session.planner is initial and session.proposal is None
@@ -133,9 +157,10 @@ def test_mcp_ranking_schema_validation_and_session_isolation():
             "ui_costs": {"hide": 4},
         }
         result = await server.call_tool("configure_ranking", args)
+        assert isinstance(result, CallToolResult)
         assert not result.is_error
-        assert result.structured_content["categories"] == categories
-        assert result.structured_content["weights"]["ui_preference"] == 0.8
+        assert present(result.structured_content)["categories"] == categories
+        assert record(present(result.structured_content)["weights"])["ui_preference"] == 0.8
         assert session.planner.config.ui_hide_cost == 4
         assert session.planner.config.weights.keyword == 2
         assert session.planner.config.weights.ui_preference == 0.8
@@ -144,8 +169,9 @@ def test_mcp_ranking_schema_validation_and_session_isolation():
         assert initial.config == config
         assert session.planner.config.min_keyword == 0
         proposal = await server.call_tool("propose_plan", {"request": action})
+        assert isinstance(proposal, CallToolResult)
         assert not proposal.is_error
-        assert set(session.proposal.plan.steps[0].scores) == {*categories, "fused"}
+        assert set(present(session.proposal).plan.steps[0].scores) == {*categories, "fused"}
         with pytest.raises(ToolError, match="before proposing"):
             await server.call_tool("configure_ranking", {"categories": ["keyword"]})
         assert session.planner.config.categories == tuple(categories)

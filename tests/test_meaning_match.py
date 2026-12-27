@@ -1,5 +1,16 @@
 """Do action and owner transformations preserve what the user actually asked for?"""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Protocol
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator
+
+    from clew.phrases import PhraseMatch
+    from clew.planning import Plan
+
+
 from pathlib import Path
 
 import pytest
@@ -19,26 +30,43 @@ from test_request_regressions import resolve
 CASES = {r["case"]: r for r in REQUESTS if r["suite"] == "replay"}
 
 
+class MeaningMatcher(Protocol):
+    def recognize(
+        self, planner: Planner, text: str, state: ObservedState
+    ) -> tuple[PhraseMatch, ...]: ...
+    def recognize_structural(
+        self, planner: Planner, text: str, state: ObservedState
+    ) -> tuple[PhraseMatch, ...]: ...
+
+
 @pytest.fixture(scope="module")
-def matching():
+def matching() -> Iterator[MeaningMatcher]:
     with pytest.MonkeyPatch.context() as patch:
         patch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "benchmarks"))
-        from splitter.generalization import meaning_match
+        from benchmarks.splitter.generalization import meaning_match
 
         yield meaning_match
 
 
 @pytest.fixture(scope="module")
-def planner():
+def planner() -> Planner:
     library = load_library(FIXTURES / "scenarios")
     return Planner(
-        library, SearchIndex.build(library),
-        itemizer=UnexpectedAI(), judge=UnexpectedAI(), resolve_phrase=resolve,
+        library,
+        SearchIndex.build(library),
+        itemizer=UnexpectedAI(),
+        judge=UnexpectedAI(),
+        resolve_phrase=resolve,
         text_slots=("body",),
     )
 
 
-def proposal(match, planner, state, text):
+def proposal(
+    match: Callable[[Planner, str, ObservedState], tuple[PhraseMatch, ...]],
+    planner: Planner,
+    state: ObservedState,
+    text: str,
+) -> Plan:
     options = match(planner, text, state)
     assert len(options) <= 1
     if options:
@@ -55,7 +83,9 @@ def proposal(match, planner, state, text):
         ("archive-ph0_056", ["inspect_failed_job/inspect-failed-review"], False),
     ],
 )
-def test_alternate_english_forms(matching, planner, key, expected, review):
+def test_alternate_english_forms(
+    matching: MeaningMatcher, planner: Planner, key: str, expected: list[str], review: bool
+) -> None:
     """Recognize alternate English wording for the same action."""
     case = CASES[key]
     state = initial(case)
@@ -83,8 +113,8 @@ def test_alternate_english_forms(matching, planner, key, expected, review):
     ],
 )
 def test_owner_and_result_are_enough_without_extra_vocabulary(
-    matching, planner, text, expected, review
-):
+    matching: MeaningMatcher, planner: Planner, text: str, expected: str, review: bool
+) -> None:
     """Match an owner and intended result without application-specific synonyms."""
     state = initial({"screen": "screen-35"})
     plan = proposal(matching.recognize_structural, planner, state, text)
@@ -109,13 +139,17 @@ def test_owner_and_result_are_enough_without_extra_vocabulary(
         "drop the review note",
     ],
 )
-def test_do_not_change_target_scope_or_intent(matching, planner, text):
+def test_do_not_change_target_scope_or_intent(
+    matching: MeaningMatcher, planner: Planner, text: str
+) -> None:
     """Preserve target identity, scope and action when rephrasing."""
     state = initial({"screen": "screen-35"})
     assert proposal(matching.recognize, planner, state, text).path == ["GAP"]
 
 
-def test_all_refusals_and_modified_commands_still_stop(matching, planner):
+def test_all_refusals_and_modified_commands_still_stop(
+    matching: MeaningMatcher, planner: Planner
+) -> None:
     """Keep unsupported and modified requests blocked after semantic matching."""
     for recognize in (matching.recognize_structural, matching.recognize):
         for case in REFUSALS:
@@ -126,23 +160,29 @@ def test_all_refusals_and_modified_commands_still_stop(matching, planner):
                 assert proposal(recognize, planner, initial(case), text).path == ["GAP"], text
 
 
-def card_library(*, duplicate=False):
+def card_library(*, duplicate: bool = False) -> tuple[Planner, ObservedState]:
     selected = Fact.of("selected", card="C091")
     freeze = Step(
-        "freeze", requires=frozenset({selected}),
+        "freeze",
+        requires=frozenset({selected}),
         results_in=frozenset({Fact.of("mode", card="C091", mode="temporarily_frozen")}),
         phrases=("set the card mode to temporarily frozen",),
-        action="the user freezes the card", action_target=Target("freeze"),
+        action="the user freezes the card",
+        action_target=Target("freeze"),
     )
     balance = Step(
-        "balance", requires=frozenset({selected}), look="the user looks at the credit summary",
+        "balance",
+        requires=frozenset({selected}),
+        look="the user looks at the credit summary",
         explanation_target=Target("credit"),
         phrases=("check the library card balance", "show the library card balance"),
     )
     replace = Step(
-        "replace", requires=frozenset({selected}),
+        "replace",
+        requires=frozenset({selected}),
         phrases=("submit a replacement request for this card",),
-        action="the user requests a replacement", action_target=Target("replace"),
+        action="the user requests a replacement",
+        action_target=Target("replace"),
     )
     library = {"cards": Scenario("cards", (freeze, balance, replace))}
     if duplicate:
@@ -153,7 +193,7 @@ def card_library(*, duplicate=False):
     return planner, ObservedState(selection={"card": "C091"}, facts=frozenset({selected}))
 
 
-def test_structural_rules_on_an_unrelated_library(matching):
+def test_structural_rules_on_an_unrelated_library(matching: MeaningMatcher) -> None:
     """Apply structural matching rules to an unrelated scenario library."""
     planner, state = card_library()
     match = matching.recognize_structural
@@ -165,14 +205,14 @@ def test_structural_rules_on_an_unrelated_library(matching):
     assert proposal(match, planner, ObservedState(), "set temporarily frozen").path == ["GAP"]
 
 
-def test_conflicting_owners_cannot_be_resolved_by_iteration_order(matching):
+def test_conflicting_owners_cannot_be_resolved_by_iteration_order(matching: MeaningMatcher) -> None:
     """Reject conflicting owners regardless of candidate order."""
     planner, state = card_library(duplicate=True)
     for text in ("read card balance", "set temporarily frozen"):
         assert not matching.recognize(planner, text, state)
 
 
-def test_alternate_english_on_an_unrelated_library(matching):
+def test_alternate_english_on_an_unrelated_library(matching: MeaningMatcher) -> None:
     """Generalize English rephrasing beyond the original application."""
     planner, state = card_library()
     for phrase, step in (
@@ -190,7 +230,9 @@ def test_alternate_english_on_an_unrelated_library(matching):
         assert not matching.recognize(planner, phrase, state)
 
 
-def test_review_required_for_ambiguous_writing_with_a_literal_topic(matching, planner):
+def test_review_required_for_ambiguous_writing_with_a_literal_topic(
+    matching: MeaningMatcher, planner: Planner
+) -> None:
     """Require review when literal subject text makes a write ambiguous."""
     state = initial(CASES["archive-ph0_040"])
     text = 'Drop a review note about "Light IT, then turn it OFF"'

@@ -1,19 +1,33 @@
 """Compare alternatives to the measured hybrid without changing the installed modes."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Unpack
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from clew.model import ObservedState
+    from clew.phrases import PhraseMatch
+    from clew.planning import Plan, Planner
+
+
 from clew.phrases import split_clauses
 
 from .action_check import check_actions
 from .meaning_match import recognize, recognize_structural
 from .multi_match import match_sequence
-from .selective import HybridPlanner
+from .selective import HybridPlanner, PlanningOptions
 
 
 class MatchingTrial(HybridPlanner):
     check_steps = False
     sequences = False
-    wording = None
+    wording: Callable[[Planner, str, ObservedState], tuple[PhraseMatch, ...]] | None = None
 
-    def plan_request(self, request, state, **kwargs):
+    def plan_request(
+        self, request: str, state: ObservedState, **kwargs: Unpack[PlanningOptions]
+    ) -> Plan:
         plan = super().plan_request(request, state, **kwargs)
         if (
             not self._phrases

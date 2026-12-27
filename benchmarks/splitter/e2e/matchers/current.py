@@ -12,7 +12,7 @@ from ._core import DEFAULT_RETRIEVAL, Matcher, Pick
 
 class Current(Matcher):
     name = "current"
-    DEFAULTS: ClassVar[dict] = dict(DEFAULT_RETRIEVAL)
+    DEFAULTS: ClassVar[dict[str, object]] = dict(DEFAULT_RETRIEVAL)
 
     def pick(self, intent: str) -> Pick:
         cands = self.core.candidates(intent, self.p)

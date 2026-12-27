@@ -5,9 +5,9 @@ import unicodedata
 import pytest
 
 from clew import ObservedState, PhraseResolution, Planner, SearchIndex
+from clew.config import RankingConfig
 from clew.loader import check_scenario_text, parse_library
 from clew.phrases import PhraseIndex
-from clew.ranking import RankingConfig
 from clew.vocabulary import default_vocabulary
 from clew.writer import render_feature
 
@@ -67,8 +67,12 @@ def found(index: PhraseIndex, request: str) -> list[tuple[str, dict[str, str]]] 
 @pytest.mark.parametrize(
     "request_text",
     [
-        "최신 버전 재생해줘", "최신 버전을 재생해 주세요", "최신버전 좀 재생해줄래?",
-        "최신 버전 틀어줘", "최신 버전 재생", unicodedata.normalize("NFD", "최신 버전 재생해줘"),
+        "최신 버전 재생해줘",
+        "최신 버전을 재생해 주세요",
+        "최신버전 좀 재생해줄래?",
+        "최신 버전 틀어줘",
+        "최신 버전 재생",
+        unicodedata.normalize("NFD", "최신 버전 재생해줘"),
     ],
 )
 def test_spacing_particles_and_politeness(index: PhraseIndex, request_text: str) -> None:
@@ -91,18 +95,25 @@ def test_question_endings(index: PhraseIndex, request_text: str) -> None:
 def test_joined_commands_keep_their_order(index: PhraseIndex) -> None:
     """Preserve execution order when Korean commands are joined."""
     assert found(index, "sh0060 열고 최신 버전 재생해줘") == [
-        ("open-shot", {"shot": "sh0060"}), ("play", {}),
+        ("open-shot", {"shot": "sh0060"}),
+        ("play", {}),
     ]
     assert found(index, "조명에 대해 노트 남기고 최신 버전 재생해줘") == [
-        ("write-note", {"body": "조명"}), ("play", {}),
+        ("write-note", {"body": "조명"}),
+        ("play", {}),
     ]
 
 
 @pytest.mark.parametrize(
     "request_text",
     [
-        "최신 버전 삭제해줘", "최신 버전 재생하지 마", "이 버전 승인해줘", "피자 주문해줘",
-        "최신 버전 두 개 재생해줘", "sh0060 복제해줘", "sh0060 열고 최신 버전 삭제해줘",
+        "최신 버전 삭제해줘",
+        "최신 버전 재생하지 마",
+        "이 버전 승인해줘",
+        "피자 주문해줘",
+        "최신 버전 두 개 재생해줘",
+        "sh0060 복제해줘",
+        "sh0060 열고 최신 버전 삭제해줘",
         "최신 버전 지우고 조명에 대해 노트 남겨줘",
     ],
 )
@@ -180,7 +191,10 @@ def test_a_korean_file_runs_and_never_guesses(request_text: str, path: list[str]
     library = parse_library({"shots": (KOREAN_FEATURE, KOREAN_LAYOUT)}, vocabulary=vocabulary)
     config = RankingConfig(use_meaning=False, min_keyword=0.0)
     planner = Planner(
-        library, SearchIndex.build(library), config, itemizer=_Whole(),
+        library,
+        SearchIndex.build(library),
+        config,
+        itemizer=_Whole(),
         resolve_phrase=lambda match, _state: PhraseResolution(
             match.values, selections={"shot": "sh0010"}
         ),

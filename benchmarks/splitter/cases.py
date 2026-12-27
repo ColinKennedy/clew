@@ -6,6 +6,7 @@ Tiers: 0 one action, 1 two or three, 2 long chains, 3 humanisms, 4 should be Non
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 
@@ -18,7 +19,10 @@ class Case:
     note: str = ""
 
 
-def build(prefix: str, rows: list[tuple]) -> list[Case]:
+CaseRow = tuple[int, str, list[str] | None] | tuple[int, str, list[str] | None, str]
+
+
+def build(prefix: str, rows: Sequence[CaseRow]) -> list[Case]:
     """rows: (tier, text, expected[, note]); ids are prefix + tier + running number."""
     counts: dict[int, int] = {}
     out: list[Case] = []
@@ -30,7 +34,7 @@ def build(prefix: str, rows: list[tuple]) -> list[Case]:
     return out
 
 
-_ROWS: list[tuple] = [
+_ROWS: list[CaseRow] = [
     # ---------------------------------------------------------------- tier 0
     (0, "Open shot sh0040", ["Open shot sh0040"]),
     (0, "Play the selected version", ["Play the selected version"]),

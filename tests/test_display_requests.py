@@ -1,5 +1,18 @@
 """A second domain, with an optional offline check of the original MASSIVE test data."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Literal, Protocol
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+    from benchmarks.splitter.delegation.display import DisplayRow
+
+    from clew import BatchJudge, Planner
+    from clew.plugins import Itemizer, Judge, JudgeBatch
+
+
 import os
 from collections import Counter
 from pathlib import Path
@@ -44,21 +57,34 @@ REVIEWED = {
 }
 
 
+class DisplayModule(Protocol):
+    def display(
+        self, *, judge: Itemizer | Judge | BatchJudge | None = None
+    ) -> tuple[Planner, set[str]]: ...
+    def rows(
+        self,
+        archive: Path,
+        *,
+        judge: Itemizer | Judge | BatchJudge | None = None,
+        variant: Literal["guarded", "hybrid"] | None = None,
+    ) -> Iterator[DisplayRow]: ...
+
+
 @pytest.fixture(scope="module")
-def display():
+def display() -> Iterator[DisplayModule]:
     with pytest.MonkeyPatch.context() as patch:
         patch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "benchmarks"))
-        from splitter.delegation import display
+        from benchmarks.splitter.delegation import display
 
         yield display
 
 
-def test_display_vocabulary(display):
+def test_display_vocabulary(display: DisplayModule) -> None:
     """Recognize the supported vocabulary for requests to display information."""
     planner, supported = display.display()
     planner.itemizer = planner.judge = UnexpectedAI()
     state = ObservedState(visible=frozenset({"display"}))
-    checked = Counter()
+    checked: Counter[str] = Counter()
     for (scenario, step_id), step in planner.lib.steps.items():
         for request in step.phrases:
             plan = planner.plan_request(request, state)
@@ -68,7 +94,7 @@ def test_display_vocabulary(display):
     assert checked.total() == 51
 
 
-def test_massive_english_partition(display):
+def test_massive_english_partition(display: DisplayModule) -> None:
     """Exercise English display requests on the held-out MASSIVE partition."""
     path = os.environ.get("CLEW_MASSIVE_ARCHIVE")
     if not path:
@@ -85,14 +111,16 @@ def test_massive_english_partition(display):
     assert MASSIVE.keys() <= {row["case"] for row in rows}
 
 
-def test_massive_batch_keeps_known_matches_and_holds_mistakes_for_review(display):
+def test_massive_batch_keeps_known_matches_and_holds_mistakes_for_review(
+    display: DisplayModule,
+) -> None:
     """Retain known batch matches and send mistakes to review."""
     path = os.environ.get("CLEW_MASSIVE_ARCHIVE")
     if not path:
         pytest.skip("Set CLEW_MASSIVE_ARCHIVE to the local MASSIVE 1.0 archive")
 
     class FirstChoice(UnexpectedAI):
-        def judge_batch(self, batch):
+        def judge_batch(self, batch: JudgeBatch) -> list[int]:
             return [0] * len(batch.questions)
 
     expected = {str(k): label for label, cases in REVIEWED.items() for k in cases}

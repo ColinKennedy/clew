@@ -1,47 +1,64 @@
 """Lint MCP declarations without importing the SDK, then check what clients see."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+
 import ast
 import asyncio
 import re
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
 SOURCE = Path(__file__).resolve().parents[1] / "src" / "clew"
 
 
-def _literal_text(node):
+def _literal_text(node: ast.expr | None) -> str | bool:
     return isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value.strip()
 
 
-def _description(call):
+def _description(call: ast.Call) -> ast.expr | None:
     return next((kw.value for kw in call.keywords if kw.arg == "description"), None)
 
 
-def _documented(annotation):
+def _documented(annotation: ast.expr | None) -> bool:
     """Only outer metadata describes the argument itself, rather than a list item."""
-    if not (isinstance(annotation, ast.Subscript)
-            and ast.unparse(annotation.value) == "Annotated"
-            and isinstance(annotation.slice, ast.Tuple)):
+    if not (
+        isinstance(annotation, ast.Subscript)
+        and ast.unparse(annotation.value) == "Annotated"
+        and isinstance(annotation.slice, ast.Tuple)
+    ):
         return False
     return any(
-        isinstance(meta, ast.Call) and ast.unparse(meta.func) == "Field"
+        isinstance(meta, ast.Call)
+        and ast.unparse(meta.func) == "Field"
         and _literal_text(_description(meta))
         for meta in annotation.slice.elts[1:]
     )
 
 
-def _declarations(tree):
+def _declarations(
+    tree: ast.Module,
+) -> Iterator[tuple[ast.FunctionDef | ast.AsyncFunctionDef, ast.Call]]:
     for fn in ast.walk(tree):
         if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
             for decorator in fn.decorator_list:
-                if (isinstance(decorator, ast.Call) and isinstance(decorator.func, ast.Attribute)
-                        and decorator.func.attr == "tool"):
+                if (
+                    isinstance(decorator, ast.Call)
+                    and isinstance(decorator.func, ast.Attribute)
+                    and decorator.func.attr == "tool"
+                ):
                     yield fn, decorator
 
 
-def _described(node):
+def _described(node: ast.expr | None) -> str | bool:
     if isinstance(node, ast.IfExp):
         return _described(node.body) and _described(node.orelse)
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
@@ -50,7 +67,7 @@ def _described(node):
     return _literal_text(node) or isinstance(node, (ast.Name, ast.Attribute, ast.Subscript))
 
 
-def _problems(tree):
+def _problems(tree: ast.Module) -> Iterator[str]:
     for fn, decorator in _declarations(tree):
         if not _described(_description(decorator)):
             yield f"{fn.lineno}: {fn.name} needs an explicit tool description"
@@ -79,20 +96,20 @@ def _problems(tree):
                     yield f"{field.lineno}: {model.name}.{name} needs Field(description=...)"
 
 
-def _sources():
+def _sources() -> Iterator[tuple[Path, ast.Module]]:
     for path in SOURCE.rglob("*.py"):
         source = path.read_text(encoding="utf-8")
         if ".tool" in source or "BaseModel" in source:
             yield path.relative_to(SOURCE), ast.parse(source, filename=str(path))
 
 
-def test_static_mcp_descriptions():
+def test_static_mcp_descriptions() -> None:
     """Check every MCP declaration for tool and argument documentation offline."""
     problems = [f"{path}:{error}" for path, tree in _sources() for error in _problems(tree)]
     assert not problems, "\n" + "\n".join(problems)
 
 
-def test_lint_reports_undocumented_arguments_even_on_optional_tools():
+def test_lint_reports_undocumented_arguments_even_on_optional_tools() -> None:
     """Detect missing descriptions even on conditionally registered tools."""
     tree = ast.parse('''
 if enabled:
@@ -112,22 +129,24 @@ class Choice(BaseModel):
     widget: str
 ''')
     errors = [error.partition(": ")[2] for error in _problems(tree)]
-    assert sorted(errors) == sorted([
-        "blank needs an explicit tool description",
-        "blank.ctx needs an Args entry",
-        "blank.ctx needs Field(description=...)",
-        "blank.name needs an Args entry",
-        "blank.name needs Field(description=...)",
-        "missing needs an explicit tool description",
-        "missing.ctx needs an Args entry",
-        "missing.step needs an Args entry",
-        "missing.step needs Field(description=...)",
-        "read.view needs an Args entry",
-        "Choice.widget needs Field(description=...)",
-    ])
+    assert sorted(errors) == sorted(
+        [
+            "blank needs an explicit tool description",
+            "blank.ctx needs an Args entry",
+            "blank.ctx needs Field(description=...)",
+            "blank.name needs an Args entry",
+            "blank.name needs Field(description=...)",
+            "missing needs an explicit tool description",
+            "missing.ctx needs an Args entry",
+            "missing.step needs an Args entry",
+            "missing.step needs Field(description=...)",
+            "read.view needs an Args entry",
+            "Choice.widget needs Field(description=...)",
+        ]
+    )
 
 
-def test_docstring_does_not_replace_an_explicit_description():
+def test_docstring_does_not_replace_an_explicit_description() -> None:
     """Require explicit decorator text and nonempty argument documentation."""
     tree = ast.parse('''
 @server.tool()
@@ -150,16 +169,18 @@ def show(plan: Annotated[str, Field(description="Plan ID")]):
 
 
 @pytest.mark.parametrize("version", [1, 2])
-def test_published_mcp_descriptions(version):
+def test_published_mcp_descriptions(version: int) -> None:
     """Verify clients receive descriptions for tools and nested schema fields."""
     pytest.importorskip("mcp")
     from clew.authoring import AuthoringTools
     from clew.mcp_server import build_server, register_book, register_planning
     from clew.plan_tools import PlanTools
+    from clew.session import Session
     from clew.workflows import PlanBook, SessionHooks
 
     server = build_server(AuthoringTools(), allow_inline_refinement=True)
-    session = SimpleNamespace(
+    session = Mock(
+        spec=Session,
         views=SimpleNamespace(supported=True, previews_supported=True),
         layouts=SimpleNamespace(supported=True),
         explanation_mode=False,

@@ -1,19 +1,22 @@
+from __future__ import annotations
+
 import argparse
 from pathlib import Path
 from time import perf_counter
+from typing import cast
 
 from benchmarks.splitter.splitters import rules_fuzzy
 
 from clew.evaluation import load_cases, write_json
 
-from .authored_router import AuthoredRouter, covers_request, tokens
+from .authored_router import AuthoredRouter, CapabilityStep, covers_request, tokens
 from .hybrid_lib import make_router, route
 from .prototype_router import Router, approved, mask
 
 SCOPE = {"all", "each", "every", "both", "only", "except", "not", "never", "without"}
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("snapshot", type=Path)
     parser.add_argument("features", type=Path, nargs="+")
@@ -25,7 +28,10 @@ def main():
     model = Router(snapshot / "scenarios")
     shape = {x.key: x for x in gates.steps}
     capabilities = {
-        step.capability for s in gates.library.values() for step in s.steps if step.capability
+        cap
+        for s in gates.library.values()
+        for step in s.steps
+        if (cap := cast(CapabilityStep, step).capability)
     }
     rows = []
     cases = [case for feature in args.features for case in load_cases(feature)]
@@ -46,7 +52,8 @@ def main():
                 and confidence >= 0.78
                 and all(
                     gates._own_verb(
-                        shape[gates.pick(text).key], str(gates.parser.parse(text)["verb"])
+                        shape[cast(tuple[str, str], gates.pick(text).key)],
+                        str(gates.parser.parse(text)["verb"]),
                     )
                     and not ({w.casefold() for w in tokens(text)} & SCOPE)
                     for text in spans
@@ -68,7 +75,12 @@ def main():
             second = mapped
         if first and second:
             first_caps = [
-                gates.library[gates.pick(i).key[0]].step(gates.pick(i).key[1]).capability
+                cast(
+                    CapabilityStep,
+                    gates.library[cast(tuple[str, str], gates.pick(i).key)[0]].step(
+                        cast(tuple[str, str], gates.pick(i).key)[1]
+                    ),
+                ).capability
                 for i in first
             ]
             agrees = len(first) == len(second) and all(
@@ -82,15 +94,17 @@ def main():
             additional = []
             for span, scores in zip(spans, model.ranks([mask(t) for t in spans]), strict=True):
                 label = approved(scores[0.25], 0.70, 0.02)
-                pick = gates.pick(span)
+                candidate = gates.pick(span)
                 if (
                     not label
-                    or pick.ask
-                    or pick.key is None
+                    or candidate.ask
+                    or candidate.key is None
                     or {w.casefold() for w in tokens(span)} & SCOPE
                 ):
                     break
-                cap = gates.library[pick.key[0]].step(pick.key[1]).capability
+                cap = cast(
+                    CapabilityStep, gates.library[candidate.key[0]].step(candidate.key[1])
+                ).capability
                 if cap is None or cap.phrase != label:
                     break
                 additional.append(f"{label} {span}")

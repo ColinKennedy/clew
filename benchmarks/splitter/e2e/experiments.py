@@ -16,15 +16,25 @@ from __future__ import annotations
 import argparse
 import re
 import time
+from collections.abc import Sequence
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from nltk.corpus import Synset, _WordNet
 
 import numpy as np
 
 from . import pipeline
-from .matchers._core import _ID_LIKE, Core, _frame, _strip_slots, parse_intent
+from .matchers._core import _ID_LIKE, Core, Parsed, StepInfo, _frame, _strip_slots, parse_intent
 from .matchers.flex import Flex, object_fit, verb_level, with_id_candidates
 
+Intent = tuple[str, tuple[str, ...], str]
+OpenPair = tuple[str, tuple[str, ...], str, StepInfo, Parsed]
+Memory = tuple[str, str, str, str]
+Summary = dict[str, int | float]
 
-def fixed_intents(sets=pipeline.SET_NAMES) -> list[tuple[str, tuple[str, ...], str]]:
+
+def fixed_intents(sets: Sequence[str] = pipeline.SET_NAMES) -> list[Intent]:
     """Unique (spell-fixed intent, accept, set) of the gold intents of each dev set."""
     from ..spelling.fixer import fix
 
@@ -39,17 +49,22 @@ def fixed_intents(sets=pipeline.SET_NAMES) -> list[tuple[str, tuple[str, ...], s
     return out
 
 
-def auc(pos, neg) -> float:
-    pos, neg = np.asarray(pos, float), np.asarray(neg, float)
-    if not len(pos) or not len(neg):
+def auc(pos: Sequence[float], neg: Sequence[float]) -> float:
+    positives, negatives = np.asarray(pos, float), np.asarray(neg, float)
+    if not len(positives) or not len(negatives):
         return float("nan")
-    return float(((pos[:, None] > neg[None, :]) + 0.5 * (pos[:, None] == neg[None, :])).mean())
+    return float(
+        (
+            (positives[:, None] > negatives[None, :])
+            + 0.5 * (positives[:, None] == negatives[None, :])
+        ).mean()
+    )
 
 
 PAIRS_FILE = "pairs.json"
 
 
-def fixed_pairs(path: str, intents) -> list[tuple[str, tuple[str, ...], str]]:
+def fixed_pairs(path: str, intents: Sequence[Intent]) -> list[tuple[str, tuple[str, ...], str]]:
     """(intent, accept, step ref) pairs chosen once with the default model, so every model
     scores the same pairs:
     the object and ids fit the step and the verb is not the step's own word."""
@@ -72,7 +87,7 @@ def fixed_pairs(path: str, intents) -> list[tuple[str, tuple[str, ...], str]]:
     return [(t, tuple(a), r) for t, a, r in out]
 
 
-def open_pairs(matcher: Flex, intents, any_verb: bool = False):
+def open_pairs(matcher: Flex, intents: Sequence[Intent], any_verb: bool = False) -> list[OpenPair]:
     """(intent, accept, set, step, parsed, base level) for pairs still open after the object and
     id checks."""
     core, p = matcher.core, matcher.p
@@ -101,10 +116,10 @@ def masked(text: str) -> str:
     return " ".join(w for w, _ in toks if not _ID_LIKE.fullmatch(w)).strip()
 
 
-def phrasings(core: Core, step) -> list[str]:
+def phrasings(core: Core, step: StepInfo) -> list[str]:
     """What the step says about itself: its sentences, its id, its scenario, "verb + own object"
     per verb."""
-    cache = core.__dict__.setdefault("_phr_cache", {})
+    cache = core._phr_cache
     got = cache.get(step.ref)
     if got is None:
         scen, sid = step.ref.split("/", 1)
@@ -118,15 +133,15 @@ def phrasings(core: Core, step) -> list[str]:
     return got
 
 
-def sim_max(core: Core, text: str, extra: list[str], step) -> float:
+def sim_max(core: Core, text: str, extra: list[str], step: StepInfo) -> float:
     a = masked(text)
     return max(core.cos(a, ph) for ph in [*phrasings(core, step), *extra])
 
 
-_WN = None
+_WN: _WordNet | None = None
 
 
-def _wn():
+def _wn() -> _WordNet:
     global _WN
     if _WN is None:
         from nltk.corpus import wordnet
@@ -135,7 +150,7 @@ def _wn():
     return _WN
 
 
-def wn_synsets(verb: str, top: int | None = None):
+def wn_synsets(verb: str, top: int | None = None) -> list[Synset]:
     wn = _wn()
     got = wn.synsets(verb.replace(" ", "_"), pos="v")
     if not got and " " in verb:
@@ -143,7 +158,7 @@ def wn_synsets(verb: str, top: int | None = None):
     return got[:top] if top else got
 
 
-def wn_scores(verb: str, step_verbs) -> dict[str, float]:
+def wn_scores(verb: str, step_verbs: Sequence[str]) -> dict[str, float]:
     """Best over the step's verbs: shared synset, shared among the first 3 senses, wup, path."""
     out = {"share": 0.0, "share3": 0.0, "wup": 0.0, "wup3": 0.0, "path3": 0.0, "hyp": 0.0}
     a_all, a3 = wn_synsets(verb), wn_synsets(verb, 3)
@@ -173,10 +188,12 @@ def wn_scores(verb: str, step_verbs) -> dict[str, float]:
     return out
 
 
-def auc_report(core: Core, matcher: Flex, pairs_in, label: str) -> dict:
+def auc_report(
+    core: Core, matcher: Flex, pairs_in: Sequence[Intent], label: str
+) -> dict[str, float]:
     by_ref = {s.ref: s for s in core.steps}
     pairs = [(t, a, "", by_ref[r], parse_intent(t)) for t, a, r in pairs_in]
-    feats = {
+    feats: dict[str, tuple[list[float], list[float]]] = {
         k: ([], [])
         for k in (
             "base",
@@ -198,7 +215,7 @@ def auc_report(core: Core, matcher: Flex, pairs_in, label: str) -> dict:
     from .matchers.flex import context_score
 
     t_sim = t_ctx = 0.0
-    best: dict = {}
+    best: dict[tuple[str, tuple[str, ...]], dict[str, float]] = {}
     for text, acc, _name, step, parsed in pairs:
         y = 0 if not acc else 1
         if y and step.ref not in acc:
@@ -244,7 +261,7 @@ def auc_report(core: Core, matcher: Flex, pairs_in, label: str) -> dict:
 # ------------------------------------------------------------------------------ end-to-end rows
 
 
-def memory_pool(core: Core, matcher: Flex, mode: str):
+def memory_pool(core: Core, matcher: Flex, mode: str) -> list[Memory]:
     """(group, masked phrasing, verb, step) from the gold of the dev cases: what users would
     have confirmed.
 
@@ -269,6 +286,7 @@ def memory_pool(core: Core, matcher: Flex, mode: str):
                     pk = base.pick(f)
                     if not (pk.ask and pk.step in acc):
                         continue
+                    assert pk.step is not None
                     steps = [pk.step]
                 else:
                     steps = list(acc)
@@ -281,15 +299,15 @@ FAIL: set[str] = set()
 
 def run_config(
     core: Core,
-    cfg: dict,
+    cfg: dict[str, object],
     label: str,
     *,
-    pool=None,
+    pool: Sequence[Memory] | None = None,
     frac: float = 1.0,
     seed: int = 0,
-    sets=pipeline.SET_NAMES,
+    sets: Sequence[str] = pipeline.SET_NAMES,
     quiet: bool = False,
-) -> dict:
+) -> dict[str, Summary]:
     import random
 
     from .matchers.flex_plus import FlexPlus
@@ -328,7 +346,7 @@ def run_config(
     return res
 
 
-def print_row(label: str, res: dict) -> None:
+def print_row(label: str, res: dict[str, Summary]) -> None:
     cells = []
     for name, sm in res.items():
         cells.append(

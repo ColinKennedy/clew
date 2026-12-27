@@ -11,6 +11,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 
+from checks import record
+
 HOST_PATH = Path(__file__).resolve().parents[1] / "examples" / "external_save" / "host.py"
 HOST_SPEC = importlib.util.spec_from_file_location("external_save_demo_host", HOST_PATH)
 assert HOST_SPEC is not None and HOST_SPEC.loader is not None
@@ -68,17 +70,17 @@ class ExternalSaveHostTest(TestCase):
             self.assertIsNotNone(token)
             assert token is not None
 
-            def post(path: str) -> dict:
+            def post(path: str) -> dict[str, object]:
                 client.request("POST", path, headers={"X-Workflow-Token": token[1]})
                 response = client.getresponse()
                 body = response.read()
                 self.assertEqual(response.status, 200, body)
-                return json.loads(body)
+                return record(json.loads(body))
 
             started = post("/start?asset=chair")
             self.assertEqual(started["actions"], ["navigate", "blender"])
             self.assertEqual(started["phase"], "waiting")
-            path = Path(started["model"])
+            path = Path(str(started["model"]))
             old = path.parent.parent / "older-edit" / path.name
             old.parent.mkdir()
             old.write_text("old model", encoding="utf-8")
@@ -116,7 +118,9 @@ class ExternalSaveHostTest(TestCase):
                             path.unlink()
                             blocked = post("/continue")
                             self.assertEqual(blocked["phase"], "waiting")
-                            self.assertNotIn("register", blocked["actions"])
+                            actions = blocked["actions"]
+                            assert isinstance(actions, list)
+                            self.assertNotIn("register", actions)
                             post("/save?kind=model")
                             refreshed = post("/continue")
                 self.assertEqual(refreshed["phase"], "done")

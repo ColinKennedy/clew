@@ -1,6 +1,12 @@
 """Replay a scenario on plain Qt Widgets, with a layout only the host defines."""
-
 from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from pytestqt.qtbot import QtBot
+
+
 
 import os
 from pathlib import Path
@@ -107,7 +113,7 @@ class NativeQtDriver:
         return ObservedState(frozenset(visible), frozenset(collapsed), facts=frozenset(facts))
 
 
-def test_scenario_replays_on_native_qt_controls_without_moving_them(qtbot) -> None:
+def test_scenario_replays_on_native_qt_controls_without_moving_them(qtbot: QtBot) -> None:
     """Replay a native Qt scenario without repositioning the controls."""
     window = QMainWindow()
     qtbot.addWidget(window)

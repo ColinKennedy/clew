@@ -6,9 +6,11 @@ import asyncio
 import threading
 import time
 from collections.abc import Callable
+from functools import partial
 
 import pytest
 
+from checks import record
 from clew import AuthoringTools, Fact, ObservedState, PlanTools, handoff
 from clew.authoring import ToolFailure
 from clew.config import RankingConfig
@@ -22,8 +24,14 @@ from clew.tracking import PlanStatus, PlanTracker
 
 SCENARIO = Scenario(
     name="Open",
-    steps=(Step("open", action="open the shot", action_target=Target("shots"),
-                results_in=frozenset({Fact.of("opened")})),),
+    steps=(
+        Step(
+            "open",
+            action="open the shot",
+            action_target=Target("shots"),
+            results_in=frozenset({Fact.of("opened")}),
+        ),
+    ),
 )
 
 
@@ -146,8 +154,11 @@ def test_a_detour_is_guarded_and_keeps_the_paused_plan() -> None:
     session = make_session(host)
     session.state = session.tracker.start(gap_plan())
     seen: list[object] = []
-    host.where, host.during = "fill", lambda: seen.append(
-        in_thread(lambda: PlanTools(session).call("propose_plan", {"request": "open the shot"}))
+    host.where, host.during = (
+        "fill",
+        lambda: seen.append(
+            in_thread(lambda: PlanTools(session).call("propose_plan", {"request": "open the shot"}))
+        ),
     )
     session.turn(Turn.DETOUR, "something else")
     assert isinstance(seen[0], ToolFailure)
@@ -156,6 +167,7 @@ def test_a_detour_is_guarded_and_keeps_the_paused_plan() -> None:
 
 def test_the_guard_clears_after_a_plugin_fails() -> None:
     """Release the session guard after a plugin exception."""
+
     def fail() -> None:
         raise RuntimeError("the agent stopped")
 
@@ -174,8 +186,12 @@ def test_mcp_refuses_a_nested_call_quickly_as_a_tool_error() -> None:
     session = make_session(host)
     server = build_server(AuthoringTools(), plan=PlanTools(session))
     seen: list[object] = []
+
+    def call(name: str, args: dict[str, str]) -> object:
+        return asyncio.run(server.call_tool(name, args))
+
     host.during = lambda: seen.extend(
-        in_thread(lambda name=name, args=args: asyncio.run(server.call_tool(name, args)))
+        in_thread(partial(call, name, args))
         for name, args in (("propose_plan", {"request": "open the shot"}), ("show_plan", {}))
     )
     session.start_plan(gap_plan())
@@ -208,7 +224,7 @@ def test_a_plugin_may_read_the_plan_and_use_another_session() -> None:
     seen: list[object] = []
 
     def look() -> None:
-        seen.append(PlanTools(session).show_plan()["plan"]["phase"])
+        seen.append(record(PlanTools(session).show_plan()["plan"])["phase"])
         seen.append(other.propose("open the shot").plan.steps)
 
     host.during = look

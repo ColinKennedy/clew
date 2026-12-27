@@ -10,10 +10,13 @@ import dataclasses
 import os
 import re
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import cache, lru_cache
 from pathlib import Path
-from typing import ClassVar
+from typing import ClassVar, TypedDict, cast
+
+from numpy.typing import NDArray
 
 os.environ.setdefault("HF_HUB_OFFLINE", "1")
 
@@ -26,11 +29,9 @@ from clew.index import _stemmer as _snowball
 from clew.loader import load_library
 
 from ...simplifiers.rules_simple import base_verb, simplify
+from ...spelling.lang_en import LanguagePack
 
-SCENARIOS = Path(
-    os.environ.get("CLEW_HOST_SCENARIOS")
-    or HOST_ROOT / "scenarios"
-)
+SCENARIOS = Path(os.environ.get("CLEW_HOST_SCENARIOS") or HOST_ROOT / "scenarios")
 
 _TOKEN = re.compile(r"[A-Za-z0-9_]+")
 _ID_LIKE = re.compile(r"[A-Za-z]+_[A-Za-z0-9_]+|\w*\d\w*|[A-Z]{3,}")
@@ -100,6 +101,39 @@ def _dot(a: dict[str, float], b: dict[str, float]) -> float:
     return sum(x * b.get(g, 0.0) for g, x in a.items())
 
 
+class Params(TypedDict, total=False):
+    min_keyword: float
+    min_coverage: float
+    min_meaning: float
+    meaning_floor: float
+    w_keyword: float
+    w_meaning: float
+    tau_verb_action: float
+    tau_verb_look: float
+    verb_template: str
+    tau_obj: float
+    min_ngram: float
+    min_phrase: float
+    tau_obj_syn: float
+    floor_ctx: float
+    tau_ctx_look: float
+    tau_ctx_action: float
+    floor_assign: float
+    ask_verb: float
+    ask_ctx: float
+    wn: bool
+    wn_key: str
+    wn_thr: float
+    wn_level: int
+    sim: bool
+    sim_pass: float
+    sim_ask: float
+    learn: bool
+    learn_pass: float
+    learn_ask: float
+    mem_verb: bool
+
+
 @dataclass(frozen=True)
 class Parsed:
     """An intent reduced to the pieces the gates compare."""
@@ -112,7 +146,7 @@ class Parsed:
 
 
 @lru_cache(maxsize=1)
-def _real_word():
+def _real_word() -> Callable[[str], bool] | None:
     """wordfreq-based "is this already a real English word?" (None when wordfreq is not
     installed)."""
     try:
@@ -135,7 +169,7 @@ def _lemma(word: str) -> str:
     return base_verb(word) or word
 
 
-def _lang():
+def _lang() -> LanguagePack:
     from ...spelling.lang_en import ENGLISH
 
     return ENGLISH
@@ -144,7 +178,7 @@ def _lang():
 _WORDPOS = re.compile(r"[A-Za-z0-9_]+(?:'[A-Za-z]+)?")
 
 
-def _frame(text: str):
+def _frame(text: str) -> list[tuple[str, int]]:
     """(words as (lowercase, start) after the polite frame, is it a question).
 
     Drops leading filler and request frames ("please", "can I", "let me", "I'd like to") using
@@ -172,7 +206,7 @@ def _frame(text: str):
     return toks
 
 
-def _clean_tail(words: list[str], lang) -> list[str]:
+def _clean_tail(words: list[str], lang: LanguagePack) -> list[str]:
     """Cut the object at "for me" / "please" and at a trailing scope phrase ("for this shot",
     "in this project")."""
     out = []
@@ -331,7 +365,9 @@ def _step_verbs(primary: str, step_id: str, text: str = "") -> tuple[str, ...]:
             continue
         if prev in _lang().determiners or _is_modifier_word(prev):
             continue
-        found.append(base_verb(w))
+        base = base_verb(w)
+        if base is not None:
+            found.append(base)
     return tuple(dict.fromkeys(v for v in found if v))
 
 
@@ -357,17 +393,17 @@ class StepInfo:
 
 @dataclass
 class Feat:
-    kw: np.ndarray  # raw BM25 over every doc
-    kw_norm: np.ndarray
-    cov: np.ndarray
-    sem: np.ndarray | None
+    kw: NDArray[np.float32]  # raw BM25 over every doc
+    kw_norm: NDArray[np.float32]
+    cov: NDArray[np.float32]
+    sem: NDArray[np.float32] | None
     ms: float  # time it took to compute (retrieval cost, charged to each matcher)
 
 
 class Core:
     """The scenario library, the index, and caches. One per process (see `get_core`)."""
 
-    def __init__(self, scenarios: Path = SCENARIOS, model: str | None = None):
+    def __init__(self, scenarios: Path = SCENARIOS, model: str | None = None) -> None:
         self.library = load_library(str(scenarios))
         model = model or os.environ.get("CLEW_BENCH_MODEL")  # experiments: another fastembed model
         self.embedder = Embedder(model) if model else Embedder()
@@ -378,7 +414,7 @@ class Core:
             if doc.level != "step":
                 continue
             step = self.library[doc.scenario].step(doc.step_ids[0])
-            text = step.action or step.look
+            text = step.action or step.look or ""
             verb = _verb_of(text)
             kind = "action" if step.action else "look"
             sent = re.sub(r"^the user\s+", "", text.strip())
@@ -420,14 +456,20 @@ class Core:
             ]
         self.step_docs = np.array([s.doc for s in self.steps])
         self._feat: dict[str, Feat] = {}
-        self._emb: dict[str, np.ndarray] = {}
+        self._emb: dict[str, NDArray[np.float32]] = {}
         self._emb_ms: dict[str, float] = {}
         self._cos: dict[tuple[str, str], float] = {}
-        self._verb_cache: dict[tuple, float] = {}
-        self._obj_cache: dict[tuple, tuple[float, str]] = {}
-        self._cand_cache: dict[tuple, list] = {}
+        self._verb_cache: dict[tuple[str, str, str], float] = {}
+        self._obj_cache: dict[tuple[tuple[str, ...], str], tuple[float, str]] = {}
+        self._cand_cache: dict[tuple[str | float, ...], list[tuple[StepInfo, float]]] = {}
         self._grams: list[dict[str, float]] | None = None
         self._idf: dict[str, float] = {}
+        self._phr_cache: dict[str, list[str]] = {}
+        self._target_cache: dict[str, str] = {}
+        self._ids_cache: dict[str, frozenset[str]] = {}
+        self._lib_stems: frozenset[str] | None = None
+        self._wn_cache: dict[tuple[str, str], dict[str, float]] = {}
+        self._kind_cache: dict[str, set[str]] = {}
 
     @staticmethod
     def _shape(step: StepInfo) -> str:
@@ -444,7 +486,7 @@ class Core:
         if got is None:
             t0 = time.perf_counter()
             kw = self.index.keyword_scores(text)
-            best = kw.max()
+            best = float(np.max(kw))
             kw_norm = kw / best if best > 0 else np.zeros_like(kw)
             cov = self.index.keyword_coverage(text, kw)
             vec = self.index.embed_queries([text])
@@ -452,7 +494,7 @@ class Core:
             got = self._feat[text] = Feat(kw, kw_norm, cov, sem, (time.perf_counter() - t0) * 1000)
         return got
 
-    def embed(self, texts: list[str]) -> np.ndarray:
+    def embed(self, texts: list[str]) -> NDArray[np.float32]:
         """Unit vectors (document mode, so comparisons are symmetric), cached per text."""
         missing = [t for t in dict.fromkeys(texts) if t not in self._emb]
         if missing:
@@ -471,7 +513,7 @@ class Core:
             got = self._cos[key] = float(va @ vb)
         return got
 
-    def ngram_scores(self, text: str) -> np.ndarray:
+    def ngram_scores(self, text: str) -> NDArray[np.float32]:
         """Cosine of char 2+3-gram TF-IDF vectors between `text` and every step doc (typo
         tolerant)."""
         if self._grams is None:
@@ -497,7 +539,7 @@ class Core:
 
     # -------------------------------------------------------------- shared retrieval
 
-    def candidates(self, text: str, p: dict) -> list[tuple[StepInfo, float]]:
+    def candidates(self, text: str, p: Params) -> list[tuple[StepInfo, float]]:
         """Accepted steps, best first, as clewkit's `_retrieve` scores them.
 
         accepted = (bm25 >= min_keyword and coverage >= min_coverage) or cosine >= min_meaning
@@ -554,7 +596,7 @@ class Pick:
     step: str | None
     why: str = ""
     ms: float = 0.0
-    detail: dict = field(default_factory=dict)
+    detail: dict[str, object] = field(default_factory=dict)
     ask: bool = False  # `step` is only the best guess: confirm with the user before running it
 
 
@@ -562,14 +604,14 @@ class Matcher:
     """Base class. Subclasses set `name`, `DEFAULTS` and implement `pick`."""
 
     name = "?"
-    DEFAULTS: ClassVar[dict] = {}
+    DEFAULTS: ClassVar[dict[str, object]] = {}
 
-    def __init__(self, core: Core | None = None, **params):
+    def __init__(self, core: Core | None = None, **params: object) -> None:
         self.core = core or get_core()
         unknown = set(params) - set(self.DEFAULTS)
         if unknown:
             raise TypeError(f"{self.name}: unknown parameter(s) {sorted(unknown)}")
-        self.p = {**self.DEFAULTS, **params}
+        self.p = cast(Params, {**self.DEFAULTS, **params})
 
     def pick(self, intent: str) -> Pick:  # pragma: no cover
         raise NotImplementedError
@@ -629,7 +671,13 @@ def object_score(core: Core, words: tuple[str, ...], step: StepInfo) -> tuple[fl
 
 
 def run_gates(
-    core: Core, intent: str, cands: list[tuple[StepInfo, float]], p: dict, *, verb: bool, obj: bool
+    core: Core,
+    intent: str,
+    cands: list[tuple[StepInfo, float]],
+    p: Params,
+    *,
+    verb: bool,
+    obj: bool,
 ) -> Pick:
     """Every accepted step whose verb (and object) fit the intent passes; the best fit wins.
 

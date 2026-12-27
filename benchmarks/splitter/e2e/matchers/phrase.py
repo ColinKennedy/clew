@@ -4,19 +4,21 @@ The whole-intent embedding is diluted by ids and filler ("Can you please ..."); 
 phrases compare more sharply. Accepted if the phrase cosine >= min_phrase; then both gates.
 """
 
+from __future__ import annotations
+
 from typing import ClassVar
 
 import numpy as np
 
-from ._core import Matcher, Pick, parse_intent, run_gates
+from ._core import Core, Matcher, Pick, StepInfo, parse_intent, run_gates
 from ._params import PHRASE
 
 
 class Phrase(Matcher):
     name = "phrase"
-    DEFAULTS: ClassVar[dict] = dict(PHRASE)
+    DEFAULTS: ClassVar[dict[str, object]] = dict(PHRASE)
 
-    def _cands(self, intent):
+    def _cands(self, intent: str) -> list[tuple[StepInfo, float]]:
         core = self.core
         phrase = parse_intent(intent).phrase or intent
         q = core.embed([phrase])[0]
@@ -30,7 +32,7 @@ class Phrase(Matcher):
         return out
 
 
-def core_ms(core, intent):
+def core_ms(core: Core, intent: str) -> float:
     phrase = parse_intent(intent).phrase or intent
     return core.embed_cost([phrase])
 

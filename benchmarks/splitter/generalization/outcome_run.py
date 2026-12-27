@@ -1,26 +1,37 @@
 """Time local matching on 433 original screens and 56 rewrites without a model."""
 
+from __future__ import annotations
+
 import argparse
 import csv
 import json
 from collections import Counter
 from pathlib import Path
 from statistics import median
+from typing import TYPE_CHECKING, Protocol
+
+if TYPE_CHECKING:
+    from .fixtures import Fixture
+    from .production import ProductionResult
+    from .report import Record
 
 import clew
 from clew.telemetry import span, state_change
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument(
-        "--compare", nargs=2, metavar=("BEFORE", "AFTER"), type=Path,
+        "--compare",
+        nargs=2,
+        metavar=("BEFORE", "AFTER"),
+        type=Path,
         help="Verify two JSONL runs and write a paired TSV without starting QML.",
     )
     args = parser.parse_args()
     if args.compare:
-        compare_runs(*args.compare, args.output)
+        compare_runs(args.compare[0], args.compare[1], args.output)
         return
 
     from .fixtures import archive_cases, paired_cases, reference_cases
@@ -35,9 +46,10 @@ def main():
     save_trials(args.output, sets, trial)
 
 
-def compare_runs(before, after, output):
+def compare_runs(before: Path, after: Path, output: Path) -> None:
     """Compare the same screens and actions. Report any loss, even with a net gain."""
-    def load(path):
+
+    def load(path: Path) -> list[Record]:
         with span("clew.bench.read_outcomes", clew_path=str(path)):
             return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
 
@@ -67,15 +79,27 @@ def compare_runs(before, after, output):
         with output.open("x", encoding="utf-8", newline="") as stream:
             state_change("outcome comparison", None, str(output))
             writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
-            writer.writerow([
-                *identity, "request", "before", "after", "plan_before_ms", "plan_after_ms",
-                "total_before_ms", "total_after_ms",
-            ])
+            writer.writerow(
+                [
+                    *identity,
+                    "request",
+                    "before",
+                    "after",
+                    "plan_before_ms",
+                    "plan_after_ms",
+                    "total_before_ms",
+                    "total_after_ms",
+                ]
+            )
             for old, new in pairs:
-                writer.writerow([
-                    *(old[k] for k in (*identity, "request")), old["result"], new["result"],
-                    *(round(row[m], 4) for m in ("match_ms", "ms") for row in (old, new)),
-                ])
+                writer.writerow(
+                    [
+                        *(old[k] for k in (*identity, "request")),
+                        old["result"],
+                        new["result"],
+                        *(round(row[m], 4) for m in ("match_ms", "ms") for row in (old, new)),
+                    ]
+                )
 
         for name in dict.fromkeys(old["dataset"] for old, _ in pairs):
             rows = [(a, b) for a, b in pairs if a["dataset"] == name]
@@ -83,26 +107,39 @@ def compare_runs(before, after, output):
             for i, label in enumerate(("before", "after")):
                 print(name, label, dict(Counter(pair[i]["result"] for pair in rows)))
                 if shared:
-                    print("same successes", len(shared), "median planning and total ms", *(
-                        round(median(pair[i][m] for pair in shared), 3)
-                        for m in ("match_ms", "ms")
-                    ))
+                    print(
+                        "same successes",
+                        len(shared),
+                        "median planning and total ms",
+                        *(
+                            round(median(pair[i][m] for pair in shared), 3)
+                            for m in ("match_ms", "ms")
+                        ),
+                    )
 
 
-def save_trials(output, sets, trial):
-    with span("clew.bench.outcomes", clew_path=str(output)), output.open(
-        "x", encoding="utf-8"
-    ) as stream:
+class Trial(Protocol):
+    def __call__(
+        self, f: Fixture, *, with_session: bool, include_start: bool
+    ) -> ProductionResult: ...
+
+
+def save_trials(output: Path, sets: dict[str, list[Fixture]], trial: Trial) -> None:
+    with (
+        span("clew.bench.outcomes", clew_path=str(output)),
+        output.open("x", encoding="utf-8") as stream,
+    ):
         state_change("outcome report", None, str(output))
         for name, cases in sets.items():
-            counts = Counter()
-            elapsed = []
+            counts: Counter[str] = Counter()
+            elapsed: list[float] = []
             for i, case in enumerate(cases, 1):
                 row = trial(case, with_session=True, include_start=True)
                 outcome = row.get("outcome", row["grade"])
                 if outcome in {"exact", "satisfied"}:
                     outcome = "review" if row["review"] else "automatic"
-                row.update(dataset=name, result=outcome)
+                row["dataset"] = name
+                row["result"] = outcome
                 print(json.dumps(row, ensure_ascii=False), file=stream, flush=True)
                 counts[outcome] += 1
                 elapsed.append(row["ms"])

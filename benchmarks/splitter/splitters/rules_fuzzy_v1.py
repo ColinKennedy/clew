@@ -5,7 +5,10 @@ canonical form (`low`) that is used only for decisions (joiner? verb? filler? ta
 The output is always cut from the user's original text, typos included. See rules_fuzzy_notes.md.
 """
 
+from __future__ import annotations
+
 import re
+from collections.abc import Iterable
 from functools import cache
 
 _TOKEN = re.compile(r"[A-Za-z0-9_]+(?:['\u2019][A-Za-z]+)*|[^\sA-Za-z0-9_]")
@@ -328,8 +331,8 @@ _ID_RE = re.compile(r"^(?:sh\d+|[A-Za-z]+_[A-Za-z0-9_]+|[A-Z]{3,}|\w*\d\w*)$")
 _KEY_ROWS = ("qwertyuiop", "asdfghjkl", "zxcvbnm")
 
 
-def _build_near():
-    near = {c: set() for row in _KEY_ROWS for c in row}
+def _build_near() -> dict[str, set[str]]:
+    near: dict[str, set[str]] = {c: set() for row in _KEY_ROWS for c in row}
     for r, row in enumerate(_KEY_ROWS):
         for i, c in enumerate(row):
             if i + 1 < len(row):
@@ -1148,11 +1151,11 @@ _APOSTROPHE = {"thats": "that's"}
 _INF = (99.0, 99)
 
 
-def _add(a, b):
+def _add(a: tuple[float, int], b: tuple[float, int]) -> tuple[float, int]:
     return (a[0] + b[0], a[1] + b[1])
 
 
-def _sub_cost(ca, cb):
+def _sub_cost(ca: str, cb: str) -> tuple[float, int]:
     if cb in _NEAR.get(ca, ()):
         return (0.5, 1)
     if ca in "aeiou" and cb in "aeiou":
@@ -1161,7 +1164,7 @@ def _sub_cost(ca, cb):
 
 
 @cache
-def _dist(a, b):
+def _dist(a: str, b: str) -> tuple[float, int]:
     """Damerau-Levenshtein (optimal string alignment) -> (weighted cost, edit count).
 
     A substitution by a QWERTY neighbour costs 0.5, a vowel for a vowel 1, any other 1.5; a doubled
@@ -1191,16 +1194,16 @@ def _dist(a, b):
     return d[la][lb]
 
 
-def _limit(n):
+def _limit(n: int) -> int:
     return 1 if n <= 5 else 2
 
 
-def _within(cost, lim):
+def _within(cost: tuple[float, int], lim: int) -> bool:
     return cost[1] <= lim and cost[0] <= lim
 
 
 @cache
-def _fuzzy(w):
+def _fuzzy(w: str) -> tuple[str, str, float] | None:
     """Map an unknown word onto a meaningful word (kind 'T', canonical) or recognise it as a
     typo of an
     ordinary word (kind 'G', None). Returns None when the word is simply unknown."""
@@ -1239,7 +1242,7 @@ def _fuzzy(w):
 
 
 @cache
-def _fuzzy_short(w, targets):
+def _fuzzy_short(w: str, targets: tuple[str, ...]) -> str | None:
     """Short (3 letter) word that is one slip away from one of `targets`; used only with context."""
     best = None
     for t in targets:
@@ -1253,7 +1256,7 @@ _SPLIT_KNOWN_A = _SPLIT_KNOWN | {"a", "i", "actually", "please", "could", "would
 _VERBS_SHORT = tuple(sorted(v for v in VERBS if 3 <= len(v) <= 5))
 
 
-def _split_word(low):
+def _split_word(low: str) -> tuple[tuple[bool, bool, int], int] | None:
     """Split an unknown run-together token ('openshot') into two known words, one a verb or
     joiner."""
     best = None
@@ -1272,7 +1275,7 @@ def _split_word(low):
 class _Tok:
     __slots__ = ("end", "low", "raw", "res", "start", "text")
 
-    def __init__(self, text, start, low=None, res=0):
+    def __init__(self, text: str, start: int, low: str | None = None, res: int = 0) -> None:
         self.text = text
         self.raw = text.lower().replace("\u2019", "'")  # as typed; canonical form is `low`
         self.low = low if low is not None else self.raw
@@ -1284,7 +1287,7 @@ class _Tok:
 _IDENT_TAIL = re.compile(r"^([a-z]{2,}?)(sh\d+)$")
 
 
-def _resolve(w, start):
+def _resolve(w: str, start: int) -> list[_Tok]:
     """Tokens for one raw word: usually one, two when a missing space is repaired."""
     low = w.lower().replace("\u2019", "'")
     if low in _SHORT_TABLE:
@@ -1328,7 +1331,7 @@ def _resolve(w, start):
     return [_Tok(w, start, low, 2)]
 
 
-def _is_alpha_tok(t):
+def _is_alpha_tok(t: _Tok) -> bool:
     return t.low[0].isalpha()
 
 
@@ -1336,15 +1339,15 @@ _EDGE_ANY = frozenset(w for ph in _EDGE_WORDS for w in ph) | _JOIN_WORDS
 _MODALS = frozenset(["can", "could", "would", "will"])
 
 
-def _plain_word(t):
+def _plain_word(t: _Tok) -> bool:
     return _is_alpha_tok(t) and not any(c.isdigit() or c == "_" for c in t.raw)
 
 
-def _unknown(t):
+def _unknown(t: _Tok) -> bool:
     return t.res == 2 and _plain_word(t)
 
 
-def _typo(t):
+def _typo(t: _Tok) -> bool:
     """A word as typed that is not itself a known word (it may still have been mapped to one)."""
     return (
         _plain_word(t)
@@ -1354,12 +1357,12 @@ def _typo(t):
     )
 
 
-def _near1(a, b, wmax=1.0):
+def _near1(a: str, b: str, wmax: float = 1.0) -> bool:
     c = _dist(a, b)
     return c[1] <= 1 and c[0] <= wmax
 
 
-def _word_class(low):
+def _word_class(low: str) -> tuple[str, int] | None:
     """(canonical, res) for a word that is not a digit/identifier, or None when it is unknown."""
     if low in _EXACT_OK:
         return low, 0
@@ -1369,7 +1372,7 @@ def _word_class(low):
     return None
 
 
-def _merge_spaced(toks, text):
+def _merge_spaced(toks: list[_Tok], text: str) -> list[_Tok]:
     """'Wou ld' / 'proj ect': two unknown fragments that together make a known word become one
     token."""
     out = []
@@ -1397,7 +1400,7 @@ def _merge_spaced(toks, text):
     return out
 
 
-def _context(toks):
+def _context(toks: list[_Tok]) -> None:
     """Repairs that need a neighbouring word: 'snd open', 'the play', 'once thats dne', 'can
     yuo'."""
     n = len(toks)
@@ -1433,6 +1436,7 @@ def _context(toks):
         if (
             raw in ("the", "ten", "them")
             and nxt_verb
+            and nxt is not None
             and nxt.low not in _APP_WORDS
             and prev is not None
             and (
@@ -1533,7 +1537,7 @@ def _context(toks):
             _verb3(t)
 
 
-def _verb3(t):
+def _verb3(t: _Tok) -> None:
     cands = []
     for v in _VERBS_SHORT:
         c = _dist(t.raw, v)
@@ -1543,7 +1547,7 @@ def _verb3(t):
         t.low, t.res = min(cands)[1], 1
 
 
-def _check_then(toks):
+def _check_then(toks: list[_Tok]) -> None:
     """A joiner "then" that came from a damaged word must be followed by a new clause; else it
     was "the"."""
     n = len(toks)
@@ -1552,7 +1556,7 @@ def _check_then(toks):
             t.low = "the"
 
 
-def _tokenize(text):
+def _tokenize(text: str) -> list[_Tok]:
     toks = []
     for m in _TOKEN.finditer(text):
         w = m.group()
@@ -1567,11 +1571,13 @@ def _tokenize(text):
     return toks
 
 
-def _is_word(t):
+def _is_word(t: _Tok) -> bool:
     return t.low[0].isalnum() or t.low[0] == "_"
 
 
-def _match_at(toks, i, phrases, limit=None):
+def _match_at(
+    toks: list[_Tok], i: int, phrases: Iterable[tuple[str, ...]], limit: int | None = None
+) -> int:
     """Longest phrase (tuple of lowercase words) matching at toks[i]; returns its length or 0."""
     n = len(toks) if limit is None else limit
     for ph in phrases:
@@ -1581,7 +1587,7 @@ def _match_at(toks, i, phrases, limit=None):
     return 0
 
 
-def _skip_edge(toks, i, n):
+def _skip_edge(toks: list[_Tok], i: int, n: int) -> int:
     """Skip filler, joiners and punctuation (not quotes) starting at i."""
     while i < n:
         t = toks[i]
@@ -1596,7 +1602,7 @@ def _skip_edge(toks, i, n):
     return i
 
 
-def _starts_clause(toks, i, n):
+def _starts_clause(toks: list[_Tok], i: int, n: int) -> bool:
     """True when a new clause (a verb phrase, "I ...", a negation) begins at toks[i] after
     filler."""
     i = _skip_edge(toks, i, n)
@@ -1606,16 +1612,16 @@ def _starts_clause(toks, i, n):
     return bool(w in VERBS or w == "i" or w in _NEGATION or w == "actually")
 
 
-def _split_segments(text, toks):
+def _split_segments(text: str, toks: list[_Tok]) -> list[tuple[str, list[int]]]:
     """Return [(kind, [token indexes])] where kind is how the segment was begun."""
     n = len(toks)
-    segs = []
-    cur = []
+    segs: list[tuple[str, list[int]]] = []
+    cur: list[int] = []
     kind = "hard"
     last_num = 0
     i = 0
 
-    def flush(newkind):
+    def flush(newkind: str) -> None:
         nonlocal cur, kind
         segs.append((kind, cur))
         cur = []
@@ -1702,7 +1708,7 @@ def _split_segments(text, toks):
     return segs
 
 
-def _trim(toks, idx):
+def _trim(toks: list[_Tok], idx: list[int]) -> list[int]:
     """Trim edge filler/joiners/punctuation; keep balanced edge quotes."""
     idx = list(idx)
     changed = True
@@ -1730,14 +1736,14 @@ def _trim(toks, idx):
     return idx
 
 
-def _unbalanced(toks, idx):
+def _unbalanced(toks: list[_Tok], idx: list[int]) -> bool:
     return sum(1 for i in idx if toks[i].low == '"') % 2 == 1 or (
         sum(1 for i in idx if toks[i].low == "'") % 2 == 1
         and not any(_is_word(toks[i]) and "'" in toks[i].low for i in idx)
     )
 
 
-def _skip_edge_list(toks, idx):
+def _skip_edge_list(toks: list[_Tok], idx: list[int]) -> int:
     sub = [toks[i] for i in idx]
     return _skip_edge(sub, 0, len(sub))
 
@@ -1761,7 +1767,7 @@ _TAIL = [
 ]
 
 
-def _tail_edge(toks, idx):
+def _tail_edge(toks: list[_Tok], idx: list[int]) -> int:
     sub = [toks[i] for i in idx]
     n = len(sub)
     for ph in sorted(_TAIL, key=lambda p: -len(p)):
@@ -1771,7 +1777,7 @@ def _tail_edge(toks, idx):
     return 0
 
 
-def _kind_of(tok):
+def _kind_of(tok: _Tok) -> str | None:
     low = tok.low
     if "_" in low:
         return "task"
@@ -1784,14 +1790,14 @@ def _kind_of(tok):
     return None
 
 
-def _first_word(toks, idx):
+def _first_word(toks: list[_Tok], idx: list[int]) -> str:
     for i in idx:
         if _is_word(toks[i]):
             return toks[i].low
     return ""
 
 
-def _has_verb(toks, idx):
+def _has_verb(toks: list[_Tok], idx: list[int]) -> bool:
     w = _first_word(toks, idx)
     if w in VERBS or w == "i":
         return True
@@ -1799,7 +1805,7 @@ def _has_verb(toks, idx):
     return len(content) > 4
 
 
-def _swap(toks, prev, rep):
+def _swap(toks: list[_Tok], prev: list[int], rep: list[int]) -> list[int]:
     """Apply a verbless correction `rep` to the earlier intent `prev` (lists of token indexes)."""
     rep = [i for i in rep]
     for i in reversed(rep):
@@ -1818,13 +1824,13 @@ def _swap(toks, prev, rep):
         for j in range(len(prev) - 1, 0, -1):
             if toks[prev[j]].low == toks[rep[0]].low:
                 return prev[:j] + rep
-    k = len(rep)
-    if len(prev) > k:
-        return prev[:-k] + rep
+    count = len(rep)
+    if len(prev) > count:
+        return prev[:-count] + rep
     return rep
 
 
-def _render(text, toks, idx):
+def _render(text: str, toks: list[_Tok], idx: list[int]) -> str:
     out = []
     for n, i in enumerate(idx):
         if n:
@@ -1834,7 +1840,7 @@ def _render(text, toks, idx):
     return "".join(out)
 
 
-def _strip_not_but(toks, idx):
+def _strip_not_but(toks: list[_Tok], idx: list[int]) -> list[int]:
     low = [toks[i].low for i in idx]
     if "not" in low and "but" in low:
         a, b = low.index("not"), low.index("but")
@@ -1843,7 +1849,7 @@ def _strip_not_but(toks, idx):
     return idx
 
 
-def _unsure(text, toks, flips):
+def _unsure(text: str, toks: list[_Tok], flips: int) -> bool:
     if flips >= 3:
         return True
     if _HEDGE_RE.search(text):
@@ -1863,7 +1869,7 @@ def _unsure(text, toks, flips):
     return False
 
 
-def _vague(toks, idx):
+def _vague(toks: list[_Tok], idx: list[int]) -> bool:
     words = [toks[i].low for i in idx if _is_word(toks[i])]
     if not words:
         return True
@@ -1953,7 +1959,7 @@ _STRONG_MID = [
 ]
 
 
-def _ambiguous(toks, idx):
+def _ambiguous(toks: list[_Tok], idx: list[int]) -> bool:
     """One intent that hides a step boundary or a retraction scope: we cannot tell, so do not guess.
 
     "choose project ORBIT open shot sh0040" (two commands, no separator) and
@@ -1981,7 +1987,7 @@ def _ambiguous(toks, idx):
     return False
 
 
-def _gibberish(toks):
+def _gibberish(toks: list[_Tok]) -> bool:
     """Too many words that are neither known nor a near miss of a known word: do not guess."""
     words = [
         t
@@ -1996,12 +2002,12 @@ def _gibberish(toks):
     return bad >= 3 and bad * 10 >= len(words) * 5
 
 
-def _split(text):
+def _split(text: str) -> list[str] | None:
     text = text.replace("\u2019", "'")
     toks = _tokenize(text)
     segs = _split_segments(text, toks)
     len(toks)
-    out = []
+    out: list[list[int]] = []
     pending = False
     retracted = False
     ctext = " ".join(t.low for t in toks)

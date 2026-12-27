@@ -1,11 +1,22 @@
 """Offline integration test for a DCC save observed by a host."""
 
+from __future__ import annotations
+
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest import TestCase
 
-from clew import Fact, ObservedState, Scenario, Step, Vocabulary, load_scenario
+from clew import (
+    Fact,
+    ObservedState,
+    Planner,
+    Scenario,
+    SearchIndex,
+    Step,
+    Vocabulary,
+    load_scenario,
+)
 from clew.planning import Plan, PlannedStep, StepKind, StepRole
 from clew.plugins import GapFillResult
 from clew.session import Session
@@ -13,10 +24,14 @@ from clew.tracking import EventKind, PlanStatus, PlanTracker, QuestionKind, Trac
 
 
 def texture_plan(*steps: Step) -> Plan:
-    return Plan((), tuple(
-        PlannedStep(StepKind.GUIDED, StepRole.MATCH, step.id, (), "texture", step)
-        for step in steps
-    ), 0)
+    return Plan(
+        (),
+        tuple(
+            PlannedStep(StepKind.GUIDED, StepRole.MATCH, step.id, (), "texture", step)
+            for step in steps
+        ),
+        0,
+    )
 
 
 class TextureHost:
@@ -48,15 +63,16 @@ class TextureHost:
 
     def refresh(self) -> None:
         self.versions = {
-            save.stem: save.read_text(encoding="utf-8")
-            for save in self.directory.glob("*.saved")
+            save.stem: save.read_text(encoding="utf-8") for save in self.directory.glob("*.saved")
         }
 
     def observe(self) -> ObservedState:
         return ObservedState(
             visible=frozenset({"asset"}),
-            facts=(frozenset(Fact.of("texture_saved", edit=edit) for edit in self.versions)
-                   | frozenset(Fact.of("indexed", edit=edit) for edit in self.indexed)),
+            facts=(
+                frozenset(Fact.of("texture_saved", edit=edit) for edit in self.versions)
+                | frozenset(Fact.of("indexed", edit=edit) for edit in self.indexed)
+            ),
         )
 
 
@@ -74,13 +90,13 @@ class ExternalSaveTest(TestCase):
     def check_workflow(self, directory: Path, source: str, auto_continue: bool) -> None:
         feature = directory / "texture.feature"
         feature.write_text(
-            'Feature: Register a texture\n'
-            '  Scenario: Save the chair texture externally\n'
-            '    # step: open-photoshop\n'
-            '    When the user opens Photoshop for the chair\n'
-            '    # step: register-texture\n'
+            "Feature: Register a texture\n"
+            "  Scenario: Save the chair texture externally\n"
+            "    # step: open-photoshop\n"
+            "    When the user opens Photoshop for the chair\n"
+            "    # step: register-texture\n"
             '    Given the texture for edit "chair-edit" has been saved\n'
-            '    When the user registers the saved texture\n',
+            "    When the user registers the saved texture\n",
             encoding="utf-8",
         )
         feature.with_suffix(".layout.yaml").write_text(
@@ -94,7 +110,8 @@ class ExternalSaveTest(TestCase):
         )
         vocabulary = Vocabulary()
         vocabulary.define(
-            'the texture for edit "{edit}" has been saved', "texture_saved(edit={edit})",
+            'the texture for edit "{edit}" has been saved',
+            "texture_saved(edit={edit})",
         )
         scenario = load_scenario(feature, vocabulary=vocabulary)
         host = TextureHost(directory)
@@ -137,7 +154,13 @@ class ExternalSaveTest(TestCase):
     def test_skip_wait_rechecks_downstream_requirements(self) -> None:
         """Recheck downstream requirements even when the wait can be skipped."""
         for outcome in (
-            "independent", "already-indexed", "curated", "recover", "ask", "unverified", "wait",
+            "independent",
+            "already-indexed",
+            "curated",
+            "recover",
+            "ask",
+            "unverified",
+            "wait",
             "defer",
         ):
             with self.subTest(outcome=outcome), TemporaryDirectory() as temp:
@@ -150,11 +173,13 @@ class ExternalSaveTest(TestCase):
         catalog = Step("find-catalog-texture", results_in=frozenset({indexed}))
         library = {"catalog": Scenario("catalog", (catalog,))} if outcome == "curated" else None
         tracker = PlanTracker(
-            host, config=TrackingConfig(async_facts=("texture_saved",)), library=library,
+            host,
+            config=TrackingConfig(async_facts=("texture_saved",)),
+            library=library,
         )
         requests = []
 
-        def fill(facts, intent, pins):
+        def fill(facts: frozenset[Fact], intent: str, pins: object) -> GapFillResult:
             requests.append(facts)
             if outcome == "recover":
                 host.indexed["chair-edit"] = "chair-v2-from-catalog"
@@ -168,22 +193,29 @@ class ExternalSaveTest(TestCase):
                 return GapFillResult(True)
             return GapFillResult(False, detail="Supply a texture version from the catalog.")
 
-        session = Session(SimpleNamespace(), tracker, SimpleNamespace(fill=fill))
+        planner_library = {"example": Scenario("example", (Step("open", action="Open it"),))}
+        session = Session(
+            Planner(planner_library, SearchIndex.build(planner_library)),
+            tracker,
+            SimpleNamespace(fill=fill),
+        )
         if outcome == "independent":
             downstream = Step("check-instructions")
         elif outcome == "wait":
             downstream = Step("register-texture", requires=frozenset({saved}))
         else:
             downstream = Step("register-texture", requires=frozenset({indexed}))
-        session.start_plan(texture_plan(
-            Step("open-photoshop"),
-            Step(
-                "wait-for-save",
-                results_in=frozenset({saved}),
-                wait_for_result=True,
-            ),
-            downstream,
-        ))
+        session.start_plan(
+            texture_plan(
+                Step("open-photoshop"),
+                Step(
+                    "wait-for-save",
+                    results_in=frozenset({saved}),
+                    wait_for_result=True,
+                ),
+                downstream,
+            )
+        )
         state = session.state
         assert state is not None
         self.assertEqual(state.status, PlanStatus.WAITING)

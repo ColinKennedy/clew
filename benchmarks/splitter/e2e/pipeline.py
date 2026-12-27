@@ -30,6 +30,13 @@ from __future__ import annotations
 import importlib
 import time
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Protocol, cast
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Mapping
+
+    from ..step_gold import StepGold
+    from .matchers._core import Matcher
 
 from .. import harness
 from ..cases import CASES, Case
@@ -50,7 +57,7 @@ class EvalCase:
     accept: tuple[tuple[str, ...], ...]  # per intent; () = REFUSE
 
 
-def _gold_case(case: Case, gold: dict) -> EvalCase | None:
+def _gold_case(case: Case, gold: Mapping[str, StepGold]) -> EvalCase | None:
     if case.expected is None or any(i not in gold for i in case.expected):
         return None
     return EvalCase(
@@ -58,7 +65,9 @@ def _gold_case(case: Case, gold: dict) -> EvalCase | None:
     )
 
 
-def _carry(originals: list[Case], variants: list[Case], gold: dict) -> list[EvalCase]:
+def _carry(
+    originals: list[Case], variants: list[Case], gold: Mapping[str, StepGold]
+) -> list[EvalCase]:
     """Typo variants take the step gold of the original case's intents, index by index.
 
     typos.make_variants rebuilds each variant's expected intents from the same pieces as the
@@ -156,16 +165,26 @@ class Out:
     match_ms: float = 0.0
 
 
-def _splitter(name: str):
-    return importlib.import_module(f"benchmarks.splitter.splitters.{name}").split
+class _Correction(Protocol):
+    @property
+    def text(self) -> str: ...
 
 
-def _speller(name: str):
+def _splitter(name: str) -> Callable[[str], list[str] | None]:
+    return cast(
+        "Callable[[str], list[str] | None]",
+        importlib.import_module(f"benchmarks.splitter.splitters.{name}").split,
+    )
+
+
+def _speller(name: str) -> Callable[[str], _Correction] | None:
     if name == "none":
         return None
     if name not in SPELLERS:
         raise ValueError(f"unknown spelling fixer {name!r}; choose from {sorted(SPELLERS)}")
-    return importlib.import_module(SPELLERS[name]).fix
+    module = SPELLERS[name]
+    assert module is not None
+    return cast("Callable[[str], _Correction]", importlib.import_module(module).fix)
 
 
 def available_spellers() -> list[str]:
@@ -175,7 +194,9 @@ def available_spellers() -> list[str]:
         if name == "none":
             continue
         try:
-            _speller(name)("open shot sh0040")
+            fix = _speller(name)
+            assert fix is not None
+            fix("open shot sh0040")
         except Exception:
             continue
         out.append(name)
@@ -183,7 +204,7 @@ def available_spellers() -> list[str]:
 
 
 class Pipeline:
-    def __init__(self, splitter: str, matcher, spelling: str = "none"):
+    def __init__(self, splitter: str, matcher: Matcher, spelling: str = "none") -> None:
         self.splitter_name, self.spelling_name, self.matcher = splitter, spelling, matcher
         self._split, self._fix = _splitter(splitter), _speller(spelling)
         self._recorded_ms: dict[str, float] = {}
@@ -310,7 +331,7 @@ def run_set(pipe: Pipeline, cases: list[EvalCase]) -> list[CaseScore] | None:
     return scores
 
 
-def summarize(scores: list[CaseScore]) -> dict:
+def summarize(scores: list[CaseScore]) -> dict[str, int | float]:
     n_step = sum(1 for s in scores for a in s.case.accept if a)
     n_refuse = sum(1 for s in scores for a in s.case.accept if not a)
     count = {k: sum(o == k for s in scores for o in s.outcomes) for k in OUTCOMES}

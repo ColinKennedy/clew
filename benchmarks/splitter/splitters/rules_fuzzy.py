@@ -23,8 +23,12 @@ builds the
 vocabulary (a few seconds); the previous hand-list version is kept as rules_fuzzy_v1.py.
 """
 
+from __future__ import annotations
+
 import re
+from collections.abc import Iterable, Sequence
 from functools import lru_cache
+from typing import Literal
 
 try:
     import wordfreq  # noqa: F401
@@ -40,7 +44,7 @@ _QUOTES = "\"'`\u201c\u201d\u2018\u2019"
 _ID_RE = re.compile(r"^(?:sh\d+|[A-Za-z]+_[A-Za-z0-9_]+|[A-Z]{3,}|\w*\d\w*)$")
 
 
-def _phr(items):
+def _phr(items: Iterable[str]) -> list[tuple[str, ...]]:
     return [tuple(p.replace("\u2019", "'").split()) for p in items]
 
 
@@ -48,7 +52,7 @@ class _Env:
     """Everything the splitter looks up: the language pack, the spelling fixer and the verb
     lexicon."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         from ..spelling.fixer import DEFAULT_SCENARIOS, get_fixer
         from ..spelling.lang_en import ENGLISH
         from ..spelling.lexicon import VerbLexicon
@@ -130,7 +134,7 @@ class _Env:
 
 
 @lru_cache(maxsize=1)
-def _env():
+def _env() -> _Env:
     return _Env()
 
 
@@ -143,7 +147,15 @@ def _env():
 class _Tok:
     __slots__ = ("cands", "end", "half", "low", "raw", "res", "start", "text")
 
-    def __init__(self, text, start, low=None, res=0, cands=(), half=False):
+    def __init__(
+        self,
+        text: str,
+        start: int,
+        low: str | None = None,
+        res: int = 0,
+        cands: tuple[str, ...] = (),
+        half: bool = False,
+    ) -> None:
         self.half = (
             half  # one piece of a word that was split to repair a missing space: never cut there
         )
@@ -160,11 +172,11 @@ _IDENT_TAIL = re.compile(r"^([a-z]{2,}?)(sh\d+)$")
 _INF = 99.0
 
 
-def _idish(low):
+def _idish(low: str) -> bool:
     return any(c.isdigit() or c == "_" for c in low)
 
 
-def _grammar_fix(low):
+def _grammar_fix(low: str) -> tuple[float, str] | None:
     """Nearest grammar word (joiner, filler, take-back, negation) for a word that is not real
     English."""
     env = _env()
@@ -187,7 +199,7 @@ def _grammar_fix(low):
     return best[0]
 
 
-def _verb_split(low):
+def _verb_split(low: str) -> tuple[str, str] | None:
     """A verb run together with its object word: "chooseproject", "adda", "pickthe" (verb, then
     a determiner or real word)."""
     env = _env()
@@ -207,11 +219,15 @@ def _verb_split(low):
 
 
 @lru_cache(maxsize=65536)
-def _word(w, quoted, shouting):
+def _word(
+    w: str, quoted: bool, shouting: bool
+) -> (
+    tuple[Literal["keep"]] | tuple[Literal["change"], str] | tuple[Literal["flag"], str, list[str]]
+):
     return _env().fixer._word(w, quoted, shouting)
 
 
-def _resolve(w, start, text, shouting):
+def _resolve(w: str, start: int, text: str, shouting: bool) -> list[_Tok]:
     """Tokens for one raw word: usually one, two when a missing space is repaired."""
     env = _env()
     fx, lex = env.fixer, env.lex
@@ -237,8 +253,7 @@ def _resolve(w, start, text, shouting):
         and text[start + len(w)] in _QUOTES
     )
     r = _word(w, quoted, shouting)
-    kind = r[0]
-    if kind == "change":
+    if r[0] == "change":
         new = r[1].lower()
         if " " in new:  # a missing space: "openshot" -> open shot
             first, second = new.split(" ")
@@ -258,11 +273,11 @@ def _resolve(w, start, text, shouting):
                 return [_Tok(w, start, g[1], 1)]
         return [_Tok(w, start, new, res)]
     real = low in fx.ids or fx.is_real(low) or (len(low) <= 2 and low in env.function)
-    if kind == "flag" and r[1] == "suspect_id":
+    if r[0] == "flag" and r[1] == "suspect_id":
         return [_Tok(w, start, low)]
     if real:
         return [_Tok(w, start, low)]
-    cands = tuple(r[2]) if kind == "flag" else ()
+    cands = tuple(r[2]) if r[0] == "flag" else ()
     g = _grammar_fix(low) if len(plain) >= 3 else None
     if g and all(fx._cost(low, c) > g[0] + 0.05 for c in cands if c != g[1]):
         return [_Tok(w, start, g[1], 1)]
@@ -276,13 +291,13 @@ def _resolve(w, start, text, shouting):
     return [_Tok(w, start, low, 2, cands)]
 
 
-def _weak(t):
+def _weak(t: _Tok) -> bool:
     """A word as typed that could be a slip: not a common real word."""
     env = _env()
     return t.low != t.raw or t.res == 2 or env.fixer._zipf(t.raw) < env.lang.phrase_slip_zipf
 
 
-def _near(a, b):
+def _near(a: str, b: str) -> bool:
     """Typed word `a` is a slip of grammar word `b` (apostrophes ignored)."""
     fx = _env().fixer
     a, b = a.replace("'", ""), b.replace("'", "")
@@ -294,7 +309,7 @@ def _near(a, b):
     return osa(a, b) <= lim and fx._cost(a, b) <= (1.0 if lim == 1 else 1.6)
 
 
-def _has_verb_reading(word):
+def _has_verb_reading(word: str) -> bool:
     """Can English use this word as a verb? (lemminflect; True when it is not installed, so
     nothing is repaired.)"""
     try:
@@ -304,7 +319,7 @@ def _has_verb_reading(word):
     return "VERB" in getAllLemmas(word)
 
 
-def _pronoun_slot_slip(win, ph, k):
+def _pronoun_slot_slip(win: list[_Tok], ph: tuple[str, ...], k: int) -> bool:
     """A real word that cannot fill its slot next to a pronoun, and is a slip of the phrase's
     word ("I men" -> "I mean",
     "cold you" -> "could you"): the neighbour in the phrase is a pronoun that needs a verb, and
@@ -321,7 +336,7 @@ def _pronoun_slot_slip(win, ph, k):
     )  # the intended word is not rarer than the typed one
 
 
-def _slip_of_preposition(low):
+def _slip_of_preposition(low: str) -> str | None:
     """The preposition a real word is a swap or neighbour-key slip of ("form" -> "from"), when
     the slip is the rarer word."""
     env = _env()
@@ -339,7 +354,7 @@ def _slip_of_preposition(low):
     return hits[0] if len(hits) == 1 else None
 
 
-def _noun_slip(low):
+def _noun_slip(low: str) -> str | None:
     """The library noun a bare real word is a cheap slip of ("shoot" -> "shot"): such a word is
     the noun, not a command."""
     env = _env()
@@ -357,7 +372,7 @@ def _noun_slip(low):
     return hits[0] if len(hits) == 1 else None
 
 
-def _phrases(toks):
+def _phrases(toks: list[_Tok]) -> None:
     """Whole grammar phrases with a slip in one word: "no wat", "fro me", "real qick", "once
     thats dne", "id like"."""
     env = _env()
@@ -386,7 +401,7 @@ def _phrases(toks):
                         t.low, t.res = w, 1
 
 
-def _merge_spaced(toks, text):
+def _merge_spaced(toks: list[_Tok], text: str) -> list[_Tok]:
     """'Wou ld' / 'proj ect': two fragments that together make a known word become one token."""
     env = _env()
     fx = env.fixer
@@ -410,11 +425,11 @@ def _merge_spaced(toks, text):
     return out
 
 
-def _is_alpha_tok(t):
+def _is_alpha_tok(t: _Tok) -> bool:
     return t.low[0].isalpha()
 
 
-def _verb_at(toks, i, n=None):
+def _verb_at(toks: list[_Tok], i: int, n: int | None = None) -> bool:
     """Does a new action start at toks[i]? (a verb, followed by a determiner/pronoun/identifier
     if it is noun-leaning)"""
     n = len(toks) if n is None else n
@@ -435,7 +450,7 @@ def _verb_at(toks, i, n=None):
     return _env().lex.is_verb(t.low, nxt_low, nxt_id)
 
 
-def _pick_verb(t, cands):
+def _pick_verb(t: _Tok, cands: Sequence[str]) -> bool:
     """Set `t` to the one verb among `cands` that is clearly the nearest (cost, then frequency);
     True if done."""
     env = _env()
@@ -462,7 +477,7 @@ def _pick_verb(t, cands):
     return True
 
 
-def _expect_verb(toks):
+def _expect_verb(toks: list[_Tok]) -> None:
     """A clause must start with a verb: a rare real word there ("rad the notes") is a slip of
     the nearest verb."""
     env = _env()
@@ -494,7 +509,7 @@ def _expect_verb(toks):
         _pick_verb(t, near)
 
 
-def _joiner_slips(toks):
+def _joiner_slips(toks: list[_Tok]) -> None:
     """An object followed directly by a new verb with a damaged joiner between ("sh0040 ten
     read", "list snd open")."""
     env = _env()
@@ -535,7 +550,7 @@ def _joiner_slips(toks):
             t.low, t.res = best[0][1], 1
 
 
-def _edge_before(toks, i):
+def _edge_before(toks: list[_Tok], i: int) -> bool:
     """Does a whole filler or joiner phrase ("and then", "after that", "please") end right
     before toks[i]?"""
     env = _env()
@@ -553,12 +568,12 @@ def _edge_before(toks, i):
     return False
 
 
-def _at_clause_start(toks, i):
+def _at_clause_start(toks: list[_Tok], i: int) -> bool:
     prev = toks[i - 1] if i else None
     return prev is None or not _is_alpha_tok(prev) or _edge_before(toks, i)
 
 
-def _verb_like(toks, i, n=None):
+def _verb_like(toks: list[_Tok], i: int, n: int | None = None) -> bool:
     """A verb starts here, or the word is an unresolved slip with a verb among its spellings
     ("chek" -> check)."""
     n = len(toks) if n is None else n
@@ -568,7 +583,7 @@ def _verb_like(toks, i, n=None):
     return _verb_at(toks, i, n) or (t.res == 2 and any(_env().lex.strong(c) for c in t.cands))
 
 
-def _resolve_ambiguous(toks):
+def _resolve_ambiguous(toks: list[_Tok]) -> None:
     """A word with several equally good spellings: the role it must play decides ("tehn open" ->
     joiner, "opne it" -> verb)."""
     env = _env()
@@ -597,7 +612,7 @@ def _resolve_ambiguous(toks):
             t.low, t.res = joins[0], 1
 
 
-def _check_then(toks):
+def _check_then(toks: list[_Tok]) -> None:
     """A joiner "then" that came from a damaged word must be followed by a new clause; else it
     was "the"."""
     n = len(toks)
@@ -606,7 +621,7 @@ def _check_then(toks):
             t.low = t.raw
 
 
-def _tokenize(text):
+def _tokenize(text: str) -> list[_Tok]:
     letters = [t for t in re.findall(r"[A-Za-z]+", text) if len(t) >= 2]
     shouting = len(letters) >= 2 and sum(t.isupper() for t in letters) / len(letters) >= 0.5
     toks = []
@@ -628,11 +643,13 @@ def _tokenize(text):
     return toks
 
 
-def _is_word(t):
+def _is_word(t: _Tok) -> bool:
     return t.low[0].isalnum() or t.low[0] == "_"
 
 
-def _match_at(toks, i, phrases, limit=None):
+def _match_at(
+    toks: list[_Tok], i: int, phrases: Iterable[tuple[str, ...]], limit: int | None = None
+) -> int:
     """Longest phrase (tuple of lowercase words) matching at toks[i]; returns its length or 0."""
     n = len(toks) if limit is None else limit
     for ph in phrases:
@@ -642,7 +659,7 @@ def _match_at(toks, i, phrases, limit=None):
     return 0
 
 
-def _skip_edge(toks, i, n):
+def _skip_edge(toks: list[_Tok], i: int, n: int) -> int:
     """Skip filler, joiners and punctuation (not quotes) starting at i."""
     while i < n:
         t = toks[i]
@@ -657,7 +674,7 @@ def _skip_edge(toks, i, n):
     return i
 
 
-def _starts_clause(toks, i, n):
+def _starts_clause(toks: list[_Tok], i: int, n: int) -> bool:
     """True when a new clause (a verb phrase, "I ...", a negation) begins at toks[i] after
     filler."""
     i = _skip_edge(toks, i, n)
@@ -667,17 +684,17 @@ def _starts_clause(toks, i, n):
     return _verb_at(toks, i, n) or w == "i" or w in _env().negation or w == "actually"
 
 
-def _split_segments(text, toks):
+def _split_segments(text: str, toks: list[_Tok]) -> list[tuple[str, list[int]]]:
     """Return [(kind, [token indexes])] where kind is how the segment was begun."""
     env = _env()
     n = len(toks)
-    segs = []
-    cur = []
+    segs: list[tuple[str, list[int]]] = []
+    cur: list[int] = []
     kind = "hard"
     last_num = 0
     i = 0
 
-    def flush(newkind):
+    def flush(newkind: str) -> None:
         nonlocal cur, kind
         segs.append((kind, cur))
         cur = []
@@ -760,7 +777,7 @@ def _split_segments(text, toks):
     return segs
 
 
-def _trim(toks, idx):
+def _trim(toks: list[_Tok], idx: list[int]) -> list[int]:
     """Trim edge filler/joiners/punctuation; keep balanced edge quotes."""
     idx = list(idx)
     changed = True
@@ -788,19 +805,19 @@ def _trim(toks, idx):
     return idx
 
 
-def _unbalanced(toks, idx):
+def _unbalanced(toks: list[_Tok], idx: list[int]) -> bool:
     return sum(1 for i in idx if toks[i].low == '"') % 2 == 1 or (
         sum(1 for i in idx if toks[i].low == "'") % 2 == 1
         and not any(_is_word(toks[i]) and "'" in toks[i].low for i in idx)
     )
 
 
-def _skip_edge_list(toks, idx):
+def _skip_edge_list(toks: list[_Tok], idx: list[int]) -> int:
     sub = [toks[i] for i in idx]
     return _skip_edge(sub, 0, len(sub))
 
 
-def _tail_edge(toks, idx):
+def _tail_edge(toks: list[_Tok], idx: list[int]) -> int:
     sub = [toks[i] for i in idx]
     n = len(sub)
     for ph in _env().tail:
@@ -810,7 +827,7 @@ def _tail_edge(toks, idx):
     return 0
 
 
-def _kind_of(tok):
+def _kind_of(tok: _Tok) -> str | None:
     low = tok.low
     if "_" in low:
         return "task"
@@ -823,14 +840,14 @@ def _kind_of(tok):
     return None
 
 
-def _first_word(toks, idx):
+def _first_word(toks: list[_Tok], idx: list[int]) -> str:
     for i in idx:
         if _is_word(toks[i]):
             return toks[i].low
     return ""
 
 
-def _has_verb(toks, idx):
+def _has_verb(toks: list[_Tok], idx: list[int]) -> bool:
     first = next((i for i in idx if _is_word(toks[i])), None)
     if first is not None and (_verb_at(toks, first) or toks[first].low == "i"):
         return True
@@ -838,7 +855,7 @@ def _has_verb(toks, idx):
     return len(content) > 4
 
 
-def _swap(toks, prev, rep):
+def _swap(toks: list[_Tok], prev: list[int], rep: list[int]) -> list[int]:
     """Apply a verbless correction `rep` to the earlier intent `prev` (lists of token indexes)."""
     rep = [i for i in rep]
     for i in reversed(rep):
@@ -857,13 +874,13 @@ def _swap(toks, prev, rep):
         for j in range(len(prev) - 1, 0, -1):
             if toks[prev[j]].low == toks[rep[0]].low:
                 return prev[:j] + rep
-    k = len(rep)
-    if len(prev) > k:
-        return prev[:-k] + rep
+    count = len(rep)
+    if len(prev) > count:
+        return prev[:-count] + rep
     return rep
 
 
-def _render(text, toks, idx):
+def _render(text: str, toks: list[_Tok], idx: list[int]) -> str:
     out = []
     for n, i in enumerate(idx):
         if n:
@@ -873,7 +890,7 @@ def _render(text, toks, idx):
     return "".join(out)
 
 
-def _strip_not_but(toks, idx):
+def _strip_not_but(toks: list[_Tok], idx: list[int]) -> list[int]:
     low = [toks[i].low for i in idx]
     if "not" in low and "but" in low:
         a, b = low.index("not"), low.index("but")
@@ -882,7 +899,7 @@ def _strip_not_but(toks, idx):
     return idx
 
 
-def _unsure(text, toks, flips):
+def _unsure(text: str, toks: list[_Tok], flips: int) -> bool:
     env = _env()
     if flips >= 3:
         return True
@@ -903,7 +920,7 @@ def _unsure(text, toks, flips):
     return False
 
 
-def _vague(toks, idx):
+def _vague(toks: list[_Tok], idx: list[int]) -> bool:
     words = [toks[i].low for i in idx if _is_word(toks[i])]
     if not words:
         return True
@@ -911,7 +928,7 @@ def _vague(toks, idx):
     return bool(words[0] in lang.vague_verbs and all(w in lang.vague_rest for w in words[1:]))
 
 
-def _ambiguous(toks, idx):
+def _ambiguous(toks: list[_Tok], idx: list[int]) -> bool:
     """One intent that hides a step boundary or a retraction scope: we cannot tell, so do not guess.
 
     "choose project ORBIT open shot sh0040" (two commands, no separator) and
@@ -949,7 +966,7 @@ def _ambiguous(toks, idx):
     return False
 
 
-def _gibberish(toks):
+def _gibberish(toks: list[_Tok]) -> bool:
     """Too many words that are neither known nor a near miss of a known word: do not guess."""
     words = [
         t
@@ -964,13 +981,13 @@ def _gibberish(toks):
     return bad >= 3 and bad * 10 >= len(words) * 5
 
 
-def _split(text):
+def _split(text: str) -> list[str] | None:
     env = _env()
     text = text.replace("\u2019", "'")
     toks = _tokenize(text)
     segs = _split_segments(text, toks)
     len(toks)
-    out = []
+    out: list[list[int]] = []
     pending = False
     retracted = False
     ctext = " ".join(t.low for t in toks)

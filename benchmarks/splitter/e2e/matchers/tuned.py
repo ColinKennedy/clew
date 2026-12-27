@@ -13,7 +13,7 @@ from ._params import TUNED
 
 class Tuned(Matcher):
     name = "tuned"
-    DEFAULTS: ClassVar[dict] = dict(TUNED)
+    DEFAULTS: ClassVar[dict[str, object]] = dict(TUNED)
 
     def pick(self, intent: str) -> Pick:
         cands = self.core.candidates(intent, self.p)

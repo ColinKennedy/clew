@@ -1,10 +1,13 @@
 """Delegated record choices through the planner, session and planning tools."""
 
+from __future__ import annotations
+
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 
+from checks import record, records
 from clew import (
     Fact,
     ObservedState,
@@ -41,7 +44,7 @@ LATEST = Fact.of("latest_open", shot="<shot>")
 
 
 @pytest.fixture
-def workflow():
+def workflow() -> tuple[PlanTools, FakeDriver, SimpleNamespace, FakeReasoner]:
     project = Step(
         "project",
         action_target=Target.parse("projects/row[active]"),
@@ -73,7 +76,8 @@ def workflow():
         library,
         SearchIndex.build(library),
         RankingConfig(use_meaning=False),
-        itemizer=reasoner, judge=reasoner,
+        itemizer=reasoner,
+        judge=reasoner,
         resolve_phrase=lambda _match, _state: PhraseResolution(
             before=("shots/project", "shots/pick"), deferred_slots=frozenset({"shot"})
         ),
@@ -90,7 +94,9 @@ def workflow():
 
 
 @pytest.mark.parametrize("wording", CHOICE_REQUESTS)
-def test_authored_choice_uses_the_live_shot_once(workflow, wording):
+def test_authored_choice_uses_the_live_shot_once(
+    workflow: tuple[PlanTools, FakeDriver, SimpleNamespace, FakeReasoner], wording: str
+) -> None:
     """Make a delegated choice once using live shot data."""
     tools, driver, filler, reasoner = workflow
     filler.resolve_slots.return_value = SlotFillResult({"shot": "live-shot"})
@@ -112,7 +118,9 @@ def test_authored_choice_uses_the_live_shot_once(workflow, wording):
     assert not reasoner.calls
 
 
-def test_eager_binding_skips_the_runtime_lookup(workflow):
+def test_eager_binding_skips_the_runtime_lookup(
+    workflow: tuple[PlanTools, FakeDriver, SimpleNamespace, FakeReasoner],
+) -> None:
     """Skip runtime resolution when the host has already bound the record."""
     tools, driver, filler, reasoner = workflow
     proposed = tools.propose_plan(REQUEST, {"shot": "chosen-in-advance"})
@@ -129,7 +137,9 @@ def test_eager_binding_skips_the_runtime_lookup(workflow):
     assert not reasoner.calls
 
 
-def test_delayed_lookup_after_detour_recovers_scope_and_keeps_the_chosen_shot(workflow):
+def test_delayed_lookup_after_detour_recovers_scope_and_keeps_the_chosen_shot(
+    workflow: tuple[PlanTools, FakeDriver, SimpleNamespace, FakeReasoner],
+) -> None:
     """Restore lookup scope after a detour and retain the chosen shot."""
     tools, driver, filler, reasoner = workflow
     filler.resolve_slots.side_effect = [
@@ -140,18 +150,18 @@ def test_delayed_lookup_after_detour_recovers_scope_and_keeps_the_chosen_shot(wo
     assert proposal["unbound"] == {"shot": 2}
     assert proposal["deferred_slots"] == ["shot"]
     assert proposal["example_defaults"] == []
-    [gap] = proposal["gaps"]
+    [gap] = records(proposal["gaps"])
     assert gap["step"] == 2 and gap["deferred_slots"] == ["shot"] and gap["slots"] == []
     assert not driver.executed
     tools.approve_plan()
     tools.advance_plan()
     filler.resolve_slots.assert_not_called()
-    assert tools.advance_plan()["events"][0]["kind"] == "gap_deferred"
-    [gap] = tools.show_plan()["gaps"]
+    assert records(tools.advance_plan()["events"])[0]["kind"] == "gap_deferred"
+    [gap] = records(tools.show_plan()["gaps"])
     assert gap["step"] == 2 and gap["waiting_for"] == [str(LIST_READY)]
 
     driver.user(remove=[PROJECT])
-    assert tools.advance_plan()["events"][0]["kind"] == "resatisfy"
+    assert records(tools.advance_plan()["events"])[0]["kind"] == "resatisfy"
     tools.advance_plan()
     assert [step.id for step in driver.executed] == ["project", "project"]
     assert tools.advance_plan()["status"] == "waiting"
@@ -166,7 +176,7 @@ def test_delayed_lookup_after_detour_recovers_scope_and_keeps_the_chosen_shot(wo
         remove=[Fact.of("selected", shot="live-shot")],
         add=[Fact.of("selected", shot="detour-shot")],
     )
-    last_step = max(s["number"] for s in tools.show_plan()["steps"])
+    last_step = max(s["number"] for s in records(tools.show_plan()["steps"]))
     tools.continue_at_step(last_step)
     tools.advance_plan()
     assert tools.advance_plan()["status"] == "done"
@@ -180,7 +190,9 @@ def test_delayed_lookup_after_detour_recovers_scope_and_keeps_the_chosen_shot(wo
 
 
 @pytest.mark.parametrize("bindings", [{}, {"shot": "<shot>"}, {"shot": "*"}, {"other": "value"}])
-def test_failed_lookups_can_be_recovered_with_a_manual_binding(workflow, bindings):
+def test_failed_lookups_can_be_recovered_with_a_manual_binding(
+    workflow: tuple[PlanTools, FakeDriver, SimpleNamespace, FakeReasoner], bindings: dict[str, str]
+) -> None:
     """Recover from an unsuccessful lookup with an explicit user binding."""
     tools, driver, filler, _ = workflow
     filler.resolve_slots.return_value = SlotFillResult(bindings)
@@ -189,9 +201,9 @@ def test_failed_lookups_can_be_recovered_with_a_manual_binding(workflow, binding
     tools.advance_plan()
     blocked = tools.advance_plan()
     assert blocked["status"] == "asking" and blocked["bindings"] == {}
-    assert blocked["issues"][0]["slots"] == ["shot"]
-    assert blocked["issues"][0]["code"] == "missing_requirement"
-    [gap] = tools.show_plan()["gaps"]
+    assert records(blocked["issues"])[0]["slots"] == ["shot"]
+    assert records(blocked["issues"])[0]["code"] == "missing_requirement"
+    [gap] = records(tools.show_plan()["gaps"])
     assert gap["step"] == 2 and gap["slots"] == ["shot"] and gap["awaiting_reply"]
     assert [s.id for s in driver.executed] == ["project"]
     assert tools.set_slots({"shot": "manual-shot"})["bindings"] == {"shot": "manual-shot"}
@@ -200,7 +212,9 @@ def test_failed_lookups_can_be_recovered_with_a_manual_binding(workflow, binding
     filler.fill.assert_not_called()
 
 
-def test_the_resolved_target_is_checked_against_live_pins(workflow):
+def test_the_resolved_target_is_checked_against_live_pins(
+    workflow: tuple[PlanTools, FakeDriver, SimpleNamespace, FakeReasoner],
+) -> None:
     """Check live locks again after resolving the target."""
     tools, driver, filler, _ = workflow
     filler.resolve_slots.return_value = SlotFillResult({"shot": "locked"})
@@ -220,7 +234,9 @@ def test_the_resolved_target_is_checked_against_live_pins(workflow):
     filler.resolve_slots.assert_called_once()
 
 
-def test_auto_run_stops_at_the_first_unresolved_slot(workflow):
+def test_auto_run_stops_at_the_first_unresolved_slot(
+    workflow: tuple[PlanTools, FakeDriver, SimpleNamespace, FakeReasoner],
+) -> None:
     """Stop automatic execution before the first unresolved choice."""
     tools, driver, filler, reasoner = workflow
     tools.configure_auto_run(3)
@@ -230,7 +246,7 @@ def test_auto_run_stops_at_the_first_unresolved_slot(workflow):
     assert result["status"] == "asking"
     assert result["current_step"] == 2
     assert [step.id for step in driver.executed] == ["project"]
-    assert "shot" in result["question"]
-    assert "shot" not in result["bindings"]
+    assert "shot" in str(result["question"])
+    assert "shot" not in record(result["bindings"])
     filler.resolve_slots.assert_called_once()
     assert not reasoner.calls

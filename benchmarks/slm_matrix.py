@@ -16,7 +16,10 @@ import time
 import urllib.request
 from pathlib import Path
 
-from host_fixture import HOST_ROOT
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from benchmarks.host_fixture import HOST_ROOT
 
 ROOT = Path(__file__).resolve().parents[1]  # the clewkit checkout
 

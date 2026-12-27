@@ -1,11 +1,28 @@
 """Offline QML validation and serial wall-clock comparison from the ClewKit repo."""
 
+from __future__ import annotations
+
 import argparse
 import json
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from functools import cache, partial
 from pathlib import Path
 from time import perf_counter
+from typing import TYPE_CHECKING, Protocol, TypedDict, cast
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable, Sequence
+
+    from fast_path_fixtures import Snapshot
+    from latency import A2UIHost, ChatRuntime, Shell
+    from PySide6.QtWidgets import QApplication
+
+    from clew.model import ObservedState, Step
+    from clew.ranking import Library
+
+    from ..fast_path.accuracy import RunResult
+    from ..fast_path.routes import RoutePlan
+    from .fixtures import Fixture
 
 from benchmarks.host_fixture import host_module
 from fast_path_fixtures import make_screen, snapshot
@@ -14,29 +31,45 @@ from ..fast_path import accuracy, study
 from .engine import METHODS, Matcher, sources
 from .fixtures import archive_cases, paired_cases, reference_cases
 from .observe import prior_verdict, verify
-from .runtime import reply, route
+from .runtime import Route, reply, route
+
+
+class RecordingDriver(Protocol):
+    execute: Callable[[Step], None]
+
+    def observe(self) -> ObservedState: ...
+
+
+class TrialResult(TypedDict):
+    group: str
+    suite: str
+    case: str
+    request: str
+    supported: bool
+    methods: dict[str, RunResult]
 
 
 @cache
-def setup():
+def setup() -> tuple[QApplication, Library, dict[str, Matcher]]:
     app, lib, indexes, _, _ = study.setup(True)
     materials = sources()
     models = {k: Matcher(lib, indexes["edits"], flags, materials) for k, flags in METHODS.items()}
     return app, lib, models
 
 
-def trial(f, methods, *, timed=False):
+def trial(f: Fixture, methods: Sequence[str], *, timed: bool = False) -> TrialResult:
     import latency
     from PySide6.QtCore import QEvent
+
     InProcessDriver = host_module("integration.drivers").InProcessDriver
 
     app, lib, models = setup()
     case = f.case
-    outcomes = {}
-    results = {}
+    outcomes: dict[str, RunResult] = {}
+    results: dict[tuple[object, ...], RunResult] = {}
     baseline = None
 
-    def fresh():
+    def fresh() -> tuple[Shell, A2UIHost, ChatRuntime, RecordingDriver]:
         shell, host, runtime = make_screen(app, case)
         if f.job:
             runtime.ui.submit_job(f.job == "pass")
@@ -45,12 +78,12 @@ def trial(f, methods, *, timed=False):
         driver = InProcessDriver(runtime.ui, runtime.invoker)
         return shell, host, runtime, driver
 
-    def close():
+    def close() -> None:
         runtime.ui.jobs.finish_running()
         latency._close(app, shell, runtime)
         app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
-    def read_start():
+    def read_start() -> tuple[Snapshot, dict[str, tuple[str, str]], dict[str, str]]:
         before = snapshot(runtime.ui, driver)
         notes = accuracy.note_snapshot(runtime.ui)
         tasks = {t.id: str(t.status) for t in runtime.ui.data.tasks()}
@@ -60,7 +93,7 @@ def trial(f, methods, *, timed=False):
     try:
         baseline = read_start()
         before, notes, tasks = baseline
-        pending = {}
+        pending: dict[str, Route | None] = {}
         if not timed:
             for method in methods:
                 pending[method] = route(
@@ -82,10 +115,12 @@ def trial(f, methods, *, timed=False):
                 close()
                 shell, host, runtime, driver = fresh()
                 assert read_start() == baseline
-            executed = []
+            executed: list[str] = []
             original = driver.execute
 
-            def record(step, call=original, log=executed):
+            def record(
+                step: Step, call: Callable[[Step], None] = original, log: list[str] = executed
+            ) -> None:
                 log.append(step.id)
                 call(step)
 
@@ -105,7 +140,12 @@ def trial(f, methods, *, timed=False):
                 assert choice == pending[method]
             with ThreadPoolExecutor(1) as pool:
                 future = pool.submit(
-                    study.replay, case, lib, driver, choice.plan, bindings=dict(choice.bindings)
+                    study.replay,
+                    case,
+                    lib,
+                    driver,
+                    cast("RoutePlan", choice.plan),
+                    bindings=dict(choice.bindings),
                 )
                 if not latency._pump(app, future.done, 30):
                     raise TimeoutError(case.name)
@@ -113,7 +153,7 @@ def trial(f, methods, *, timed=False):
             value = reply(runtime.ui, choice.field)
             elapsed = (perf_counter() - start) * 1000
             after = snapshot(runtime.ui, driver)
-            run = dict(
+            run: RunResult = dict(
                 actual=actual,
                 skipped=skipped,
                 executed=executed,
@@ -144,11 +184,11 @@ def trial(f, methods, *, timed=False):
         close()
 
 
-def cases():
+def cases() -> Iterable[Fixture]:
     return [*reference_cases(), *archive_cases(), *paired_cases()]
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--workers", type=int, default=3)

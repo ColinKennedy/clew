@@ -15,6 +15,15 @@ Clean CASES: any change is a false fix. TYPO_HOLDOUT is only touched with --hold
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator, Sequence
+
+    from ..cases import Case
+    from ..typos import Doc
+
+
 import argparse
 import random
 import re
@@ -43,7 +52,7 @@ def _region_result(text: str, fixed: Fixed, s: int, e: int) -> tuple[str, bool]:
     return "".join(res), cross
 
 
-def _flag_in(fixed: Fixed, s: int, e: int):
+def _flag_in(fixed: Fixed, s: int, e: int) -> list[tuple[int, int, str, str, tuple[str, ...]]]:
     return [f for f in fixed.flags if f[1] > s and f[0] < e]
 
 
@@ -66,15 +75,23 @@ class Tally:
     )
 
     def __init__(self) -> None:
-        self.n = defaultdict(int)
+        self.n: defaultdict[str, int] = defaultdict(int)
         self.wrong: list[str] = []
         self.missed: list[str] = []
         self.realword: list[str] = []
         self.ambiguous: list[str] = []
 
 
+Region = tuple[int, int, str, str, bool]
+
+
 def _score_text(
-    tally: Tally, case_id: str, clean: str | None, damaged: str, regions, fixed: Fixed
+    tally: Tally,
+    case_id: str,
+    clean: str | None,
+    damaged: str,
+    regions: Sequence[Region],
+    fixed: Fixed,
 ) -> None:
     """regions: (start, end, original, kind) with kind 'word' | 'gap'; every region of the
     damaged text."""
@@ -121,9 +138,10 @@ def _score_text(
             )
 
 
-def _regions_from_replay(doc, out):
+def _regions_from_replay(doc: Doc, out: list[str]) -> list[Region]:
     """Regions of the damaged text with the original each came from."""
-    regions, pos, k = [], 0, 0
+    regions: list[Region] = []
+    pos, k = 0, 0
     pieces = doc.pieces
     while k < len(pieces):
         p, o = pieces[k], out[k]
@@ -151,7 +169,9 @@ def _regions_from_replay(doc, out):
     return regions
 
 
-def _replay(originals, variants, seed):
+def _replay(
+    originals: Sequence[Case], variants: Sequence[Case], seed: int
+) -> Iterator[tuple[Case, list[Region] | None]]:
     by_id = {c.id: c for c in originals}
     docs = {}
     for v in variants:
@@ -159,6 +179,7 @@ def _replay(originals, variants, seed):
         if orig.id not in docs:
             docs[orig.id] = parse(orig)
         doc = docs[orig.id]
+        assert doc is not None
         level = level_of(v)
         out = None
         for attempt in range(200):
@@ -174,7 +195,7 @@ def _replay(originals, variants, seed):
             yield v, _regions_from_replay(doc, out)
 
 
-def _id_regions(clean: str, damaged: str):
+def _id_regions(clean: str, damaged: str) -> list[Region] | None:
     a = list(_TOKEN.finditer(clean))
     b = list(_TOKEN.finditer(damaged))
     if len(a) != len(b):
@@ -185,12 +206,16 @@ def _id_regions(clean: str, damaged: str):
     ]
 
 
-def run(fixer: Fixer, originals, variants, seed: int, ids: bool = False):
+def run(
+    fixer: Fixer, originals: Sequence[Case], variants: Sequence[Case], seed: int, ids: bool = False
+) -> tuple[dict[str, Tally], float, int, int]:
     tallies: dict[str, Tally] = defaultdict(Tally)
     elapsed, calls, skipped = 0.0, 0, 0
     if ids:
         by_id = {c.id: c for c in originals}
-        work = ((v, _id_regions(by_id[v.id.split("~")[0]].text, v.text)) for v in variants)
+        work: Iterator[tuple[Case, list[Region] | None]] = (
+            (v, _id_regions(by_id[v.id.split("~")[0]].text, v.text)) for v in variants
+        )
     else:
         work = _replay(originals, variants, seed)
     for v, regions in work:

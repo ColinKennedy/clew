@@ -10,7 +10,10 @@ See "Simplification contract" in README.md.
 from __future__ import annotations
 
 import re
+from collections.abc import Collection
 from functools import lru_cache
+
+from ..simplify_gold import Simplified
 
 # --- keyboard-aware edit distance -------------------------------------------------------------
 
@@ -72,7 +75,9 @@ def _limit(n: int) -> float:
     return 2.0
 
 
-def best_match(word: str, candidates, protect=frozenset()) -> str | None:
+def best_match(
+    word: str, candidates: Collection[str], protect: Collection[str] = frozenset()
+) -> str | None:
     """Closest candidate within the length-based limit; ties go to the earlier candidate."""
     if word in candidates:
         return word
@@ -93,7 +98,7 @@ def best_match(word: str, candidates, protect=frozenset()) -> str | None:
 
 # --- vocabulary --------------------------------------------------------------------------------
 
-VERBS = [
+_VERB_LIST = [
     "open",
     "play",
     "select",
@@ -240,7 +245,7 @@ VERBS = [
     "maximize",
     "open",
 ]
-VERBS = tuple(dict.fromkeys(VERBS))
+VERBS = tuple(dict.fromkeys(_VERB_LIST))
 VERB_SET = frozenset(VERBS)
 
 # words that must never be "corrected" into a verb when they start an intent
@@ -775,7 +780,7 @@ def _clean_object(words: list[str]) -> list[str]:
     return words
 
 
-def simplify(intent: str) -> dict:
+def simplify(intent: str) -> Simplified:
     toks = _TOKEN.findall(intent)
     if not toks:
         return {"verb": "", "object": "", "value": "", "ids": []}

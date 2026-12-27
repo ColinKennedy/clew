@@ -125,7 +125,7 @@ def _serialized(
 class _Views(Generic[_Key]):
     """Opaque handles owned by a session."""
 
-    def __init__(self, provider: ViewProvider, name: str = "view"):
+    def __init__(self, provider: ViewProvider, name: str = "view") -> None:
         self.provider = provider
         self.name = name
         self.handles: dict[_Key, str] = {}

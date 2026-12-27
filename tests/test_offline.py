@@ -1,5 +1,7 @@
 """ClewKit must work on a computer with no internet and no model files."""
 
+from __future__ import annotations
+
 import json
 import socket
 from pathlib import Path
@@ -20,13 +22,22 @@ def lookups(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[str]:
     resolve_address, connect = socket.getaddrinfo, socket.socket.connect
     local = {None, "", "localhost", "127.0.0.1", "::1"}
 
-    def guarded_lookup(host, *args, **kwargs):
+    def guarded_lookup(
+        host: bytes | str | None,
+        port: bytes | str | int | None,
+        family: int = 0,
+        type: int = 0,
+        proto: int = 0,
+        flags: int = 0,
+    ) -> object:
         if host in local:
-            return resolve_address(host, *args, **kwargs)
+            return resolve_address(host, port, family, type, proto, flags)
         seen.append(str(host))
         raise socket.gaierror("no network in this test")
 
-    def guarded_connect(self, address):
+    def guarded_connect(
+        self: socket.socket, address: tuple[object, ...] | str | bytes
+    ) -> None:
         if not isinstance(address, tuple) or address[0] in local:
             return connect(self, address)
         seen.append(str(address[0]))
@@ -72,13 +83,12 @@ def test_index_help_says_how_to_get_the_model_back(capsys: pytest.CaptureFixture
     assert f"add --model {DEFAULT_MODEL} --download" in text
 
 
-def test_threshold_tests_need_no_model(
-    scenarios: Path, tmp_path: Path, lookups: list[str]
-) -> None:
+def test_threshold_tests_need_no_model(scenarios: Path, tmp_path: Path, lookups: list[str]) -> None:
     """Run threshold evaluation without a model or network connection."""
     (tmp_path / "cases.feature").write_text(
         "Feature: Cases\n  Scenario: Weather\n    When request show the weather\n"
-        "    Then reject request\n", encoding="utf-8"
+        "    Then reject request\n",
+        encoding="utf-8",
     )
     path = tmp_path / "test.yaml"
     path.write_text("scenarios: scenarios\ncases: [cases.feature]\n", encoding="utf-8")

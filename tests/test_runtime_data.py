@@ -1,6 +1,9 @@
 """Plan against live data and follow logical references into SQLite-generated rows."""
 
+from __future__ import annotations
+
 import sqlite3
+from collections.abc import Callable
 from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
@@ -8,6 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from checks import present
 from clew import (
     DriverError,
     Fact,
@@ -30,12 +34,14 @@ FIXTURES = Path(__file__).parent / "fixtures" / "runtime_data"
 
 
 class AssetStore:
-    def __init__(self, db, parent, future_version, fault):
+    def __init__(
+        self, db: sqlite3.Connection, parent: str, future_version: str, fault: bool
+    ) -> None:
         self.db = db
         self.parent = parent
         self.future_version = future_version
         self.fault = fault
-        self.actions = []
+        self.actions: list[tuple[str, int]] = []
         self.visible = frozenset({"assets"})
         db.execute("""
             CREATE TABLE assets (
@@ -48,17 +54,25 @@ class AssetStore:
         """)
         db.execute("PRAGMA foreign_keys = ON")
 
-    def insert(self, ref, parent_id=None):
-        return self.db.execute(
+    def insert(self, ref: str, parent_id: int | None = None) -> int:
+        rowid = self.db.execute(
             "INSERT INTO assets (ref, parent) VALUES (?, ?)", (ref, parent_id)
         ).lastrowid
+        assert rowid is not None
+        return rowid
 
-    def row(self, ref):
-        return self.db.execute(
+    def row(self, ref: str) -> tuple[int, int | None, int, int] | None:
+        row = self.db.execute(
             "SELECT id, parent, inspected, approved FROM assets WHERE ref = ?", (ref,)
         ).fetchone()
+        if row is None:
+            return None
+        identifier, parent, inspected, approved = row
+        assert isinstance(identifier, int) and (parent is None or isinstance(parent, int))
+        assert isinstance(inspected, int) and isinstance(approved, int)
+        return identifier, parent, inspected, approved
 
-    def observe(self):
+    def observe(self) -> ObservedState:
         facts = set()
         for ref, parent, inspected, approved in self.db.execute("""
             SELECT item.ref, parent.ref, item.inspected, item.approved
@@ -112,7 +126,7 @@ class AssetStore:
                 raise DriverError(f"Unknown operation {operation}")
         self.actions.append((operation, row_id))
 
-    def detour(self, *_args):
+    def detour(self, *_args: object) -> GapFillResult:
         parent = self.row(self.parent)
         assert parent is not None
         self.insert("version-added-during-detour", parent[0])
@@ -120,7 +134,7 @@ class AssetStore:
         return GapFillResult(True)
 
 
-def make_session(store):
+def make_session(store: AssetStore) -> Session:
     vocab = default_vocabulary()
     vocab.define('asset "{ref}" exists', "exists(ref={ref})")
     vocab.define('asset "{ref}" was inspected', "inspected(ref={ref})")
@@ -146,7 +160,9 @@ def make_session(store):
     "mode", ["existing", "create", "version", "version-detour", "version-wrong-result"]
 )
 @pytest.mark.parametrize("suffix", ["41", "82"])
-def test_plan_binds_runtime_data(mode, suffix, record_property):
+def test_plan_binds_runtime_data(
+    mode: str, suffix: str, record_property: Callable[[str, object], None]
+) -> None:
     """Substitute runtime values into planned steps."""
     parent = f"asset-{suffix}"
     is_version = mode.startswith("version")
@@ -184,7 +200,7 @@ def test_plan_binds_runtime_data(mode, suffix, record_property):
         events = session.advance()
 
         if fault:
-            assert session.state.status is PlanStatus.ERROR
+            assert present(session.state).status is PlanStatus.ERROR
             assert any(event.kind is EventKind.ERROR for event in events)
             assert store.row(ref) is None
             wrong = store.row("unexpected-version")
@@ -197,13 +213,13 @@ def test_plan_binds_runtime_data(mode, suffix, record_property):
                 assert created[0] == before[0]
             if mode == "version-detour":
                 session.turn(Turn.DETOUR, "show dashboard")
-                assert session.state.status is PlanStatus.PAUSED
+                assert present(session.state).status is PlanStatus.PAUSED
                 newer = store.row("version-added-during-detour")
                 assert newer is not None and newer[0] > created[0]
                 events += session.turn(Turn.RESUME)
             if len(store.actions) == 1:
                 events += session.advance()
-            assert session.state.status is PlanStatus.DONE
+            assert present(session.state).status is PlanStatus.DONE
             assert store.row(ref) == (*created[:3], 1)
             if mode == "version-detour":
                 assert store.row("version-added-during-detour") == newer
@@ -214,11 +230,13 @@ def test_plan_binds_runtime_data(mode, suffix, record_property):
         ).fetchone() == (0, 1)
         record_property("guided_steps_planned", len(proposal.plan.path))
         record_property("database_actions", len(store.actions))
-        record_property("plans_completed", int(session.state.status is PlanStatus.DONE))
-        record_property("wrong_results_blocked", int(session.state.status is PlanStatus.ERROR))
+        record_property("plans_completed", int(present(session.state).status is PlanStatus.DONE))
+        record_property(
+            "wrong_results_blocked", int(present(session.state).status is PlanStatus.ERROR)
+        )
 
 
-def test_gap_waits_for_a_generated_version_id():
+def test_gap_waits_for_a_generated_version_id() -> None:
     """Wait for the generated version identifier before continuing a gap."""
     parent, ref = "live-asset", "pending-version"
     with closing(sqlite3.connect(":memory:")) as db:
@@ -231,7 +249,7 @@ def test_gap_waits_for_a_generated_version_id():
         indexed = Fact.of("indexed", ref=ref)
         attempts = []
 
-        def observe():
+        def observe() -> ObservedState:
             state = store.observe()
             indexed_refs = db.execute("""
                 SELECT assets.ref FROM indexed_versions JOIN assets USING (id)
@@ -239,7 +257,7 @@ def test_gap_waits_for_a_generated_version_id():
             facts = state.facts | {Fact.of("indexed", ref=value) for (value,) in indexed_refs}
             return replace(state, facts=facts)
 
-        def fill(wanted, _intent, _pins):
+        def fill(wanted: frozenset[Fact], _intent: str, _pins: object) -> GapFillResult:
             assert wanted == {indexed}
             version = store.row(ref)
             attempts.append(version[0] if version else None)
@@ -266,7 +284,7 @@ def test_gap_waits_for_a_generated_version_id():
         assert store.row(ref) is None
         events = session.start_plan(replace(proposed, steps=(gap, *proposed.steps)))
 
-        assert session.state.status is PlanStatus.DONE
+        assert present(session.state).status is PlanStatus.DONE
         version = store.row(ref)
         assert version is not None
         assert attempts == [None, version[0]]

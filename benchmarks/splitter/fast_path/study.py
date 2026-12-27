@@ -1,5 +1,21 @@
 """Offscreen QML experiment. Uses the sibling host benchmark fixtures."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Protocol, TypedDict, cast
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator, Mapping, Sequence
+
+    from latency import A2UIHost, ChatRuntime, Shell
+    from PySide6.QtWidgets import QApplication
+
+    from clew.evaluation import Case
+    from clew.model import ObservedState, Step
+    from clew.plugins import Driver
+    from clew.ranking import Library
+
+
 import argparse
 import json
 from collections import Counter
@@ -20,13 +36,13 @@ from clew.tracking import PlanStatus, PlanTracker, StepProgress
 
 from . import accuracy
 from .phrase_groups import expand
-from .routes import BINDINGS, MODES, index, routes
+from .routes import BINDINGS, MODES, RoutePlan, index, routes
 
 DIR = Path(__file__).parent
 METHODS = ["forward", "backward", "always", "fallback", "verify"]
 
 
-def cases(*, phrases=False):
+def cases(*, phrases: bool = False) -> Iterator[tuple[str, Case]]:
     root = HERE
     for name in [
         "bench",
@@ -52,7 +68,15 @@ def cases(*, phrases=False):
 
 
 @cache
-def setup(phrases=False):
+def setup(
+    phrases: bool = False,
+) -> tuple[
+    QApplication,
+    Library,
+    dict[str, dict[str, dict[str, int]]],
+    float,
+    dict[str, tuple[int, int, float]],
+]:
     start = perf_counter()
     import latency
 
@@ -61,8 +85,8 @@ def setup(phrases=False):
     app.setQuitOnLastWindowClosed(False)
     lib = study_library()
     startup = (perf_counter() - start) * 1000
-    indexes = {}
-    stats = {}
+    indexes: dict[str, dict[str, dict[str, int]]] = {}
+    stats: dict[str, tuple[int, int, float]] = {}
     modes = dict.fromkeys(("both", "views", "edits"), MODES["both"]) if phrases else MODES
     for mode, options in modes.items():
         timings = []
@@ -77,7 +101,14 @@ def setup(phrases=False):
     return app, lib, indexes, startup, stats
 
 
-def replay(case, lib, driver, plan, *, bindings=BINDINGS):
+def replay(
+    case: Case,
+    lib: Library,
+    driver: Driver,
+    plan: RoutePlan,
+    *,
+    bindings: Mapping[str, str] = BINDINGS,
+) -> tuple[list[str], list[str], bool]:
     score, names, body, _ = plan
     keys = {k[1]: k for k in lib.steps}
     steps = []
@@ -87,6 +118,7 @@ def replay(case, lib, driver, plan, *, bindings=BINDINGS):
         if name in ("open-latest", "select-latest-version") and plan[3]:
             step = replace(step, results_in=frozenset({Fact.of("selected", version=plan[3])}))
         if name == "write-note":
+            assert step.action_target is not None
             step = replace(
                 step, action_target=replace(step.action_target, element=f"input[{body}]")
             )
@@ -101,15 +133,44 @@ def replay(case, lib, driver, plan, *, bindings=BINDINGS):
     return actual, skipped, state.status is PlanStatus.DONE
 
 
-def attempt(row, *, phrases=False, instant_scroll=False, compare=False):
+class RecordingDriver(Protocol):
+    execute: Callable[[Step], None]
+
+    def observe(self) -> ObservedState: ...
+
+
+class StudyDecision(TypedDict, total=False):
+    plans: list[RoutePlan]
+    runs: list[accuracy.RunResult]
+    stage: str
+    answer: str
+    ms: float
+
+
+class StudyRow(TypedDict):
+    group: str
+    instant_scroll: bool
+    case: str
+    request: str
+    supported: bool
+    expected: tuple[str, ...]
+    startup: float
+    decisions: dict[str, StudyDecision]
+
+
+def attempt(
+    row: tuple[str, Case], *, phrases: bool = False, instant_scroll: bool = False,
+    compare: bool = False
+) -> StudyRow:
     group, case = row
     app, lib, indexes, _, _ = setup(phrases or compare)
     import latency
     from PySide6.QtCore import QEvent
+
     InProcessDriver = host_module("integration.drivers").InProcessDriver
 
-    results = {}
-    decisions = {}
+    results: dict[tuple[tuple[str, ...], str, str | None], accuracy.RunResult] = {}
+    decisions: dict[str, StudyDecision] = {}
     if compare:
         keys = [("edits", method) for method in accuracy.METHODS]
     elif phrases:
@@ -119,21 +180,21 @@ def attempt(row, *, phrases=False, instant_scroll=False, compare=False):
             ("both", m) for m in METHODS
         ]
 
-    def fresh():
+    def fresh() -> tuple[Shell, A2UIHost, ChatRuntime, RecordingDriver, float]:
         start = perf_counter()
         shell, host, runtime = make_screen(app, case)
         if instant_scroll:
             # Change only this offscreen controller. Still scroll to the requested row.
             reveal = runtime.ui.reveal
 
-            def immediate(target, animate=True):
+            def immediate(target: str, animate: bool = True) -> object:
                 return reveal(target, animate=False)
 
             runtime.ui.reveal = immediate
-        driver = InProcessDriver(runtime.ui, runtime.invoker)
+        driver = cast(RecordingDriver, InProcessDriver(runtime.ui, runtime.invoker))
         return shell, host, runtime, driver, (perf_counter() - start) * 1000
 
-    def close():
+    def close() -> None:
         runtime.ui.jobs.finish_running()
         latency._close(app, shell, runtime)
         app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
@@ -181,10 +242,13 @@ def attempt(row, *, phrases=False, instant_scroll=False, compare=False):
                     assert snapshot(runtime.ui, driver) == before
                     if compare:
                         notes_before = accuracy.note_snapshot(runtime.ui)
-                executed = []
+                executed: list[str] = []
                 original = driver.execute
 
-                def record(step, execute=original, log=executed):
+                def record(
+                    step: Step, execute: Callable[[Step], None] = original,
+                    log: list[str] = executed
+                ) -> None:
                     log.append(step.id)
                     execute(step)
 
@@ -255,13 +319,15 @@ def attempt(row, *, phrases=False, instant_scroll=False, compare=False):
         close()
 
 
-def times(values):
+def times(values: Sequence[float]) -> list[float]:
     if not values:
         return []
     return [round(median(values), 3), round(sorted(values)[ceil(0.9 * len(values)) - 1], 3)]
 
 
-def report(rows, judge=None):
+def report(
+    rows: Sequence[StudyRow], judge: Mapping[str, tuple[int, float]] | None = None
+) -> None:
     for group in dict.fromkeys(r["group"] for r in rows):
         sample = [r for r in rows if r["group"] == group]
         if not sample:
@@ -274,9 +340,9 @@ def report(rows, judge=None):
             times([r["startup"] for r in sample]),
         )
         for key in sample[0]["decisions"]:
-            all_ms = []
-            auto = []
-            counts = Counter()
+            all_ms: list[float] = []
+            auto: list[float] = []
+            counts: Counter[str] = Counter()
             for r in sample:
                 d = r["decisions"][key]
                 ms = d["ms"]
@@ -309,16 +375,16 @@ def report(rows, judge=None):
             print(key, len(auto), dict(counts), times(all_ms), times(auto))
 
 
-def close_pair(d):
+def close_pair(d: StudyDecision) -> bool:
     p = d["plans"]
     return len(p) > 1 and p[0][0] - p[1][0] <= 0.1
 
 
-def signature(row, d):
+def signature(row: StudyRow, d: StudyDecision) -> str:
     return json.dumps([row["request"], [p[1] for p in d["plans"]]])
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("groups", nargs="*")

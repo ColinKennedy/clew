@@ -1,4 +1,5 @@
 """Compare writes and paged reads on seeded plan records without a model."""
+from __future__ import annotations
 
 import json
 from pathlib import Path
@@ -8,7 +9,7 @@ from time import perf_counter
 from clew.persistence import Conversation, SQLitePlanStore
 
 
-def measure(size):
+def measure(size: int) -> None:
     with TemporaryDirectory() as folder:
         store = SQLitePlanStore(Path(folder) / "benchmark.db")
         key = Conversation("artist", "chat", "workflow")

@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from types import SimpleNamespace
 from unittest import TestCase
 
@@ -7,7 +9,7 @@ from clew.planning import Plan, PlannedStep, StepKind, StepRole
 from clew.tracking import EventKind, PlanStatus, PlanTracker, TrackerState
 from clew.writer import render_layout
 
-FEATURE = '''\
+FEATURE = """\
 Feature: Texture handoff
   Scenario: Observe a save
     # step: wait-for-save
@@ -16,7 +18,7 @@ Feature: Texture handoff
     # step: register
     Given the current edit has a saved texture
     When the user registers it
-'''
+"""
 LAYOUT = """\
 start: [asset]
 steps:
@@ -30,23 +32,29 @@ THUMBNAIL = Fact.of("texture_thumbnail")
 
 
 class AuthoredWaitTest(TestCase):
-    def test_wait_is_observed_or_skipped_without_executing(self):
+    def test_wait_is_observed_or_skipped_without_executing(self) -> None:
         """Observe an authored wait without dispatching it as an action."""
-        vocabulary = Vocabulary((
-            ("the current edit has a saved texture", "saved_texture()"),
-            ("the saved texture has a thumbnail", "texture_thumbnail()"),
-        ))
+        vocabulary = Vocabulary(
+            (
+                ("the current edit has a saved texture", "saved_texture()"),
+                ("the saved texture has a thumbnail", "texture_thumbnail()"),
+            )
+        )
         scenario = parse_scenario(FEATURE, LAYOUT, name="texture", vocabulary=vocabulary)
         written = render_layout(scenario, "texture.feature")
         self.assertIn("perform: wait", written)
-        plan = Plan((), tuple(
-            PlannedStep(StepKind.GUIDED, StepRole.MATCH, step.id, (), "texture", step)
-            for step in scenario.steps
-        ), 0)
+        plan = Plan(
+            (),
+            tuple(
+                PlannedStep(StepKind.GUIDED, StepRole.MATCH, step.id, (), "texture", step)
+                for step in scenario.steps
+            ),
+            0,
+        )
         for skip in (False, True):
             with self.subTest(skip=skip):
-                facts = set()
-                executed = []
+                facts: set[Fact] = set()
+                executed: list[str] = []
                 driver = SimpleNamespace(
                     observe=lambda facts=facts: ObservedState(facts=frozenset(facts)),
                     execute=lambda step, executed=executed: executed.append(step.id),

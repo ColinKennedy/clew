@@ -8,14 +8,14 @@ import pytest
 
 from clew.model import Fact, Pin, PinScope, Target
 from clew.playback import Player
-from fakes_playback import FakeAnimator, FakeHost, demo_scenario
+from fakes_playback import FakeAnimation, FakeAnimator, FakeHost, demo_scenario
 
 SHOT = Fact.of("selected", shot="sh0040")
 PROJECT = Fact.of("selected", project="ORBIT")
 
 
 def statuses(player: Player) -> list[str]:
-    return [step["status"] for step in player.state()["steps"]]  # type: ignore[union-attr]
+    return [step["status"] for step in player.state()["steps"]]
 
 
 def test_play_forward_to_done() -> None:
@@ -180,7 +180,8 @@ def test_tick_polls_animation_progress() -> None:
     player.start()
     animation = player._animation
     assert animation is not None
-    animation.handle.progress = 1.0  # type: ignore[attr-defined]
+    assert isinstance(animation.handle, FakeAnimation)
+    animation.handle.progress = 1.0
     player.tick(0.0)
     assert host.executed == ["pick"]
 
@@ -398,7 +399,8 @@ def test_a_late_callback_for_a_finished_animation_is_ignored() -> None:
     first = player._animation
     assert first is not None
     player.next()
-    first.handle.progress = 1.0  # type: ignore[attr-defined]  # the stale handle completes after Next
+    assert isinstance(first.handle, FakeAnimation)
+    first.handle.progress = 1.0  # The stale handle completes after Next.
     player.animation_finished()  # applies the *current* (second) animation, once
     assert host.executed == ["pick", "filter"]
     player.animation_finished()
