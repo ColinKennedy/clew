@@ -341,3 +341,13 @@ expose = [
 [[interfaces]]
 from = ["clew.workflows"]
 expose = ["PlanBook", "HostState"]
+
+# Durable conversation records, host adapters and conditional updates.
+[[interfaces]]
+from = ["clew.persistence"]
+expose = ["Conversation", "SavedConversation", "PlanStore", "SQLitePlanStore", "TABLES", "RowStore", "HostState", "StaleConversation"]
+
+# Provider registration for command-line storage tools.
+[[interfaces]]
+from = ["clew.storage_cli"]
+expose = ["storage_main", "Provider"]
