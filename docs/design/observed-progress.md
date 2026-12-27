@@ -49,3 +49,36 @@ three actions. The [storage tests](../../tests/test_durable_plans.py) reopen
 after each change on both SQLite and a host backend. The [MCP test](../../tests/test_mcp_plan_resources.py)
 checks that a later completion changes the full card while compact status
 still points to the same pending step.
+
+## Long plans
+
+Each refresh walks the plan once. The tracker indexes observed facts and
+unverified results separately so earlier unfinished work still blocks its
+dependents. Exact facts use a set lookup. For a requirement such as
+`ready(shot=sh0030, version=*)`, the tracker narrows the search by shot
+and includes unbound shots before checking the full requirement. Broad
+patterns with many matching candidates can still cost more.
+
+The [regression test](../../tests/test_observed_progress.py) limits fact
+comparisons across two refreshes of 5,000 steps for both exact and wildcard
+requirements. Counting comparisons makes the check independent of CPU speed.
+
+The [benchmark](../../benchmarks/observed_progress.py) runs with
+`src` and `tests` on `PYTHONPATH` via `python -m benchmarks.observed_progress`.
+Each step has a distinct shot, a ready requirement and a reviewed result.
+All shots are ready. Either only the last result or every other result is
+visible. Times are local medians of three runs in milliseconds for 1,000
+steps, comparing the full scan at `168b237` with indexed lookup on the same
+inputs. The refresh repeats the identical observation.
+
+| Storage | Visible results | First, scan | First, indexed | Refresh, scan | Refresh, indexed |
+|---|---|---:|---:|---:|---:|
+| Memory | Last | 938 | 14 | 866 | 14 |
+| Memory | Half | 1,355 | 27 | 743 | 12 |
+| SQLite | Last | 1,170 | 113 | 970 | 21 |
+| SQLite | Half | 1,666 | 179 | 863 | 17 |
+
+The timer covers synchronous `Session.reconcile` including a SQLite
+checkpoint when progress changes. It excludes plan creation, observing
+the host, capturing views, MCP delivery and rendering. No AI runs.
+A changed plan can still hold up a UI thread during persistence.

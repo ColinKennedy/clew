@@ -15,7 +15,7 @@ from itertools import permutations, product
 
 import pytest
 
-from clew import Fact, PlanTools, Scenario, Step
+from clew import Fact, PlanTools, Scenario, Step, ranking, tracking
 from clew.index import SearchIndex
 from clew.model import WidgetChange, WidgetChangeKind
 from clew.phrases import PhraseMatch
@@ -449,3 +449,54 @@ def test_automatic_continuation_only_runs_after_an_active_wait(
     assert tools.plan_status()["status"] == ("offered" if detour else "done")
     assert [s.id for s in driver.executed] == ([] if detour else ["save"])
     assert tools.external_update() == []
+
+
+@pytest.mark.parametrize("version", ["v004", "*"])
+def test_long_plan_refresh_bounds_fact_comparisons(
+    host: tuple[PlanTools, FakeDriver], monkeypatch: pytest.MonkeyPatch, version: str
+) -> None:
+    """Verify the last of 5,000 shots twice without rescanning every shot for each step."""
+    tools, driver = host
+    count = 5000
+    steps = [
+        action(
+            str(i), Fact.of("reviewed", shot=str(i)),
+            requires=[Fact.of("ready", shot=str(i), version=version)],
+        )
+        for i in range(count)
+    ]
+    tools.session.start_plan(plan_for(*steps))
+    driver.user(add=[Fact.of("ready", shot=str(i), version="v004") for i in range(count)])
+    driver.user(add=steps[-1].results_in)
+    original = ranking.fact_satisfied
+    comparisons = 0
+
+    def counted(required: Fact, known: Fact) -> bool:
+        nonlocal comparisons
+        comparisons += 1
+        if comparisons > 8 * count:
+            pytest.fail("Progress verification is scanning unrelated shots.")
+        return original(required, known)
+
+    monkeypatch.setattr(ranking, "fact_satisfied", counted)
+    monkeypatch.setattr(tracking, "fact_satisfied", counted)
+    assert [event.step for event in tools.external_update()] == [count - 1]
+    assert tools.external_update() == []
+    assert not driver.executed
+
+
+@pytest.mark.parametrize("known", ["*", "<version>", "v004", "v003"])
+@pytest.mark.parametrize("required", ["*", "v004"])
+def test_manual_progress_preserves_fact_matching(
+    host: tuple[PlanTools, FakeDriver], known: str, required: str
+) -> None:
+    """Match wildcards and host placeholders only for the requested shot and argument keys."""
+    tools, driver = host
+    requirement = Fact.of("ready", shot="30", version=required)
+    evidence = Fact.of("ready", shot="30", version=known)
+    tools.session.start_plan(plan_for(action("save", NOTES, requires=[requirement])))
+    driver.user(add=[
+        NOTES, evidence, Fact.of("ready", shot="31", version="v004"),
+        Fact.of("ready", shot="30", variant="v004"),
+    ])
+    assert bool(tools.external_update()) == ranking.fact_satisfied(requirement, evidence)
