@@ -2,7 +2,7 @@
 
 [Durable conversations](durable-conversations.md) covers plan selection, storage,
 reopening, [read-only QML history](durable-conversations.md#read-only-qml-history),
-synchronization, forks and recovery.
+synchronization, [chat forks](../planning.md#fork-a-chat-and-its-plans) and recovery.
 
 [Shipped behavior](#what-ships-today) · [Experiments](#which-changes-improved-matching) ·
 [AI calls](#ai-calls-and-automatic-completion) · [Rejected approaches](#what-we-set-aside-and-why) ·

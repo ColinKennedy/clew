@@ -1399,7 +1399,8 @@ fresh check and does not grant permission to remove the lock.
 Use the planner and sample driver above to save a proposal. This example
 creates two independent Python books with the same owner, chat and database
 file. The second worker can show the first worker's plan without rerunning
-the planner. Use a persistent location in production. The temporary folder
+the planner. The example also copies the plan to a [forked chat](#fork-a-chat-and-its-plans).
+Use a persistent location in production. The temporary folder
 only exists for the duration of this example.
 
 ```python reopen.py
@@ -1415,9 +1416,8 @@ from review import Help, planner
 from shots import ShotList
 
 
-def worker(path: Path) -> PlanBook:
-    store = SQLitePlanStore(path)
-    chat = Conversation("artist", "daily-review")
+def worker(store: SQLitePlanStore, chat_id: str) -> PlanBook:
+    chat = Conversation("artist", chat_id)
 
     def open_workflow(slot: str) -> PlanTools:
         tracker = PlanTracker(ShotList(), library=planner.lib, stepwise=True)
@@ -1434,12 +1434,31 @@ def worker(path: Path) -> PlanBook:
 
 with TemporaryDirectory() as folder:
     database = Path(folder) / "review.sqlite"
-    first = worker(database)
+    first = worker(SQLitePlanStore(database), "daily-review")
     plan = first.propose("open shot in the shot list")["plan"]
     assert isinstance(plan, dict)
-    second = worker(database)
+    shared = SQLitePlanStore(database)
+    second = worker(shared, "daily-review")
     assert second.summaries()[0]["id"] == plan["id"]
     assert second.open(plan["id"]).show_plan()["plan"] == plan
+
+    # Save the plan at a message the user can branch from.
+    source_id = plan["id"]
+    second.link(source_id, "message-5")
+
+    # The chat service has created a child session with its own ID.
+    child = worker(shared, "alternate-review")
+    checkpoints = {source_id: "message-5"}
+    copied = second.fork(
+        "fork-42", tuple(checkpoints), destination=child, messages=checkpoints
+    )
+    child_id = copied[source_id]
+    assert child_id != source_id
+    assert child.summaries()[0]["id"] == child_id
+    assert second.summaries()[0]["id"] == source_id
+    assert second.fork(
+        "fork-42", tuple(checkpoints), destination=child, messages=checkpoints
+    ) == copied
 ```
 
 For MCP, call `register_book(server, book)` from `clew.mcp_server` on a
@@ -1455,9 +1474,63 @@ old sessions when the account changes. Keep credentials in the host.
 | `plan_command` | Send plan ID, revision, planning tool name as action and optional arguments. Supply the card's state version to guard a decision and reuse an operation ID only for retries of the same action. |
 | `plan_history` | Choose revisions, steps, details, events or attempts. Supply a history position (default 0) for steps and details. Offset and limit apply to this page. |
 | `link_plan` | Retain a saved plan at a host message ID. Repeating the ID recovers that reference. |
-| `fork_plans` | Supply plan IDs and a unique operation ID. The optional messages map chooses a retained message per plan. Omit it for current versions. |
+| `fork_plans` | Supply plan IDs and a unique operation ID. The optional messages map chooses a retained message per plan. Omit it for current versions. This tool forks within the current chat only. |
 | `clew://plans/versions` | Read the current change tokens. Subscribe for this connection and read again after reconnecting. |
 
 A client without subscriptions can call `list_plans` to refresh visible
 cards. Host-only view data stays outside these responses. See the
 [storage guide](design/durable-conversations.md) for recovery and maintenance.
+
+## Fork a chat and its plans
+
+**When a user forks a chat, the host must also fork the ClewKit plans
+the new chat can continue.** Copying messages alone leaves their cards
+pointing at the original plans. An approval could advance the original
+chat, or the new chat could fail to find the plan. Reopening the same
+chat after sign-in uses its existing IDs and needs no fork.
+
+Wire this into one shared session handler so every entry point, including
+keyboard shortcuts and agent requests, follows the same steps.
+
+1. At each branchable message, save the relevant plan checkpoints with
+   `book.link(plan_id, message_id)` or MCP `link_plan`. Keep the mapping with
+   the chat history. A plan can appear in many messages.
+2. When the chat service creates a branch, retain the source and child chat
+   IDs, the fork point and a unique operation ID. Select each plan in the
+   copied history once. For an earlier fork, use the last linked message
+   for each plan at or before the boundary. Exclude later plans. If a
+   checkpoint is missing, explain that the plan cannot be restored there.
+   Substituting today's state could show an approval that happened later.
+3. For a nonempty selection, call `source.fork(..., destination=child)`
+   as in [reopen.py](#reopen-a-workflow). Both books need the same owner
+   and the same fork-capable store instance. Supply one `messages` entry
+   per plan for a historical fork. Omit it to copy the current states.
+   MCP `fork_plans` always targets its own chat. An MCP host creating a
+   separate chat needs a server-side handler that can access both books.
+4. Use the returned old-to-new plan IDs to rewrite the child cards.
+   Load each copied card before enabling actions so it uses the new
+   question IDs. The parent keeps its own IDs and progress. A copied
+   submission retains its receipt. Forking never runs a step.
+
+SQLite publishes the selected plans together. The chat service saves its
+own data separately. If copying plans or saving the new links fails,
+keep the child cards inactive and offer a retry. Reuse the child chat,
+operation ID, selection and checkpoints. Retrying the ClewKit call after
+a lost reply recovers the same IDs. Creating another chat would produce
+another branch.
+
+### Connecting a session provider
+
+For a client that supports [ACP session forks](https://agentclientprotocol.com/rfds/session-fork),
+handle the successful `session/fork` response where the client knows the
+source session and receives the child ID. Map the requested cursor to the
+host's message boundary. If the agent chose the boundary, check the copied
+history before selecting checkpoints. An ACP cursor and a ClewKit message
+ID belong to different systems.
+
+ClewKit does not receive an automatic fork notification over MCP. If
+the host can also fork outside the ACP client, route its session events
+through the same handler. For example, [Pi extensions](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/extensions.md#session_before_fork)
+can capture the source at `session_before_fork` and finish on
+`session_start` with reason `fork`. Persist the pending fork across the
+extension reload. Copy plans only after the host confirms the fork.

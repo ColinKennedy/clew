@@ -1,6 +1,7 @@
 # Add ClewKit to your application
 
-[Reopen a saved workflow](planning.md#reopen-a-workflow) or [compare storage options](design/durable-conversations.md#feature-support).
+[Reopen a saved workflow](planning.md#reopen-a-workflow),
+[fork a chat and its plans](planning.md#fork-a-chat-and-its-plans), or [compare storage options](design/durable-conversations.md#feature-support).
 
 New here? Read [Getting started](getting_started.md) for the map of all the pieces.
 
