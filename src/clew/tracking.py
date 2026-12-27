@@ -567,7 +567,7 @@ class PlanTracker:
         self.resolve_slots = resolve_slots
         # Set by ``Session``, which owns the views and the choice of a record.
         self._on_progress: Callable[[TrackedStep], None] | None = None
-        self._reserve: Callable[[TrackerState, int, Step, dict[str, str]], None] | None = None
+        self._reserve: Callable[[TrackerState, int, Step, dict[str, str]], bool] | None = None
         self._receipt: Callable[[TrackerState, int, Step, dict[str, str]], None] | None = None
         self._choice_hook: Callable[
             [GapRequest, ObservedState], Plan | GapFillResult | None
@@ -1626,8 +1626,8 @@ class PlanTracker:
         state.layout.automated = True
         inputs = {name: value for name, value in state.bindings.items()
                   if name not in template.output_slots}
-        if self._reserve:
-            self._reserve(state, i, executed, inputs)
+        if self._reserve and not self._reserve(state, i, executed, inputs):
+            return
         try:
             with outside("clew.driver.execute", clew_step_id=executed.id, clew_step_index=i):
                 self.driver.execute(executed)

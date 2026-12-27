@@ -231,3 +231,22 @@ A repeated saved request reads the current outcome. No ID means a fresh
 call. The host scopes and authorizes every client, including subscriptions.
 Inspect reports state versions. The [restart suite](../../tests/test_durable_plans.py)
 covers missed replies and updates from a second worker.
+
+## Forking current plans
+
+Call `PlanBook.fork(operation_id, plans, destination=other_book)` to copy
+the selected current versions as one transaction. Both books must use
+the same authorized owner and store instance. The optional destination
+defaults to the source book. MCP `fork_plans` takes `plan_ids` and an
+`operation_id` and branches inside the caller's chat. Retrying the same
+operation with the same selection returns the same IDs. No step runs.
+The host selects which chat messages and plan references belong in a fork.
+
+A copied submission keeps its receipt. The new plan has independent
+progress and fresh question IDs. SQLite checks a shared claim for a
+protected occurrence, its input values and preceding attempt. When two
+pending branches compete, the loser can check the existing attempt.
+Inspect shows the origin and source version. A custom provider needs
+atomic fork_many and matching claim enforcement before enabling forks.
+The [branch tests](../../tests/test_durable_plans.py) cover pending and
+completed jobs. The host still controls cancellation of an external job.

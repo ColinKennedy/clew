@@ -135,6 +135,7 @@ class Journal:
         self.key = key
         self.host = host
         self.token: str | None = None
+        self.origin: object = None
         self.current: dict[str, object] = {}
         self.archive: list[dict[str, object]] = []
         self.events: list[dict[str, object]] = []
@@ -160,6 +161,7 @@ class Journal:
             raise ValueError("Unsupported schema or wrong conversation.")
         self.token = record.token
         self.created = str(data["created"])
+        self.origin = data.get("origin")
         self.archive = cast(list[dict[str, object]], data["archive"])
         self.events = cast(list[dict[str, object]], data["events"])
         self.current = current = cast(dict[str, object], data["current"])
@@ -274,6 +276,7 @@ class Journal:
         document = json.dumps(
             {
                 "schema": 1,
+                "origin": self.origin,
                 "owner": self.key.owner,
                 "chat": self.key.chat,
                 "slot": self.key.slot,

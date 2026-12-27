@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from collections.abc import AsyncIterator, Callable, Mapping
 from dataclasses import replace
 from threading import RLock
@@ -158,6 +159,75 @@ class PlanBook:
                 offset : offset + limit
             ]
         return [cast(dict[str, object], t.plan_status()["plan"]) for t in page]
+
+    @traced("clew.book.fork")
+    def fork(
+        self, operation_id: str, plans: tuple[str, ...], *, destination: PlanBook | None = None
+    ) -> dict[str, str]:
+        """Copy the selected current workflows into an authorized book, retaining job evidence."""
+        target = destination or self
+        source, dest = self.conversation, target.conversation
+        publish = getattr(self.store, "fork_many", None)
+        if (
+            not source
+            or not dest
+            or not publish
+            or not self.store
+            or not operation_id
+            or self.store is not target.store
+            or source.owner != dest.owner
+        ):
+            raise ValueError(
+                "Use the same authorized fork-capable store and a unique operation ID."
+            )
+        if not plans or not all(plans) or len(set(plans)) != len(plans):
+            raise ValueError("Select distinct saved plans.")
+        mapping = {
+            pid: uuid5(NAMESPACE_URL, json.dumps([source.chat, dest.chat, pid, operation_id])).hex
+            for pid in plans
+        }
+        versions = target.versions()
+        if all(new in versions for new in mapping.values()):
+            return mapping
+        documents = {}
+        expected = {}
+        for pid, new in mapping.items():
+            with span("clew.history.load"):
+                record = self.store.load(replace(source, slot=pid))
+            if record is None:
+                raise ValueError("The original plan is unavailable.")
+            data = json.loads(record.document)
+            revision = data["current"]
+            if revision["plan_id"] != pid:
+                raise ValueError("Unexpected source identity.")
+            expected[pid] = record.token
+            data.update(
+                chat=dest.chat,
+                slot=new,
+                origin={
+                    "chat": source.chat,
+                    "plan_id": pid,
+                    "revision": revision["revision"],
+                    "state_version": record.token,
+                    "events": len(data["events"]),
+                },
+            )
+            for event in data["events"]:
+                event.pop("client_operation", None)
+            revision["plan_id"] = new
+            proposal = (revision.get("proposal") or {}).get("fields", {})
+            for template in (revision.get("running"), proposal.get("plan")):
+                if template:
+                    template["fields"]["plan_id"] = new
+            if revision["state"]:
+                state = revision["state"]["tracker"]
+                state["approved"] = None
+                if state["question"]:
+                    state["question"]["question_id"] = uuid4().hex
+            documents[new] = json.dumps(data, separators=(",", ":"))
+        with span("clew.book.publish"):
+            publish(source, dest, expected, documents)
+        return mapping
 
     @traced("clew.book.history")
     def history(

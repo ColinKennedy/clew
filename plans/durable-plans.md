@@ -629,6 +629,10 @@ and model calls. The sparse update reduces payload but regresses elapsed time.
 
 85 tests passed including a second SQLite worker delivering a real resource update to an MCP client. The monitor polls a token map for the scoped chat.
 
+### Stack check 7
+
+Fork the current versions of explicit plan IDs. Arbitrary message-time rewind requires the host to retain the corresponding snapshot. Test branch independence and the shared claim guard in tests/test_durable_plans.py.
+
 ## Local evidence and remaining work
 
 [The persistence tests](../tests/test_durable_plans.py) exercise SQLite and

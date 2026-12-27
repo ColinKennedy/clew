@@ -468,6 +468,23 @@ def register_book(mcp: MCPServer[None], book: PlanBook) -> None:
             "plans": book.summaries(offset, limit, tuple(slots or ()))
         })
 
+    @mcp.tool(description="Fork plans with independent future progress. No action is executed.")
+    async def fork_plans(  # noqa: DC02
+        plan_ids: Annotated[list[str], Field(description="Current plans to branch in this authorized chat.")],
+        operation_id: Annotated[str, Field(description="Stable ID for this fork. Repeat it to recover a lost response.")],
+        *, ctx: Context,
+    ) -> _Result:
+        """Fork plans with independent future progress.
+
+        Args:
+            plan_ids: Current plans to branch in this authorized chat.
+            operation_id: Stable ID for this fork. Repeat it to recover a lost response.
+            ctx: Request context supplied by the MCP server.
+        """
+        return await asyncio.to_thread(_run, "fork_plans", ctx, lambda: {
+            "plans": book.fork(operation_id, tuple(plan_ids))
+        })
+
     @mcp.tool(description="Read a page of plan history without restoring a workspace.")
     async def plan_history(  # noqa: DC02
         plan_id: Annotated[str, Field(description="ID of the saved plan.")],

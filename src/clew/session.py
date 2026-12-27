@@ -14,7 +14,7 @@ from clew.binding import slots_of
 from clew.config import Matching
 from clew.handoff import SessionLock, outside
 from clew.model import Fact, ObservedState, Step
-from clew.persistence import Conversation, HostState, PlanStore
+from clew.persistence import Claimed, Conversation, HostState, PlanStore
 from clew.phrases import is_withdrawal, selected_ids
 from clew.planning import Plan, PlannedStep, Planner, RevisionNeedsGuidance
 from clew.plugins import (
@@ -418,7 +418,7 @@ class Session:
             with self.lock:
                 self._journal.save(self, operation)
 
-    def _reserve(self, state: TrackerState, i: int, step: Step, inputs: dict[str, str]) -> None:
+    def _reserve(self, state: TrackerState, i: int, step: Step, inputs: dict[str, str]) -> bool:
         """Commit the uncertain state before calling a driver, including on auto-run."""
         from clew.tracking import failed_attempt
 
@@ -426,10 +426,30 @@ class Session:
         pending = TrackerState.from_dict(state.to_dict())
         failed_attempt(pending, i, step, inputs, operation="execute")
         pending.approved = None
-        self._journal.save(self, "dispatch", pending=pending, attempt={
-            "attempt_id": step.attempt_id, "step_id": state.steps[i].planned.occurrence_id,
+        tracked = state.steps[i]
+        attempt: dict[str, object] = {
+            "attempt_id": step.attempt_id, "step_id": tracked.planned.occurrence_id,
             "target": str(step.action_target) if step.action_target else None, "inputs": inputs,
-        })
+        }
+        if not step.repeatable:
+            import hashlib
+            import json
+
+            prior = state.attempts.get(tracked.key)
+            identity = [tracked.planned.occurrence_id, inputs, prior["id"] if prior else None]
+            canonical = json.dumps(identity, sort_keys=True).encode()
+            attempt["claim"] = hashlib.sha256(canonical).hexdigest()
+        try:
+            self._journal.save(self, "dispatch", pending=pending, attempt=attempt)
+        except Claimed as conflict:
+            self._journal.events.pop()
+            self._journal.blocked = False
+            failed_attempt(state, i, replace(step, attempt_id=conflict.attempt_id),
+                           inputs, operation="execute")
+            state.approved = None
+            self._journal.save(self, "shared_attempt", attempt={"attempt_id": conflict.attempt_id})
+            return False
+        return True
 
     def _receipt(self, state: TrackerState, i: int, step: Step, outputs: dict[str, str]) -> None:
         assert self._journal
