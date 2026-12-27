@@ -99,6 +99,17 @@ Set `busy` while a request is in flight. Track local rejection choices in
 when the user revises. Set `live` to `false` on old transcript cards to allow
 reading while disabling actions.
 
+### Browse saved plans
+
+For a read-only list, import `ClewKit 1.0` and embed `PlanHistory`.
+Give it the number of plan messages as `total` and a different `scopeKey`
+for each conversation. Connect `summariesRequested` and `stepsRequested`
+to the host's storage worker. Return each page with `receive(ticket, rows)`.
+The component requests summaries around the visible rows. Opening a card
+reads its saved steps in pages of 25. Back returns to the list without
+resuming execution or restoring a workspace. See the
+[host callbacks and paging contract](design/durable-conversations.md#read-only-qml-history).
+
 ### When a plan might repeat an action
 
 The live card shows an outstanding repeat decision above the steps, even
