@@ -14,7 +14,6 @@ Everything here is optional and off by default.
 | **Meaning search**: `clew index --model`, or an `Embedder` in Python | ⚠ **A model file on every computer that uses the index**, about 65 MB | Keyword search, the default |
 | **`embeddings: true`** in a [threshold test](evaluation.md#test-settings-models-and-prompts-in-ci) | ⚠ **The same model file** on the computer that runs the test | `embeddings: false`, the default |
 | **[Better Korean matching](languages.md#optional--add-a-model)**: the `example_model` setting | ⚠ **A 197 MB model file on every computer that should use it** | Korean requests matched by letters, the default |
-| [Live driver comparison](../benchmarks/drivers/README.md) | `--live` uses a signed-in Claude CLI and internet access | The driver timing tests and saved results work offline |
 | **`clewkit[local-llm]`** | ⚠ **A language model file or a local model server that you supply** | Your own AI plugins, or none |
 
 An `Itemizer`, `Judge` or `GapFiller` that your app supplies needs whatever that

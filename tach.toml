@@ -361,8 +361,3 @@ expose = ["ForkPending", "wrap_fork", "wrap_resume", "ask_plan_input"]
 [[interfaces]]
 from = ["clew.forms"]
 expose = ["PlanForms"]
-
-# Run a planning session with a configured local MCP application.
-[[interfaces]]
-from = ["clew.mcp_driver"]
-expose = ["mapped_session"]

@@ -1,9 +1,10 @@
-# Should I use Python or YAML to run a walkthrough?
+# Results from the rejected YAML driver experiment
 
-**Keep a working Python driver.** Direct calls were faster on both apps.
-Both routes checked every selection successfully. Use the
-[YAML driver](../../docs/mapped-driver.md) when it lets you reuse tools
-you already have and saves you from writing code.
+We hoped developers could connect an existing app by naming its MCP
+tools in a YAML file. The independent app needed extra code, direct
+Python calls were faster and both drivers verified every selection.
+We [rejected the YAML driver](../../docs/design/protocol-review.md#why-we-rejected-the-yaml-driver).
+This report preserves the measurements from the prototype.
 
 ## How long does one selection take?
 
@@ -80,38 +81,30 @@ planning accuracy, the full chat interface or the cost of approvals.
 
 ## What we ran
 
-- The [Clew file picker](../../examples/mapped/browser.py) saves the
+- The [Clew file picker](https://github.com/ColinKennedy/clew/blob/ef9ef887ff4265bf5aee5a040320a24d7fbf3fda/examples/mapped/browser.py) saves the
   selection to disk. Both drivers use its existing functions.
 - The second app is the local `qml_test` checkout at `8a7e5f6` with
   local changes. We used its real project picker and controller offscreen,
   with sample data. We checked the controller’s reported state.
   Frame painting time was outside the scope of the test.
 - The app’s existing MCP server uses HTTP and expects a full control
-  address. Clew’s YAML driver starts a local program and supplies a row ID.
-  We wrote a [small adapter](pickers.py) for the experiment. Both routes
+  address. The prototype started a local program and supplied a row ID.
+  We wrote a [small adapter](https://github.com/ColinKennedy/clew/blob/ef9ef887ff4265bf5aee5a040320a24d7fbf3fda/benchmarks/drivers/pickers.py) for the experiment. Both routes
   call the same controller methods. This isolates the cost of the driver
   and leaves out the app’s built-in chat, animations and extra guidance.
 - Windows, Python 3.14.6, MCP Python 2.4.0. Timings depend on the machine.
   Other checks ran during some of the live trials.
 
-## Run it again
+## Inspect or repeat the experiment
 
-From the Clew repository root, run the file picker without a model.
+The [original scripts and commands](https://github.com/ColinKennedy/clew/tree/ef9ef887ff4265bf5aee5a040320a24d7fbf3fda/benchmarks/drivers#run-it-again)
+and [driver implementation](https://github.com/ColinKennedy/clew/blob/ef9ef887ff4265bf5aee5a040320a24d7fbf3fda/src/clew/mcp_driver.py)
+are preserved at commit `ef9ef887ff4265bf5aee5a040320a24d7fbf3fda`.
+Use that revision to rerun the experiment. The optional live comparison
+calls Claude and consumes account tokens.
 
-    uv run --locked --extra mcp python -m benchmarks.drivers.compare
-
-For both apps, use the host’s Python environment with its dependencies
-installed. Replace the path with your checkout. In PowerShell, run
-
-    $hostDir = "../qml_test"
-    $env:PYTHONPATH = (Resolve-Path src).Path
-    & "$hostDir/.venv/Scripts/python.exe" -m benchmarks.drivers.compare --host $hostDir
-
-**Optional live comparison.** This contacts Claude and uses your account’s
-tokens for 18 fresh chats. It sends the test request and tool descriptions
-and results. The test gives Claude access only to the picker tools.
-
-    & "$hostDir/.venv/Scripts/python.exe" -m benchmarks.drivers.chat --live --host $hostDir
-
-Both commands print one JSON record per session. To run only the file
-picker, omit `--host` and its value. The live test then uses nine chats.
+The raw [timings](times.jsonl) and [chat trials](chat.jsonl) remain here.
+Run `git lfs pull` if your checkout only contains pointers. Each timing
+row records setup and 25 verified selections in nanoseconds. Each chat
+row includes the requested IDs, the IDs read back from the app, wall time
+in seconds and the four token counts used to calculate the totals.

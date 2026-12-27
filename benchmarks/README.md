@@ -5,13 +5,15 @@ Git LFS holds per-run measurements, model responses, detailed grading and
 audit logs. Scripts, authored inputs, Markdown and aggregate summaries such
 as `results/slm/table.json` and `results/e2e/stats.json` use regular Git.
 
+[Why we rejected the YAML driver](drivers/README.md) compares the
+prototype with direct Python calls in two apps. The raw timings and
+chat token counts are available alongside the report.
+
 Model-agnostic speed and quality measurements for clewkit's AI plugins. Analysis and results: [BENCHMARKS.md](../BENCHMARKS.md).
 The cases and scenarios come from the reference app (`../host`); pass `--scenarios` and `--cases` to use your own.
 
 | Script | What it does | Spends tokens? |
 |---|---|---|
-| [Compare Python and YAML drivers](drivers/README.md) | Time and verify the same selections in two apps. | No |
-| [Compare chat tool calls](drivers/README.md#what-happens-in-chat) | Compare asking the agent to select each item with asking Clew to run both steps. | Only with `--live` |
 | `run_slm_benchmark.py` | Everything below: download, serve each model, bench, grade, table. | 16 grading calls (`--skip-grading` avoids them) |
 | `slm_matrix.py` | One `clew bench` per (model, device) against a local `llama-server`. | No |
 | `grade_outputs.py` | Blind Claude grading (1-5) of each model's request splits (`claude -p`). | 16 calls |

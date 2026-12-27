@@ -7,24 +7,15 @@ The example runs in memory with no UI toolkit, model or server.
 [Set up](#set-up) → [Describe the action](#describe-the-action) →
 [Connect the driver](#connect-the-driver) → [Run it](#run-it)
 
-## Choose how Clew runs a step
+## How Clew runs a step
 
 **Already have a Python driver? Keep it.** You can [give a chat agent
 access to Clew’s planning tools over MCP](chat.md) and still use your
 driver to run every step.
 
-A driver does two things. It tells your app what to do and reads back
-what actually happened. Choose the simplest way to do both.
-
-- **Use Python** if you can call your app directly. This tutorial shows
-  how. Python also lets you combine several calls into one step.
-- **Use [Clew’s YAML settings](mapped-driver.md)** if your app already
-  offers local Model Context Protocol (MCP) tools to act and report
-  what changed. Each action must take one call and be safe to repeat.
-  The settings tell Clew’s built-in driver which tools to call, so you
-  can skip writing your own driver.
-
-## What Clew does in either setup
+A driver tells your app what to do and reads back what happened.
+This tutorial uses direct Python calls. Your driver can combine several
+calls into a single step.
 
 Suppose a walkthrough says to select **doc040** and then open its
 properties. You write that sequence once. A chat agent can ask Clew
@@ -36,16 +27,10 @@ changes, Clew leaves it alone. If the app accepts the click but still
 reports **doc050**, Clew keeps the step open. The app also enforces
 pins when it acts, in case a lock changed since Clew checked.
 
-**If speed matters, start with direct Python calls.** In our
-[two picker tests](../benchmarks/drivers/README.md), Python took about
-5 and 16 milliseconds per selection. The YAML driver took 19 and 29
-milliseconds. Both got all 200 selections right and used no model tokens
-to run those steps. Choose YAML when it saves you integration work.
-
 In a [small chat test](../benchmarks/drivers/README.md#what-happens-in-chat),
-letting Clew run two selections in one call took two model turns.
-Having the agent select and check each item took five. Both drivers
-supported the shorter conversation.
+asking Clew to run and verify two selections in one call took two model
+turns. Having the agent select and check each item took five. Your Python
+driver can run fully specified steps without calling a model.
 
 ## Set up
 
@@ -187,7 +172,6 @@ app, show the problem to the user and let them decide whether to unpin.
 
 ## Where to go next
 
-- [Reuse your app’s MCP tools](mapped-driver.md) without writing a Python driver.
 - [Connect chat and MCP](chat.md) to let someone ask “Pull up doc050.”
 - [Connect real widgets](widgets.md) and [test every example row](testing.md).
 - [Combine scenarios into a plan](planning.md) or [play a walkthrough](playback.md).

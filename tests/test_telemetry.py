@@ -1406,25 +1406,6 @@ def test_mcp_chat_fork_span(tmp_path: Path) -> None:
     assert "tools/call complete_session_fork" in names()
 
 
-def test_protocol_driver_spans(tmp_path: Path) -> None:
-    """Observe the child app lifecycle and dispatched action without tracing answers."""
-    import shutil
-
-    pytest.importorskip("mcp")
-    from clew.mcp_driver import mapped_session
-    from file_picker import DEMO, REQUEST
-
-    shutil.copytree(DEMO, tmp_path, dirs_exist_ok=True, ignore=shutil.ignore_patterns(
-        "selected.txt", "pinned"
-    ))
-    _EXPORTER.clear()
-    with mapped_session(tmp_path / "driver.yaml") as tools:
-        tools.propose_plan(REQUEST, {"file":"doc040"})
-        tools.approve_plan(True)
-    for operation in ("load", "connect", "discover", "observe", "execute", "call", "disconnect"):
-        assert f"clew.mcp_driver.{operation}" in names()
-
-
 def test_protocol_input_spans() -> None:
     """Check the ACP form exchange and nested host authorization."""
     from test_acp import test_acp_forms_require_explicit_support_and_keep_review_open as exercise

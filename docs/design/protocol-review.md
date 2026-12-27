@@ -6,24 +6,15 @@ can tell Clew which file is selected.
 
 A **driver** performs a step and reports what happened. An app with a
 working Python driver can keep it when it adds MCP tools for chat.
-If the app already exposes tools to select a file and read the selection,
-[Clew’s built-in driver](../mapped-driver.md) can call them instead.
-[Choose a driver](../README.md#choose-how-clew-runs-a-step) based on
-what the app already provides.
-
-In [two picker tests](../../benchmarks/drivers/README.md), direct calls
-finished faster in every session pair. Both drivers selected the expected
-item 200 times out of 200. For the second app, we had to write a small
-server to accept a row ID because its existing tool expects a full control
-address. In that case, keeping the app’s Python driver is simpler.
+The [file picker example](../README.md#connect-the-driver) shows how
+the app checks locks, selects a row and reports the current selection.
 
 ## Planning capabilities by interface
 
 - **ACP** (Agent Client Protocol) lets an editor and an agent exchange
   messages, questions and checklists. The editor decides what to show.
 - **MCP** (Model Context Protocol) lets an agent call Clew tools such
-  as `show_plan` and `advance_plan`. Clew can also use MCP to call the
-  app’s own tools.
+  as `show_plan` and `advance_plan`. The app’s driver performs the actions.
 - **Python** lets an app use Clew directly and supply its own code for
   actions, screen checks and controls.
 
@@ -40,36 +31,12 @@ ACP chat and the agent can call Clew’s `revise_plan` tool over MCP.
 | Restore a saved layout | — | Yes, if the app saves views | Yes, if the app saves views |
 | Browse a plan’s saved history | — | Yes, with storage | Yes, with storage |
 | Run a step and check the result | — | Yes | Yes |
-| Use the app’s existing tools through a settings file | — | Yes, at launch | Yes |
 | Write a custom driver | — | — | Yes |
-| Change how Clew ranks steps or reads the screen | — | Ranking settings and named fields | Yes |
+| Change how Clew ranks steps or reads the screen | — | Ranking settings | Yes |
 | Build interactive plan cards | Editor decides how they look | App builds the controls | Yes |
 
 Clew’s ACP helpers handle chat changes and forms. An agent that wants
 to display a native ACP checklist still has to send it itself.
-
-## How Clew checks a click
-
-In the [sample file picker](../../examples/mapped), the agent asks Clew to
-advance the plan. Clew reads the screen before it acts.
-
-| What happens | What Clew does |
-|---|---|
-| The user already selected doc040. | Skips the click. |
-| The user locked the file list. | Leaves the selection alone. The app also checks the lock when it acts, in case it changed after Clew looked. |
-| The list is open and unlocked. | Calls `select_file` with `file_id` set to doc040. |
-| The app reports success but `get_ui_state` still says doc050. | Leaves the step unfinished. |
-| The app selects doc040 but its reply never arrives. | Checks the selection again when the user reconnects. In the test, the app receives one click in total. |
-
-These [tests](../../tests/test_protocol_integrations.py) also explain
-two details of the tutorial. Omitting the selection field used to pass
-the connection check. Clew now points to `observe.selection.file` before
-starting the app. A missing field means Clew can’t check the result.
-An explicit `null` means the app checked and nothing is selected.
-
-A short request with an ID failed to match the original example's single
-scenario. The working example asks to “open file in the file list” and
-supplies doc040 separately. It completes after approval.
 
 ## Why the chat ID matters
 
@@ -112,6 +79,37 @@ end with the tool call. The first early-stop test omitted the agent’s
 required `edits` field and failed. Returning an empty set of edits instead
 produced one update for the original scenarios and stopped. A plan waiting
 for a later save uses [plan updates](../responses.md#subscribe-to-plan-changes-over-mcp).
+
+## Why we rejected the YAML driver
+
+We built and tested a [prototype](https://github.com/ColinKennedy/clew/tree/ef9ef887ff4265bf5aee5a040320a24d7fbf3fda/examples/mapped)
+that let a developer name an app’s MCP tools in a settings file. For
+example, Clew could call `select_file` and read `selectedFile` from
+`get_ui_state`. We wanted to know whether that would save developers
+work and whether handing steps to Clew would make chat faster, cheaper
+or more reliable.
+
+| What we hoped to gain | What we found |
+|---|---|
+| Connect an existing app without writing code | The file picker was built for the experiment. The independent project picker in `qml_test` already had MCP tools, but they used HTTP and expected a full control address. The prototype started a local process and supplied a row ID. We had to write an [adapter](https://github.com/ColinKennedy/clew/blob/ef9ef887ff4265bf5aee5a040320a24d7fbf3fda/benchmarks/drivers/pickers.py) as well as the settings file. |
+| Run steps faster | Median time per checked selection rose from 5.35 to 19.46 ms in the file picker and from 16.38 to 29.08 ms in the project picker. Starting the extra server added several seconds. |
+| Get more consistent results | Each driver got 200 of 200 selections right. All 18 chats passed. We saw no reliability advantage on these tasks. |
+| Use fewer model tokens | Asking Clew to run both selections in one call took two model turns instead of five. Median token counts fell by 55–62% compared with the agent handling each action. Python supported the same shortcut. Neither driver used model tokens during replay. |
+
+See the [timings, chat results and test limits](../../benchmarks/drivers/README.md).
+The chat sample has only three runs per setup per app. We timed a
+combined tool call for known steps. The full planning conversation was
+outside the test.
+
+**We rejected the YAML driver.** The app still needs code to act,
+report state and enforce locks. Maintaining a second configuration format
+and checking whether each tool still accepts the configured arguments
+would add work without a demonstrated saving for an adopter. The app can keep its Python driver and expose Clew’s
+planning tools to chat over MCP.
+
+Reconsider if an independently developed app can use its existing MCP
+server unchanged and a side-by-side comparison shows that configuration
+takes meaningfully less work to write and maintain than a Python driver.
 
 ## Future work for ACP v2
 

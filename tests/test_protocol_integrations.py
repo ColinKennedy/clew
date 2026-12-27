@@ -1,42 +1,30 @@
-"""Offline protocol contracts using the SDK's real client and local app."""
+"""Offline protocol contracts using the SDK's real client and a simulated file picker."""
 
 from __future__ import annotations
 
 import asyncio
 import json
-import shutil
 import sys
 from pathlib import Path
 
 import pytest
 
 from checks import present, record
-from clew import AuthoringTools, PlanTools, load_library
+from clew import AuthoringTools, PlanTools
 from clew.authoring import ToolFailure
 from clew.forms import PlanForms
 from clew.refinement import Refinement
-from file_picker import DEMO, REQUEST, file_tools
+from file_picker import REQUEST, file_tools
 from test_refinement import make_study
 from test_session_hooks import Chats
 
 pytest.importorskip("mcp")
 from jsonschema import Draft202012Validator  # type: ignore[import-untyped]
 from mcp.client import Client
-from mcp.client.stdio import StdioServerParameters
 from mcp.server import MCPServer
 from mcp.types import ElicitResult
 
-from clew.mcp_driver import mapped_session
 from clew.mcp_server import build_server, register_book, register_planning
-
-
-def copy_demo(path: Path) -> None:
-    shutil.copytree(
-        DEMO,
-        path,
-        dirs_exist_ok=True,
-        ignore=shutil.ignore_patterns("selected.txt", "pinned", "__pycache__"),
-    )
 
 
 def proposal_forms() -> PlanForms:
@@ -104,47 +92,6 @@ def test_forms_consume_once_and_check_choices() -> None:
     assert "file" in present(forms.tools.session.proposal).unbound
 
 
-def test_mapped_stdio(tmp_path: Path) -> None:
-    """A real client starts a planning server and a separate local file app."""
-    copy_demo(tmp_path)
-    selected = tmp_path / "selected.txt"
-    params = StdioServerParameters(
-        command=sys.executable,
-        args=["-m", "clew.mcp_server", "--driver", str(tmp_path / "driver.yaml")],
-    )
-
-    async def exercise() -> None:
-        async with Client(params) as client:
-            names = {t.name for t in (await client.list_tools()).tools}
-            assert "advance_plan" in names and "save_scenario" not in names
-            proposal = await client.call_tool(
-                "propose_plan", {"request": REQUEST, "bindings": {"file": "doc040"}}
-            )
-            assert not proposal.is_error and not selected.exists(), proposal
-            reply = await client.call_tool("approve_plan", {"run_through": True})
-            assert not reply.is_error, reply
-            assert record(reply.structured_content["plan"])["status"] == "done"
-            assert selected.read_text() == "doc040"
-
-    asyncio.run(exercise())
-
-
-def test_mapped_driver_rechecks_live_state(tmp_path: Path) -> None:
-    """External selection skips execution and pins prevent a different selection."""
-    copy_demo(tmp_path)
-    with mapped_session(tmp_path / "driver.yaml") as tools:
-        selected = tmp_path / "selected.txt"
-        tools.propose_plan(REQUEST, {"file": "doc040"})
-        selected.write_text("doc040")
-        stamp = selected.stat().st_mtime_ns
-        assert record(tools.approve_plan(True)["plan"])["status"] == "done"
-        assert selected.stat().st_mtime_ns == stamp
-        tools.propose_plan(REQUEST, {"file": "doc050"})
-        (tmp_path / "pinned").touch()
-        tools.approve_plan(True)
-        assert selected.read_text() == "doc040"
-
-
 def test_refinement_request_progress(tmp_path: Path) -> None:
     """Baseline progress reaches only the requesting client before an early stop."""
     _, _, path = make_study(tmp_path)
@@ -180,39 +127,6 @@ def test_discovery_preserves_default_inventory() -> None:
             assert "ask_plan_input" not in {tool.name for tool in tools}
 
     asyncio.run(exercise())
-
-
-def test_mapped_app_cannot_confirm_its_own_write(tmp_path: Path) -> None:
-    """An accepted write with the wrong selection cannot satisfy the result."""
-    copy_demo(tmp_path)
-    app = tmp_path / "browser.py"
-    app.write_text(
-        app.read_text().replace("selected.write_text(file_id)", 'selected.write_text("doc050")')
-    )
-    with mapped_session(tmp_path / "driver.yaml") as tools:
-        tools.propose_plan(REQUEST, {"file": "doc040"})
-        result = tools.approve_plan(True)
-        assert (tmp_path / "selected.txt").read_text() == "doc050"
-        assert record(result["plan"])["status"] != "done"
-
-
-def test_mapping_refuses_incomplete_state_and_actions(tmp_path: Path) -> None:
-    """Reject a missing read field and unsupported actions before dispatch."""
-    from clew import DriverError
-
-    copy_demo(tmp_path)
-    path = tmp_path / "driver.yaml"
-    original = path.read_text()
-    for old, new, error in (
-        ("file_list/row", "file_list/other", "no matching action"),
-        ("selection: {file: selectedFile}", "selection: {}", "pick-file.*selected.*file"),
-        ("pins: pins", "pins: missing", "Missing observation"),
-        ("key: file_id", "key: unknown", "invalid arguments"),
-    ):
-        path.write_text(original.replace(old, new))
-        with pytest.raises(DriverError, match=error), mapped_session(path):
-            pytest.fail("Invalid mapping")
-    assert not (tmp_path / "selected.txt").exists()
 
 
 def test_form_rejects_old_proposal_and_expired_handle(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -255,85 +169,6 @@ def test_form_uses_book_version_and_operation() -> None:
     )
     assert retry["outcome"] == "read" and book.versions()[pid] == latest
     assert tools.session.state is None
-
-
-def test_driver_lost_reply_and_isolated_workspaces(tmp_path: Path) -> None:
-    """A timeout after selection never dispatches again, including across restarts."""
-    from clew import DriverError
-
-    other = tmp_path / "other"
-    copy_demo(other)
-    copy_demo(tmp_path)
-    app = tmp_path / "browser.py"
-    app.write_text(
-        app.read_text().replace(
-            "selected.write_text(file_id)",
-            """
-    import time
-    with Path('calls.txt').open('a') as log:
-        log.write(file_id)
-    selected.write_text(file_id)
-    time.sleep(3)
-    """,
-        )
-    )
-    path = tmp_path / "driver.yaml"
-    path.write_text(path.read_text() + "\ntimeout: 1\n")
-    step = load_library(tmp_path / "scenarios")["open_file"].steps[0]
-    from dataclasses import replace
-
-    from clew import Fact, Target
-
-    bound = replace(
-        step,
-        action_target=Target.parse("file_list/row[doc040]"),
-        results_in=frozenset({Fact.of("selected", file="doc040")}),
-    )
-    with mapped_session(path) as tools, pytest.raises(DriverError, match="check the live"):
-        tools.session.tracker.driver.execute(bound)
-    with mapped_session(path) as resumed, mapped_session(other / "driver.yaml") as separate:
-        resumed.propose_plan(REQUEST, {"file": "doc040"})
-        assert record(resumed.approve_plan(True)["plan"])["status"] == "done"
-        separate.propose_plan(REQUEST, {"file": "doc050"})
-        separate.approve_plan(True)
-        assert (other / "selected.txt").read_text() == "doc050"
-        assert (tmp_path / "selected.txt").read_text() == "doc040"
-        assert (tmp_path / "calls.txt").read_text() == "doc040"
-
-
-def test_direct_and_mapped_driver_agree(tmp_path: Path) -> None:
-    """Compare the observed result and reject a lock added after the final read."""
-    from dataclasses import replace
-
-    from clew import Fact, ObservedState, Target
-    from clew.model import Step
-    from clew.plugins import DriverError
-    from fakes import FakeDriver
-
-    copy_demo(tmp_path)
-    app = tmp_path / "browser.py"
-    app.write_text(
-        app.read_text().replace(
-            "if pins.exists() or", 'if Path("race").exists(): pins.touch()\n    if pins.exists() or'
-        )
-    )
-    step: Step = load_library(tmp_path / "scenarios")["open_file"].steps[0]
-    bound = replace(
-        step,
-        action_target=Target.parse("file_list/row[doc040]"),
-        results_in=frozenset({Fact.of("selected", file="doc040")}),
-    )
-    direct = FakeDriver(ObservedState(visible=frozenset({"file_list"})))
-    direct.execute(bound)
-    with mapped_session(tmp_path / "driver.yaml") as tools:
-        driver = tools.session.tracker.driver
-        driver.execute(bound)
-        assert driver.observe().facts == direct.observe().facts
-        (tmp_path / "selected.txt").unlink()
-        (tmp_path / "race").touch()
-        with pytest.raises(DriverError):
-            driver.execute(bound)
-        assert not (tmp_path / "selected.txt").exists()
 
 
 @pytest.mark.parametrize("version", [1, 2])

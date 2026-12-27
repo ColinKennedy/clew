@@ -83,10 +83,10 @@ In your host's server setup, pass the live app to `connect(app)` and call
 `clew.mcp_server.register_planning(server, tools)` with those tools.
 Your app checks who is signed in and runs screen changes on its UI thread.
 
-If your app already has MCP tools to act and read the screen, you can
-[connect them with a settings file](mapped-driver.md) instead. Start
-`python -m clew.mcp_server --driver driver.yaml` to serve planning tools.
-Without `--driver`, the standalone server helps you write scenarios.
+The agent calls Clew’s planning tools over MCP. Your Python driver
+still performs the steps and reads the screen. The standalone
+`python -m clew.mcp_server` helps you write scenarios. To run plans,
+register the planning tools in your app’s server as shown above.
 
 | User action | MCP call | What the host does |
 |---|---|---|

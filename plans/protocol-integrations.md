@@ -1,13 +1,11 @@
-# Run a walkthrough using tools the app already has
+# Help agents and editors use Clew plans
 
-**Goal:** Let a user ask for file doc040, review the steps and trust
-that Clew will stop if the wrong file opens. Let the app developer
-connect two existing tools with a [settings file](../examples/mapped/driver.yaml)
-instead of writing a new Python driver.
+The seven changes below let people reopen the right plan, answer
+questions without losing their place and see what an agent can do
+before it acts. The app keeps its Python driver.
 
-All eight changes are implemented. See [what each interface can do](../docs/design/protocol-review.md#planning-capabilities-by-interface)
-or [try the local example](../docs/mapped-driver.md). The example works
-offline without a model.
+See [what each interface can do](../docs/design/protocol-review.md#planning-capabilities-by-interface)
+and [how to connect chat](../docs/chat.md).
 
 ## What has to work
 
@@ -20,34 +18,19 @@ offline without a model.
 | ✓ | 5. Ask a question in an ACP editor | The user can choose a file without approving the plan. Editors without forms keep the ordinary chat flow. |
 | ✓ | 6. Ask the same question through MCP | One answer fills the field once. An old reply cannot change another plan. |
 | ✓ | 7. Show progress during slow calls | The client sees when a check starts and which edits have been tested. Updates stop when the call ends. |
-| ✓ | 8. Connect the app by configuration | The sample runs through Clew using the file picker’s existing tools. A wrong selection keeps the step open. |
 
 ## How to verify the changes
 
 Run these commands from the repository root.
 
-### Check the connection without clicking anything
-
-    uv run --locked --extra mcp python -m clew.mcp_server --check-driver examples/mapped/driver.yaml
-
-Clew checks that the settings describe every condition in the walkthrough.
-It then starts the local app, checks its tools and reads the screen once.
-The command should report success without creating a selection.
-
-### Check what happens when something goes wrong
+### Check forms and progress
 
     uv run --locked --extra mcp pytest -q tests/test_protocol_integrations.py
 
-The [tests](../tests/test_protocol_integrations.py) start a local app in
-a temporary folder. They check the actual selection and how many times
-the app acted. The important cases are easy to miss in a successful demo.
-
-- The user already chose doc040. Clew skips the click.
-- The user locks the list just before the click. The app refuses the change.
-- The app accepts the click but still shows doc050. Clew leaves the step unfinished.
-- The app changes the selection and loses its reply. After restart, Clew sees doc040 and skips a second click.
-- Two workspaces select different files. Each keeps its own selection.
-- Two answers arrive together. Only one can change the proposal.
+The [tests](../tests/test_protocol_integrations.py) use an MCP client
+and a simulated file picker. An old answer must leave a new proposal
+unchanged. When two answers arrive together, only one can apply.
+Cancelling a call must stop its progress messages.
 
 ### Check existing integrations
 
@@ -63,12 +46,15 @@ new reply formats. The [tool checks](../tests/test_mcp_descriptions.py)
 require descriptions and a decision about whether each tool can make
 changes. Existing apps can keep their Python drivers and leave forms off.
 
-## Limits
+## Tried and rejected
 
-The settings file covers local apps that can report their state and
-perform a repeatable action in one call. Use a Python driver for layout
-changes, generated IDs or jobs that must run only once. Restarting the
-example opens a fresh session. The app saves its own selection.
+We tested an eighth idea, a YAML driver for existing MCP tools. It
+required extra code in the independent app, ran more slowly and showed
+no consistent advantage in token use or correctness. See the
+[decision and conditions for reconsideration](../docs/design/protocol-review.md#why-we-rejected-the-yaml-driver)
+and the [measurements](../benchmarks/drivers/README.md).
+
+## Future work
 
 Publishing Clew checklists through ACP and testing the next version of
 ACP remain [future work](../docs/design/protocol-review.md#future-work-for-acp-v2).

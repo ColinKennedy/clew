@@ -6,13 +6,13 @@ from clew import ObservedState, Planner, PlanTools, PlanTracker, SearchIndex, lo
 from clew.session import Session
 from fakes import FakeDriver, FakeGapFiller
 
-DEMO = Path(__file__).parents[1] / "examples" / "mapped"
+SCENARIOS = Path(__file__).parent / "fixtures" / "file_picker"
 REQUEST = "open file in the file list"
 
 
 def file_tools() -> PlanTools:
     """Start a file picker that waits for approval before selecting a file."""
-    library = load_library(DEMO / "scenarios")
+    library = load_library(SCENARIOS)
     planner = Planner(library, SearchIndex.build(library))
     driver = FakeDriver(ObservedState(visible=frozenset({"file_list"})))
     tracker = PlanTracker(driver, library=planner.lib, stepwise=True)

@@ -1599,31 +1599,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--no-inline-refinement", action="store_true", help="disable inline refinement configuration",
     )
-    driver = parser.add_mutually_exclusive_group()
-    driver.add_argument("--driver", type=Path, help="Serve plans using a trusted local MCP app mapping.")
-    driver.add_argument("--check-driver", type=Path, help="Validate a mapping and read live state without taking actions.")
     args = parser.parse_args(argv)
     configure_from_env("clewkit-mcp")
-    if args.driver or args.check_driver:
-        from clew.mcp_driver import mapped_session
-        from clew.plugins import DriverError
-
-        if args.save_to or args.refinement_config:
-            parser.error("Mapped planning does not support authoring or refinement options.")
-        try:
-            with mapped_session(args.driver or args.check_driver) as tools:
-                if args.check_driver:
-                    print("Mapping valid. Read app state without running actions.")
-                    return
-                server: MCPServer[None] = _ClewServer(
-                    name="clewkit-planning", log_level="WARNING",
-                    instructions="Propose a plan and wait for user approval. " + wire.GUIDE,
-                )
-                register_planning(server, tools)
-                server.run("stdio")
-        except (DriverError, ValueError, OSError) as error:
-            parser.error(str(error))
-        return
     sink = folder_sink(args.save_to) if args.save_to else None
     refinement = Refinement.from_config(args.refinement_config) if args.refinement_config else None
     build_server(

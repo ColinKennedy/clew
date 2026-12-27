@@ -28,10 +28,8 @@ commands and animation timings belong to that app.
 
 ## What ships today
 
-- [Keep a Python driver or reuse existing MCP tools](../README.md#choose-how-clew-runs-a-step).
-  Compare [selection times and chat token counts](../../benchmarks/drivers/README.md).
-  See [how Clew checks the result](protocol-review.md#how-clew-checks-a-click)
-  and [how to test a failed click](../../plans/protocol-integrations.md#check-what-happens-when-something-goes-wrong).
+- [How Clew runs a step](../README.md#how-clew-runs-a-step) explains
+  how the app’s Python driver works with a chat agent.
 
 - [MCP plan subscriptions](../responses.md#subscribe-to-plan-changes-over-mcp)
   let clients watch the progress summary or the full plan separately.
@@ -265,6 +263,10 @@ a splitter or judge. It still required review.
 Revisit this when ACP v2 is final.
 
 ## Other design decisions
+
+[Why we rejected the YAML driver](protocol-review.md#why-we-rejected-the-yaml-driver)
+compares the integration work, [selection times and chat token counts](../../benchmarks/drivers/README.md)
+for two apps.
 
 [Returning to export settings](../progress.md#returning-to-export-settings)
 restores the host view while job state and execution progress stay live.
