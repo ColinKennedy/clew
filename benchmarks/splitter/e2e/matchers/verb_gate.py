@@ -14,7 +14,7 @@ from ._params import VERB_GATE
 
 class VerbGate(Matcher):
     name = "verb_gate"
-    DEFAULTS: ClassVar[dict] = dict(VERB_GATE)
+    DEFAULTS: ClassVar[dict[str, object]] = dict(VERB_GATE)
 
     def pick(self, intent: str) -> Pick:
         cands = self.core.candidates(intent, self.p)

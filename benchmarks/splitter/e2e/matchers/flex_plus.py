@@ -20,7 +20,7 @@ from __future__ import annotations
 from typing import ClassVar
 
 from . import flex as _flex
-from ._core import Pick, stem
+from ._core import Core, Parsed, Pick, StepInfo, parse_intent, stem
 from ._params import FLEX
 from .flex import Flex, _cover, _own_verb, id_relation, intent_ids, object_fit, with_id_candidates
 
@@ -42,15 +42,15 @@ PLUS = {
 
 class FlexPlus(Flex):
     name = "flex_plus"
-    DEFAULTS: ClassVar[dict] = dict(PLUS)
+    DEFAULTS: ClassVar[dict[str, object]] = dict(PLUS)
 
-    def __init__(self, core=None, **params):
+    def __init__(self, core: Core | None = None, **params: object) -> None:
         super().__init__(core, **params)
         self.memory: list[tuple[str, str, str]] = []  # (masked phrasing, verb, step ref)
 
     # -------------------------------------------------------------- signals
-    def _wn(self, verb: str, step) -> float:
-        cache = self.core.__dict__.setdefault("_wn_cache", {})
+    def _wn(self, verb: str, step: StepInfo) -> float:
+        cache = self.core._wn_cache
         key = (verb, step.ref)
         if key not in cache:
             from ..experiments import wn_scores
@@ -61,7 +61,7 @@ class FlexPlus(Flex):
                 cache[key] = {}
         return cache[key].get(self.p["wn_key"], 0.0)
 
-    def _level(self, parsed, step, intent):
+    def _level(self, parsed: Parsed, step: StepInfo, intent: str) -> tuple[int, float]:
         p, core = self.p, self.core
         lvl, fit = _flex.verb_level(core, parsed, step, p)
         if lvl == 2:
@@ -102,11 +102,11 @@ class FlexPlus(Flex):
                     break
         return lvl, fit
 
-    def _same_kind(self, step) -> set[str]:
+    def _same_kind(self, step: StepInfo) -> set[str]:
         """Steps whose verb class equals this step's (look steps share one, value-setting steps
         another)."""
         core = self.core
-        cache = core.__dict__.setdefault("_kind_cache", {})
+        cache = core._kind_cache
         got = cache.get(step.ref)
         if got is None:
             got = cache[step.ref] = {
@@ -121,11 +121,11 @@ class FlexPlus(Flex):
     # -------------------------------------------------------------- pick
     def pick(self, intent: str) -> Pick:
         core, p = self.core, self.p
-        parsed = _flex.parse_intent(intent)
+        parsed = parse_intent(intent)
         ids = intent_ids(intent)
         cands = with_id_candidates(core, intent, self._cands(intent))
         why = "no accepted step" if not cands else ""
-        best: dict[int, tuple] = {}
+        best: dict[int, tuple[tuple[float, float, bool, bool, float], str, float]] = {}
         for step, strength in cands:
             lvl, vf = self._level(parsed, step, intent)
             if lvl == 0:

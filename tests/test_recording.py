@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from pathlib import Path
 
 import pytest
@@ -15,7 +16,7 @@ from clew.writer import WriteError, write_scenario
 FIXTURES = Path(__file__).parent / "fixtures" / "ranking" / "scenarios"
 
 
-def _state(visible: set[str], facts: set[Fact] | None = None) -> ObservedState:
+def _state(visible: set[str], facts: Collection[Fact] | None = None) -> ObservedState:
     return ObservedState(visible=frozenset(visible), facts=frozenset(facts or ()))
 
 

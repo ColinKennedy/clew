@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from collections.abc import Sequence
 
 import pytest
@@ -5,7 +7,7 @@ import pytest
 from clew import Fact, ObservedState, Planner, SearchIndex, Step, Target
 from clew.evaluation import AgentRun, Case, evaluate
 from clew.model import Scenario
-from clew.run_scoring import ExpectedEnd, RunEvent, RunRecord, record_state
+from clew.run_scoring import ExpectedEnd, RunEvent, RunRecord, RunState, record_state
 from clew.turn_scoring import assess, reference_steps
 
 
@@ -21,7 +23,7 @@ END = ExpectedEnd(facts=STEP.results_in)
 
 
 def recorded(selected: Sequence[str]) -> RunRecord:
-    def state(value: str):
+    def state(value: str) -> RunState:
         return record_state(
             ObservedState(visible=frozenset({"shots"}), facts=frozenset({shot(value)}))
         )
@@ -52,7 +54,8 @@ def recorded(selected: Sequence[str]) -> RunRecord:
 @pytest.mark.parametrize("spams", [1, 10, 100])
 def test_duplicate_and_undo_cannot_earn_credit(spams: int) -> None:
     """Prevent duplicate and reversed actions from inflating scores."""
-    def score(*selected: str):
+
+    def score(*selected: str) -> dict[str, object]:
         return assess(recorded(selected), reference_steps([STEP]), ROUTE, ROUTE, END, ["shots"])
 
     clean = score("sh0010")
@@ -82,8 +85,10 @@ def test_transport_replay_and_linked_failure_count_once() -> None:
     record["turns"][0]["tools"] = [{"id": "tool-1", "name": "select", "status": "failed"}]
     report = assess(record, reference_steps([STEP]), ROUTE, ROUTE, END, ["shots"])
     assert report["points"] == 7
-    assert report["counts"]["failed"] == 1
-    assert report["counts"]["milestone"] == 1
+    counts = report["counts"]
+    assert isinstance(counts, dict)
+    assert counts["failed"] == 1
+    assert counts["milestone"] == 1
 
 
 def test_cue_only_click_can_be_valid_without_an_observed_change() -> None:
@@ -105,16 +110,18 @@ def test_review_after_attempts_and_only_receives_frozen_evidence() -> None:
     case = Case("pick", "Pick a shot", ("Pick a shot",), ROUTE, steps=(STEP,), end=END)
     calls = []
 
-    def agent(_case, hints):
+    def agent(_case: Case, hints: object) -> AgentRun:
         assert hints == []
         calls.append("agent")
         return AgentRun(ROUTE, record=recorded(["sh0010"]))
 
-    def judge(evidence):
+    def judge(evidence: dict[str, object]) -> dict[str, object]:
         assert calls[:2] == ["agent", "agent"]
         calls.append("judge")
         assert set(evidence) == {"record", "reference", "actual", "expected"}
-        evidence["reference"]["request"] = "changed"
+        reference = evidence["reference"]
+        assert isinstance(reference, dict)
+        reference["request"] = "changed"
         return {"fulfillment": 1, "efficiency": 0.8, "reason": "Reached target", "events": [0]}
 
     rows = evaluate([case], planner, agent=agent, repeats=2, cache_steps=False, route_judge=judge)
@@ -129,24 +136,48 @@ def test_structured_route_review_keeps_summary_and_explanation() -> None:
     planner = Planner(library, SearchIndex.build(library))
     case = Case("pick", "Pick a shot", ("Pick a shot",), ROUTE, steps=(STEP,), end=END)
 
-    def agent(_case, _hints):
+    def agent(_case: Case, _hints: object) -> AgentRun:
         return AgentRun(ROUTE, record=recorded(["sh0010"]))
 
     summary = "The agent selected the requested shot."
     explanation = "The selection is visible in the final state.\n\nOnly one action was needed."
-    responses = iter([
-        {"fulfillment": 1, "efficiency": 0.8, "summary": summary,
-         "explanation": explanation, "events": [0]},
-        {"abstain": True, "summary": "The final state is unavailable.", "explanation": explanation},
-        {"fulfillment": 1, "efficiency": 1, "summary": "First\nSecond", "explanation": explanation},
-    ])
+    responses = iter(
+        [
+            {
+                "fulfillment": 1,
+                "efficiency": 0.8,
+                "summary": summary,
+                "explanation": explanation,
+                "events": [0],
+            },
+            {
+                "abstain": True,
+                "summary": "The final state is unavailable.",
+                "explanation": explanation,
+            },
+            {
+                "fulfillment": 1,
+                "efficiency": 1,
+                "summary": "First\nSecond",
+                "explanation": explanation,
+            },
+        ]
+    )
     reviewed, abstained, invalid = evaluate(
-        [case], planner, agent=agent, repeats=3, cache_steps=False,
+        [case],
+        planner,
+        agent=agent,
+        repeats=3,
+        cache_steps=False,
         route_judge=lambda _evidence: next(responses),
     )
     assert reviewed["review"] == {
-        "fulfillment": 1, "efficiency": 0.8, "summary": summary,
-        "explanation": explanation, "reason": f"{summary}\n\n{explanation}", "events": [0],
+        "fulfillment": 1,
+        "efficiency": 0.8,
+        "summary": summary,
+        "explanation": explanation,
+        "reason": f"{summary}\n\n{explanation}",
+        "events": [0],
     }
     assert abstained["review"]["abstain"] is True
     assert invalid["review_error"] == "expected a single-line review summary"

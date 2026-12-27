@@ -1,10 +1,16 @@
 """Measure the selective splitter on the same 433 QML screens as classic."""
 
+from __future__ import annotations
+
 import argparse
 import csv
 import json
 from collections import Counter
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 from clew.local_llm import LocalLLM, OpenAICompatBackend
 
@@ -33,7 +39,7 @@ VARIANTS = {
 }
 
 
-def compare(path, files):
+def compare(path: Path, files: Sequence[Path]) -> None:
     """Check request identity and compare each completion to the original classic audit."""
     modes = ("filter", "guarded", "hybrid")
     runs = [
@@ -47,7 +53,8 @@ def compare(path, files):
         for mode, row in pair.items():
             key = "-".join(v for v in (row["group"], row["suite"], row["case"]) if v)
             if (
-                key != old["case"] or str(row["supported"]) != old["supported"]
+                key != old["case"]
+                or str(row["supported"]) != old["supported"]
                 or row["variant"] != mode
             ):
                 raise ValueError(f"Incompatible inputs for {mode} at {key}")
@@ -58,7 +65,7 @@ def compare(path, files):
     save_table(pairs, path, modes)
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--url")
@@ -79,7 +86,7 @@ def main():
     if model.stats["itemize_failed"]:
         raise SystemExit("The requested backend failed its warmup")
 
-    def calls(job):
+    def calls(job: str) -> int:
         return len(model.latency_ms[job])
 
     if args.delegated:
@@ -94,7 +101,8 @@ def main():
             splits, judgments = calls("itemize"), calls("judge")
             row = trial(case, reasoner=model, planner_class=VARIANTS[args.variant])
             row["variant"] = args.variant
-            row.update(splits=calls("itemize") - splits, judgments=calls("judge") - judgments)
+            row["splits"] = calls("itemize") - splits
+            row["judgments"] = calls("judge") - judgments
             row.setdefault("outcome", row["grade"])
             results.append(row)
             print(json.dumps(row, ensure_ascii=False), file=stream, flush=True)

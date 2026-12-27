@@ -1,5 +1,19 @@
 """Exercise the sibling app's data, phrase resolver and workflow without opening a window."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, cast
+
+from clew.model import Step
+from clew.planning import Planner
+from request_suite import Planners
+
+if TYPE_CHECKING:
+    from collections.abc import Collection, Iterator, Mapping, Sequence
+
+    from latency import UI, DataSnapshot, Job
+
+
 from dataclasses import replace
 from functools import partial
 from operator import itemgetter
@@ -7,7 +21,10 @@ from operator import itemgetter
 import pytest
 from benchmarks.host_fixture import HOST_ROOT, host_module
 
+from checks import record, records
 from clew import Fact, ObservedState, PlanStatus, PlanTools, PlanTracker, SlotFillResult
+from clew.plugins import Driver as DriverContract
+from clew.plugins import SlotFillRequest
 from clew.session import Session, Turn
 from request_suite import (
     FIXTURES,
@@ -32,7 +49,7 @@ REWRITES = [r for r in SUCCESSES if r["suite"] == "rewrites"]
 
 
 @pytest.fixture(scope="module")
-def app():
+def app() -> Iterator[tuple[object, Planners]]:
     with pytest.MonkeyPatch.context() as patch:
         patch.syspath_prepend(str(HOST_ROOT / "src"))
         DataService = host_module("data").DataService
@@ -47,7 +64,7 @@ def app():
         yield dataset, planners(FIXTURES / "scenarios", resolver)
 
 
-def prepare(dataset, state):
+def prepare(dataset: object, state: ObservedState) -> UI:
     DataService = host_module("data").DataService
     FakeClock = host_module("data").FakeClock
     TaskStatus = host_module("data").TaskStatus
@@ -70,10 +87,16 @@ def prepare(dataset, state):
         if "job" in args:
             ui.submit_job(args["status"] == "passed")
             clock.run_all()
-    return ui
+    return cast("UI", ui)
 
 
-def check_effects(ui, before, jobs, expected, actions):
+def check_effects(
+    ui: UI,
+    before: DataSnapshot,
+    jobs: Sequence[Job],
+    expected: Mapping[str, object],
+    actions: Collection[str],
+) -> None:
     TaskStatus = host_module("data").TaskStatus
 
     # Compare the entire mutable tables so that a second edit cannot pass unnoticed.
@@ -90,18 +113,18 @@ def check_effects(ui, before, jobs, expected, actions):
         ("send-task-for-review", TaskStatus.PENDING_REVIEW),
     ):
         if step in actions:
-            task = expected["selection"]["task"]
+            task = record(expected["selection"])["task"]
             wanted_tasks[task] = replace(wanted_tasks[task], status=status)
     assert after.tasks == wanted_tasks
     assert ui.playing == ("play-preview" in actions)
     wanted_jobs = [(job.target_id, job.will_pass) for job in jobs]
     for action in ("submit-review", "simulate-review-failure"):
         if action in actions:
-            wanted_jobs.append((expected["selection"]["shot"], action == "submit-review"))
+            wanted_jobs.append((record(expected["selection"])["shot"], action == "submit-review"))
     assert [(job.target_id, job.will_pass) for job in ui.jobs.jobs()] == wanted_jobs
 
 
-def check_screen(ui, observed, state, *, replay):
+def check_screen(ui: UI, observed: ObservedState, state: ObservedState, *, replay: bool) -> None:
     assert observed.selection == state.selection
     assert observed.visible == state.visible
     assert state.facts <= observed.facts
@@ -119,7 +142,7 @@ def check_screen(ui, observed, state, *, replay):
 
 
 @pytest.mark.parametrize("case", APP_SUCCESSES, ids=itemgetter("case"))
-def test_request_executes(app, case):
+def test_request_executes(app: tuple[object, Planners], case: dict[str, str]) -> None:
     """Execute the matched host route and verify the requested result."""
     UiDriver = host_module("integration.drivers").UiDriver
     call_workflow = host_module("integration.drivers").call_workflow
@@ -131,12 +154,18 @@ def test_request_executes(app, case):
     ui = prepare(dataset, state)
     executed = []
 
-    class Driver(UiDriver):
-        def execute(self, step):
-            executed.append(step.id)
-            super().execute(step)
+    class Driver:
+        def __init__(self) -> None:
+            self.delegate: DriverContract = UiDriver(partial(call_workflow, ui))
 
-    driver = Driver(partial(call_workflow, ui))
+        def execute(self, step: Step) -> None:
+            executed.append(step.id)
+            self.delegate.execute(step)
+
+        def observe(self) -> ObservedState:
+            return self.delegate.observe()
+
+    driver = Driver()
     check_screen(ui, driver.observe(), state, replay=case["suite"] == "replay")
     before, jobs = ui.data.snapshot(), ui.jobs.jobs()
     choice = Choice()
@@ -158,14 +187,16 @@ def test_request_executes(app, case):
 
 
 @pytest.mark.parametrize("case", REFUSALS, ids=itemgetter("case"))
-def test_request_stops_before_execution(app, case):
+def test_request_stops_before_execution(app: tuple[object, Planners], case: dict[str, str]) -> None:
     """Stop unsupported requests before the host performs any action."""
     _, engines = app
     check_refusal(engines.refusal, case["request"], initial(case))
 
 
 @pytest.mark.parametrize("case", SUPPORTED, ids=itemgetter("case"))
-def test_modifiers_stop_before_execution(app, case):
+def test_modifiers_stop_before_execution(
+    app: tuple[object, Planners], case: dict[str, str]
+) -> None:
     """Prevent unsupported qualifiers from being dropped during execution."""
     _, engines = app
     for unsafe in modifiers(case["request"]):
@@ -173,7 +204,9 @@ def test_modifiers_stop_before_execution(app, case):
 
 
 @pytest.mark.parametrize("case", REWRITES, ids=itemgetter("case"))
-def test_rewrite_resolves_with_app_records(app, case):
+def test_rewrite_resolves_with_app_records(
+    app: tuple[object, Planners], case: dict[str, str]
+) -> None:
     """Resolve rewritten requests against real application records."""
     _, engines = app
     expected = OUTCOMES[case["outcome"]]
@@ -183,14 +216,16 @@ def test_rewrite_resolves_with_app_records(app, case):
     check_steps(plan.steps, expected)
 
 
-def test_live_scenarios_open_latest_for_the_chosen_shot(app):
+def test_live_scenarios_open_latest_for_the_chosen_shot(
+    app: tuple[object, Planners],
+) -> None:
     """A host may also author the whole sentence and defer the shot until the list opens."""
     UiDriver = host_module("integration.drivers").UiDriver
     call_workflow = host_module("integration.drivers").call_workflow
     ResolvePhrase = host_module("integration.phrases").ResolvePhrase
 
     class LiveChoice(Choice):
-        def resolve_slots(self, request):
+        def resolve_slots(self, request: SlotFillRequest) -> SlotFillResult:
             assert request.slots == {"shot"}
             assert request.observed.selection["project"] == "ORBIT"
             self.calls.append("shot")
@@ -210,7 +245,9 @@ def test_live_scenarios_open_latest_for_the_chosen_shot(app):
     assert "version_preview" in driver.observe().visible
 
 
-def test_first_request_for_a_named_shots_latest_version_uses_the_right_record(app):
+def test_first_request_for_a_named_shots_latest_version_uses_the_right_record(
+    app: tuple[object, Planners],
+) -> None:
     """Open the named shot's latest version on the first request."""
     DataService = host_module("data").DataService
     UiDriver = host_module("integration.drivers").UiDriver
@@ -233,29 +270,39 @@ def test_first_request_for_a_named_shots_latest_version_uses_the_right_record(ap
             tools = PlanTools(Session(planner, tracker, UnexpectedAI()), response_version=1)
             for invalid in ("Bob's latest shot version", "sh9999's latest version"):
                 reply = tools.propose_plan("Open " + invalid)
-                assert not reply["covered"] and reply["gaps"][0]["needs_agent"]
-                assert "owner" in reply["guidance"] and ui.selection == state.selection
+                assert not reply["covered"] and records(reply["gaps"])[0]["needs_agent"]
+                assert "owner" in str(reply["guidance"]) and ui.selection == state.selection
             text = f"Open {shot.code}'s latest version"
             proposal = tools.propose_plan(text)
             assert proposal["covered"] and not proposal["gaps"] and ui.selection == state.selection
             tools.approve_plan()
             version = data.latest_shot_version(shot.id)
             assert version and ui.selection == {
-                "project": project.id, "shot": shot.id, "version": version.id,
+                "project": project.id,
+                "shot": shot.id,
+                "version": version.id,
             }
             assert "version_preview" in driver.observe().visible
 
 
-def run_numbered_shots(dataset, planner, project, codes, with_notes):
+def run_numbered_shots(
+    dataset: object, planner: Planner, project: str, codes: Sequence[str], with_notes: bool
+) -> None:
     UiDriver = host_module("integration.drivers").UiDriver
     call_workflow = host_module("integration.drivers").call_workflow
 
     ui = prepare(dataset, ObservedState(visible=frozenset({"project_picker"})))
     history = []
 
-    class Driver(UiDriver):
-        def execute(self, step):
-            super().execute(step)
+    class Driver:
+        def __init__(self) -> None:
+            self.delegate: DriverContract = UiDriver(partial(call_workflow, ui))
+
+        def observe(self) -> ObservedState:
+            return self.delegate.observe()
+
+        def execute(self, step: Step) -> None:
+            self.delegate.execute(step)
             history.append((step.id, ui.selection.get("shot"), ui.selection.get("version")))
             if step.id == "read-version-notes":
                 assert "notes" in self.observe().visible
@@ -264,7 +311,7 @@ def run_numbered_shots(dataset, planner, project, codes, with_notes):
                     (row["key"], row["label"]) for row in ui.rows("notes")
                 ]
 
-    driver = Driver(partial(call_workflow, ui))
+    driver = Driver()
     tools = PlanTools(
         Session(planner, PlanTracker(driver, library=planner.lib), UnexpectedAI()),
         response_version=1,
@@ -280,7 +327,7 @@ def run_numbered_shots(dataset, planner, project, codes, with_notes):
     proposal = tools.propose_plan(text)
     assert proposal["request"] == text and not proposal["gaps"] and not history, text
     tools.approve_plan()
-    expected = [("pick-project", None, None)]
+    expected: list[tuple[str, str | None, str | None]] = [("pick-project", None, None)]
     for code in codes:
         shot = f"{project}_{code}"
         expected.append(("pick-shot", shot, None))
@@ -294,7 +341,9 @@ def run_numbered_shots(dataset, planner, project, codes, with_notes):
 
 
 @pytest.mark.parametrize("with_notes", [False, True], ids=["shots", "notes"])
-def test_raw_numbered_shots_reach_the_app_without_chat_rewriting(app, with_notes):
+def test_raw_numbered_shots_reach_the_app_without_chat_rewriting(
+    app: tuple[object, Planners], with_notes: bool
+) -> None:
     """Resolve numeric shot references without relying on chat preprocessing."""
     DataService = host_module("data").DataService
     ResolvePhrase = host_module("integration.phrases").ResolvePhrase
@@ -303,7 +352,11 @@ def test_raw_numbered_shots_reach_the_app_without_chat_rewriting(app, with_notes
     data = DataService(dataset)
     planner = planners(HOST_ROOT / "scenarios", ResolvePhrase(data)).success
     run_numbered_shots(
-        dataset, planner, "ORBIT", ("sh0060", "sh0150", "sh0130", "sh0010"), with_notes,
+        dataset,
+        planner,
+        "ORBIT",
+        ("sh0060", "sh0150", "sh0130", "sh0010"),
+        with_notes,
     )
     # Rotate through every shot, including sh0040 whose literal example is
     # specific to ORBIT even though each project has a shot with that code.

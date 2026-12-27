@@ -8,6 +8,14 @@ occur only in the holdout are in simplify_gold_holdout.py (do not read that file
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TypedDict
+
+
+class Simplified(TypedDict):
+    verb: str
+    object: str
+    value: str
+    ids: list[str]
 
 
 @dataclass(frozen=True)
@@ -17,7 +25,7 @@ class Simple:
     value: str = ""
     ids: tuple[str, ...] = ()
 
-    def as_dict(self) -> dict:
+    def as_dict(self) -> Simplified:
         return {
             "verb": self.verb,
             "object": self.object,
@@ -33,7 +41,7 @@ def _g(
     obj: str = "",
     value: str = "",
     ids: tuple[str, ...] = (),
-):
+) -> None:
     assert key not in table, key
     table[key] = Simple(verb, obj, value, ids)
 
@@ -41,7 +49,9 @@ def _g(
 GOLD: dict[str, Simple] = {}
 
 
-def g(key, verb, obj="", value="", ids=()):
+def g(
+    key: str, verb: str, obj: str = "", value: str = "", ids: tuple[str, ...] | list[str] = ()
+) -> None:
     _g(GOLD, key, verb, obj, value, tuple(ids))
 
 

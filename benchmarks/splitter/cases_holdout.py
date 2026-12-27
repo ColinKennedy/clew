@@ -3,9 +3,9 @@
 
 from __future__ import annotations
 
-from .cases import Case, build
+from .cases import Case, CaseRow, build
 
-_ROWS: list[tuple] = [
+_ROWS: list[CaseRow] = [
     # tier 0
     (0, "Display the shot list", ["Display the shot list"]),
     (0, "Select the latest version", ["Select the latest version"]),

@@ -1,4 +1,5 @@
 """Join fresh QML results to the saved baseline by case name for diagnosis only."""
+from __future__ import annotations
 
 import json
 import sys
@@ -8,14 +9,14 @@ from pathlib import Path
 from .study import DIR
 
 
-def main():
+def main() -> None:
     # Only the archived control column is used to compare against the older system.
     controls = {
         row["case"]: row
         for row in map(json.loads, (DIR / "audit.jsonl").read_text(encoding="utf-8").splitlines())
         if row["group"] == "original"
     }
-    changes = Counter()
+    changes: Counter[tuple[str, str]] = Counter()
     with Path(sys.argv[2]).open("w", encoding="utf-8") as stream:
         for line in Path(sys.argv[1]).read_text(encoding="utf-8").splitlines():
             r = json.loads(line)

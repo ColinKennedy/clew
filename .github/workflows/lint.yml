@@ -22,7 +22,7 @@ jobs:
       - name: MCP tool and argument descriptions
         run: uv run --locked --extra mcp pytest --disable-plugin-autoload -q tests/test_mcp_descriptions.py
       - name: Type checking
-        run: uv run --locked --extra mcp mypy
+        run: uv run --locked --extra mcp mypy --strict
       - name: Public API (privata)
         run: uv run --locked privata
       - name: Unused code (deadcode)

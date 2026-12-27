@@ -1,5 +1,15 @@
 """Run the accuracy study. Read the separate paraphrases only with --holdout."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, TypedDict, cast
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator, Mapping, Sequence
+
+    from clew.evaluation import Case
+
+
 import argparse
 import json
 from collections import Counter
@@ -10,17 +20,54 @@ from pathlib import Path
 from fast_path_fixtures import study_cases, study_library
 
 from ..e2e.pipeline import load_set
-from .accuracy import METHODS, grade, paired, text_grade
+from .accuracy import METHODS, GradeRow, grade, paired, text_grade
 from .interpret import interpret
 from .phrase_groups import expand
 from .routes import MODES, index
-from .study import DIR, attempt, cases
+from .study import DIR, StudyRow, attempt, cases
 
 CORRECT = {"exact", "satisfied"}
 
 
-def summary(rows):
-    counts = {method: Counter(row[method] for row in rows) for method in METHODS}
+class AuditRow(TypedDict, total=False):
+    case: str
+    group: str
+    request: str
+    supported: bool
+    expected: tuple[str, ...] | tuple[tuple[str, ...], ...]
+    novel: bool
+    control: str
+    complete: str
+    without_questions: str
+    without_frames: str
+    without_notes: str
+    actual: list[str]
+    skipped: list[str]
+    issues: list[str]
+    added: list[list[str]]
+    answer: str
+    reply: object
+    shown: list[int] | None
+    task_status: str
+    jobs: list[object]
+    selection: dict[str, str]
+    stage: str
+
+
+class Summary(TypedDict):
+    total: int
+    supported: int
+    methods: dict[str, Counter[str]]
+    gained: int
+    lost: int
+    sign_test: float
+
+
+def summary(rows: Sequence[AuditRow]) -> Summary:
+    counts = {
+        method: Counter(cast(str, cast("Mapping[str, object]", row)[method]) for row in rows)
+        for method in METHODS
+    }
     supported = [row for row in rows if row["supported"]]
     changes = paired(
         [r["control"] in CORRECT for r in supported],
@@ -29,28 +76,47 @@ def summary(rows):
     return dict(total=len(rows), supported=len(supported), methods=counts, **changes)
 
 
-def done(s, method="complete"):
+def done(s: Summary, method: str = "complete") -> int:
     return sum(s["methods"][method][k] for k in CORRECT)
 
 
-def errors(s, method="complete"):
+def errors(s: Summary, method: str = "complete") -> int:
     return sum(s["methods"][method][k] for k in ("unsafe", "wrong"))
 
 
-def audit(row):
-    result = {k: row[k] for k in ("group", "case", "supported", "request", "expected")}
-    result.update({m: grade(row, m) for m in METHODS})
+def audit(row: StudyRow) -> AuditRow:
+    result: AuditRow = dict(
+        group=row["group"],
+        case=row["case"],
+        supported=row["supported"],
+        request=row["request"],
+        expected=row["expected"],
+    )
+    grade_row: GradeRow = dict(
+        supported=row["supported"],
+        expected=row["expected"],
+        decisions={
+            name: dict(plans=decision["plans"], runs=decision["runs"])
+            for name, decision in row["decisions"].items()
+        },
+    )
+    for method in METHODS:
+        cast("dict[str, object]", result)[method] = grade(grade_row, method)
     d = row["decisions"]["complete"]
     if not d["plans"]:
         result["stage"] = d["stage"]
         return result
     run = d["runs"][0]
     obs = run["observed"]
-    result.update(actual=run["actual"], skipped=run["skipped"], issues=run["issues"])
+    result["actual"] = run["actual"]
+    result["skipped"] = run["skipped"]
+    result["issues"] = run["issues"]
     if obs.get("added"):
         result["added"] = obs["added"]
     if d["answer"]:
-        result.update(answer=d["answer"], reply=run.get("reply"), shown=obs.get("shown"))
+        result["answer"] = d["answer"]
+        result["reply"] = run.get("reply")
+        result["shown"] = obs.get("shown")
     if obs.get("task_status"):
         result["task_status"] = obs["task_status"]
     if obs.get("jobs"):
@@ -59,19 +125,21 @@ def audit(row):
     return result
 
 
-def predict(text, entries, refs, method):
+def predict(
+    text: str, entries: dict[str, dict[str, int]], refs: dict[str, str], method: str
+) -> list[str]:
     """Interpret the complete request, without providing the reference split or screen."""
     clauses, _ = interpret(text, entries, METHODS[method])
     return [refs[max(options, key=lambda goal: goal.strength).name] for options in clauses]
 
 
-def text_cases(jobs, name):
+def text_cases(jobs: Sequence[tuple[str, Case]], name: str) -> Iterator[AuditRow]:
     lib = study_library()
     refs = {k[1]: "/".join(k) for k in lib.steps}
     assert len(refs) == len(lib.steps)
     entries = expand(index(lib, *MODES["both"]), edits=True)
 
-    def norm(text):
+    def norm(text: str) -> str:
         return " ".join(text.casefold().split()).rstrip(".?!")
 
     known = {norm(case.request) for _, case in jobs}
@@ -79,24 +147,26 @@ def text_cases(jobs, name):
         known.update(norm(c.text) for c in load_set(dev))
     for case in load_set(name):
         predictions = {m: predict(case.text, entries, refs, m) for m in METHODS}
-        yield dict(
+        record: AuditRow = dict(
             case=case.id,
             request=case.text,
             supported=bool(case.accept) and all(case.accept),
             expected=case.accept,
             novel=norm(case.text) not in known,
             actual=predictions["complete"],
-            **{m: text_grade(steps, case.accept) for m, steps in predictions.items()},
         )
+        for method, steps in predictions.items():
+            cast("dict[str, object]", record)[method] = text_grade(steps, case.accept)
+        yield record
 
 
-def save(path, rows):
+def save(path: Path, rows: Sequence[AuditRow]) -> None:
     with path.open("w", encoding="utf-8") as stream:
         for r in rows:
             print(json.dumps(r, ensure_ascii=False), file=stream)
 
 
-def replay(output, jobs, workers):
+def replay(output: Path, jobs: list[tuple[str, Case]], workers: int) -> Iterator[AuditRow]:
     with (
         ProcessPoolExecutor(workers) as pool,
         (output / "accuracy-raw.jsonl").open("w", encoding="utf-8") as stream,
@@ -108,7 +178,7 @@ def replay(output, jobs, workers):
             yield audit(row)
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--workers", type=int, default=3)
@@ -172,8 +242,9 @@ def main():
             s["lost"],
         )
     print(checks)
-    results["checks"] = checks
-    (output / "accuracy-summary.json").write_text(json.dumps(results, indent=2) + "\n")
+    output_results: dict[str, object] = dict(results)
+    output_results["checks"] = checks
+    (output / "accuracy-summary.json").write_text(json.dumps(output_results, indent=2) + "\n")
     if not all(checks.values()):
         raise SystemExit("Accuracy checks failed. See the audit before drawing conclusions.")
 

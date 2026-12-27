@@ -8,7 +8,9 @@ from .simplify_gold import Simple
 HOLDOUT_GOLD: dict[str, Simple] = {}
 
 
-def g(key, verb, obj="", value="", ids=()):
+def g(
+    key: str, verb: str, obj: str = "", value: str = "", ids: tuple[str, ...] | list[str] = ()
+) -> None:
     assert key not in HOLDOUT_GOLD, key
     HOLDOUT_GOLD[key] = Simple(verb, obj, value, tuple(ids))
 

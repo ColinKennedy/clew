@@ -1,8 +1,23 @@
 """Resume an existing workflow on a fresh worker and check the next user action."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Protocol
+
+from checks import present, record, records
+from test_durable_plans import Backend
+
+if TYPE_CHECKING:
+    from mcp.server import MCPServer
+
+    from clew.index import SearchIndex
+    from clew.persistence import SQLitePlanStore
+
+
 import asyncio
 from dataclasses import replace
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -16,6 +31,7 @@ from clew import (
     StepReceipt,
     ToolFailure,
 )
+from clew.planning import Planner
 from clew.session import Session, Turn
 from fakes import FakeDriver, FakeGapFiller
 from test_durable_plans import CHAT, durable_book, fresh
@@ -24,14 +40,31 @@ from test_external_waits import SAVED
 from test_plan_review import INTENTS, START, chain_plan, make_planner
 from test_plan_review import index as index
 from test_plan_review import library as library
-from test_plan_views import Views
 from test_repeat_guard import SUBMIT, Jobs, plan
 from test_short_plan_auto_run import CONFIRM, OPEN, OPENED
 
 
+def fake_driver(session: Session) -> FakeDriver:
+    driver = session.tracker.driver
+    assert isinstance(driver, FakeDriver)
+    return driver
+
+
+def fake_filler(session: Session) -> FakeGapFiller:
+    filler = session.filler
+    assert isinstance(filler, FakeGapFiller)
+    return filler
+
+
+class Review(Protocol):
+    def __call__(self, *, defaults: bool = False) -> Session: ...
+
+
 @pytest.fixture
-def review(store, library, index):
-    def open_review(*, defaults=False):
+def review(
+    store: SQLitePlanStore | Backend, library: dict[str, Scenario], index: SearchIndex
+) -> Review:
+    def open_review(*, defaults: bool = False) -> Session:
         planner = make_planner(library, index, itemizer=SimpleNamespace(itemize=lambda _: INTENTS))
         driver = FakeDriver(START)
         return Session(
@@ -46,36 +79,36 @@ def review(store, library, index):
     return open_review
 
 
-def test_missing_values_can_be_bound_after_restart(review):
+def test_missing_values_can_be_bound_after_restart(review: Review) -> None:
     """Allow the user to supply missing values after reopening a plan."""
     initial = review().propose("go")
     assert "shot" in initial.unbound
     worker = review()
-    assert worker.proposal.unbound == initial.unbound
+    assert present(worker.proposal).unbound == initial.unbound
     worker.bind({"shot": "sh0099", "project": "ORBIT"})
     restored = review()
-    assert restored.proposal.bindings["shot"] == "sh0099"
-    assert "shot" not in restored.proposal.unbound
-    assert not restored.tracker.driver.executed
+    assert present(restored.proposal).bindings["shot"] == "sh0099"
+    assert "shot" not in present(restored.proposal).unbound
+    assert not fake_driver(restored).executed
     restored.approve()
-    assert restored.tracker.driver.executed
+    assert fake_driver(restored).executed
 
 
-def test_example_and_explicit_values_stay_distinct_after_revision(review):
+def test_example_and_explicit_values_stay_distinct_after_revision(review: Review) -> None:
     """Keep user choices distinct from example defaults across revisions."""
     first = review(defaults=True).propose("go", {"shot": "sh0099"})
     assert "project" in first.defaults
     changed = review().revise([len(first.plan.steps) - 1], note="no")
     restored = review().proposal
-    assert restored.revision == changed.revision == 1
-    assert restored.bindings["shot"] == "sh0099"
-    assert "shot" not in restored.defaults
-    assert "project" in restored.defaults
-    assert restored.plan.rejections == changed.plan.rejections
-    assert restored.plan.rejections
+    assert present(restored).revision == changed.revision == 1
+    assert present(restored).bindings["shot"] == "sh0099"
+    assert "shot" not in present(restored).defaults
+    assert "project" in present(restored).defaults
+    assert present(restored).plan.rejections == changed.plan.rejections
+    assert present(restored).plan.rejections
 
 
-def test_pending_correction_blocks_approval_until_repaired(review):
+def test_pending_correction_blocks_approval_until_repaired(review: Review) -> None:
     """Block approval of a reopened plan with an unresolved correction."""
     first = review().propose("go")
     rejected = [i for i, step in enumerate(first.plan.steps, 1) if 2 in step.intent_indices]
@@ -84,14 +117,15 @@ def test_pending_correction_blocks_approval_until_repaired(review):
     worker = review()
     with pytest.raises(ValueError, match="pending correction"):
         worker.approve()
-    assert not worker.tracker.driver.executed
+    assert not fake_driver(worker).executed
     PlanTools(worker).revise_plan(rejected, note, [*INTENTS[:2], "open the task list"])
-    assert review().proposal.revision == first.revision + 1
+    assert present(review().proposal).revision == first.revision + 1
 
 
-def test_discard_revision_recovers_parent_progress(store):
+def test_discard_revision_recovers_parent_progress(store: SQLitePlanStore | Backend) -> None:
     """Restore the parent's progress when discarding a saved revision."""
-    def reopen():
+
+    def reopen() -> PlanTools:
         return fresh(store, steps=(OPEN, CONFIRM))
 
     tools = reopen()
@@ -100,12 +134,12 @@ def test_discard_revision_recovers_parent_progress(store):
     tools.propose_plan("open project then confirm project")
     tools.approve_plan(run_through=False)
     tools.advance_plan()
-    parent = tools.show_plan()["plan"]
+    parent = record(tools.show_plan()["plan"])
     assert parent["current_step"] == 2
     tools.revise_plan([])
     assert reopen().session.proposal
     reopen().discard_plan()
-    resumed = reopen().show_plan()["plan"]
+    resumed = record(reopen().show_plan()["plan"])
     assert resumed["status"] == "paused"
     assert resumed["revision"] == parent["revision"]
     assert resumed["steps"][0]["id"] == parent["steps"][0]["id"]
@@ -113,7 +147,9 @@ def test_discard_revision_recovers_parent_progress(store):
 
 
 @pytest.mark.parametrize("limit, count, expected", [(0, 1, 0), (1, 1, 1), (1, 2, 0), (2, 2, 2)])
-def test_auto_run_limit_survives_until_next_request(store, limit, count, expected):
+def test_auto_run_limit_survives_until_next_request(
+    store: SQLitePlanStore | Backend, limit: int, count: int, expected: int
+) -> None:
     """Keep the automatic execution limit until a new request begins."""
     inspect = Step(
         "inspect",
@@ -125,24 +161,24 @@ def test_auto_run_limit_survives_until_next_request(store, limit, count, expecte
     request = "open project" if count == 1 else "open project then inspect project"
     fresh(store, steps=steps).configure_auto_run(limit)
     worker = fresh(store, steps=steps)
-    result = worker.propose_plan(request)["plan"]
+    result = record(worker.propose_plan(request)["plan"])
     assert len(result["steps"]) == count
-    assert len(worker.session.tracker.driver.executed) == expected
+    assert len(fake_driver(worker.session).executed) == expected
     assert result["phase"] == ("running" if expected else "proposal")
     restored = fresh(store, steps=steps)
     assert restored.show_plan()["plan"] == result
-    assert not restored.session.tracker.driver.executed
+    assert not fake_driver(restored.session).executed
 
 
-def test_repair_keeps_original_occurrences(store):
+def test_repair_keeps_original_occurrences(store: SQLitePlanStore | Backend) -> None:
     """Preserve step identities when repairing a reopened plan."""
     route = chain_plan()
-    library = {"chain": Scenario("chain", tuple(s.step for s in route.steps))}
+    library = {"chain": Scenario("chain", tuple(present(s.step) for s in route.steps))}
 
-    def reopen():
+    def reopen() -> Session:
         driver = FakeDriver()
         return Session(
-            SimpleNamespace(),
+            Mock(spec=Planner),
             PlanTracker(driver, library=library, stepwise=True),
             FakeGapFiller(driver),
             store=store,
@@ -151,43 +187,72 @@ def test_repair_keeps_original_occurrences(store):
 
     before = reopen()
     before.start_plan(route)
-    next_id = before.state.steps[1].planned.occurrence_id
+    next_id = present(before.state).steps[1].planned.occurrence_id
     before.advance()
     before.turn(Turn.DETOUR)
     worker = reopen()
     worker.turn(Turn.RESUME)
-    assert worker.state.path[:2] == ["chain/sa", "chain/sa"]
-    assert not worker.tracker.driver.executed
+    assert present(worker.state).path[:2] == ["chain/sa", "chain/sa"]
+    assert not fake_driver(worker).executed
     restored = reopen()
-    assert restored.state.steps[2].planned.occurrence_id == next_id
+    assert present(restored.state).steps[2].planned.occurrence_id == next_id
     restored.advance()
     restored.advance()
-    assert [s.id for s in restored.tracker.driver.executed] == ["sa", "sb"]
+    assert [s.id for s in fake_driver(restored).executed] == ["sa", "sb"]
 
 
-def test_jump_after_detour_fills_only_missing_prerequisite(store):
+def test_jump_after_detour_fills_only_missing_prerequisite(
+    store: SQLitePlanStore | Backend,
+) -> None:
     """Repair only the missing prerequisite after a detour and jump."""
     before = fresh(store).session
     before.start_plan(chain_plan())
     before.turn(Turn.DETOUR)
     worker = fresh(store).session
     worker.jump_to(3)
-    assert [call[0] for call in worker.filler.calls] == [frozenset({Fact.of("c")})]
-    assert [s.id for s in worker.tracker.driver.executed] == ["sd"]
-    assert fresh(store).session.state.status == "done"
+    assert [call[0] for call in fake_filler(worker).calls] == [frozenset({Fact.of("c")})]
+    assert [s.id for s in fake_driver(worker).executed] == ["sd"]
+    assert present(fresh(store).session.state).status == "done"
 
 
-class SavedViews(Views):
-    def capture(self):
+class SavedViews:
+    def __init__(self) -> None:
+        self.current: object = "start"
+        self.saved: dict[str, object] = {}
+        self.pinned = False
+        self.count = 0
+
+    def current_view(self) -> object:
+        return self.current
+
+    def capture_view(self) -> str:
+        self.count += 1
+        handle = f"private-{self.count}"
+        self.saved[handle] = self.current
+        return handle
+
+    def restore_view(self, handle: str) -> None:
+        if self.pinned:
+            raise ValueError("View is pinned")
+        if handle not in self.saved:
+            raise ValueError("Expired view")
+        self.current = self.saved[handle]
+
+    def release_view(self, handle: str) -> None:
+        del self.saved[handle]
+
+    def capture(self) -> dict[str, object]:
         return {"views": dict(self.saved), "count": self.count}
 
-    def reopen(self, data):
+    def reopen(self, data: dict[str, object]) -> None:
         if data:
-            self.saved = data["views"]
-            self.count = data["count"]
+            self.saved = record(data["views"])
+            count = data["count"]
+            assert isinstance(count, int)
+            self.count = count
 
 
-def test_previous_view_respects_current_pin(store):
+def test_previous_view_respects_current_pin(store: SQLitePlanStore | Backend) -> None:
     """Honor current locks when restoring a saved view."""
     original = SavedViews()
     original.current = {"selected": "sh0030", "collapsed": ["notes"]}
@@ -201,14 +266,15 @@ def test_previous_view_respects_current_pin(store):
     assert restored.current == "start"
     restored.pinned = False
     worker.restore_plan_view(0)
-    assert restored.current == original.current
-    assert not worker.session.tracker.driver.executed
+    assert restored.current_view() == original.current
+    assert not fake_driver(worker.session).executed
 
 
-def test_preview_survives_reopen_without_running_step(store):
+def test_preview_survives_reopen_without_running_step(store: SQLitePlanStore | Backend) -> None:
     """Reopen a preview without executing the previewed action."""
-    def reopen(views):
-        def preview(step):
+
+    def reopen(views: SavedViews) -> PlanTools:
+        def preview(step: Step) -> None:
             views.current = f"preview {step.id}"
 
         return fresh(
@@ -230,19 +296,19 @@ def test_preview_survives_reopen_without_running_step(store):
     worker = reopen(views)
     worker.restore_step_view(1)
     assert views.current == original.current
-    assert not worker.session.tracker.driver.executed
+    assert not fake_driver(worker.session).executed
 
 
-def repeat_decision(store):
+def repeat_decision(store: SQLitePlanStore | Backend) -> tuple[str, str]:
     driver = Jobs()
     session = fresh(store, driver).session
     session.start_plan(plan(SUBMIT), {"shot": "sh10"})
     session.jump_to(0)
     assert len(driver.executed) == 1
-    return session.state.question_id, driver.executed[0].attempt_id
+    return present(present(session.state).question_id), present(driver.executed[0].attempt_id)
 
 
-def test_reopened_consent_cannot_submit_changed_input(store):
+def test_reopened_consent_cannot_submit_changed_input(store: SQLitePlanStore | Backend) -> None:
     """Reject saved permission to repeat when inputs have changed."""
     question, _ = repeat_decision(store)
     session = fresh(store, Jobs()).session
@@ -250,55 +316,59 @@ def test_reopened_consent_cannot_submit_changed_input(store):
     worker = fresh(store, Jobs()).session
     with pytest.raises(ValueError, match="changed"):
         worker.answer(True, question_id=question)
-    assert not worker.tracker.driver.executed
+    assert not fake_driver(worker).executed
 
 
-def test_receipt_arriving_while_closed_prevents_repeat(store):
+def test_receipt_arriving_while_closed_prevents_repeat(store: SQLitePlanStore | Backend) -> None:
     """Use receipts received while closed to avoid duplicate submissions."""
     question, attempt = repeat_decision(store)
     service = Jobs()
     service.receipt = StepReceipt(attempt, {"shot": "sh10"}, frozenset())
     worker = fresh(store, service).session
-    assert worker.state.question_id == question
+    assert present(worker.state).question_id == question
     worker.answer(True, question_id=question)
     assert not service.executed
     persisted = fresh(store, Jobs()).session.state
-    assert persisted.status == "done"
-    assert persisted.attempts[0]["id"] == attempt
+    assert present(persisted).status == "done"
+    assert present(persisted).attempts[0]["id"] == attempt
 
 
 @pytest.mark.parametrize(
     "event", [Fact.of("failed", job="texture"), Fact.of("finished", job="other")]
 )
-def test_wrong_job_or_failure_never_releases_wait(store, event):
+def test_wrong_job_or_failure_never_releases_wait(
+    store: SQLitePlanStore | Backend, event: Fact
+) -> None:
     """Keep waiting when the reported job failed or has a different ID."""
     initial = fresh(store).session
     initial.start_plan(plan(Step("inspect", requires=frozenset({SAVED}))))
     worker = fresh(store).session
     worker.reconcile(ObservedState(facts=frozenset({event})))
-    assert fresh(store).session.state.status == "waiting"
+    assert present(fresh(store).session.state).status == "waiting"
     worker.reconcile(ObservedState(facts=frozenset({SAVED})))
-    assert fresh(store).session.state.question.kind == "resume_offer"
-    assert not worker.tracker.driver.executed
+    assert present(present(fresh(store).session.state).question).kind == "resume_offer"
+    assert not fake_driver(worker).executed
 
 
-def test_rejected_revision_keeps_its_diagnostic(review):
+def test_rejected_revision_keeps_its_diagnostic(review: Review) -> None:
     """Restore the explanation for rejecting a revision."""
     initial = review().propose("go")
     rejected = [i for i, step in enumerate(initial.plan.steps, 1) if 2 in step.intent_indices]
     replacement = "synchronize the quantum toaster"
     tools = PlanTools(review())
     tools.revise_plan(rejected, replacement, [*INTENTS[:2], replacement])
-    expected = tools.show_plan()["issues"]
+    expected = records(tools.show_plan()["issues"])
     assert expected[0]["details"]["intent"] == replacement
     assert any(issue["code"] == "partial_coverage" for issue in expected)
     worker = PlanTools(review())
     assert worker.show_plan()["issues"] == expected
     assert worker.plan_status()["issues"] == expected
-    assert not worker.session.tracker.driver.executed
+    assert not fake_driver(worker.session).executed
 
 
-def test_mcp_reconnect_reads_current_progress_without_replaying_events(store):
+def test_mcp_reconnect_reads_current_progress_without_replaying_events(
+    store: SQLitePlanStore | Backend,
+) -> None:
     """Read current progress on MCP reconnect without replaying old events."""
     pytest.importorskip("mcp")
     from mcp.client import Client
@@ -309,35 +379,36 @@ def test_mcp_reconnect_reads_current_progress_without_replaying_events(store):
 
     service = FakeDriver()
 
-    def worker():
+    def worker() -> PlanTools:
         return fresh(store, service, steps=(OPEN, CONFIRM))
 
     tools = worker()
     tools.session.tracker.stepwise = True
     tools.configure_auto_run(0)
-    proposal = tools.propose_plan("open project then confirm project")["plan"]
+    proposal = record(tools.propose_plan("open project then confirm project")["plan"])
 
-    async def snapshot():
+    async def snapshot() -> dict[str, object]:
         server = build_server(AuthoringTools(), plan=worker())
         async with Client(server) as client:
             full = await read(client, CURRENT)
             compact = await read(client, STATUS)
-            assert full["plan"]["id"] == compact["plan"]["id"] == proposal["id"]
-            assert full["plan"]["current_step"] == compact["plan"]["current_step"]
+            full_plan, compact_plan = record(full["plan"]), record(compact["plan"])
+            assert full_plan["id"] == compact_plan["id"] == proposal["id"]
+            assert full_plan["current_step"] == compact_plan["current_step"]
             assert not full["events"] and not compact["events"]
-            return full["plan"]
+            return record(full["plan"])
 
     assert asyncio.run(snapshot()) == proposal
     another = worker()
     another.approve_plan(run_through=False)
     another.advance_plan()
-    saved = store.load(CHAT).token
+    saved = present(store.load(CHAT)).token
     assert asyncio.run(snapshot())["current_step"] == 2
-    assert store.load(CHAT).token == saved
+    assert present(store.load(CHAT)).token == saved
     assert len(service.executed) == 1
 
 
-def test_mcp_resubscribe_after_missing_a_change(store):
+def test_mcp_resubscribe_after_missing_a_change(store: SQLitePlanStore | Backend) -> None:
     """Recover missed changes when an MCP client subscribes again."""
     pytest.importorskip("mcp")
     from mcp.client import Client
@@ -349,17 +420,17 @@ def test_mcp_resubscribe_after_missing_a_change(store):
     uri = "clew://plans/versions"
     service = FakeDriver()
     writer = durable_book(store, service)
-    pid = writer.propose("open project")["plan"]["id"]
+    pid = record(writer.propose("open project")["plan"])["id"]
 
-    def launch():
-        server = MCPServer("worker")
+    def launch() -> MCPServer[None]:
+        server: MCPServer[None] = MCPServer("worker")
         register_book(server, durable_book(store, service))
         return server
 
-    async def reconnect():
+    async def reconnect() -> None:
         async with Client(launch()) as client:
             previous = await read(client, uri)
-        question = writer.open(pid).continue_at_step(1)["plan"]["question"]
+        question = record(writer.open(pid).continue_at_step(1)["plan"])["question"]
         async with (
             Client(launch()) as client,
             client.listen(resource_subscriptions=[uri]) as updates,

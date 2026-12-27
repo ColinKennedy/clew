@@ -1,33 +1,41 @@
 """Check a ranked fallback against the actions the user actually requested."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from benchmarks.splitter.generalization.selective import HybridPlanner
+
+    from clew.model import ObservedState, Step
+    from clew.planning import Plan, PlannedStep, Planner
+
+
 from clew import PhraseMatch
+from clew._phrase_text import OPEN as _OPEN
+from clew._phrase_text import PROTECTED as _PROTECTED
+from clew._phrase_text import READ as _READ
+from clew._phrase_text import literals as _literals
+from clew._phrase_text import normal as _normal
+from clew._phrase_text import read_only as _read_only
+from clew._phrase_text import tokens as _tokens
 from clew.index import tokenize
-from clew.phrases import (
-    _OPEN,
-    _PARTICLES,
-    _PROTECTED,
-    _READ,
-    _literals,
-    _normal,
-    _read_only,
-    _tokens,
-    split_clauses,
-)
+from clew.phrases import _PARTICLES, split_clauses
 
 from .selective import trim
 
 _SCOPE = set(tokenize(" ".join(_PROTECTED)))
 
 
-def _vocabulary(step):
+def _vocabulary(step: Step) -> set[str]:
     return set(tokenize(" ".join((*step.phrases, step.action or "", step.look or ""))))
 
 
-def _head(text):
+def _head(text: str) -> set[str]:
     return set(tokenize(text.split()[0]))
 
 
-def _typo(word, other):
+def _typo(word: str, other: str) -> bool:
     """An extra letter, substitution or transposition in a descriptive word."""
     if len(word) != len(other):
         return any(word[:i] + word[i + 1 :] == other for i in range(len(word)))
@@ -39,7 +47,7 @@ def _typo(word, other):
     )
 
 
-def _minor_typo(clause, extra, step):
+def _minor_typo(clause: str, extra: set[str], step: Step) -> bool:
     if len(extra) != 1:
         return False
     raw = [w for w in clause.casefold().split() if extra.intersection(tokenize(w))]
@@ -53,7 +61,7 @@ def _minor_typo(clause, extra, step):
     )
 
 
-def _supports(planner, step, clause, words):
+def _supports(planner: Planner, step: Step, clause: str, words: set[str]) -> bool:
     """A matching object alone cannot authorize a different operation or scope."""
     vocabulary = _vocabulary(step)
     shared = words & vocabulary
@@ -131,27 +139,32 @@ def _supports(planner, step, clause, words):
     return False
 
 
-def _specific(planner, clause, steps):
+def _specific(
+    planner: HybridPlanner | Planner, clause: str, steps: list[PlannedStep]
+) -> PhraseMatch | None:
     """Prefer the requested result over executing an entire scenario."""
     words = set(tokenize(clause))
     candidates = [s for s in steps if s.step and _supports(planner, s.step, clause, words)]
     if len(candidates) != 1:
         return None
     target = candidates[0]
+    assert target.step is not None
     literals = tuple(w for w in _literals(_tokens(clause)) if tokenize(w))
     # Never supply slots or identifiers from a different example.
     # A single step can act on the selected or the latest version. The
     # resolver uses the chosen example to decide which record to open.
     scope = (set(clause.casefold().split()) & _PROTECTED) - {"a", "an", "the", "all", "that"}
     examples = [
-        phrase for phrase in target.step.phrases
-        if "<" not in phrase and _literals(phrase.split()) == literals
+        phrase
+        for phrase in target.step.phrases
+        if "<" not in phrase
+        and _literals(phrase.split()) == literals
         and scope.issubset(phrase.casefold().split())
     ]
     if not examples:
         return None
 
-    def score(phrase):
+    def score(phrase: str) -> tuple[int, int]:
         terms = set(tokenize(phrase))
         return len(words & terms), -len(terms - words)
 
@@ -161,12 +174,23 @@ def _specific(planner, clause, steps):
     return PhraseMatch(target.ref, clause, _normal(phrase), {})
 
 
-def check_actions(planner, request, state, plan, *, trace=False):
+def check_actions(
+    planner: HybridPlanner | Planner,
+    request: str,
+    state: ObservedState,
+    plan: Plan,
+    *,
+    trace: bool = False,
+) -> Plan:
     """Keep one result per clause and recheck prerequisites using the actual screen."""
     clauses = split_clauses(" ".join(trim(_tokens(request.strip().rstrip(".?!")))))
     if plan.gaps or plan.requires_review:
         return plan
-    if len(plan.steps) == 1 and plan.steps[0].step.slots & planner.text_slots:
+    if (
+        len(plan.steps) == 1
+        and plan.steps[0].step
+        and plan.steps[0].step.slots & planner.text_slots
+    ):
         # A compressed request can omit an article. Require the ordinary
         # matcher and host to validate the complete wording and text slot.
         if len(clauses) == 1 and planner._phrases:

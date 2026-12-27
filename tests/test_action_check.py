@@ -1,5 +1,15 @@
 """Offline action checks for whole-scenario matches that contain extra work."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Unpack
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator
+
+    from benchmarks.splitter.generalization.selective import HybridPlanner, PlanningOptions
+
+
 import csv
 from pathlib import Path
 
@@ -28,20 +38,24 @@ BENCHMARKS = Path(__file__).resolve().parents[1] / "benchmarks"
 
 
 @pytest.fixture(scope="module")
-def check():
+def check() -> Iterator[Callable[[Planner, str, ObservedState, Plan], Plan]]:
     with pytest.MonkeyPatch.context() as patch:
         patch.syspath_prepend(str(BENCHMARKS))
-        from splitter.generalization.action_check import check_actions
+        from benchmarks.splitter.generalization.action_check import check_actions
 
         yield check_actions
 
 
 @pytest.fixture(scope="module")
-def checked(check):
-    from splitter.generalization.selective import HybridPlanner
+def checked(
+    check: Callable[[Planner, str, ObservedState, Plan], Plan],
+) -> Callable[[dict[str, str], Recorded | SplitRecorder], Plan]:
+    from benchmarks.splitter.generalization.selective import HybridPlanner
 
     class Checked(HybridPlanner):
-        def fallback(self, request, state, **kwargs):
+        def fallback(
+            self, request: str, state: ObservedState, **kwargs: Unpack[PlanningOptions]
+        ) -> Plan | None:
             plan = super().fallback(request, state, **kwargs)
             if plan and self.allows(request, plan):
                 return check(self, request, state, plan)
@@ -50,9 +64,13 @@ def checked(check):
     lib = load_library(FIXTURES / "scenarios")
     index = SearchIndex.build(lib)
 
-    def run(case, reasoner):
+    def run(case: dict[str, str], reasoner: Recorded | SplitRecorder) -> Plan:
         planner = Checked(
-            lib, index, itemizer=reasoner, judge=reasoner, resolve_phrase=resolve,
+            lib,
+            index,
+            itemizer=reasoner,
+            judge=reasoner,
+            resolve_phrase=resolve,
             text_slots=("body",),
         )
         return planner.plan_request(case["request"], initial(case))
@@ -74,7 +92,13 @@ def checked(check):
         (79, [START[0], START[-1]], ["go to the animation task", "set it to in progress"], 0),
     ],
 )
-def test_keep_the_nine_successes_without_reselecting(checked, number, path, intents, choice):
+def test_keep_the_nine_successes_without_reselecting(
+    checked: Callable[[dict[str, str], Recorded | SplitRecorder], Plan],
+    number: int,
+    path: list[str],
+    intents: list[str] | None,
+    choice: int | None,
+) -> None:
     """Preserve the nine known successes without repeating a selection."""
     case = REPLAY[f"archive-ph0_{number:03}"]
     model = Recorded(case["request"], intents, choice)
@@ -83,7 +107,9 @@ def test_keep_the_nine_successes_without_reselecting(checked, number, path, inte
     assert model.intents is None and model.choice is None
 
 
-def test_decline_previous_unsupported_suggestions(checked):
+def test_decline_previous_unsupported_suggestions(
+    checked: Callable[[dict[str, str], Recorded | SplitRecorder], Plan],
+) -> None:
     """Keep previously rejected suggestions from becoming executable."""
     source = BENCHMARKS / "splitter" / "generalization" / "selective-audit.tsv"
     with source.open(encoding="utf-8", newline="") as stream:
@@ -115,13 +141,17 @@ def test_decline_previous_unsupported_suggestions(checked):
         ("submit review job lighting", ["GAP"]),
     ],
 )
-def test_short_requests_preserve_scope_and_outcome(checked, text, path):
+def test_short_requests_preserve_scope_and_outcome(
+    checked: Callable[[dict[str, str], Recorded | SplitRecorder], Plan], text: str, path: list[str]
+) -> None:
     """Preserve the target and expected result when shortening a request."""
     plan = checked({"request": text, "screen": "screen-35"}, SplitRecorder())
     assert plan.path == path
 
 
-def test_shortened_text_request_still_requires_a_validated_body(checked):
+def test_shortened_text_request_still_requires_a_validated_body(
+    checked: Callable[[dict[str, str], Recorded | SplitRecorder], Plan],
+) -> None:
     """Require validated text even when the user abbreviates a write command."""
     case = {"request": "add review note about the comp", "screen": "screen-35"}
     assert checked(case, SplitRecorder()).bindings["body"] == "the comp"
@@ -130,8 +160,8 @@ def test_shortened_text_request_still_requires_a_validated_body(checked):
 
 
 @pytest.fixture(scope="module")
-def original(check):
-    from splitter.generalization.selective import HybridPlanner
+def original(check: Callable[[Planner, str, ObservedState, Plan], Plan]) -> HybridPlanner:
+    from benchmarks.splitter.generalization.selective import HybridPlanner
 
     library = load_library(FIXTURES / "scenarios")
     return HybridPlanner(
@@ -159,7 +189,12 @@ def original(check):
         (33, "Play my version"),
     ],
 )
-def test_even_a_good_proposal_must_respect_the_original_wording(check, original, number, changed):
+def test_even_a_good_proposal_must_respect_the_original_wording(
+    check: Callable[[Planner, str, ObservedState, Plan], Plan],
+    original: HybridPlanner,
+    number: int,
+    changed: str,
+) -> None:
     """Reject plausible actions that conflict with the original request."""
     case = REPLAY[f"archive-ph0_{number:03}"]
     state = initial(case)
@@ -168,7 +203,9 @@ def test_even_a_good_proposal_must_respect_the_original_wording(check, original,
     assert check(original, changed, state, plan).path == ["GAP"]
 
 
-def test_rebuild_only_the_prerequisites_the_host_authorizes(check):
+def test_rebuild_only_the_prerequisites_the_host_authorizes(
+    check: Callable[[Planner, str, ObservedState, Plan], Plan],
+) -> None:
     """Restrict prerequisite repairs to those the host permits."""
     selected = Fact.of("selected", folder="work")
     pick = Step(

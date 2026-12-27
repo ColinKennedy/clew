@@ -1,23 +1,35 @@
 """Try to finish an unmatched sequence without executing or discarding a clause."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from clew._commands import CommandIndex
+    from clew.model import ObservedState
+    from clew.phrases import PhraseIndex, PhraseMatch, PhraseResolution
+    from clew.planning import Plan, Planner
+
+
 from copy import copy
 from dataclasses import replace
 from itertools import pairwise
 
-from clew.phrases import (
-    _PROTECTED,
-    _READ,
-    _instructions,
-    _literals,
-    _normal,
-    _read_only,
-    _tokens,
-    selection_kind,
-    split_clauses,
-)
+from clew._phrase_text import PROTECTED as _PROTECTED
+from clew._phrase_text import READ as _READ
+from clew._phrase_text import instructions as _instructions
+from clew._phrase_text import literals as _literals
+from clew._phrase_text import normal as _normal
+from clew._phrase_text import read_only as _read_only
+from clew._phrase_text import tokens as _tokens
+from clew.phrases import selection_kind, split_clauses
 
 
-def _context(index, previous, tokens):
+def _context(
+    index: PhraseIndex, previous: PhraseMatch | None, tokens: list[str]
+) -> tuple[PhraseMatch, ...]:
     """A contextual paraphrase can only supply a review proposal."""
     text = " ".join(tokens)
     if previous and text.casefold().startswith("get its ") and not _literals(tokens):
@@ -45,7 +57,9 @@ def _context(index, previous, tokens):
     if authored[1:2] == ["did"]:
         del authored[1]
     if (
-        not _read_only(step) or step.results_in or len(words) != len(authored)
+        not _read_only(step)
+        or step.results_in
+        or len(words) != len(authored)
         or words[:2] != authored[:2]
         or words[-3:] != authored[-3:]
         or sum(a != b for a, b in zip(words, authored, strict=True)) > 1
@@ -56,7 +70,7 @@ def _context(index, previous, tokens):
     return nearby if known.issuperset(words) else ()
 
 
-def _same_view(index, first, second):
+def _same_view(index: PhraseIndex | CommandIndex, first: PhraseMatch, second: PhraseMatch) -> bool:
     """Only an explicit look at the same surface can precede a closer look."""
     overview, detail = index._steps[first.ref], index._steps[second.ref]
     words = _normal(first.text)
@@ -76,21 +90,28 @@ def _same_view(index, first, second):
     )
 
 
-def _validate(planner, matches, clauses, request, state, trace):
+def _validate(
+    planner: Planner,
+    matches: list[PhraseMatch],
+    clauses: tuple[str, ...],
+    request: str,
+    state: ObservedState,
+    trace: bool,
+) -> Plan:
     # A host can label an overview with a readable field even when the
     # user only asked to look at its panel. Keep that metadata on the step.
     index = planner._phrases
+    assert index is not None
     overviews = {
-        id(first) for first, second in pairwise(matches)
-        if _same_view(index, first, second)
+        id(first) for first, second in pairwise(matches) if _same_view(index, first, second)
     }
     resolver = planner.resolve_phrase
     if not overviews or resolver is None:
         return planner._local(matches, state, request, trace, clauses)
 
-    fields = {}
+    fields: dict[str, str] = {}
 
-    def resolve(match, current):
+    def resolve(match: PhraseMatch, current: ObservedState) -> PhraseResolution | None:
         checked = resolver(match, current)
         if checked and id(match) in overviews and checked.answer and not checked.before:
             fields[match.ref] = checked.answer
@@ -109,13 +130,20 @@ def _validate(planner, matches, clauses, request, state, trace):
     return replace(proposal, steps=steps, requires_review=True)
 
 
-def match_sequence(planner, request, state, *, trace=False, recognize=None):
+def match_sequence(
+    planner: Planner,
+    request: str,
+    state: ObservedState,
+    *,
+    trace: bool = False,
+    recognize: Callable[[Planner, str, ObservedState], tuple[PhraseMatch, ...]] | None = None,
+) -> Plan | None:
     """Preserve firm matches and try only the missing parts. A tie stops the whole plan."""
     index = planner._phrases
     clauses = split_clauses(request)
     if index is None or len(clauses) < 2:
         return None
-    matches = []
+    matches: list[PhraseMatch] = []
     for clause in clauses:
         tokens = _tokens(clause)
         # A reference to a delegated selection must not also name another

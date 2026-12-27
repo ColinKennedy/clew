@@ -2,6 +2,13 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from clew.model import Scenario
+    from clew.plugins import Itemizer, Judge
+
+
 import json
 from pathlib import Path
 
@@ -30,12 +37,12 @@ REASONER = FakeReasoner(itemized={"go": ["open the versions tab"]})
 
 
 @pytest.fixture(scope="module")
-def library():
+def library() -> dict[str, Scenario]:
     return load_library(SCENARIOS)
 
 
 @pytest.fixture(scope="module")
-def index(library, tmp_path_factory):
+def index(library: dict[str, Scenario], tmp_path_factory: pytest.TempPathFactory) -> SearchIndex:
     path = tmp_path_factory.mktemp("bench-index") / "idx"
     SearchIndex.build(library).save(path)
     return SearchIndex.load(path)
@@ -48,9 +55,12 @@ def cases_file(tmp_path: Path) -> Path:
     return path
 
 
-def test_bench_measures_both_plugins(library, index, cases_file: Path) -> None:
+def test_bench_measures_both_plugins(
+    library: dict[str, Scenario], index: SearchIndex, cases_file: Path
+) -> None:
     """Measure both itemization and judging in one benchmark."""
-    def make(cfg, itemizer, judge):
+
+    def make(cfg: RankingConfig, itemizer: Itemizer | None, judge: Judge | None) -> Planner:
         return Planner(library, index, cfg, itemizer=itemizer, judge=judge)
 
     cases = load_cases(cases_file)
@@ -71,9 +81,12 @@ def test_bench_measures_both_plugins(library, index, cases_file: Path) -> None:
     assert "whole-request" in table and "itemizer" in table and "judge" in table
 
 
-def test_bench_with_one_plugin_only(library, index, cases_file: Path) -> None:
+def test_bench_with_one_plugin_only(
+    library: dict[str, Scenario], index: SearchIndex, cases_file: Path
+) -> None:
     """Allow benchmarking either plugin independently."""
-    def make(cfg, itemizer, judge):
+
+    def make(cfg: RankingConfig, itemizer: Itemizer | None, judge: Judge | None) -> Planner:
         return Planner(library, index, cfg, itemizer=itemizer, judge=judge)
 
     report = bench(load_cases(cases_file), make, itemizer=REASONER, config=KEYWORD_ONLY)
@@ -82,7 +95,11 @@ def test_bench_with_one_plugin_only(library, index, cases_file: Path) -> None:
 
 
 def test_cli_bench(
-    tmp_path: Path, library, index, cases_file: Path, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path,
+    library: dict[str, Scenario],
+    index: SearchIndex,
+    cases_file: Path,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Exercise benchmark reporting through the command line."""
     saved = index.save(tmp_path / "index")

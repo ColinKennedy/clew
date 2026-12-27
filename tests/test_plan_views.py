@@ -1,5 +1,17 @@
 """UI history belongs to the live host. The agent uses only planning tools."""
 
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import TYPE_CHECKING, cast
+
+from clew.planning import Planner
+
+if TYPE_CHECKING:
+    from clew.model import Step
+    from clew.planning import Plan
+
+
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
@@ -46,8 +58,13 @@ class Views:
 
 
 def setup_plan(
-    views: Views | None, *, stepwise: bool = True, plan=None, preview=None, explain=None
-):
+    views: Views | None,
+    *,
+    stepwise: bool = True,
+    plan: Plan | None = None,
+    preview: Callable[[Step], None] | None = None,
+    explain: Callable[[bool], None] | None = None,
+) -> tuple[PlanTools, set[Fact], list[str], list[set[Fact]]]:
     plan = plan or chain_plan()
     scenario = Scenario("chain", tuple(s.step for s in plan.steps if s.step))
     planner = SimpleNamespace(
@@ -57,7 +74,7 @@ def setup_plan(
     driver, ran = facts_driver(facts)
     execute = driver.execute
 
-    def run(step):
+    def run(step: Step) -> None:
         execute(step)
         if views:
             views.current = step.id
@@ -65,20 +82,24 @@ def setup_plan(
     driver.execute = run
     requests = []
 
-    def fill(wanted, intent, pins):
+    def fill(wanted: frozenset[Fact], intent: str, pins: object) -> GapFillResult:
         requests.append(set(wanted))
         facts.update(wanted)
         return GapFillResult(True)
 
     session = Session(
-        planner, PlanTracker(driver, stepwise=stepwise), SimpleNamespace(fill=fill), views=views,
-        preview=preview, explain=explain,
+        cast(Planner, planner),
+        PlanTracker(driver, stepwise=stepwise),
+        SimpleNamespace(fill=fill),
+        views=views,
+        preview=preview,
+        explain=explain,
     )
     return PlanTools(session, response_version=1), facts, ran, requests
 
 
 @pytest.mark.parametrize("enabled", [False, True])
-def test_mcp_only_adapts_after_wandering_without_a_detour_command(enabled):
+def test_mcp_only_adapts_after_wandering_without_a_detour_command(enabled: bool) -> None:
     """Adapt to observed UI changes even without an explicit detour command."""
     pytest.importorskip("mcp")
     from clew.mcp_server import build_server
@@ -90,10 +111,13 @@ def test_mcp_only_adapts_after_wandering_without_a_detour_command(enabled):
     assert (name in {t.name for t in tools.definitions()}) == enabled
     assert (name in {t.name for t in asyncio.run(server.list_tools())}) == enabled
 
-    def call(tool, **args):
-        result = asyncio.run(server.call_tool(tool, args)).structured_content
+    def call(tool: str, **args: object) -> dict[str, object]:
+        response = asyncio.run(server.call_tool(tool, args))
+        assert hasattr(response, "structured_content")
+        result = response.structured_content
+        assert isinstance(result, dict)
         assert "private-" not in str(result)
-        return result
+        return cast("dict[str, object]", result)
 
     call("propose_plan", request="walk")
     call("approve_plan")
@@ -120,7 +144,7 @@ def test_mcp_only_adapts_after_wandering_without_a_detour_command(enabled):
     assert ran == ["sa", "sb", "sc", "sd"]
 
 
-def test_capture_between_automatic_steps_and_release():
+def test_capture_between_automatic_steps_and_release() -> None:
     """Capture each automatic step's view and release obsolete snapshots."""
     views = Views()
     tools, _, ran, _ = setup_plan(views, stepwise=False)
@@ -135,7 +159,7 @@ def test_capture_between_automatic_steps_and_release():
     assert not views.saved
 
 
-def test_jump_failures_and_session_isolation():
+def test_jump_failures_and_session_isolation() -> None:
     """Reject inaccessible views and isolate saved handles by session."""
     views = Views()
     tools, facts, _, _ = setup_plan(views)
@@ -163,7 +187,7 @@ def test_jump_failures_and_session_isolation():
     assert not views.saved
 
 
-def test_capture_failure_and_expired_handle_do_not_block_execution():
+def test_capture_failure_and_expired_handle_do_not_block_execution() -> None:
     """Let execution continue when view capture or restoration is unavailable."""
     views = Views()
     tools, _, ran, _ = setup_plan(views)
@@ -181,7 +205,7 @@ def test_capture_failure_and_expired_handle_do_not_block_execution():
     assert not views.saved
 
 
-def test_backwards_jump_invalidates_later_views():
+def test_backwards_jump_invalidates_later_views() -> None:
     """Discard stale future snapshots after navigating back."""
     views = Views()
     tools, facts, _, _ = setup_plan(views)
@@ -195,7 +219,7 @@ def test_backwards_jump_invalidates_later_views():
     assert "private-2" not in views.saved
 
 
-def test_sessions_with_identical_handle_names_are_independent():
+def test_sessions_with_identical_handle_names_are_independent() -> None:
     """Isolate sessions even when their providers reuse handle names."""
     left, right = Views(), Views()
     left.current, right.current = "left", "right"
@@ -209,25 +233,27 @@ def test_sessions_with_identical_handle_names_are_independent():
     assert (left.current, right.current) == ("left", "right")
 
 
-def test_step_preview_adapts_after_a_detour_and_restores_the_first_view():
+def test_step_preview_adapts_after_a_detour_and_restores_the_first_view() -> None:
     """Adapt a new preview to the live UI while retaining the original view."""
     views = Views()
     previews = []
     plan = chain_plan()
     first, *rest = plan.steps
     assert first.step
-    step = replace(first.step, action_target=Target("details"), changes=(
-        WidgetChange(WidgetChangeKind.HIDE, "detour"),
-    ))
+    step = replace(
+        first.step,
+        action_target=Target("details"),
+        changes=(WidgetChange(WidgetChangeKind.HIDE, "detour"),),
+    )
     plan = replace(plan, steps=(replace(first, step=step), *rest))
 
-    def preview(step):
+    def preview(step: Step) -> None:
         previews.append(step)
         views.current += "/details"
 
     tools, facts, ran, _ = setup_plan(views, plan=plan, preview=preview)
     observed = ObservedState(visible=frozenset({"detour"}))
-    tools.session.tracker.driver.observe = lambda: observed
+    object.__setattr__(tools.session.tracker.driver, "observe", lambda: observed)
     tools.propose_plan("walk")
     with pytest.raises(ToolFailure, match="View this step"):
         tools.restore_step_view(1)
@@ -241,7 +267,7 @@ def test_step_preview_adapts_after_a_detour_and_restores_the_first_view():
     views.current = "elsewhere"
     observed = ObservedState(visible=frozenset({"details", "elsewhere"}))
     assert tools.view_plan_step(1)["saved_views"] == [0]
-    assert previews[-1].changes == () and views.current == "elsewhere/details"
+    assert not previews[-1].changes and views.current == "elsewhere/details"
     assert tools.restore_step_view(1)["current_step"] == 1
     assert views.current == "wandered/details"
     assert not ran and not facts
@@ -254,7 +280,7 @@ def test_step_preview_adapts_after_a_detour_and_restores_the_first_view():
 
 
 @pytest.mark.parametrize("detour", ["same shot", "different shot", "pinned row", "record update"])
-def test_viewing_a_completed_step_only_reapplies_a_compatible_selection(detour):
+def test_viewing_a_completed_step_only_reapplies_a_compatible_selection(detour: str) -> None:
     """Reapply a completed selection only when the current context allows it."""
     plan = chain_plan()
     planned = plan.steps[0]
@@ -266,16 +292,24 @@ def test_viewing_a_completed_step_only_reapplies_a_compatible_selection(detour):
         results.add(Fact.of("status", version="v002", status="approved"))
     row = Target("version_list", "row[v002]")
     step = replace(
-        planned.step, action_target=row, explanation_target=Target("version_preview"),
-        requires=frozenset({Fact.of("selected", shot="*")}), results_in=frozenset(results),
+        planned.step,
+        action_target=row,
+        explanation_target=Target("version_preview"),
+        requires=frozenset({Fact.of("selected", shot="*")}),
+        results_in=frozenset(results),
     )
     plan = replace(plan, steps=(replace(planned, step=step, guard={"shot": "sh0060"}),))
-    previews = []
+    previews: list[Step] = []
     tools, facts, ran, _ = setup_plan(Views(), plan=plan, preview=previews.append)
-    pins = set()
-    tools.session.tracker.driver.observe = lambda: ObservedState(
-        visible=frozenset({"version_list", "version_preview"}), facts=frozenset(facts),
-        pins=frozenset(pins),
+    pins: set[Pin] = set()
+    object.__setattr__(
+        tools.session.tracker.driver,
+        "observe",
+        lambda: ObservedState(
+            visible=frozenset({"version_list", "version_preview"}),
+            facts=frozenset(facts),
+            pins=frozenset(pins),
+        ),
     )
     facts.add(shot)
     tools.propose_plan("walk")

@@ -101,10 +101,10 @@ def test_events_stream(bridge: BridgeServer) -> None:
     resp = conn.getresponse()
     assert resp.status == 200
     assert resp.getheader("Content-Type") == "text/event-stream"
-    assert json.loads(resp.fp.readline().decode()[6:])["index"] == 0  # type: ignore[union-attr]
-    resp.fp.readline()  # type: ignore[union-attr]
+    assert json.loads(resp.fp.readline().decode()[6:])["index"] == 0
+    resp.fp.readline()
     _req(bridge, "POST", "/command", {"op": "next"}, {"Authorization": "Bearer t0k"})
-    assert json.loads(resp.fp.readline().decode()[6:])["index"] == 1  # type: ignore[union-attr]
+    assert json.loads(resp.fp.readline().decode()[6:])["index"] == 1
     conn.close()
 
 
@@ -166,7 +166,7 @@ def test_real_player_subscribe_push() -> None:
         conn = http.client.HTTPConnection("127.0.0.1", b.port, timeout=5)
         conn.request("GET", "/events?token=t0k")
         resp = conn.getresponse()
-        fp = resp.fp  # type: ignore[union-attr]
+        fp = resp.fp
         assert json.loads(fp.readline().decode()[6:])["scenario"] is None
         fp.readline()
         player.command({"op": "load", "name": "demo"})  # direct, not via HTTP

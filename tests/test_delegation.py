@@ -1,5 +1,17 @@
 """Delegated selections are intentional choices, never guesses at a named record."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from checks import records
+
+if TYPE_CHECKING:
+    from numpy import float32
+    from numpy.typing import NDArray
+
+
+from collections.abc import Collection
 from dataclasses import replace
 
 import pytest
@@ -130,7 +142,8 @@ def session_for(driver: FakeDriver, filler: FakeGapFiller, *, stepwise: bool = F
         lib,
         SearchIndex.build(lib),
         RankingConfig(use_meaning=False),
-        itemizer=FakeReasoner(), judge=FakeReasoner(),
+        itemizer=FakeReasoner(),
+        judge=FakeReasoner(),
         resolve_phrase=resolve,
     )
     return Session(
@@ -223,15 +236,18 @@ def test_missing_invalid_or_wildcard_choice_asks_then_checks_reply(unavailable: 
     session.supply_gap_input("UNKNOWN")
     assert session.state.question and not driver.executed
     session.supply_gap_input("C")
-    assert session.state.status is PlanStatus.DONE
+    assert session.state.to_dict()["status"] == PlanStatus.DONE.value
     assert str(driver.executed[0].action_target) == "songs/row[C]"
     assert len(filler.picks) == 1
 
 
 def test_regular_gap_filler_must_really_select_the_requested_record() -> None:
     """Verify that the gap filler selected the requested record."""
+
     class Selector(FakeGapFiller):
-        def fill(self, facts, intent, pins):
+        select: bool
+
+        def fill(self, facts: Collection[Fact], intent: str, pins: object) -> GapFillResult:
             assert facts == {Fact.of("selected", song="*")}
             assert intent == "pick a song"
             if self.select:
@@ -365,20 +381,26 @@ def test_exchange_of_a_subject_requires_same_context_and_never_changes_which_rec
     assert not phrases.match("show the title for this song tomorrow")
 
 
-def test_second_search_needs_both_evidence_and_rank_and_exact_lookup(monkeypatch) -> None:
+def test_second_search_needs_both_evidence_and_rank_and_exact_lookup(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Require evidence, ranking and exact lookup for a second search."""
     step = replace(PICK, action='the user clicks song "<song>" in the song list')
     lib = {"library": Scenario("Songs", (step, READ), start=SCREEN.visible)}
     real_index = SearchIndex.build(lib)
     reasoner = FakeReasoner()
     planner = Planner(
-        lib, real_index, RankingConfig(use_meaning=False),
-        itemizer=reasoner, judge=reasoner, resolve_phrase=resolve
+        lib,
+        real_index,
+        RankingConfig(use_meaning=False),
+        itemizer=reasoner,
+        judge=reasoner,
+        resolve_phrase=resolve,
     )
     queries = []
     score = real_index.keyword_scores
 
-    def measure(text):
+    def measure(text: str) -> NDArray[float32]:
         queries.append(text)
         return score(text)
 
@@ -473,7 +495,7 @@ def test_shorter_message_form_never_edits_a_suffix_inside_free_text() -> None:
     )
     phrases = index(step, text_slots=("body",))
 
-    def ranked(query):
+    def ranked(query: str) -> list[str]:
         assert "Ruby" not in query
         return ["library/note"]
 
@@ -568,12 +590,12 @@ def test_plan_card_reports_only_the_record_needed_at_the_open_choice() -> None:
     tools = PlanTools(session, response_version=1)
     session.turn(Turn.NEW, REQUEST)
 
-    def input_needed(slot):
+    def input_needed(slot: str) -> None:
         shown = tools.show_plan()
         assert shown["pending_choice"] == slot
-        assert shown["issues"][0]["slot"] == slot
-        assert shown["issues"][0]["code"] == "ambiguous_target"
-        [gap] = shown["gaps"]
+        assert records(shown["issues"])[0]["slot"] == slot
+        assert records(shown["issues"])[0]["code"] == "ambiguous_target"
+        [gap] = records(shown["gaps"])
         assert gap["step"] == 1 and gap["slots"] == [slot]
         assert gap["awaiting_reply"] and not gap["needs_agent"]
 
@@ -588,8 +610,9 @@ def test_plan_card_reports_only_the_record_needed_at_the_open_choice() -> None:
 
 def test_fill_can_supply_the_verified_parent_and_child_by_selecting_them() -> None:
     """Accept parent and child records verified through live selection."""
+
     class Selector(FakeGapFiller):
-        def fill(self, facts, intent, pins):
+        def fill(self, facts: Collection[Fact], intent: str, pins: object) -> GapFillResult:
             self.driver.state = replace(SCREEN, selection={"album": "A", "song": "B"})
             return GapFillResult(True)
 
@@ -646,8 +669,9 @@ def test_second_search_only_adds_complete_requests() -> None:
 
 def test_verified_parent_scopes_the_suggestion_before_any_ui_action() -> None:
     """Scope the suggestion to the verified parent before touching the UI."""
+
     class Scoped(Chooser):
-        def choose(self, slot, intent, state):
+        def choose(self, slot: str, intent: str, state: ObservedState) -> dict[str, str] | None:
             self.context = state
             return super().choose(slot, intent, state)
 
@@ -665,14 +689,16 @@ def test_verified_parent_scopes_the_suggestion_before_any_ui_action() -> None:
 
 
 @pytest.mark.parametrize("stepwise", [False, True])
-def test_choice_waits_for_data_after_a_detour_then_rechecks_the_selected_parent(stepwise) -> None:
+def test_choice_waits_for_data_after_a_detour_then_rechecks_the_selected_parent(
+    stepwise: bool,
+) -> None:
     """Wait for data after a detour and recheck the selected parent."""
     ready = Fact.of("loaded", album="A")
 
     class Delayed(FakeGapFiller):
         attempts = 0
 
-        def fill(self, facts, intent, pins):
+        def fill(self, facts: Collection[Fact], intent: str, pins: object) -> GapFillResult:
             self.attempts += 1
             if ready not in self.driver.state.facts:
                 return GapFillResult(False, defer_until=frozenset({ready}))
@@ -688,7 +714,7 @@ def test_choice_waits_for_data_after_a_detour_then_rechecks_the_selected_parent(
         session.advance()
     state = session.state
     assert state and state.status is PlanStatus.WAITING
-    [gap] = PlanTools(session, response_version=1).show_plan()["gaps"]
+    [gap] = records(PlanTools(session, response_version=1).show_plan()["gaps"])
     assert gap["step"] == 1 and gap["deferred_slots"] == ["song"]
     assert gap["waiting_for"] == [str(ready)] and not gap["slots"]
     session.advance()
@@ -696,13 +722,13 @@ def test_choice_waits_for_data_after_a_detour_then_rechecks_the_selected_parent(
     session.tracker.pause(state, "look in another album")
     driver.state = replace(SCREEN, selection={"album": "other"}, facts=frozenset({ready}))
     session.jump_to(0)
-    assert state.status is PlanStatus.PAUSED
+    assert state.to_dict()["status"] == PlanStatus.PAUSED.value
     assert filler.attempts == 1 and not driver.executed
     driver.state = replace(SCREEN, facts=frozenset({ready}))
     session.jump_to(0)
     if stepwise:
         session.advance()
-    assert state.status is PlanStatus.DONE and not state.deferred
+    assert state.to_dict()["status"] == PlanStatus.DONE.value and not state.deferred
     assert filler.attempts == 2
     assert [s.id for s in driver.executed] == ["title"]
 
@@ -712,7 +738,7 @@ def test_short_reads_preserve_the_qualified_record() -> None:
     read = replace(READ, phrases=("read its title", "read the lyrics of the newest song"))
     phrases = index(read)
 
-    def ranked(text):
+    def ranked(text: str) -> list[str]:
         return ["library/title"]
 
     for text, source in (
@@ -735,7 +761,7 @@ def test_navigation_to_a_named_option_needs_the_complete_label_and_current_owner
         phrases=("select the opening song", "choose the opening song"),
     )
 
-    def ranked(text):
+    def ranked(text: str) -> list[str]:
         return ["library/pick"]
 
     request = "Go to the opening song for this album"
@@ -750,7 +776,9 @@ def test_navigation_to_a_named_option_needs_the_complete_label_and_current_owner
     ("first", "other"),
     [({"album": "A"}, {"song": "B"}), ({"song": "B"}, {"album": "A"})],
 )
-def test_revision_keeps_a_partly_typed_choice_after_a_detour(first, other) -> None:
+def test_revision_keeps_a_partly_typed_choice_after_a_detour(
+    first: dict[str, str], other: dict[str, str]
+) -> None:
     """Retain a partially entered choice when revising after a detour."""
     driver = FakeDriver(ObservedState(visible=SCREEN.visible))
     filler = Chooser(driver, None)
@@ -788,7 +816,10 @@ def test_revision_can_reference_the_original_selection_in_a_new_clause() -> None
 def test_rejecting_a_completed_reference_keeps_the_verified_choice_after_a_detour() -> None:
     """Preserve the verified choice when correcting a completed reference."""
     artist = replace(
-        READ, id="artist", look="the artist", explanation_target=Target("songs", "artist"),
+        READ,
+        id="artist",
+        look="the artist",
+        explanation_target=Target("songs", "artist"),
         phrases=("show the artist",),
     )
     driver = FakeDriver(SCREEN)
@@ -808,7 +839,7 @@ def test_rejecting_a_completed_reference_keeps_the_verified_choice_after_a_detou
     assert draft.plan.steps[1].guard == {"song": "B"}
     assert [step.id for step in driver.executed] == ["pick", "title"]
     session.approve()
-    assert session.state.status is PlanStatus.PAUSED
+    assert session.state.to_dict()["status"] == PlanStatus.PAUSED.value
     driver.state = replace(driver.state, selection={"album": "A", "song": "B"})
     session.turn(Turn.RESUME)
     assert session.state.status is PlanStatus.DONE

@@ -1,4 +1,11 @@
 """One diagnostic pair for every inferred or approved phrase, separate from real coverage."""
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
 
 from clew.evaluation import Case
 
@@ -32,7 +39,7 @@ STEPS = {
 }
 
 
-def cases():
+def cases() -> Iterator[Fixture]:
     authored, approved = sources()
     combined = [(e.step, e.result) for e in infer(authored, INFERABLE)]
     for group, pairs in (("combine", combined), ("suggestions", approved)):
@@ -45,7 +52,7 @@ def cases():
                 .replace("<body>", f'"{BODY}"')
             )
             assert "<" not in text
-            expected = [(f"{scenario}/{step}",)]
+            expected: list[tuple[str, ...]] = [(f"{scenario}/{step}",)]
             if step in ("play-preview", "read-version-notes") and any(
                 word in text for word in ("latest", "newest", "most recent")
             ):

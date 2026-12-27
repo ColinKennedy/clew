@@ -1,4 +1,11 @@
 """Run all supported archived rewrites on suitable, independently specified QML screens."""
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
 
 from clew.evaluation import Case
 
@@ -46,7 +53,7 @@ NOTES = {
 }
 
 
-def wording_checks():
+def wording_checks() -> Iterator[Fixture]:
     screens = {i: name for name, numbers in SCREENS.items() for i in numbers}
     fields = {i: name for name, numbers in FIELDS.items() for i in numbers}
     for request in cases():

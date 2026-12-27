@@ -3,6 +3,18 @@
 This is an offline control. Never dispatch an unsupported action to the driver.
 """
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, TypedDict
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+    from clew.plugins import JudgeBatch
+
+    from .report import Record
+
+
 import argparse
 import json
 from collections import Counter
@@ -19,31 +31,51 @@ from .production import trial
 class First:
     """Always choose index zero, without consulting a model or any expected answer."""
 
-    def __init__(self):
-        self.sizes = []
-        self.offered = set()
+    def __init__(self) -> None:
+        self.sizes: list[tuple[int, ...]] = []
+        self.offered: set[str] = set()
 
-    def judge_batch(self, batch):
+    def judge_batch(self, batch: JudgeBatch) -> list[int]:
         self.sizes.append(tuple(len(q.candidates) for q in batch.questions))
         self.offered = {
-            s.id for question in batch.questions for candidate in question.candidates
+            s.id
+            for question in batch.questions
+            for candidate in question.candidates
             for s in candidate
         }
         return [0] * len(batch.questions)
 
 
-def read(path):
+def read(path: Path) -> list[Record]:
     with path.open(encoding="utf-8") as source:
         return [json.loads(line) for line in source]
 
 
-def compare(pairs):
+class Comparison(TypedDict):
+    case: str
+    supported: bool
+    choices: tuple[int, ...]
+    differences: list[str]
+    model_ms: float
+    ms: float
+    outcome: str
+
+
+def compare(pairs: list[Record]) -> Iterator[Comparison]:
     """Only replay cases where the judge can affect the result."""
     fixtures = [*reference_cases(), *archive_cases(), *paired_cases()]
     judge = First()
     keys = (
-        "grade", "proposed", "executed", "skipped", "issues", "selection",
-        "reply", "review", "done", "added",
+        "grade",
+        "proposed",
+        "executed",
+        "skipped",
+        "issues",
+        "selection",
+        "reply",
+        "review",
+        "done",
+        "added",
     )
     for f, pair in zip(fixtures, pairs, strict=True):
         original = pair["batched"]
@@ -57,14 +89,17 @@ def compare(pairs):
         result = trial(f, reasoner=judge, matching="batched")
         (sizes,) = judge.sizes
         yield dict(
-            case=f.case.name, supported=original["supported"], choices=sizes,
+            case=f.case.name,
+            supported=original["supported"],
+            choices=sizes,
             differences=[k for k in keys if original.get(k) != result.get(k)],
-            model_ms=original["ms"], ms=result["ms"],
+            model_ms=original["ms"],
+            ms=result["ms"],
             outcome=result.get("outcome", result["grade"]),
         )
 
 
-def coverage(archive):
+def coverage(archive: Path) -> None:
     """Measure choices before judging. Restrict changes to one offline run."""
     from ..delegation.display import display
     from .transfer import test_partition
@@ -74,7 +109,7 @@ def coverage(archive):
     screen = ObservedState(visible=frozenset({"display"}))
     cases = test_partition(archive)
     for cutoff in (0.7, 0.6, 0.5, 0.4, 0.3):
-        counts = Counter()
+        counts: Counter[str] = Counter()
         with patch.object(phrases, "_MIN_SIMILARITY", cutoff):
             for case in cases:
                 plan = planner.plan_request(case["utt"], screen, matching="batched")
@@ -90,7 +125,7 @@ def coverage(archive):
         print("Cutoff", cutoff, counts)
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pairs", type=Path, help="One complete paired run, without repeats")
     parser.add_argument("output", type=Path)

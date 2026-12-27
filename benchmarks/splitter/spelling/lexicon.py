@@ -19,15 +19,24 @@ Without `lemminflect` only library verbs are known (strong); everything else is 
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from functools import lru_cache
 from pathlib import Path
 
 from .lang_en import ENGLISH, LanguagePack
 
+getAllInflections: Callable[[str, str], dict[str, tuple[str, ...]]] | None
+getAllLemmas: Callable[[str], dict[str, tuple[str, ...]]] | None
+getLemma: Callable[[str, str], tuple[str, ...]] | None
+
 try:  # optional: `uv run --with lemminflect ...`
-    from lemminflect import getAllInflections, getAllLemmas, getLemma
+    from lemminflect import getAllInflections as getAllInflections
+    from lemminflect import getAllLemmas as getAllLemmas
+    from lemminflect import getLemma as getLemma
 except Exception:
-    getAllInflections = getAllLemmas = getLemma = None
+    getAllInflections = None
+    getAllLemmas = None
+    getLemma = None
 
 HAVE_LEXICON = getLemma is not None
 _WORD = re.compile(r"[A-Za-z]+")
@@ -76,17 +85,23 @@ def library_roles(directory: Path | str) -> tuple[set[str], set[str]]:
     return verbs, nouns - verbs
 
 
-def verb_gap(word: str, zipf, lang: LanguagePack = ENGLISH) -> float | None:
+def verb_gap(word: str, zipf: Callable[[str], float], lang: LanguagePack = ENGLISH) -> float | None:
     """How much rarer the "-ing" form ("opening") is than the word; None if the word is not a
     base-form English verb."""
-    if getAllLemmas is None or len(word) < 3 or not word.isalpha():
+    if (
+        getAllLemmas is None
+        or getLemma is None
+        or getAllInflections is None
+        or len(word) < 3
+        or not word.isalpha()
+    ):
         return None
     if "VERB" not in getAllLemmas(word):
         return None
     got = getLemma(word, "VERB")
     if not got or got[0] != word:
         return None
-    inf = getAllInflections(word, upos="VERB")
+    inf = getAllInflections(word, "VERB")
     forms = set(inf.get("VBG", ())) - {
         word
     }  # "-ing" is the form a noun rarely has ("fame" -> "faming")
@@ -97,7 +112,12 @@ def verb_gap(word: str, zipf, lang: LanguagePack = ENGLISH) -> float | None:
 
 
 class VerbLexicon:
-    def __init__(self, directory: Path | str | None, zipf, lang: LanguagePack = ENGLISH) -> None:
+    def __init__(
+        self,
+        directory: Path | str | None,
+        zipf: Callable[[str], float],
+        lang: LanguagePack = ENGLISH,
+    ) -> None:
         self.lang = lang
         self._zipf = zipf
         self.verbs, self.nouns = library_roles(directory) if directory else (set(), set())

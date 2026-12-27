@@ -1,8 +1,12 @@
 """Trivial simplifier: verb is the first word lowercased, object is the rest. Proves the scorer
 works."""
 
+from __future__ import annotations
 
-def simplify(intent: str) -> dict:
+from ..simplify_gold import Simplified
+
+
+def simplify(intent: str) -> Simplified:
     parts = intent.split()
     return {
         "verb": parts[0].lower() if parts else "",

@@ -1,5 +1,15 @@
 """End-to-end checks of the combined experiment without a model or QML."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator
+
+    from benchmarks.splitter.generalization.matching_trials import Combined
+
+
 import csv
 import json
 
@@ -22,35 +32,41 @@ from test_selective_matching import BENCHMARKS, REPLAY, Recorded, SplitRecorder
 
 
 @pytest.fixture(scope="module")
-def planners():
+def planners() -> Iterator[Callable[[UnexpectedAI | SplitRecorder | Recorded], Combined]]:
     with pytest.MonkeyPatch.context() as patch:
         patch.syspath_prepend(str(BENCHMARKS))
-        from splitter.generalization.matching_trials import Combined
+        from benchmarks.splitter.generalization.matching_trials import Combined
 
         library = load_library(FIXTURES / "scenarios")
         index = SearchIndex.build(library)
 
-        def make(model):
+        def make(model: UnexpectedAI | SplitRecorder | Recorded) -> Combined:
             return Combined(
-                library, index, itemizer=model, judge=model,
-                resolve_phrase=resolve, text_slots=("body",),
+                library,
+                index,
+                itemizer=model,
+                judge=model,
+                resolve_phrase=resolve,
+                text_slots=("body",),
             )
 
         yield make
 
 
 @pytest.fixture(scope="module")
-def local(planners):
+def local(planners: Callable[[UnexpectedAI | SplitRecorder | Recorded], Combined]) -> Combined:
     return planners(UnexpectedAI())
 
 
-def test_keep_every_previously_local_plan_without_ai(local):
+def test_keep_every_previously_local_plan_without_ai(local: Combined) -> None:
     """Keep previously local routes independent of AI plugins."""
     for case in SUCCESSES:
         check_answer(local, case)
 
 
-def test_refusals_and_scope_changes_never_produce_a_partial_plan(planners):
+def test_refusals_and_scope_changes_never_produce_a_partial_plan(
+    planners: Callable[[UnexpectedAI | SplitRecorder | Recorded], Combined],
+) -> None:
     """Block partial plans when scope changes or a clause is refused."""
     planner = planners(SplitRecorder())
     for case in REFUSALS:
@@ -73,7 +89,9 @@ def test_refusals_and_scope_changes_never_produce_a_partial_plan(planners):
         ("archive-ph0_080", ["pick-task", "send-task-for-review"], False),
     ],
 )
-def test_whole_requests_recovered_without_an_ai_call(local, key, steps, review):
+def test_whole_requests_recovered_without_an_ai_call(
+    local: Combined, key: str, steps: list[str], review: bool
+) -> None:
     """Recover complete requests without invoking an AI plugin."""
     case = REPLAY[key]
     plan = local.plan_request(case["request"], initial(case))
@@ -82,7 +100,7 @@ def test_whole_requests_recovered_without_an_ai_call(local, key, steps, review):
     assert plan.requires_review is review
 
 
-def test_abbreviated_playback_checks_the_actual_version(local):
+def test_abbreviated_playback_checks_the_actual_version(local: Combined) -> None:
     """Resolve abbreviated playback against the actual version."""
     state = initial({"screen": "screen-35"})
     plan = local.plan_request("play version latest", state)
@@ -100,7 +118,7 @@ def test_abbreviated_playback_checks_the_actual_version(local):
         "read frame range frame range",
     ],
 )
-def test_ranked_look_returns_the_requested_answer(local, text):
+def test_ranked_look_returns_the_requested_answer(local: Combined, text: str) -> None:
     """Return the requested value when ranking an inspection step."""
     state = initial({"screen": "screen-35"})
     plan = local.plan_request(text, state)
@@ -113,7 +131,8 @@ def test_ranked_look_returns_the_requested_answer(local, text):
 # call raises. All other requests run with both plugins forbidden.
 REPLIES = {
     "prior-original-Fresh2 unsupported 18: Flag this version for review": (
-        ["Flag this version for review"], 1,
+        ["Flag this version for review"],
+        1,
     ),
     "prior-original-B12a": (["split ORBIT_sh0040_anim", "create task"], None),
     "prior-challenge-Archive the active project": (["Archive my active project ORBIT"], 1),
@@ -131,7 +150,9 @@ REPLIES = {
 }
 
 
-def test_replay_every_measured_plan_and_target(planners, local):
+def test_replay_every_measured_plan_and_target(
+    planners: Callable[[UnexpectedAI | SplitRecorder | Recorded], Combined], local: Combined
+) -> None:
     """Reproduce each measured route and its exact UI targets."""
     root = BENCHMARKS / "splitter" / "generalization"
     cases = dict(REPLAY)
@@ -160,10 +181,14 @@ def test_replay_every_measured_plan_and_target(planners, local):
                 assert expected["path"] == ["GAP"] and plan.cancelled
                 expected["path"] = []
             actual = dict(
-                path=plan.path, bindings=plan.bindings, review=plan.requires_review, calls=calls,
+                path=plan.path,
+                bindings=plan.bindings,
+                review=plan.requires_review,
+                calls=calls,
                 targets=[
                     [str(s.step.action_target or s.step.explanation_target), s.answer, s.guard]
-                    for s in plan.steps if s.step
+                    for s in plan.steps
+                    if s.step
                 ],
             )
             assert actual == expected, (key, text)

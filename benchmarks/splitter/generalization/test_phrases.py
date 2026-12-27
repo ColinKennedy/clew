@@ -1,5 +1,15 @@
 """Deterministic development checks. No Qt, cached model replies or held-out labels."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from types import SimpleNamespace
+
+    from benchmarks.splitter.generalization.engine import Decision
+
+
 from types import SimpleNamespace as NS
 
 import pytest
@@ -10,7 +20,7 @@ from .engine import ALL, ASK, COMBINE, IDS, REVIEW, TRIM, VOCAB, Matcher, source
 from .phrases import examples, infer, pad_trim
 
 
-def test_three_examples_are_enough_without_annotations():
+def test_three_examples_are_enough_without_annotations() -> None:
     """Infer a new phrase from three examples without extra labels."""
     pairs = list(
         examples("""
@@ -27,7 +37,7 @@ def test_three_examples_are_enough_without_annotations():
     assert {evidence.source, evidence.first, evidence.second} == {text for _, text in pairs}
 
 
-def test_the_same_process_works_without_any_demo_vocabulary():
+def test_the_same_process_works_without_any_demo_vocabulary() -> None:
     """Generalize to unfamiliar vocabulary while rejecting ambiguous phrases."""
     pairs = [
         ("read", "read the current chapter"),
@@ -52,13 +62,13 @@ def test_the_same_process_works_without_any_demo_vocabulary():
         ("show", "play"),
     ],
 )
-def test_never_learn_a_change_of_scope(a, b):
+def test_never_learn_a_change_of_scope(a: str, b: str) -> None:
     """Reject inferred variants that change which records are affected."""
     pairs = [("one", p) for p in (a, b, a.split()[0] + " the first entry")]
     assert not infer(pairs, {"one"})
 
 
-def catalog():
+def catalog() -> SimpleNamespace:
     return NS(
         projects=lambda: [NS(id="A"), NS(id="B")],
         shots=lambda project_id: [
@@ -68,7 +78,7 @@ def catalog():
     )
 
 
-def fake_library():
+def fake_library() -> SimpleNamespace:
     reads = NS(
         id="read-status",
         look="status badge",
@@ -78,16 +88,19 @@ def fake_library():
     return NS(steps={"read": reads})
 
 
-def match(text, flags=ALL, selected=None):
+def match(
+    text: str, flags: frozenset[str] | set[str] = ALL, selected: dict[str, str] | None = None
+) -> Decision:
     engine = Matcher(fake_library(), {}, flags, sources())
     return engine.match(text, catalog(), selected or {"project": "A"})
 
 
-def test_lookup_reads_the_current_project_every_time():
+def test_lookup_reads_the_current_project_every_time() -> None:
     """Resolve records against the currently selected project on each lookup."""
     app = catalog()
     for project in ("A", "B", "A"):
         found = resolve(app, {"project": project}, "shot", "sh0080")
+        assert found is not None
         assert found.identifier == project + "_sh0080"
     assert resolve(app, {}, "shot", "sh0080") is None
     assert resolve(app, {"project": "A"}, "shot", "B_sh0080") is None
@@ -122,12 +135,12 @@ def test_lookup_reads_the_current_project_every_time():
         "Fetch the shot list and then turn it into a spreadsheet",
     ],
 )
-def test_changed_action_or_destination_stops(text):
+def test_changed_action_or_destination_stops(text: str) -> None:
     """Stop when a proposed variation changes the action or destination."""
     assert not match(text).goals
 
 
-def test_dont_use_generated_examples_as_training_data():
+def test_dont_use_generated_examples_as_training_data() -> None:
     """Exclude generated phrases from the examples used to infer more phrases."""
     original, review = sources()
     assert set(review) <= set(author.suggestions(original))
@@ -140,7 +153,7 @@ def test_dont_use_generated_examples_as_training_data():
     assert match("Log a note about the sky real quick").goals[0].body == "the sky real quick"
 
 
-def test_question_needs_a_readable_result_and_the_correct_value():
+def test_question_needs_a_readable_result_and_the_correct_value() -> None:
     """Require a readable answer with the expected value."""
     library = fake_library()
     assert question_index(library)["is this take approved"] == ("read-status", "approved")
@@ -151,7 +164,7 @@ def test_question_needs_a_readable_result_and_the_correct_value():
     assert match("Is this version approved?", {ASK}).question == "approved"
 
 
-def test_a_record_is_not_an_extra_demo_prerequisite():
+def test_a_record_is_not_an_extra_demo_prerequisite() -> None:
     """Avoid requiring unrelated demo records before performing the action."""
     a = match("Jump into sh0080 real quick", {IDS, VOCAB, TRIM})
     assert a.records[0].identifier == "A_sh0080"
@@ -159,7 +172,7 @@ def test_a_record_is_not_an_extra_demo_prerequisite():
     assert not match("Jump into sh0080 real quick", {VOCAB, TRIM}).goals
 
 
-def test_separate_changes_really_are_optional():
+def test_separate_changes_really_are_optional() -> None:
     """Allow independent changes without requiring every optional change."""
     assert not match("Show the review result", set()).goals
     assert match("Show the review result", {COMBINE}).goals[0].name == "check-review"

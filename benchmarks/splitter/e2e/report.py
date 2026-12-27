@@ -18,6 +18,12 @@ from __future__ import annotations
 import argparse
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
+    from .matchers._core import Matcher
 
 from . import pipeline
 from .matchers import ORDER, registry
@@ -49,11 +55,16 @@ def default_rows(
 # ------------------------------------------------------------------------------ tables
 
 
-def _pct(n: int, d: int) -> str:
+Summary = dict[str, int | float]
+Label = tuple[str, str, str]
+Pool = list[tuple[str, tuple[str, ...], float]]
+
+
+def _pct(n: int | float, d: int | float) -> str:
     return "  -  " if not d else f"{100 * n / d:5.1f}"
 
 
-def cells(sm: dict | None) -> list[str]:
+def cells(sm: Summary | None) -> list[str]:
     if sm is None:
         return ["n/a"] * 8
     return [
@@ -81,9 +92,7 @@ HEAD = [
 ]
 
 
-def print_table(
-    title: str, rows: list[tuple[tuple[str, str, str], dict | None]], note: str = ""
-) -> None:
+def print_table(title: str, rows: list[tuple[Label, Summary | None]], note: str = "") -> None:
     print(f"\n{title}{('  ' + note) if note else ''}")
     labels = [f"{s} | spell {'on' if sp != 'none' else 'off'} | {m}" for (s, sp, m), _ in rows]
     width = max(len(x) for x in [*labels, "splitter | spell | matcher"])
@@ -98,7 +107,7 @@ def print_table(
         print(label.ljust(width), *(c[i].rjust(w[i]) for i in range(len(HEAD))), sep="  ")
 
 
-def build_matchers(names: list[str]) -> dict:
+def build_matchers(names: list[str]) -> dict[str, Matcher]:
     reg = registry()
     missing = [n for n in names if n not in reg]
     if missing:
@@ -106,11 +115,13 @@ def build_matchers(names: list[str]) -> dict:
     return {n: reg[n]() for n in names}
 
 
-def run_rows(rows, sets: list[str], *, failures: str | None = None, show: int = 40) -> None:
+def run_rows(
+    rows: list[Label], sets: list[str], *, failures: str | None = None, show: int = 40
+) -> None:
     case_sets = {s: pipeline.load_set(s) for s in sets}
     matchers = build_matchers(sorted({m for _, _, m in rows}))
-    results: dict[str, list] = {s: [] for s in sets}
-    shown: dict[tuple, list] = {}
+    results: dict[str, list[tuple[Label, Summary | None]]] = {s: [] for s in sets}
+    shown: dict[tuple[str, str, str, str], list[pipeline.CaseScore]] = {}
     for splitter, spelling, mname in rows:
         pipe = pipeline.Pipeline(splitter, matchers[mname], spelling)
         for s in sets:
@@ -134,7 +145,9 @@ def run_rows(rows, sets: list[str], *, failures: str | None = None, show: int = 
         print_failures(shown, failures, show)
 
 
-def print_failures(shown: dict, kind: str, limit: int) -> None:
+def print_failures(
+    shown: dict[tuple[str, str, str, str], list[pipeline.CaseScore]], kind: str, limit: int
+) -> None:
     for (splitter, spelling, mname, s), scores in shown.items():
         seen, lines = set(), []
         for sc in scores:
@@ -176,7 +189,7 @@ def tuning_pool() -> list[tuple[str, tuple[str, ...], float]]:
     return pool
 
 
-def evaluate(matcher, pool) -> tuple[float, float, float, float]:
+def evaluate(matcher: Matcher, pool: Pool) -> tuple[float, float, float, float]:
     ran = ok = refused = wrong = 0.0
     for text, accept, w in pool:
         ans = matcher.pick(text).step
@@ -192,12 +205,19 @@ def evaluate(matcher, pool) -> tuple[float, float, float, float]:
     return ran, ok, refused, wrong
 
 
-def coordinate_descent(cls, base: dict, grid: dict, pool, floor: float, rounds: int = 3):
+def coordinate_descent(
+    cls: type[Matcher],
+    base: dict[str, object],
+    grid: Mapping[str, Sequence[object]],
+    pool: Pool,
+    floor: float,
+    rounds: int = 3,
+) -> tuple[dict[str, object], tuple[float, float, float]]:
     """Minimize wrongly-ran, then maximize step-correct, subject to step-correct >= floor."""
     cur = dict(base)
 
-    def key(params):
-        ran, ok, refused, wrong = evaluate(cls(**params), pool)
+    def key(params: dict[str, object]) -> tuple[float, float, float]:
+        ran, ok, refused, wrong = evaluate(cls(None, **params), pool)
         return (
             round(ran, 9) if ok >= floor else 99.0 + (floor - ok),
             -round(ok, 9),
@@ -223,7 +243,7 @@ def coordinate_descent(cls, base: dict, grid: dict, pool, floor: float, rounds: 
 TEMPLATES = ["{}", "to {}", "the user {}s the item"]
 
 
-def frange(a, b, step):
+def frange(a: float, b: float, step: float) -> list[float]:
     n = round((b - a) / step)
     return [round(a + i * step, 4) for i in range(n + 1)]
 
@@ -244,7 +264,7 @@ def tune(write: bool, floor_share: float = 0.85) -> None:
         f" (weighted, max 3.0 total); floor {floor:.3f}"
     )
 
-    verb_grid = {
+    verb_grid: dict[str, Sequence[object]] = {
         "verb_template": TEMPLATES,
         "tau_verb_action": frange(0.70, 0.97, 0.01),
         "tau_verb_look": frange(0.65, 0.97, 0.01),
@@ -261,7 +281,7 @@ def tune(write: bool, floor_share: float = 0.85) -> None:
         floor,
     )
     print("object_gate", {"tau_obj": p_obj["tau_obj"]}, k)
-    retr_grid = {
+    retr_grid: dict[str, Sequence[object]] = {
         "min_keyword": [0.8, 1.2, 1.6, 2.0, 3.0],
         "min_coverage": [0.5, 0.67, 0.8, 1.0],
         "min_meaning": [0.66, 0.70, 0.72, 0.74, 0.76, 0.78, 0.80, 0.85],
@@ -303,7 +323,7 @@ def tune(write: bool, floor_share: float = 0.85) -> None:
     print("phrase", p_ph, k)
     if write:
 
-        def fmt(d):
+        def fmt(d: Mapping[str, object]) -> str:
             return "{" + ", ".join(f"{k!r}: {v!r}" for k, v in d.items()) + "}"
 
         {
@@ -409,7 +429,7 @@ def verb_study(show: int = 6) -> None:
 # ------------------------------------------------------------------------------ main
 
 
-def main(argv=None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         prog="benchmarks.splitter.e2e.report",
         description=__doc__,

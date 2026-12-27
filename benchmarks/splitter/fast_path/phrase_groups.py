@@ -4,17 +4,19 @@ Use the development vocabulary in step_gold.py, step_gold_paraphrase.py and word
 Do not read the evaluation cases, case IDs, or expected routes here.
 """
 
+from __future__ import annotations
+
 from itertools import product
 
 from .routes import FRAMES, NOTES, OPEN, SHOT_STEP, TASK, normalize
 
 
-def expand(entries, *, edits=False):
+def expand(entries: dict[str, dict[str, int]], *, edits: bool = False) -> dict[str, dict[str, int]]:
     """Keep existing entries unchanged. Add only combinations with a single meaning."""
     result = entries.copy()
-    added = {}
+    added: dict[str, set[str]] = {}
 
-    def add(step, *groups):
+    def add(step: str, *groups: tuple[str, ...]) -> None:
         for words in product(*groups):
             phrase = normalize(" ".join(words))
             if phrase not in entries:

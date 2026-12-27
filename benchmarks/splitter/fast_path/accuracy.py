@@ -1,5 +1,23 @@
 """Paired comparison against the frozen 54/75 method. No UI imports in interpretation."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, TypedDict, cast
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from types import SimpleNamespace
+
+    from fast_path_fixtures import Snapshot
+    from latency import UI
+
+    from clew.evaluation import Case
+    from clew.model import ObservedState
+    from clew.ranking import Library
+
+    from .routes import LatestSource, RoutePlan
+
+
 import re
 from math import comb
 
@@ -17,7 +35,14 @@ METHODS = {
 }
 
 
-def decide(lib, state, data, request, entries, method):
+def decide(
+    lib: Library,
+    state: ObservedState,
+    data: LatestSource,
+    request: str,
+    entries: dict[str, dict[str, int]],
+    method: str,
+) -> tuple[list[RoutePlan], str, str]:
     clauses, stage = interpret(request, entries, METHODS[method])
     if not clauses:
         return [], stage, ""
@@ -60,7 +85,49 @@ FRAME_KINDS = {
 }
 
 
-def note_snapshot(ui):
+class Observed(TypedDict, total=False):
+    selection: dict[str, str]
+    visible: list[str]
+    initial: dict[str, str]
+    added: list[list[str]]
+    changed: bool
+    playing: bool
+    jobs: list[object]
+    latest: str | None
+    task_status: str
+    shown: list[int]
+    source: dict[str, int | list[int]]
+
+
+class RunResult(TypedDict, total=False):
+    grade: str
+    observed: Observed
+    added: list[tuple[str | None, str]] | list[list[str]]
+    expected_reply: object
+    actual: list[str]
+    skipped: list[str]
+    planned: list[str]
+    executed: list[str]
+    done: bool
+    issues: list[str]
+    reply: object
+    selection: dict[str, str]
+    ms: float
+    match_ms: float
+
+
+class DecisionResult(TypedDict):
+    plans: Sequence[tuple[float, Sequence[str], str | None, str | None]]
+    runs: list[RunResult]
+
+
+class GradeRow(TypedDict):
+    supported: bool
+    expected: Sequence[str]
+    decisions: dict[str, DecisionResult]
+
+
+def note_snapshot(ui: UI) -> dict[str, tuple[str, str]]:
     return {
         note.id: (note.version_id, note.body)
         for version in ui.data.versions()
@@ -68,7 +135,13 @@ def note_snapshot(ui):
     }
 
 
-def observe(ui, before, after, notes_before, plan):
+def observe(
+    ui: UI,
+    before: Snapshot,
+    after: Snapshot,
+    notes_before: dict[str, tuple[str, str]],
+    plan: RoutePlan,
+) -> Observed:
     """Record the changed data and what the visible shot detail row actually says."""
     run_query = host_module("a2ui.queries").run_query
 
@@ -76,14 +149,14 @@ def observe(ui, before, after, notes_before, plan):
     notes = note_snapshot(ui)
     shot = selection.get("shot")
     visible = set(after["state"]["visible"]) - set(after["state"]["collapsed"])
-    observed = dict(
+    observed: Observed = dict(
         selection=selection,
         visible=sorted(visible),
         initial=before["state"]["selection"],
         added=[list(v) for k, v in notes.items() if k not in notes_before],
         changed=any(notes.get(k) != v for k, v in notes_before.items()),
         playing=after["playing"],
-        jobs=after["jobs"],
+        jobs=list(after["jobs"]),
     )
     if shot:
         versions = ui.data.versions(shot_id=shot)
@@ -95,7 +168,7 @@ def observe(ui, before, after, notes_before, plan):
         if len(details) == 1 and (span := re.search(r"(\d+)\u2013(\d+)$", details[0]["detail"])):
             observed["shown"] = [int(span[1]), int(span[2])]
         # Cross-check the displayed endpoints and length through a second host interface.
-        source = run_query(ui.data, "entity", {"id": shot})
+        source = cast(dict[str, int], run_query(ui.data, "entity", {"id": shot}))
         observed["source"] = {
             "first": source["frame_in"],
             "last": source["frame_out"],
@@ -105,22 +178,25 @@ def observe(ui, before, after, notes_before, plan):
     return observed
 
 
-def respond(run, answer):
+def respond(run: RunResult, answer: str) -> RunResult:
     """Compute a requested frame value using only the plan and displayed endpoints."""
     shown = run["observed"].get("shown")
     if run["done"] and answer and shown:
-        return dict(run, reply=frame_answer(answer, *shown))
+        result = run.copy()
+        result["reply"] = frame_answer(answer, *shown)
+        return result
     return run
 
 
-def checked_run(case, run, answer):
+def checked_run(case: Case | SimpleNamespace, run: RunResult, answer: str) -> RunResult:
     """Verify the actual destination and payload independently from the selected route."""
     obs = run["observed"]
     selection = obs["selection"]
     initial = obs["initial"]
     expected = [key.split("/")[-1] for key in case.expected]
     issues = list(run["issues"])
-    run = dict(run, issues=issues)
+    run = run.copy()
+    run["issues"] = issues
     if "choose-project" in expected and selection.get("project") != "ORBIT":
         issues.append("project")
     if "open-orbit-shot" in expected and selection.get("shot") != SHOT:
@@ -168,7 +244,7 @@ def checked_run(case, run, answer):
     return run
 
 
-def grade(row, method):
+def grade(row: GradeRow, method: str) -> str:
     d = row["decisions"][method]
     if not d["plans"]:
         return "deferred" if row["supported"] else "stopped"
@@ -191,7 +267,7 @@ def grade(row, method):
     return "wrong"
 
 
-def text_grade(steps, accepted):
+def text_grade(steps: list[str], accepted: tuple[tuple[str, ...], ...]) -> str:
     """A request with even one unsupported clause must have no proposed steps."""
     if not accepted or not all(accepted):
         return "unsafe" if steps else "stopped"
@@ -204,7 +280,13 @@ def text_grade(steps, accepted):
     return "exact"
 
 
-def paired(old, new):
+class Paired(TypedDict):
+    gained: int
+    lost: int
+    sign_test: float
+
+
+def paired(old: list[bool], new: list[bool]) -> Paired:
     gains = sum(not a and b for a, b in zip(old, new, strict=True))
     losses = sum(a and not b for a, b in zip(old, new, strict=True))
     n = gains + losses

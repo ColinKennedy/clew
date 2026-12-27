@@ -11,6 +11,7 @@ import argparse
 import json
 import statistics
 from pathlib import Path
+from typing import NotRequired, TypedDict, cast
 
 
 def _p95(xs: list[float]) -> float:
@@ -18,7 +19,36 @@ def _p95(xs: list[float]) -> float:
     return s[min(len(s) - 1, round(0.95 * (len(s) - 1) + 0.4999))]
 
 
-def _row(label: str, runs: list[dict]) -> dict:
+class Phases(TypedDict, total=False):
+    plan_total_ms: float
+
+
+class Run(TypedDict):
+    wall_s: float
+    phases_ms: NotRequired[Phases]
+    ok: bool
+    mode: str
+    repeat: int
+
+
+class Input(TypedDict):
+    runs: list[Run]
+
+
+class StatsRow(TypedDict):
+    label: str
+    n: int
+    median: float
+    mean: float
+    sd: float
+    min: float
+    p95: float
+    max: float
+    plan_median: float
+    ok: int
+
+
+def _row(label: str, runs: list[Run]) -> StatsRow:
     w = [r["wall_s"] for r in runs]
     ph = [r.get("phases_ms", {}).get("plan_total_ms", 0) / 1000 for r in runs]
     return {
@@ -35,11 +65,11 @@ def _row(label: str, runs: list[dict]) -> dict:
     }
 
 
-def load(path: Path) -> dict:
-    return json.loads(path.read_text(encoding="utf-8"))
+def load(path: Path) -> Input:
+    return cast(Input, json.loads(path.read_text(encoding="utf-8")))
 
 
-def rows(folder: Path) -> list[dict]:
+def rows(folder: Path) -> list[StatsRow]:
     out = []
     live = load(folder / "live.json")["runs"]
     out.append(_row("A2UI alone", [r for r in live if r["mode"] == "a2ui"]))
@@ -52,7 +82,7 @@ def rows(folder: Path) -> list[dict]:
     return out
 
 
-def markdown(table: list[dict]) -> str:
+def markdown(table: list[StatsRow]) -> str:
     head = (
         "| Setup | n | median s | mean s | sd | min | p95 | max | plan median "
         "s | end state |\n|---|---|---|---|---|---|---|---|---|---|\n"

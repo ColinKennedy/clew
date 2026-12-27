@@ -14,7 +14,7 @@ from ._params import OBJECT_GATE
 
 class ObjectGate(Matcher):
     name = "object_gate"
-    DEFAULTS: ClassVar[dict] = dict(OBJECT_GATE)
+    DEFAULTS: ClassVar[dict[str, object]] = dict(OBJECT_GATE)
 
     def pick(self, intent: str) -> Pick:
         cands = self.core.candidates(intent, self.p)

@@ -1,4 +1,11 @@
 """Expectations and screens. The matcher sees only the request and live state."""
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
 
 from dataclasses import dataclass
 
@@ -16,7 +23,7 @@ from ..fast_path.routes import SHOT, TASK
 class Fixture:
     group: str
     case: Case
-    accepted: tuple
+    accepted: tuple[tuple[str, ...], ...]
     target: str = ""
     answer: str = ""
     note: str = ""
@@ -24,14 +31,14 @@ class Fixture:
     suite: str = ""
 
 
-def reference_cases():
+def reference_cases() -> Iterator[Fixture]:
     for group, case in study.cases(phrases=True):
         yield Fixture("prior", case, tuple((s,) for s in case.expected), suite=group)
     for case in study_cases(study.DIR / "accuracy-pairs.feature"):
         yield Fixture("prior", case, tuple((s,) for s in case.expected), suite="new")
 
 
-def start(screen):
+def start(screen: str) -> ObservedState:
     facts = []
     selected = {}
     if screen in ("project", "ember", "halcyon"):
@@ -60,7 +67,7 @@ def start(screen):
     )
 
 
-def archive_cases():
+def archive_cases() -> Iterator[Fixture]:
     # Freeze the starts independently of any method. Projects and shots other
     # than the ones in the Examples table still have to exist in the real app.
     targets = {
@@ -285,7 +292,7 @@ PAIRS = (
 )
 
 
-def paired_cases():
+def paired_cases() -> Iterator[Fixture]:
     for i, (screen, text, step, target, field, negative) in enumerate(PAIRS, 1):
         job = screen if screen in ("pass", "fail") else ""
         for positive, request in ((True, text), (False, negative)):

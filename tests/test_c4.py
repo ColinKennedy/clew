@@ -5,9 +5,16 @@ Embedding-dependent tests live in test_c4_meaning.py and skip when the model can
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from clew.model import Scenario
+
+
 import json
 import statistics
 import time
+from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 
@@ -52,12 +59,12 @@ SHOT_OPEN = ObservedState(
 
 
 @pytest.fixture(scope="module")
-def library():
+def library() -> dict[str, Scenario]:
     return load_library(SCENARIOS)
 
 
 @pytest.fixture(scope="module")
-def index(library, tmp_path_factory):
+def index(library: dict[str, Scenario], tmp_path_factory: pytest.TempPathFactory) -> SearchIndex:
     """Keyword-only artifact, saved and loaded back like at runtime."""
     path = tmp_path_factory.mktemp("index") / "ranking.idx"
     SearchIndex.build(library).save(path)
@@ -65,7 +72,7 @@ def index(library, tmp_path_factory):
 
 
 @pytest.fixture(scope="module")
-def planner(library, index):
+def planner(library: dict[str, Scenario], index: SearchIndex) -> Planner:
     return Planner(library, index, KEYWORD_ONLY)
 
 
@@ -79,7 +86,7 @@ def test_ranking_fixture_library_lints_clean() -> None:
     assert report.scenario_count == 7
 
 
-def test_docs_cover_three_levels(library) -> None:
+def test_docs_cover_three_levels(library: dict[str, Scenario]) -> None:
     """Index scenarios, chunks and individual steps for retrieval."""
     docs = build_docs(library)
     levels = {
@@ -101,7 +108,7 @@ def test_docs_cover_three_levels(library) -> None:
     assert tokenize("The user opens the Versions tab") == ["open", "version", "tab"]
 
 
-def test_index_artifact_round_trip(library, tmp_path) -> None:
+def test_index_artifact_round_trip(library: dict[str, Scenario], tmp_path: Path) -> None:
     """Preserve search results across an index export and reload."""
     built = SearchIndex.build(library)
     path = built.save(tmp_path / "idx")
@@ -123,7 +130,9 @@ def test_index_artifact_round_trip(library, tmp_path) -> None:
     assert not loaded.keyword_scores("zebra crossing").any()
 
 
-def test_index_verify_and_format_errors(library, index, tmp_path) -> None:
+def test_index_verify_and_format_errors(
+    library: dict[str, Scenario], index: SearchIndex, tmp_path: Path
+) -> None:
     """Detect stale or malformed search artifacts."""
     changed = dict(library)
     del changed["quick_play"]
@@ -154,7 +163,7 @@ def test_index_verify_and_format_errors(library, index, tmp_path) -> None:
         SearchIndex.build(library).save(tmp_path / "other")
 
 
-def test_cli_index(tmp_path, capsys) -> None:
+def test_cli_index(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """Build and check the search index through the CLI."""
     out = tmp_path / "artifact"
     assert main(["index", str(SCENARIOS), "--output", str(out), "--no-embeddings"]) == 0
@@ -205,7 +214,7 @@ def test_pin_violations_scopes_and_elements() -> None:
     show_preview = (WidgetChange(WidgetChangeKind.SHOW, "version_preview"),)
     ties = {("selected", "version"): frozenset({"version_list"})}
 
-    def check(pin: Pin, changes=()) -> list[str]:
+    def check(pin: Pin, changes: tuple[WidgetChange, ...] = ()) -> list[str]:
         return pin_violations(step, changes, [pin], ties, ("selected",))
 
     assert check(Pin(Target("version_preview"), PinScope.LAYOUT), show_preview)
@@ -263,7 +272,9 @@ def test_pinning_one_row_allows_actions_on_other_rows() -> None:
         (SHOT_OPEN, ["write a note", "send it"], ["add_note/write-note", "add_note/send-note"]),
     ],
 )
-def test_expected_step_paths(planner, state, intents, expected) -> None:
+def test_expected_step_paths(
+    planner: Planner, state: ObservedState, intents: list[str], expected: list[str]
+) -> None:
     """Select the expected ordered step path for each ranking fixture."""
     result = planner.plan(intents, state)
     assert result.path == expected
@@ -272,7 +283,7 @@ def test_expected_step_paths(planner, state, intents, expected) -> None:
     assert set(result.steps[0].scores) >= {"keyword", "ui", "followed", "fused"}
 
 
-def test_longest_match_wins(planner) -> None:
+def test_longest_match_wins(planner: Planner) -> None:
     """Prefer the longest valid curated match."""
     result = planner.plan(
         ["pick version v003", "check its status", "play it"], SHOT_OPEN, trace=True
@@ -291,7 +302,7 @@ def test_longest_match_wins(planner) -> None:
     ]
 
 
-def test_beam_search_beats_greedy(library, index) -> None:
+def test_beam_search_beats_greedy(library: dict[str, Scenario], index: SearchIndex) -> None:
     """'select the latest version' matches quick play best, but only picking the version in
     the list sets up the note run after it; greedy needs an extra curated step instead."""
     intents = ["select the latest version", "add a note"]
@@ -317,7 +328,7 @@ def test_beam_search_beats_greedy(library, index) -> None:
     assert fused[("quick_play/play-latest",)] > fused[("review_version/pick-version",)]
 
 
-def test_curated_step_fills_missing_requirement(planner) -> None:
+def test_curated_step_fills_missing_requirement(planner: Planner) -> None:
     """Insert a known prerequisite before the dependent action."""
     result = planner.plan(["add a note to version v003"], SHOT_OPEN)
     assert result.path == [
@@ -332,7 +343,7 @@ def test_curated_step_fills_missing_requirement(planner) -> None:
     assert not result.gaps
 
 
-def test_requirement_gap_when_no_curated_step_supplies_it(planner) -> None:
+def test_requirement_gap_when_no_curated_step_supplies_it(planner: Planner) -> None:
     """Isolate a missing prerequisite when no curated repair exists."""
     pins = frozenset({Pin(Target("chat"), PinScope.LAYOUT)})
     result = planner.plan(["set my task status to WIP"], replace(SHOT_OPEN, pins=pins))
@@ -350,7 +361,7 @@ def test_requirement_gap_when_no_curated_step_supplies_it(planner) -> None:
     assert gap.unit == "scenario:update_task"
 
 
-def test_no_usable_match_is_one_gap(planner) -> None:
+def test_no_usable_match_is_one_gap(planner: Planner) -> None:
     """Return one actionable gap when the whole request is unsupported."""
     single = planner.plan(["order a pizza", "bake a cake"], SHOT_OPEN)
     assert single.path == ["GAP"]
@@ -373,7 +384,9 @@ def test_no_usable_match_is_one_gap(planner) -> None:
     assert planner.plan([], SHOT_OPEN).steps == ()
 
 
-def test_weak_matches_rejected_on_raw_scores(library, index, planner) -> None:
+def test_weak_matches_rejected_on_raw_scores(
+    library: dict[str, Scenario], index: SearchIndex, planner: Planner
+) -> None:
     """Reject weak candidates before combining their ranks."""
     fridge = planner.plan(["open the fridge"], SHOT_OPEN, trace=True)
     assert fridge.path == ["GAP"]
@@ -389,7 +402,7 @@ def test_weak_matches_rejected_on_raw_scores(library, index, planner) -> None:
     assert picky.plan(["check its status"], SHOT_OPEN, trace=True).path == ["GAP"]
 
 
-def test_pins_filter_steps(planner) -> None:
+def test_pins_filter_steps(planner: Planner) -> None:
     """Exclude actions that would violate a pin."""
     # Scope "all" on the version list: picking a version acts inside it.
     pinned = replace(
@@ -432,7 +445,7 @@ def test_pins_filter_steps(planner) -> None:
     assert "quick_play/play-latest" not in planner.plan(["play the latest version"], layout).path
 
 
-def test_trace_is_json_serializable(planner) -> None:
+def test_trace_is_json_serializable(planner: Planner) -> None:
     """Keep ranking traces serializable for host inspection."""
     result = planner.plan(["pick the project", "open shot sh0040"], START, trace=True)
     restored = json.loads(result.trace_json())
@@ -463,13 +476,13 @@ def test_trace_is_json_serializable(planner) -> None:
         planner.plan(["x"], START).trace_json()
 
 
-def test_ai_judge_only_when_close(library, index) -> None:
+def test_ai_judge_only_when_close(library: dict[str, Scenario], index: SearchIndex) -> None:
     """Consult the judge only for close candidates."""
     # "open the versions tab" ties exactly: review_version and compare_versions share the step.
     plain = Planner(library, index, KEYWORD_ONLY).plan(["open the versions tab"], SHOT_OPEN)
     assert plain.path == ["compare_versions/open-versions"]
 
-    def longest(intent: str, candidates) -> list[int]:
+    def longest(intent: str, candidates: Sequence[Sequence[Step]]) -> list[int]:
         return sorted(range(len(candidates)), key=lambda i: -len(candidates[i]))
 
     reasoner = FakeReasoner(ranker=longest)
@@ -489,7 +502,9 @@ def test_ai_judge_only_when_close(library, index) -> None:
     assert reasoner.calls == []
 
 
-def test_plan_request_itemizes_with_reasoner(library, index) -> None:
+def test_plan_request_itemizes_with_reasoner(
+    library: dict[str, Scenario], index: SearchIndex
+) -> None:
     """Use the configured itemizer before matching a compound request."""
     reasoner = FakeReasoner()
     planner = Planner(library, index, KEYWORD_ONLY, itemizer=reasoner, judge=reasoner)
@@ -501,7 +516,7 @@ def test_plan_request_itemizes_with_reasoner(library, index) -> None:
     assert plan(["write a note"], SHOT_OPEN, library, index, KEYWORD_ONLY).path
 
 
-def test_rrf_fusion(library, index) -> None:
+def test_rrf_fusion(library: dict[str, Scenario], index: SearchIndex) -> None:
     """Preserve the version review sequence under reciprocal rank fusion."""
     config = replace(KEYWORD_ONLY, fusion=Fusion.RRF)
     result = Planner(library, index, config).plan(
@@ -523,7 +538,7 @@ def test_rrf_fusion(library, index) -> None:
 # --------------------------------------------------------------------------- config
 
 
-def test_config_files(tmp_path) -> None:
+def test_config_files(tmp_path: Path) -> None:
     """Load ranking weights and thresholds from YAML and TOML."""
     (tmp_path / "r.yaml").write_text(
         "fusion: rrf\nbeam_width: 2\nweights: {keyword: 2, ui: 0}\n", encoding="utf-8"
@@ -554,7 +569,7 @@ def test_config_files(tmp_path) -> None:
 # --------------------------------------------------------------------------- meaning degrades
 
 
-def test_meaning_factor_degrades_gracefully(library, tmp_path) -> None:
+def test_meaning_factor_degrades_gracefully(library: dict[str, Scenario], tmp_path: Path) -> None:
     """Keep ranking usable when semantic matching is unavailable."""
     index = SearchIndex.build(library)
     index.embeddings = np.zeros((len(index.docs), 4), dtype=np.float32)
@@ -577,17 +592,19 @@ def test_meaning_factor_degrades_gracefully(library, tmp_path) -> None:
 # --------------------------------------------------------------------------- performance
 
 
-def _median_ms(planner: Planner, intents: list[str], state: ObservedState, **kwargs) -> float:
-    planner.plan(intents, state, **kwargs)  # warm up
+def _median_ms(
+    planner: Planner, intents: list[str], state: ObservedState, *, trace: bool = False
+) -> float:
+    planner.plan(intents, state, trace=trace)  # warm up
     runs = []
     for _ in range(20):
         start = time.perf_counter()
-        planner.plan(intents, state, **kwargs)
+        planner.plan(intents, state, trace=trace)
         runs.append((time.perf_counter() - start) * 1000)
     return statistics.median(runs)
 
 
-def test_ranking_under_50ms(planner) -> None:
+def test_ranking_under_50ms(planner: Planner) -> None:
     """Check the local ranking latency budget."""
     intents = ["pick version v003", "check its status", "play it", "write a note", "send it"]
     plain = _median_ms(planner, intents, SHOT_OPEN)
@@ -603,9 +620,12 @@ def test_default_fused_weights_sum_to_one() -> None:
     assert w.keyword + w.meaning + w.ui + w.followed == pytest.approx(1.0)
 
 
-def test_ai_jobs_are_replaceable_separately(library, index) -> None:
+def test_ai_jobs_are_replaceable_separately(
+    library: dict[str, Scenario], index: SearchIndex
+) -> None:
     """Hosts can supply either plugin, both, or neither."""
-    def longest(intent: str, candidates) -> list[int]:
+
+    def longest(intent: str, candidates: Sequence[Sequence[Step]]) -> list[int]:
         return sorted(range(len(candidates)), key=lambda i: -len(candidates[i]))
 
     splitter = FakeReasoner(itemized={"go": ["open the versions tab"]})

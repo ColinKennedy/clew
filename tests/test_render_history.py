@@ -1,12 +1,17 @@
 """Returning to a render setup restores the screen while the farm stays live."""
 
+from __future__ import annotations
+
 from dataclasses import replace
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
+from checks import record
 from clew import ObservedState, PlanTools, Step, Target
 from clew.model import Scenario
+from clew.planning import Planner
 from clew.session import Session
 from clew.tracking import PlanTracker
 from fakes import FakeDriver, FakeGapFiller
@@ -17,10 +22,13 @@ class RenderHost(FakeDriver):
     """Keep the live job queue outside the host's saved UI state."""
 
     def __init__(self, collapsed: frozenset[str]) -> None:
-        super().__init__(ObservedState(
-            visible=frozenset({"shots", "versions", "render", "notes"}),
-            collapsed=collapsed, placed={"render": "versions"},
-        ))
+        super().__init__(
+            ObservedState(
+                visible=frozenset({"shots", "versions", "render", "notes"}),
+                collapsed=collapsed,
+                placed={"render": "versions"},
+            )
+        )
         self.views: dict[str, ObservedState] = {}
         self.jobs: list[str] = []
 
@@ -52,7 +60,7 @@ class RenderHost(FakeDriver):
 
 
 @pytest.mark.parametrize("collapsed", [frozenset(), frozenset({"render", "notes"})])
-def test_return_to_setup_after_submission_and_a_detour(collapsed):
+def test_return_to_setup_after_submission_and_a_detour(collapsed: frozenset[str]) -> None:
     """Restore the earlier render setup after a detour without resubmitting the job."""
     host = RenderHost(collapsed)
     steps = (
@@ -62,13 +70,14 @@ def test_return_to_setup_after_submission_and_a_detour(collapsed):
         replace(SUBMIT, action="Submit render", repeat_message="Submit another render?"),
         Step("other", action_target=Target("shots")),
     )
-    planner = SimpleNamespace(
+    planner = Mock(
+        spec=Planner,
         plan_request=lambda *args, **kwargs: plan(*steps),
         lib=SimpleNamespace(scenarios={"jobs": Scenario("jobs", steps)}),
     )
     tools = PlanTools(Session(planner, PlanTracker(host), FakeGapFiller(host), views=host))
     tools.propose_plan("Render sh0030 and open sh0090")
-    completed = tools.approve_plan()["plan"]
+    completed = record(tools.approve_plan()["plan"])
     assert completed["status"] == "done"
     assert host.state.selection == {"shot": "sh0090"}
     assert host.jobs == ["queued"]
@@ -80,7 +89,10 @@ def test_return_to_setup_after_submission_and_a_detour(collapsed):
         assert restored["result"] == {"restored": 3}
         assert restored["plan"] == completed
         assert host.state.selection == {
-            "shot": "sh0030", "version": "v004", "preset": "final", "frames": "1001-1050",
+            "shot": "sh0030",
+            "version": "v004",
+            "preset": "final",
+            "frames": "1001-1050",
         }
         assert host.state.placed == {"render": "versions"}
         assert host.state.collapsed == collapsed - {"render"}
@@ -88,5 +100,5 @@ def test_return_to_setup_after_submission_and_a_detour(collapsed):
         assert [step.id for step in host.executed] == [step.id for step in steps]
 
     retry = tools.call("continue_at_step", {"step": 4})
-    assert retry["plan"]["question"]["kind"] == "confirm_repeat"
+    assert record(retry["plan"])["question"]["kind"] == "confirm_repeat"
     assert host.jobs == ["finished"]

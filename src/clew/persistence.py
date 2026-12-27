@@ -70,7 +70,7 @@ class SavedConversation:
 class DamagedRecord(ValueError):
     """Show a scoped recovery message without putting the original contents into logs."""
 
-    def __init__(self, table: str, name: str):
+    def __init__(self, table: str, name: str) -> None:
         self.table = table
         _, _, tail = name.rpartition(":")
         self.step = int(tail) if table == "revision_steps" and tail.isdigit() else None
@@ -245,7 +245,7 @@ def _decode(table: str, name: str, payload: bytes) -> bytes:
 class Claimed(RuntimeError):
     """Another branch reserved this occurrence. Check the previous attempt before retry."""
 
-    def __init__(self, attempt_id: str):
+    def __init__(self, attempt_id: str) -> None:
         super().__init__("Another branch already attempted this action.")
         self.attempt_id = attempt_id
 

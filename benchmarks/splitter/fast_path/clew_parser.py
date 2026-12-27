@@ -9,7 +9,7 @@ from __future__ import annotations
 from ..simplifiers import rules_simple
 
 
-def _real_word():
+def _real_word() -> object:
     try:
         from ..spelling.fixer import get_fixer
 
@@ -22,15 +22,15 @@ class RulesParser:
     def __init__(self) -> None:
         self.is_real_word = _real_word()
 
-    def simplify(self, text: str):
+    def simplify(self, text: str) -> object:
         return rules_simple.simplify(text)
 
-    def base_verb(self, word: str):
+    def base_verb(self, word: str) -> object:
         return rules_simple.base_verb(word)
 
     # ---- the extra English knowledge the flex gates ask for (clew.gates.FlexParser)
 
-    def parse(self, text: str):
+    def parse(self, text: str) -> object:
         from ..e2e.matchers._core import parse_intent
 
         got = parse_intent(text)

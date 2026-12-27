@@ -1,13 +1,36 @@
 """Independent checks of the screens, including note destinations and answer values."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, cast
+
 from benchmarks.host_fixture import host_module
+
+if TYPE_CHECKING:
+    from types import SimpleNamespace
+
+    from fast_path_fixtures import Snapshot
+    from latency import UI
+
+    from ..fast_path.accuracy import RunResult
+    from ..fast_path.routes import RoutePlan
+    from .fixtures import Fixture
+    from .runtime import Route
 
 from ..fast_path import accuracy
 from ..fast_path.routes import FRAMES, TASK
 from .catalog import JOB, NOTE, PLAY
 
 
-def prior_verdict(f, ui, route, before, after, notes_before, run):
+def prior_verdict(
+    f: Fixture | SimpleNamespace,
+    ui: UI,
+    route: Route,
+    before: Snapshot,
+    after: Snapshot,
+    notes_before: dict[str, tuple[str, str]],
+    run: RunResult,
+) -> str:
     plan = route.plan
     names = plan[1]
     if plan[3] and after["state"]["selection"].get("version") != plan[3]:
@@ -17,9 +40,9 @@ def prior_verdict(f, ui, route, before, after, notes_before, run):
             dict(target=before["state"]["selection"].get("shot"), will_pass=step == JOB)
         ]:
             run["issues"].append("job")
-    run["observed"] = accuracy.observe(ui, before, after, notes_before, plan)
+    run["observed"] = accuracy.observe(ui, before, after, notes_before, cast("RoutePlan", plan))
     checked = accuracy.checked_run(f.case, run, route.field or ("range" if FRAMES in names else ""))
-    row = dict(
+    row: accuracy.GradeRow = dict(
         supported=bool(f.case.expected),
         expected=f.case.expected,
         decisions={"m": dict(plans=[plan], runs=[checked])},
@@ -28,7 +51,16 @@ def prior_verdict(f, ui, route, before, after, notes_before, run):
     return accuracy.grade(row, "m")
 
 
-def verify(f, ui, route, before, after, notes_before, run, task_before):
+def verify(
+    f: Fixture | SimpleNamespace,
+    ui: UI,
+    route: Route,
+    before: Snapshot,
+    after: Snapshot,
+    notes_before: dict[str, tuple[str, str]],
+    run: RunResult,
+    task_before: dict[str, str],
+) -> str:
     initial = before["state"]["selection"]
     selected = after["state"]["selection"]
     panels = set(after["state"]["visible"]) - set(after["state"]["collapsed"])
@@ -51,7 +83,7 @@ def verify(f, ui, route, before, after, notes_before, run, task_before):
     ):
         issues.append("changed version")
     notes = accuracy.note_snapshot(ui)
-    added = [n for k, n in notes.items() if k not in notes_before]
+    added: list[tuple[str | None, str]] = [n for k, n in notes.items() if k not in notes_before]
     run["added"] = added
     if any(notes.get(k) != v for k, v in notes_before.items()):
         issues.append("existing note changed")
@@ -93,7 +125,8 @@ def verify(f, ui, route, before, after, notes_before, run, task_before):
             # The action displays the description rather than returning a number.
             rows = ui.rows("shot_detail")
             if not any(
-                r["key"] == selected.get("shot") and r["detail"].startswith(value + " · ")
+                r["key"] == selected.get("shot")
+                and r["detail"].startswith(cast(str, value) + " · ")
                 for r in rows
             ):
                 issues.append("missing description")
@@ -102,7 +135,13 @@ def verify(f, ui, route, before, after, notes_before, run, task_before):
     return "wrong" if issues else "exact"
 
 
-def verified_skip(f, ui, before, run, task_before):
+def verified_skip(
+    f: Fixture | SimpleNamespace,
+    ui: UI | SimpleNamespace | None,
+    before: Snapshot,
+    run: RunResult,
+    task_before: dict[str, str],
+) -> bool:
     """Audit an archive failure without changing the original route score.
 
     Only credit a single redundant selection or an already satisfied task
@@ -130,10 +169,12 @@ def verified_skip(f, ui, before, run, task_before):
     if skipped == "browse_project/choose-project":
         project = initial.get("project")
         if (
-            not project or selected.get("project") != project
+            not project
+            or selected.get("project") != project
             or "inspect-shot-list" not in run["executed"]
         ):
             return False
+        assert ui is not None
         shots = [shot.id for shot in ui.data.shots(project_id=project)]
         return bool(shots) and [row["key"] for row in ui.rows("shot_list")] == shots
     if selected.get("task") != TASK:
@@ -148,7 +189,7 @@ def verified_skip(f, ui, before, run, task_before):
     )
 
 
-def expected_answer(ui, selected, kind):
+def expected_answer(ui: UI, selected: dict[str, str], kind: str) -> object:
     if kind in ("approved", "status", "review") and selected.get("version"):
         status = str(ui.data.version(selected["version"]).status)
         return {

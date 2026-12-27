@@ -1,32 +1,45 @@
 """Host-side routing tests with real sessions and a shared observed surface."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from checks import present
+
+if TYPE_CHECKING:
+    from clew.external_waits import WaitReadiness
+    from clew.plugins import Driver
+
+
 from types import SimpleNamespace
 from unittest import TestCase
+from unittest.mock import Mock
 
 from clew.external_waits import ExternalWaits
 from clew.model import Fact, ObservedState, Step
-from clew.planning import Plan, PlannedStep, StepKind, StepRole
+from clew.planning import Plan, PlannedStep, Planner, StepKind, StepRole
 from clew.plugins import GapFillResult
-from clew.session import Session
+from clew.session import Proposal, Session
 from clew.tracking import PlanStatus, PlanTracker
 
 SAVED = Fact.of("finished", job="texture")
 
 
-def waiting_session(driver, action, *other_facts):
+def waiting_session(driver: Driver, action: str, *other_facts: Fact) -> Session:
     step = Step(action, requires=frozenset({SAVED, *other_facts}))
     plan = Plan((), (PlannedStep(StepKind.GUIDED, StepRole.MATCH, action, (), "asset", step),), 0)
-    session = Session(SimpleNamespace(), PlanTracker(driver), SimpleNamespace())
+    session = Session(Mock(spec=Planner), PlanTracker(driver), SimpleNamespace())
     session.start_plan(plan)
     return session
 
 
 class ExternalWaitRoutingTest(TestCase):
-    def setUp(self):
-        self.executed = []
+    def setUp(self) -> None:
+        self.executed: list[str] = []
         self.observed = ObservedState()
         self.driver = SimpleNamespace(
-            execute=lambda step: self.executed.append(step.id), observe=lambda: self.observed,
+            execute=lambda step: self.executed.append(step.id),
+            observe=lambda: self.observed,
         )
         self.routing = ExternalWaits()
         self.first = waiting_session(self.driver, "first")
@@ -35,11 +48,11 @@ class ExternalWaitRoutingTest(TestCase):
         self.routing.register("second", 1, self.second)
         self.routing.focus("first")
 
-    def publish_save(self):
+    def publish_save(self) -> tuple[WaitReadiness, ...]:
         self.observed = ObservedState(facts=frozenset({SAVED}))
         return self.routing.refresh(self.routing.refresh_ticket(), self.observed)
 
-    def test_one_observation_readies_both_plans_and_only_owner_runs(self):
+    def test_one_observation_readies_both_plans_and_only_owner_runs(self) -> None:
         """Mark both plans ready while letting only the focused one advance."""
         self.routing.set_auto_continue("first", True)
         self.routing.set_auto_continue("second", True)
@@ -48,14 +61,14 @@ class ExternalWaitRoutingTest(TestCase):
         self.assertTrue(first.owns_surface)
         self.assertFalse(second.owns_surface)
         self.assertEqual(self.executed, ["first"])
-        self.assertEqual(self.second.state.status, PlanStatus.WAITING)
+        self.assertEqual(present(self.second.state).status, PlanStatus.WAITING)
         self.assertEqual(self.routing.continue_plan(second), [])
         self.routing.focus("second")
         self.assertEqual(self.routing.continue_plan(second), [])
         self.publish_save()
         self.assertEqual(self.executed, ["first", "second"])
 
-    def test_manual_default_rechecks_current_observations(self):
+    def test_manual_default_rechecks_current_observations(self) -> None:
         """Reobserve the UI before accepting a manual continuation."""
         first, _ = self.publish_save()
         self.assertEqual(self.executed, [])
@@ -66,7 +79,7 @@ class ExternalWaitRoutingTest(TestCase):
         self.routing.continue_plan(first)
         self.assertEqual(self.executed, ["first"])
 
-    def test_revision_replaces_queued_refresh_and_old_manual_offer(self):
+    def test_revision_replaces_queued_refresh_and_old_manual_offer(self) -> None:
         """Invalidate queued updates and offers when a plan is revised."""
         first, _ = self.publish_save()
         ticket = self.routing.refresh_ticket()
@@ -81,21 +94,25 @@ class ExternalWaitRoutingTest(TestCase):
         self.publish_save()
         self.assertEqual(self.executed, ["replacement"])
 
-    def test_session_review_and_approval_reroute_the_wait(self):
+    def test_session_review_and_approval_reroute_the_wait(self) -> None:
         """Route external readiness to the correct plan through review and approval."""
         step = Step("register", requires=frozenset({SAVED}), action="register the texture")
         planned = PlannedStep(
-            StepKind.GUIDED, StepRole.MATCH, "register the texture", (0,), step=step,
+            StepKind.GUIDED,
+            StepRole.MATCH,
+            "register the texture",
+            (0,),
+            step=step,
         )
-        planner = SimpleNamespace(replan=lambda plan, rejected, observed, **options: plan)
+        planner = Mock(spec=Planner, replan=lambda plan, rejected, observed, **options: plan)
         session = Session(planner, PlanTracker(self.driver), SimpleNamespace())
         session.start_plan(Plan(("register the texture",), (planned,), 0))
-        self.assertEqual(session.state.status, PlanStatus.WAITING)
+        self.assertEqual(present(session.state).status, PlanStatus.WAITING)
         self.routing.register("first", 2, session)
         self.routing.set_auto_continue("first", True)
         proposal = session.revise([])
         self.assertIsNotNone(session.proposal)
-        self.assertEqual(session.state.status, PlanStatus.PAUSED)
+        self.assertEqual(present(session.state).status, PlanStatus.PAUSED)
         (second,) = self.publish_save()
         self.assertEqual(second.plan_id, "second")
         self.assertEqual(self.executed, [])
@@ -103,7 +120,7 @@ class ExternalWaitRoutingTest(TestCase):
         pending = self.routing.refresh_ticket()
         self.observed = ObservedState()
         session.approve()
-        self.assertEqual(session.state.status, PlanStatus.WAITING, proposal.plan.steps)
+        self.assertEqual(present(session.state).status, PlanStatus.WAITING, proposal.plan.steps)
         self.routing.register("first", 3, session)
         self.observed = ObservedState(facts=frozenset({SAVED}))
         self.assertEqual(self.routing.refresh(pending, self.observed), ())
@@ -112,7 +129,7 @@ class ExternalWaitRoutingTest(TestCase):
         self.assertEqual(current.revision, 3)
         self.assertEqual(self.executed, ["register"])
 
-    def test_newer_refresh_supersedes_older_and_duplicate_callbacks(self):
+    def test_newer_refresh_supersedes_older_and_duplicate_callbacks(self) -> None:
         """Ignore obsolete refreshes and duplicate notifications."""
         self.routing.set_auto_continue("first", True)
         old = self.routing.refresh_ticket()
@@ -123,7 +140,7 @@ class ExternalWaitRoutingTest(TestCase):
         self.assertEqual(self.routing.refresh(latest, self.observed), ())
         self.assertEqual(self.executed, [])
 
-    def test_replaced_session_state_invalidates_refresh_and_manual_offer(self):
+    def test_replaced_session_state_invalidates_refresh_and_manual_offer(self) -> None:
         """Invalidate previous offers when a session's tracker state is replaced."""
         first, _ = self.publish_save()
         ticket = self.routing.refresh_ticket()
@@ -134,32 +151,32 @@ class ExternalWaitRoutingTest(TestCase):
         self.assertEqual(self.routing.continue_plan(first), [])
         self.assertEqual(self.executed, [])
 
-    def test_partial_native_tick_does_not_hide_a_disappeared_requirement(self):
+    def test_partial_native_tick_does_not_hide_a_disappeared_requirement(self) -> None:
         """Detect a lost prerequisite during a partial native update."""
         exported = Fact.of("finished", job="export")
         session = waiting_session(self.driver, "replacement", exported)
         self.routing.register("first", 2, session)
         self.observed = ObservedState(facts=frozenset({exported}))
         session.advance()
-        self.assertEqual(session.state.waiting_for, {SAVED})
+        self.assertEqual(present(session.state).waiting_for, {SAVED})
         first, _ = self.publish_save()
         self.assertFalse(first.ready)
         self.assertEqual(self.executed, [])
 
-    def test_plan_under_review_is_ineligible_for_auto_continue(self):
+    def test_plan_under_review_is_ineligible_for_auto_continue(self) -> None:
         """Suspend automatic continuation while the user reviews a plan."""
         self.routing.set_auto_continue("first", True)
-        self.first.proposal = SimpleNamespace()
+        self.first.proposal = Mock(spec=Proposal)
         (second,) = self.publish_save()
         self.assertTrue(second.ready)
         self.assertEqual(self.executed, [])
 
-    def test_deferred_gap_waits_for_external_fact_before_retrying(self):
+    def test_deferred_gap_waits_for_external_fact_before_retrying(self) -> None:
         """Retry a deferred fill only after observing the external fact."""
         indexed = Fact.of("indexed", version="texture-v2")
         calls = []
 
-        def fill(required, intent, pins):
+        def fill(required: frozenset[Fact], intent: str, pins: object) -> GapFillResult:
             calls.append(required)
             if SAVED not in self.observed.facts:
                 return GapFillResult(False, defer_until=frozenset({SAVED}))
@@ -168,10 +185,10 @@ class ExternalWaitRoutingTest(TestCase):
 
         step = Step("register", requires=frozenset({indexed}))
         planned = PlannedStep(StepKind.GUIDED, StepRole.MATCH, "register", (), "asset", step)
-        session = Session(SimpleNamespace(), PlanTracker(self.driver), SimpleNamespace(fill=fill))
+        session = Session(Mock(spec=Planner), PlanTracker(self.driver), SimpleNamespace(fill=fill))
         session.start_plan(Plan((), (planned,), 0))
-        self.assertEqual(session.state.status, PlanStatus.WAITING)
-        self.assertFalse(session.state.waiting_for)
+        self.assertEqual(present(session.state).status, PlanStatus.WAITING)
+        self.assertFalse(present(session.state).waiting_for)
         self.routing.register("first", 2, session)
         self.routing.set_auto_continue("first", True)
         first, _ = self.routing.refresh(self.routing.refresh_ticket(), self.observed)

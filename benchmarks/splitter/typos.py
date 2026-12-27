@@ -30,6 +30,12 @@ Everything is seeded: `random.Random(str)` per case, level and attempt; no globa
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from benchmarks.splitter.simplify_gold import Simple
+
+
 import itertools
 import random
 import re
@@ -442,7 +448,9 @@ ID_DAMAGES = {
 def pig_latin(word: str) -> str:
     """play -> ayplay, open -> openway, don't -> on'tday. Case pattern is kept."""
     low = word.lower()
-    cluster = re.match(r"[^aeiou]*", low).group(0)
+    match = re.match(r"[^aeiou]*", low)
+    assert match is not None
+    cluster = match.group(0)
     if cluster == "":
         out = low + "way"
     elif cluster == low:
@@ -510,7 +518,7 @@ def align(text: str, expected: list[str] | None) -> list[tuple[int, int]] | None
         occurrences.append(found)
     solutions: list[list[tuple[int, int]]] = []
 
-    def walk(k: int, cursor: int, acc: list) -> None:
+    def walk(k: int, cursor: int, acc: list[tuple[int, int]]) -> None:
         if len(solutions) > 1:
             return
         if k == len(occurrences):
@@ -918,15 +926,18 @@ def make_scrambles(cases: list[Case], levels: tuple[str, ...] = SCRAMBLE_LEVELS)
 # ("openshot sh0010"), or merges a kept word with a dropped one ("theshot").
 
 
-def _replay_damage(doc: Doc, level: str, rng: random.Random):
+def _replay_damage(
+    doc: Doc, level: str, rng: random.Random
+) -> tuple[tuple[str, list[str] | None, str] | None, list[str] | None]:
     """Run _damage again and also return the damaged piece list it assembled (None if it gave
     up)."""
     global _assemble
-    real, seen = _assemble, []
+    real = _assemble
+    seen: list[list[str]] = []
 
-    def spy(d: Doc, out: list[str]):
+    def spy(doc: Doc, out: list[str]) -> tuple[str, list[str] | None]:
         seen.append(list(out))
-        return real(d, out)
+        return real(doc, out)
 
     _assemble = spy
     try:
@@ -936,7 +947,7 @@ def _replay_damage(doc: Doc, level: str, rng: random.Random):
     return got, (seen[0] if seen else None)
 
 
-def _carry_intent(doc: Doc, out: list[str], k: int, simple):
+def _carry_intent(doc: Doc, out: list[str], k: int, simple: Simple) -> Simple | None:
     """The Simple record for the damaged form of expected intent k, or None when not reliable."""
     from .simplify_gold import Simple
 
@@ -967,7 +978,7 @@ def _carry_intent(doc: Doc, out: list[str], k: int, simple):
             and roles.get(i) != roles.get(i + 2)
         ):
             return None  # a merge across roles (openshot, theshot)
-    words = {"obj": [], "val": []}
+    words: dict[str, list[str]] = {"obj": [], "val": []}
     for role, text in (("obj", simple.object), ("val", simple.value)):
         pieces = [i for i in idx if roles.get(i) == role]
         given = text.split(" ") if text else []
@@ -982,8 +993,8 @@ def _carry_intent(doc: Doc, out: list[str], k: int, simple):
 
 
 def carry_simple_gold(
-    originals: list[Case], variants: list[Case], seed: int, gold: dict
-) -> list[tuple[str, object]]:
+    originals: list[Case], variants: list[Case], seed: int, gold: dict[str, Simple]
+) -> list[tuple[str, Simple]]:
     """(damaged intent text, Simple) for every intent of every variant whose gold can be carried
     over.
 
@@ -992,8 +1003,8 @@ def carry_simple_gold(
     """
     by_id = {c.id: c for c in originals}
     docs: dict[str, Doc | None] = {}
-    pairs: list[tuple[str, object]] = []
-    seen: set = set()
+    pairs: list[tuple[str, Simple]] = []
+    seen: set[tuple[str, Simple]] = set()
     for v in variants:
         if v.expected is None:
             continue
@@ -1001,7 +1012,7 @@ def carry_simple_gold(
         if orig.id not in docs:
             docs[orig.id] = parse(orig)
         doc = docs[orig.id]
-        if doc is None:
+        if doc is None or orig.expected is None:
             continue
         level, out = level_of(v), None
         for attempt in range(200):
@@ -1027,10 +1038,10 @@ def carry_simple_gold(
     return pairs
 
 
-_SIMPLE_CACHE: dict[str, list] = {}
+_SIMPLE_CACHE: dict[str, list[tuple[str, Simple]]] = {}
 
 
-def __getattr__(name: str):
+def __getattr__(name: str) -> list[tuple[str, Simple]]:
     """Lazy SIMPLE_TYPO_DEV / SIMPLE_TYPO_HOLDOUT (they need cases_typos, which imports this
     module)."""
     if name in ("SIMPLE_TYPO_DEV", "SIMPLE_TYPO_HOLDOUT"):

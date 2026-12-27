@@ -4,6 +4,8 @@ These are text questions only. No choice ever reaches a driver. The alternate
 prompt is a benchmark experiment for independent actions with no record lookup.
 """
 
+from __future__ import annotations
+
 import argparse
 from collections import Counter
 from pathlib import Path
@@ -11,6 +13,7 @@ from unittest.mock import patch
 
 from clew import JudgeBatch, JudgeQuestion, Step, Target, phrases
 from clew.local_llm import LocalLLM, OpenAICompatBackend
+from clew.plugins import BatchJudge
 
 from ..delegation.display import rows
 
@@ -22,7 +25,8 @@ CHECKS = (
     ("show last message", ["display the latest message"], 0),
     (
         "stop the current song",
-        ["play the current song", "pause playback", "stop playing music"], 2,
+        ["play the current song", "pause playback", "stop playing music"],
+        2,
     ),
     ("cancel my meeting tomorrow", ["cancel my meeting today"], -1),
     ("leave everything alone", ["start a new job", "select a folder"], -1),
@@ -37,7 +41,7 @@ LABELS = ("none", "one", "two", "three", "four", "five", "six", "seven", "eight"
 class WordLabels(LocalLLM):
     """Show an explicit refusal next to the options. Only for this label comparison."""
 
-    def judge_batch(self, batch):
+    def judge_batch(self, batch: JudgeBatch) -> list[int]:
         blocks = []
         count = len(batch.questions)
         largest = max(len(q.candidates) for q in batch.questions)
@@ -57,8 +61,10 @@ class WordLabels(LocalLLM):
             "Respect negation. One label per question. Use JSON."
         )
         schema = {
-            "type": "array", "items": {"type": "string", "enum": LABELS[: largest + 1]},
-            "minItems": count, "maxItems": count,
+            "type": "array",
+            "items": {"type": "string", "enum": LABELS[: largest + 1]},
+            "minItems": count,
+            "maxItems": count,
         }
         answers = self._ask("judge", system, user, schema, str, once=True)
         if not answers or any(a not in LABELS for a in answers):
@@ -66,8 +72,8 @@ class WordLabels(LocalLLM):
         return [LABELS.index(a) - 1 for a in answers]
 
 
-def check(judge, size):
-    results = Counter()
+def check(judge: BatchJudge, size: int) -> Counter[str]:
+    results: Counter[str] = Counter()
     for i in range(0, len(CHECKS), size):
         subset = CHECKS[i : i + size]
         questions = []
@@ -89,7 +95,7 @@ def check(judge, size):
     return results
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", required=True)
     parser.add_argument("--model", required=True)

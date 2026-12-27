@@ -1,15 +1,18 @@
 """Compare action names on the archived rewrites. This is not a timing test."""
 
+from __future__ import annotations
+
 import argparse
 import json
 from collections import Counter
+from collections.abc import Mapping
 from pathlib import Path
 
 from benchmarks.host_fixture import host_module
 from fast_path_fixtures import SCENARIOS
 
 from clew import Planner, SearchIndex, load_library
-from clew.local_llm import LocalLLM, OpenAICompatBackend
+from clew.local_llm import ChatBackend, LocalLLM, OpenAICompatBackend
 from request_suite import REQUESTS, initial
 
 from ..fast_path.accuracy import text_grade
@@ -24,18 +27,20 @@ ResolvePhrase = host_module("integration.phrases").ResolvePhrase
 class SharedReplies:
     """Give each planner the same model answer for identical prompts within a request."""
 
-    def __init__(self, backend):
+    def __init__(self, backend: ChatBackend) -> None:
         self.backend = backend
-        self.replies = {}
+        self.replies: dict[tuple[str, str, str, int], str] = {}
 
-    def complete(self, system, user, schema, limit):
-        key = system, user, json.dumps(schema, sort_keys=True), limit
+    def complete(
+        self, system: str, user: str, schema: Mapping[str, object], max_tokens: int
+    ) -> str:
+        key = system, user, json.dumps(schema, sort_keys=True), max_tokens
         if key not in self.replies:
-            self.replies[key] = self.backend.complete(system, user, schema, limit)
+            self.replies[key] = self.backend.complete(system, user, schema, max_tokens)
         return self.replies[key]
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--url", required=True)
@@ -59,11 +64,16 @@ def main():
     )
     planners = {
         name: cls(
-            library, index, itemizer=model, judge=model, resolve_phrase=resolve,
+            library,
+            index,
+            itemizer=model,
+            judge=model,
+            resolve_phrase=resolve,
             text_slots=("body",),
         )
         for name, cls in variants.items()
     }
+    inputs: list[tuple[str, str, dict[str, str], tuple[tuple[str, ...], ...] | None]]
     if args.screens:
         inputs = [
             (case["case"], case["request"], case, None)
@@ -72,12 +82,12 @@ def main():
         ]
     else:
         inputs = [(c.id, c.text, {"screen": "screen-35"}, c.accept) for c in cases()]
-    totals = {key: Counter() for key in planners}
+    totals: dict[str, Counter[str]] = {key: Counter() for key in planners}
     with args.output.open("x", encoding="utf-8") as stream:
         for key, text, screen, expected in inputs:
             cache.replies.clear()
             supported = screen["outcome"] != "refuse" if expected is None else all(expected)
-            row = {"case": key, "supported": supported}
+            row: dict[str, object] = {"case": key, "supported": supported}
             for name, planner in planners.items():
                 start = sum(map(len, model.latency_ms.values()))
                 plan = planner.plan_request(text, initial(screen))

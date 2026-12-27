@@ -1,10 +1,17 @@
 """Measure the current planner on fixed host routes and recorded screens."""
 
+from __future__ import annotations
+
 import argparse
 import os
 from pathlib import Path
 from statistics import mean, median
 from time import perf_counter
+from typing import TYPE_CHECKING, TypedDict
+
+if TYPE_CHECKING:
+    from clew.model import ObservedState
+    from clew.ranking import StepKey
 
 from clew.config import RankingConfig
 from clew.evaluation import load_cases, write_json
@@ -15,7 +22,19 @@ from clew.tracking import TrackingConfig
 from .parallel import inputs
 
 
-def main():
+class Result(TypedDict):
+    group: str
+    name: str
+    expected: tuple[str, ...]
+    actual: list[str]
+    score: float
+    exact: bool
+    match: float
+    waits: int
+    inputs: int
+
+
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("host", type=Path)
     parser.add_argument("artifact", type=Path)
@@ -25,25 +44,29 @@ def main():
     cases, library, index = inputs(args.host / "scenarios", args.artifact)
     requests = load_cases(args.host / "checks/requests.feature")
     planner = Planner(library, index, RankingConfig().with_weights(judge=0))
-    tasks = []
+    tasks: list[
+        tuple[str, str, tuple[str, ...], ObservedState, StepKey | None, tuple[str, ...]]
+    ] = []
     for case in cases + requests:
         group = "replay" if case in cases else "holdout" if case.holdout else "request"
         tasks.append((group, case.name, case.intents, case.state, None, case.expected))
     for case in cases:
-        previous = None
+        previous: StepKey | None = None
         for i, state in enumerate(case.observations):
-            expected = case.expected[i]
-            tasks.append(("step", case.name, (case.intents[i],), state, previous, (expected,)))
-            previous = tuple(expected.rsplit("/", 1))
+            expected_step = case.expected[i]
+            tasks.append(("step", case.name, (case.intents[i],), state, previous, (expected_step,)))
+            scenario, _, step = expected_step.rpartition("/")
+            previous = (scenario, step)
 
     terms = list(dict.fromkeys(t for _, _, intents, *_ in tasks for t in intents))
     vectors = index.embed_queries(terms)
+    assert vectors is not None
     queries = [vectors[[terms.index(t) for t in task[2]]] for task in tasks]
     async_facts = TrackingConfig().async_facts
-    rows = []
+    rows: list[Result] = []
     for task, query in zip(tasks, queries, strict=True):
         group, name, intents, state, previous, expected = task
-        plan = planner.plan(intents, state, previous=previous, query_vectors=query)
+        plan = planner._plan(intents, state, previous=previous, query_vectors=query)
         rows.append(
             dict(
                 group=group,
@@ -62,7 +85,7 @@ def main():
         start = perf_counter()
         for task, query in zip(tasks, queries, strict=True):
             _, _, intents, state, previous, _ = task
-            planner.plan(intents, state, previous=previous, query_vectors=query)
+            planner._plan(intents, state, previous=previous, query_vectors=query)
         seconds.append(perf_counter() - start)
     for group in ("replay", "request", "holdout", "step"):
         part = [row for row in rows if row["group"] == group]

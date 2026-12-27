@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 from clew.model import Fact, ObservedState, Scenario, Step, Target, WidgetChange, WidgetChangeKind
-from clew.playback.host import ActionAnimator, Checkpoint
+from clew.playback.host import ActionAnimator, AnimationHandle, Checkpoint
 from fakes import FakeDriver
 
 __all__ = ["FakeAnimator", "FakeHost", "demo_scenario"]
@@ -70,12 +70,14 @@ class FakeAnimator:
         self.began.append(step.id)
         return FakeAnimation(step)
 
-    def complete(self, handle: FakeAnimation) -> None:  # type: ignore[override]
+    def complete(self, handle: AnimationHandle) -> None:
+        assert isinstance(handle, FakeAnimation)
         # Visual only: the effect must NOT already be applied.
         assert handle.step not in self.host.driver.executed
         self.completed.append(handle.step.id)
 
-    def cancel(self, handle: FakeAnimation) -> None:  # type: ignore[override]
+    def cancel(self, handle: AnimationHandle) -> None:
+        assert isinstance(handle, FakeAnimation)
         self.cancelled.append(handle.step.id)
 
 

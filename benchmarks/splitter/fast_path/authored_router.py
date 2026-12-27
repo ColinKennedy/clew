@@ -2,15 +2,43 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, Protocol, cast
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable, Iterator, Sequence
+
+
 import re
 from collections import defaultdict
 from dataclasses import dataclass
+from importlib import import_module
 from pathlib import Path
 
-from clew.capabilities import references
 from lemminflect import getLemma
 
 from clew.loader import load_library
+
+
+class Capability(Protocol):
+    action: str
+    phrase: str
+    examples: tuple[tuple[str, str], ...]
+
+    def matches(self, text: str) -> bool: ...
+
+
+class CapabilityStep(Protocol):
+    capability: Capability | None
+    action: str | None
+
+
+try:
+    references = cast("Callable[[str], set[str]]", import_module("clew.capabilities").references)
+except ModuleNotFoundError as exc:
+    raise ModuleNotFoundError(
+        "This experiment requires the capability study checkout of ClewKit."
+    ) from exc
+
 
 TOKEN = re.compile(r"[\w]+(?:[-'][\w]+)*")
 NUMBER = re.compile(r"\d+")
@@ -19,15 +47,15 @@ COVERAGE_WORDS = {"and", "then", "please"}
 ACTOR = "the user "
 
 
-def tokens(text):
+def tokens(text: str) -> tuple[str, ...]:
     return tuple(TOKEN.findall(text.replace("\N{RIGHT SINGLE QUOTATION MARK}", "'")))
 
 
-def normalized(parts):
+def normalized(parts: Iterable[str]) -> tuple[str, ...]:
     return tuple(word.casefold() for word in parts if word.casefold() not in DETERMINERS)
 
 
-def identifier_shape(word):
+def identifier_shape(word: str) -> str | None:
     return NUMBER.sub("#", word.casefold()) if references(word) else None
 
 
@@ -38,11 +66,11 @@ class Template:
     ids: tuple[tuple[int, str], ...] = ()
     tail: bool = False
 
-    def match(self, words, original):
+    def match(self, words: Sequence[str], original: str) -> str | None:
         if len(words) < len(self.words) or (not self.tail and len(words) != len(self.words)):
             return None
         original_tokens = tuple(w for w in tokens(original) if w.casefold() not in DETERMINERS)
-        replacements = {}
+        replacements: dict[str, str] = {}
         ids = dict(self.ids)
         for i, want in enumerate(self.words):
             if i in ids:
@@ -69,7 +97,7 @@ class Template:
         return intent
 
 
-def templates(utterance, intent):
+def templates(utterance: str, intent: str) -> Iterator[Template]:
     words = normalized(tokens(utterance))
     expected = references(intent)
     if not words or references(utterance) != expected:
@@ -91,13 +119,13 @@ def templates(utterance, intent):
             )
 
 
-def action_commands(action, capability):
+def action_commands(action: str | None, capability: Capability) -> Iterator[tuple[str, str]]:
     if not action or not action.casefold().startswith(ACTOR) or "<" in action:
         return
     words = tokens(action[len(ACTOR) :])
     if not words:
         return
-    for verb in getLemma(words[0], upos="VERB"):
+    for verb in getLemma(words[0], "VERB"):
         command = " ".join((verb, *words[1:]))
         canonical = " ".join((capability.action, *words[1:]))
         if capability.matches(canonical):
@@ -105,11 +133,11 @@ def action_commands(action, capability):
 
 
 class AuthoredRouter:
-    def __init__(self, scenarios: Path, *, actions=True, payloads=True):
-        self.entries = defaultdict(set)
+    def __init__(self, scenarios: Path, *, actions: bool = True, payloads: bool = True) -> None:
+        self.entries: defaultdict[str, set[Template]] = defaultdict(set)
         for scenario in load_library(scenarios).values():
             for step in scenario.steps:
-                cap = step.capability
+                cap = cast(CapabilityStep, step).capability
                 if cap is None:
                     continue
                 pairs = [(cap.phrase, cap.phrase), *cap.examples]
@@ -120,11 +148,12 @@ class AuthoredRouter:
                         if payloads or not entry.tail:
                             self.entries[entry.words[0]].add(entry)
 
-    def intent(self, text):
+    def intent(self, text: str) -> str | None:
         words = normalized(tokens(text))
         if not words:
             return None
-        direct, dynamic = {}, {}
+        direct: dict[str, str] = {}
+        dynamic: dict[str, str] = {}
         for entry in self.entries.get(words[0], ()):
             match = entry.match(words, text)
             if match:
@@ -132,16 +161,16 @@ class AuthoredRouter:
         matched = direct or dynamic
         return next(iter(matched.values())) if len(matched) == 1 else None
 
-    def route(self, request, spans):
+    def route(self, request: str, spans: Sequence[str]) -> list[str] | None:
         if not spans or not covers_request(request, spans):
             return None
         intents = [self.intent(span) for span in spans]
-        if None in intents:
+        if any(intent is None for intent in intents):
             return None
-        return intents
+        return [intent for intent in intents if intent is not None]
 
 
-def covers_request(request, spans):
+def covers_request(request: str, spans: Sequence[str]) -> bool:
     """Check ordered complete coverage modulo separators and a harmless polite marker."""
     words = iter(word.casefold() for word in tokens(request))
     current = next(words, None)

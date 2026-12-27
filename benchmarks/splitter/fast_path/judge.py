@@ -1,4 +1,5 @@
 """Ask Sol once per distinct close choice, after local runs have been saved."""
+from __future__ import annotations
 
 import asyncio
 import json
@@ -15,7 +16,7 @@ AcpClient = host_module("acp.client").AcpClient
 agent_command = host_module("acp.config").agent_command
 
 
-async def main():
+async def main() -> None:
     rows = [
         json.loads(line) for file in sys.argv[2:] for line in Path(file).read_text().splitlines()
     ]
@@ -31,9 +32,9 @@ async def main():
     ):
         report(rows, votes)
         return
-    parts = []
+    parts: list[str] = []
 
-    def update(event):
+    def update(event: dict[str, str]) -> None:
         if event["kind"] == "text":
             parts.append(event["text"])
 

@@ -77,7 +77,7 @@ def test_package_imports_and_version() -> None:
     import fakes
 
     assert isinstance(clew.__version__, str)
-    assert callable(clew.cli.main) and fakes.FakeDriver
+    assert callable(clew.cli.main) and callable(fakes.FakeDriver)
 
 
 def test_cli_version() -> None:

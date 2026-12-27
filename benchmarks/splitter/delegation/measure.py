@@ -1,5 +1,19 @@
 """Measure planning on saved QML observations. Compare the same inputs across revisions."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Never, TypedDict, cast
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator, Mapping, Sequence
+
+    from latency import DataService as HostDataService
+
+    from clew.model import ObservedState, Scenario
+    from clew.phrases import PhraseMatch, PhraseResolution
+    from clew.run_scoring import RunState
+
+
 import argparse
 import json
 from collections import Counter
@@ -15,14 +29,60 @@ from clew import Planner, RankingConfig, SearchIndex, load_library
 from ..fast_path.accuracy import text_grade
 from ..generalization import reserved
 from .check import cases, make_planner, screen
-from .withheld import label
+from .withheld import Label, label
 
 DataService = host_module("data").DataService
 observed_state = host_module("integration.drivers").observed_state
 ResolvePhrase = host_module("integration.phrases").ResolvePhrase
 
 
-def grade_rewrites(planner):
+class ScreenRow(TypedDict):
+    case: str
+    group: str
+    suite: str
+    request: str
+    supported: bool
+    initial: RunState
+
+
+class Measurement(TypedDict, total=False):
+    case: str
+    group: str
+    suite: str
+    request: str
+    supported: bool
+    path: list[str]
+    details: Label
+    proposal: bool
+    unguided_ranking: bool
+    ms: float
+    stop: str
+
+
+class RewriteRow(TypedDict):
+    case: str
+    request: str
+    expected: tuple[tuple[str, ...], ...]
+    refs: list[str]
+    grade: str
+
+
+class SplitRow(TypedDict):
+    test: str
+    request: str
+    supported: bool
+    decision: str
+
+
+class ModifiedRow(TypedDict):
+    case: int
+    group: str
+    request: str
+    path: list[str]
+    grade: str
+
+
+def grade_rewrites(planner: Planner) -> Iterator[RewriteRow]:
     """Count final requested steps on one fixed screen, ignoring prerequisites."""
     from dataclasses import replace
 
@@ -46,7 +106,7 @@ def grade_rewrites(planner):
         )
 
 
-def measure(planner, row, repeats):
+def measure(planner: Planner, row: ScreenRow, repeats: int) -> Measurement:
     state = observed_state(row["initial"])
     query = row["request"]
     planned = planner.plan_request(query, state)
@@ -71,17 +131,25 @@ def measure(planner, row, repeats):
     )
 
 
-def values(path):
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+def values(path: Path) -> list[ScreenRow]:
+    return [
+        cast(ScreenRow, json.loads(line)) for line in path.read_text(encoding="utf-8").splitlines()
+    ]
 
 
-def explain_misses(library, index, data, screens, rows):
+def explain_misses(
+    library: Mapping[str, Scenario],
+    index: SearchIndex,
+    data: HostDataService,
+    screens: Sequence[ScreenRow],
+    rows: Sequence[Measurement],
+) -> None:
     """Repeat misses outside the clock. Record how far verification actually got."""
     host = ResolvePhrase(data)
-    calls = []
+    calls: list[tuple[str, bool]] = []
 
-    def verify(match, state):
-        decision = host(match, state)
+    def verify(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:
+        decision = cast("PhraseResolution | None", host(match, state))
         calls.append((match.ref, decision is not None))
         return decision
 
@@ -112,11 +180,11 @@ class SplitRequested(Exception):
 
 
 class SplitProbe:
-    def itemize(self, request):
+    def itemize(self, request: str) -> Never:
         raise SplitRequested(request)
 
 
-def splitting(planner, screens):
+def splitting(planner: Planner, screens: Sequence[ScreenRow]) -> Iterator[SplitRow]:
     """Would a configured itemizer receive the entire request? Never invoke a model."""
     planner.itemizer = SplitProbe()
     inputs = [
@@ -135,7 +203,7 @@ def splitting(planner, screens):
         yield dict(test=test, request=request, supported=supported, decision=decision)
 
 
-def modified_requests(planner, screens):
+def modified_requests(planner: Planner, screens: Sequence[ScreenRow]) -> Iterator[ModifiedRow]:
     """Change each supported request in four ways that must stop local execution."""
     queries = [(r["request"], observed_state(r["initial"])) for r in screens if r["supported"]]
     queries.extend((r["request"], screen(r["screen"])) for r in cases() if r["path"] != "-")
@@ -157,7 +225,7 @@ def modified_requests(planner, screens):
             )
 
 
-def summary(rows):
+def summary(rows: Sequence[Measurement]) -> None:
     print("count", len(rows))
     for supported in (True, False):
         group = [r for r in rows if r["supported"] == supported]
@@ -179,7 +247,7 @@ def summary(rows):
         )
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--screens", type=Path, help="Production JSONL built with --include-start")
@@ -195,24 +263,29 @@ def main():
     library = load_library(SCENARIOS)
     index, data = SearchIndex.build(library), DataService()
     planner = make_planner(library, index, data)
+    output_rows: list[Mapping[str, object]]
     if args.splitting:
-        rows = list(splitting(planner, values(args.screens)))
-        print(Counter((r["test"], r["supported"], r["decision"]) for r in rows))
+        split_rows = list(splitting(planner, values(args.screens)))
+        print(Counter((r["test"], r["supported"], r["decision"]) for r in split_rows))
+        output_rows = list(split_rows)
     elif args.modified:
-        rows = list(modified_requests(planner, values(args.screens)))
-        print(Counter((r["group"], r["grade"]) for r in rows))
+        modified_rows = list(modified_requests(planner, values(args.screens)))
+        print(Counter((r["group"], r["grade"]) for r in modified_rows))
+        output_rows = list(modified_rows)
     elif args.screens:
         screens = values(args.screens)
-        rows = [measure(planner, row, args.repeats) for row in screens]
-        explain_misses(library, index, data, screens, rows)
-        summary(rows)
+        measured_rows = [measure(planner, row, args.repeats) for row in screens]
+        explain_misses(library, index, data, screens, measured_rows)
+        summary(measured_rows)
+        output_rows = list(measured_rows)
     else:
-        rows = list(grade_rewrites(planner))
-        print(Counter(r["grade"] for r in rows))
+        rewrite_rows = list(grade_rewrites(planner))
+        print(Counter(r["grade"] for r in rewrite_rows))
+        output_rows = list(rewrite_rows)
     with args.output.open("w", encoding="utf-8") as output:
-        for row in rows:
+        for row in output_rows:
             print(json.dumps(row, ensure_ascii=False), file=output)
-    if any(r.get("grade") in {"wrong", "unsafe"} for r in rows):
+    if any(r.get("grade") in {"wrong", "unsafe"} for r in output_rows):
         raise SystemExit(1)
 
 

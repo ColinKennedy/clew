@@ -1,5 +1,17 @@
 """Offline design experiment. Run explicitly with pytest -s benchmarks/recovery."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Protocol, cast
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from clew.loader import LoadResult
+    from clew.model import Scenario
+    from clew.tracking import TrackerState
+
+
 from collections import Counter
 from dataclasses import replace
 from itertools import product
@@ -53,7 +65,7 @@ RESULTS = {
 }
 
 
-def load(preset, result):
+def load(preset: str, result: str) -> LoadResult:
     """Use real vocabulary rules, including a host that can link an attempt to a job."""
     vocabulary = default_vocabulary()
     vocabulary.define("a job exists", "job()")
@@ -70,30 +82,36 @@ def load(preset, result):
     )
 
 
-def scenario_for(preset, result):
+def scenario_for(preset: str, result: str) -> Scenario:
     loaded = load(preset, RESULTS[result])
     assert loaded.scenario, loaded.diagnostics
     return loaded.scenario
 
 
+class MutableExecutor(Protocol):
+    execute: Callable[[Step], None]
+
+
 class RenderDriver:
     """Capture actual settings at dispatch, independent of what the scenario asserts."""
 
-    def __init__(self, current, pinned=False):
+    def __init__(self, current: dict[str, str], pinned: bool = False) -> None:
         self.current = current
-        self.evidence = set()
+        self.evidence: set[Fact] = set()
         self.pinned = pinned
-        self.submissions = []
-        self.actions = []
+        self.submissions: list[dict[str, str]] = []
+        self.actions: list[str] = []
 
-    def observe(self):
+    def observe(self) -> ObservedState:
         pins = frozenset({Pin(Target("render", "preset"))}) if self.pinned else frozenset()
         facts = {Fact.of("selected", **{k: v}) for k, v in self.current.items()}
         return ObservedState(
-            visible=frozenset({"render"}), facts=frozenset(facts | self.evidence), pins=pins,
+            visible=frozenset({"render"}),
+            facts=frozenset(facts | self.evidence),
+            pins=pins,
         )
 
-    def execute(self, step):
+    def execute(self, step: Step) -> None:
         self.actions.append(step.id)
         if step.id == "configure":
             self.current.update(next(iter(step.results_in)).kwargs)
@@ -102,7 +120,9 @@ class RenderDriver:
             self.submissions.append(self.current.copy())
 
 
-def start(scenario, driver, stepwise=False):
+def start(
+    scenario: Scenario, driver: RenderDriver, stepwise: bool = False
+) -> tuple[PlanTracker, TrackerState]:
     steps = tuple(
         PlannedStep(StepKind.GUIDED, StepRole.MATCH, step.id, (i,), "render", step)
         for i, step in enumerate(scenario.steps)
@@ -111,7 +131,7 @@ def start(scenario, driver, stepwise=False):
     return tracker, tracker.start(Plan(("configure", "submit"), steps, 0.0), VALUES)
 
 
-def finish(tracker, state):
+def finish(tracker: PlanTracker, state: TrackerState) -> None:
     """Leave errors, questions and gaps open. Advance only an active plan."""
     for _ in range(8):
         if state.status != PlanStatus.ACTIVE:
@@ -120,12 +140,16 @@ def finish(tracker, state):
     pytest.fail("did not settle")
 
 
-def test_jump_to_submit():
+def test_jump_to_submit() -> None:
     """Each case starts with no prior write. Only the requested preset is valid."""
-    outcomes = Counter()
+    outcomes: Counter[tuple[str, str]] = Counter()
     for definition, current, pinned, stepwise, restored, detour in product(
-        PRESETS, ("preview", "final", None), (False, True), (False, True),
-        (False, True), (False, True),
+        PRESETS,
+        ("preview", "final", None),
+        (False, True),
+        (False, True),
+        (False, True),
+        (False, True),
     ):
         driver = RenderDriver(dict(VALUES), pinned)
         tracker, state = start(scenario_for(definition, "none"), driver, stepwise)
@@ -152,16 +176,16 @@ def test_jump_to_submit():
     print("Forward jumps", outcomes)
 
 
-def test_output_slot_today():
+def test_output_slot_today() -> None:
     """A new result placeholder is still treated as an Examples input."""
     loaded = load("exact", 'Then submission "<job>" exists')
     assert not loaded.scenario
     assert any("<job>" in str(d) and "Examples" in str(d) for d in loaded.diagnostics)
 
 
-def test_existing_tracker_replay():
+def test_existing_tracker_replay() -> None:
     """Compare live evidence with an independent record that a write actually occurred."""
-    outcomes = Counter()
+    outcomes: Counter[tuple[str, str]] = Counter()
     for result, evidence, changed, restored, stepwise in product(
         RESULTS, ("ours", "other", "lost"), (False, True), (False, True), (False, True)
     ):
@@ -171,10 +195,13 @@ def test_existing_tracker_replay():
         finish(tracker, state)
         assert driver.submissions == [VALUES]
         if evidence != "lost":
-            driver.evidence.update({
-                Fact.of("job"), Fact.of("render", **VALUES),
-                Fact.of("submitted", attempt="a17" if evidence == "ours" else "a99"),
-            })
+            driver.evidence.update(
+                {
+                    Fact.of("job"),
+                    Fact.of("render", **VALUES),
+                    Fact.of("submitted", attempt="a17" if evidence == "ours" else "a99"),
+                }
+            )
         if changed:
             driver.current["preset"] = "final"
         if restored:
@@ -191,12 +218,11 @@ def test_existing_tracker_replay():
     print("Revisit after dispatch", outcomes)
 
 
-
-def test_compare_input_rules():
+def test_compare_input_rules() -> None:
     """Enumerate independent app truth and incomplete host evidence for one prior attempt."""
     # Each state varies the current request independently of the original app settings.
     # A new user request must never inherit a previous result, even for identical inputs.
-    counts = Counter()
+    counts: Counter[tuple[str, str, str]] = Counter()
     for definition in PRESETS:
         submit = scenario_for(definition, "none").steps[-1]
         inferred = slots_of(replace(submit, slots=frozenset()))
@@ -224,8 +250,10 @@ def test_compare_input_rules():
             for rule, keys in compared.items():
                 same = all(requested.get(k) and requested[k] == original.get(k) for k in keys)
                 reuse = linked and same
-                decision = ("reuse" if expected else "unsafe") if reuse else (
-                    "miss" if expected else "hold"
+                decision = (
+                    ("reuse" if expected else "unsafe")
+                    if reuse
+                    else ("miss" if expected else "hold")
                 )
                 counts[definition, rule, decision] += 1
                 if rule != "given" or definition == "exact":
@@ -233,7 +261,7 @@ def test_compare_input_rules():
     print("Inferred vs explicit", counts)
 
 
-def test_indistinguishable_jobs():
+def test_indistinguishable_jobs() -> None:
     """Two identical settings cannot disambiguate two real writes to different jobs."""
     driver = RenderDriver(dict(VALUES))
     driver.evidence = {Fact.of("render", **VALUES)}
@@ -245,21 +273,26 @@ def test_indistinguishable_jobs():
     assert Fact.of("submitted", job=original_id) != Fact.of("submitted", job=other_id)
 
 
-def test_completed_revisit():
+def test_completed_revisit() -> None:
     """Unlike the delayed write experiment, the first submit has verified success."""
-    counts = Counter()
+    counts: Counter[tuple[str, str, str]] = Counter()
     for result, evidence, restored, stepwise, detour in product(
-        ("settings", "attempt"), ("ours", "other", "lost"),
-        (False, True), (False, True), (False, True),
+        ("settings", "attempt"),
+        ("ours", "other", "lost"),
+        (False, True),
+        (False, True),
+        (False, True),
     ):
         driver = RenderDriver(dict(VALUES))
         original = driver.execute
 
-        def execute(step, driver=driver, original=original):
+        def execute(
+            step: Step, driver: RenderDriver = driver, original: Callable[[Step], None] = original
+        ) -> None:
             original(step)
             driver.evidence.update(step.results_in)
 
-        driver.execute = execute
+        cast(MutableExecutor, driver).execute = execute
         tracker, state = start(scenario_for("exact", result), driver, stepwise)
         tracker.jump(state, 1)
         finish(tracker, state)
@@ -280,7 +313,7 @@ def test_completed_revisit():
     print("Confirmed revisit", counts)
 
 
-def test_facts_do_not_distinguish_a_new_request():
+def test_facts_do_not_distinguish_a_new_request() -> None:
     """A prior matching record can hide a deliberate second action."""
     driver = RenderDriver(dict(VALUES))
     driver.evidence = {Fact.of("render", **VALUES)}
@@ -290,11 +323,11 @@ def test_facts_do_not_distinguish_a_new_request():
     print("Fresh request with matching job", state.status, driver.submissions)
 
 
-
-def test_slot_sources():
+def test_slot_sources() -> None:
     """A tip and a write's output are both in slots_of but neither is a required input."""
     feature = FEATURE.format(
-        preset=PRESETS["exact"], result='Then job "<job>" is selected',
+        preset=PRESETS["exact"],
+        result='Then job "<job>" is selected',
     ).replace("When submit", 'When submit\n      """\n      <hint>\n      """')
     feature = feature.replace("| preset |", "| preset | hint | job |").replace(
         "| sample |", "| sample | hello | demo-job |"
@@ -307,13 +340,14 @@ def test_slot_sources():
     assert inputs == set(INPUTS)
 
 
-def test_open_panel_is_not_a_receipt():
+def test_open_panel_is_not_a_receipt() -> None:
     """Observing a result panel can suppress a step even when no job was created."""
     scenario = scenario_for("exact", "none")
     driver = RenderDriver(dict(VALUES))
 
     step = replace(
-        scenario.steps[-1], changes=(WidgetChange(WidgetChangeKind.SHOW, "render"),),
+        scenario.steps[-1],
+        changes=(WidgetChange(WidgetChangeKind.SHOW, "render"),),
     )
     tracker, state = start(replace(scenario, steps=(*scenario.steps[:-1], step)), driver)
     tracker.jump(state, 1)
@@ -321,17 +355,19 @@ def test_open_panel_is_not_a_receipt():
     print("Open panel without a job", state.status, driver.submissions)
 
 
-def test_real_submit_retry_after_error():
+def test_real_submit_retry_after_error() -> None:
     """Check both pre-dispatch and post-dispatch faults with the real tracker."""
 
     class FaultDriver(RenderDriver):
-        def observe(self):
+        fault: str | None = None
+
+        def observe(self) -> ObservedState:
             if self.fault == "before" or (self.fault == "after" and self.submissions):
                 self.fault = None
                 raise DriverError("lost observation")
             return super().observe()
 
-        def execute(self, step):
+        def execute(self, step: Step) -> None:
             super().execute(step)
             if self.fault == "inside":
                 self.fault = None
@@ -347,19 +383,20 @@ def test_real_submit_retry_after_error():
         print(fault, len(driver.submissions), "submissions")
 
 
-def test_result_then_is_not_always_a_new_output():
+def test_result_then_is_not_always_a_new_output() -> None:
     """A result can describe an input. Do not promote every Then slot to generated."""
     configure = scenario_for("exact", "none").steps[0]
     assert slots_of(configure) == {"preset"}
     assert next(iter(configure.results_in)).kwargs == {"preset": "<preset>"}
+    assert configure.action is not None
     assert "<preset>" in configure.action
 
 
 class RepeatDecision:
     """Isolated policy model for a previously attempted action, independent of QML."""
 
-    def __init__(self, known, protected, wording, bound):
-        self.question = None
+    def __init__(self, known: bool, protected: bool, wording: bool, bound: bool) -> None:
+        self.question: str | None = None
         self.writes = 0
         self.status = "paused"
         if not known:
@@ -367,7 +404,7 @@ class RepeatDecision:
         elif protected:
             self.question = "custom" if wording and bound else "generic"
 
-    def handle(self, event, linked, blocked):
+    def handle(self, event: str, linked: bool, blocked: bool) -> None:
         """Only a current confirmation may authorize one new attempt."""
         if self.status != "paused" or event in {"review", "stale"}:
             return
@@ -382,12 +419,14 @@ class RepeatDecision:
             self.status = "attempted"
 
 
-def test_confirmation_sequences():
+def test_confirmation_sequences() -> None:
     """Exhaust short sequences including double clicks and late updates on the second call."""
     events = ("review", "check", "yes", "no", "stale", "next")
-    counts = Counter()
+    counts: Counter[str] = Counter()
     for flags, arrival, actions in product(
-        product((False, True), repeat=5), (0, 1, 2, None), product(events, repeat=3),
+        product((False, True), repeat=5),
+        (0, 1, 2, None),
+        product(events, repeat=3),
     ):
         known, protected, wording, bound, blocked = flags
         model = RepeatDecision(known, protected, wording, bound)
@@ -409,18 +448,20 @@ def test_confirmation_sequences():
     print("Decision model only", counts)
 
 
-
-def test_bind_verified_output_without_yaml():
+def test_bind_verified_output_without_yaml() -> None:
     """Prototype output binding at the host boundary, independent of the loader."""
     vocabulary = default_vocabulary()
     vocabulary.define('render job "{job}" is created', "created(job={job})")
     receipt = vocabulary.parse('render job "<job>" is created')
     next_step = Step("inspect", explanation_target=Target("monitor", "row[<job>]"))
     kinds = ("driver", "manual", "filler")
-    outcomes = Counter()
+    outcomes: Counter[tuple[str, str]] = Counter()
     for source, delay, records, setting, active in product(
-        kinds, (False, True), ("unique", "missing", "foreign", "two", "unrelated"),
-        ("same", "changed", "unknown"), ("queued", "finished", "failed"),
+        kinds,
+        (False, True),
+        ("unique", "missing", "foreign", "two", "unrelated"),
+        ("same", "changed", "unknown"),
+        ("queued", "finished", "failed"),
     ):
         # Source and delay change when the same evidence is visible. Neither is proof.
         expected = {"shot": "sh0030", "preset": "preview", "frames": "1-10"}
@@ -459,10 +500,9 @@ def test_bind_verified_output_without_yaml():
     print("Host output prototype", outcomes)
 
 
-
-def test_absent_host_keys():
+def test_absent_host_keys() -> None:
     """Compare a missing key with a known missing value. All jobs have a verified identity."""
-    totals = Counter()
+    totals: Counter[tuple[str, str]] = Counter()
     for definition in PRESETS:
         step = scenario_for(definition, "none").steps[-1]
         inferred = slots_of(replace(step, slots=frozenset()))
@@ -470,9 +510,7 @@ def test_absent_host_keys():
             product((False, True), repeat=3),
             product(("same", "changed", "unknown"), repeat=3),
         ):
-            reported = {
-                k: VALUES[k] for k, supplied in zip(INPUTS, mask, strict=True) if supplied
-            }
+            reported = {k: VALUES[k] for k, supplied in zip(INPUTS, mask, strict=True) if supplied}
             wanted = {
                 k: VALUES[k] if state == "same" else "different"
                 for k, state in zip(INPUTS, request, strict=True)
@@ -495,9 +533,9 @@ def test_absent_host_keys():
     assert sum(totals.values()) == 6
 
 
-def test_when_identity_fields_matter():
+def test_when_identity_fields_matter() -> None:
     """Settings and display fields may both be bound. Enumerate which ones affect the job."""
-    totals = Counter()
+    totals: Counter[tuple[str, str]] = Counter()
     names = (*INPUTS, "caption")
     for relevant, changed in product(product((False, True), repeat=4), repeat=2):
         # All values are independently recorded at execution and available on revisit.
@@ -517,7 +555,7 @@ def test_when_identity_fields_matter():
     assert not any(rule == "author list" for rule, _ in totals)
 
 
-def test_output_name_cannot_select_a_record():
+def test_output_name_cannot_select_a_record() -> None:
     """One required output name is shared by all matching records."""
     vocab = default_vocabulary()
     vocab.define('render job "{job}" is created', "created(job={job})")

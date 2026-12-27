@@ -5,6 +5,8 @@ that also indexes pairs of Hangul letters. It patches this process only. ``--mea
 steps by the meaning model alone, with and without the Korean request ending.
 """
 
+from __future__ import annotations
+
 import argparse
 import os
 import re
@@ -12,6 +14,12 @@ import tempfile
 import unicodedata
 from dataclasses import replace
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
+    from clew.model import Scenario, Step
 
 import clew.index
 from clew import Fact, ObservedState
@@ -49,56 +57,108 @@ NAMES = {
     "review_version": "샷의 버전 재생",
 }
 VERSIONS = (
-    "사용자가 샷의 버전 탭을 연다", None,
-    "샷의 모든 퍼블리시된 버전이 여기에 나열된다.", None)
+    "사용자가 샷의 버전 탭을 연다",
+    None,
+    "샷의 모든 퍼블리시된 버전이 여기에 나열된다.",
+    None,
+)
 # step: (action, look, action tip, explanation tip)
 STEPS = {
     "add_note/open-notes": (
-        "사용자가 버전의 노트 패널을 연다", None, "노트는 팀 전체와 공유된다.", None),
+        "사용자가 버전의 노트 패널을 연다",
+        None,
+        "노트는 팀 전체와 공유된다.",
+        None,
+    ),
     "add_note/write-note": (
-        "사용자가 노트 편집기에 노트 내용을 입력한다", None,
-        "다른 사람이 문제를 찾을 수 있도록 프레임 번호를 적는다.", None),
+        "사용자가 노트 편집기에 노트 내용을 입력한다",
+        None,
+        "다른 사람이 문제를 찾을 수 있도록 프레임 번호를 적는다.",
+        None,
+    ),
     "add_note/send-note": (
-        "사용자가 보내기를 클릭한다", "노트 목록", None, "새 노트가 목록 맨 위에 표시된다."),
+        "사용자가 보내기를 클릭한다",
+        "노트 목록",
+        None,
+        "새 노트가 목록 맨 위에 표시된다.",
+    ),
     "compare_versions/open-versions": VERSIONS,
     "compare_versions/pick-pair": (
-        '사용자가 버전 목록에서 버전 "<first>"와 "<second>"를 ctrl 클릭한다', "나란히 비교 보기",
+        '사용자가 버전 목록에서 버전 "<first>"와 "<second>"를 ctrl 클릭한다',
+        "나란히 비교 보기",
         "ctrl을 누른 채 두 버전을 한 번에 선택한다.",
-        "두 버전이 동시에 재생되며 슬라이더로 비교한다."),
+        "두 버전이 동시에 재생되며 슬라이더로 비교한다.",
+    ),
     "quick_play/play-latest": (
-        "사용자가 플레이어에서 샷의 최신 버전을 재생한다", None,
-        "목록에서 고르지 않고 최신 버전을 바로 플레이어에서 연다.", None),
+        "사용자가 플레이어에서 샷의 최신 버전을 재생한다",
+        None,
+        "목록에서 고르지 않고 최신 버전을 바로 플레이어에서 연다.",
+        None,
+    ),
     "render_shot/open-render": ("사용자가 샷의 렌더 패널을 연다", None, None, None),
     "render_shot/set-frames": (
-        "사용자가 렌더할 프레임 범위를 입력한다", None, "전체 샷을 렌더하려면 비워 둔다.", None),
+        "사용자가 렌더할 프레임 범위를 입력한다",
+        None,
+        "전체 샷을 렌더하려면 비워 둔다.",
+        None,
+    ),
     "render_shot/submit-render": (
-        "사용자가 렌더 제출을 클릭한다", "작업 모니터", None,
-        "렌더 작업이 대기 상태로 맨 위에 나타난다."),
+        "사용자가 렌더 제출을 클릭한다",
+        "작업 모니터",
+        None,
+        "렌더 작업이 대기 상태로 맨 위에 나타난다.",
+    ),
     "render_shot/wait-render": (
-        None, "작업 모니터의 렌더 작업 행", None,
-        "렌더링은 시간이 걸릴 수 있으니 계속 일하고 나중에 돌아온다."),
+        None,
+        "작업 모니터의 렌더 작업 행",
+        None,
+        "렌더링은 시간이 걸릴 수 있으니 계속 일하고 나중에 돌아온다.",
+    ),
     "update_task/open-tasks": ("사용자가 샷의 작업 목록을 연다", None, None, None),
     "update_task/pick-task": (
-        '사용자가 작업 목록에서 작업 "<task>"를 클릭한다', "작업 상세", None, None),
+        '사용자가 작업 목록에서 작업 "<task>"를 클릭한다',
+        "작업 상세",
+        None,
+        None,
+    ),
     "update_task/set-status": (
-        '사용자가 상태 메뉴에서 작업 상태를 "<status>"로 설정한다', None,
-        "부서에 허용된 상태만 나열된다.", None),
+        '사용자가 상태 메뉴에서 작업 상태를 "<status>"로 설정한다',
+        None,
+        "부서에 허용된 상태만 나열된다.",
+        None,
+    ),
     "open_shot/pick-project": (
-        '사용자가 프로젝트 선택기에서 프로젝트 "<project>"를 선택한다', None,
-        "모든 샷은 프로젝트에 속하므로 먼저 프로젝트를 고른다.", None),
+        '사용자가 프로젝트 선택기에서 프로젝트 "<project>"를 선택한다',
+        None,
+        "모든 샷은 프로젝트에 속하므로 먼저 프로젝트를 고른다.",
+        None,
+    ),
     "open_shot/filter-shots": (
-        '사용자가 샷 목록 필터에 "<shot>"을 입력한다', None, "목록을 하나의 샷으로 좁힌다.", None),
+        '사용자가 샷 목록 필터에 "<shot>"을 입력한다',
+        None,
+        "목록을 하나의 샷으로 좁힌다.",
+        None,
+    ),
     "open_shot/open-shot": (
-        '사용자가 샷 목록에서 샷 "<shot>"을 더블 클릭한다', "샷 상세 패널", None,
-        "샷의 프레임 범위, 설명, 담당자."),
+        '사용자가 샷 목록에서 샷 "<shot>"을 더블 클릭한다',
+        "샷 상세 패널",
+        None,
+        "샷의 프레임 범위, 설명, 담당자.",
+    ),
     "review_version/open-versions": VERSIONS,
     "review_version/pick-version": (
-        '사용자가 버전 목록에서 버전 "<version>"을 클릭한다', "버전 미리보기", None,
-        "미리보기가 목록 옆에 열린다."),
+        '사용자가 버전 목록에서 버전 "<version>"을 클릭한다',
+        "버전 미리보기",
+        None,
+        "미리보기가 목록 옆에 열린다.",
+    ),
     "review_version/read-status": (
-        None, "버전의 리뷰 상태 배지", None, "초록은 승인됨, 주황은 수정 요청을 뜻한다."),
-    "review_version/play-version": (
-        "사용자가 버전 미리보기에서 재생을 누른다", None, None, None),
+        None,
+        "버전의 리뷰 상태 배지",
+        None,
+        "초록은 승인됨, 주황은 수정 요청을 뜻한다.",
+    ),
+    "review_version/play-version": ("사용자가 버전 미리보기에서 재생을 누른다", None, None, None),
 }
 
 # (English, Korean, step the plan must contain)
@@ -152,8 +212,8 @@ def bigrams(text: str) -> list[str]:
     return _original(text) + pairs
 
 
-def translated(library):
-    def step(key, old):
+def translated(library: Mapping[str, Scenario]) -> dict[str, Scenario]:
+    def step(key: str, old: Step) -> Step:
         action, look, action_tip, explanation_tip = STEPS[f"{key}/{old.id}"]
         return replace(
             old, action=action, look=look, action_tip=action_tip, explanation_tip=explanation_tip
@@ -165,30 +225,35 @@ def translated(library):
     }
 
 
-def measure(planner, column):
+def measure(planner: Planner, column: int) -> tuple[dict[str, int], dict[str, list[str]]]:
     counts = {"right": 0, "no_match": 0, "wrong": 0, "unsupported_matched": 0}
-    paths = {}
+    paths: dict[str, list[str]] = {}
     for row in SUPPORTED:
         path = paths[row[column]] = planner.plan([row[column]], STATE).path
         if row[2] in {ref.rpartition("/")[2] for ref in path}:
             counts["right"] += 1
         else:
             counts["no_match" if "GAP" in path else "wrong"] += 1
-    for row in UNSUPPORTED:
-        path = paths[row[column]] = planner.plan([row[column]], STATE).path
+    for unsupported in UNSUPPORTED:
+        path = paths[unsupported[column]] = planner.plan([unsupported[column]], STATE).path
         counts["unsupported_matched"] += path != ["GAP"]
     return counts, paths
 
 
-def meaning(index, column, strip_ending):
+def meaning(index: SearchIndex, column: int, strip_ending: bool) -> dict[str, int]:
     """How often the wanted step scores best, and how often it beats every unsupported request."""
     steps = [i for i, doc in enumerate(index.docs) if doc.level == "step"]
 
-    def best(rows):
+    def best(rows: Sequence[tuple[str, ...]]) -> list[tuple[tuple[str, ...], str, float]]:
         texts = [ENDING.sub("", row[column]) if strip_ending else row[column] for row in rows]
-        scores = index.meaning_scores(index.embed_queries(texts))[:, steps]
+        vectors = index.embed_queries(texts)
+        assert vectors is not None
+        scores = index.meaning_scores(vectors)[:, steps]
         found = [index.docs[steps[i]].step_ids[0] for i in scores.argmax(axis=1)]
-        return list(zip(rows, found, scores.max(axis=1), strict=True))
+        return [
+            (row, step, float(score))
+            for row, step, score in zip(rows, found, scores.max(axis=1), strict=True)
+        ]
 
     ceiling = max(score for _, _, score in best(UNSUPPORTED))
     same, different = (
@@ -199,7 +264,7 @@ def meaning(index, column, strip_ending):
     return {"same_words": len(same), "different_words": len(different), "clear": clear}
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", choices=MODELS, action="append", help="default: all")
     parser.add_argument("--bigrams", action="store_true")
@@ -210,9 +275,10 @@ def main():
         clew.index.tokenize = bigrams
     cache = os.environ.get("CLEW_TEST_MODEL_CACHE") or f"{tempfile.gettempdir()}/fastembed_cache"
     english = load_library(SCENARIOS)
-    rows = []
+    rows: list[dict[str, object]] = []
     for name in args.model or MODELS:
-        embedder = Embedder(MODELS[name], cache_dir=cache) if MODELS[name] else None
+        model = MODELS[name]
+        embedder = Embedder(model, cache_dir=cache) if model else None
         if embedder and not embedder.available:
             raise SystemExit(f"{name}: {embedder.failure}")
         for language, library in (("en", english), ("ko", translated(english))):
@@ -220,7 +286,11 @@ def main():
             if args.meaning:
                 for column, asked, strip in ((0, "en", False), (1, "ko", False), (1, "ko", True)):
                     if embedder:
-                        row = {"model": name, "library": language, "request": asked}
+                        row: dict[str, object] = {
+                            "model": name,
+                            "library": language,
+                            "request": asked,
+                        }
                         row |= {"ending_removed": strip, **meaning(index, column, strip)}
                         print(row, flush=True)
                         rows.append(row)

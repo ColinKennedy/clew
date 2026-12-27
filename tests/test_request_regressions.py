@@ -1,5 +1,17 @@
 """Run the successful text requests and refusal cases without Qt, a model or another repo."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from clew.model import ObservedState, Scenario
+    from clew.phrases import PhraseMatch
+    from clew.planning import Planner
+    from local_outcomes import MeasuredCase
+    from request_suite import Planners
+
+
 import json
 from collections import Counter
 from dataclasses import replace
@@ -68,7 +80,7 @@ NOTE_STOP = {
 }
 
 
-def answer_field(step, phrase):
+def answer_field(step: str, phrase: str) -> str | None:
     """Map an authored question to the field our in-memory host can read."""
     if step == "read-shot-frames":
         for word, field in (
@@ -93,7 +105,7 @@ def answer_field(step, phrase):
     return None
 
 
-def valid_note(match):
+def valid_note(match: PhraseMatch) -> bool:
     """Quoted text is literal. A bare topic must not contain another instruction."""
     body = match.values.get("body", "")
     if not body or body != body.strip() or any(c in body for c in "[]<>\r\n"):
@@ -109,7 +121,7 @@ def valid_note(match):
     )
 
 
-def resolve(match, state):
+def resolve(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:
     """A deterministic record service. It has no access to the test's expected route."""
     step = match.ref.split("/")[-1]
     selected = state.selection
@@ -117,13 +129,15 @@ def resolve(match, state):
     shot = selected.get("shot")
     values = dict(match.values)
     phrase = match.phrase
-    targets, guard, before = {}, {}, []
+    targets: dict[str, str] = {}
+    guard: dict[str, str | None] = {}
+    before: list[str] = []
     if step == "pick-project":
         if values.get("project") not in VERSIONS:
             return None
     elif step == "pick-shot":
         code = values.get("shot")
-        if code not in VERSIONS.get(project, {}):
+        if project is None or code not in VERSIONS.get(project, {}):
             return None
         values["project"] = project
         targets["shot"] = f"{project}_{code}"
@@ -178,11 +192,11 @@ def resolve(match, state):
 
 
 @pytest.fixture(scope="module")
-def local():
+def local() -> Planners:
     return planners(FIXTURES / "scenarios", resolve)
 
 
-def test_frozen_coverage():
+def test_frozen_coverage() -> None:
     """Guard suite counts so relabeling examples cannot shrink success coverage."""
     # Changing a row from a positive to a refusal must never silently shrink the suite.
     assert Counter(r["suite"] for r in SUCCESSES) == {
@@ -208,7 +222,7 @@ def test_frozen_coverage():
     assert phrases == Counter(r["example"] for r in EXAMPLES)
 
 
-def check_answer(planner, case):
+def check_answer(planner: Planner, case: dict[str, str]) -> None:
     expected = OUTCOMES[case["outcome"]]
     state = initial(case)
     if "choice" in expected:
@@ -238,22 +252,24 @@ def check_answer(planner, case):
 
 
 @pytest.mark.parametrize("case", SUCCESSES, ids=itemgetter("case"))
-def test_known_success(local, case):
+def test_known_success(local: Planners, case: dict[str, str]) -> None:
     """Preserve the expected route for each previously supported request."""
     check_answer(local.success, case)
 
 
-def test_local_improvement_inventory():
+def test_local_improvement_inventory() -> None:
     """Track the measured rewrites and the two cases requiring review."""
     assert len(REWRITES) == 56
-    assert Counter(
-        (c["case"].startswith("rewrite-"), c["review"]) for c in MEASURED
-    ) == {(False, False): 11, (True, False): 38, (True, True): 2}
+    assert Counter((c["case"].startswith("rewrite-"), c["review"]) for c in MEASURED) == {
+        (False, False): 11,
+        (True, False): 38,
+        (True, True): 2,
+    }
     assert {c["case"] for c in MEASURED if c["review"]} == {"rewrite-017", "rewrite-024"}
 
 
 @pytest.mark.parametrize("case", MEASURED, ids=itemgetter("case"))
-def test_automatic_results_without_a_sibling_or_model(local, case):
+def test_automatic_results_without_a_sibling_or_model(local: Planners, case: MeasuredCase) -> None:
     """Run local matches without a sibling checkout or model."""
     expected = EXPECTED[case["outcome"]]
     for planner in (local.success, local.refusal):
@@ -264,19 +280,27 @@ def test_automatic_results_without_a_sibling_or_model(local, case):
 
 
 @pytest.mark.parametrize("case", REWRITES, ids=itemgetter("case"))
-def test_preserve_changed_instructions_in_short_requests(local, case):
+def test_preserve_changed_instructions_in_short_requests(
+    local: Planners, case: dict[str, str]
+) -> None:
     """Preserve meaningful instruction changes even in very short requests."""
     text = case["request"].rstrip(".!?")
     for changed in (
         *modifiers(text),
-        f"{text} actually stop", f"{text} next week", f"{text} instead delete it",
-        f"Don't {text}", f"{text} only if I say yes", f"{text} but wait until Friday",
+        f"{text} actually stop",
+        f"{text} next week",
+        f"{text} instead delete it",
+        f"Don't {text}",
+        f"{text} only if I say yes",
+        f"{text} but wait until Friday",
     ):
         check_refusal(local.refusal, changed, initial(case))
 
 
 @pytest.mark.parametrize("case", CHOICES, ids=itemgetter("case"))
-def test_gap_filler_only_chooses_the_record_on_approval(local, case):
+def test_gap_filler_only_chooses_the_record_on_approval(
+    local: Planners, case: dict[str, str]
+) -> None:
     """Defer record selection by the gap filler until approval."""
     expected = OUTCOMES[case["outcome"]]
     driver = FakeDriver(initial(case))
@@ -294,31 +318,31 @@ def test_gap_filler_only_chooses_the_record_on_approval(local, case):
 
 
 @pytest.mark.parametrize("case", REFUSALS, ids=itemgetter("case"))
-def test_known_refusal(local, case):
+def test_known_refusal(local: Planners, case: dict[str, str]) -> None:
     """Keep unsupported examples from silently acquiring a route."""
     check_refusal(local.refusal, case["request"], initial(case))
 
 
 @pytest.mark.parametrize("case", SUPPORTED, ids=itemgetter("case"))
-def test_modifiers_block_the_whole_request(local, case):
+def test_modifiers_block_the_whole_request(local: Planners, case: dict[str, str]) -> None:
     """Reject the whole instruction when modifiers invalidate part of it."""
     for unsafe in modifiers(case["request"]):
         check_refusal(local.refusal, unsafe, initial(case))
 
 
 @pytest.mark.parametrize("case", EXAMPLES, ids=itemgetter("case"))
-def test_literal_example(local, case):
+def test_literal_example(local: Planners, case: dict[str, str]) -> None:
     """Check the expected answer for a verbatim example."""
     check_answer(local.success, case)
 
 
 @pytest.fixture(scope="module")
-def catalog():
+def catalog() -> dict[str, Scenario]:
     return load_library(FIXTURES / "scenarios")
 
 
 @pytest.mark.parametrize("case", RECOVERED, ids=itemgetter("case"))
-def test_recovered_without_its_example(catalog, case):
+def test_recovered_without_its_example(catalog: dict[str, Scenario], case: dict[str, str]) -> None:
     """Recover the route after removing its exact example from the library."""
     phrase = case["example"]
     reduced = {

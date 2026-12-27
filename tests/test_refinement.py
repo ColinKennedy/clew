@@ -1,11 +1,14 @@
 """Offline tests for refinement, replay artifacts, and the version gate."""
 
+from __future__ import annotations
+
 import json
 import sys
 from pathlib import Path
 
 import pytest
 
+from checks import records
 from clew.cli import main
 from clew.loader import check_scenario_text
 from clew.refinement import Refinement
@@ -43,13 +46,20 @@ print(json.dumps([{
     )
     output = tmp_path / "runs"
     config = tmp_path / "run.json"
-    config.write_text(json.dumps({
-        "scenarios": "scenarios", "output": "runs", "evaluator": [sys.executable, str(evaluate)],
-    }), encoding="utf-8")
+    config.write_text(
+        json.dumps(
+            {
+                "scenarios": "scenarios",
+                "output": "runs",
+                "evaluator": [sys.executable, str(evaluate)],
+            }
+        ),
+        encoding="utf-8",
+    )
     return source, output, config
 
 
-def test_schema_declaration_and_pair_lint(tmp_path):
+def test_schema_declaration_and_pair_lint(tmp_path: Path) -> None:
     """Validate schema declarations across both scenario files."""
     assert check_scenario_text(FEATURE, LAYOUT, require_version=True).scenario is not None
     for feature, layout in [
@@ -72,7 +82,9 @@ def test_schema_declaration_and_pair_lint(tmp_path):
     assert main(["lint", str(source / "shot.feature"), "--allow-legacy"]) == 0
 
 
-def test_cli_tutor_protected_action_passes_strict_lint(tmp_path, capsys):
+def test_cli_tutor_protected_action_passes_strict_lint(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     """Produce a protected action that passes strict lint from the CLI tutor."""
     _, _, config = make_study(tmp_path)
     assert main(["refine", "tutor", str(config)]) == 0
@@ -85,7 +97,9 @@ def test_cli_tutor_protected_action_passes_strict_lint(tmp_path, capsys):
     assert result.scenario.steps[0].repeatable is False
 
 
-def test_cli_evaluates_and_applies_explicitly(tmp_path, capsys):
+def test_cli_evaluates_and_applies_explicitly(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     """Separate refinement evaluation from explicitly applying the edits."""
     source, output, config = make_study(tmp_path)
     original = (source / "shot.feature").read_bytes()
@@ -121,24 +135,38 @@ def test_cli_evaluates_and_applies_explicitly(tmp_path, capsys):
     assert report["improved_outcomes"] == 1
     assert report["recommended"] is True
     assert (source / "shot.feature").read_bytes() == original
-    assert main([
-        "refine", "compare", str(config), "baseline", run_id,
-        "--before-tag", "1 Before", "--after-tag", "2 After",
-    ]) == 0
+    assert (
+        main(
+            [
+                "refine",
+                "compare",
+                str(config),
+                "baseline",
+                run_id,
+                "--before-tag",
+                "1 Before",
+                "--after-tag",
+                "2 After",
+            ]
+        )
+        == 0
+    )
     comparison = json.loads(capsys.readouterr().out)
     rows = json.loads(Path(comparison["results"]).read_text(encoding="utf-8"))
     assert [row["label"]["tag"] for row in rows] == ["1 Before", "2 After"]
-    assert all(tag in Path(comparison["html"]).read_text(encoding="utf-8")
-               for tag in ("1 Before", "2 After"))
-    assert "label" not in json.loads(
-        (output / "baseline/results.json").read_text(encoding="utf-8")
-    )[0]
+    assert all(
+        tag in Path(comparison["html"]).read_text(encoding="utf-8")
+        for tag in ("1 Before", "2 After")
+    )
+    assert (
+        "label" not in json.loads((output / "baseline/results.json").read_text(encoding="utf-8"))[0]
+    )
     assert main(["refine", "apply", str(config), run_id]) == 0
     assert (source / "shot.feature").read_bytes() == edited.encode()
     assert Refinement.from_config(config).apply(run_id)["applied"] == []
 
 
-def test_apply_reports_conflicts_before_writing(tmp_path):
+def test_apply_reports_conflicts_before_writing(tmp_path: Path) -> None:
     """Report all application conflicts before writing any changes."""
     source, _, config = make_study(tmp_path)
     runner = Refinement.from_config(config)
@@ -151,7 +179,7 @@ def test_apply_reports_conflicts_before_writing(tmp_path):
     assert (source / "shot.feature").read_text(encoding="utf-8") == original
 
 
-def test_listed_roots_apply_to_the_matching_original_directories(tmp_path):
+def test_listed_roots_apply_to_the_matching_original_directories(tmp_path: Path) -> None:
     """Apply each proposed change to its matching original source directory."""
     source, output, config = make_study(tmp_path)
     other = tmp_path / "viewer"
@@ -184,7 +212,7 @@ def test_listed_roots_apply_to_the_matching_original_directories(tmp_path):
     assert not (other / "shot.feature").exists()
 
 
-def test_loop_repairs_invalid_edits_and_reports_visibility(tmp_path):
+def test_loop_repairs_invalid_edits_and_reports_visibility(tmp_path: Path) -> None:
     """Repair invalid edits and report which scenarios are discoverable."""
     _, _, config = make_study(tmp_path)
     settings = json.loads(config.read_text(encoding="utf-8"))
@@ -210,7 +238,7 @@ print(json.dumps({'edits': {'shot': [feature, layout]}}))
     settings["agent"] = [sys.executable, str(agent)]
     config.write_text(json.dumps(settings), encoding="utf-8")
     results = Refinement.from_config(config).run_loop(2)
-    rejected, accepted = results["iterations"]
+    rejected, accepted = records(results["iterations"])
     assert rejected["diagnostics"]
     assert accepted["recommended"]
     visibility = accepted["visibility"]["shot"]
@@ -219,13 +247,14 @@ print(json.dumps({'edits': {'shot': [feature, layout]}}))
     assert visibility["after"]["test"] == [0]
 
 
-def test_disappearing_case_is_coverage_loss(tmp_path):
+def test_disappearing_case_is_coverage_loss(tmp_path: Path) -> None:
     """Count disappearing evaluation cases as lost coverage."""
     source, _, config = make_study(tmp_path)
     evaluator = source.parent / "evaluate.py"
     evaluator.write_text(
         evaluator.read_text(encoding="utf-8").replace(
-            "improved = ", "if '@hide:agent' in (root / 'shot.feature').read_text():\n"
+            "improved = ",
+            "if '@hide:agent' in (root / 'shot.feature').read_text():\n"
             "    print('[]')\n    raise SystemExit\nimproved = ",
         ),
         encoding="utf-8",
@@ -238,15 +267,19 @@ def test_disappearing_case_is_coverage_loss(tmp_path):
     assert result["recommended"] is False
 
 
-def test_native_tags_preserve_prompt_conditions_in_multi_run_export(tmp_path, capsys):
+def test_native_tags_preserve_prompt_conditions_in_multi_run_export(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     """Retain prompt conditions when exporting several tagged runs."""
     source, output, config = make_study(tmp_path)
     evaluator = source.parent / "evaluate.py"
     evaluator.write_text(
-        evaluator.read_text(encoding="utf-8").replace(
+        evaluator.read_text(encoding="utf-8")
+        .replace(
             "    'case': 'open shot'",
             "    'label': {'tag': request['tag'], 'prompt': prompt},\n    'case': 'open shot'",
-        ).replace("}]))", "} for prompt in ('default', 'direct')]))"),
+        )
+        .replace("}]))", "} for prompt in ('default', 'direct')]))"),
         encoding="utf-8",
     )
     assert main(["refine", "start", str(config), "--tag", "01 Baseline"]) == 0
@@ -257,14 +290,17 @@ def test_native_tags_preserve_prompt_conditions_in_multi_run_export(tmp_path, ca
     second = runner.iterate(first_id, {"shot": (FEATURE, LAYOUT)}, tag="03 Second")
     second_id = str(second["run_id"])
     assert second["coverage"] == {"added": [], "missing": []}
-    assert len(second["cases"]) == 2
+    assert len(records(second["cases"])) == 2
     (output / second_id / "matrix-plan.json").write_text(
-        json.dumps({"conditions": [{"prompt": "Use the direct route."}]}), encoding="utf-8",
+        json.dumps({"conditions": [{"prompt": "Use the direct route."}]}),
+        encoding="utf-8",
     )
     assert main(["refine", "compare", str(config), "baseline", first_id, second_id]) == 0
     exported = json.loads(capsys.readouterr().out)
     assert exported["runs"] == {
-        "01 Baseline": "baseline", "02 First": first_id, "03 Second": second_id,
+        "01 Baseline": "baseline",
+        "02 First": first_id,
+        "03 Second": second_id,
     }
     rows = json.loads(Path(exported["results"]).read_text(encoding="utf-8"))
     assert {(row["label"]["tag"], row["label"]["prompt"]) for row in rows} == {
@@ -275,10 +311,12 @@ def test_native_tags_preserve_prompt_conditions_in_multi_run_export(tmp_path, ca
     assert receipt["tag"] == "03 Second"
 
 
-def test_mcp_refinement_is_opt_in(tmp_path):
+def test_mcp_refinement_is_opt_in(tmp_path: Path) -> None:
     """Expose refinement tools only when the host opts in."""
     pytest.importorskip("mcp")
     import asyncio
+
+    from mcp.types import CallToolResult
 
     from clew.authoring import AuthoringTools
     from clew.mcp_server import build_server
@@ -287,10 +325,13 @@ def test_mcp_refinement_is_opt_in(tmp_path):
     default = build_server(AuthoringTools())
     enabled = build_server(AuthoringTools(), refinement=Refinement.from_config(config))
 
-    async def run():
+    async def run() -> None:
         assert "start_refinement" not in {tool.name for tool in await default.list_tools()}
         assert {
-            "clewkit_tutor", "start_refinement", "refine_scenarios", "run_refinement",
+            "clewkit_tutor",
+            "start_refinement",
+            "refine_scenarios",
+            "run_refinement",
             "compare_refinement",
         } <= {tool.name for tool in await enabled.list_tools()}
         start = await enabled.call_tool("start_refinement", {})
@@ -299,18 +340,25 @@ def test_mcp_refinement_is_opt_in(tmp_path):
         tutor = await enabled.call_tool("clewkit_tutor", {})
         assert "# repeatable: false" in str(tutor)
         invalid = await enabled.call_tool(
-            "refine_scenarios", {"parent": "baseline", "edits": {"shot": ["invalid", LAYOUT]}},
+            "refine_scenarios",
+            {"parent": "baseline", "edits": {"shot": ["invalid", LAYOUT]}},
         )
         assert "diagnostics" in str(invalid)
         evaluated = await enabled.call_tool(
-            "refine_scenarios", {"parent": "baseline", "edits": {"shot": [FEATURE, LAYOUT]}},
+            "refine_scenarios",
+            {"parent": "baseline", "edits": {"shot": [FEATURE, LAYOUT]}},
         )
-        assert evaluated.structured_content
-        comparison = await enabled.call_tool("compare_refinement", {
-            "before": "baseline", "after": evaluated.structured_content["run_id"],
-            "before_tag": "old", "after_tag": "new",
-        })
-        assert comparison.structured_content
+        assert isinstance(evaluated, CallToolResult) and evaluated.structured_content
+        comparison = await enabled.call_tool(
+            "compare_refinement",
+            {
+                "before": "baseline",
+                "after": evaluated.structured_content["run_id"],
+                "before_tag": "old",
+                "after_tag": "new",
+            },
+        )
+        assert isinstance(comparison, CallToolResult) and comparison.structured_content
         assert Path(comparison.structured_content["html"]).is_file()
 
     asyncio.run(run())

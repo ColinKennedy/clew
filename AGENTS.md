@@ -16,6 +16,11 @@ pitfalls. It does this by stitching together **human-written scenarios** instead
 
 ## Contribution guidelines
 
+Run `uv run --locked --extra mcp mypy --strict` from the repository root.
+Type every Python function, including fixtures, nested helpers, tests, benchmarks,
+examples and scripts. Annotate test inputs and use `-> None` even on a test
+without parameters. Keep the repository-wide check enabled for new files.
+
 Give every test, including benchmark tests and parametrized cases, a descriptive
 name and a one-line docstring explaining what behavior it protects and why.
 Describe the expected outcome in terms a reader can understand without reading
@@ -320,12 +325,13 @@ from pathlib import Path
 
 import pytest
 
-from clew.testing import discover_scenario_tests
+from clew.testing import ScenarioTest, discover_scenario_tests
 
 cases = discover_scenario_tests(Path(__file__).resolve().parents[1] / "scenarios")
 
 @pytest.mark.parametrize("case", cases, ids=[case.id for case in cases])
-def test_scenario(case):
+def test_scenario(case: ScenarioTest) -> None:
+    """Replay each example against a fresh application state."""
     driver = make_driver(case)  # App fixture for the scenario's initial state.
     report = case.replay(driver)
     assert report.ok, str(report)
@@ -334,9 +340,13 @@ def test_scenario(case):
 With built-in unittest discovery, expose a `load_tests` hook in a `test_*.py` module:
 
 ```python
+import unittest
+
 from clew.testing import unittest_suite
 
-def load_tests(loader, tests, pattern):
+def load_tests(
+    loader: unittest.TestLoader, tests: unittest.TestSuite, pattern: str | None
+) -> unittest.TestSuite:
     tests.addTests(unittest_suite(cases, lambda case: case.replay(make_driver(case))))
     return tests
 ```

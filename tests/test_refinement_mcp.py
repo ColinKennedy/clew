@@ -21,6 +21,8 @@ LAYOUT = '__version__: "1.0.0"\nsteps:\n  open:\n    action: shot_list\n'
 def test_inline_studies_are_discoverable_and_can_compare_tagged_runs(tmp_path: Path) -> None:
     """Discover inline studies and compare results across tagged runs."""
     pytest.importorskip("mcp")
+    from mcp.types import CallToolResult
+
     from clew.mcp_server import build_server
 
     scenarios = tmp_path / "scenarios"
@@ -49,35 +51,58 @@ print(json.dumps([
     async def run() -> None:
         assert "configure_refinement" in {tool.name for tool in await server.list_tools()}
         assert "configure_refinement" not in {tool.name for tool in await embedded.list_tools()}
-        first = await server.call_tool("configure_refinement", {
-            "directory": str(tmp_path), "config": {**config, "output": "first"},
-        })
-        assert first.structured_content
+        first = await server.call_tool(
+            "configure_refinement",
+            {
+                "directory": str(tmp_path),
+                "config": {**config, "output": "first"},
+            },
+        )
+        assert isinstance(first, CallToolResult) and first.structured_content
         assert "# repeatable: false" in first.structured_content["clewkit-tutor"]["instructions"]
         first_id = first.structured_content["refinement_id"]
         assert not (tmp_path / "first").exists()
         started = await server.call_tool("start_refinement", {"tag": "01 Baseline"})
-        assert started.structured_content
+        assert isinstance(started, CallToolResult) and started.structured_content
         assert started.structured_content["tag"] == "01 Baseline"
-        second = await server.call_tool("configure_refinement", {
-            "directory": str(tmp_path), "config": {**config, "output": "second"},
-        })
-        assert second.structured_content and second.structured_content["refinement_id"] != first_id
+        second = await server.call_tool(
+            "configure_refinement",
+            {
+                "directory": str(tmp_path),
+                "config": {**config, "output": "second"},
+            },
+        )
+        assert (
+            isinstance(second, CallToolResult)
+            and second.structured_content
+            and second.structured_content["refinement_id"] != first_id
+        )
 
         runs = [{"id": "baseline"}]
         for tag in ("02 First edit", "03 Second edit"):
-            candidate = await server.call_tool("refine_scenarios", {
-                "refinement_id": first_id, "parent": "baseline", "tag": tag,
-                "edits": {"shot": [FEATURE.replace("    When", f"    # {tag}\n    When"), LAYOUT]},
-            })
-            assert candidate.structured_content
+            candidate = await server.call_tool(
+                "refine_scenarios",
+                {
+                    "refinement_id": first_id,
+                    "parent": "baseline",
+                    "tag": tag,
+                    "edits": {
+                        "shot": [FEATURE.replace("    When", f"    # {tag}\n    When"), LAYOUT]
+                    },
+                },
+            )
+            assert isinstance(candidate, CallToolResult) and candidate.structured_content
             assert candidate.structured_content["coverage"] == {"missing": [], "added": []}
             runs.append({"id": candidate.structured_content["run_id"]})
 
-        comparison = await server.call_tool("compare_refinement", {
-            "refinement_id": first_id, "runs": runs,
-        })
-        assert comparison.structured_content
+        comparison = await server.call_tool(
+            "compare_refinement",
+            {
+                "refinement_id": first_id,
+                "runs": runs,
+            },
+        )
+        assert isinstance(comparison, CallToolResult) and comparison.structured_content
         output = Path(comparison.structured_content["results"])
         assert output.is_relative_to(tmp_path / "first")
         assert not (tmp_path / "second").exists()

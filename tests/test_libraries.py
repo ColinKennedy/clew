@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from checks import present
 from clew import SearchIndex, load_libraries, load_library
 from clew.index import IndexFormatError
 from clew.writer import write_scenario
@@ -68,10 +69,12 @@ def test_prebuilt_index_plus_user_folder_search_finds_both(tmp_path: Path) -> No
     libraries = load_libraries(FIXTURES, index_dir, _user_folder(tmp_path))
     assert libraries.index is not None
     scores = libraries.index.keyword_scores("archive the old notes")
-    best = libraries.index.docs[int(scores.argmax())]
+    best = libraries.index.docs[max(range(len(scores)), key=lambda i: scores[i])]
     assert best.scenario == "archive_notes"
     other = libraries.index.keyword_scores("render the shot")
-    assert libraries.index.docs[int(other.argmax())].scenario in load_library(FIXTURES)
+    assert libraries.index.docs[
+        max(range(len(other)), key=lambda i: other[i])
+    ].scenario in load_library(FIXTURES)
 
 
 def test_a_renamed_folder_does_not_use_a_stale_index(tmp_path: Path) -> None:
@@ -93,7 +96,9 @@ def test_bad_paths_are_reported(tmp_path: Path) -> None:
         load_libraries(mine, index_dir)
 
 
-def test_a_stale_index_says_how_to_fix_it(tmp_path: Path, capsys) -> None:
+def test_a_stale_index_says_how_to_fix_it(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     """Explain how to rebuild an outdated search index."""
     from clew.cli import main
 
@@ -137,4 +142,4 @@ def test_session_swaps_planner_only_when_idle(tmp_path: Path) -> None:
     assert session.idle
     session.use_planner(second)
     assert session.planner is second
-    assert "archive_notes" in session.tracker.lib.scenarios
+    assert "archive_notes" in present(session.tracker.lib).scenarios

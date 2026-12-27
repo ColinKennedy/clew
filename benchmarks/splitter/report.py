@@ -8,11 +8,11 @@ from . import harness
 from .typos import level_of as harness_level
 
 
-def _p(v) -> str:
+def _p(v: float | None) -> str:
     return "  -  " if v is None else f"{v * 100:5.1f}"
 
 
-def main(argv=None) -> int:
+def main(argv: list[str] | None=None) -> int:
     ap = argparse.ArgumentParser(prog="benchmarks.splitter.report")
     ap.add_argument(
         "--set",

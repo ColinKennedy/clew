@@ -1,8 +1,11 @@
 """Real planner, session and tracker tests for local request examples."""
 
+from __future__ import annotations
+
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Literal
 
 import pytest
 
@@ -152,6 +155,7 @@ def test_same_operation_with_different_examples_does_not_duplicate_the_ranking()
 
 def test_unrelated_prerequisite_is_never_executed() -> None:
     """Prevent a phrase match from triggering an unrelated prerequisite."""
+
     def unrelated(match: PhraseMatch, state: ObservedState) -> PhraseResolution:
         return PhraseResolution(before=("music/play",))
 
@@ -162,6 +166,7 @@ def test_unrelated_prerequisite_is_never_executed() -> None:
 
 def test_facts_only_driver_cannot_change_the_owner_after_planning() -> None:
     """Keep ownership fixed when a driver can report only facts."""
+
     def selected(song: str) -> ObservedState:
         return ObservedState(facts=frozenset({Fact.of("selected", song=song)}))
 
@@ -179,6 +184,7 @@ def test_facts_only_driver_cannot_change_the_owner_after_planning() -> None:
 @pytest.mark.parametrize("join", [" then ", " and then ", ", and then ", ". Then ", "\n"])
 def test_whole_compound_bypasses_itemizer_and_judge(join: str) -> None:
     """Match a complete compound request without model calls."""
+
     class NoCalls:
         def itemize(self, request: str) -> list[str]:
             raise AssertionError("unexpected model call")
@@ -243,6 +249,7 @@ def test_duplicate_id_and_pins_stop_the_entire_request() -> None:
 
 def test_explicit_reselections_bind_each_step_to_its_own_record() -> None:
     """Bind each explicit reselection to its own record."""
+
     def resolve_song(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:
         if state.selection.get("album") != "collection-A":
             return None
@@ -258,7 +265,9 @@ def test_explicit_reselections_bind_each_step_to_its_own_record() -> None:
     assert proposed.plan.path == ["music/pick"] * 3
     assert "song" not in proposed.bindings
     assert [str(planned.step.action_target) for planned in proposed.plan.steps if planned.step] == [
-        "music/song[Ab3]", "music/song[Cd4]", "music/song[Ab3]",
+        "music/song[Ab3]",
+        "music/song[Cd4]",
+        "music/song[Ab3]",
     ]
     assert p.plan_request("open song Ab3 then open song unknown", SCREEN).path == ["GAP"]
 
@@ -328,11 +337,12 @@ def test_specific_prerequisite_and_owner_guard_survive_detour_and_restore() -> N
 
 def test_rejecting_only_the_last_step_does_not_resplit_a_review() -> None:
     """Keep accepted clauses intact when correcting only the final action."""
+
     class KeepWording:
-        def itemize_guided(self, request, previous, feedback):
+        def itemize_guided(self, request: object, previous: object, feedback: object) -> None:
             pytest.fail("No new wording to interpret")
 
-        def itemize(self, request):
+        def itemize(self, request: str) -> list[str]:
             pytest.fail("The steps already exist")
 
     p = planner(PICK, READ, check=resolve)
@@ -375,7 +385,9 @@ def test_review_cannot_change_a_verified_id_or_replay_a_rejected_step() -> None:
         ("```", "if ready and ok: save('file.py')"),
     ],
 )
-def test_backtick_code_is_one_value(matching, delimiter, snippet):
+def test_backtick_code_is_one_value(
+    matching: Literal["classic", "batched"], delimiter: str, snippet: str
+) -> None:
     """Treat a backtick-delimited code as one value."""
     note = Step(
         "note", action="Save <text>", action_target=Target("music"), phrases=("save <text>",)
@@ -389,7 +401,7 @@ def test_backtick_code_is_one_value(matching, delimiter, snippet):
 
 
 @pytest.mark.parametrize("name", ["src/clew/typed.py", "user_id", "v1.2.3", "O'Neil", "北 风"])
-def test_backtick_identifier_spelling(name):
+def test_backtick_identifier_spelling(name: str) -> None:
     """Preserve the exact spelling of backtick-delimited identifiers."""
     p = planner(PICK, check=lambda match, state: PhraseResolution(match.values))
     plan = p.plan_request(f"Open song `{name}`!", SCREEN)

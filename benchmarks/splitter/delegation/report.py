@@ -1,5 +1,13 @@
 """Compare outcomes by request. Reject mismatched inputs, lost successes and unsafe plans."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, TypedDict, cast
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator, Sequence
+
+
 import argparse
 import json
 from collections import Counter
@@ -23,20 +31,66 @@ SUITES = {
 }
 
 
-def read(directory, file):
+class Row(TypedDict, total=False):
+    case: str | int
+    group: str
+    suite: str
+    test: str
+    request: str
+    supported: bool
+    grade: str
+    path: str
+    screen: str
+    initial: dict[str, dict[str, str]] | str
+    actions: list[str]
+    executed: list[str]
+    selection: dict[str, str] | str | None
+    reply: object
+    match_ms: float
+    ms: float
+    plan_ms: float | None
+    wall_ms: float | None
+    planner_setup_ms: float
+    proposal: bool
+    details: object
+    stop: str
+    unguided_ranking: int
+    driver: str
+    model_calls: int
+    choices: list[object]
+    decision: str
+    before: str
+    after: str
+    with_itemizer_before: str
+    with_itemizer_after: str
+    start: object
+
+
+class Comparison(TypedDict):
+    before: Counter[str]
+    after: Counter[str]
+    changes: list[dict[str, str | int | None]]
+
+
+def read(directory: Path, file: str) -> list[Row]:
     lines = (directory / (file + ".jsonl")).read_text(encoding="utf-8").splitlines()
-    return [json.loads(line) for line in lines]
+    return [cast(Row, json.loads(line)) for line in lines]
 
 
-def paired(before, after, keys):
+def paired(
+    before: Sequence[Row], after: Sequence[Row], keys: tuple[str, ...]
+) -> Iterator[tuple[Row, Row]]:
     for i, (left, right) in enumerate(zip(before, after, strict=True), 1):
-        if any(left[key] != right[key] for key in keys):
+        # The suite declares which fields identify each input.
+        left_fields = cast(dict[str, object], left)
+        right_fields = cast(dict[str, object], right)
+        if any(left_fields[key] != right_fields[key] for key in keys):
             raise ValueError(f"Input mismatch in row {i}")
         yield left, right
 
 
-def compare(before, after, keys):
-    changes = []
+def compare(before: Sequence[Row], after: Sequence[Row], keys: tuple[str, ...]) -> Comparison:
+    changes: list[dict[str, str | int | None]] = []
     for old, new in paired(before, after, keys):
         a, b = old["grade"], new["grade"]
         case = new.get("case", new.get("request"))
@@ -59,7 +113,22 @@ def compare(before, after, keys):
     )
 
 
-def stats(values):
+class Stats(TypedDict):
+    count: int
+    median_ms: float
+    p90_ms: float
+
+
+class TimingInfo(TypedDict, total=False):
+    planning: dict[str, Stats]
+    observe_and_plan: Stats
+    through_ui: Stats
+    misses: Counter[str]
+    unguarded_proposals: int
+    planner_setup: Stats
+
+
+def stats(values: Sequence[float]) -> Stats:
     return {
         "count": len(values),
         "median_ms": round(median(values), 5),
@@ -67,7 +136,7 @@ def stats(values):
     }
 
 
-def timings(directory, before, after):
+def timings(directory: Path, before: list[Row], after: list[Row]) -> object:
     # Each row has the median of eleven warm calls. Give each request equal weight.
     groups = {
         "prior_success": [i for i, r in enumerate(before) if r["grade"] in SUCCESS],
@@ -75,7 +144,7 @@ def timings(directory, before, after):
         "still_missed": [i for i, r in enumerate(after) if r["grade"] == "deferred"],
         "unsupported": [i for i, r in enumerate(before) if not r["supported"]],
     }
-    report = {}
+    reports: dict[str, TimingInfo] = {}
     for name, replay in (("before", before), ("now", after)):
         first, second = [read(directory, f"{name}-t{i}") for i in (1, 2)]
         for records in (first, second):
@@ -84,7 +153,7 @@ def timings(directory, before, after):
                     raise ValueError(f"Different decision for {y['case']} in timing run")
         times = [median([x["ms"], y["ms"]]) for x, y in paired(first, second, ("details",))]
         common = groups["prior_success"]
-        report[name] = dict(
+        reports[name] = dict(
             planning={g: stats([times[i] for i in rows]) for g, rows in groups.items()},
             observe_and_plan=stats([replay[i]["match_ms"] for i in common]),
             through_ui=stats([replay[i]["ms"] for i in common]),
@@ -92,17 +161,17 @@ def timings(directory, before, after):
             unguarded_proposals=sum(first[i]["unguided_ranking"] for i in groups["unsupported"]),
         )
         if "planner_setup_ms" in replay[0]:
-            report[name]["planner_setup"] = stats([r["planner_setup_ms"] for r in replay])
-    report["flagged_increases"] = []
+            reports[name]["planner_setup"] = stats([r["planner_setup_ms"] for r in replay])
+    flagged: list[str] = []
     for key in groups:
-        old = report["before"]["planning"][key]["median_ms"]
-        new = report["now"]["planning"][key]["median_ms"]
+        old = reports["before"]["planning"][key]["median_ms"]
+        new = reports["now"]["planning"][key]["median_ms"]
         if new > old * 1.1 and new > old + 2:
-            report["flagged_increases"].append(key)
-    return report
+            flagged.append(key)
+    return {**reports, "flagged_increases": flagged}
 
 
-def chat_results(directory):
+def chat_results(directory: Path) -> object:
     trials = read(directory, "chat")
     results = {}
     for kind in ("direct", "mcp"):
@@ -110,16 +179,18 @@ def chat_results(directory):
         if len(rows) != 11 or any(r["model_calls"] or len(r["choices"]) != 1 for r in rows):
             raise ValueError(f"Expected eleven verified {kind} trials with no model calls")
         results[kind] = {
-            "wall": stats([row["wall_ms"] for row in rows]),
-            "plan": stats([row["plan_ms"] for row in rows]),
+            "wall": stats([cast(float, row["wall_ms"]) for row in rows]),
+            "plan": stats([cast(float, row["plan_ms"]) for row in rows]),
             "model_calls": sum(row["model_calls"] for row in rows),
         }
     return results
 
 
-def split_decisions(audit, before, after):
+def split_decisions(
+    audit: list[Row], before: list[Row], after: list[Row]
+) -> dict[str, dict[str, dict[str, Counter[str]]]]:
     """Check the local result with a splitter present and count requests sent to it."""
-    summary = {}
+    summary: dict[str, dict[str, dict[str, Counter[str]]]] = {}
     for row, old, new in zip(audit, before, after, strict=True):
         suite = row["test"]
         group = "supported" if row["supported"] else "unsupported"
@@ -128,16 +199,20 @@ def split_decisions(audit, before, after):
             if any(probe[key] != row[key] for key in ("test", "request", "supported")):
                 raise ValueError(f"Different input for splitting check on {row['request']}")
             decision = probe["decision"]
-            if (decision == "local") != (row[version] in SUCCESS):
+            previous = row["before"] if version == "before" else row["after"]
+            if (decision == "local") != (previous in SUCCESS):
                 raise ValueError(f"Different local decision for {row['request']}")
             counts.setdefault(version, Counter())[decision] += 1
-            row[f"with_itemizer_{version}"] = decision
+            if version == "before":
+                row["with_itemizer_before"] = decision
+            else:
+                row["with_itemizer_after"] = decision
     return summary
 
 
-def run(directory, display, chat, splitting=False):
-    report = {}
-    audit = []
+def run(directory: Path, display: bool, chat: bool, splitting: bool = False) -> dict[str, object]:
+    report: dict[str, object] = {}
+    audit: list[Row] = []
     for suite, (old, new, size, keys) in SUITES.items():
         if suite == "display" and not display:
             continue
@@ -164,7 +239,8 @@ def run(directory, display, chat, splitting=False):
                         "group": right["group"],
                         "request": right["request"],
                         "supported": right.get("supported", right.get("path") != "-"),
-                        "start": right.get("screen") or right["initial"]["selection"],
+                        "start": right.get("screen")
+                        or cast(dict[str, dict[str, str]], right["initial"])["selection"],
                         "before": left["grade"],
                         "after": right["grade"],
                         "actions": right.get("executed", right.get("actions", [])),
@@ -198,4 +274,4 @@ if __name__ == "__main__":
     parser.add_argument("--splitting", action="store_true")
     args = parser.parse_args()
     for suite, result in run(args.directory, args.display, args.chat, args.splitting).items():
-        print(suite, result.get("after", result))
+        print(suite, result.get("after", result) if isinstance(result, dict) else result)

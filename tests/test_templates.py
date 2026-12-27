@@ -1,5 +1,8 @@
 """Duplicate detection for authored steps and chunks."""
 
+from __future__ import annotations
+
+from collections.abc import Sequence
 from dataclasses import replace
 from itertools import permutations
 from pathlib import Path
@@ -112,7 +115,48 @@ def test_loaded_steps_share_a_template_before_binding(tmp_path: Path) -> None:
 )
 def test_each_step_field_can_make_a_template_unique(field: str, value: object) -> None:
     """Distinguish templates when a significant step field changes."""
-    scenario = Scenario("Start tasks", (GO, replace(GO, id="variant", **{field: value})))
+    if field in {"requires", "results_in"}:
+        assert isinstance(value, frozenset) and all(isinstance(item, Fact) for item in value)
+        variant = replace(
+            GO,
+            id="variant",
+            requires=value if field == "requires" else GO.requires,
+            results_in=value if field == "results_in" else GO.results_in,
+        )
+    elif field == "slots":
+        assert isinstance(value, frozenset) and all(isinstance(item, str) for item in value)
+        variant = replace(GO, id="variant", slots=value)
+    elif field in {"action", "look"}:
+        assert isinstance(value, str)
+        variant = replace(
+            GO,
+            id="variant",
+            action=value if field == "action" else GO.action,
+            look=value if field == "look" else GO.look,
+        )
+    elif field in {"action_target", "explanation_target"}:
+        assert isinstance(value, Target)
+        variant = replace(
+            GO,
+            id="variant",
+            action_target=value if field == "action_target" else GO.action_target,
+            explanation_target=value if field == "explanation_target" else GO.explanation_target,
+        )
+    elif field == "changes":
+        assert isinstance(value, tuple) and all(isinstance(item, WidgetChange) for item in value)
+        variant = replace(GO, id="variant", changes=value)
+    elif field == "placements":
+        assert isinstance(value, tuple) and all(isinstance(item, Placement) for item in value)
+        variant = replace(GO, id="variant", placements=value)
+    else:
+        assert field in {"user_input", "allow_moves"} and isinstance(value, bool)
+        variant = replace(
+            GO,
+            id="variant",
+            user_input=value if field == "user_input" else GO.user_input,
+            allow_moves=value if field == "allow_moves" else GO.allow_moves,
+        )
+    scenario = Scenario("Start tasks", (GO, variant))
     library = Library({"tasks": scenario})
     assert library.template("tasks", ("go",)) is not library.template("tasks", ("variant",))
 
@@ -120,7 +164,13 @@ def test_each_step_field_can_make_a_template_unique(field: str, value: object) -
 @pytest.mark.parametrize("field", ["action_tip", "explanation_tip"])
 def test_tips_and_tip_only_slots_do_not_change_template(field: str) -> None:
     """Ignore tips and their private slots when comparing templates."""
-    variant = replace(GO, id="variant", slots=frozenset({"hint"}), **{field: "Hint <hint>"})
+    variant = replace(
+        GO,
+        id="variant",
+        slots=frozenset({"hint"}),
+        action_tip="Hint <hint>" if field == "action_tip" else GO.action_tip,
+        explanation_tip="Hint <hint>" if field == "explanation_tip" else GO.explanation_tip,
+    )
     library = Library({"tasks": Scenario("Start tasks", (GO, variant))})
     assert library.template("tasks", ("go",)) is library.template("tasks", ("variant",))
     assert getattr(library.steps["tasks", "variant"], field) == "Hint <hint>"
@@ -169,10 +219,11 @@ def test_widget_change_order_is_preserved() -> None:
 )
 def test_chunk_templates_preserve_order_and_slot_links(variant: str, duplicates: bool) -> None:
     """Keep step order and cross-step slot relationships in chunks."""
+
     def scenario(slot: str, suffix: str) -> Scenario:
         select = Step(id="select", results_in=frozenset({Fact.of("selected", task=slot)}))
         go = Step(id="go", requires=frozenset({Fact.of("selected", task=slot)}), action="Click Go")
-        steps = (select, go)
+        steps: tuple[Step, ...] = (select, go)
         if suffix == "different-slot":
             steps = (select, replace(go, requires=frozenset({Fact.of("selected", task="<third>")})))
         elif suffix == "reordered":
@@ -225,6 +276,7 @@ def test_chunk_template_matches_only_the_original_step_order(
 
 def test_unordered_facts_preserve_slot_relationships() -> None:
     """Preserve slot links while comparing unordered facts."""
+
     def step(step_id: str, links: tuple[tuple[str, str], ...]) -> Step:
         return Step(
             id=step_id,
@@ -255,7 +307,7 @@ def test_judge_sees_each_template_once(distinct_choice: bool) -> None:
         variant = Step(id="go", action="Click Go", results_in=frozenset({Fact.of("queued")}))
         library["variant"] = Scenario("Click Go", (variant,))
 
-    def ranker(intent: str, candidates) -> list[int]:
+    def ranker(intent: str, candidates: Sequence[Sequence[Step]]) -> list[int]:
         assert len(candidates) == 2
         assert {run[0].results_in for run in candidates} == {frozenset(), variant.results_in}
         return list(range(len(candidates)))

@@ -1,6 +1,28 @@
 """Drive a real virtualized history list. No plan execution hooks are connected."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, cast
+
+from checks import present, record
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from PySide6.QtCore import SignalInstance
+    from PySide6.QtQuick import QQuickItem
+    from pytestqt.qtbot import QtBot
+
+    class HistoryRoot(QQuickItem):
+        summariesRequested: SignalInstance
+        stepsRequested: SignalInstance
+
+        def receive(self, ticket: int, value: object) -> None: ...
+        def showRow(self, index: int) -> None: ...
+
+
 import os
+from functools import partial
 
 import pytest
 
@@ -15,7 +37,7 @@ from test_qml_plan_card import click, find
 
 
 @pytest.fixture
-def history(tmp_path, qtbot):
+def history(tmp_path: Path, qtbot: QtBot) -> tuple[QQuickWidget, HistoryRoot]:
     path = tmp_path / "History.qml"
     path.write_text("import QtQuick\nimport ClewKit 1.0\nPlanHistory {}\n", encoding="utf8")
     widget = QQuickWidget()
@@ -27,42 +49,58 @@ def history(tmp_path, qtbot):
     assert widget.status() == QQuickWidget.Status.Ready, [e.toString() for e in widget.errors()]
     widget.show()
     qtbot.waitExposed(widget)
-    return widget, widget.rootObject()
+    return widget, cast("HistoryRoot", widget.rootObject())
 
 
-def summaries(start, count):
+def summaries(start: int, count: int) -> list[dict[str, str | int]]:
     return [
-        dict(id=str(i), request=f"Open shot {i}", revision=3, position=4, status="done",
-             step_count=30, completed_count=30)
+        dict(
+            id=str(i),
+            request=f"Open shot {i}",
+            revision=3,
+            position=4,
+            status="done",
+            step_count=30,
+            completed_count=30,
+        )
         for i in range(start, start + count)
     ]
 
 
-def test_scroll_and_expand_without_loading_every_plan(history, qtbot):
+def test_scroll_and_expand_without_loading_every_plan(
+    history: tuple[QQuickWidget, HistoryRoot], qtbot: QtBot
+) -> None:
     """Bound card reads while scrolling and fetch step pages only on expansion."""
     widget, root = history
     pages = []
     details = []
 
-    def page(ticket, start, count):
+    def page(ticket: int, start: int, count: int) -> None:
         pages.append((start, count))
         root.receive(ticket, summaries(start, count))
 
-    def steps(ticket, pid, position, offset, limit):
+    def steps(ticket: int, pid: str, position: int, offset: int, limit: int) -> None:
         details.append((pid, position, offset, limit))
-        root.receive(ticket, [
-            dict(number=i + 1, title=f"Open {i}", progress="ran")
-            for i in range(offset, min(30, offset + limit))
-        ])
+        root.receive(
+            ticket,
+            [
+                dict(number=i + 1, title=f"Open {i}", progress="ran")
+                for i in range(offset, min(30, offset + limit))
+            ],
+        )
 
     root.summariesRequested.connect(page)
     root.stepsRequested.connect(steps)
     root.setProperty("total", 1000)
     qtbot.waitUntil(lambda: bool(pages))
+
+    def has_more_pages(previous: int) -> bool:
+        return len(pages) > previous
+
     for index in (999, 0, 999, 0):
         before = len(pages)
         root.showRow(index)
-        qtbot.waitUntil(lambda before=before: len(pages) > before)
+        qtbot.waitUntil(partial(has_more_pages, before))
         assert len(root.property("cards").toVariant()) <= 40
         shown = find(root, f"historyRow{index}")
         assert shown and shown.isEnabled()
@@ -76,14 +114,20 @@ def test_scroll_and_expand_without_loading_every_plan(history, qtbot):
     assert details[-1] == ("0", 4, 25, 25)
     qtbot.waitUntil(lambda: find(root, "historyStep26") is not None)
     click(qtbot, widget, "backToHistory")
-    assert find(root, "historyRow0").isEnabled()
+    assert present(find(root, "historyRow0")).isEnabled()
 
 
-def test_ignore_old_chat_response_and_retry(history, qtbot):
+def test_ignore_old_chat_response_and_retry(
+    history: tuple[QQuickWidget, HistoryRoot], qtbot: QtBot
+) -> None:
     """Discard late replies from the previous chat and retry a failed read."""
     widget, root = history
-    pending = []
-    root.summariesRequested.connect(lambda *args: pending.append(args))
+    pending: list[tuple[int, int, int]] = []
+
+    def pending_page(ticket: int, start: int, count: int) -> None:
+        pending.append((ticket, start, count))
+
+    root.summariesRequested.connect(pending_page)
     root.setProperty("total", 5)
     qtbot.waitUntil(lambda: len(pending) == 1)
     root.setProperty("scopeKey", "other")
@@ -96,19 +140,25 @@ def test_ignore_old_chat_response_and_retry(history, qtbot):
     qtbot.waitUntil(lambda: len(pending) == 3)
     root.receive(pending[2][0], summaries(100, 5))
     assert not root.property("failed")
-    assert find(root, "historyRow0").property("card")["id"] == "100"
+    assert present(find(root, "historyRow0")).property("card")["id"] == "100"
 
 
-def test_sqlite_history_reads_only_visible_summaries(history, qtbot, tmp_path, monkeypatch):
+def test_sqlite_history_reads_only_visible_summaries(
+    history: tuple[QQuickWidget, HistoryRoot],
+    qtbot: QtBot,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Read two saved states from SQLite without loading a complete plan."""
     from clew.persistence import SQLitePlanStore
-    from test_durable_plans import CHAT, FakeDriver, durable_book
+    from fakes import FakeDriver
+    from test_durable_plans import CHAT, durable_book
 
     widget, root = history
     driver = FakeDriver()
     store = SQLitePlanStore(tmp_path / "history.db")
     source = durable_book(store, driver)
-    pid = source.propose("open project")["plan"]["id"]
+    pid = record(source.propose("open project")["plan"])["id"]
     linked = source.link(pid, "submitted")
     source.open(pid).continue_at_step(1)
     # The transcript can contain multiple references to each saved checkpoint.
@@ -118,13 +168,13 @@ def test_sqlite_history_reads_only_visible_summaries(history, qtbot, tmp_path, m
     before = store.versions(CHAT)
     requests = []
 
-    def summaries_page(ticket, start, limit):
-        ids, positions = zip(*messages[start:start + limit], strict=True)
+    def summaries_page(ticket: int, start: int, limit: int) -> None:
+        ids, positions = zip(*messages[start : start + limit], strict=True)
         rows = reader.summaries(slots=ids, positions=positions, limit=limit)
         requests.append(("summaries", start, limit))
         root.receive(ticket, rows)
 
-    def steps_page(ticket, plan_id, position, start, limit):
+    def steps_page(ticket: int, plan_id: str, position: int, start: int, limit: int) -> None:
         requests.append(("steps", position, limit))
         root.receive(ticket, reader.history(plan_id, "steps", position, start, limit))
 
@@ -132,8 +182,8 @@ def test_sqlite_history_reads_only_visible_summaries(history, qtbot, tmp_path, m
     root.stepsRequested.connect(steps_page)
     root.setProperty("total", len(messages))
     qtbot.waitUntil(lambda: bool(requests))
-    assert not find(root, "historyRow0").property("card")["has_question"]
-    assert find(root, "historyRow1").property("card")["has_question"]
+    assert not present(find(root, "historyRow0")).property("card")["has_question"]
+    assert present(find(root, "historyRow1")).property("card")["has_question"]
     root.showRow(999)
     qtbot.waitUntil(lambda: requests[-1][1] > 950)
     assert all(kind == "summaries" and limit <= 40 for kind, _, limit in requests)

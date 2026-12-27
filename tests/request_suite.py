@@ -1,5 +1,17 @@
 """Frozen inputs and externally visible results for the local text planner."""
 
+from __future__ import annotations
+
+from collections.abc import Collection, Mapping, Sequence
+from typing import TYPE_CHECKING, TypedDict
+
+if TYPE_CHECKING:
+    from clew.model import Pin, Scenario, Step
+    from clew.phrases import PhraseResolver
+    from clew.planning import Plan, PlannedStep
+    from clew.plugins import GapFillResult
+
+
 import csv
 import json
 from dataclasses import dataclass
@@ -12,28 +24,65 @@ from clew import Fact, ObservedState, Planner, RankingConfig, SearchIndex, load_
 FIXTURES = Path(__file__).parent / "fixtures" / "text_requests"
 
 
-def read_cases(name):
+def read_cases(name: str) -> list[dict[str, str]]:
     with (FIXTURES / name).open(encoding="utf-8", newline="") as src:
         return list(csv.DictReader(src, delimiter="\t", quoting=csv.QUOTE_NONE))
 
 
-def records(name):
+class ExpectedStep(TypedDict, total=False):
+    ref: str
+    target: str
+    look: str
+    guard: dict[str, str]
+    answer: str
+    results: list[str]
+
+
+class Outcome(TypedDict, total=False):
+    name: str
+    steps: list[ExpectedStep]
+    selection: dict[str, str]
+    bindings: dict[str, str]
+    added: list[list[str]]
+    reply: str | list[str] | int | bool
+    executed: list[str]
+    choice: str
+
+
+class Screen(TypedDict):
+    name: str
+    visible: list[str]
+    selection: dict[str, str]
+    facts: list[tuple[str, dict[str, str]]]
+
+
+def outcomes(name: str) -> dict[str, Outcome]:
     lines = (FIXTURES / name).read_text(encoding="utf-8").splitlines()
-    items = [json.loads(line) for line in lines]
-    result = {r["name"]: r for r in items}
+    items: list[Outcome] = [json.loads(line) for line in lines]
+    result = {row["name"]: row for row in items}
+    assert len(result) == len(items), f"Duplicate key in {name}"
+    return result
+
+
+def screens(name: str) -> dict[str, Screen]:
+    lines = (FIXTURES / name).read_text(encoding="utf-8").splitlines()
+    items: list[Screen] = [json.loads(line) for line in lines]
+    result = {row["name"]: row for row in items}
     assert len(result) == len(items), f"Duplicate key in {name}"
     return result
 
 
 REQUESTS = read_cases("requests.tsv")
 EXAMPLES = read_cases("examples.tsv")
-OUTCOMES = records("outcomes.jsonl")
-SCREENS = records("screens.jsonl")
+OUTCOMES = outcomes("outcomes.jsonl")
+SCREENS = screens("screens.jsonl")
 SUCCESSES = [r for r in REQUESTS if r["outcome"] in OUTCOMES]
 REFUSALS = [r for r in REQUESTS if r["outcome"] == "refuse"]
 WITHDRAWALS = {
-    r["request"] for r in REFUSALS
-    if r["case"] in {
+    r["request"]
+    for r in REFUSALS
+    if r["case"]
+    in {
         "prior-challenge-Retract playback",
         "prior-reserved-Reserved 5",
         "prior-new-Quote and play requires stopping",
@@ -45,7 +94,7 @@ SUPPORTED = [
 ]
 
 
-def modifiers(request):
+def modifiers(request: str) -> tuple[str, str, str, str]:
     """Keep the original objects but change permission, scope, conditions or timing."""
     command = request.rstrip(".!?")
     return (
@@ -56,9 +105,11 @@ def modifiers(request):
     )
 
 
-def initial(case):
+def initial(case: Mapping[str, object]) -> ObservedState:
     """Return a fresh observation. Never let one test change the next one's selection."""
-    row = SCREENS[case["screen"]]
+    screen = case["screen"]
+    assert isinstance(screen, str)
+    row = SCREENS[screen]
     return ObservedState(
         visible=frozenset(row["visible"]),
         selection=dict(row["selection"]),
@@ -69,28 +120,34 @@ def initial(case):
 class UnexpectedAI:
     """A success must still take the local route when a host has installed AI plugins."""
 
-    def itemize(self, request):
+    def itemize(self, request: str) -> list[str]:
         pytest.fail(f"Asked a model to split {request!r}")
 
-    def judge(self, intent, candidates):
+    def judge(self, intent: str, candidates: Sequence[Sequence[Step]]) -> list[int]:
         pytest.fail(f"Asked a model to judge {intent!r}")
 
-    def fill(self, facts, intent, pins):
+    def fill(self, facts: Collection[Fact], intent: str, pins: Collection[Pin]) -> GapFillResult:
         pytest.fail(f"Unexpected general gap fill for {intent!r}")
 
 
 class Choice(UnexpectedAI):
     """The host can choose an ID. The planner must verify it before acting."""
 
-    def __init__(self):
-        self.calls = []
+    def __init__(self) -> None:
+        self.calls: list[str] = []
 
-    def choose(self, slot, intent, state):
+    def choose(self, slot: str, intent: str, state: ObservedState) -> dict[str, str]:
         self.calls.append(slot)
         return {"project": state.selection.get("project", "ORBIT"), "shot": "sh0010"}
 
 
-def make_planner(library, index, resolve, *, with_itemizer=True):
+def make_planner(
+    library: dict[str, Scenario],
+    index: SearchIndex,
+    resolve: PhraseResolver,
+    *,
+    with_itemizer: bool = True,
+) -> Planner:
     # The refusal study measures local plans only. With a splitter, an unrelated
     # request can legitimately be handed to the host for separate handling.
     return Planner(
@@ -110,7 +167,7 @@ class Planners:
     refusal: Planner
 
 
-def planners(directory, resolve):
+def planners(directory: Path, resolve: PhraseResolver) -> Planners:
     library = load_library(directory)
     index = SearchIndex.build(library)
     return Planners(
@@ -119,7 +176,7 @@ def planners(directory, resolve):
     )
 
 
-def check_steps(steps, expected):
+def check_steps(steps: Sequence[PlannedStep], expected: Outcome) -> None:
     """Avoid depending on scores, search order or which example justified a step."""
     refs = [item.ref for item in steps]
     wanted = [s["ref"] for s in expected["steps"]]
@@ -140,11 +197,11 @@ def check_steps(steps, expected):
             assert value == required, f"{item.ref} {name} was {value!r}, expected {required!r}"
 
 
-def check_refusal(planner, text, state):
+def check_refusal(planner: Planner, text: str, state: ObservedState) -> None:
     assert_refusal(planner.plan_request(text, state), text)
 
 
-def assert_refusal(plan, text):
+def assert_refusal(plan: Plan, text: str) -> None:
     withdrawn = text in WITHDRAWALS
     assert plan.cancelled == withdrawn, text
     assert plan.path == ([] if withdrawn else ["GAP"]), f"Proposed {plan.path} for {text!r}"

@@ -3,6 +3,13 @@
 Only check the chosen step. There is no actual home display or validated argument.
 Never print or export dataset text, train on the examples or run any actions.
 """
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
 
 import argparse
 import json
@@ -12,11 +19,15 @@ from pathlib import Path
 from clew import ObservedState, Planner, RankingConfig, SearchIndex
 from clew.loader import parse_scenario
 from clew.local_llm import LocalLLM, OpenAICompatBackend
+from clew.plugins import BatchJudge, Itemizer, Judge
 
 from ..generalization import transfer
+from ..generalization.phrases import examples
 
 
-def display(*, judge=None):
+def display(
+    *, judge: Itemizer | Judge | BatchJudge | None=None
+) -> tuple[Planner, set[str]]:
     source = Path(transfer.__file__).with_name("transfer.feature").read_text(encoding="utf-8")
     # The original language experiment had no widgets. Give each step a dummy
     # target on the same display, keeping its name, action, look and examples.
@@ -25,7 +36,7 @@ def display(*, judge=None):
     for group in groups:
         name = group.splitlines()[0]
         readings = dict(transfer.read_only(group))
-        keys = dict(transfer.examples(group))
+        keys = dict(examples(group))
         layout = ["version: 1", f"scenario: {name}", "start: [display]", "steps:"]
         for key in keys:
             role = "explanation" if key in readings else "action"
@@ -36,12 +47,26 @@ def display(*, judge=None):
     steps = [step for scenario in library.values() for step in scenario.steps]
     assert len(steps) == 11 and sum(len(s.phrases) for s in steps) == 51
     planner = Planner(
-        library, SearchIndex.build(library), RankingConfig(use_meaning=False), judge=judge
+        library, SearchIndex.build(library), RankingConfig(use_meaning=False),
+        judge=judge if isinstance(judge, Judge) else None,
+        batch_judge=judge if isinstance(judge, BatchJudge) else None
     )
     return planner, {s.id for s in steps}
 
 
-def rows(archive, *, judge=None, variant=None):
+class DisplayRow(TypedDict):
+    case: str
+    expected: str
+    found: list[str | None]
+    grade: str
+    batch_called: NotRequired[bool]
+    review: NotRequired[bool]
+
+
+def rows(
+    archive: Path, *, judge: Itemizer | Judge | BatchJudge | None=None,
+    variant: Literal["guarded", "hybrid"] | None=None
+) -> Iterator[DisplayRow]:
     """The two original configurations have no splitter. Experiments explicitly opt in."""
     planner, supported = display(judge=judge)
     if variant:
@@ -49,7 +74,10 @@ def rows(archive, *, judge=None, variant=None):
 
         experiment = {"guarded": CautiousPlanner, "hybrid": HybridPlanner}[variant]
         planner = experiment(
-            planner.lib.scenarios, planner.index, planner.config, reasoner=judge
+            planner.lib.scenarios, planner.index, planner.config,
+            itemizer=judge if isinstance(judge, Itemizer) else None,
+            judge=judge if isinstance(judge, Judge) else None,
+            batch_judge=judge if isinstance(judge, BatchJudge) else None
         )
     screen = ObservedState(visible=frozenset({"display"}))
     test = transfer.test_partition(archive)
@@ -68,13 +96,14 @@ def rows(archive, *, judge=None, variant=None):
             grade = "exact"
         else:
             grade = "wrong" if expected in supported else "unsafe"
-        row = dict(case=case["id"], expected=expected, found=found, grade=grade)
+        row: DisplayRow = dict(case=case["id"], expected=expected, found=found, grade=grade)
         if judge is not None:
-            row.update(batch_called=plan.batch_called, review=plan.requires_review)
+            row["batch_called"] = plan.batch_called
+            row["review"] = plan.requires_review
         yield row
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     parser.add_argument("output", type=Path)

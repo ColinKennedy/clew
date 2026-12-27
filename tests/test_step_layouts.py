@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
+from checks import record, records
 from clew import (
     USER_PRIORITY,
     Fact,
@@ -47,7 +48,10 @@ START = ObservedState(visible=frozenset({"projects", "chat"}))
 
 def _step(i: int, *changes: WidgetChange, requires: frozenset[Fact] = frozenset()) -> Step:
     return Step(
-        f"s{i + 1}", action=VERBS[i], action_target=Target(PANELS[i]), requires=requires,
+        f"s{i + 1}",
+        action=VERBS[i],
+        action_target=Target(PANELS[i]),
+        requires=requires,
         results_in=frozenset({Fact.of("selected", stage=str(i + 1))}),
         changes=(WidgetChange(SHOW, PANELS[i]), *changes) if i else changes,
     )
@@ -81,7 +85,7 @@ class Driver(FakeDriver):
 
 class Filler:
     def __init__(self) -> None:
-        self.act = lambda: None
+        self.act: Callable[[], None] = lambda: None
 
     def fill(self, *_: object) -> GapFillResult:
         self.act()
@@ -90,9 +94,14 @@ class Filler:
 
 class Run:
     def __init__(
-        self, folder: Path, library: Mapping[str, Scenario] | None = None, *,
-        state: ObservedState = START, only: range = range(len(VERBS)),
-        priorities: Mapping[str, int] | None = None, **options: object,
+        self,
+        folder: Path,
+        library: Mapping[str, Scenario] | None = None,
+        *,
+        state: ObservedState = START,
+        only: range = range(len(VERBS)),
+        priorities: Mapping[str, int] | None = None,
+        **options: object,
     ) -> None:
         library = library or _library()
         config = RankingConfig(use_meaning=False, min_keyword=0.0)
@@ -103,20 +112,24 @@ class Run:
             PlanTracker(
                 self.driver, TrackingConfig(ask_threshold=3), self.planner.lib, stepwise=True
             ),
-            self.filler, layouts=StepLayoutFile(folder), **options,  # type: ignore[arg-type]
+            self.filler,
+            layouts=StepLayoutFile(folder),
+            **options,  # type: ignore[arg-type]
         )
         self.tools = PlanTools(self.session, response_version=1)
         steps = [library["review"].steps[i] for i in only]
-        self.session.start_plan(Plan(
-            tuple(VERBS[i] for i in only),
-            tuple(
-                PlannedStep(
-                    StepKind.GUIDED, StepRole.MATCH, step.action or "", (i,), "review", step
-                )
-                for i, step in enumerate(steps)
-            ),
-            1.0,
-        ))
+        self.session.start_plan(
+            Plan(
+                tuple(VERBS[i] for i in only),
+                tuple(
+                    PlannedStep(
+                        StepKind.GUIDED, StepRole.MATCH, step.action or "", (i,), "review", step
+                    )
+                    for i, step in enumerate(steps)
+                ),
+                1.0,
+            )
+        )
 
     def advance(self, times: int = 1) -> Run:
         for _ in range(times):
@@ -184,7 +197,7 @@ def test_the_range_ends_when_a_later_step_changes_the_panel(tmp_path: Path) -> N
     run.driver.user(show=["notes"])
     run.save()
     again = Run(tmp_path, library).advance(3)
-    covered = [s["preferred_panels"] for s in again.tools.show_plan()["steps"]]  # type: ignore[attr-defined,union-attr]
+    covered = [s["preferred_panels"] for s in records(again.tools.show_plan()["steps"])]
     assert covered == [[], [], ["notes"], ["notes"], []]
     again.advance(1)
     assert "notes" in again.open
@@ -361,6 +374,7 @@ def test_a_saved_panel_never_displaces_one_the_user_placed(tmp_path: Path) -> No
 
 def test_only_the_users_own_changes_are_offered(tmp_path: Path) -> None:
     """Offer only user changes for saving as preferences."""
+
     class Views:
         def capture_view(self) -> str:
             return "view"
@@ -501,8 +515,8 @@ def test_a_changed_step_ignores_its_old_layout_and_says_so(tmp_path: Path) -> No
     updated = _library(s3=(WidgetChange(SHOW, "history"),))
     run = Run(tmp_path, updated).advance(3)
     assert "notes" not in run.open
-    steps = run.tools.show_plan()["steps"]
-    assert [s["layout_outdated"] for s in steps] == [False, False, True, False, False]  # type: ignore[attr-defined,union-attr]
+    steps = records(run.tools.show_plan()["steps"])
+    assert [s["layout_outdated"] for s in steps] == [False, False, True, False, False]
     run.tools.use_original_layout(3)
     assert StepLayoutFile(tmp_path).load() == {}
 
@@ -529,14 +543,17 @@ def test_a_damaged_file_is_ignored_and_never_overwritten(tmp_path: Path) -> None
     assert file.read_text(encoding="utf-8") == "steps: [oops"
 
 
-@pytest.mark.parametrize("text", [
-    "priority: 1000",
-    '__version__: "1.0.0"\npriority: 1000\nsteps: {}',
-    '__version__: "1.0.0"\nsteps: {review/s1: {saved_for: x, priority: 1000}}',
-    '__version__: "1.0.0"\nsteps: {review/s1: {saved_for: x, show: {notes: {width: 5}}}}',
-    '__version__: "1.0.0"\nsteps: {review/s1: {saved_for: x, show: [a], hide: [a]}}',
-    '__version__: "2.0.0"\nsteps: {}',
-])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "priority: 1000",
+        '__version__: "1.0.0"\npriority: 1000\nsteps: {}',
+        '__version__: "1.0.0"\nsteps: {review/s1: {saved_for: x, priority: 1000}}',
+        '__version__: "1.0.0"\nsteps: {review/s1: {saved_for: x, show: {notes: {width: 5}}}}',
+        '__version__: "1.0.0"\nsteps: {review/s1: {saved_for: x, show: [a], hide: [a]}}',
+        '__version__: "2.0.0"\nsteps: {}',
+    ],
+)
 def test_the_file_accepts_only_layout_changes(tmp_path: Path, text: str) -> None:
     """Reject non-layout changes in preference files."""
     (tmp_path / "step-layouts.yaml").write_text(text, encoding="utf-8")
@@ -564,7 +581,7 @@ def test_tools_review_save_and_undo(tmp_path: Path) -> None:
     assert saved == {"saved": 1}
     shown = run.tools.show_plan()
     assert shown["layout_review"] is None
-    assert [s["preferred_panels"] for s in shown["steps"]] == [[]] + [["notes"]] * 4  # type: ignore[attr-defined,union-attr]
+    assert [s["preferred_panels"] for s in records(shown["steps"])] == [[]] + [["notes"]] * 4
     assert run.tools.call("use_original_layout", {"step": 4}) == {"removed": 1}
     assert StepLayoutFile(tmp_path).load() == {}
     with pytest.raises(ToolFailure, match="already uses its original layout"):
@@ -621,14 +638,21 @@ def test_the_mcp_server_offers_the_layout_tools(tmp_path: Path) -> None:
     server = build_server(AuthoringTools(), plan=run.tools)
 
     def call(name: str, arguments: dict[str, object]) -> dict[str, object]:
-        return asyncio.run(server.call_tool(name, arguments)).structured_content  # type: ignore[union-attr,return-value]
+        from mcp.types import CallToolResult
 
-    assert len(call("review_layout", {})["changes"]) == 2  # type: ignore[arg-type]
+        result = asyncio.run(server.call_tool(name, arguments))
+        assert isinstance(result, CallToolResult)
+        return record(result.structured_content)
+
+    assert len(records(call("review_layout", {})["changes"])) == 2
     assert call("prefer_layout", {"changes": [{"widget": "notes"}]}) == {"saved": 1}
     assert StepLayoutFile(tmp_path).load()["review/s3"].changes == (WidgetChange(SHOW, "notes"),)
     assert call("use_original_layout", {"step": 3}) == {"removed": 1}
-    plain = build_server(AuthoringTools(), plan=PlanTools(
-        Session(run.planner, run.session.tracker, run.filler),
-        response_version=1,
-    ))
+    plain = build_server(
+        AuthoringTools(),
+        plan=PlanTools(
+            Session(run.planner, run.session.tracker, run.filler),
+            response_version=1,
+        ),
+    )
     assert "prefer_layout" not in {tool.name for tool in asyncio.run(plain.list_tools())}

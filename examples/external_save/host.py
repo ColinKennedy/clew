@@ -1,4 +1,5 @@
 """Local reference host for a workflow spanning Blender and Photoshop."""
+from __future__ import annotations
 
 import argparse
 import json
@@ -7,12 +8,13 @@ import sqlite3
 import subprocess
 import threading
 import time
+from collections.abc import Collection
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from clew import Fact, ObservedState, Planner, SearchIndex, Step, Vocabulary, load_scenario
+from clew import Fact, ObservedState, Pin, Planner, SearchIndex, Step, Vocabulary, load_scenario
 from clew.external_waits import ExternalWaits, WaitReadiness
 from clew.planning import Plan, PlannedStep, StepKind, StepRole
 from clew.plugins import GapFillResult
@@ -24,7 +26,9 @@ HERE = Path(__file__).resolve().parent
 
 
 class Workflow:
-    def __init__(self, root: Path, commands: dict[str, Path], waits: ExternalWaits | None = None):
+    def __init__(
+        self, root: Path, commands: dict[str, Path], waits: ExternalWaits | None = None
+    ) -> None:
         self.root = root
         self.commands = commands
         self.asset = ""
@@ -93,7 +97,9 @@ class Workflow:
     def observe(self) -> ObservedState:
         return ObservedState(visible=frozenset({"assets"}), facts=self.facts)
 
-    def fill(self, required, intent, pins) -> GapFillResult:
+    def fill(
+        self, required: Collection[Fact], intent: str, pins: Collection[Pin]
+    ) -> GapFillResult:
         return GapFillResult(False, detail="Supply the missing asset data and try again.")
 
     def signature(self) -> tuple[bool, bool]:
@@ -107,7 +113,7 @@ class Workflow:
             if ready
         )
 
-    def refresh(self, auto: bool = False, peers: tuple["Workflow", ...] = ()) -> None:
+    def refresh(self, auto: bool = False, peers: tuple[Workflow, ...] = ()) -> None:
         if not self.edit:
             return
         self.waits.set_auto_continue(self.asset, auto)

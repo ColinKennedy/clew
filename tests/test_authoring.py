@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from checks import records
 from clew import Recorder
 from clew.authoring import AuthoringTools, ToolFailure, folder_sink
 from clew.loader import load_scenario
@@ -36,7 +37,7 @@ def test_record_draft_edit_preview_save(tmp_path: Path) -> None:
     """Carry recorded edits through preview into the saved scenario."""
     tools = _tools(tmp_path)
     _record_two(tools)
-    assert len(tools.list_records()["records"]) == 2  # type: ignore[arg-type]
+    assert len(records(tools.list_records()["records"])) == 2
     drafted = tools.draft_scenario("Open a shot")
     draft_id = str(drafted["draft_id"])
     edited = tools.edit_step(draft_id, "shot-list-row-sh0040", {"action": "the user opens a shot"})
@@ -54,8 +55,8 @@ def test_host_and_chatbot_reports_share_one_recorder(tmp_path: Path) -> None:
     tools.start_recording(START)
     tools.record_action("project_picker/item[ORBIT]", state=AFTER_1, source="host")
     tools.record_action("project_picker/item[ORBIT]", state=AFTER_1, source="chatbot")
-    rows = tools.list_records()["records"]
-    assert [r["source"] for r in rows] == ["host", "chatbot"]  # type: ignore[index, union-attr]
+    rows = records(tools.list_records()["records"])
+    assert [r["source"] for r in rows] == ["host", "chatbot"]
     assert len(recorder.draft().steps) == 1
 
 

@@ -1,4 +1,5 @@
 """Run with python -m benchmarks.plan_storage. Include src and tests on PYTHONPATH."""
+from __future__ import annotations
 
 import json
 import sqlite3
@@ -15,26 +16,31 @@ from clew.session import Session
 
 
 class Driver:
-    def observe(self):
+    def observe(self) -> ObservedState:
         return ObservedState(visible=frozenset({"shots"}))
 
-    def execute(self, step):
+    def execute(self, step: Step) -> None:
         pass
 
 
-def measure(folder, count, distinct, mode="sqlite"):
+def measure(folder: Path, count: int, distinct: bool, mode: str="sqlite") -> dict[str, object]:
+    from checks import record
+    from fakes import FakeDriver, FakeGapFiller
     from test_durable_plans import Backend
+    from test_short_plan_auto_run import OPEN, setup
 
     path = folder / f"{count}-{distinct}.db"
     store = SQLitePlanStore(path) if mode == "sqlite" else Backend() if mode == "host" else None
     key = Conversation("artist", "demo")
+    planner = setup((OPEN,))[0].session.planner
 
-    def open_session():
+    def open_session() -> Session:
         return Session(
-            None, PlanTracker(Driver()), None, store=store, conversation=key if store else None
+            planner, PlanTracker(Driver()), FakeGapFiller(FakeDriver()),
+            store=store, conversation=key if store else None
         )
 
-    def pick(index):
+    def pick(index: int) -> PlannedStep:
         code = f"sh{index if distinct else 30:04d}"
         step = Step(
             "open",
@@ -43,24 +49,27 @@ def measure(folder, count, distinct, mode="sqlite"):
             action_tip="Choose the requested shot.",
             explanation_tip="Review the shot.",
         )
-        return PlannedStep(StepKind.GUIDED, StepRole.MATCH, step.action, (index,), "demo", step)
+        return PlannedStep(StepKind.GUIDED, StepRole.MATCH, f"Open {code}", (index,), "demo", step)
 
     steps = tuple(pick(i) for i in range(count))
     plan = Plan(tuple(s.intent for s in steps), steps, 1.0, request="Open these shots")
     session = open_session()
     start = perf_counter()
     session.start_plan(plan, auto_run=True)
+    assert session.state is not None
     while session.state.status == "active":
         session.advance()
     elapsed = perf_counter() - start
     if store is None:
         return {"steps": count, "mode": mode, "run_ms": round(elapsed * 1000, 1)}
     saved = store.load(key)
+    assert saved is not None
     start = perf_counter()
     tools = PlanTools(open_session())
-    assert tools.show_plan()["plan"]["status"] == "done"
+    assert record(tools.show_plan()["plan"])["status"] == "done"
     reopened = perf_counter() - start
-    assert store.load(key).token == saved.token
+    reloaded = store.load(key)
+    assert reloaded is not None and reloaded.token == saved.token
     if mode == "host":
         return {
             "steps": count,
@@ -74,6 +83,8 @@ def measure(folder, count, distinct, mode="sqlite"):
             db.execute(f"SELECT coalesce(sum(length(payload)),0) FROM {t}").fetchone()[0]
             for t in TABLES
         )
+    events = saved.read()["events"]
+    assert isinstance(events, list)
     return {
         "steps": count,
         "distinct": distinct,
@@ -81,14 +92,16 @@ def measure(folder, count, distinct, mode="sqlite"):
         "stored": size,
         "single_blob": len(zlib.compress(saved.document.encode(), 3)),
         "file": path.stat().st_size,
-        "writes": len(saved.read()["events"]),
+        "writes": len(events),
         "run_ms": round(elapsed * 1000, 1),
         "reopen_ms": round(reopened * 1000, 1),
     }
 
 
-def revisions(folder):
-    from test_durable_plans import CHAT, CONFIRM, OPEN, Backend, fresh
+def revisions(folder: Path) -> None:
+    from checks import record
+    from test_durable_plans import CHAT, Backend, fresh
+    from test_short_plan_auto_run import CONFIRM, OPEN
 
     for store in (None, Backend(), SQLitePlanStore(folder / "versions.db")):
         tools = fresh(store, key=CHAT if store else None, steps=(OPEN, CONFIRM))
@@ -97,13 +110,14 @@ def revisions(folder):
             start = perf_counter()
             result = tools.revise_plan([])
             elapsed = (perf_counter() - start) * 1000
-            assert result["plan"]["revision"] == revision
+            assert record(result["plan"])["revision"] == revision
             if revision in (1, 10, 100):
                 saved = store.load(CHAT) if store else None
                 for _ in range(10):
                     assert tools.show_plan()["plan"] == result["plan"]
                 if store:
-                    assert store.load(CHAT).token == saved.token
+                    loaded = store.load(CHAT)
+                    assert loaded is not None and saved is not None and loaded.token == saved.token
                 print(
                     json.dumps(
                         {

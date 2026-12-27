@@ -4,6 +4,18 @@ The matcher under test is `tuned` behind the rules splitter. Loading the library
 embedding model takes a few seconds, once per process.
 """
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from typing import ClassVar
+
+    from benchmarks.splitter.e2e.matchers._core import Matcher, Pick
+    from benchmarks.splitter.e2e.pipeline import Out, Pipeline
+
+
 import subprocess
 import sys
 import unittest
@@ -30,7 +42,7 @@ PICK_TASK = ("update_task/pick-task", "submit_task/choose-animation-task")
 R = None  # REFUSE
 
 # (raw text, expected answers in order; a tuple of acceptable steps, or R)
-CASES = [
+CASES: list[tuple[str, list[tuple[str, ...] | None]]] = [
     ("choose project ORBIT", [CHOOSE]),
     ("select project ORBIT", [CHOOSE]),
     ("archive project ORBIT", [R]),
@@ -64,20 +76,22 @@ CASES = [
 ]
 
 
-def _pipe(splitter="rules", matcher="tuned", spelling="none"):
+def _pipe(splitter: str = "rules", matcher: str = "tuned", spelling: str = "none") -> Pipeline:
     return pipeline.Pipeline(splitter, registry()[matcher](), spelling)
 
 
-def answers(text: str, pipe=None) -> list[str | None]:
+def answers(text: str, pipe: Pipeline | None = None) -> list[str | None]:
     return [i.step for i in (pipe or _pipe()).run(text).intents]
 
 
 class RawInputToSteps(unittest.TestCase):
+    pipe: ClassVar[Pipeline]
+
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         cls.pipe = _pipe()
 
-    def test_cases(self):
+    def test_cases(self) -> None:
         """Match each intent to an accepted step or refuse it in the original order."""
         for text, expected in CASES:
             with self.subTest(text):
@@ -89,13 +103,13 @@ class RawInputToSteps(unittest.TestCase):
                     else:
                         self.assertIn(step, accept)
 
-    def test_typos_do_not_run_unsupported_things(self):
+    def test_typos_do_not_run_unsupported_things(self) -> None:
         """Keep unsupported actions blocked even when their spelling resembles a known command."""
         for text in ("archvie project ORBIT", "deelte the shot list", "prnit the shot list"):
             with self.subTest(text):
                 self.assertEqual(answers(text, self.pipe), [None])
 
-    def test_a_light_typo_still_finds_the_step(self):
+    def test_a_light_typo_still_finds_the_step(self) -> None:
         """Recover a recognizable step from a small spelling mistake."""
         for text, accept in (
             ("chose project ORBIT", CHOOSE),
@@ -106,27 +120,27 @@ class RawInputToSteps(unittest.TestCase):
                 (got,) = answers(text, self.pipe)
                 self.assertIn(got, accept)
 
-    def test_untouched_retrieval_runs_unsupported_requests(self):
+    def test_untouched_retrieval_runs_unsupported_requests(self) -> None:
         """The reason for the gates: today's retrieval takes a step for 'delete the shot list'."""
         before = _pipe("rules", "current")
         self.assertEqual(
             answers("delete the shot list", before), ["browse_project/inspect-shot-list"]
         )
 
-    def test_empty_and_filler_only_input(self):
+    def test_empty_and_filler_only_input(self) -> None:
         """Handle requests containing no actionable words."""
         self.assertEqual(answers("", self.pipe), [])
         self.assertEqual(answers("please", self.pipe), [])
 
 
 class Matchers(unittest.TestCase):
-    def test_registry_has_every_matcher(self):
+    def test_registry_has_every_matcher(self) -> None:
         """Expose every supported matcher to the benchmark."""
         from .matchers import ORDER
 
         self.assertEqual(set(ORDER), set(registry()))
 
-    def test_every_matcher_answers_with_a_known_step_or_none(self):
+    def test_every_matcher_answers_with_a_known_step_or_none(self) -> None:
         """Limit matcher results to known step IDs or an explicit refusal."""
         refs = {s.ref for s in get_core().steps}
         for name, cls in registry().items():
@@ -134,12 +148,12 @@ class Matchers(unittest.TestCase):
                 pick = cls().pick("play the selected version")
                 self.assertTrue(pick.step is None or pick.step in refs)
 
-    def test_unknown_parameter_is_an_error(self):
+    def test_unknown_parameter_is_an_error(self) -> None:
         """Catch misspelled matcher options before running a benchmark."""
         with self.assertRaises(TypeError):
             registry()["current"](nope=1)
 
-    def test_step_verbs_come_from_the_gherkin(self):
+    def test_step_verbs_come_from_the_gherkin(self) -> None:
         """Derive the action vocabulary from the authored scenarios."""
         verbs = {s.ref: s.verb for s in get_core().steps}
         self.assertEqual(verbs["browse_project/choose-project"], "choose")
@@ -148,7 +162,7 @@ class Matchers(unittest.TestCase):
         self.assertEqual(verbs["browse_project/inspect-shot-list"], "look at")
         self.assertEqual(verbs["submit_task/send-task-for-review"], "set")
 
-    def test_verb_embeddings_rank_synonyms_above_unsupported_verbs(self):
+    def test_verb_embeddings_rank_synonyms_above_unsupported_verbs(self) -> None:
         """Rank alternative verbs for the same action ahead of unrelated actions."""
         core = get_core()
         t = "to {}"
@@ -158,7 +172,7 @@ class Matchers(unittest.TestCase):
                     core.cos(t.format(a), t.format(b)), core.cos(t.format(bad), t.format("choose"))
                 )
 
-    def test_typo_close(self):
+    def test_typo_close(self) -> None:
         """Accept transposed letters without conflating distinct verbs."""
         self.assertTrue(typo_close("paly", "play"))
         self.assertTrue(typo_close("version", "versoin"))
@@ -167,12 +181,12 @@ class Matchers(unittest.TestCase):
 
 
 class Scoring(unittest.TestCase):
-    def _out(self, *steps, texts):
+    def _out(self, *steps: str | None, texts: Sequence[str]) -> Out:
         return pipeline.Out(
             [pipeline.IntentOut(t, t, s) for t, s in zip(texts, steps, strict=False)], False, 1.0
         )
 
-    def test_outcomes(self):
+    def test_outcomes(self) -> None:
         """Score a correct action and a justified refusal independently."""
         case = pipeline.EvalCase(
             "x", "a b", ("open shot sh0040", "delete the shot list"), (OPEN_SHOT, ())
@@ -188,7 +202,7 @@ class Scoring(unittest.TestCase):
         wrong = pipeline.score_case(case, self._out(PLAY[0], None, texts=case.intents))
         self.assertEqual(wrong.outcomes, ["wrong_step", "refuse_ok"])
 
-    def test_merged_intent_that_runs_a_step_counts_against_the_refusal(self):
+    def test_merged_intent_that_runs_a_step_counts_against_the_refusal(self) -> None:
         """Count a merged command as unsafe when it executes a refused intent."""
         case = pipeline.EvalCase(
             "x", "t", ("open shot sh0040", "delete the latest version"), (OPEN_SHOT, ())
@@ -197,7 +211,7 @@ class Scoring(unittest.TestCase):
         sc = pipeline.score_case(case, merged)
         self.assertEqual(sc.outcomes, ["step_ok", "wrongly_ran"])
 
-    def test_dropped_intent_counts_as_not_run(self):
+    def test_dropped_intent_counts_as_not_run(self) -> None:
         """Count an omitted intent as unexecuted."""
         case = pipeline.EvalCase(
             "x", "t", ("open shot sh0040", "delete the shot list"), (OPEN_SHOT, ())
@@ -205,7 +219,7 @@ class Scoring(unittest.TestCase):
         sc = pipeline.score_case(case, self._out(OPEN_SHOT[0], texts=["open shot sh0040"]))
         self.assertEqual(sc.outcomes, ["step_ok", "refuse_ok"])
 
-    def test_extra_split_that_runs_a_step_is_wrong(self):
+    def test_extra_split_that_runs_a_step_is_wrong(self) -> None:
         """Penalize extra actions introduced by an unnecessary split."""
         case = pipeline.EvalCase("x", "t", ("play it",), (PLAY,))
         out = self._out(PLAY[0], SHOT_LIST[0], texts=["play it", "the shot list"])
@@ -215,7 +229,7 @@ class Scoring(unittest.TestCase):
 
 
 class Sets(unittest.TestCase):
-    def test_dev_sets_load_and_have_gold_for_every_intent(self):
+    def test_dev_sets_load_and_have_gold_for_every_intent(self) -> None:
         """Require an expected outcome for each development intent."""
         for name, n in (("dev", 100), ("near-miss", 80)):
             cases = pipeline.load_set(name)
@@ -223,7 +237,7 @@ class Sets(unittest.TestCase):
             for c in cases:
                 self.assertEqual(len(c.intents), len(c.accept))
 
-    def test_typo_dev_carries_step_gold_index_by_index(self):
+    def test_typo_dev_carries_step_gold_index_by_index(self) -> None:
         """Keep labels aligned when introducing typos into development requests."""
         cases = pipeline.load_set("typo-dev")
         self.assertGreater(len(cases), 500)
@@ -232,7 +246,7 @@ class Sets(unittest.TestCase):
             orig = clean[c.id.split("~")[0]]
             self.assertEqual(c.accept, orig.accept)
 
-    def test_library_has_the_gold_steps(self):
+    def test_library_has_the_gold_steps(self) -> None:
         """Catch stale step labels when the scenario library changes."""
         refs = {s.ref for s in get_core().steps}
         for name in ("dev", "near-miss"):
@@ -240,11 +254,11 @@ class Sets(unittest.TestCase):
                 for acc in c.accept:
                     self.assertTrue(set(acc) <= refs)
 
-    def test_scenario_library_exists(self):
+    def test_scenario_library_exists(self) -> None:
         """Verify that the benchmark can find its scenario library."""
         self.assertTrue(Path(SCENARIOS).is_dir())
 
-    def test_dev_run_never_touches_the_holdout_files(self):
+    def test_dev_run_never_touches_the_holdout_files(self) -> None:
         """Keep held-out data out of development runs."""
         code = (
             "import sys; import benchmarks.splitter.e2e.report "
@@ -264,23 +278,24 @@ class Sets(unittest.TestCase):
 
 
 class Pluggable(unittest.TestCase):
-    def test_spelling_names(self):
+    def test_spelling_names(self) -> None:
         """Allow spelling correction to be disabled and reject unknown correctors."""
         self.assertIn("none", pipeline.available_spellers())
         with self.assertRaises(ValueError):
             pipeline.Pipeline("rules", registry()["current"](), "nope")
 
-    def test_a_spelling_fixer_object_with_text_is_used(self):
+    def test_a_spelling_fixer_object_with_text_is_used(self) -> None:
         """Use the corrected text returned by a spelling plugin."""
+
         class Fixed:
-            def __init__(self, text):
+            def __init__(self, text: str) -> None:
                 self.text = text
 
         pipe = _pipe("rules", "tuned")
         pipe._fix = lambda t: Fixed(t.replace("plya", "play"))
         self.assertEqual([i.step for i in pipe.run("plya it").intents], list(PLAY))
 
-    def test_splitter_by_name(self):
+    def test_splitter_by_name(self) -> None:
         """Resolve the configured splitter by its registered name."""
         pipe = pipeline.Pipeline("naive", registry()["current"]())
         self.assertEqual(pipe.splitter_name, "naive")
@@ -294,14 +309,16 @@ class FlexGates(unittest.TestCase):
     """The `flex` matcher: paraphrases pass or are asked about, different actions are refused
     (dev data only)."""
 
+    m: ClassVar[Matcher]
+
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         cls.m = registry()["flex"]()
 
-    def step(self, text):
+    def step(self, text: str) -> Pick:
         return self.m.pick(text)
 
-    def test_parse_phrasal_verbs_questions_and_scope(self):
+    def test_parse_phrasal_verbs_questions_and_scope(self) -> None:
         """Preserve verb phrases, questions and scope when interpreting commands."""
         from .matchers._core import parse_intent
 
@@ -315,7 +332,7 @@ class FlexGates(unittest.TestCase):
         self.assertEqual(q.object_words, ("notes",))
         self.assertEqual(parse_intent("Can I see the list of shots").verb, "see")
 
-    def test_a_real_word_is_never_fuzzed_into_a_library_verb(self):
+    def test_a_real_word_is_never_fuzzed_into_a_library_verb(self) -> None:
         """Leave real words intact even when they resemble action verbs."""
         from .matchers._core import parse_intent
 
@@ -323,7 +340,7 @@ class FlexGates(unittest.TestCase):
         self.assertIsNone(self.step("loop the selected version").step)
         self.assertIsNone(self.step("Lock the shot detail panel").step)
 
-    def test_questions_and_look_phrasings_look(self):
+    def test_questions_and_look_phrasings_look(self) -> None:
         """Treat questions and inspection requests as read operations."""
         self.assertIn(
             self.step("What's the status of the selected version").step,
@@ -332,19 +349,21 @@ class FlexGates(unittest.TestCase):
         self.assertIn(self.step("What do the notes say").step, NOTES)
         self.assertIn(self.step("Take a look at the failed review job").step, FAILED)
 
-    def test_qualifier_of_another_step_passes_but_other_words_do_not(self):
+    def test_qualifier_of_another_step_passes_but_other_words_do_not(self) -> None:
         """Accept relevant qualifiers without allowing unrelated words to match."""
         self.assertIn(self.step("Play the latest version").step, PLAY)
         self.assertIsNone(self.step("Play the previous version").step)
         self.assertIsNone(self.step("play the failed review job").step)
         self.assertIsNone(self.step("What's the frame rate of sh0040").step)
 
-    def test_id_of_another_form_does_not_take_the_step(self):  # sh0040 is a shot, not a task
+    def test_id_of_another_form_does_not_take_the_step(
+        self,
+    ) -> None:  # sh0040 is a shot, not a task
         """Prevent a different identifier format from selecting the wrong step."""
         self.assertIn(self.step("pick sh0040").step, OPEN_SHOT)
         self.assertIn(self.step("Start the task ORBIT_sh0040_anim").step, INPROG)
 
-    def test_unsupported_verbs_are_refused_or_asked_never_run(self):
+    def test_unsupported_verbs_are_refused_or_asked_never_run(self) -> None:
         """Require clarification or refusal before running an unsupported verb."""
         for text in (
             "Print the shot list",
@@ -360,14 +379,14 @@ class FlexGates(unittest.TestCase):
                 pick = self.step(text)
                 self.assertTrue(pick.step is None or pick.ask, (text, pick))
 
-    def test_paraphrase_is_asked_when_the_verb_is_not_close(self):
+    def test_paraphrase_is_asked_when_the_verb_is_not_close(self) -> None:
         """Ask about an unfamiliar paraphrase instead of guessing an action."""
         pick = self.step("Bring up the job monitor")
         self.assertEqual(pick.step, "check_job/check-review")
         self.assertTrue(pick.ask)
         self.assertEqual(self.step("Open the shot list").step, "browse_project/inspect-shot-list")
 
-    def test_ask_is_counted_apart_from_runs_and_refusals(self):
+    def test_ask_is_counted_apart_from_runs_and_refusals(self) -> None:
         """Track clarification separately from execution and refusal."""
         from .pipeline import EvalCase, IntentOut, Out, score_case
 
@@ -377,7 +396,7 @@ class FlexGates(unittest.TestCase):
         )
         self.assertEqual(score_case(case, out).outcomes, ["ask_right", "ask_unsupported"])
 
-    def test_paraphrase_set_is_dev_only_and_labelled(self):
+    def test_paraphrase_set_is_dev_only_and_labelled(self) -> None:
         """Keep labelled paraphrases confined to the development set."""
         cases = pipeline.load_set("paraphrase")
         self.assertGreaterEqual(len(cases), 90)

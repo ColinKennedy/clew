@@ -1,5 +1,16 @@
 """Ordered selections must keep the user's restriction through approval."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Literal
+
+from checks import present
+
+if TYPE_CHECKING:
+    from clew.phrases import Inspection, PhraseMatch, PhraseResolver
+    from clew.planning import Plan
+
+
 from dataclasses import replace
 
 import pytest
@@ -31,13 +42,14 @@ DRAFT = Step(
     phrases=("open the latest draft", "open the newest draft", "open the most recent draft"),
 )
 FOLDER = ObservedState(
-    visible=frozenset({"drafts"}), selection={"folder": "F1", "draft": "D9"},
+    visible=frozenset({"drafts"}),
+    selection={"folder": "F1", "draft": "D9"},
 )
 REQUEST = "select the latest signed draft"
 EXACT = Target("drafts", "row[D2]")
 
 
-def resolve(match, state):
+def resolve(match: PhraseMatch | Inspection, state: ObservedState) -> PhraseResolution | None:
     if match.qualifier and match.qualifier.casefold() == "signed":
         return PhraseResolution(selections={"draft": "D2"}, qualifier=match.qualifier)
     if match.qualifier is None:
@@ -45,33 +57,51 @@ def resolve(match, state):
     return None
 
 
-def planner(resolver=resolve, *, step=DRAFT, judge=None):
+def planner(
+    resolver: PhraseResolver | None = resolve, *, step: Step = DRAFT, judge: Recorder | None = None
+) -> Planner:
     library = {"files": Scenario("read", (step,))}
     return Planner(
-        library, SearchIndex.build(library), resolve_phrase=resolver, batch_judge=judge,
-        itemizer=UnexpectedAI(), judge=UnexpectedAI(),
+        library,
+        SearchIndex.build(library),
+        resolve_phrase=resolver,
+        batch_judge=judge,
+        itemizer=UnexpectedAI(),
+        judge=UnexpectedAI(),
     )
 
 
-def check(plan, wording=REQUEST):
+def check(plan: Plan, wording: str = REQUEST) -> None:
     assert plan.path == ["files/open"]
     assert not plan.requires_review
     assert plan.steps[0].intent == wording
     assert plan.steps[0].guard == {"folder": "F1"}
     assert plan.steps[0].facts == {Fact.of("selected", draft="D2")}
     step = plan.steps[0].step
-    assert step.action == wording and step.action_target == EXACT and step.action_tip is None
-    assert step.results_in == plan.steps[0].facts
+    assert (
+        present(step).action == wording
+        and present(step).action_target == EXACT
+        and present(step).action_tip is None
+    )
+    assert present(step).results_in == plan.steps[0].facts
     assert plan.bindings == {"draft": "D2"}
 
 
 @pytest.mark.parametrize("mode", ["classic", "batched", "ai"])
-@pytest.mark.parametrize("wording", [
-    REQUEST, "open the newest signed draft", "open the most recent SIGNED draft",
-    "open latest signed draft", "select latest signed draft",
-])
+@pytest.mark.parametrize(
+    "wording",
+    [
+        REQUEST,
+        "open the newest signed draft",
+        "open the most recent SIGNED draft",
+        "open latest signed draft",
+        "select latest signed draft",
+    ],
+)
 @pytest.mark.parametrize("split", [True, False])
-def test_verified_row_precedes_generic_relative_target(mode, wording, split):
+def test_verified_row_precedes_generic_relative_target(
+    mode: Literal["classic", "batched", "ai"], wording: str, split: bool
+) -> None:
     """Prefer a verified row over a generic relative selection."""
     judge = Recorder()
     p = planner(judge=judge)
@@ -86,17 +116,24 @@ def test_verified_row_precedes_generic_relative_target(mode, wording, split):
 
 
 @pytest.mark.parametrize("mode", ["classic", "batched", "ai"])
-@pytest.mark.parametrize("reply", [
-    None,
-    PhraseResolution(selections={"draft": "D9"}),
-    PhraseResolution(qualifier="unsigned", selections={"draft": "D9"}),
-    PhraseResolution(qualifier="signed"),
-    PhraseResolution(qualifier="signed", selections={"other": "D2"}),
-    PhraseResolution(qualifier="signed", selections={"draft": "D2"}, bindings={"draft": "D9"}),
-    *(PhraseResolution(qualifier="signed", selections={"draft": row})
-      for row in ("", "*", "latest", "<draft>", "D2]", "D3/D4", " D2", "D2\nD3")),
-])
-def test_no_row_or_missing_confirmation_is_not_permission_to_drop_a_word(mode, reply):
+@pytest.mark.parametrize(
+    "reply",
+    [
+        None,
+        PhraseResolution(selections={"draft": "D9"}),
+        PhraseResolution(qualifier="unsigned", selections={"draft": "D9"}),
+        PhraseResolution(qualifier="signed"),
+        PhraseResolution(qualifier="signed", selections={"other": "D2"}),
+        PhraseResolution(qualifier="signed", selections={"draft": "D2"}, bindings={"draft": "D9"}),
+        *(
+            PhraseResolution(qualifier="signed", selections={"draft": row})
+            for row in ("", "*", "latest", "<draft>", "D2]", "D3/D4", " D2", "D2\nD3")
+        ),
+    ],
+)
+def test_no_row_or_missing_confirmation_is_not_permission_to_drop_a_word(
+    mode: Literal["classic", "batched", "ai"], reply: PhraseResolution | None
+) -> None:
     """Keep selection qualifiers when a row or its confirmation is missing."""
     judge = Recorder()
     p = planner(lambda match, state: reply, judge=judge)
@@ -109,7 +146,7 @@ def test_no_row_or_missing_confirmation_is_not_permission_to_drop_a_word(mode, r
     assert not judge.batches
 
 
-def test_old_host_and_missing_context_do_not_get_an_unrestricted_selection():
+def test_old_host_and_missing_context_do_not_get_an_unrestricted_selection() -> None:
     """Block unrestricted selection when the host cannot verify the context."""
     assert planner(None).plan_request(REQUEST, FOLDER).path == ["GAP"]
     assert planner().plan_request(REQUEST, ObservedState()).path == ["GAP"]
@@ -118,13 +155,13 @@ def test_old_host_and_missing_context_do_not_get_an_unrestricted_selection():
 
 
 @pytest.mark.parametrize("element", [None, "row", "row[D2]"])
-def test_exact_target_honors_pins(element):
+def test_exact_target_honors_pins(element: str | None) -> None:
     """Protect pinned targets even when the requested row is exact."""
     state = replace(FOLDER, pins=frozenset({Pin(Target("drafts", element))}))
     assert planner().plan_request(REQUEST, state).path == ["GAP"]
 
 
-def test_revision_keeps_owner_and_row_and_rejection_cannot_revert_to_first_row():
+def test_revision_keeps_owner_and_row_and_rejection_cannot_revert_to_first_row() -> None:
     """Preserve owner and row through revision without reverting to the first item."""
     p = planner()
     session = Session(p, PlanTracker(FakeDriver(FOLDER), library=p.lib), UnexpectedAI())
@@ -135,7 +172,7 @@ def test_revision_keeps_owner_and_row_and_rejection_cannot_revert_to_first_row()
     assert session.revise([0]).plan.path == ["GAP"]
 
 
-def test_detour_does_not_apply_the_row_to_another_folder():
+def test_detour_does_not_apply_the_row_to_another_folder() -> None:
     """Prevent a detour from applying a row selection to another folder."""
     p = planner()
     driver = FakeDriver(FOLDER)
@@ -146,17 +183,17 @@ def test_detour_does_not_apply_the_row_to_another_folder():
     assert driver.executed == []
 
 
-def test_matching_keeps_live_rows_and_authored_template_separate():
+def test_matching_keeps_live_rows_and_authored_template_separate() -> None:
     """Keep live row identities separate from the reusable authored template."""
     p = planner()
     check(p.plan_request(REQUEST, FOLDER))
     generic = p.plan_request("open the latest draft", FOLDER)
-    assert generic.steps[0].step.action_target == DRAFT.action_target
-    assert generic.steps[0].step.action_tip == DRAFT.action_tip
+    assert present(generic.steps[0].step).action_target == DRAFT.action_target
+    assert present(generic.steps[0].step).action_tip == DRAFT.action_tip
     assert generic.steps[0].facts == {Fact.of("selected", draft="D9")}
 
 
-def test_preserve_original_wording_when_a_host_has_already_dropped_the_restriction():
+def test_preserve_original_wording_when_a_host_has_already_dropped_the_restriction() -> None:
     """Recover the user's qualifier when a host rewrite omitted it."""
     shortened = ["Open the latest draft"]
     check(planner().plan(shortened, FOLDER, request=REQUEST))
@@ -164,36 +201,45 @@ def test_preserve_original_wording_when_a_host_has_already_dropped_the_restricti
 
 
 @pytest.mark.parametrize("target", ["row[D9]", "row", "other/row[latest]"])
-def test_never_rewrite_a_fixed_or_nested_authored_control(target):
+def test_never_rewrite_a_fixed_or_nested_authored_control(target: str) -> None:
     """Protect fixed and nested authored controls from rewriting."""
     p = planner(step=replace(DRAFT, action_target=Target("drafts", target)))
     assert p.plan_request(REQUEST, FOLDER).path == ["GAP"]
 
 
-@pytest.mark.parametrize("wording", [
-    "Open F1's newest signed draft", "Open F1 newest signed draft",
-    "Open F1 then open the newest signed draft",
-])
-def test_named_parent_cannot_drop_the_restriction(wording):
+@pytest.mark.parametrize(
+    "wording",
+    [
+        "Open F1's newest signed draft",
+        "Open F1 newest signed draft",
+        "Open F1 then open the newest signed draft",
+    ],
+)
+def test_named_parent_cannot_drop_the_restriction(wording: str) -> None:
     """Retain selection restrictions under an explicitly named parent."""
     folder = Step(
-        "folder", action="open <folder>", action_target=Target("folders", "row[<folder>]"),
+        "folder",
+        action="open <folder>",
+        action_target=Target("folders", "row[<folder>]"),
         results_in=frozenset({Fact.of("selected", folder="<folder>")}),
         phrases=("open <folder>",),
     )
 
-    def records(match, state):
+    def records(match: PhraseMatch | Inspection, state: ObservedState) -> PhraseResolution | None:
         if match.values == {"folder": "F1"}:
             return PhraseResolution(bindings=match.values, selections=match.values)
         return resolve(match, state) if state.selection.get("folder") == "F1" else None
 
     library = {"files": Scenario("read", (folder, DRAFT))}
     p = Planner(
-        library, SearchIndex.build(library), resolve_phrase=records, itemizer=UnexpectedAI(),
+        library,
+        SearchIndex.build(library),
+        resolve_phrase=records,
+        itemizer=UnexpectedAI(),
     )
     result = p.plan_request(wording, ObservedState())
     assert result.path == ["files/folder", "files/open"]
-    assert result.steps[-1].step.action_target == EXACT
+    assert present(result.steps[-1].step).action_target == EXACT
     assert result.steps[-1].guard == {"folder": "F1"}
     assert result.bindings == {"folder": "F1", "draft": "D2"}
     assert p.plan_request(wording.replace("F1", "F2"), FOLDER).path == ["GAP"]

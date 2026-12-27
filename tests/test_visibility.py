@@ -1,15 +1,29 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from numpy import float32
+    from numpy.typing import NDArray
+
+    from clew.model import Step
+
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import TestCase
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
 
+from checks import record
 from clew import ObservedState, Planner, SearchIndex
 from clew.cli import main
 from clew.comparison import changes
 from clew.config import RankingConfig
 from clew.evaluation import Case, evaluate
+from clew.index import Embedder
 from clew.libraries import load_libraries
 from clew.lint import lint
 from clew.loader import ScenarioError, load_library, parse_scenario
@@ -70,7 +84,7 @@ def visibility_fixtures(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def test_filter_projects_each_feature_and_keeps_explicit_lookup(visibility_fixtures: Path):
+def test_filter_projects_each_feature_and_keeps_explicit_lookup(visibility_fixtures: Path) -> None:
     """Filter discovery per feature while retaining explicit lookup."""
     library = load_library(visibility_fixtures)
     assert set(library) == {*Feature, "x-docs", "shared", "draft", "outline"}
@@ -92,41 +106,52 @@ def test_filter_projects_each_feature_and_keeps_explicit_lookup(visibility_fixtu
         ("@hide:search,agent", {"picker", "test", "x-docs"}),
     ],
 )
-def test_visibility_lists_can_name_multiple_features(tag: str, visible: set[str]):
+def test_visibility_lists_can_name_multiple_features(tag: str, visible: set[str]) -> None:
     """Allow visibility declarations to cover several features."""
     scenario = parse_scenario(feature("tour", tag), LAYOUT)
     consumers = {"picker", "test", "search", "agent", "x-docs"}
     assert {name for name in consumers if scenario.visibility.allows(name)} == visible
 
 
-def test_agent_and_unit_collectors_keep_original_row_ids(visibility_fixtures: Path):
+def test_agent_and_unit_collectors_keep_original_row_ids(visibility_fixtures: Path) -> None:
     """Keep original example IDs in both agent and unit test discovery."""
     unit = discover_scenario_tests(visibility_fixtures)
     assert {case.id for case in unit} == {
-        "outline-example-1", "outline-example-2", "shared", "test",
+        "outline-example-1",
+        "outline-example-2",
+        "shared",
+        "test",
     }
     suite = unittest_suite(unit, lambda _: pytest.fail("discovery must not replay scenarios"))
-    assert [test.id() for test in suite] == [case.id for case in unit]
+    tests = list(suite)
+    assert all(isinstance(test, TestCase) for test in tests)
+    assert [test.id() for test in tests if isinstance(test, TestCase)] == [case.id for case in unit]
     agent = discover_agent_tests(visibility_fixtures, guidance=["intent"])
     assert {attempt.scenario.id for attempt in agent} == {
-        "agent", "outline-example-0", "outline-example-2", "shared",
+        "agent",
+        "outline-example-0",
+        "outline-example-2",
+        "shared",
     }
     all_rows = discover_scenario_tests(visibility_fixtures, pattern="outline", visible_to="search")
     assert [case.example for case in all_rows] == [0, 1, 2]
     assert len(discover_scenario_tests(visibility_fixtures, visible_to=None)) == 12
 
 
-def test_embeddings_and_phrases_use_search_visibility(visibility_fixtures: Path):
+def test_embeddings_and_phrases_use_search_visibility(visibility_fixtures: Path) -> None:
     """Apply search visibility to phrase and embedding matches."""
     library = load_library(visibility_fixtures)
     embedded = []
 
-    def embed_documents(texts):
+    def embed_documents(texts: list[str]) -> NDArray[float32]:
         embedded.extend(texts)
         return np.ones((len(texts), 1), dtype=np.float32)
 
-    embedder = SimpleNamespace(
-        available=True, model_name="fixture", embed_documents=embed_documents,
+    embedder = Mock(
+        spec=Embedder,
+        available=True,
+        model_name="fixture",
+        embed_documents=embed_documents,
     )
     index = SearchIndex.build(library, embedder=embedder)
     assert set(index.manifest["scenarios"]) == {"outline", "search", "shared"}
@@ -135,9 +160,13 @@ def test_embeddings_and_phrases_use_search_visibility(visibility_fixtures: Path)
     assert index.verify(library) == []
     planner = Planner(library, SearchIndex.build(library))
     assert planner.plan_request("inspect the search panel", ObservedState()).path == ["search/open"]
-    assert "picker/open" not in planner.plan_request(
-        "inspect the picker panel", ObservedState(),
-    ).path
+    assert (
+        "picker/open"
+        not in planner.plan_request(
+            "inspect the picker panel",
+            ObservedState(),
+        ).path
+    )
     guide = planning_guide(planner)
     assert "- guide" in guide
     assert "- picker" not in guide and "- search" not in guide
@@ -146,7 +175,7 @@ def test_embeddings_and_phrases_use_search_visibility(visibility_fixtures: Path)
         evaluate([case], planner)
 
 
-def test_stale_artifact_cannot_reintroduce_hidden_scenario(tmp_path: Path):
+def test_stale_artifact_cannot_reintroduce_hidden_scenario(tmp_path: Path) -> None:
     """Prevent an outdated index from exposing hidden scenarios."""
     folder = tmp_path / "scenarios"
     folder.mkdir()
@@ -157,9 +186,13 @@ def test_stale_artifact_cannot_reintroduce_hidden_scenario(tmp_path: Path):
     write_fixture(folder, "picker", feature("picker", "@only:picker"))
     with pytest.warns(RuntimeWarning, match="out of sync"):
         planner = Planner(load_library(folder), old)
-    assert "picker/open" not in planner.plan_request(
-        "inspect the picker panel", ObservedState(),
-    ).path
+    assert (
+        "picker/open"
+        not in planner.plan_request(
+            "inspect the picker panel",
+            ObservedState(),
+        ).path
+    )
     libraries = load_libraries(folder, artifact)
     assert libraries.index is not None
     assert set(libraries.index.manifest["scenarios"]) == {"shared"}
@@ -168,7 +201,7 @@ def test_stale_artifact_cannot_reintroduce_hidden_scenario(tmp_path: Path):
     assert set(SearchIndex.load(tmp_path / "db").manifest["scenarios"]) == {"shared"}
 
 
-def test_picker_only_folder_needs_no_search_artifact(tmp_path: Path):
+def test_picker_only_folder_needs_no_search_artifact(tmp_path: Path) -> None:
     """Allow picker-only libraries without a search index."""
     write_fixture(tmp_path, "picker", feature("Picker", "@only:picker"))
     libraries = load_libraries(tmp_path)
@@ -180,7 +213,7 @@ def test_picker_only_folder_needs_no_search_artifact(tmp_path: Path):
 
 
 @pytest.mark.parametrize("repair_visible", [True, False])
-def test_repair_visibility_during_planning_and_after_a_detour(repair_visible: bool):
+def test_repair_visibility_during_planning_and_after_a_detour(repair_visible: bool) -> None:
     """Respect repair visibility during planning and detour recovery."""
     ready = Fact.of("ready")
     work = parse_scenario(feature("work"), LAYOUT)
@@ -197,12 +230,13 @@ def test_repair_visibility_during_planning_and_after_a_detour(repair_visible: bo
     facts = {ready}
     actions = []
 
-    def execute(step):
+    def execute(step: Step) -> None:
         actions.append(step.action)
         facts.update(step.results_in)
 
     driver = SimpleNamespace(
-        execute=execute, observe=lambda: ObservedState(facts=frozenset(facts)),
+        execute=execute,
+        observe=lambda: ObservedState(facts=frozenset(facts)),
     )
     tracker = PlanTracker(driver, library=library)
     state = tracker.start(planner.plan_request(request, driver.observe()))
@@ -222,29 +256,38 @@ def test_repair_visibility_during_planning_and_after_a_detour(repair_visible: bo
         (feature("sample", "@only:typo"), 1, "unknown visibility feature"),
         (feature("sample", "@only:"), 1, "non-empty list"),
         (feature("sample", "@only:picker @hide:test"), 1, "one visibility tag"),
-        (feature("sample", "@only:picker").replace("  Scenario:", "  @hide:test\n  Scenario:"),
-         3, "one visibility tag"),
+        (
+            feature("sample", "@only:picker").replace("  Scenario:", "  @hide:test\n  Scenario:"),
+            3,
+            "one visibility tag",
+        ),
         (OUTLINE.replace("@hide:test", "@hide:search"), 6, "Examples visibility"),
     ],
 )
-def test_invalid_tags_report_the_source_line(text: str, line: int, message: str):
+def test_invalid_tags_report_the_source_line(text: str, line: int, message: str) -> None:
     """Point invalid visibility tags to the offending source line."""
     with pytest.raises(ScenarioError, match=message) as caught:
         parse_scenario(text, LAYOUT, name="invalid")
-    assert any(item.line == line and item.path.name == "invalid.feature"
-               for item in caught.value.diagnostics)
+    assert any(
+        item.line == line and item.path.name == "invalid.feature"
+        for item in caught.value.diagnostics
+    )
 
 
-def test_round_trip_compare_and_lint_see_visibility(visibility_fixtures: Path):
+def test_round_trip_compare_and_lint_see_visibility(visibility_fixtures: Path) -> None:
     """Preserve visibility during rewriting, comparison and linting."""
     library = load_library(visibility_fixtures)
     outline = replace(library["outline"], visibility=Visibility(frozenset({"search"}), only=True))
     saved = parse_scenario(
-        render_feature(outline), render_layout(outline, "outline.feature"), name="outline",
+        render_feature(outline),
+        render_layout(outline, "outline.feature"),
+        name="outline",
     )
     assert saved == outline
     report = changes({"outline": Scenario(outline.name, outline.steps)}, {"outline": saved})
-    assert "example_visibility" in report["outline"]
-    assert "visibility" in report["outline"]
-    assert any("visible to guide but hidden from search" in str(w)
-               for w in lint(visibility_fixtures).warnings)
+    assert "example_visibility" in record(report["outline"])
+    assert "visibility" in record(report["outline"])
+    assert any(
+        "visible to guide but hidden from search" in str(w)
+        for w in lint(visibility_fixtures).warnings
+    )
