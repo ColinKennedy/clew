@@ -1,5 +1,6 @@
 benchmarks/results/e2e/live*.json filter=lfs diff=lfs merge=lfs -text
 benchmarks/results/e2e/local.json filter=lfs diff=lfs merge=lfs -text
+benchmarks/results/e2e/a2ui-variants.json filter=lfs diff=lfs merge=lfs -text
 benchmarks/results/slm/matrix/*.json filter=lfs diff=lfs merge=lfs -text
 benchmarks/results/slm/quality.json filter=lfs diff=lfs merge=lfs -text
 benchmarks/splitter/baseline_cache/*.json filter=lfs diff=lfs merge=lfs -text

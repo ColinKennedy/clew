@@ -27,19 +27,19 @@ decisions.
 Earlier tests on the reference app (host, `~/repositories/host`)
 addressed two questions.
 
-1. Is clewkit faster and cheaper than letting an agent generate the UI with A2UI alone?
+1. Is clewkit faster and cheaper than letting an agent drive the app or generate its UI with A2UI?
 2. Which small local model should be the optional default for clewkit's two planning AI jobs?
 
 Everything here is reproducible. Model-comparison scripts and raw results are in `benchmarks/` in this repo
 (see its `README.md`). The A2UI-vs-clewkit script needs Qt, so it lives in `host/benchmarks/`. Dates: measured 2026-12-19, llama.cpp build b13526.
 
-## 1. A2UI alone vs clewkit
+## 1. Agent with A2UI tools vs clewkit
 
 Same three requests (`checks/requests.feature`), 5 repeats each, fresh app and agent session per run,
 Claude as the agent. Agent start-up (about 9 s, or 17.5 s for the two sessions clewkit starts) is not counted.
 "End state" means the case's expected final screen was reached (panel open, item selected).
 
-| | A2UI only (n=15) | clewkit + Claude splitter (n=15) | clewkit, no AI (n=90) |
+| | Agent with A2UI tools (n=15) | clewkit + Claude splitter (n=15) | clewkit, no AI (n=90) |
 |---|---|---|---|
 | Wall time, median (p95) | 12.6 s (15.0 s) | 2.2 s (3.9 s) | 0.045 s (0.070 s) |
 | First UI change, median | 8.0 s | 2.2 s | not measured |
@@ -54,7 +54,13 @@ Claude as the agent. Agent start-up (about 9 s, or 17.5 s for the two sessions c
   itself, not a user-facing number.
 - Token totals include cache reads. About 32k of clewkit's ~34k is the Claude agent's fixed prompt, re-read on
   each call; the two modes are not measured on identical terms, so read the ratio as indicative.
-- A2UI's misses include malformed catalog calls (for example the target `shot_list.sh0040`).
+- **This does not measure generated UI.** The agent could use any of the app's tools and called `render_a2ui` in only
+  3 of the 15 runs. The rest of the time it drove the existing widgets or replied in text. Section 1c times A2UI
+  itself.
+- About 4.7 s of each agent run passed before the session logged any activity, even though agent start-up is
+  excluded. The slim sessions in 1c show their first UI change in under 2 s.
+- A run that rendered the answer in A2UI still failed if the case expected a docked panel to open.
+- The agent's misses include malformed catalog calls (for example the target `shot_list.sh0040`).
 
 Raw data: `host/benchmarks/results/live.json`, `local.json`.
 
@@ -66,7 +72,7 @@ request" rows are repeat 0 (the first request after the server started); "steady
 
 | Setup | n | median s | mean s | sd | min | p95 | max | plan median s | end state |
 |---|---|---|---|---|---|---|---|---|---|
-| A2UI alone | 15 | 12.64 | 12.11 | 1.79 | 8.14 | 15.01 | 15.01 | 0.00 | 6 / 15 |
+| Agent with A2UI tools | 15 | 12.64 | 12.11 | 1.79 | 8.14 | 15.01 | 15.01 | 0.00 | 6 / 15 |
 | clewkit + Claude splitter | 15 | 2.19 | 1.99 | 0.81 | 1.12 | 3.92 | 3.92 | 2.13 | 14 / 15 |
 | clewkit + local 2B, CPU, all | 15 | 0.84 | 1.65 | 1.87 | 0.45 | 5.63 | 5.63 | 0.73 | 15 / 15 |
 |   first request (CPU) | 3 | 5.29 | 5.22 | 0.45 | 4.74 | 5.63 | 5.63 | 5.22 | 3 / 3 |
@@ -87,6 +93,65 @@ request" rows are repeat 0 (the first request after the server started); "steady
   numbers yet.
 
 Raw data and the statistics script: `benchmarks/results/e2e/`, `benchmarks/e2e_stats.py`.
+
+### 1c. Optimized A2UI, by model
+
+Measured 2026-12-26 on the reference app with Claude ACP 0.119.2. One chat of four turns: select ORBIT, sh0060 and
+its latest version, then list ORBIT's shots with an Open button on each row. Three attempts per route and model,
+five at a time. Values are medians, and all 36 attempts passed. The agent starts before the timer. A turn ends when
+chat control returns and the user can type again.
+
+| Route | What changes |
+|---|---|
+| Full session, A2UI JSON | The desktop app's setup: Claude Code's prompt and tools, the user's settings and the full A2UI guide |
+| Slim session, A2UI JSON | A short prompt, four app tools, and no built-in tools or personal settings |
+| Slim session, A2UI Express | Also writes the shorter A2UI Express format, which the app compiles to JSON |
+| Slim session, app-built UI | One tool call names the selection or query, and the app builds the A2UI |
+
+**Three selections, compared with clewkit** (time until chat control returns / total tokens):
+
+| Route | Haiku 5.5 | Sonnet 5.6 | Opus 5.6 |
+|---|---:|---:|---:|
+| Full session, A2UI JSON | 19.7 s / 672k | 26.0 s / 684k | 32.8 s / 626k |
+| Slim session, A2UI JSON | 7.7 s / 29k | 8.4 s / 27k | 10.3 s / 27k |
+| Slim session, A2UI Express | 7.1 s / 24k | 7.5 s / 22k | 9.4 s / 22k |
+| Slim session, app-built UI | 4.3 s / 14k | 5.0 s / 13k | 6.1 s / 13k |
+| clewkit (no AI call, so no model) | 0.6 s / 0 | 0.6 s / 0 | 0.6 s / 0 |
+
+**All four turns** (time / total tokens):
+
+| Route | Haiku 5.5 | Sonnet 5.6 | Opus 5.6 |
+|---|---:|---:|---:|
+| Full session, A2UI JSON | 24.3 s / 776k | 31.1 s / 791k | 39.0 s / 731k |
+| Slim session, A2UI JSON | 11.7 s / 38k | 12.2 s / 35k | 14.3 s / 35k |
+| Slim session, A2UI Express | 10.6 s / 32k | 11.8 s / 32k | 12.2 s / 29k |
+| Slim session, app-built UI | 7.9 s / 20k | 9.7 s / 19k | 10.0 s / 18k |
+
+**The list turn** (list appears / chat control returns):
+
+| Route | Haiku 5.5 | Sonnet 5.6 | Opus 5.6 |
+|---|---:|---:|---:|
+| Full session, A2UI JSON | 2.3 s / 4.6 s | 3.1 s / 5.3 s | 4.1 s / 6.3 s |
+| Slim session, A2UI JSON | 3.0 s / 4.0 s | 2.7 s / 3.8 s | 3.0 s / 4.2 s |
+| Slim session, A2UI Express | 2.0 s / 3.2 s | 3.2 s / 4.3 s | 1.7 s / 2.8 s |
+| Slim session, app-built UI | 1.2 s / 3.6 s | 2.0 s / 4.5 s | 1.5 s / 3.8 s |
+
+- The slim setup is the largest gain. It cuts the wait by 52-63% and tokens by about 95% with the same A2UI JSON.
+- Express cuts output tokens by 14-37%, but the whole chat only gets 3-15% faster. Most turns render one line, which
+  leaves little to shorten.
+- App-built UI removes a model request from each selection. It is also the least flexible: the app decides what a
+  confirmation or a list looks like.
+- Chat stays locked for 3-5 s in total after the UI is ready, mostly while the agent writes a closing sentence.
+- clewkit is still 7-10 times faster than the best A2UI route on the selections it covers, with no tokens. It was not
+  timed on the list turn, which needs generated UI.
+
+Caveats: three attempts per cell on one machine, so differences of about 1 s are noise. The slim prompts and the two
+app-built tools were written for this kind of task. Expect less from open-ended requests. Token totals include cache
+reads. The desktop app still uses the full session.
+
+Raw data and all tables: `benchmarks/results/e2e/a2ui-variants.json` and `a2ui-variants.md`, from
+`benchmarks/a2ui_stats.py`. The runner is `host/benchmarks/a2ui_matrix.py`. The clewkit row is the median of three
+runs of `host/checks/compare_chat_commands.py --modes clewkit` (0.59-0.63 s).
 
 ## 2. Small local model for splitting and tie-breaking
 
