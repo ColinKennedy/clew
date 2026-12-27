@@ -804,3 +804,76 @@ def test_mixed_card_page(store, monkeypatch):
     assert len(driver.executed) == 2
     with pytest.raises(ValueError):
         cold.summaries(slots=selections, positions=(1,))
+
+
+@pytest.mark.parametrize("mode", ["memory", "sqlite", "host"])
+def test_two_mcp_clients_reconnect_in_reverse_order(tmp_path, mode):
+    import asyncio
+
+    pytest.importorskip("mcp")
+    from mcp.client import Client
+    from mcp.server import MCPServer
+
+    from clew.mcp_server import register_book
+    from clew.workflows import PlanBook
+
+    backend = Backend() if mode == "host" else None
+    service = FakeDriver()
+    submit = replace(SUBMIT, action="Submit review", phrases=("submit review",))
+
+    def server():
+        store = SQLitePlanStore(tmp_path / "clients.db") if mode == "sqlite" else backend
+
+        def create(pid):
+            key = replace(CHAT, slot=pid) if store else None
+            tools = fresh(store, service, key=key, steps=(submit,))
+            if not tools.session.proposal and not tools.session.state:
+                tools.configure_auto_run(0)
+            return tools
+
+        endpoint = MCPServer("review")
+        register_book(endpoint, PlanBook(create, store=store, conversation=CHAT if store else None))
+        return endpoint
+
+    async def call(client, name, **arguments):
+        result = await client.call_tool(name, arguments)
+        assert not result.is_error, result.content
+        return result.structured_content
+
+    async def run():
+        first = server()
+        async with Client(first) as direct, Client(first) as assistant:
+            created = await call(direct, "create_plan", request="submit review")
+            plan = created["plan"]
+            assert plan["phase"] == "proposal"
+            ref = {"plan_id": plan["id"], "revision": plan["revision"]}
+            shown = await call(assistant, "plan_command", **ref, action="show_plan")
+            assert shown["plan"] == plan
+            await call(direct, "plan_command", **ref, action="approve_plan",
+                       arguments={"run_through": True})
+            repeat = await call(assistant, "plan_command", **ref, action="continue_at_step",
+                                arguments={"step": 1})
+            assert len(service.executed) == 1
+            job_id = service.executed[0].attempt_id
+            question = repeat["plan"]["question"]["id"]
+        del first, direct, assistant
+        second = server()
+        async with Client(second) as assistant, Client(second) as direct:
+            cards = (await call(assistant, "list_plans"))["plans"]
+            if mode == "memory":
+                assert not cards
+                return
+            assert len(cards) == 1 and cards[0]["id"] == plan["id"]
+            current = await call(direct, "plan_command", **ref, action="show_plan")
+            assert current["plan"] == repeat["plan"]
+            history = await call(assistant, "plan_history", plan_id=plan["id"], section="attempts")
+            assert job_id and job_id in str(history)
+            answer = dict(ref, action="answer_plan", state_version=cards[0]["state_version"])
+            await call(assistant, "plan_command", **answer,
+                       arguments={"yes": False, "question_id": question})
+            stale = await call(direct, "plan_command", **answer,
+                               arguments={"yes": True, "question_id": question})
+            assert stale["issues"][0]["code"] == "stale_state"
+            assert len(service.executed) == 1
+
+    asyncio.run(run())
