@@ -613,6 +613,18 @@ tests/test_durable_plans.py opens two independent workflows from fresh MCP and P
 
 96 targeted tests passed, including process exits before and after a simulated submission and after committing the receipt. With src and tests on PYTHONPATH run python -m benchmarks.workflow_io for the 1,000-step write baseline.
 
+### Stack check 5
+
+Windows comparison with PR 4, src and tests from each checkout, same benchmark scripts.
+A cold five-card page from 1,000 seeded one-step workflows read 22,165 vs 910
+uncompressed payload bytes, took 41.35 vs 7.23 ms and peaked at 335,213 vs
+75,171 traced Python bytes. Compact list response content grew from 1,096 to
+1,181 bytes including state versions. Step 1 of 1,000 wrote 4,546,366 vs
+5,416 logical bytes (224.1 vs 501.0 ms), step 999 wrote 4,542,168 vs 9,330
+(222.1 vs 435.1 ms). Both used three commits, three vs eighteen payload
+rows. These single runs exclude seeding, SQLite page writes, transport framing
+and model calls. The sparse update reduces payload but regresses elapsed time.
+
 ## Local evidence and remaining work
 
 [The persistence tests](../tests/test_durable_plans.py) exercise SQLite and

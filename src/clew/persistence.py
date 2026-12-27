@@ -13,9 +13,11 @@ from collections.abc import Iterator, Mapping
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from threading import Lock
 from typing import Protocol
 from uuid import uuid4
 
+from clew import _records
 from clew.telemetry import state_change, traced
 
 __all__ = [
@@ -118,6 +120,8 @@ class SQLitePlanStore:
             raise ValueError("Choose a database file or omit the store for in-memory use.")
         self.path = Path(path).absolute()
         self.readonly = readonly
+        self._lock = Lock()
+        self._recent: dict[tuple[Conversation, str], dict[Row, bytes]] = {}
         if not readonly:
             self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.connection() as db:
@@ -164,10 +168,14 @@ class SQLitePlanStore:
     @traced("clew.store.slots")
     def list_slots(self, key: Conversation, offset: int, limit: int) -> tuple[str, ...]:
         with self.connection() as db:
-            return tuple(row[0] for row in db.execute(
-                "SELECT slot FROM conversations WHERE owner=? AND chat=? AND slot!='' "
-                "ORDER BY rowid LIMIT ? OFFSET ?", (key.owner, key.chat, limit, offset)
-            ))
+            return tuple(
+                row[0]
+                for row in db.execute(
+                    "SELECT slot FROM conversations WHERE owner=? AND chat=? AND slot!='' "
+                    "ORDER BY rowid LIMIT ? OFFSET ?",
+                    (key.owner, key.chat, limit, offset),
+                )
+            )
 
     @traced("clew.store.rows")
     def read_rows(self, key: Conversation, table: str, prefix: str = "") -> dict[str, bytes]:  # noqa: DC04
@@ -218,21 +226,90 @@ class SQLitePlanStore:
         state_change("conversation.token", expected, token)
         return token
 
+    def _remember(self, key: Conversation, token: str, rows: dict[Row, bytes]) -> None:
+        with self._lock:
+            if len(self._recent) >= 8:
+                del self._recent[next(iter(self._recent))]
+            self._recent[key, token] = rows
+
     @traced("clew.store.load")
     def load(self, key: Conversation) -> SavedConversation | None:
+        scope = (key.owner, key.chat, key.slot)
         with self.connection() as db:
-            row = db.execute(
-                "SELECT token,payload FROM conversations JOIN plans USING(owner,chat,slot) "
-                "WHERE owner=? AND chat=? AND slot=? AND name='current'",
-                (key.owner, key.chat, key.slot),
+            head = db.execute(
+                "SELECT token FROM conversations WHERE owner=? AND chat=? AND slot=?", scope
             ).fetchone()
-            if not row:
+            if not head:
                 return None
-            return SavedConversation(row[0], zlib.decompress(row[1]).decode())
+            rows = {
+                (table, name): zlib.decompress(payload)
+                for table in TABLES
+                if table != "operations"
+                for name, payload in db.execute(
+                    f"SELECT name,payload FROM {table} WHERE owner=? AND chat=? AND slot=?",
+                    scope,
+                )
+            }
+        self._remember(key, head[0], rows)
+        return SavedConversation(head[0], _records.join(rows))
 
     @traced("clew.store.save")
     def save(self, key: Conversation, document: str, expected: str | None) -> str:
-        return self.commit(key, expected, {("plans", "current"): document.encode()})
+        rows = _records.split(document)
+        previous: dict[Row, bytes] | None = {}
+        if expected:
+            with self._lock:
+                previous = self._recent.pop((key, expected), None)
+            if previous is None:
+                record = self.load(key)
+                if not record or record.token != expected:
+                    raise StaleConversation("Refresh the plan before saving.")
+                previous = _records.split(record.document)
+        assert previous is not None
+        changes: dict[Row, bytes | None] = {
+            row: data for row, data in rows.items() if previous.get(row) != data
+        }
+        changes.update({row: None for row in previous.keys() - rows.keys()})
+        token = self.commit(key, expected, changes)
+        self._remember(key, token, rows)
+        return token
+
+    @traced("clew.store.summaries")
+    def summaries(
+        self, key: Conversation, offset: int, limit: int, slots: tuple[str, ...] = ()
+    ) -> list[dict[str, object]]:
+        if len(slots) > 100 or not 1 <= limit <= 100 or offset < 0:
+            raise ValueError("Choose up to 100 plans.")
+        subset = " AND slot IN (" + ",".join("?" for _ in slots) + ")" if slots else ""
+        with self.connection() as db:
+            query = (
+                "SELECT token,payload FROM conversations JOIN summaries USING(owner,chat,slot) "
+                "WHERE owner=? AND chat=? AND name='current' AND slot!=''"
+                + subset
+                + " ORDER BY conversations.rowid LIMIT ? OFFSET ?"
+            )
+            return [
+                dict(json.loads(zlib.decompress(payload)), state_version=token)
+                for token, payload in db.execute(
+                    query, (key.owner, key.chat, *slots, limit, offset)
+                )
+            ]
+
+    @traced("clew.store.page")
+    def page(
+        self, key: Conversation, table: str, prefix: str, offset: int, limit: int
+    ) -> list[object]:
+        if table not in TABLES or offset < 0 or not 1 <= limit <= 100:
+            raise ValueError("Invalid page.")
+        with self.connection() as db:
+            return [
+                json.loads(zlib.decompress(row[0]))
+                for row in db.execute(
+                    f"SELECT payload FROM {table} WHERE owner=? AND chat=? AND slot=? "
+                    "AND name>=? AND name<? ORDER BY name LIMIT ? OFFSET ?",
+                    (key.owner, key.chat, key.slot, prefix, prefix + chr(0x10FFFF), limit, offset),
+                )
+            ]
 
     @traced("clew.store.delete")
     def delete(self, key: Conversation, expected: str) -> None:  # noqa: DC04

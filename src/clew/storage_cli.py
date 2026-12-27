@@ -57,6 +57,11 @@ def _local(args: argparse.Namespace) -> int:
             or db.execute("PRAGMA foreign_key_check").fetchone()
         ):
             raise ValueError("Invalid database structure.")
+        if args.provider == "inspect" and args.owner and args.chat and not args.plan:
+            key = Conversation(args.owner, args.chat)
+            for item in store.summaries(key, args.offset, args.limit):
+                print(json.dumps(item))
+            return 0
         rows = db.execute(
             "SELECT owner,chat,slot FROM conversations WHERE (? IS NULL OR owner=?) "
             "AND (? IS NULL OR chat=?) ORDER BY owner,chat,slot",
@@ -108,6 +113,8 @@ def storage_main(argv: Sequence[str], providers: dict[str, Provider] | None = No
     for command in _BUILTINS:
         child = commands.add_parser(command)
         child.add_argument("database")
+        child.add_argument("--limit", type=int, default=25)
+        child.add_argument("--offset", type=int, default=0)
         child.add_argument("--owner")
         child.add_argument("--chat")
         child.add_argument("--plan", required=command == "export")

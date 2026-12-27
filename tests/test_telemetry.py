@@ -1066,3 +1066,14 @@ def test_wait_reconciliation():
 
     test_wait_while_away(Backend())
     assert {"clew.session.reconcile", "clew.tracker.reconcile"} <= set(names())
+
+
+def test_history_pages(tmp_path):
+    from clew.persistence import SQLitePlanStore
+    from test_durable_plans import FakeDriver, durable_book
+
+    book = durable_book(SQLitePlanStore(tmp_path / "test.db"), FakeDriver())
+    plan = book.propose("open project")["plan"]
+    book.summaries()
+    book.history(plan["id"], "steps")
+    assert {"clew.book.history", "clew.store.page", "clew.store.summaries"} <= set(names())
