@@ -9,12 +9,6 @@ from .telemetry import state_change, traced
 from .tracking import PlanStatus, TrackerEvent, TrackerState
 
 
-def _awaited_facts(state: TrackerState) -> frozenset[Fact]:
-    if state.current is None:
-        return state.waiting_for
-    return state.waiting_for | state.deferred.get(state.steps[state.current].key, frozenset())
-
-
 @dataclass(frozen=True)
 class WaitReadiness:
     """A waiting plan's readiness from one published host observation."""
@@ -143,3 +137,9 @@ class ExternalWaits:
             return []
         del self._readiness[plan_id]
         return session.turn(Turn.RESUME)
+
+
+def _awaited_facts(state: TrackerState) -> frozenset[Fact]:
+    if state.current is None:
+        return state.waiting_for
+    return state.waiting_for | state.deferred.get(state.steps[state.current].key, frozenset())

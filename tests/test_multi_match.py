@@ -28,6 +28,16 @@ from test_request_regressions import resolve
 CASES = {r["case"]: r for r in REQUESTS if r["suite"] == "replay"}
 
 
+class Matcher(Protocol):
+    def __call__(
+        self,
+        text: str,
+        state: ObservedState,
+        *,
+        callback: Callable[[Planner, str, ObservedState], tuple[PhraseMatch, ...]] | None = ...,
+    ) -> Plan | None: ...
+
+
 @pytest.fixture(scope="module")
 def planner() -> Planner:
     library = load_library(FIXTURES / "scenarios")
@@ -39,16 +49,6 @@ def planner() -> Planner:
         resolve_phrase=resolve,
         text_slots=("body",),
     )
-
-
-class Matcher(Protocol):
-    def __call__(
-        self,
-        text: str,
-        state: ObservedState,
-        *,
-        callback: Callable[[Planner, str, ObservedState], tuple[PhraseMatch, ...]] | None = ...,
-    ) -> Plan | None: ...
 
 
 @pytest.fixture(scope="module")

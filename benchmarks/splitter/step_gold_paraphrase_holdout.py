@@ -28,6 +28,8 @@ from .step_gold import (
     STATUS,
     SUBMIT,
     WRITE,
+)
+from .step_gold_builders import (
     NearRow,
     Part,
     StepGold,

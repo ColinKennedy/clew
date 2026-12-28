@@ -19,18 +19,6 @@ ALL_GOLD = {**GOLD, **HOLDOUT_GOLD}
 NEAR = NEAR_MISS + NEAR_MISS_HOLDOUT
 
 
-def _library_path() -> Path:
-    env = os.environ.get("CLEW_HOST_SCENARIOS")
-    if env:
-        return Path(env)
-    return HOST_ROOT / "scenarios"
-
-
-def _step_ids() -> set[str]:
-    lib = load_library(str(_library_path()))
-    return {f"{key}/{step.id}" for key, sc in lib.items() for step in sc.steps}
-
-
 class StepGoldLabels(unittest.TestCase):
     def test_every_expected_intent_is_labelled(self) -> None:
         """Require a step or refusal label for every expected intent."""
@@ -117,6 +105,18 @@ class NearMissCases(unittest.TestCase):
             c for c in NEAR if len({bool(ALL_GOLD[i].accept) for i in (c.expected or [])}) == 2
         ]
         self.assertGreaterEqual(len(mixed), 30)
+
+
+def _library_path() -> Path:
+    env = os.environ.get("CLEW_HOST_SCENARIOS")
+    if env:
+        return Path(env)
+    return HOST_ROOT / "scenarios"
+
+
+def _step_ids() -> set[str]:
+    lib = load_library(str(_library_path()))
+    return {f"{key}/{step.id}" for key, sc in lib.items() for step in sc.steps}
 
 
 if __name__ == "__main__":

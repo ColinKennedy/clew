@@ -83,6 +83,12 @@ class Reference:
     source: str | None
 
 
+class _Handler(Protocol):
+    def __init__(self, root: Path, *, import_paths: Sequence[str] = ()) -> None: ...
+    def check(self, target: str) -> list[SchemeDiagnostic]: ...
+    def lint_file(self, path: str) -> list[SchemeDiagnostic]: ...
+
+
 def split_scheme(text: str) -> tuple[str | None, str]:
     """Split ``scheme:rest``. A one-letter prefix is a drive letter, not a scheme."""
     match = _SCHEME.match(text)
@@ -119,12 +125,6 @@ def element_name(element: str | None) -> str | None:
     if not element:
         return None
     return _KEY.sub("", element).split("/", 1)[0] or None
-
-
-class _Handler(Protocol):
-    def __init__(self, root: Path, *, import_paths: Sequence[str] = ()) -> None: ...
-    def check(self, target: str) -> list[SchemeDiagnostic]: ...
-    def lint_file(self, path: str) -> list[SchemeDiagnostic]: ...
 
 
 def handler(name: str) -> type[_Handler] | None:

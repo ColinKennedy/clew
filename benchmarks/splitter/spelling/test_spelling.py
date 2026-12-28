@@ -14,14 +14,6 @@ from .fixer import get_fixer
 from .lang_en import ENGLISH
 
 
-def fixed(text: str) -> str:
-    return get_fixer().fix(text).text
-
-
-def flags(text: str) -> list[tuple[str, str, tuple[str, ...]]]:
-    return [(orig, kind, cands) for _, _, orig, kind, cands in get_fixer().fix(text).flags]
-
-
 class Corrections(unittest.TestCase):
     CASES: ClassVar[list[tuple[str, str]]] = [
         ("paly the selected version", "play the selected version"),
@@ -282,6 +274,14 @@ class Behaviour(unittest.TestCase):
         self.assertIn("sh0040", fixer.ids)
         self.assertIn("orbit", fixer.ids)
         self.assertIn("version", fixer.library)
+
+
+def fixed(text: str) -> str:
+    return get_fixer().fix(text).text
+
+
+def flags(text: str) -> list[tuple[str, str, tuple[str, ...]]]:
+    return [(orig, kind, cands) for _, _, orig, kind, cands in get_fixer().fix(text).flags]
 
 
 if __name__ == "__main__":

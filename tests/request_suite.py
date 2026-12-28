@@ -24,11 +24,6 @@ from clew import Fact, ObservedState, Planner, RankingConfig, SearchIndex, load_
 FIXTURES = Path(__file__).parent / "fixtures" / "text_requests"
 
 
-def read_cases(name: str) -> list[dict[str, str]]:
-    with (FIXTURES / name).open(encoding="utf-8", newline="") as src:
-        return list(csv.DictReader(src, delimiter="\t", quoting=csv.QUOTE_NONE))
-
-
 class ExpectedStep(TypedDict, total=False):
     ref: str
     target: str
@@ -56,6 +51,47 @@ class Screen(TypedDict):
     facts: list[tuple[str, dict[str, str]]]
 
 
+class UnexpectedAI:
+    """A success must still take the local route when a host has installed AI plugins."""
+
+    def itemize(self, request: str) -> list[str]:
+        pytest.fail(f"Asked a model to split {request!r}")
+
+    def judge(self, intent: str, candidates: Sequence[Sequence[Step]]) -> list[int]:
+        pytest.fail(f"Asked a model to judge {intent!r}")
+
+    def fill(self, facts: Collection[Fact], intent: str, pins: Collection[Pin]) -> GapFillResult:
+        pytest.fail(f"Unexpected general gap fill for {intent!r}")
+
+
+class Choice(UnexpectedAI):
+    """The host can choose an ID. The planner must verify it before acting."""
+
+    def __init__(self) -> None:
+        self.calls: list[str] = []
+
+    def choose(self, slot: str, intent: str, state: ObservedState) -> dict[str, str]:
+        self.calls.append(slot)
+        return {"project": state.selection.get("project", "ORBIT"), "shot": "sh0010"}
+
+
+@dataclass(frozen=True)
+class Planners:
+    success: Planner
+    refusal: Planner
+
+
+def read_cases(name: str) -> list[dict[str, str]]:
+    with (FIXTURES / name).open(encoding="utf-8", newline="") as src:
+        return list(csv.DictReader(src, delimiter="\t", quoting=csv.QUOTE_NONE))
+
+
+# Stays here because it needs read_cases at import.
+REQUESTS = read_cases("requests.tsv")  # colint: ignore[STY-004]
+# Stays here because it needs read_cases at import.
+EXAMPLES = read_cases("examples.tsv")  # colint: ignore[STY-004]
+
+
 def outcomes(name: str) -> dict[str, Outcome]:
     lines = (FIXTURES / name).read_text(encoding="utf-8").splitlines()
     items: list[Outcome] = [json.loads(line) for line in lines]
@@ -64,21 +100,15 @@ def outcomes(name: str) -> dict[str, Outcome]:
     return result
 
 
-def screens(name: str) -> dict[str, Screen]:
-    lines = (FIXTURES / name).read_text(encoding="utf-8").splitlines()
-    items: list[Screen] = [json.loads(line) for line in lines]
-    result = {row["name"]: row for row in items}
-    assert len(result) == len(items), f"Duplicate key in {name}"
-    return result
+# Stays here because it needs ExpectedStep and Outcome at import.
+OUTCOMES = outcomes("outcomes.jsonl")  # colint: ignore[STY-004]
 
-
-REQUESTS = read_cases("requests.tsv")
-EXAMPLES = read_cases("examples.tsv")
-OUTCOMES = outcomes("outcomes.jsonl")
-SCREENS = screens("screens.jsonl")
-SUCCESSES = [r for r in REQUESTS if r["outcome"] in OUTCOMES]
-REFUSALS = [r for r in REQUESTS if r["outcome"] == "refuse"]
-WITHDRAWALS = {
+# Stays here because it needs OUTCOMES and REQUESTS at import.
+SUCCESSES = [r for r in REQUESTS if r["outcome"] in OUTCOMES]  # colint: ignore[STY-004]
+# Stays here because it needs REQUESTS at import.
+REFUSALS = [r for r in REQUESTS if r["outcome"] == "refuse"]  # colint: ignore[STY-004]
+# Stays here because it needs REFUSALS at import.
+WITHDRAWALS = {  # colint: ignore[STY-004]
     r["request"]
     for r in REFUSALS
     if r["case"]
@@ -89,9 +119,22 @@ WITHDRAWALS = {
         "rewrite-056",
     }
 }
-SUPPORTED = [
+# Stays here because it needs REQUESTS at import.
+SUPPORTED = [  # colint: ignore[STY-004]
     r for r in REQUESTS if r["suite"] in ("replay", "targeted") and r["outcome"] != "refuse"
 ]
+
+
+def screens(name: str) -> dict[str, Screen]:
+    lines = (FIXTURES / name).read_text(encoding="utf-8").splitlines()
+    items: list[Screen] = [json.loads(line) for line in lines]
+    result = {row["name"]: row for row in items}
+    assert len(result) == len(items), f"Duplicate key in {name}"
+    return result
+
+
+# Stays here because it needs Screen and screens at import.
+SCREENS = screens("screens.jsonl")  # colint: ignore[STY-004]
 
 
 def modifiers(request: str) -> tuple[str, str, str, str]:
@@ -117,30 +160,6 @@ def initial(case: Mapping[str, object]) -> ObservedState:
     )
 
 
-class UnexpectedAI:
-    """A success must still take the local route when a host has installed AI plugins."""
-
-    def itemize(self, request: str) -> list[str]:
-        pytest.fail(f"Asked a model to split {request!r}")
-
-    def judge(self, intent: str, candidates: Sequence[Sequence[Step]]) -> list[int]:
-        pytest.fail(f"Asked a model to judge {intent!r}")
-
-    def fill(self, facts: Collection[Fact], intent: str, pins: Collection[Pin]) -> GapFillResult:
-        pytest.fail(f"Unexpected general gap fill for {intent!r}")
-
-
-class Choice(UnexpectedAI):
-    """The host can choose an ID. The planner must verify it before acting."""
-
-    def __init__(self) -> None:
-        self.calls: list[str] = []
-
-    def choose(self, slot: str, intent: str, state: ObservedState) -> dict[str, str]:
-        self.calls.append(slot)
-        return {"project": state.selection.get("project", "ORBIT"), "shot": "sh0010"}
-
-
 def make_planner(
     library: dict[str, Scenario],
     index: SearchIndex,
@@ -159,12 +178,6 @@ def make_planner(
         resolve_phrase=resolve,
         text_slots=("body",),
     )
-
-
-@dataclass(frozen=True)
-class Planners:
-    success: Planner
-    refusal: Planner
 
 
 def planners(directory: Path, resolve: PhraseResolver) -> Planners:

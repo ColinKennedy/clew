@@ -32,9 +32,10 @@ class Phrase(Matcher):
         return out
 
 
+# Stays here because it needs Phrase at import.
+Matcher_ = Phrase  # colint: ignore[STY-004]
+
+
 def core_ms(core: Core, intent: str) -> float:
     phrase = parse_intent(intent).phrase or intent
     return core.embed_cost([phrase])
-
-
-Matcher_ = Phrase

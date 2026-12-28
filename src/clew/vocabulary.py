@@ -66,46 +66,6 @@ class _Definition:
     outputs: frozenset[str] = frozenset()
 
 
-def _compile(pattern: str) -> tuple[re.Pattern[str], set[str]]:
-    parts: list[str] = []
-    names: set[str] = set()
-    pos = 0
-    for match in _CAPTURE.finditer(pattern):
-        parts.append(_literal(pattern[pos : match.start()]))
-        quoted, bare = match.group(1), match.group(2)
-        name = quoted or bare
-        if name in names:
-            raise ValueError(f"Pattern {pattern!r} captures {{{name}}} twice")
-        names.add(name)
-        parts.append(f'"(?P<{name}>[^"]*)"' if quoted else rf"(?P<{name}>[\w-]+)")
-        pos = match.end()
-    parts.append(_literal(pattern[pos:]))
-    return re.compile("".join(parts)), names
-
-
-def _literal(text: str) -> str:
-    return r"\s+".join(re.escape(word) for word in text.split(" ")) if text else ""
-
-
-def _template_builder(pattern: str, template: str, names: set[str]) -> FactBuilder:
-    shape = Fact.parse(template)  # validate the template's shape once
-    used = set()
-    for piece in (shape.name, *(p for kv in shape.args for p in kv)):
-        used |= set(re.findall(r"\{(\w+)\}", piece))
-    if unknown := used - names:
-        raise ValueError(
-            f"Template {template!r} uses {sorted(unknown)} not captured by {pattern!r}"
-        )
-
-    def build(captures: Mapping[str, str]) -> Fact:
-        def fill(piece: str) -> str:
-            return re.sub(r"\{(\w+)\}", lambda m: captures[m.group(1)], piece)
-
-        return Fact(fill(shape.name), tuple((fill(k), fill(v)) for k, v in shape.args))
-
-    return build
-
-
 class Vocabulary:
     """An ordered set of phrase definitions. Later definitions are tried first."""
 
@@ -178,6 +138,46 @@ class Vocabulary:
             except UnknownPhrase:
                 continue
         return None
+
+
+def _compile(pattern: str) -> tuple[re.Pattern[str], set[str]]:
+    parts: list[str] = []
+    names: set[str] = set()
+    pos = 0
+    for match in _CAPTURE.finditer(pattern):
+        parts.append(_literal(pattern[pos : match.start()]))
+        quoted, bare = match.group(1), match.group(2)
+        name = quoted or bare
+        if name in names:
+            raise ValueError(f"Pattern {pattern!r} captures {{{name}}} twice")
+        names.add(name)
+        parts.append(f'"(?P<{name}>[^"]*)"' if quoted else rf"(?P<{name}>[\w-]+)")
+        pos = match.end()
+    parts.append(_literal(pattern[pos:]))
+    return re.compile("".join(parts)), names
+
+
+def _literal(text: str) -> str:
+    return r"\s+".join(re.escape(word) for word in text.split(" ")) if text else ""
+
+
+def _template_builder(pattern: str, template: str, names: set[str]) -> FactBuilder:
+    shape = Fact.parse(template)  # validate the template's shape once
+    used = set()
+    for piece in (shape.name, *(p for kv in shape.args for p in kv)):
+        used |= set(re.findall(r"\{(\w+)\}", piece))
+    if unknown := used - names:
+        raise ValueError(
+            f"Template {template!r} uses {sorted(unknown)} not captured by {pattern!r}"
+        )
+
+    def build(captures: Mapping[str, str]) -> Fact:
+        def fill(piece: str) -> str:
+            return re.sub(r"\{(\w+)\}", lambda m: captures[m.group(1)], piece)
+
+        return Fact(fill(shape.name), tuple((fill(k), fill(v)) for k, v in shape.args))
+
+    return build
 
 
 def _fill(pattern: str, captures: Mapping[str, str]) -> str | None:

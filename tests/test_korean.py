@@ -50,6 +50,34 @@ steps:
   write-note: {action: shots}
 """
 
+KOREAN_FEATURE = """# __version__: 1.0.0
+# language: ko
+기능: 샷
+  시나리오: 샷 검토하기
+    # step: open-shot
+    # example(ko): 최신 샷 열어줘
+    만일 사용자가 최신 샷을 연다
+    그러면 샷이 선택되어 있다
+
+    # step: read-status
+    # example(ko): 상태 보여줘
+    먼저 샷이 선택되어 있다
+    그러면 the user looks at 상태 배지
+"""
+KOREAN_LAYOUT = """__version__: "1.0.0"
+feature: shots.feature
+scenario: 샷 검토하기
+start: [shots]
+steps:
+  open-shot: {action: shots}
+  read-status: {explanation: shots}
+"""
+
+
+class _Whole:
+    def itemize(self, request: str) -> list[str]:
+        return [request]
+
 
 @pytest.fixture(scope="module")
 def index() -> PhraseIndex:
@@ -145,35 +173,6 @@ def test_tagged_examples_survive_writing() -> None:
     feature = render_feature(scenario)
     again = parse_library({"shots": (feature, LAYOUT)})["shots"]
     assert [s.examples for s in again.steps] == [s.examples for s in scenario.steps]
-
-
-KOREAN_FEATURE = """# __version__: 1.0.0
-# language: ko
-기능: 샷
-  시나리오: 샷 검토하기
-    # step: open-shot
-    # example(ko): 최신 샷 열어줘
-    만일 사용자가 최신 샷을 연다
-    그러면 샷이 선택되어 있다
-
-    # step: read-status
-    # example(ko): 상태 보여줘
-    먼저 샷이 선택되어 있다
-    그러면 the user looks at 상태 배지
-"""
-KOREAN_LAYOUT = """__version__: "1.0.0"
-feature: shots.feature
-scenario: 샷 검토하기
-start: [shots]
-steps:
-  open-shot: {action: shots}
-  read-status: {explanation: shots}
-"""
-
-
-class _Whole:
-    def itemize(self, request: str) -> list[str]:
-        return [request]
 
 
 @pytest.mark.parametrize(

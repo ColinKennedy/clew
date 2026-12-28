@@ -18,16 +18,6 @@ from clew.plan_tools import PlanTools
 from clew.telemetry import span, state_change, traced
 
 
-def _refusal(code: str, guidance: str) -> dict[str, object]:
-    return {
-        "outcome": "rejected",
-        "plan": None,
-        "events": [],
-        "result": {},
-        "issues": [{"code": code, "details": {}, "guidance": guidance, "next": "ask_user"}],
-    }
-
-
 class PlanBook:
     """Use one book per authorized conversation. Each factory call must create a fresh session."""
 
@@ -566,3 +556,13 @@ class SessionHooks:
             self._publish(child, copies.copy())
             state_change("chat.fork_published", False, True, clew_plans=len(copies))
         return copies
+
+
+def _refusal(code: str, guidance: str) -> dict[str, object]:
+    return {
+        "outcome": "rejected",
+        "plan": None,
+        "events": [],
+        "result": {},
+        "issues": [{"code": code, "details": {}, "guidance": guidance, "next": "ask_user"}],
+    }

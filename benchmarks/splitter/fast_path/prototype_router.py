@@ -24,19 +24,6 @@ REFUSE = "<unsupported>"
 DEVELOPMENT_SETS = ("dev", "near-miss", "paraphrase")
 
 
-def mask(text: str) -> str:
-    return " ".join(identifier_shape(w) or w.casefold() for w in normalized(tokens(text)))
-
-
-def grams(text: str) -> set[str]:
-    s = f" {text} "
-    return {s[i : i + 3] for i in range(max(1, len(s) - 2))}
-
-
-def lexical(a: set[str], b: set[str]) -> float:
-    return len(a & b) / (len(a) * len(b)) ** 0.5 if a and b else 0.0
-
-
 class Router:
     def __init__(self, scenarios: Path | str) -> None:
         library = load_library(scenarios)
@@ -87,6 +74,19 @@ class Router:
                 a, b = top
                 scores[weight] = (str(self.y[a]), float(best[a]), float(best[a] - best[b]))
             yield scores
+
+
+def mask(text: str) -> str:
+    return " ".join(identifier_shape(w) or w.casefold() for w in normalized(tokens(text)))
+
+
+def grams(text: str) -> set[str]:
+    s = f" {text} "
+    return {s[i : i + 3] for i in range(max(1, len(s) - 2))}
+
+
+def lexical(a: set[str], b: set[str]) -> float:
+    return len(a & b) / (len(a) * len(b)) ** 0.5 if a and b else 0.0
 
 
 def approved(rank: tuple[str, float, float], minimum: float, margin: float) -> str | None:

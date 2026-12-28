@@ -21,6 +21,19 @@ if TYPE_CHECKING:
     from clew.evaluation import Result
 
 
+class _HelpMapAction(argparse.Action):
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,
+        namespace: argparse.Namespace,
+        values: str | Sequence[str] | None,
+        option_string: str | None = None,
+    ) -> None:
+        with span("clew.cli.help_map", clew_cli_command=parser.prog):
+            print("\n".join(_help_map_lines(parser, parser.prog, summary=self.const)))
+        parser.exit()
+
+
 def _read_results(path: Path) -> list[Result]:
     with span("clew.load.results", clew_path=path.as_posix()):
         return cast("list[Result]", json.loads(path.read_text(encoding="utf-8-sig")))
@@ -63,19 +76,6 @@ def _help_map_lines(
     for child_name, (child, child_summary) in sorted(_subcommands(parser).items()):
         lines.extend(_help_map_lines(child, child_name, depth + 1, child_summary))
     return lines
-
-
-class _HelpMapAction(argparse.Action):
-    def __call__(
-        self,
-        parser: argparse.ArgumentParser,
-        namespace: argparse.Namespace,
-        values: str | Sequence[str] | None,
-        option_string: str | None = None,
-    ) -> None:
-        with span("clew.cli.help_map", clew_cli_command=parser.prog):
-            print("\n".join(_help_map_lines(parser, parser.prog, summary=self.const)))
-        parser.exit()
 
 
 def _add_help_options(parser: argparse.ArgumentParser, summary: str | None = None) -> None:

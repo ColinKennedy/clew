@@ -66,9 +66,48 @@ _COMMAND = re.compile(r"(?:고|서|면|줘|지만|니까|는데)\s")
 _OPEN_QUOTE, _CLOSE_QUOTE = "[\"'\u201c\u2018]?", "[\"'\u201d\u2019]?"
 _UNQUOTED = "[^\"'\u201c\u201d\u2018\u2019]+?"
 
+# ------------------------------------------------------- reading a request by similar wording
 
-def is_korean(text: str) -> bool:
-    return _HANGUL.search(unicodedata.normalize("NFC", text)) is not None
+_QUOTED = re.compile("[\"'\u201c\u2018](.+?)[\"'\u201d\u2019]")
+_TOPIC = re.compile(
+    r"^(?:(?:이|현재|선택한|지금)\s+\S+에?\s+)?(.+?)"
+    r"(?:에\s*대(?:한|해서?)|\s*관련(?:해서|된)?|이?라고)(?=\s)"
+)
+# "열고" and "선택해서" end a command. "보고 싶어", "보고 있는" and "관련해서" do not.
+_CUT = re.compile(
+    r"(?<=[가-힣])(?:(?<![다라말려])(?<!그리)고|(?<=[해어여아려])(?<!관련해)(?<!대해)서"
+    r"|(?<=[한은운긴튼연]) (?:다음|뒤|후)에?)(?!\s*(?:싶|있|나서)),?\s+"
+    r"(?:그리고\s+|그\s*다음에?\s+|나서\s+)?|,\s+"
+)
+_CLOSED = "[가-힣\"'\u201d\u2019]"
+_SENTENCE = re.compile(rf"(?<={_CLOSED}[.!?])\s+|(?<={_CLOSED}[.!?][.!?])\s+")
+_JOINER = re.compile(r"^(?:그리고|그 다음에?|그다음에?|그리고 나서)\s+")
+_ASKS = re.compile(r"(?:줘|요|봐|자|해|까|니|야|돼|래|어|탁)[\s.!?~]*$")
+_ALONE = {form: verb for verb, forms in _JOINED.items() for form in forms.split("|")}
+_COURTESY = re.compile(
+    r"(?:가능하(?:시)?면|괜찮으(?:시)?면|(?:시간|여유)(?:이|가)?\s*(?:되|나|있으)(?:시)?면)\s*"
+)
+# Words that change what a command covers or whether it applies. "Mute it" and
+# "don't mute it" have almost the same letters.
+_SCOPE = re.compile(
+    r"지\s*(?:마|말|않|못)|(?:^|\s)(?:안|못)\s|아님|아니|말고|없이"
+    r"|(?<![화장측전정표])면(?=[\s,])|거나(?=\s)|(?:이나|로나|(?<=[가-힣]{2})(?<!하)(?<!구)(?<!제)"
+    r"(?<!무)나)(?=\s)|때(?=\s)|전에|(?<!언제)(?<!어디)까지(?=\s)|했다가|랑(?=\s)|(?:이|하)고\s*나면"
+    r"|모든|모두|전부|전체|다른|나머지|(?:둘|셋|채)\s*다(?=\s)|빼(?=고|\s|$)|제외|마다|각각"
+    r"|(?:^|\s)(?:두|세|여러)\s|들(?=[\s을은이도만]|$)"
+    r"|내일|모레|나중에|이따|[월화수목금토일]요일|(?:다음|이번)\s*(?:주|달)"
+    r"|해제|풀어|취소|되돌|불가|(?:^|\s)(?:꺼|켜)(?=\s|$)"
+)
+# The closing verb says whether a command only looks or also changes something.
+_LOOKS = re.compile(rf"(?:{'|'.join(_READ)})$")
+_CHANGES = re.compile(
+    r"(?:바꿔|변경해|전환해|설정해|수정해|고쳐|삭제해|지워|옮겨|보내|추가해|만들어|올려|내려|닫아"
+    r"|저장해|복제해|복사해|배정해|등록해)$"
+)
+_LEADING = re.compile(r"^(?:이거|이건|이|지금|현재|선택한)\s+")
+_FILLER = re.compile(r"(?:^|\s)좀(?=\s)")
+_SUGGESTS = re.compile(r"[가-힣](?:까|래)요?$")
+_PARTICLES = r"(?:으로|에서|부터|까지|에게|한테|이랑|을|를|의|은|는|이|가|로|에|랑|도|만)?"
 
 
 @dataclass(frozen=True)
@@ -89,6 +128,66 @@ class _Pattern:
     """Another command follows. None for a question."""
     weight: int
     """How many authored characters a match explains."""
+
+
+class KoreanIndex:
+    """Compiled Korean examples: ``(step reference, phrase, read only, makes a selection)``."""
+
+    def __init__(
+        self, examples: Iterable[tuple[str, str, bool, bool]], free: Collection[str]
+    ) -> None:
+        rows = tuple(examples)
+        verbs: dict[str, set[str]] = defaultdict(set)
+        for ref, phrase, _, _ in rows:
+            last = unicodedata.normalize("NFC", phrase).rstrip(".!").rsplit(maxsplit=1)[-1]
+            if stem := _ENDING.sub("", last):
+                verbs[ref].update({stem} - {last})
+        self._free = frozenset(free)
+        self._patterns = tuple(
+            _compile(ref, phrase, free, read_only, selects, verbs[ref])
+            for ref, phrase, read_only, selects in rows
+        )
+
+    def match(self, request: str) -> tuple[KoreanMatch, ...] | None:
+        """None when no reading explains every word. Empty when two readings fit equally well."""
+        text = unicodedata.normalize("NFC", request).strip()
+        opener = re.match(_OPENER, text)
+        found: list[tuple[int, tuple[KoreanMatch, ...]]] = []
+        self._read(text, opener.end() if opener else 0, 0, (), found)
+        if not found:
+            return None
+        best = max(weight for weight, _ in found)
+        readings = {
+            tuple((m.ref, tuple(sorted(m.values.items()))) for m in matches): matches
+            for weight, matches in reversed(found) if weight == best
+        }
+        return next(iter(readings.values())) if len(readings) == 1 else ()
+
+    def _read(
+        self, text: str, pos: int, weight: int, before: tuple[KoreanMatch, ...],
+        found: list[tuple[int, tuple[KoreanMatch, ...]]],
+    ) -> None:
+        for p in self._patterns:
+            hit = p.last.fullmatch(text, pos)
+            if hit and self._clear(hit):
+                match = KoreanMatch(p.ref, text[pos:].strip(), p.phrase, hit.groupdict())
+                found.append((weight + p.weight, (*before, match)))
+            hit = p.joined.match(text, pos) if p.joined and len(before) < _MAX_PARTS - 1 else None
+            if hit and pos < hit.end() < len(text) and self._clear(hit):
+                match = KoreanMatch(p.ref, hit[0].strip(), p.phrase, hit.groupdict())
+                self._read(text, hit.end(), weight + p.weight, (*before, match), found)
+
+    def _clear(self, hit: re.Match[str]) -> bool:
+        """Free text is a short topic or quoted, never a second command."""
+        for name in self._free & hit.groupdict().keys():
+            quoted = hit.start(name) and hit.string[hit.start(name) - 1] in "\"'\u201c\u2018"
+            if not quoted and _COMMAND.search(hit[name]):
+                return False
+        return True
+
+
+def is_korean(text: str) -> bool:
+    return _HANGUL.search(unicodedata.normalize("NFC", text)) is not None
 
 
 def _word(word: str) -> str:
@@ -202,106 +301,6 @@ def _compile(
         re.compile(last + _CLOSER, flags),
         re.compile(joined + _NEXT, flags) if joined else None, weight,
     )
-
-
-class KoreanIndex:
-    """Compiled Korean examples: ``(step reference, phrase, read only, makes a selection)``."""
-
-    def __init__(
-        self, examples: Iterable[tuple[str, str, bool, bool]], free: Collection[str]
-    ) -> None:
-        rows = tuple(examples)
-        verbs: dict[str, set[str]] = defaultdict(set)
-        for ref, phrase, _, _ in rows:
-            last = unicodedata.normalize("NFC", phrase).rstrip(".!").rsplit(maxsplit=1)[-1]
-            if stem := _ENDING.sub("", last):
-                verbs[ref].update({stem} - {last})
-        self._free = frozenset(free)
-        self._patterns = tuple(
-            _compile(ref, phrase, free, read_only, selects, verbs[ref])
-            for ref, phrase, read_only, selects in rows
-        )
-
-    def match(self, request: str) -> tuple[KoreanMatch, ...] | None:
-        """None when no reading explains every word. Empty when two readings fit equally well."""
-        text = unicodedata.normalize("NFC", request).strip()
-        opener = re.match(_OPENER, text)
-        found: list[tuple[int, tuple[KoreanMatch, ...]]] = []
-        self._read(text, opener.end() if opener else 0, 0, (), found)
-        if not found:
-            return None
-        best = max(weight for weight, _ in found)
-        readings = {
-            tuple((m.ref, tuple(sorted(m.values.items()))) for m in matches): matches
-            for weight, matches in reversed(found) if weight == best
-        }
-        return next(iter(readings.values())) if len(readings) == 1 else ()
-
-    def _read(
-        self, text: str, pos: int, weight: int, before: tuple[KoreanMatch, ...],
-        found: list[tuple[int, tuple[KoreanMatch, ...]]],
-    ) -> None:
-        for p in self._patterns:
-            hit = p.last.fullmatch(text, pos)
-            if hit and self._clear(hit):
-                match = KoreanMatch(p.ref, text[pos:].strip(), p.phrase, hit.groupdict())
-                found.append((weight + p.weight, (*before, match)))
-            hit = p.joined.match(text, pos) if p.joined and len(before) < _MAX_PARTS - 1 else None
-            if hit and pos < hit.end() < len(text) and self._clear(hit):
-                match = KoreanMatch(p.ref, hit[0].strip(), p.phrase, hit.groupdict())
-                self._read(text, hit.end(), weight + p.weight, (*before, match), found)
-
-    def _clear(self, hit: re.Match[str]) -> bool:
-        """Free text is a short topic or quoted, never a second command."""
-        for name in self._free & hit.groupdict().keys():
-            quoted = hit.start(name) and hit.string[hit.start(name) - 1] in "\"'\u201c\u2018"
-            if not quoted and _COMMAND.search(hit[name]):
-                return False
-        return True
-
-
-# ------------------------------------------------------- reading a request by similar wording
-
-_QUOTED = re.compile("[\"'\u201c\u2018](.+?)[\"'\u201d\u2019]")
-_TOPIC = re.compile(
-    r"^(?:(?:이|현재|선택한|지금)\s+\S+에?\s+)?(.+?)"
-    r"(?:에\s*대(?:한|해서?)|\s*관련(?:해서|된)?|이?라고)(?=\s)"
-)
-# "열고" and "선택해서" end a command. "보고 싶어", "보고 있는" and "관련해서" do not.
-_CUT = re.compile(
-    r"(?<=[가-힣])(?:(?<![다라말려])(?<!그리)고|(?<=[해어여아려])(?<!관련해)(?<!대해)서"
-    r"|(?<=[한은운긴튼연]) (?:다음|뒤|후)에?)(?!\s*(?:싶|있|나서)),?\s+"
-    r"(?:그리고\s+|그\s*다음에?\s+|나서\s+)?|,\s+"
-)
-_CLOSED = "[가-힣\"'\u201d\u2019]"
-_SENTENCE = re.compile(rf"(?<={_CLOSED}[.!?])\s+|(?<={_CLOSED}[.!?][.!?])\s+")
-_JOINER = re.compile(r"^(?:그리고|그 다음에?|그다음에?|그리고 나서)\s+")
-_ASKS = re.compile(r"(?:줘|요|봐|자|해|까|니|야|돼|래|어|탁)[\s.!?~]*$")
-_ALONE = {form: verb for verb, forms in _JOINED.items() for form in forms.split("|")}
-_COURTESY = re.compile(
-    r"(?:가능하(?:시)?면|괜찮으(?:시)?면|(?:시간|여유)(?:이|가)?\s*(?:되|나|있으)(?:시)?면)\s*"
-)
-# Words that change what a command covers or whether it applies. "Mute it" and
-# "don't mute it" have almost the same letters.
-_SCOPE = re.compile(
-    r"지\s*(?:마|말|않|못)|(?:^|\s)(?:안|못)\s|아님|아니|말고|없이"
-    r"|(?<![화장측전정표])면(?=[\s,])|거나(?=\s)|(?:이나|로나|(?<=[가-힣]{2})(?<!하)(?<!구)(?<!제)"
-    r"(?<!무)나)(?=\s)|때(?=\s)|전에|(?<!언제)(?<!어디)까지(?=\s)|했다가|랑(?=\s)|(?:이|하)고\s*나면"
-    r"|모든|모두|전부|전체|다른|나머지|(?:둘|셋|채)\s*다(?=\s)|빼(?=고|\s|$)|제외|마다|각각"
-    r"|(?:^|\s)(?:두|세|여러)\s|들(?=[\s을은이도만]|$)"
-    r"|내일|모레|나중에|이따|[월화수목금토일]요일|(?:다음|이번)\s*(?:주|달)"
-    r"|해제|풀어|취소|되돌|불가|(?:^|\s)(?:꺼|켜)(?=\s|$)"
-)
-# The closing verb says whether a command only looks or also changes something.
-_LOOKS = re.compile(rf"(?:{'|'.join(_READ)})$")
-_CHANGES = re.compile(
-    r"(?:바꿔|변경해|전환해|설정해|수정해|고쳐|삭제해|지워|옮겨|보내|추가해|만들어|올려|내려|닫아"
-    r"|저장해|복제해|복사해|배정해|등록해)$"
-)
-_LEADING = re.compile(r"^(?:이거|이건|이|지금|현재|선택한)\s+")
-_FILLER = re.compile(r"(?:^|\s)좀(?=\s)")
-_SUGGESTS = re.compile(r"[가-힣](?:까|래)요?$")
-_PARTICLES = r"(?:으로|에서|부터|까지|에게|한테|이랑|을|를|의|은|는|이|가|로|에|랑|도|만)?"
 
 
 def commands(request: str) -> list[str]:

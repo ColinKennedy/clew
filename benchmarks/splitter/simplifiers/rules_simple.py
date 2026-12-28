@@ -13,7 +13,9 @@ import re
 from collections.abc import Collection
 from functools import lru_cache
 
-from ..simplify_gold import Simplified
+from ..simplify_gold_builders import (
+    Simplified,
+)
 
 # --- keyboard-aware edit distance -------------------------------------------------------------
 
@@ -34,67 +36,6 @@ for _r, _row in enumerate(_ROWS):
                         near.add(_ROWS[rr][cc])
         # the staggered offset: keys above-left/above-right and below-left/below-right
 NEAR_SUB = 0.6
-
-
-def _sub_cost(a: str, b: str) -> float:
-    if a == b:
-        return 0.0
-    return NEAR_SUB if b in _NEIGHBORS.get(a, ()) else 1.0
-
-
-@lru_cache(maxsize=65536)
-def distance(a: str, b: str) -> float:
-    """Damerau-Levenshtein (adjacent transposition = 1) with cheaper QWERTY-neighbor
-    substitutions."""
-    la, lb = len(a), len(b)
-    d = [[0.0] * (lb + 1) for _ in range(la + 1)]
-    for i in range(la + 1):
-        d[i][0] = float(i)
-    for j in range(lb + 1):
-        d[0][j] = float(j)
-    for i in range(1, la + 1):
-        for j in range(1, lb + 1):
-            v = min(
-                d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + _sub_cost(a[i - 1], b[j - 1])
-            )
-            if i > 1 and j > 1 and a[i - 1] == b[j - 2] and a[i - 2] == b[j - 1]:
-                v = min(v, d[i - 2][j - 2] + 1)
-            d[i][j] = v
-    return d[la][lb]
-
-
-def _limit(n: int) -> float:
-    """Allowed distance by word length: tiny words 0 (explicit tables), 3 letters 1, 4-5 letters
-    1, 6+ 2."""
-    if n <= 2:
-        return 0.0
-    if n == 3:
-        return 0.7  # neighbor substitution only; other 3-letter typos go through the explicit table
-    if n <= 5:
-        return 1.0
-    return 2.0
-
-
-def best_match(
-    word: str, candidates: Collection[str], protect: Collection[str] = frozenset()
-) -> str | None:
-    """Closest candidate within the length-based limit; ties go to the earlier candidate."""
-    if word in candidates:
-        return word
-    if word in protect:
-        return None
-    lim = _limit(len(word))
-    if lim == 0:
-        return None
-    best, best_cost = None, lim + 0.001
-    for c in candidates:
-        if abs(len(c) - len(word)) > 1 or (len(word) == 3 and len(c) != 3):
-            continue
-        cost = distance(word, c)
-        if cost < best_cost - 1e-9:
-            best, best_cost = c, cost
-    return best
-
 
 # --- vocabulary --------------------------------------------------------------------------------
 
@@ -547,6 +488,99 @@ DOMAIN_WORDS = (
     | VERB_SET
 )
 
+_PARTICLE_FORMS: dict[str, str] = {}
+
+_SPLIT_FORMS: dict[str, str] = {}
+
+# --- tokens ------------------------------------------------------------------------------------
+
+_TOKEN = re.compile(r"\"[^\"]*\"|\u201c[^\u201d]*\u201d|(?<!\w)'[^']+'(?!\w)|\S+")
+_EDGE = ".,;:!?()[]"
+_CODE = re.compile(r"^[A-Za-z]{1,4}\d{2,}$")
+_NAME = re.compile(r"^[A-Za-z0-9]+(?:_[A-Za-z0-9]+)+$")
+_UPPER = re.compile(r"^[A-Z]{3,}[0-9]*$")
+
+_FILLER_SINGLE = (
+    "please",
+    "kindly",
+    "actually",
+    "just",
+    "now",
+    "okay",
+    "hey",
+    "then",
+    "also",
+    "so",
+    "well",
+    "um",
+    "uh",
+    "ok",
+    "pls",
+    "plz",
+)
+_FILLER_MODAL = ("can", "could", "would", "will")
+_YOU = {"you", "u", "yuo", "oyu", "yo"}
+
+
+def _sub_cost(a: str, b: str) -> float:
+    if a == b:
+        return 0.0
+    return NEAR_SUB if b in _NEIGHBORS.get(a, ()) else 1.0
+
+
+@lru_cache(maxsize=65536)
+def distance(a: str, b: str) -> float:
+    """Damerau-Levenshtein (adjacent transposition = 1) with cheaper QWERTY-neighbor
+    substitutions."""
+    la, lb = len(a), len(b)
+    d = [[0.0] * (lb + 1) for _ in range(la + 1)]
+    for i in range(la + 1):
+        d[i][0] = float(i)
+    for j in range(lb + 1):
+        d[0][j] = float(j)
+    for i in range(1, la + 1):
+        for j in range(1, lb + 1):
+            v = min(
+                d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + _sub_cost(a[i - 1], b[j - 1])
+            )
+            if i > 1 and j > 1 and a[i - 1] == b[j - 2] and a[i - 2] == b[j - 1]:
+                v = min(v, d[i - 2][j - 2] + 1)
+            d[i][j] = v
+    return d[la][lb]
+
+
+def _limit(n: int) -> float:
+    """Allowed distance by word length: tiny words 0 (explicit tables), 3 letters 1, 4-5 letters
+    1, 6+ 2."""
+    if n <= 2:
+        return 0.0
+    if n == 3:
+        return 0.7  # neighbor substitution only; other 3-letter typos go through the explicit table
+    if n <= 5:
+        return 1.0
+    return 2.0
+
+
+def best_match(
+    word: str, candidates: Collection[str], protect: Collection[str] = frozenset()
+) -> str | None:
+    """Closest candidate within the length-based limit; ties go to the earlier candidate."""
+    if word in candidates:
+        return word
+    if word in protect:
+        return None
+    lim = _limit(len(word))
+    if lim == 0:
+        return None
+    best, best_cost = None, lim + 0.001
+    for c in candidates:
+        if abs(len(c) - len(word)) > 1 or (len(word) == 3 and len(c) != 3):
+            continue
+        cost = distance(word, c)
+        if cost < best_cost - 1e-9:
+            best, best_cost = c, cost
+    return best
+
 
 def _variants(word: str) -> set[str]:
     """Typo variants of a tiny word: neighbor substitutions, transposition, doubled letter."""
@@ -560,27 +594,25 @@ def _variants(word: str) -> set[str]:
     return {v for v in out if v not in REAL_SHORT and v != word}
 
 
-_PARTICLE_FORMS: dict[str, str] = {}
-for _ps in PARTICLES.values():
+# Stays here because it needs _variants at import.
+for _ps in PARTICLES.values():  # colint: ignore[STY-004]
     for _p in _ps:
         _PARTICLE_FORMS[_p] = _p
         for _v in _variants(_p):
             _PARTICLE_FORMS.setdefault(_v, _p)
-_SPLIT_FORMS: dict[str, str] = {}
-for _p in SPLIT_WORDS:
+
+# Stays here because it needs _variants at import.
+for _p in SPLIT_WORDS:  # colint: ignore[STY-004]
     _SPLIT_FORMS[_p] = _p
     for _v in _variants(_p):
         _SPLIT_FORMS.setdefault(_v, _p)
-_TO_FORMS = {k for k, v in _SPLIT_FORMS.items() if v == "to"}
+# Stays here because it needs _SPLIT_FORMS at import.
+_TO_FORMS = {k for k, v in _SPLIT_FORMS.items() if v == "to"}  # colint: ignore[STY-004]
 
+# --- verb --------------------------------------------------------------------------------------
 
-# --- tokens ------------------------------------------------------------------------------------
-
-_TOKEN = re.compile(r"\"[^\"]*\"|\u201c[^\u201d]*\u201d|(?<!\w)'[^']+'(?!\w)|\S+")
-_EDGE = ".,;:!?()[]"
-_CODE = re.compile(r"^[A-Za-z]{1,4}\d{2,}$")
-_NAME = re.compile(r"^[A-Za-z0-9]+(?:_[A-Za-z0-9]+)+$")
-_UPPER = re.compile(r"^[A-Z]{3,}[0-9]*$")
+# Stays here because it needs PARTICLES at import.
+_MERGED = {v + p: f"{v} {p}" for v, ps in PARTICLES.items() for p in ps}  # colint: ignore[STY-004]
 
 
 def _is_quoted(tok: str) -> bool:
@@ -628,11 +660,6 @@ def _find_ids(cores: list[str], low: list[str]) -> list[bool]:
             is_id = True
         flags.append(is_id)
     return flags
-
-
-# --- verb --------------------------------------------------------------------------------------
-
-_MERGED = {v + p: f"{v} {p}" for v, ps in PARTICLES.items() for p in ps}
 
 
 def _stems(w: str) -> list[str]:
@@ -692,28 +719,6 @@ def base_verb(word: str) -> str | None:
 
 def _word_is(word: str, target: str) -> bool:
     return word == target or best_match(word, (target,)) is not None
-
-
-_FILLER_SINGLE = (
-    "please",
-    "kindly",
-    "actually",
-    "just",
-    "now",
-    "okay",
-    "hey",
-    "then",
-    "also",
-    "so",
-    "well",
-    "um",
-    "uh",
-    "ok",
-    "pls",
-    "plz",
-)
-_FILLER_MODAL = ("can", "could", "would", "will")
-_YOU = {"you", "u", "yuo", "oyu", "yo"}
 
 
 def _skip_filler(low: list[str]) -> int:

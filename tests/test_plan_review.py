@@ -53,6 +53,39 @@ INTENTS = [
 ]
 
 
+class Splitter:
+    """An itemizer that is also guided: it records what it was told."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, tuple[str, ...], Feedback]] = []
+
+    def itemize(self, request: str) -> list[str]:
+        return INTENTS
+
+    def itemize_guided(
+        self, request: str, previous: Sequence[str], feedback: Feedback
+    ) -> list[str]:
+        self.calls.append((request, tuple(previous), feedback))
+        return list(previous[:2])
+
+
+# ----------------------------------------------------------------------------- running plans
+
+
+class Flaky(FakeDriver):
+    """Fails on one step until told to stop, like a slow or broken control."""
+
+    def __init__(self, state: ObservedState, bad: str) -> None:
+        super().__init__(state)
+        self.bad = bad
+
+    def execute(self, step: Step) -> None:
+        if step.id == self.bad:
+
+            raise DriverError("not ready")
+        super().execute(step)
+
+
 @pytest.fixture(scope="module")
 def library() -> dict[str, Scenario]:
     return load_library(SCENARIOS)
@@ -83,22 +116,6 @@ def make_planner(
 
 def refs_for(plan: Plan, scenario: str) -> list[int]:
     return [i for i, s in enumerate(plan.steps) if s.scenario == scenario]
-
-
-class Splitter:
-    """An itemizer that is also guided: it records what it was told."""
-
-    def __init__(self) -> None:
-        self.calls: list[tuple[str, tuple[str, ...], Feedback]] = []
-
-    def itemize(self, request: str) -> list[str]:
-        return INTENTS
-
-    def itemize_guided(
-        self, request: str, previous: Sequence[str], feedback: Feedback
-    ) -> list[str]:
-        self.calls.append((request, tuple(previous), feedback))
-        return list(previous[:2])
 
 
 # ----------------------------------------------------------------------------- planner
@@ -675,23 +692,6 @@ def test_mcp_ui_preference_changes_route_without_rejecting_steps() -> None:
         assert "ui_preference" not in session.proposal.plan.steps[0].scores
 
     asyncio.run(run())
-
-
-# ----------------------------------------------------------------------------- running plans
-
-
-class Flaky(FakeDriver):
-    """Fails on one step until told to stop, like a slow or broken control."""
-
-    def __init__(self, state: ObservedState, bad: str) -> None:
-        super().__init__(state)
-        self.bad = bad
-
-    def execute(self, step: Step) -> None:
-        if step.id == self.bad:
-
-            raise DriverError("not ready")
-        super().execute(step)
 
 
 def running_session(library: dict[str, Scenario], index: SearchIndex) -> tuple[Session, Flaky]:

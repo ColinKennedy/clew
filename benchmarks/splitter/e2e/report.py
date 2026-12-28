@@ -34,6 +34,26 @@ PARAMS_FILE = Path(__file__).resolve().parent / "matchers" / "_params.py"
 # default rows: (splitter, spelling, matcher)
 BEFORE = ("gemma_baseline", "none", "current")
 
+# ------------------------------------------------------------------------------ tables
+
+
+Summary = dict[str, int | float]
+Label = tuple[str, str, str]
+Pool = list[tuple[str, tuple[str, ...], float]]
+
+HEAD = [
+    "step ok%",
+    "refuse ok%",
+    "wrongly ran(+extra)",
+    "wrongly refused%",
+    "wrong step",
+    "ask r/w/u",
+    "case right%",
+    "p50 ms",
+]
+
+TEMPLATES = ["{}", "to {}", "the user {}s the item"]
+
 
 def default_rows(
     spellers: list[str], splitters: list[str], matchers: list[str]
@@ -51,14 +71,6 @@ def default_rows(
                 if m in matchers:
                     rows.append((s, "fixer", m))
     return rows
-
-
-# ------------------------------------------------------------------------------ tables
-
-
-Summary = dict[str, int | float]
-Label = tuple[str, str, str]
-Pool = list[tuple[str, tuple[str, ...], float]]
 
 
 def _pct(n: int | float, d: int | float) -> str:
@@ -79,18 +91,6 @@ def cells(sm: Summary | None) -> list[str]:
         _pct(sm["case_right"], sm["cases"]),
         f"{sm['p50_ms']:.0f}",
     ]
-
-
-HEAD = [
-    "step ok%",
-    "refuse ok%",
-    "wrongly ran(+extra)",
-    "wrongly refused%",
-    "wrong step",
-    "ask r/w/u",
-    "case right%",
-    "p50 ms",
-]
 
 
 def print_table(title: str, rows: list[tuple[Label, Summary | None]], note: str = "") -> None:
@@ -239,9 +239,6 @@ def coordinate_descent(
         if not changed:
             break
     return cur, best
-
-
-TEMPLATES = ["{}", "to {}", "the user {}s the item"]
 
 
 def frange(a: float, b: float, step: float) -> list[float]:

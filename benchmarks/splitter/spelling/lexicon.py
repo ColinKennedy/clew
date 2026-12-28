@@ -44,6 +44,59 @@ HAVE_LEXICON = getLemma is not None
 _WORD = re.compile(r"[A-Za-z]+")
 
 
+class VerbLexicon:
+    def __init__(
+        self,
+        directory: Path | str | None,
+        zipf: Callable[[str], float],
+        lang: LanguagePack = ENGLISH,
+    ) -> None:
+        self.lang = lang
+        self._zipf = zipf
+        self.verbs, self.nouns = library_roles(directory) if directory else (set(), set())
+        self.strong = lru_cache(maxsize=None)(self._strong)
+
+    # -- the lexicon
+
+    def _score(self, word: str) -> float | None:
+        return verb_gap(word, self._zipf, self.lang)
+
+    def _strong(self, word: str) -> bool:
+        if word in self.lang.grammar or word in self.lang.function_all:
+            return False
+        if word in self.verbs:
+            return True
+        if word in self.nouns:
+            return False
+        gap = self._score(word)
+        if (
+            gap is None and len(word) > 5 and word[:2] in self.lang.verb_prefixes
+        ):  # "undock", "reopen"
+            gap = self._score(word[2:])
+        return gap is not None and gap <= self.lang.verb_gap_strong
+
+    def weak(self, word: str) -> bool:
+        """Verb-capable word that the library uses as a noun, or a noun-leaning English verb."""
+        if word in self.lang.grammar or word in self.lang.function_all or word in self.verbs:
+            return False
+        gap = self._score(word)
+        return gap is not None and gap <= self.lang.verb_gap_weak
+
+    def is_verb(self, word: str, next_word: str = "", next_is_id: bool = False) -> bool:
+        """Does `word` (lowercase, base form) begin an action here? `next_word` is the word
+        after it."""
+        if self.strong(word):
+            return True
+        if not self.weak(word):
+            return False
+        lang = self.lang
+        if (
+            word in self.nouns
+        ):  # "project ORBIT", "task ORBIT_sh0040_anim": a noun naming its identifier
+            return next_word in lang.determiners or next_word in lang.pronouns
+        return next_is_id or next_word in lang.determiners or next_word in lang.pronouns
+
+
 def _third_person(word: str) -> str:
     """'chooses' -> 'choose' when no lexicon is available."""
     if word.endswith("es") and word[:-2].endswith(("s", "x", "z", "ch", "sh")):
@@ -109,56 +162,3 @@ def verb_gap(word: str, zipf: Callable[[str], float], lang: LanguagePack = ENGLI
     if best < lang.verb_form_zipf:
         return None
     return zipf(word) - best
-
-
-class VerbLexicon:
-    def __init__(
-        self,
-        directory: Path | str | None,
-        zipf: Callable[[str], float],
-        lang: LanguagePack = ENGLISH,
-    ) -> None:
-        self.lang = lang
-        self._zipf = zipf
-        self.verbs, self.nouns = library_roles(directory) if directory else (set(), set())
-        self.strong = lru_cache(maxsize=None)(self._strong)
-
-    # -- the lexicon
-
-    def _score(self, word: str) -> float | None:
-        return verb_gap(word, self._zipf, self.lang)
-
-    def _strong(self, word: str) -> bool:
-        if word in self.lang.grammar or word in self.lang.function_all:
-            return False
-        if word in self.verbs:
-            return True
-        if word in self.nouns:
-            return False
-        gap = self._score(word)
-        if (
-            gap is None and len(word) > 5 and word[:2] in self.lang.verb_prefixes
-        ):  # "undock", "reopen"
-            gap = self._score(word[2:])
-        return gap is not None and gap <= self.lang.verb_gap_strong
-
-    def weak(self, word: str) -> bool:
-        """Verb-capable word that the library uses as a noun, or a noun-leaning English verb."""
-        if word in self.lang.grammar or word in self.lang.function_all or word in self.verbs:
-            return False
-        gap = self._score(word)
-        return gap is not None and gap <= self.lang.verb_gap_weak
-
-    def is_verb(self, word: str, next_word: str = "", next_is_id: bool = False) -> bool:
-        """Does `word` (lowercase, base form) begin an action here? `next_word` is the word
-        after it."""
-        if self.strong(word):
-            return True
-        if not self.weak(word):
-            return False
-        lang = self.lang
-        if (
-            word in self.nouns
-        ):  # "project ORBIT", "task ORBIT_sh0040_anim": a noun naming its identifier
-            return next_word in lang.determiners or next_word in lang.pronouns
-        return next_is_id or next_word in lang.determiners or next_word in lang.pronouns

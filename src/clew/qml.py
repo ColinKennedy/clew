@@ -178,94 +178,6 @@ class _File:
     errors: list[tuple[int, int, str]]
 
 
-def _text(node: Node, source: bytes) -> str:
-    return source[node.start_byte : node.end_byte].decode("utf-8", "replace")
-
-
-def _literal(value: Node | None, source: bytes) -> str | object:
-    """The text of a plain string literal, else ``_NOT_LITERAL``."""
-    if not value or value.type != "expression_statement" or value.named_child_count != 1:
-        return _NOT_LITERAL
-    string = value.named_children[0]
-    if string.type != "string":
-        return _NOT_LITERAL
-    parts = [child for child in string.named_children]
-    if any(part.type != "string_fragment" for part in parts):
-        return _NOT_LITERAL
-    return "".join(_text(part, source) for part in parts)
-
-
-def _find_errors(node: Node, found: list[tuple[int, int, str]]) -> None:
-    if node.is_missing:
-        found.append((node.start_point[0] + 1, node.start_point[1] + 1, f"missing {node.type}"))
-    elif node.type == "ERROR":
-        found.append((node.start_point[0] + 1, node.start_point[1] + 1, "syntax error"))
-        return
-    for child in node.children:
-        _find_errors(child, found)
-
-
-def _build(node: Node, source: bytes) -> _Node:
-    """A ``ui_object_definition`` as a tree of objects; bindings holding objects are children."""
-    type_node = node.child_by_field_name("type_name") or next(
-        (c for c in node.children if c.type in ("identifier", "nested_identifier")), None
-    )
-    type_name = _text(type_node, source).rsplit(".", 1)[-1] if type_node else ""
-    out = _Node(type_name, node.start_point[0] + 1, node.start_point[1] + 1)
-    initializer = next((c for c in node.children if c.type == "ui_object_initializer"), None)
-    if initializer is None:
-        return out
-    for member in initializer.children:
-        _members(member, out, source)
-    return out
-
-
-def _members(member: Node, out: _Node, source: bytes) -> None:
-    if member.type == "ui_object_definition":
-        out.children.append(_build(member, source))
-    elif member.type == "ui_binding":
-        key = next((c for c in member.children if c.type == "identifier"), None)
-        value = member.children[-1] if member.children else None
-        if key is not None and _text(key, source) == "objectName":
-            out.name = _literal(value, source)
-            out.name_line = key.start_point[0] + 1
-            out.name_column = key.start_point[1] + 1
-        else:
-            _objects_in(value, out, source)
-    elif member.type == "ui_inline_component":
-        inner = next((c for c in member.children if c.type == "ui_object_definition"), None)
-        if inner is not None:
-            out.children.append(_build(inner, source))
-    elif member.type in ("ui_property", "ui_property_modifier"):
-        _objects_in(member.children[-1] if member.children else None, out, source)
-
-
-def _objects_in(node: Node | None, out: _Node, source: bytes) -> None:
-    if not node:
-        return
-    if node.type == "ui_object_definition":
-        out.children.append(_build(node, source))
-        return
-    for child in node.children:
-        _objects_in(child, out, source)
-
-
-def _qmldir(path: Path) -> dict[str, str]:
-    """``Type [version] file`` lines of a ``qmldir``: type name to relative file."""
-    types: dict[str, str] = {}
-    try:
-        lines = path.read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return types
-    for line in lines:
-        words = line.split("#", 1)[0].split()
-        if words and words[0] in ("singleton", "internal"):
-            words = words[1:]
-        if len(words) >= 2 and words[-1].endswith(".qml") and re.fullmatch(r"[A-Z]\w*", words[0]):
-            types[words[0]] = words[-1]
-    return types
-
-
 class QmlScheme:
     """Checks ``qml:`` targets and QML files under a project root.
 
@@ -516,3 +428,91 @@ class QmlScheme:
             elif child.type == "ui_object_definition" and not root:
                 root = _build(child, source)
         return _File(path, root, imports_dirs, errors)
+
+
+def _text(node: Node, source: bytes) -> str:
+    return source[node.start_byte : node.end_byte].decode("utf-8", "replace")
+
+
+def _literal(value: Node | None, source: bytes) -> str | object:
+    """The text of a plain string literal, else ``_NOT_LITERAL``."""
+    if not value or value.type != "expression_statement" or value.named_child_count != 1:
+        return _NOT_LITERAL
+    string = value.named_children[0]
+    if string.type != "string":
+        return _NOT_LITERAL
+    parts = [child for child in string.named_children]
+    if any(part.type != "string_fragment" for part in parts):
+        return _NOT_LITERAL
+    return "".join(_text(part, source) for part in parts)
+
+
+def _find_errors(node: Node, found: list[tuple[int, int, str]]) -> None:
+    if node.is_missing:
+        found.append((node.start_point[0] + 1, node.start_point[1] + 1, f"missing {node.type}"))
+    elif node.type == "ERROR":
+        found.append((node.start_point[0] + 1, node.start_point[1] + 1, "syntax error"))
+        return
+    for child in node.children:
+        _find_errors(child, found)
+
+
+def _build(node: Node, source: bytes) -> _Node:
+    """A ``ui_object_definition`` as a tree of objects; bindings holding objects are children."""
+    type_node = node.child_by_field_name("type_name") or next(
+        (c for c in node.children if c.type in ("identifier", "nested_identifier")), None
+    )
+    type_name = _text(type_node, source).rsplit(".", 1)[-1] if type_node else ""
+    out = _Node(type_name, node.start_point[0] + 1, node.start_point[1] + 1)
+    initializer = next((c for c in node.children if c.type == "ui_object_initializer"), None)
+    if initializer is None:
+        return out
+    for member in initializer.children:
+        _members(member, out, source)
+    return out
+
+
+def _members(member: Node, out: _Node, source: bytes) -> None:
+    if member.type == "ui_object_definition":
+        out.children.append(_build(member, source))
+    elif member.type == "ui_binding":
+        key = next((c for c in member.children if c.type == "identifier"), None)
+        value = member.children[-1] if member.children else None
+        if key is not None and _text(key, source) == "objectName":
+            out.name = _literal(value, source)
+            out.name_line = key.start_point[0] + 1
+            out.name_column = key.start_point[1] + 1
+        else:
+            _objects_in(value, out, source)
+    elif member.type == "ui_inline_component":
+        inner = next((c for c in member.children if c.type == "ui_object_definition"), None)
+        if inner is not None:
+            out.children.append(_build(inner, source))
+    elif member.type in ("ui_property", "ui_property_modifier"):
+        _objects_in(member.children[-1] if member.children else None, out, source)
+
+
+def _objects_in(node: Node | None, out: _Node, source: bytes) -> None:
+    if not node:
+        return
+    if node.type == "ui_object_definition":
+        out.children.append(_build(node, source))
+        return
+    for child in node.children:
+        _objects_in(child, out, source)
+
+
+def _qmldir(path: Path) -> dict[str, str]:
+    """``Type [version] file`` lines of a ``qmldir``: type name to relative file."""
+    types: dict[str, str] = {}
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return types
+    for line in lines:
+        words = line.split("#", 1)[0].split()
+        if words and words[0] in ("singleton", "internal"):
+            words = words[1:]
+        if len(words) >= 2 and words[-1].endswith(".qml") and re.fullmatch(r"[A-Z]\w*", words[0]):
+            types[words[0]] = words[-1]
+    return types

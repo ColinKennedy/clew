@@ -34,6 +34,8 @@ __all__ = [
 WILDCARD = "*"
 """Fact argument value meaning "any value": "a version is selected" -> ``selected(version=*)``."""
 
+_TARGET_ADDRESS = re.compile(r"(\w+)(?:/(\w+)(?:\[([^\[\]]+)\])?)?")
+
 
 @dataclass(frozen=True, order=True)
 class Fact:
@@ -103,9 +105,6 @@ class Fact:
     def __str__(self) -> str:
         inner = ", ".join(f"{key}={value}" for key, value in self.args)
         return f"{self.name}({inner})"
-
-
-_TARGET_ADDRESS = re.compile(r"(\w+)(?:/(\w+)(?:\[([^\[\]]+)\])?)?")
 
 
 @dataclass(frozen=True)

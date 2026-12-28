@@ -23,4 +23,5 @@ class ObjectGate(Matcher):
         return out
 
 
-Matcher_ = ObjectGate
+# Stays here because it needs ObjectGate at import.
+Matcher_ = ObjectGate  # colint: ignore[STY-004]

@@ -18,13 +18,6 @@ from clew.config import RankingConfig
 from clew.model import Screen
 from clew.ranking import Library, missing_facts, observed_facts, pin_violations, screen_changes
 
-
-class LatestSource(Protocol):
-    def latest_shot_version(self, shot_id: str) -> Version | None: ...
-
-    def versions(self, *, shot_id: str | None = None) -> list[Version]: ...
-
-
 TASK = "ORBIT_sh0040_anim"
 SHOT = "ORBIT_sh0040"
 BINDINGS = dict(task=TASK, shot="sh0040", project="ORBIT")
@@ -54,6 +47,25 @@ MODES = {
     "outcomes": (0, 2),
     "both": (100, 2),
 }
+
+RoutePlan = tuple[float, tuple[str, ...], str, str | None]
+
+
+class LatestSource(Protocol):
+    def latest_shot_version(self, shot_id: str) -> Version | None: ...
+
+    def versions(self, *, shot_id: str | None = None) -> list[Version]: ...
+
+
+@dataclass(frozen=True)
+class Goal:
+    name: str
+    strength: int
+    latest: bool
+    specific: bool
+    body: str = ""
+    answer: str = ""
+    needs_task: bool = False
 
 
 def normalize(text: str) -> str:
@@ -101,17 +113,6 @@ def index(lib: Library, count: int, outcomes: int) -> dict[str, dict[str, int]]:
         elif tag == "# outcome" and outcomes == 2:
             add(value, name, 2)
     return entries
-
-
-@dataclass(frozen=True)
-class Goal:
-    name: str
-    strength: int
-    latest: bool
-    specific: bool
-    body: str = ""
-    answer: str = ""
-    needs_task: bool = False
 
 
 def split(request: str) -> list[tuple[str, str]]:
@@ -209,9 +210,6 @@ def routes(
     if not clauses:
         return [], stage
     return plan_clauses(lib, state, data, clauses, mode, banned)
-
-
-RoutePlan = tuple[float, tuple[str, ...], str, str | None]
 
 
 def plan_clauses(

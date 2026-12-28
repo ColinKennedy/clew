@@ -46,6 +46,12 @@ OPTIONS: dict[str, bool | str | float | int] = {
     "seed": 0,
 }
 
+SETS = {
+    "typo-holdout": "TYPO_HOLDOUT",
+    "scramble-holdout": "SCRAMBLE_HOLDOUT",
+    "id-typos": "ID_TYPOS",
+}
+
 
 class StudyModel(Protocol):
     itemize_prompt: str
@@ -95,13 +101,6 @@ def load_cases(extra: tuple[str, ...] = ()) -> list[str]:
         mods[name] = mod
     texts = [c.text for c in mods["cases"].CASES] + [c.text for c in mods["cases_holdout"].HOLDOUT]
     return list(dict.fromkeys(texts))
-
-
-SETS = {
-    "typo-holdout": "TYPO_HOLDOUT",
-    "scramble-holdout": "SCRAMBLE_HOLDOUT",
-    "id-typos": "ID_TYPOS",
-}
 
 
 def near_miss_texts() -> list[str]:

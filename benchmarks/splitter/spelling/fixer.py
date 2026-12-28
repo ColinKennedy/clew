@@ -51,52 +51,6 @@ class Fixed:
     flags: tuple[tuple[int, int, str, str, tuple[str, ...]], ...] = ()
 
 
-# --------------------------------------------------------------------------- edit distance
-
-
-def _neighbors(rows: tuple[str, ...]) -> dict[str, frozenset[str]]:
-    near: dict[str, set[str]] = {c: set() for row in rows for c in row}
-    for r, row in enumerate(rows):
-        for i, c in enumerate(row):
-            if i + 1 < len(row):
-                near[c].add(row[i + 1])
-                near[row[i + 1]].add(c)
-            if r + 1 < len(rows):
-                below = rows[r + 1]
-                for j in (i - 1, i):
-                    if 0 <= j < len(below):
-                        near[c].add(below[j])
-                        near[below[j]].add(c)
-    return {k: frozenset(v) for k, v in near.items()}
-
-
-def osa(a: str, b: str) -> int:
-    """Damerau-Levenshtein (adjacent transpositions count 1)."""
-    la, lb = len(a), len(b)
-    d = [[0] * (lb + 1) for _ in range(la + 1)]
-    for i in range(la + 1):
-        d[i][0] = i
-    for j in range(lb + 1):
-        d[0][j] = j
-    for i in range(1, la + 1):
-        for j in range(1, lb + 1):
-            c = 0 if a[i - 1] == b[j - 1] else 1
-            v = min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + c)
-            if i > 1 and j > 1 and a[i - 1] == b[j - 2] and a[i - 2] == b[j - 1]:
-                v = min(v, d[i - 2][j - 2] + 1)
-            d[i][j] = v
-    return d[la][lb]
-
-
-def _deletes(word: str, depth: int) -> set[str]:
-    out = {word}
-    layer = {word}
-    for _ in range(depth):
-        layer = {w[:i] + w[i + 1 :] for w in layer for i in range(len(w))}
-        out |= layer
-    return out
-
-
 class _Index:
     """Deletion index (SymSpell style): finds every word within `depth` edits quickly."""
 
@@ -113,108 +67,6 @@ class _Index:
         for d in _deletes(word, min(max_edits, self.depth)):
             seen.update(self._map.get(d, ()))
         return sorted(w for w in seen if w != word and osa(word, w) <= max_edits)
-
-
-# --------------------------------------------------------------------------- vocabulary sources
-
-
-def library_vocabulary(
-    directory: Path | str = DEFAULT_SCENARIOS,
-) -> tuple[set[str], dict[str, str]]:
-    """(words lowercased, identifiers) of every scenario in the library."""
-    texts: list[str | None] = []
-    names: list[str] = []
-    for key, scenario in load_library(directory).items():
-        names += [key, scenario.name]
-        for chunk in scenario.chunks:
-            names.append(chunk.name)
-        for step in scenario.steps:
-            names.append(step.id)
-            texts += [step.action, step.look, step.action_tip or "", step.explanation_tip or ""]
-            for fact in (*step.requires, *step.results_in):
-                texts.append(fact.name)
-                texts += [
-                    str(a)
-                    for pair in fact.args
-                    for a in (pair if isinstance(pair, tuple) else (pair,))
-                ]
-    return _split_tokens(texts, names)
-
-
-def _split_tokens(
-    texts: Iterable[str | None], words_only: Iterable[str | None] = ()
-) -> tuple[set[str], dict[str, str]]:
-    """(words lowercased, {lowercase: as-typed} identifiers). `words_only` texts contribute
-    words only."""
-    words: set[str] = set()
-    ids: dict[str, str] = {}
-    for text in filter(None, words_only):
-        words.update(w.lower() for w in re.findall(r"[A-Za-z]+", text))
-    for text in filter(None, texts):
-        for tok in re.findall(r"[A-Za-z0-9_]+", text):
-            if tok.isalpha() and tok.isupper() and len(tok) >= 2:
-                ids.setdefault(tok.lower(), tok)  # PDF, ORBIT: capitals are an identifier shape
-            elif any(c.isdigit() for c in tok) or "_" in tok:
-                ids.setdefault(tok.lower(), tok)
-                for part in tok.split("_"):
-                    if any(c.isdigit() for c in part) and part.isalnum():
-                        ids.setdefault(part.lower(), part)
-                    elif part.isalpha():
-                        words.add(part.lower())
-            elif tok.isalpha():
-                words.add(tok.lower())
-    return words, ids
-
-
-def app_names(app_src: Path | str = DEFAULT_APP_SRC) -> tuple[set[str], dict[str, str]]:
-    """(name words, ids) from host's fake data. Empty if the app is not importable."""
-    src = str(app_src)
-    added = src not in sys.path
-    if added:
-        sys.path.insert(0, src)
-    try:
-        generate = host_module("data.generate").generate
-
-        data = generate()
-    except Exception:  # pragma: no cover - the app checkout is optional
-        return set(), {}
-    finally:
-        if added:
-            sys.path.remove(src)
-    ids: list[str] = []
-    names: list[str] = []
-    for p in data.projects:
-        ids += [p.id, p.code]
-        names.append(p.name)
-    for u in data.users:
-        ids.append(u.id)
-        names.append(u.name)
-    for s in data.sequences:
-        ids += [s.id, s.code]
-        names.append(s.name)
-    for s in data.shots:
-        ids += [s.id, s.code]
-        names.append(s.description)
-    for t in data.tasks:
-        ids.append(t.id)
-    for v in data.versions:
-        ids.append(v.id)
-    words, _ = _split_tokens([], names)
-    id_words, id_ids = _split_tokens(ids)
-    for i in ids:  # plain names such as ORBIT or akim are identifiers too
-        id_ids.setdefault(i.lower(), i)
-    return words | id_words, id_ids
-
-
-# --------------------------------------------------------------------------- the fixer
-
-
-def _match_case(src: str, new: str) -> str:
-    if len(src) > 1 and src.isupper():
-        return new.upper()
-    if src[:1].isupper():
-        return new[:1].upper() + new[1:]
-    return new
 
 
 class Fixer:
@@ -559,6 +411,154 @@ class Fixer:
                     continue
             k += 1
         return found
+
+
+# --------------------------------------------------------------------------- edit distance
+
+
+def _neighbors(rows: tuple[str, ...]) -> dict[str, frozenset[str]]:
+    near: dict[str, set[str]] = {c: set() for row in rows for c in row}
+    for r, row in enumerate(rows):
+        for i, c in enumerate(row):
+            if i + 1 < len(row):
+                near[c].add(row[i + 1])
+                near[row[i + 1]].add(c)
+            if r + 1 < len(rows):
+                below = rows[r + 1]
+                for j in (i - 1, i):
+                    if 0 <= j < len(below):
+                        near[c].add(below[j])
+                        near[below[j]].add(c)
+    return {k: frozenset(v) for k, v in near.items()}
+
+
+def osa(a: str, b: str) -> int:
+    """Damerau-Levenshtein (adjacent transpositions count 1)."""
+    la, lb = len(a), len(b)
+    d = [[0] * (lb + 1) for _ in range(la + 1)]
+    for i in range(la + 1):
+        d[i][0] = i
+    for j in range(lb + 1):
+        d[0][j] = j
+    for i in range(1, la + 1):
+        for j in range(1, lb + 1):
+            c = 0 if a[i - 1] == b[j - 1] else 1
+            v = min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + c)
+            if i > 1 and j > 1 and a[i - 1] == b[j - 2] and a[i - 2] == b[j - 1]:
+                v = min(v, d[i - 2][j - 2] + 1)
+            d[i][j] = v
+    return d[la][lb]
+
+
+def _deletes(word: str, depth: int) -> set[str]:
+    out = {word}
+    layer = {word}
+    for _ in range(depth):
+        layer = {w[:i] + w[i + 1 :] for w in layer for i in range(len(w))}
+        out |= layer
+    return out
+
+
+# --------------------------------------------------------------------------- vocabulary sources
+
+
+def library_vocabulary(
+    directory: Path | str = DEFAULT_SCENARIOS,
+) -> tuple[set[str], dict[str, str]]:
+    """(words lowercased, identifiers) of every scenario in the library."""
+    texts: list[str | None] = []
+    names: list[str] = []
+    for key, scenario in load_library(directory).items():
+        names += [key, scenario.name]
+        for chunk in scenario.chunks:
+            names.append(chunk.name)
+        for step in scenario.steps:
+            names.append(step.id)
+            texts += [step.action, step.look, step.action_tip or "", step.explanation_tip or ""]
+            for fact in (*step.requires, *step.results_in):
+                texts.append(fact.name)
+                texts += [
+                    str(a)
+                    for pair in fact.args
+                    for a in (pair if isinstance(pair, tuple) else (pair,))
+                ]
+    return _split_tokens(texts, names)
+
+
+def _split_tokens(
+    texts: Iterable[str | None], words_only: Iterable[str | None] = ()
+) -> tuple[set[str], dict[str, str]]:
+    """(words lowercased, {lowercase: as-typed} identifiers). `words_only` texts contribute
+    words only."""
+    words: set[str] = set()
+    ids: dict[str, str] = {}
+    for text in filter(None, words_only):
+        words.update(w.lower() for w in re.findall(r"[A-Za-z]+", text))
+    for text in filter(None, texts):
+        for tok in re.findall(r"[A-Za-z0-9_]+", text):
+            if tok.isalpha() and tok.isupper() and len(tok) >= 2:
+                ids.setdefault(tok.lower(), tok)  # PDF, ORBIT: capitals are an identifier shape
+            elif any(c.isdigit() for c in tok) or "_" in tok:
+                ids.setdefault(tok.lower(), tok)
+                for part in tok.split("_"):
+                    if any(c.isdigit() for c in part) and part.isalnum():
+                        ids.setdefault(part.lower(), part)
+                    elif part.isalpha():
+                        words.add(part.lower())
+            elif tok.isalpha():
+                words.add(tok.lower())
+    return words, ids
+
+
+def app_names(app_src: Path | str = DEFAULT_APP_SRC) -> tuple[set[str], dict[str, str]]:
+    """(name words, ids) from host's fake data. Empty if the app is not importable."""
+    src = str(app_src)
+    added = src not in sys.path
+    if added:
+        sys.path.insert(0, src)
+    try:
+        generate = host_module("data.generate").generate
+
+        data = generate()
+    except Exception:  # pragma: no cover - the app checkout is optional
+        return set(), {}
+    finally:
+        if added:
+            sys.path.remove(src)
+    ids: list[str] = []
+    names: list[str] = []
+    for p in data.projects:
+        ids += [p.id, p.code]
+        names.append(p.name)
+    for u in data.users:
+        ids.append(u.id)
+        names.append(u.name)
+    for s in data.sequences:
+        ids += [s.id, s.code]
+        names.append(s.name)
+    for s in data.shots:
+        ids += [s.id, s.code]
+        names.append(s.description)
+    for t in data.tasks:
+        ids.append(t.id)
+    for v in data.versions:
+        ids.append(v.id)
+    words, _ = _split_tokens([], names)
+    id_words, id_ids = _split_tokens(ids)
+    for i in ids:  # plain names such as ORBIT or akim are identifiers too
+        id_ids.setdefault(i.lower(), i)
+    return words | id_words, id_ids
+
+
+# --------------------------------------------------------------------------- the fixer
+
+
+def _match_case(src: str, new: str) -> str:
+    if len(src) > 1 and src.isupper():
+        return new.upper()
+    if src[:1].isupper():
+        return new[:1].upper() + new[1:]
+    return new
 
 
 @lru_cache(maxsize=1)

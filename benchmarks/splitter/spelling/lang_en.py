@@ -9,10 +9,6 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 
-def _words(text: str) -> frozenset[str]:
-    return frozenset(text.split())
-
-
 @dataclass(frozen=True)
 class LanguagePack:
     code: str  # wordfreq language code
@@ -118,7 +114,12 @@ class LanguagePack:
         return 1 if length <= self.short_word_max else 2
 
 
-ENGLISH = LanguagePack(
+def _words(text: str) -> frozenset[str]:
+    return frozenset(text.split())
+
+
+# Stays here because it needs LanguagePack and _words at import.
+ENGLISH = LanguagePack(  # colint: ignore[STY-004]
     code="en",
     joiners=_words("and then next also after that once done when that's thats"),
     filler=_words(

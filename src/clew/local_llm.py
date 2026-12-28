@@ -186,24 +186,6 @@ class LlamaCppBackend:
         return choices[0]["message"]["content"]
 
 
-def _add_usage(total: dict[str, int], usage: object) -> None:
-    """Add the integer counts in a server's ``usage`` object (nested detail objects are skipped)."""
-    if isinstance(usage, dict):
-        for key, value in usage.items():
-            if isinstance(value, int) and not isinstance(value, bool):
-                total[key] = total.get(key, 0) + value
-
-
-def _parse_array(text: str, kind: type) -> list[object] | None:
-    try:
-        value = json.loads(text)
-    except ValueError:
-        return None
-    if isinstance(value, list) and value and all(type(item) is kind for item in value):
-        return value
-    return None
-
-
 class LocalLLM:
     """An ``Itemizer`` and a ``Judge`` backed by a small model. Either role can be used alone."""
 
@@ -283,6 +265,24 @@ class LocalLLM:
         if not value:
             return []
         return [i for i in dict.fromkeys(cast(list[int], value)) if 0 <= i < len(candidates)]
+
+
+def _add_usage(total: dict[str, int], usage: object) -> None:
+    """Add the integer counts in a server's ``usage`` object (nested detail objects are skipped)."""
+    if isinstance(usage, dict):
+        for key, value in usage.items():
+            if isinstance(value, int) and not isinstance(value, bool):
+                total[key] = total.get(key, 0) + value
+
+
+def _parse_array(text: str, kind: type) -> list[object] | None:
+    try:
+        value = json.loads(text)
+    except ValueError:
+        return None
+    if isinstance(value, list) and value and all(type(item) is kind for item in value):
+        return value
+    return None
 
 
 def _feedback_text(feedback: Feedback) -> str:

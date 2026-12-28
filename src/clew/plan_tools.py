@@ -46,6 +46,15 @@ __all__ = ["PlanIssue", "PlanTools", "planning_guide"]
 
 _log = logging.getLogger(__name__)
 
+_GUIDE_TASKS = 40
+_GUIDE_EXAMPLES = 3
+
+_OWNER_GUIDANCE = (
+    "If the request specifies an owner, keep that owner and check the relationship with the app."
+)
+
+_P = ParamSpec("_P")
+
 
 class PlanIssue(TypedDict):
     """Stable fields of a planning issue. Additional evidence depends on the code."""
@@ -133,10 +142,6 @@ def _decision(session: Session, state: TrackerState) -> dict[str, object]:
     }
 
 
-_GUIDE_TASKS = 40
-_GUIDE_EXAMPLES = 3
-
-
 @traced("clew.planning.guide")
 def planning_guide(planner: Planner) -> str:
     """Prompt text for a host's AI: when to call ``propose_plan``, and what the scenarios cover.
@@ -203,11 +208,6 @@ def _uncovered_intents(plan: Plan) -> list[str]:
     """Intents that no curated scenario step serves (only free AI could do them)."""
     covered = {i for step in plan.steps if step.step is not None for i in step.intent_indices}
     return [text for i, text in enumerate(plan.intents) if i not in covered]
-
-
-_OWNER_GUIDANCE = (
-    "If the request specifies an owner, keep that owner and check the relationship with the app."
-)
 
 
 def _guidance(
@@ -491,9 +491,6 @@ def _validate_call(
             raise _invalid_input(name, f"{key} must be {kind}.", argument=key)
 
 
-_P = ParamSpec("_P")
-
-
 def _plan_call(
     method: Callable[Concatenate[PlanTools, _P], dict[str, object]],
 ) -> Callable[Concatenate[PlanTools, _P], dict[str, object]]:
@@ -535,7 +532,8 @@ def _view_change(
     return invoke
 
 
-class PlanTools:
+# Stays here because it needs _plan_call and _view_change at import.
+class PlanTools:  # colint: ignore[STY-004]
     """Review and run a plan through a ``Session``. Use response_version=1 for flat replies."""
 
     def __init__(

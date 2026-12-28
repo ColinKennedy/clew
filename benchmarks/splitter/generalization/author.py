@@ -8,17 +8,6 @@ from .phrases import examples, replace_beginning, unique
 DIR = Path(__file__).parent
 OLD = DIR.parent / "fast_path"
 
-
-def source() -> list[tuple[str, str]]:
-    return list(
-        dict.fromkeys(
-            entry
-            for file in (OLD / "wording.feature", DIR / "examples.feature")
-            for entry in examples(file.read_text(encoding="utf-8"))
-        )
-    )
-
-
 # This dictionary is only a source of suggestions. Some are intentionally broad.
 # A human must decide which have the same meaning for the app.
 ALTERNATIVES = (
@@ -39,6 +28,16 @@ NOUNS = {
     "the latest take": ("the newest version", "the final cut"),
     "the animation task": ("the animation assignment",),
 }
+
+
+def source() -> list[tuple[str, str]]:
+    return list(
+        dict.fromkeys(
+            entry
+            for file in (OLD / "wording.feature", DIR / "examples.feature")
+            for entry in examples(file.read_text(encoding="utf-8"))
+        )
+    )
 
 
 def suggestions(authored: list[tuple[str, str]]) -> list[tuple[str, str]]:

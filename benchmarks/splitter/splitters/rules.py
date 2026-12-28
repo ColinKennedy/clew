@@ -320,6 +320,24 @@ _VAGUE_REST = frozenset(
 )
 _ID_RE = re.compile(r"^(?:sh\d+|[A-Za-z]+_[A-Za-z0-9_]+|[A-Z]{3,}|\w*\d\w*)$")
 
+_TAIL = [
+    ("please",),
+    ("for", "me"),
+    ("real", "quick"),
+    ("um",),
+    ("uh",),
+    ("instead",),
+    ("then",),
+    ("and",),
+    ("also",),
+    ("next",),
+    ("quickly",),
+    ("ok",),
+    ("okay",),
+    ("thanks",),
+    ("thank", "you"),
+]
+
 
 class _Tok:
     __slots__ = ("end", "low", "start", "text")
@@ -508,25 +526,6 @@ def _unbalanced(toks: list[_Tok], idx: list[int]) -> bool:
 def _skip_edge_list(toks: list[_Tok], idx: list[int]) -> int:
     sub = [toks[i] for i in idx]
     return _skip_edge(sub, 0, len(sub))
-
-
-_TAIL = [
-    ("please",),
-    ("for", "me"),
-    ("real", "quick"),
-    ("um",),
-    ("uh",),
-    ("instead",),
-    ("then",),
-    ("and",),
-    ("also",),
-    ("next",),
-    ("quickly",),
-    ("ok",),
-    ("okay",),
-    ("thanks",),
-    ("thank", "you"),
-]
 
 
 def _tail_edge(toks: list[_Tok], idx: list[int]) -> int:

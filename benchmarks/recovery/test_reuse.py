@@ -65,29 +65,6 @@ RESULTS = {
 }
 
 
-def load(preset: str, result: str) -> LoadResult:
-    """Use real vocabulary rules, including a host that can link an attempt to a job."""
-    vocabulary = default_vocabulary()
-    vocabulary.define("a job exists", "job()")
-    vocabulary.define('submission "{id}" exists', "submitted(attempt={id})")
-    vocabulary.define(
-        'job for "{shot}" "{frames}" "{preset}" exists',
-        "render(shot={shot}, frames={frames}, preset={preset})",
-    )
-    return check_scenario_text(
-        FEATURE.format(preset=PRESETS[preset], result=result),
-        LAYOUT,
-        vocabulary=vocabulary,
-        require_version=True,
-    )
-
-
-def scenario_for(preset: str, result: str) -> Scenario:
-    loaded = load(preset, RESULTS[result])
-    assert loaded.scenario, loaded.diagnostics
-    return loaded.scenario
-
-
 class MutableExecutor(Protocol):
     execute: Callable[[Step], None]
 
@@ -118,6 +95,56 @@ class RenderDriver:
         else:
             assert "submit" == step.id
             self.submissions.append(self.current.copy())
+
+
+class RepeatDecision:
+    """Isolated policy model for a previously attempted action, independent of QML."""
+
+    def __init__(self, known: bool, protected: bool, wording: bool, bound: bool) -> None:
+        self.question: str | None = None
+        self.writes = 0
+        self.status = "paused"
+        if not known:
+            self.question = "unknown"
+        elif protected:
+            self.question = "custom" if wording and bound else "generic"
+
+    def handle(self, event: str, linked: bool, blocked: bool) -> None:
+        """Only a current confirmation may authorize one new attempt."""
+        if self.status != "paused" or event in {"review", "stale"}:
+            return
+        if event == "no":
+            self.status = "declined"
+        elif linked:
+            self.status = "reused"
+        elif blocked:
+            self.status = "blocked"
+        elif (event == "yes" and self.question) or (event == "next" and not self.question):
+            self.writes += 1
+            self.status = "attempted"
+
+
+def load(preset: str, result: str) -> LoadResult:
+    """Use real vocabulary rules, including a host that can link an attempt to a job."""
+    vocabulary = default_vocabulary()
+    vocabulary.define("a job exists", "job()")
+    vocabulary.define('submission "{id}" exists', "submitted(attempt={id})")
+    vocabulary.define(
+        'job for "{shot}" "{frames}" "{preset}" exists',
+        "render(shot={shot}, frames={frames}, preset={preset})",
+    )
+    return check_scenario_text(
+        FEATURE.format(preset=PRESETS[preset], result=result),
+        LAYOUT,
+        vocabulary=vocabulary,
+        require_version=True,
+    )
+
+
+def scenario_for(preset: str, result: str) -> Scenario:
+    loaded = load(preset, RESULTS[result])
+    assert loaded.scenario, loaded.diagnostics
+    return loaded.scenario
 
 
 def start(
@@ -390,33 +417,6 @@ def test_result_then_is_not_always_a_new_output() -> None:
     assert {"preset": "<preset>"} == next(iter(configure.results_in)).kwargs
     assert configure.action is not None
     assert "<preset>" in configure.action
-
-
-class RepeatDecision:
-    """Isolated policy model for a previously attempted action, independent of QML."""
-
-    def __init__(self, known: bool, protected: bool, wording: bool, bound: bool) -> None:
-        self.question: str | None = None
-        self.writes = 0
-        self.status = "paused"
-        if not known:
-            self.question = "unknown"
-        elif protected:
-            self.question = "custom" if wording and bound else "generic"
-
-    def handle(self, event: str, linked: bool, blocked: bool) -> None:
-        """Only a current confirmation may authorize one new attempt."""
-        if self.status != "paused" or event in {"review", "stale"}:
-            return
-        if event == "no":
-            self.status = "declined"
-        elif linked:
-            self.status = "reused"
-        elif blocked:
-            self.status = "blocked"
-        elif (event == "yes" and self.question) or (event == "next" and not self.question):
-            self.writes += 1
-            self.status = "attempted"
 
 
 def test_confirmation_sequences() -> None:

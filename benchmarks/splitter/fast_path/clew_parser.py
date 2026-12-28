@@ -12,13 +12,6 @@ from ..spelling.fixer import get_fixer
 from ..spelling.lang_en import ENGLISH
 
 
-def _real_word() -> object:
-    try:
-        return get_fixer().is_real
-    except Exception:
-        return None
-
-
 class RulesParser:
     def __init__(self) -> None:
         self.is_real_word = _real_word()
@@ -51,3 +44,10 @@ class RulesParser:
 
     def is_determiner(self, word: str) -> bool:
         return word in ENGLISH.determiners
+
+
+def _real_word() -> object:
+    try:
+        return get_fixer().is_real
+    except Exception:
+        return None

@@ -63,6 +63,25 @@ from ._core import (
 from ._params import FLEX
 from .ngram import NGram
 
+# ------------------------------------------------------------------------------ the two gates
+
+_is_modifier = lru_cache(maxsize=None)(_is_modifier_word)
+
+
+class Flex(NGram):
+    name = "flex"
+    DEFAULTS: ClassVar[dict[str, object]] = dict(FLEX)
+
+    def pick(self, intent: str) -> Pick:
+        out = run_flex(self.core, intent, self._cands(intent), self.p)
+        out.ms = self.core.feat(intent).ms
+        return out
+
+
+# Stays here because it needs Flex at import.
+Matcher_ = Flex  # colint: ignore[STY-004]
+
+
 # ------------------------------------------------------------------------------ step facts
 
 
@@ -153,11 +172,6 @@ def with_id_candidates(
         (s, 0.0) for s in core.steps if s.ref not in have and id_relation(core, ids, s) == "hit"
     ]
     return out
-
-
-# ------------------------------------------------------------------------------ the two gates
-
-_is_modifier = lru_cache(maxsize=None)(_is_modifier_word)
 
 
 def object_fit(
@@ -261,16 +275,3 @@ def run_flex(core: Core, intent: str, cands: list[tuple[StepInfo, float]], p: Pa
     if 1 in best:
         return Pick(best[1][1], "ask: verb not close, object fits", ask=True)
     return Pick(None, why)
-
-
-class Flex(NGram):
-    name = "flex"
-    DEFAULTS: ClassVar[dict[str, object]] = dict(FLEX)
-
-    def pick(self, intent: str) -> Pick:
-        out = run_flex(self.core, intent, self._cands(intent), self.p)
-        out.ms = self.core.feat(intent).ms
-        return out
-
-
-Matcher_ = Flex

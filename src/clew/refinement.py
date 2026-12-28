@@ -27,151 +27,6 @@ _Files = dict[str, _Pair]
 Edits = Mapping[str, tuple[str, str] | list[str] | None]
 
 
-def _object(value: object) -> dict[str, object]:
-    if not isinstance(value, dict):
-        raise ValueError("expected a JSON object")
-    return cast(dict[str, object], value)
-
-
-def _command(settings: Mapping[str, object], key: str) -> list[str]:
-    value = settings.get(key, [])
-    if not isinstance(value, list) or not all(isinstance(arg, str) for arg in value):
-        raise ValueError(f"{key} must be an argv list")
-    return list(value)
-
-
-def _path(root: Path, relative: str) -> Path:
-    name = PurePosixPath(relative)
-    if not name.parts or name.is_absolute() or ".." in name.parts or ":" in relative or (
-        "\\" in relative or name.as_posix() != relative
-    ):
-        raise ValueError(f"expected a relative POSIX path, got {relative!r}")
-    path = root / name
-    if not path.resolve().is_relative_to(root):
-        raise ValueError(f"path escapes {root}: {relative}")
-    return path
-
-
-def _paths(root: Path, key: str) -> tuple[Path, Path]:
-    return _path(root, key + ".feature"), _path(root, key + LAYOUT_SUFFIX)
-
-
-@traced("clew.refinement.read_inventory")
-def _inventory(root: Path) -> _Files:
-    if not root.is_dir():
-        raise ValueError(f"scenario directory does not exist: {root}")
-    features, orphans = find_scenarios(root)
-    if orphans:
-        raise ValueError("\n".join(map(str, orphans)))
-    files: _Files = {}
-    for feature in features:
-        key = feature.relative_to(root).with_suffix("").as_posix()
-        feature_path, layout_path = _paths(root, key)
-        files[key] = feature_path.read_bytes(), layout_path.read_bytes()
-    return files
-
-
-@traced("clew.refinement.write_pair")
-def _write_pair(root: Path, key: str, pair: _Pair | None) -> None:
-    for index, path in enumerate(_paths(root, key)):
-        if not pair:
-            path.unlink(missing_ok=True)
-        else:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(pair[index])
-
-
-def _attempts(rows: object) -> dict[str, dict[str, object]]:
-    if not isinstance(rows, list):
-        raise ValueError("evaluator must return an array of evaluation results")
-    attempts = {}
-    for value in rows:
-        row = _object(value)
-        if not isinstance(row.get("case"), str) or not isinstance(row.get("expected"), list):
-            raise ValueError("evaluator rows require case and expected route")
-        label = dict(_object(row.get("label", {})))
-        label.pop("tag", None)
-        identity = json.dumps(
-            [*(row.get(key) for key in ("case", "repeat", "guidance", "level")), label],
-            sort_keys=True,
-        )
-        if identity in attempts:
-            raise ValueError(f"duplicate evaluator attempt: {identity}")
-        attempts[identity] = row
-    return attempts
-
-
-def _tag(tag: str | None) -> str | None:
-    if tag is None:  # colint: ignore[API-006] - "" is not None
-        return None
-    if not tag.strip():
-        raise ValueError("run tag cannot be blank")
-    return tag.strip()
-
-
-def _comparison(baseline: object, candidate: object) -> dict[str, object]:
-    before, after = _attempts(baseline), _attempts(candidate)
-    coverage = {
-        "missing": [row["case"] for key, row in before.items() if key not in after],
-        "added": [row["case"] for key, row in after.items() if key not in before],
-    }
-    changes = []
-    improved = regressions = unsupported_before = unsupported_after = 0
-    for identity, old in before.items():
-        if (new := after.get(identity)) is None:
-            continue
-        if old["expected"] != new["expected"] or old.get("holdout") != new.get("holdout"):
-            raise ValueError(f"evaluator changed the expected route or holdout: {old['case']}")
-        old_reference = _object(old.get("reference", {}))
-        new_reference = _object(new.get("reference", {}))
-        if old_reference and new_reference and any(
-            old_reference.get(key) != new_reference.get(key) for key in ("request", "end", "reject")
-        ):
-            raise ValueError(f"evaluator changed the request or expected outcome: {old['case']}")
-        old_record, new_record = _object(old.get("record", {})), _object(new.get("record", {}))
-        if "start" in old_record and "start" in new_record and (
-            old_record["start"] != new_record["start"]
-        ):
-            raise ValueError(f"evaluator changed the starting state: {old['case']}")
-        old_grade = _object(old.get("grade", {}))
-        new_grade = _object(new.get("grade", {}))
-        if old_grade.get("threshold") != new_grade.get("threshold"):
-            raise ValueError(f"evaluator changed the route threshold: {old['case']}")
-        rejected = old_reference.get("reject") is True
-        old_unexpected = rejected and bool(
-            set(cast(list[str], old.get("actual", []))) - {"GAP"}
-            or old_grade.get("off_route_events")
-        )
-        new_unexpected = rejected and bool(
-            set(cast(list[str], new.get("actual", []))) - {"GAP"}
-            or new_grade.get("off_route_events")
-        )
-        unsupported_before += old_unexpected
-        unsupported_after += new_unexpected
-        improved += (
-            old_grade.get("end_state_ok") is not True and new_grade.get("end_state_ok") is True
-        )
-        regressions += (
-            (old_grade.get("end_state_ok") is True and new_grade.get("end_state_ok") is not True)
-            or (old_grade.get("passed") is True and new_grade.get("passed") is not True)
-            or (new_unexpected and not old_unexpected)
-        )
-        changes.append({
-            "case": old["case"], "holdout": old.get("holdout", False),
-            "expected": old["expected"], "before": old_grade, "after": new_grade,
-            "actual": new.get("actual"), "error": new.get("error"),
-            "unexpected_action_on_rejected_case": new_unexpected,
-        })
-    return {
-        "improved_outcomes": improved, "regressions": regressions,
-        "recommended": improved > 0 and regressions == 0 and not any(coverage.values()),
-        "cases": changes, "coverage": coverage,
-        "rejected_cases_with_unexpected_actions": {
-            "before": unsupported_before, "after": unsupported_after,
-        },
-    }
-
-
 class Refinement:
     """One project and evaluator with immutable baseline and candidate artifacts."""
 
@@ -664,3 +519,148 @@ class Refinement:
                 raise
             state_change("refinement.applied", None, run_id)
             return {"run_id": run_id, "applied": changed}
+
+
+def _object(value: object) -> dict[str, object]:
+    if not isinstance(value, dict):
+        raise ValueError("expected a JSON object")
+    return cast(dict[str, object], value)
+
+
+def _command(settings: Mapping[str, object], key: str) -> list[str]:
+    value = settings.get(key, [])
+    if not isinstance(value, list) or not all(isinstance(arg, str) for arg in value):
+        raise ValueError(f"{key} must be an argv list")
+    return list(value)
+
+
+def _path(root: Path, relative: str) -> Path:
+    name = PurePosixPath(relative)
+    if not name.parts or name.is_absolute() or ".." in name.parts or ":" in relative or (
+        "\\" in relative or name.as_posix() != relative
+    ):
+        raise ValueError(f"expected a relative POSIX path, got {relative!r}")
+    path = root / name
+    if not path.resolve().is_relative_to(root):
+        raise ValueError(f"path escapes {root}: {relative}")
+    return path
+
+
+def _paths(root: Path, key: str) -> tuple[Path, Path]:
+    return _path(root, key + ".feature"), _path(root, key + LAYOUT_SUFFIX)
+
+
+@traced("clew.refinement.read_inventory")
+def _inventory(root: Path) -> _Files:
+    if not root.is_dir():
+        raise ValueError(f"scenario directory does not exist: {root}")
+    features, orphans = find_scenarios(root)
+    if orphans:
+        raise ValueError("\n".join(map(str, orphans)))
+    files: _Files = {}
+    for feature in features:
+        key = feature.relative_to(root).with_suffix("").as_posix()
+        feature_path, layout_path = _paths(root, key)
+        files[key] = feature_path.read_bytes(), layout_path.read_bytes()
+    return files
+
+
+@traced("clew.refinement.write_pair")
+def _write_pair(root: Path, key: str, pair: _Pair | None) -> None:
+    for index, path in enumerate(_paths(root, key)):
+        if not pair:
+            path.unlink(missing_ok=True)
+        else:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(pair[index])
+
+
+def _attempts(rows: object) -> dict[str, dict[str, object]]:
+    if not isinstance(rows, list):
+        raise ValueError("evaluator must return an array of evaluation results")
+    attempts = {}
+    for value in rows:
+        row = _object(value)
+        if not isinstance(row.get("case"), str) or not isinstance(row.get("expected"), list):
+            raise ValueError("evaluator rows require case and expected route")
+        label = dict(_object(row.get("label", {})))
+        label.pop("tag", None)
+        identity = json.dumps(
+            [*(row.get(key) for key in ("case", "repeat", "guidance", "level")), label],
+            sort_keys=True,
+        )
+        if identity in attempts:
+            raise ValueError(f"duplicate evaluator attempt: {identity}")
+        attempts[identity] = row
+    return attempts
+
+
+def _tag(tag: str | None) -> str | None:
+    if tag is None:  # colint: ignore[API-006] - "" is not None
+        return None
+    if not tag.strip():
+        raise ValueError("run tag cannot be blank")
+    return tag.strip()
+
+
+def _comparison(baseline: object, candidate: object) -> dict[str, object]:
+    before, after = _attempts(baseline), _attempts(candidate)
+    coverage = {
+        "missing": [row["case"] for key, row in before.items() if key not in after],
+        "added": [row["case"] for key, row in after.items() if key not in before],
+    }
+    changes = []
+    improved = regressions = unsupported_before = unsupported_after = 0
+    for identity, old in before.items():
+        if (new := after.get(identity)) is None:
+            continue
+        if old["expected"] != new["expected"] or old.get("holdout") != new.get("holdout"):
+            raise ValueError(f"evaluator changed the expected route or holdout: {old['case']}")
+        old_reference = _object(old.get("reference", {}))
+        new_reference = _object(new.get("reference", {}))
+        if old_reference and new_reference and any(
+            old_reference.get(key) != new_reference.get(key) for key in ("request", "end", "reject")
+        ):
+            raise ValueError(f"evaluator changed the request or expected outcome: {old['case']}")
+        old_record, new_record = _object(old.get("record", {})), _object(new.get("record", {}))
+        if "start" in old_record and "start" in new_record and (
+            old_record["start"] != new_record["start"]
+        ):
+            raise ValueError(f"evaluator changed the starting state: {old['case']}")
+        old_grade = _object(old.get("grade", {}))
+        new_grade = _object(new.get("grade", {}))
+        if old_grade.get("threshold") != new_grade.get("threshold"):
+            raise ValueError(f"evaluator changed the route threshold: {old['case']}")
+        rejected = old_reference.get("reject") is True
+        old_unexpected = rejected and bool(
+            set(cast(list[str], old.get("actual", []))) - {"GAP"}
+            or old_grade.get("off_route_events")
+        )
+        new_unexpected = rejected and bool(
+            set(cast(list[str], new.get("actual", []))) - {"GAP"}
+            or new_grade.get("off_route_events")
+        )
+        unsupported_before += old_unexpected
+        unsupported_after += new_unexpected
+        improved += (
+            old_grade.get("end_state_ok") is not True and new_grade.get("end_state_ok") is True
+        )
+        regressions += (
+            (old_grade.get("end_state_ok") is True and new_grade.get("end_state_ok") is not True)
+            or (old_grade.get("passed") is True and new_grade.get("passed") is not True)
+            or (new_unexpected and not old_unexpected)
+        )
+        changes.append({
+            "case": old["case"], "holdout": old.get("holdout", False),
+            "expected": old["expected"], "before": old_grade, "after": new_grade,
+            "actual": new.get("actual"), "error": new.get("error"),
+            "unexpected_action_on_rejected_case": new_unexpected,
+        })
+    return {
+        "improved_outcomes": improved, "regressions": regressions,
+        "recommended": improved > 0 and regressions == 0 and not any(coverage.values()),
+        "cases": changes, "coverage": coverage,
+        "rejected_cases_with_unexpected_actions": {
+            "before": unsupported_before, "after": unsupported_after,
+        },
+    }

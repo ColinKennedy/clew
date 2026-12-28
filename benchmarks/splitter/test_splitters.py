@@ -4,7 +4,9 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from benchmarks.splitter.cases import Case
-    from benchmarks.splitter.simplify_gold import Simple
+    from benchmarks.splitter.simplify_gold_builders import (
+        Simple,
+    )
 
 import random
 import re

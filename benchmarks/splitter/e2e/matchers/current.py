@@ -23,4 +23,5 @@ class Current(Matcher):
         return Pick(step.ref, f"strength {strength:.2f}", f.ms)
 
 
-Matcher_ = Current
+# Stays here because it needs Current at import.
+Matcher_ = Current  # colint: ignore[STY-004]

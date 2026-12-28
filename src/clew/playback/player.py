@@ -81,6 +81,8 @@ _AUTOPLAY_INTERVAL = 2.0
 
 _QUIET = frozenset({EventKind.RAN, EventKind.SKIPPED, EventKind.GAP_FILLED, EventKind.DONE})
 
+StepStatus = Literal["pending", "animating", "done", "skipped", "adapted", "error"]
+
 
 class Status(enum.StrEnum):
     IDLE = "idle"
@@ -91,9 +93,6 @@ class Status(enum.StrEnum):
     ASKING = "asking"
     DONE = "done"
     ERROR = "error"
-
-
-StepStatus = Literal["pending", "animating", "done", "skipped", "adapted", "error"]
 
 
 class AutoplayCommand(TypedDict):

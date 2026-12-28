@@ -34,11 +34,6 @@ SCENARIO = Scenario(
 )
 
 
-@pytest.fixture(autouse=True)
-def short_grace(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(handoff, "_GRACE", 0.05)
-
-
 class Host:
     """Every plugin in one object. ``during`` runs inside the one called ``where``."""
 
@@ -71,6 +66,11 @@ class Host:
     def fill(self, facts: object, intent: str, pins: object) -> GapFillResult:
         self._hook("fill")
         return GapFillResult(True)
+
+
+@pytest.fixture(autouse=True)
+def short_grace(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(handoff, "_GRACE", 0.05)
 
 
 def make_session(host: Host) -> Session:

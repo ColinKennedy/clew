@@ -26,41 +26,6 @@ FILE_SELECTED = Fact.of("selected", file="Budget")
 OPENED = Fact.of("opened", file="Budget")
 
 
-def demo_scenarios() -> list[Scenario]:
-    pick = Step(
-        "pick",
-        results_in=frozenset({FILE_SELECTED}),
-        action="Select Budget in the file list",
-        action_target=Target.parse("file_list"),
-    )
-    open_ = Step(
-        "open",
-        requires=frozenset({FILE_SELECTED}),
-        results_in=frozenset({OPENED}),
-        action="Open the version history",
-        action_target=Target.parse("file_detail"),
-    )
-    note = Step(
-        "note",
-        requires=frozenset({OPENED}),
-        results_in=frozenset({Fact.of("noted", file="Budget")}),
-        action="Type a note",
-        action_target=Target.parse("notes"),
-    )
-    approve = Step(
-        "approve",
-        requires=frozenset({OPENED}),
-        results_in=frozenset({Fact.of("approved", file="Budget")}),
-        action="Approve the version",
-        action_target=Target.parse("notes"),
-    )
-    start = frozenset({"file_list", "file_detail", "notes"})
-    return [
-        Scenario("Open a file", (pick, open_, note), start=start),
-        Scenario("Review a version", (pick, open_, approve), start=start),
-    ]
-
-
 class DemoDriver:
     """In-memory driver: applies each step's results to an ``ObservedState``."""
 
@@ -111,6 +76,41 @@ class DemoHost:
             raise TypeError(f"The checkpoint must be a tuple, not {type(token).__name__}.")
         self._driver.state, count = token
         del self._driver.executed[count:]
+
+
+def demo_scenarios() -> list[Scenario]:
+    pick = Step(
+        "pick",
+        results_in=frozenset({FILE_SELECTED}),
+        action="Select Budget in the file list",
+        action_target=Target.parse("file_list"),
+    )
+    open_ = Step(
+        "open",
+        requires=frozenset({FILE_SELECTED}),
+        results_in=frozenset({OPENED}),
+        action="Open the version history",
+        action_target=Target.parse("file_detail"),
+    )
+    note = Step(
+        "note",
+        requires=frozenset({OPENED}),
+        results_in=frozenset({Fact.of("noted", file="Budget")}),
+        action="Type a note",
+        action_target=Target.parse("notes"),
+    )
+    approve = Step(
+        "approve",
+        requires=frozenset({OPENED}),
+        results_in=frozenset({Fact.of("approved", file="Budget")}),
+        action="Approve the version",
+        action_target=Target.parse("notes"),
+    )
+    start = frozenset({"file_list", "file_detail", "notes"})
+    return [
+        Scenario("Open a file", (pick, open_, note), start=start),
+        Scenario("Review a version", (pick, open_, approve), start=start),
+    ]
 
 
 def main() -> None:

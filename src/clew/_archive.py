@@ -48,91 +48,8 @@ _TYPES = (
 _ENUMS = (StepKind, StepRole, StepProgress, PinScope, WidgetChangeKind)
 
 
-def _pack(value: object) -> object:
-    """Distinguish user mappings, immutable collections and data classes in JSON."""
-    if isinstance(value, StrEnum):
-        return {"enum": type(value).__name__, "value": value.value}
-    if isinstance(value, TrackerState):
-        return {"tracker": value.to_dict()}
-    if is_dataclass(value) and not isinstance(value, type) and type(value) in _TYPES:
-        return {
-            "type": type(value).__name__,
-            "fields": {
-                field.name: _pack(getattr(value, field.name))
-                for field in fields(value)
-                if field.init and field.name != "trace"
-            },
-        }
-    if isinstance(value, Mapping):
-        return {"entries": [[_pack(k), _pack(v)] for k, v in value.items()]}
-    if isinstance(value, frozenset | set):
-        return {"set": [_pack(v) for v in sorted(value, key=str)]}
-    if isinstance(value, tuple):
-        return [_pack(v) for v in value]
-    if value is None or isinstance(value, str | int | float):
-        return value
-    raise TypeError(f"Unsupported plan data {type(value).__name__}")
-
-
 class _Constructor(Protocol):
     def __call__(self, **fields: object) -> object: ...
-
-
-def _unpack(value: object) -> object:
-    if isinstance(value, list):
-        return tuple(_unpack(v) for v in value)
-    if not isinstance(value, dict):
-        return value
-    if "tracker" in value:
-        return TrackerState.from_dict(value["tracker"])
-    if "entries" in value:
-        return {_unpack(k): _unpack(v) for k, v in value["entries"]}
-    if "set" in value:
-        return frozenset(_unpack(v) for v in value["set"])
-    for enum in _ENUMS:
-        if value.get("enum") == enum.__name__:
-            return enum(value["value"])
-    for constructor in _TYPES:
-        if value.get("type") == constructor.__name__:
-            args = {k: _unpack(v) for k, v in value["fields"].items()}
-            return cast(_Constructor, constructor)(**args)
-    raise ValueError("Unsupported record in saved conversation.")
-
-
-def _now() -> str:
-    return datetime.now(UTC).isoformat()
-
-
-def _views(session: Session) -> dict[str, object]:
-    views = session.views
-    return {
-        "runs": _pack(views._runs.handles if views._runs else {}),
-        "previews": {
-            str(i): views._previews.handles[key]
-            for i, key in enumerate(preview_keys(views._steps()))
-            if views._previews and key in views._previews.handles
-        },
-    }
-
-
-def _restore_views(session: Session, saved: dict[str, object]) -> None:
-    views = session.views
-    if views._runs:
-        views._runs.handles = cast(dict[int, str], _unpack(saved["runs"]))
-    if views._previews:
-        steps = views._steps()
-        keys = preview_keys(steps)
-        for number, handle in cast(dict[str, str], saved["previews"]).items():
-            key = keys[int(number)]
-            views._preview_refs[key] = steps[int(number)]
-            views._previews.handles[key] = handle
-
-
-def _compatible(version: object) -> bool:
-    if not isinstance(version, str):
-        return False
-    parts = version.split(".")
-    return len(parts) == 3 and parts[0] == "1" and all(p.isdecimal() for p in parts)
 
 
 class Journal:
@@ -320,3 +237,86 @@ class Journal:
         self.current = current
         self.uncertain = pending is not None
         self.blocked = False
+
+
+def _pack(value: object) -> object:
+    """Distinguish user mappings, immutable collections and data classes in JSON."""
+    if isinstance(value, StrEnum):
+        return {"enum": type(value).__name__, "value": value.value}
+    if isinstance(value, TrackerState):
+        return {"tracker": value.to_dict()}
+    if is_dataclass(value) and not isinstance(value, type) and type(value) in _TYPES:
+        return {
+            "type": type(value).__name__,
+            "fields": {
+                field.name: _pack(getattr(value, field.name))
+                for field in fields(value)
+                if field.init and field.name != "trace"
+            },
+        }
+    if isinstance(value, Mapping):
+        return {"entries": [[_pack(k), _pack(v)] for k, v in value.items()]}
+    if isinstance(value, frozenset | set):
+        return {"set": [_pack(v) for v in sorted(value, key=str)]}
+    if isinstance(value, tuple):
+        return [_pack(v) for v in value]
+    if value is None or isinstance(value, str | int | float):
+        return value
+    raise TypeError(f"Unsupported plan data {type(value).__name__}")
+
+
+def _unpack(value: object) -> object:
+    if isinstance(value, list):
+        return tuple(_unpack(v) for v in value)
+    if not isinstance(value, dict):
+        return value
+    if "tracker" in value:
+        return TrackerState.from_dict(value["tracker"])
+    if "entries" in value:
+        return {_unpack(k): _unpack(v) for k, v in value["entries"]}
+    if "set" in value:
+        return frozenset(_unpack(v) for v in value["set"])
+    for enum in _ENUMS:
+        if value.get("enum") == enum.__name__:
+            return enum(value["value"])
+    for constructor in _TYPES:
+        if value.get("type") == constructor.__name__:
+            args = {k: _unpack(v) for k, v in value["fields"].items()}
+            return cast(_Constructor, constructor)(**args)
+    raise ValueError("Unsupported record in saved conversation.")
+
+
+def _now() -> str:
+    return datetime.now(UTC).isoformat()
+
+
+def _views(session: Session) -> dict[str, object]:
+    views = session.views
+    return {
+        "runs": _pack(views._runs.handles if views._runs else {}),
+        "previews": {
+            str(i): views._previews.handles[key]
+            for i, key in enumerate(preview_keys(views._steps()))
+            if views._previews and key in views._previews.handles
+        },
+    }
+
+
+def _restore_views(session: Session, saved: dict[str, object]) -> None:
+    views = session.views
+    if views._runs:
+        views._runs.handles = cast(dict[int, str], _unpack(saved["runs"]))
+    if views._previews:
+        steps = views._steps()
+        keys = preview_keys(steps)
+        for number, handle in cast(dict[str, str], saved["previews"]).items():
+            key = keys[int(number)]
+            views._preview_refs[key] = steps[int(number)]
+            views._previews.handles[key] = handle
+
+
+def _compatible(version: object) -> bool:
+    if not isinstance(version, str):
+        return False
+    parts = version.split(".")
+    return len(parts) == 3 and parts[0] == "1" and all(p.isdecimal() for p in parts)

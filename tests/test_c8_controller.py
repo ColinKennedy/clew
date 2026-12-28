@@ -6,11 +6,6 @@ from clew.playback import CUE_COLORS, OverlayController, OverlayView, Player
 from fakes_playback import FakeHost, demo_scenario
 
 
-def make() -> tuple[FakeHost, OverlayController]:
-    host = FakeHost()
-    return host, OverlayController(Player(host))
-
-
 class MinimalWidget:
     """A bring-your-own widget: no toolkit, only the controller's actions and view."""
 
@@ -34,6 +29,11 @@ class MinimalWidget:
 
     def click_row(self, index: int) -> None:
         self.controller.jump_to_step(index)
+
+
+def make() -> tuple[FakeHost, OverlayController]:
+    host = FakeHost()
+    return host, OverlayController(Player(host))
 
 
 def test_view_before_loading_a_scenario() -> None:

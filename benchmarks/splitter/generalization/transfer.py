@@ -61,6 +61,41 @@ class TransferReport(TypedDict):
     entries: dict[str, int]
 
 
+class Display:
+    def __init__(self, feature: str, flags: set[str]) -> None:
+        self.flags = flags
+        self.reads = dict(read_only(feature))
+        authored = list(examples(feature))
+        self.steps = {s for s, _ in authored}
+        pairs = list(authored)
+        if COMBINE in flags:
+            pairs.extend((e.step, e.result) for e in infer(authored, self.steps))
+        if ASK in flags:
+            pairs.extend(questions(self.reads, authored))
+        self.entries = unique(pairs)
+
+    def match(self, request: str) -> str | None:
+        key = words(request)
+        if key in self.entries:
+            return self.entries[key]
+        if TRIM in self.flags:
+            key = words(pad_trim(request))
+            if key in self.entries:
+                return self.entries[key]
+        if VOCAB in self.flags:
+            found = set()
+            for phrase, allowed in alternatives(key):
+                step = self.entries.get(phrase)
+                if step and (
+                    (step in self.reads and allowed == READ)
+                    or (step not in self.reads and PLAY in allowed)
+                ):
+                    found.add(step)
+            if len(found) == 1:
+                return next(iter(found))
+        return None
+
+
 def read_only(feature: str) -> Iterator[tuple[str, str]]:
     step = ""
     for line in feature.splitlines():
@@ -114,41 +149,6 @@ def questions(
         yield step, "what will " + field + " be like"
         yield step, "what is " + field + " like"
         yield step, "what's " + field + " like"
-
-
-class Display:
-    def __init__(self, feature: str, flags: set[str]) -> None:
-        self.flags = flags
-        self.reads = dict(read_only(feature))
-        authored = list(examples(feature))
-        self.steps = {s for s, _ in authored}
-        pairs = list(authored)
-        if COMBINE in flags:
-            pairs.extend((e.step, e.result) for e in infer(authored, self.steps))
-        if ASK in flags:
-            pairs.extend(questions(self.reads, authored))
-        self.entries = unique(pairs)
-
-    def match(self, request: str) -> str | None:
-        key = words(request)
-        if key in self.entries:
-            return self.entries[key]
-        if TRIM in self.flags:
-            key = words(pad_trim(request))
-            if key in self.entries:
-                return self.entries[key]
-        if VOCAB in self.flags:
-            found = set()
-            for phrase, allowed in alternatives(key):
-                step = self.entries.get(phrase)
-                if step and (
-                    (step in self.reads and allowed == READ)
-                    or (step not in self.reads and PLAY in allowed)
-                ):
-                    found.add(step)
-            if len(found) == 1:
-                return next(iter(found))
-        return None
 
 
 def test_partition(path: Path) -> list[MassiveCase]:

@@ -48,16 +48,6 @@ EXPERIMENTAL_CATEGORIES = (
 )
 
 
-def _nonnegative(key: str, value: object) -> None:
-    if (
-        not isinstance(value, int | float)
-        or isinstance(value, bool)
-        or value < 0
-        or not math.isfinite(value)
-    ):
-        raise ValueError(f"{key} must be a finite non-negative number")
-
-
 class Fusion(enum.StrEnum):
     """How per-factor scores are combined into one candidate score.
 
@@ -206,7 +196,18 @@ class RankingConfigData(TypedDict):
     refused_requests: list[str]
 
 
-@dataclass(frozen=True)
+def _nonnegative(key: str, value: object) -> None:
+    if (
+        not isinstance(value, int | float)
+        or isinstance(value, bool)
+        or value < 0
+        or not math.isfinite(value)
+    ):
+        raise ValueError(f"{key} must be a finite non-negative number")
+
+
+# Stays here because it needs _nonnegative at import.
+@dataclass(frozen=True)  # colint: ignore[STY-004]
 class RankingConfig:
     """Every knob of retrieval, ranking and path search. Defaults are starting points for C7."""
 

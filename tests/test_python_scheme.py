@@ -26,14 +26,6 @@ Feature: Open a shot
       \"\"\"
 """
 
-
-def _write(root: Path, files: dict[str, str]) -> None:
-    for name, text in files.items():
-        path = root / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
-
-
 WIDGETS = {
     "app/__init__.py": "",
     "app/base.py": "class ListWidget:\n    row = 1\n    _private = 2\n",
@@ -47,6 +39,13 @@ WIDGETS = {
         "    pass\n"
     ),
 }
+
+
+def _write(root: Path, files: dict[str, str]) -> None:
+    for name, text in files.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
 
 
 @pytest.fixture

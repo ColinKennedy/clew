@@ -21,7 +21,8 @@ class _ForkResponse(Protocol):
     def session_id(self) -> str: ...
 
 
-_F = TypeVar("_F", bound=_ForkResponse)
+# Stays here because it needs _ForkResponse at import.
+_F = TypeVar("_F", bound=_ForkResponse)  # colint: ignore[STY-004]
 
 
 class ForkPending(RuntimeError):

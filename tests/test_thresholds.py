@@ -48,6 +48,8 @@ Feature: Requests
     Then reject request
 """
 
+calls: list[tuple[str, str, str]] = []
+
 
 class ProjectWriter(Protocol):
     def __call__(self, **changes: object) -> Path: ...
@@ -57,9 +59,6 @@ class PlanOptions(TypedDict, total=False):
     trace: bool
     ui_preferences: Sequence[str] | None
     matching: Matching
-
-
-calls: list[tuple[str, str, str]] = []
 
 
 class Splitter:
@@ -75,6 +74,12 @@ class Splitter:
         return ["open the notes panel"] if self.who[0] == "eager" else [request]
 
 
+class Reasoner(Splitter):
+    def judge(self, intent: str, candidates: Sequence[Sequence[Step]]) -> list[int]:
+        calls.append((*self.who, intent))
+        return [1, 0]
+
+
 @contextmanager
 def connect(model: str, prompt: str) -> Iterator[Splitter]:
     yield Splitter(model, prompt)
@@ -82,12 +87,6 @@ def connect(model: str, prompt: str) -> Iterator[Splitter]:
 
 def host() -> ThresholdHost:
     return ThresholdHost(connect=connect, judges=False)
-
-
-class Reasoner(Splitter):
-    def judge(self, intent: str, candidates: Sequence[Sequence[Step]]) -> list[int]:
-        calls.append((*self.who, intent))
-        return [1, 0]
 
 
 @contextmanager

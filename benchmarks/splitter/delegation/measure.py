@@ -83,6 +83,15 @@ class ModifiedRow(TypedDict):
     grade: str
 
 
+class SplitRequested(Exception):
+    """Stop at the itemizer boundary, before a model could change the answer."""
+
+
+class SplitProbe:
+    def itemize(self, request: str) -> Never:
+        raise SplitRequested(request)
+
+
 def grade_rewrites(planner: Planner) -> Iterator[RewriteRow]:
     """Count final requested steps on one fixed screen, ignoring prerequisites."""
     base = screen("version")
@@ -170,15 +179,6 @@ def explain_misses(
             row["stop"] = "host declined " + calls[-1][0]
         else:
             row["stop"] = "requirements or route"
-
-
-class SplitRequested(Exception):
-    """Stop at the itemizer boundary, before a model could change the answer."""
-
-
-class SplitProbe:
-    def itemize(self, request: str) -> Never:
-        raise SplitRequested(request)
 
 
 def splitting(planner: Planner, screens: Sequence[ScreenRow]) -> Iterator[SplitRow]:

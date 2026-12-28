@@ -70,6 +70,17 @@ NOTES = Step(
 )
 
 
+class Driver(FakeDriver):
+    def execute(self, step: Step) -> None:
+        super().execute(step)
+        selected = dict(self.state.selection)
+        if step.id == "shot":
+            selected.pop("version", None)
+        for result in step.results_in:
+            selected.update(result.kwargs)
+        self.state = replace(self.state, facts=frozenset(), selection=selected)
+
+
 def planner(
     records: tuple[str, str, str, str]
     | tuple[str, str, str, str, str]
@@ -112,17 +123,6 @@ def planner(
         batch_judge=batch_judge,
         resolve_phrase=check,
     )
-
-
-class Driver(FakeDriver):
-    def execute(self, step: Step) -> None:
-        super().execute(step)
-        selected = dict(self.state.selection)
-        if step.id == "shot":
-            selected.pop("version", None)
-        for result in step.results_in:
-            selected.update(result.kwargs)
-        self.state = replace(self.state, facts=frozenset(), selection=selected)
 
 
 def test_numbered_shots_have_distinct_targets_and_execute_in_order() -> None:

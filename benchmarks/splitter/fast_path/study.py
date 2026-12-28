@@ -42,6 +42,31 @@ DIR = Path(__file__).parent
 METHODS = ["forward", "backward", "always", "fallback", "verify"]
 
 
+class RecordingDriver(Protocol):
+    execute: Callable[[Step], None]
+
+    def observe(self) -> ObservedState: ...
+
+
+class StudyDecision(TypedDict, total=False):
+    plans: list[RoutePlan]
+    runs: list[accuracy.RunResult]
+    stage: str
+    answer: str
+    ms: float
+
+
+class StudyRow(TypedDict):
+    group: str
+    instant_scroll: bool
+    case: str
+    request: str
+    supported: bool
+    expected: tuple[str, ...]
+    startup: float
+    decisions: dict[str, StudyDecision]
+
+
 def cases(*, phrases: bool = False) -> Iterator[tuple[str, Case]]:
     root = HERE
     for name in [
@@ -133,31 +158,6 @@ def replay(
     ]
     skipped = [s.planned.ref for s in state.steps if s.progress is StepProgress.SKIPPED]
     return actual, skipped, state.status is PlanStatus.DONE
-
-
-class RecordingDriver(Protocol):
-    execute: Callable[[Step], None]
-
-    def observe(self) -> ObservedState: ...
-
-
-class StudyDecision(TypedDict, total=False):
-    plans: list[RoutePlan]
-    runs: list[accuracy.RunResult]
-    stage: str
-    answer: str
-    ms: float
-
-
-class StudyRow(TypedDict):
-    group: str
-    instant_scroll: bool
-    case: str
-    request: str
-    supported: bool
-    expected: tuple[str, ...]
-    startup: float
-    decisions: dict[str, StudyDecision]
 
 
 def attempt(

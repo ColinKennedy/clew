@@ -15,41 +15,6 @@ PROJECT = Fact.of("selected", project="ORBIT")
 SHOT = Fact.of("selected", shot="sh0040")
 
 
-def demo_scenario(name: str = "demo") -> Scenario:
-    return Scenario(
-        name,
-        (
-            Step(
-                "pick",
-                results_in=frozenset({PROJECT}),
-                action="Pick the project",
-                action_target=Target.parse("project_picker"),
-            ),
-            Step(
-                "filter",
-                results_in=frozenset({Fact.of("filtered", by="status")}),
-                action="Filter the list",
-                action_target=Target.parse("shot_list/filter"),
-            ),
-            Step(
-                "open",
-                requires=frozenset({PROJECT}),
-                results_in=frozenset({SHOT}),
-                action="Open the shot",
-                action_target=Target.parse("shot_list"),
-                changes=(WidgetChange(SHOW, "shot_detail"),),
-            ),
-            Step(
-                "review",
-                results_in=frozenset({Fact.of("viewed", shot="sh0040")}),
-                action="Review it",
-                action_target=Target.parse("shot_detail"),
-            ),
-        ),
-        start=frozenset({"project_picker", "shot_list", "chat"}),
-    )
-
-
 class FakeAnimation:
     def __init__(self, step: Step) -> None:
         self.step = step
@@ -110,3 +75,38 @@ class FakeHost:
     @property
     def executed(self) -> list[str]:
         return [step.id for step in self.driver.executed]
+
+
+def demo_scenario(name: str = "demo") -> Scenario:
+    return Scenario(
+        name,
+        (
+            Step(
+                "pick",
+                results_in=frozenset({PROJECT}),
+                action="Pick the project",
+                action_target=Target.parse("project_picker"),
+            ),
+            Step(
+                "filter",
+                results_in=frozenset({Fact.of("filtered", by="status")}),
+                action="Filter the list",
+                action_target=Target.parse("shot_list/filter"),
+            ),
+            Step(
+                "open",
+                requires=frozenset({PROJECT}),
+                results_in=frozenset({SHOT}),
+                action="Open the shot",
+                action_target=Target.parse("shot_list"),
+                changes=(WidgetChange(SHOW, "shot_detail"),),
+            ),
+            Step(
+                "review",
+                results_in=frozenset({Fact.of("viewed", shot="sh0040")}),
+                action="Review it",
+                action_target=Target.parse("shot_detail"),
+            ),
+        ),
+        start=frozenset({"project_picker", "shot_list", "chat"}),
+    )

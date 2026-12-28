@@ -28,18 +28,6 @@ class _Module:
     imports: dict[str, str] = field(default_factory=dict)  # local name -> dotted path
 
 
-def _class_attributes(node: ast.ClassDef) -> set[str]:
-    names: set[str] = set()
-    for statement in node.body:
-        if isinstance(statement, ast.Assign):
-            for target in statement.targets:
-                if isinstance(target, ast.Name):
-                    names.add(target.id)
-        elif isinstance(statement, ast.AnnAssign) and isinstance(statement.target, ast.Name):
-            names.add(statement.target.id)
-    return {name for name in names if not name.startswith("_")}
-
-
 class PythonScheme:
     """Checks ``python:`` (or scheme-less dotted) targets against source under a project root."""
 
@@ -219,6 +207,18 @@ class PythonScheme:
     @staticmethod
     def _error(path: str, message: str) -> SchemeDiagnostic:
         return SchemeDiagnostic(path, None, None, "error", message)
+
+
+def _class_attributes(node: ast.ClassDef) -> set[str]:
+    names: set[str] = set()
+    for statement in node.body:
+        if isinstance(statement, ast.Assign):
+            for target in statement.targets:
+                if isinstance(target, ast.Name):
+                    names.add(target.id)
+        elif isinstance(statement, ast.AnnAssign) and isinstance(statement.target, ast.Name):
+            names.add(statement.target.id)
+    return {name for name in names if not name.startswith("_")}
 
 
 def _dotted(node: ast.expr) -> str | None:

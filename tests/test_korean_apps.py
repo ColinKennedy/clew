@@ -19,15 +19,19 @@ from clew.plugins import GapFiller
 from clew.session import Session
 from test_outcome_projects import CASES, PROJECTS, ROOT, Case, Driver
 
+REFUSED = defaultdict(list)
+
 
 def _table(name: str) -> list[list[str]]:
     with (ROOT / name).open(encoding="utf-8", newline="") as file:
         return list(csv.reader(file, delimiter="\t"))
 
 
-REQUESTS = dict(_table("korean.tsv"))
-REFUSED = defaultdict(list)
-for _app, _request in _table("korean-refused.txt"):
+# Stays here because it needs _table at import.
+REQUESTS = dict(_table("korean.tsv"))  # colint: ignore[STY-004]
+
+# Stays here because it needs _table at import.
+for _app, _request in _table("korean-refused.txt"):  # colint: ignore[STY-004]
     REFUSED[_app].append(_request)
 
 

@@ -24,6 +24,8 @@ from .text import SELECTION, make_entries
 
 TRIALS = ("previous", "without_questions", "all", "lean")
 
+_T = TypeVar("_T")
+
 
 def stats(samples: Iterable[float]) -> dict[str, int | float]:
     ordered = sorted(samples)
@@ -34,9 +36,6 @@ def stats(samples: Iterable[float]) -> dict[str, int | float]:
         "median": round(median(ordered), 5),
         "p90": round(ordered[ceil(0.9 * len(ordered)) - 1], 5),
     }
-
-
-_T = TypeVar("_T")
 
 
 @overload

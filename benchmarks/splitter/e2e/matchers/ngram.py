@@ -38,4 +38,5 @@ class NGram(Matcher):
         return out
 
 
-Matcher_ = NGram
+# Stays here because it needs NGram at import.
+Matcher_ = NGram  # colint: ignore[STY-004]

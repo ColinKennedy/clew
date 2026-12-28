@@ -18,20 +18,6 @@ from lemminflect import getLemma
 
 from clew.loader import load_library
 
-
-class Capability(Protocol):
-    action: str
-    phrase: str
-    examples: tuple[tuple[str, str], ...]
-
-    def matches(self, text: str) -> bool: ...
-
-
-class CapabilityStep(Protocol):
-    capability: Capability | None
-    action: str | None
-
-
 try:
     references = cast("Callable[[str], set[str]]", import_module("clew.capabilities").references)
 except ModuleNotFoundError as exc:
@@ -47,16 +33,17 @@ COVERAGE_WORDS = {"and", "then", "please"}
 ACTOR = "the user "
 
 
-def tokens(text: str) -> tuple[str, ...]:
-    return tuple(TOKEN.findall(text.replace("\N{RIGHT SINGLE QUOTATION MARK}", "'")))
+class Capability(Protocol):
+    action: str
+    phrase: str
+    examples: tuple[tuple[str, str], ...]
+
+    def matches(self, text: str) -> bool: ...
 
 
-def normalized(parts: Iterable[str]) -> tuple[str, ...]:
-    return tuple(word.casefold() for word in parts if word.casefold() not in DETERMINERS)
-
-
-def identifier_shape(word: str) -> str | None:
-    return NUMBER.sub("#", word.casefold()) if references(word) else None
+class CapabilityStep(Protocol):
+    capability: Capability | None
+    action: str | None
 
 
 @dataclass(frozen=True)
@@ -97,41 +84,6 @@ class Template:
         return intent
 
 
-def templates(utterance: str, intent: str) -> Iterator[Template]:
-    words = normalized(tokens(utterance))
-    expected = references(intent)
-    if not words or references(utterance) != expected:
-        return
-    ids = tuple((i, word) for i, word in enumerate(words) if word in expected)
-    yield Template(words, intent, ids)
-    # Generalize a free-text payload only when the author explicitly supplied the same payload
-    # in the example and in the canonical intent.
-    prefix, has_about, payload = intent.partition(" about ")
-    suffix = " " + payload
-    if has_about and utterance.casefold().endswith(suffix.casefold()) and len(tokens(payload)) > 1:
-        literal = normalized(tokens(utterance[: -len(suffix)]))
-        if literal and len(literal) < len(words):
-            yield Template(
-                literal,
-                prefix + " about",
-                tuple((i, w) for i, w in ids if i < len(literal)),
-                tail=True,
-            )
-
-
-def action_commands(action: str | None, capability: Capability) -> Iterator[tuple[str, str]]:
-    if not action or not action.casefold().startswith(ACTOR) or "<" in action:
-        return
-    words = tokens(action[len(ACTOR) :])
-    if not words:
-        return
-    for verb in getLemma(words[0], "VERB"):
-        command = " ".join((verb, *words[1:]))
-        canonical = " ".join((capability.action, *words[1:]))
-        if capability.matches(canonical):
-            yield command, canonical
-
-
 class AuthoredRouter:
     def __init__(self, scenarios: Path, *, actions: bool = True, payloads: bool = True) -> None:
         self.entries: defaultdict[str, set[Template]] = defaultdict(set)
@@ -168,6 +120,53 @@ class AuthoredRouter:
         if any(intent is None for intent in intents):
             return None
         return [intent for intent in intents if intent is not None]
+
+
+def tokens(text: str) -> tuple[str, ...]:
+    return tuple(TOKEN.findall(text.replace("\N{RIGHT SINGLE QUOTATION MARK}", "'")))
+
+
+def normalized(parts: Iterable[str]) -> tuple[str, ...]:
+    return tuple(word.casefold() for word in parts if word.casefold() not in DETERMINERS)
+
+
+def identifier_shape(word: str) -> str | None:
+    return NUMBER.sub("#", word.casefold()) if references(word) else None
+
+
+def templates(utterance: str, intent: str) -> Iterator[Template]:
+    words = normalized(tokens(utterance))
+    expected = references(intent)
+    if not words or references(utterance) != expected:
+        return
+    ids = tuple((i, word) for i, word in enumerate(words) if word in expected)
+    yield Template(words, intent, ids)
+    # Generalize a free-text payload only when the author explicitly supplied the same payload
+    # in the example and in the canonical intent.
+    prefix, has_about, payload = intent.partition(" about ")
+    suffix = " " + payload
+    if has_about and utterance.casefold().endswith(suffix.casefold()) and len(tokens(payload)) > 1:
+        literal = normalized(tokens(utterance[: -len(suffix)]))
+        if literal and len(literal) < len(words):
+            yield Template(
+                literal,
+                prefix + " about",
+                tuple((i, w) for i, w in ids if i < len(literal)),
+                tail=True,
+            )
+
+
+def action_commands(action: str | None, capability: Capability) -> Iterator[tuple[str, str]]:
+    if not action or not action.casefold().startswith(ACTOR) or "<" in action:
+        return
+    words = tokens(action[len(ACTOR) :])
+    if not words:
+        return
+    for verb in getLemma(words[0], "VERB"):
+        command = " ".join((verb, *words[1:]))
+        canonical = " ".join((capability.action, *words[1:]))
+        if capability.matches(canonical):
+            yield command, canonical
 
 
 def covers_request(request: str, spans: Sequence[str]) -> bool:

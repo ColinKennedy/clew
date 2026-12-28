@@ -11,17 +11,6 @@ Outcome = Literal[
     "read", "applied", "unchanged", "rejected", "cancelled", "denied", "discarded", "failed",
 ]
 
-
-class PlanResponse(TypedDict):
-    """Version 2 wire contract, shared by successful calls and error payloads."""
-
-    outcome: Outcome
-    plan: dict[str, object] | None
-    issues: list[dict[str, object]]
-    events: list[dict[str, object]]
-    result: dict[str, object]
-
-
 READS = {"show_plan", "plan_status"}
 COMMANDS = READS | {
     "propose_plan", "revise_plan", "set_slots", "approve_plan", "advance_plan",
@@ -36,6 +25,16 @@ GUIDE = (
     "Check plan.question before answering. Never repeat an uncertain write. "
     "Use plan_status for progress and show_plan for the full step list."
 )
+
+
+class PlanResponse(TypedDict):
+    """Version 2 wire contract, shared by successful calls and error payloads."""
+
+    outcome: Outcome
+    plan: dict[str, object] | None
+    issues: list[dict[str, object]]
+    events: list[dict[str, object]]
+    result: dict[str, object]
 
 
 def coverage(intents: Sequence[str], steps: Sequence[PlannedStep]) -> str:

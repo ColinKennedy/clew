@@ -15,12 +15,15 @@ from clew.session import Session
 from clew.tracking import PlanTracker
 from clew.typed import contradicts, typed_names
 
+STATE = ObservedState(visible=frozenset({"albums", "songs"}))
+
 
 def selected(**names: str) -> frozenset[Fact]:
     return frozenset({Fact.of("selected", **names)})
 
 
-LIBRARY = {
+# Stays here because it needs selected at import.
+LIBRARY = {  # colint: ignore[STY-004]
     # Written for one album and one song. Listed first, so ties favor it.
     "fixed": Scenario("fixed", (
         Step("album", action='choose the album "ROCK"', action_target=Target("albums"),
@@ -43,7 +46,6 @@ LIBRARY = {
              requires=selected(song="*"), slots=frozenset({"body"})),
     ), examples=({"body": "Sample words"},)),
 }
-STATE = ObservedState(visible=frozenset({"albums", "songs"}))
 
 
 def make_session(*, defaults: bool = True) -> Session:

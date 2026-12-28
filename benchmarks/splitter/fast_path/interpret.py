@@ -73,6 +73,14 @@ SPLIT = re.compile(
     re.I,
 )
 
+FRAME_NOUN = r"(?:frame range|range of frames|frames|frame numbers)"
+ENDPOINTS = r"(?:(?:first|start|starting) (?:frame )?and (?:last|end|ending) frames?)"
+SHOW = r"(?:show(?: me)?|pull (?:it|that) up|bring (?:it|that) up|let me see (?:it|that))"
+
+WRITE = r"(?:post|add|leave|write|make|put(?: in)?|record|enter|create|jot down)"
+MESSAGE = r"(?:a |an |some |the )?(?:review )?(?:note|comment|feedback)"
+DEST = rf"(?:(?:on|for|to|in) {VERSION_REF})"
+
 
 def _goal(step: str, text: str, *, body: str = "", answer: str = "") -> Goal:
     return Goal(step, 3, bool(re.search(rf"\b{RECENT}\b", text)), SHOT_CODE in text, body, answer)
@@ -178,11 +186,6 @@ def _work(text: str) -> Goal | None:
     return None
 
 
-FRAME_NOUN = r"(?:frame range|range of frames|frames|frame numbers)"
-ENDPOINTS = r"(?:(?:first|start|starting) (?:frame )?and (?:last|end|ending) frames?)"
-SHOW = r"(?:show(?: me)?|pull (?:it|that) up|bring (?:it|that) up|let me see (?:it|that))"
-
-
 def _frame(text: str) -> Goal | None:
     """Recognize a whole frame question before splitting an endpoint pair on 'and'."""
     owner = rf"(?:(?:for|on) {SHOT_REF},? )?"
@@ -237,11 +240,6 @@ def frame_answer(kind: str, first: int, last: int) -> list[int] | int:
         "range": [first, last],
     }
     return answers[kind]
-
-
-WRITE = r"(?:post|add|leave|write|make|put(?: in)?|record|enter|create|jot down)"
-MESSAGE = r"(?:a |an |some |the )?(?:review )?(?:note|comment|feedback)"
-DEST = rf"(?:(?:on|for|to|in) {VERSION_REF})"
 
 
 def _write(part: str, quote: str) -> Goal | None:

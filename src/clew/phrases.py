@@ -51,6 +51,23 @@ __all__ = [
     "suggest_phrases",
 ]
 
+"""Confirm a whole match using current host data, or return None to decline it."""
+
+_PLAY = ("play", "play back", "start playing", "put on", "roll")
+_ORDER_WORDS = frozenset({"latest", "newest", "oldest", "earliest", "first", "last"})
+_RELATIVE_KEYS = _ORDER_WORDS | {"most_recent", "most-recent"}
+_PARTICLES = frozenset(
+    ["me", "up", "to", "into", "at", "on", "off", "over", "out", "back", "through"]
+)
+_JOIN = {"and", "then", "also", "next"}
+_MAX_LENGTH = 1024
+_MAX_PARTS = 6
+# Minimum cosine similarity of character trigrams for suggesting a phrase to the
+# judge. This filters weak lookalikes only. It never authorizes a step.
+_MIN_SIMILARITY = 0.6
+
+_SELECT = ("pick", "select", "open", "choose")
+
 
 @dataclass(frozen=True)
 class PhraseMatch:
@@ -93,12 +110,6 @@ class Inspection(PhraseMatch):
     child: PhraseMatch | None = None
 
 
-def phrase_components(match: PhraseMatch) -> tuple[PhraseMatch, ...]:
-    if isinstance(match, Inspection) and match.record:
-        return (match.record, match.child, match) if match.child else (match.record, match)
-    return (match,)
-
-
 @dataclass(frozen=True)
 class PhraseResolution:
     """Host verification of a phrase. All fields are optional for a simple action."""
@@ -123,496 +134,10 @@ class PhraseResolution:
     """Decline the match and offer only host-verified IDs safe to show for a requested slot."""
 
 
-PhraseResolver = Callable[[PhraseMatch, ObservedState], PhraseResolution | None]
-"""Confirm a whole match using current host data, or return None to decline it."""
-
-
-def selected_ids(state: ObservedState, kind: str) -> set[str]:
-    """Prefer a host's stable identifier over the short name in a selected fact."""
-    if kind in state.selection:
-        return {state.selection[kind]}
-    return {v for f in state.facts if f.name == "selected" for k, v in f.args if k == kind}
-
-
-_PLAY = ("play", "play back", "start playing", "put on", "roll")
-_ORDER_WORDS = frozenset({"latest", "newest", "oldest", "earliest", "first", "last"})
-_RELATIVE_KEYS = _ORDER_WORDS | {"most_recent", "most-recent"}
-_PARTICLES = frozenset(
-    ["me", "up", "to", "into", "at", "on", "off", "over", "out", "back", "through"]
-)
-_JOIN = {"and", "then", "also", "next"}
-_MAX_LENGTH = 1024
-_MAX_PARTS = 6
-# Minimum cosine similarity of character trigrams for suggesting a phrase to the
-# judge. This filters weak lookalikes only. It never authorizes a step.
-_MIN_SIMILARITY = 0.6
-
-def _record_names(step: Step, phrases: Sequence[str]) -> Iterator[tuple[str, str]]:
-    """Reuse a record name only after two independent pairs in this same step.
-
-    If the examples use both 'song' and 'track' after 'open the newest'
-    and 'open the latest', they can also do so after 'show the newest'.
-    Preserve the full prefix, including which record the user asked for.
-    """
-    if not selection_only(step):
-        return
-    noun = selection_kind(step.results_in or step.requires)
-    if not noun:
-        return
-    frames: dict[str, set[str]] = defaultdict(set)
-    for phrase in phrases:
-        head, _, tail = phrase.rpartition(" ")
-        if (
-            "<" not in phrase
-            and tail.isalpha()
-            and tail not in _PROTECTED
-            and head.endswith(
-                (
-                    " this",
-                    " the current",
-                    " the selected",
-                    " the latest",
-                    " the newest",
-                    " the most recent",
-                )
-            )
-        ):
-            frames[head].add(tail)
-    for alias in {other for names in frames.values() for other in names if other != noun}:
-        if sum({noun, alias} <= names for names in frames.values()) < 2:
-            continue
-        for head, names in frames.items():
-            for source, target in ((noun, alias), (alias, noun)):
-                if source in names and target not in names:
-                    yield f"{head} {target}", f"{head} {source}"
-
-
-def _fragments(
-    steps: Mapping[StepKey, Step], owners: Mapping[str, set[StepKey]]
-) -> dict[StepKey, set[tuple[str, str]]]:
-    """Swap one way of naming a record, supported by two matching authored contexts.
-
-    "Read the notes on this version" and "... on the selected version" license
-    the same change in "any feedback on this version". Never exchange a current
-    selection for the most recent record. Do not derive further rules from guesses.
-    """
-    variants: dict[StepKey, set[tuple[str, str]]] = defaultdict(set)
-    # The key includes the step, so evidence must come from one operation.
-    contexts: dict[tuple[StepKey, str, str, str], set[str]] = defaultdict(set)
-    for key, step in steps.items():
-        subject = selection_kind(step.requires)
-        destination = selection_kind(step.results_in)
-        if not subject or step.user_input:
-            continue
-        for raw in step.phrases:
-            phrase = _normal(raw)
-            if "<" in phrase or len(owners[phrase]) != 1:
-                continue
-            words = phrase.split()
-            for group, forms in (
-                ("selected", ("this", "the selected", "the current")),
-                ("latest", ("the latest", "the newest", "the most recent")),
-            ):
-                noun = destination if destination and group == "latest" else subject
-                if words.count(noun) != 1:
-                    continue
-                i = words.index(noun)
-                for form in forms:
-                    start = i - len(form.split())
-                    if start < 1 or words[start:i] != form.split():
-                        continue
-                    before, after = " ".join(words[:start]), " ".join(words[i + 1 :])
-                    contexts[key, group, before, after].add(f"{form} {noun}")
-    same: dict[tuple[StepKey, str], set[str]] = defaultdict(set)
-    shared: dict[tuple[str, str], set[str]] = defaultdict(set)
-    for (key, group, _, _), forms_seen in contexts.items():
-        for source in forms_seen:
-            same[key, source].update(forms_seen - {source})
-            shared[group, source].update(forms_seen - {source})
-    for (key, group, before, after), originals in contexts.items():
-        for source in originals:
-            replacements = same[key, source]
-            if selection_only(steps[key]):
-                replacements = replacements | shared[group, source]
-            for other in replacements:
-                candidate = f"{before} {other} {after}".strip()
-                if candidate not in owners:
-                    variants[key].add((candidate, f"{before} {source} {after}".strip()))
-    return variants
-
-
-def selection_kind(facts: frozenset[Fact]) -> str | None:
-    kinds = {k for fact in facts if fact.name == "selected" for k, _ in fact.args}
-    return next(iter(kinds)) if len(kinds) == 1 else None
-
-
-def _references(tokens: list[str], subject: str) -> Iterator[list[str]]:
-    """Try the ordinary ways of spelling one reference. Preserve all other words."""
-    words = [w.casefold() for w in tokens]
-    if words.count("its") + words.count("it") != 1:
-        return
-    if words[-1] == "it":
-        yield [*tokens[:-1], "this", subject]
-        yield [*tokens[:-1], "the", "selected", subject]
-    elif "its" in words:
-        i = words.index("its")
-        if i == 0 or i == len(words) - 1:
-            return
-        head, tail = tokens[:i], tokens[i + 1 :]
-        yield [*head, "the", *tail]
-        yield [*head, "this", subject + "'s", *tail]
-        for prep in ("on", "for"):
-            yield [*head, "the", *tail, prep, "this", subject]
-
-
-def selection_only(step: Step) -> bool:
-    """A named selection or an inspection, with no other declared action."""
-    if _read_only(step) and not step.results_in:
-        return True
-    if len(step.results_in) != 1 or step.user_input:
-        return False
-    result = next(iter(step.results_in))
-    return result.name == "selected" and len(result.args) == 1 and result.args[0][1] == WILDCARD
-
-
-def _heads(phrase: str, step: Step) -> Iterator[str]:
-    if selection_only(step) and phrase.startswith("show the "):
-        yield "show me " + phrase.removeprefix("show ")
-    for verbs in (_OPEN, _PLAY, _READ if _read_only(step) else ()):
-        for head in sorted(verbs, key=len, reverse=True):
-            if phrase.startswith(head + " "):
-                tail = phrase[len(head) + 1 :]
-                if tail.split()[0] not in _PARTICLES:
-                    for replacement in verbs:
-                        if replacement != head:
-                            yield f"{replacement} {tail}"
-                break
-
-
-def _pairs(phrases: Sequence[str]) -> Iterator[str]:
-    """Two examples establish an exchange. Only another authored line can use it."""
-
-    def valid(head: list[str]) -> bool:
-        return (
-            1 <= len(head) <= 3
-            and head[0].isalpha()
-            and head[0] not in _PROTECTED
-            and all(word in _PARTICLES for word in head[1:])
-        )
-
-    exchanges: dict[str, set[str]] = defaultdict(set)
-    prefixes: set[str] = set()
-    split = [phrase.split() for phrase in phrases]
-    for words in split:
-        prefixes.update(" ".join(words[:i]) for i in range(1, len(words)))
-    for a, b in combinations(split, 2):
-        common = 0
-        while common < min(len(a), len(b)) and a[-common - 1] == b[-common - 1]:
-            common += 1
-        if not common or (common == 1 and not a[-1].startswith("<")):
-            continue
-        if valid(a[:-common]) and valid(b[:-common]):
-            x, y = " ".join(a[:-common]), " ".join(b[:-common])
-            exchanges[x].add(y)
-            exchanges[y].add(x)
-    for old, heads in exchanges.items():
-        for source in phrases:
-            if not source.startswith(old + " "):
-                continue
-            tail = source[len(old) + 1 :]
-            # Never infer "select <id>" from "select track <id>", or shorten
-            # a scoped command to a prefix of another example.
-            if tail.split()[0] in _PARTICLES or _slot(tail):
-                continue
-            for new in heads:
-                candidate = new + " " + tail
-                if candidate not in prefixes:
-                    yield candidate
-
-
-def _questions(step: Step, phrases: Sequence[str]) -> Iterator[str]:
-    if not _read_only(step):
-        return
-    fields = {_normal(step.look or "").removeprefix("the user looks at ")}
-    for phrase in phrases:
-        for head in ("show me ", "show ", "check ", "read ", "tell me "):
-            if phrase.startswith(head):
-                fields.add(phrase.removeprefix(head))
-                break
-    for name in sorted(fields):
-        if name and "<" not in name:
-            for lead in ("what is", "what's", "what are", "tell me"):
-                yield lead + " " + name
-            yield f"what does {name} say"
-
-
-@traced("clew.phrases.suggest")
-def suggest_phrases(step: Step) -> list[str]:
-    """Return candidates for author review. Never change the scenario or the live index."""
-    original = tuple(_normal(p) for p in step.phrases if p.strip())
-    proposed = set(_pairs(original))
-    # This wider dictionary is for review only. It may change the intended meaning.
-    for phrase in original:
-        for family in (
-            ("play", "watch", "screen"),
-            ("open", "pick", "switch to", "select", "choose"),
-            ("write", "add", "leave", "log", "record", "post"),
-            ("show", "display", "list", "bring up"),
-            ("start", "launch", "begin"),
-        ):
-            for head in family:
-                if phrase.startswith(head + " "):
-                    proposed.update(verb + phrase[len(head) :] for verb in family)
-    result = sorted(proposed.difference(original))
-    annotate(clew_step=step.id, clew_count=len(result))
-    return result
-
-
-def _parts(tokens: list[str]) -> Iterator[list[str]]:
-    part: list[str] = []
-    previous = ""
-    punctuation = (",", ".", ";", "?", "!")
-    for token in tokens:
-        lower = token.casefold()
-        if lower in _JOIN or token in punctuation:
-            if part:
-                yield part
-                part = []
-            elif not (previous == "punctuation" or (previous == "and" and lower == "then")):
-                yield []
-            previous = lower if lower in _JOIN else "punctuation"
-        elif token.endswith(punctuation):
-            yield [*part, token.rstrip(",.;?!")]
-            part = []
-            previous = "punctuation"
-        else:
-            part.append(token)
-            previous = ""
-    yield part
-
-
-@traced("clew.phrases.withdrawal")
-def is_withdrawal(message: str) -> bool:
-    """Check a chat reply for an explicit stop before interpreting it as a slot or correction."""
-    cancelled = _withdrawn(message)
-    annotate(clew_cancelled=cancelled)
-    return cancelled
-
-
-def split_clauses(request: str) -> tuple[str, ...]:
-    """Keep every clause for a single decision, respecting quotes and the local size limits."""
-    if len(request) > _MAX_LENGTH or any(c in request for c in "<>"):
-        return ()
-    parts = tuple(_parts(_tokens(request.strip().rstrip(".?!").rstrip())))
-    if len(parts) > _MAX_PARTS or not all(parts):
-        return ()
-    return tuple(" ".join(part) for part in parts)
-
-
-def _trigrams(text: str) -> set[str]:
-    value = " " + _normal(text) + " "
-    return {value[i : i + 3] for i in range(len(value) - 2)}
-
-
-def _only_added_words(left: list[str], right: list[str]) -> bool:
-    """Does one wording merely add words to the other without replacing any?"""
-    if len(left) == len(right):
-        return False
-    short, long = (left, right) if len(left) < len(right) else (right, left)
-    remaining = iter(long)
-    return all(word in remaining for word in short)
-
-
-def _identifier(token: str) -> str:
-    """Unwrap a backtick span only where the grammar expects a record or number."""
-    return token.strip("`") if token.startswith("`") and token.endswith("`") else token
-
-
-def _owner_index(words: Sequence[str]) -> int | None:
-    """Recognize a possessive after the verb, outside quoted text."""
-    for i in range(1, len(words) - 1):
-        word = words[i]
-        if len(word) <= 2 or not word.casefold().endswith(("'s", "\u2019s")):
-            continue
-        if word[0] in _QUOTES and not word.startswith("`"):
-            continue
-        head = _trim(list(words[:i]), _PREFIXES, start=True)
-        if i == 1 or " ".join(head).casefold() in _OPEN + _READ + _PLAY:
-            return i
-        # An intervening word can also be part of a full name or ID. Don't
-        # drop an explicit reference just because it needs a longer lookup.
-        if word[0].isupper() or _literals([word]) or head[0].casefold() in _OPEN + _READ:
-            return i
-    return None
-
-
-def _compact_owner_index(words: list[str]) -> int | None:
-    """Recognize an ID followed by an ordered selection, with or without a restriction."""
-    without_suffix = _trim(words, _ENDINGS, start=False)
-    plain = _trim(without_suffix, _PREFIXES, start=True)
-    if len(plain) < 4:
-        return None
-    for size in (3, 4):
-        if len(plain) <= size or plain[1 - size].casefold() not in _ORDER_WORDS:
-            continue
-        record = _identifier(plain[-size])
-        if (
-            " ".join(plain[:-size]).casefold() in _OPEN + _READ
-            and record.isascii() and record[:1].isalpha() and any(map(str.isdigit, record))
-            and all(c.isalnum() or c in "_-" for c in record)
-        ):
-            return len(without_suffix) - size
-    return None
-
-
-def has_named_owner(request: str) -> bool:
-    """Protect clauses from rewrites that could silently lose their named record."""
-    return any(
-        _owner_index(part) is not None
-        or _compact_owner_index(part) is not None
-        or _of_owner(part) is not None
-        for part in _parts(_tokens(request))
-    )
-
-
-def _of_owner(words: list[str]) -> tuple[list[str], list[str], list[str]] | None:
-    """Recognize a field followed by a container and explicit record ID."""
-    words = _trim(_trim(words, _PREFIXES, start=True), _ENDINGS, start=False)
-    lowered = [word.casefold() for word in words]
-    if lowered.count("of") != 1:
-        return None
-    separator = lowered.index("of")
-    record = words[separator + 1 :]
-    if len(record) != 2 or not re.fullmatch(
-        r"[a-z][a-z0-9_-]*[0-9][a-z0-9_-]*", _identifier(record[-1]), re.I,
-    ):
-        return None
-    for end in range(min(3, separator - 1), 0, -1):
-        if " ".join(lowered[:end]) in _OPEN + _READ:
-            start = end + (lowered[end] == "the")
-            if start < separator:
-                return words[:end], words[start:separator], record
-    return None
-
-
-def _owner_pattern(words: tuple[str, ...]) -> tuple[tuple[str, ...], str] | None:
-    """Index both '<person>'s report' and 'the report by <person>' by the same words."""
-    if not words or sum(w.count("<") for w in words) != 1:
-        return None
-    if (i := _owner_index(words)) is not None:
-        name = _slot(words[i][:-2])
-        if name:
-            return (*words[:i], "", *words[i + 1 :]), name
-    if len(words) < 4 or words[-2] not in {"for", "of", "by", "on"}:
-        return None
-    name = _slot(words[-1])
-    if name:
-        for n in range(min(3, len(words) - 3), 0, -1):
-            if " ".join(words[:n]) in _OPEN + _READ:
-                start = n + 1 if words[n] == "the" else n
-                field = words[start:-2]
-                if field:
-                    return (*words[:n], "", *field), name
-    return None
-
-
-_SELECT = ("pick", "select", "open", "choose")
-
-
-def _selection(step: Step, phrase: str) -> str | None:
-    """Infer a record type only from an explicit, single-record selection."""
-    words = phrase.split()
-    if (
-        len(words) != 3
-        or words[0] not in _SELECT
-        or not words[1].isalpha()
-        or _slot(words[2]) != words[1]
-        or step.user_input
-        or not step.action_target
-        or len(step.results_in) != 1
-    ):
-        return None
-    result = next(iter(step.results_in))
-    if result.name == "selected" and result.args == ((words[1], words[2]),):
-        return words[1]
-    return None
-
-
-def _selection_verbs(
-    steps: Mapping[StepKey, Step], owners: Mapping[str, set[StepKey]]
-) -> dict[str, set[str]]:
-    """Require a pair such as 'select album <album>' and 'pick album <album>'.
-
-    Another step may reuse 'pick' only with its own explicit noun and typed
-    selection. Never transfer a verb to a bare ID, a write or a personal step.
-    """
-    verbs: dict[str, set[str]] = defaultdict(set)
-    for key, step in steps.items():
-        heads = {
-            phrase.split()[0]
-            for raw in step.phrases
-            if owners[phrase := _normal(raw)] == {key} and _selection(step, phrase)
-        }
-        for verb in heads:
-            verbs[verb].update(heads - {verb})
-    return verbs
-
-
-def _choice_phrases(noun: str) -> Iterator[str]:
-    article = "an" if noun[0] in "aeiou" else "a"
-    plural = noun + ("es" if noun.endswith(("s", "x", "sh", "ch")) else "s")
-    if noun.endswith("y") and len(noun) > 1 and noun[-2] not in "aeiou":
-        plural = noun[:-1] + "ies"
-    for verb in _SELECT:
-        for which in (article, "any", "some"):
-            yield f"{verb} {which} {noun}"
-        yield f"{verb} one of the {plural}"
-
-
-def _capture(
-    pattern: tuple[str, ...], tokens: list[str], free: frozenset[str]
-) -> dict[str, str] | None:
-    extra = len(tokens) - len(pattern)
-    if extra < 0:
-        return None
-    captures: dict[str, str] = {}
-    pos = 0
-    for word in pattern:
-        token = tokens[pos]
-        pos += 1
-        name = _slot(word)
-        if not name:
-            if word != token.casefold():
-                return None
-            continue
-        if token.startswith("`"):
-            if not token.endswith("`"):
-                return None  # A possessive must go through the owner checks.
-            value = _identifier(token)
-        elif token[0] in _QUOTES:
-            value = token[1:-1]
-        else:
-            if name in free and extra:
-                values = tokens[pos - 1 : pos + extra]
-                if any(
-                    w[0] in _QUOTES
-                    or w.casefold() in _JOIN
-                    or w.endswith((",", ".", ";", "?", "!"))
-                    for w in values
-                ):
-                    return None
-                pos += extra
-                extra = 0
-                value = " ".join(values)
-            else:
-                if token.casefold() in _JOIN:
-                    return None
-                value = token
-        if not value.strip() or any(c in value for c in "<>\r\n") or value == "*":
-            return None
-        if captures.setdefault(name, value) != value:
-            return None
-    return captures if pos == len(tokens) else None
+# Stays here because it needs PhraseMatch and PhraseResolution at import.
+PhraseResolver = Callable[  # colint: ignore[STY-004]
+    [PhraseMatch, ObservedState], PhraseResolution | None
+]
 
 
 @dataclass(frozen=True)
@@ -621,137 +146,6 @@ class _Pattern:
     phrase: str
     words: tuple[str, ...]
     priority: int
-
-
-def ranked_selection(ref: str, step: Step, kind: str, request: str) -> PhraseMatch | None:
-    """Check the original words against the action chosen by ranked search.
-
-    An empty capture means the action has a trailing argument but we cannot
-    read it as one name. The planner must withhold example defaults then too.
-    """
-    text = request.strip().rstrip(".?!")
-    parsed = _tokens(text)
-    # A broken quote can still identify the command, never its value.
-    tokens = _trim(parsed or text.split(), _PREFIXES, start=True)
-    literal = tuple(t.casefold() for t in tokens)
-    for phrase in _instructions(step):
-        words = tuple(phrase.split())
-        if len(words) < 3 or words[-2:] != (kind, f"<{kind}>"):
-            continue
-        verb = words[:-3] if words[-3] == "the" else words[:-2]
-        for head in ((*verb, kind), (*verb, "the", kind)):
-            if literal[:len(head)] != head or len(tokens) <= len(head):
-                continue
-            pattern = (*head, words[-1])
-            values = None
-            if parsed:
-                values = _capture(pattern, tokens, frozenset()) or _capture(
-                    pattern, _trim(tokens, _ENDINGS, start=False), frozenset()
-                )
-            return PhraseMatch(ref, request, phrase, values or {})
-    return None
-
-
-def _brief(step: Step, phrase: str) -> Iterator[str]:
-    """Short commands still need the same operation, subject and modifiers."""
-    words = phrase.split()
-    subject = selection_kind(step.requires)
-    if (
-        len(words) >= 3
-        and words[1] == "its"
-        and subject
-        and _read_only(step)
-        and words[0] in _READ
-        and "<" not in phrase
-    ):
-        yield " ".join([words[0], subject, *words[2:]])
-        return
-    if len(words) < 3 or words[1] not in {"the", "a", "an"}:
-        return
-    verb, tail = words[0], words[2:]
-    if verb in _PROTECTED or not tail[0].isalpha():
-        return
-    if "<" in phrase:
-        # Keep a literal operation and object before a final argument. The
-        # normal resolver must still validate the value and destination.
-        if len(tail) >= 3 and _slot(tail[-1]) and phrase.count("<") == 1:
-            yield " ".join([verb, *tail])
-        return
-    yield " ".join([verb, *tail])
-    if (
-        len(tail) == 2
-        and tail[0] in {"latest", "newest", "selected", "current"}
-        and tail[1] in {subject, selection_kind(step.results_in)}
-    ):
-        yield f"{verb} {tail[1]} {tail[0]}"
-    if not _read_only(step) or verb not in _READ:
-        return
-    for head in ("read", "show", "check"):
-        yield " ".join([head, *tail])
-    if not subject or len(tail) < 4 or tail[-1] != subject:
-        return
-    # "Read the notes on this version" can be shortened to "read version
-    # notes". Never drop a modifier such as newest or a named owner.
-    for ending in (
-        ["this", subject],
-        ["the", "current", subject],
-        ["the", "selected", subject],
-        ["the", "latest", subject],
-        ["the", "newest", subject],
-    ):
-        if tail[-len(ending) :] != ending:
-            continue
-        field = tail[: -len(ending)]
-        if len(field) > 1 and field[-1] in {"of", "on", "for"}:
-            for head in ("read", "show", "check"):
-                if ending[1] in {"latest", "newest"}:
-                    yield " ".join([head, ending[1], subject, *field[:-1]])
-                    yield " ".join([head, subject, *field[:-1], ending[1]])
-                else:
-                    yield " ".join([head, subject, *field[:-1]])
-                yield " ".join([head, *ending[:-1], subject + "'s", *field[:-1]])
-
-
-def _evidence(step: Step, phrases: tuple[str, ...]) -> Iterator[tuple[str, str]]:
-    """Require all words, including scope, polarity, time and values, to agree."""
-    if not phrases:
-        return
-    for text in _instructions(step):
-        if not _JOIN.intersection(text.split()):
-            yield text, text
-            for variant in _brief(step, text):
-                yield variant, text
-    parent = selection_kind(step.requires)
-    selection = selection_kind(step.results_in)
-    for phrase in phrases:
-        if _JOIN.intersection(phrase.split()):
-            continue
-        # A named option can be selected by its full label. Require both
-        # an authored pair and a declared selection under the current parent.
-        if (
-            parent
-            and selection
-            and len(step.results_in) == 1
-            and not step.user_input
-            and phrase.startswith("select the ")
-            and phrase.endswith(" " + selection)
-            and "<" not in phrase
-            and "choose " + phrase.removeprefix("select ") in phrases
-        ):
-            target = phrase.removeprefix("select ")
-            yield f"go to {target}", phrase
-            yield f"go to {target} for this {parent}", phrase
-        if (
-            parent
-            and selection
-            and len(step.results_in) == 1
-            and f"<{selection}>" in phrase
-            and phrase.startswith(("open ", "select ", "pick "))
-        ):
-            for variant in (phrase, *_heads(phrase, step)):
-                yield f"{variant} for this {parent}", phrase
-        for variant in _brief(step, phrase):
-            yield variant, phrase
 
 
 class PhraseIndex:
@@ -1345,3 +739,612 @@ class PhraseIndex:
             if f.name == "selected"
             for k, _ in f.args
         )
+
+
+def phrase_components(match: PhraseMatch) -> tuple[PhraseMatch, ...]:
+    if isinstance(match, Inspection) and match.record:
+        return (match.record, match.child, match) if match.child else (match.record, match)
+    return (match,)
+
+
+def selected_ids(state: ObservedState, kind: str) -> set[str]:
+    """Prefer a host's stable identifier over the short name in a selected fact."""
+    if kind in state.selection:
+        return {state.selection[kind]}
+    return {v for f in state.facts if f.name == "selected" for k, v in f.args if k == kind}
+
+
+def _record_names(step: Step, phrases: Sequence[str]) -> Iterator[tuple[str, str]]:
+    """Reuse a record name only after two independent pairs in this same step.
+
+    If the examples use both 'song' and 'track' after 'open the newest'
+    and 'open the latest', they can also do so after 'show the newest'.
+    Preserve the full prefix, including which record the user asked for.
+    """
+    if not selection_only(step):
+        return
+    noun = selection_kind(step.results_in or step.requires)
+    if not noun:
+        return
+    frames: dict[str, set[str]] = defaultdict(set)
+    for phrase in phrases:
+        head, _, tail = phrase.rpartition(" ")
+        if (
+            "<" not in phrase
+            and tail.isalpha()
+            and tail not in _PROTECTED
+            and head.endswith(
+                (
+                    " this",
+                    " the current",
+                    " the selected",
+                    " the latest",
+                    " the newest",
+                    " the most recent",
+                )
+            )
+        ):
+            frames[head].add(tail)
+    for alias in {other for names in frames.values() for other in names if other != noun}:
+        if sum({noun, alias} <= names for names in frames.values()) < 2:
+            continue
+        for head, names in frames.items():
+            for source, target in ((noun, alias), (alias, noun)):
+                if source in names and target not in names:
+                    yield f"{head} {target}", f"{head} {source}"
+
+
+def _fragments(
+    steps: Mapping[StepKey, Step], owners: Mapping[str, set[StepKey]]
+) -> dict[StepKey, set[tuple[str, str]]]:
+    """Swap one way of naming a record, supported by two matching authored contexts.
+
+    "Read the notes on this version" and "... on the selected version" license
+    the same change in "any feedback on this version". Never exchange a current
+    selection for the most recent record. Do not derive further rules from guesses.
+    """
+    variants: dict[StepKey, set[tuple[str, str]]] = defaultdict(set)
+    # The key includes the step, so evidence must come from one operation.
+    contexts: dict[tuple[StepKey, str, str, str], set[str]] = defaultdict(set)
+    for key, step in steps.items():
+        subject = selection_kind(step.requires)
+        destination = selection_kind(step.results_in)
+        if not subject or step.user_input:
+            continue
+        for raw in step.phrases:
+            phrase = _normal(raw)
+            if "<" in phrase or len(owners[phrase]) != 1:
+                continue
+            words = phrase.split()
+            for group, forms in (
+                ("selected", ("this", "the selected", "the current")),
+                ("latest", ("the latest", "the newest", "the most recent")),
+            ):
+                noun = destination if destination and group == "latest" else subject
+                if words.count(noun) != 1:
+                    continue
+                i = words.index(noun)
+                for form in forms:
+                    start = i - len(form.split())
+                    if start < 1 or words[start:i] != form.split():
+                        continue
+                    before, after = " ".join(words[:start]), " ".join(words[i + 1 :])
+                    contexts[key, group, before, after].add(f"{form} {noun}")
+    same: dict[tuple[StepKey, str], set[str]] = defaultdict(set)
+    shared: dict[tuple[str, str], set[str]] = defaultdict(set)
+    for (key, group, _, _), forms_seen in contexts.items():
+        for source in forms_seen:
+            same[key, source].update(forms_seen - {source})
+            shared[group, source].update(forms_seen - {source})
+    for (key, group, before, after), originals in contexts.items():
+        for source in originals:
+            replacements = same[key, source]
+            if selection_only(steps[key]):
+                replacements = replacements | shared[group, source]
+            for other in replacements:
+                candidate = f"{before} {other} {after}".strip()
+                if candidate not in owners:
+                    variants[key].add((candidate, f"{before} {source} {after}".strip()))
+    return variants
+
+
+def selection_kind(facts: frozenset[Fact]) -> str | None:
+    kinds = {k for fact in facts if fact.name == "selected" for k, _ in fact.args}
+    return next(iter(kinds)) if len(kinds) == 1 else None
+
+
+def _references(tokens: list[str], subject: str) -> Iterator[list[str]]:
+    """Try the ordinary ways of spelling one reference. Preserve all other words."""
+    words = [w.casefold() for w in tokens]
+    if words.count("its") + words.count("it") != 1:
+        return
+    if words[-1] == "it":
+        yield [*tokens[:-1], "this", subject]
+        yield [*tokens[:-1], "the", "selected", subject]
+    elif "its" in words:
+        i = words.index("its")
+        if i == 0 or i == len(words) - 1:
+            return
+        head, tail = tokens[:i], tokens[i + 1 :]
+        yield [*head, "the", *tail]
+        yield [*head, "this", subject + "'s", *tail]
+        for prep in ("on", "for"):
+            yield [*head, "the", *tail, prep, "this", subject]
+
+
+def selection_only(step: Step) -> bool:
+    """A named selection or an inspection, with no other declared action."""
+    if _read_only(step) and not step.results_in:
+        return True
+    if len(step.results_in) != 1 or step.user_input:
+        return False
+    result = next(iter(step.results_in))
+    return result.name == "selected" and len(result.args) == 1 and result.args[0][1] == WILDCARD
+
+
+def _heads(phrase: str, step: Step) -> Iterator[str]:
+    if selection_only(step) and phrase.startswith("show the "):
+        yield "show me " + phrase.removeprefix("show ")
+    for verbs in (_OPEN, _PLAY, _READ if _read_only(step) else ()):
+        for head in sorted(verbs, key=len, reverse=True):
+            if phrase.startswith(head + " "):
+                tail = phrase[len(head) + 1 :]
+                if tail.split()[0] not in _PARTICLES:
+                    for replacement in verbs:
+                        if replacement != head:
+                            yield f"{replacement} {tail}"
+                break
+
+
+def _pairs(phrases: Sequence[str]) -> Iterator[str]:
+    """Two examples establish an exchange. Only another authored line can use it."""
+
+    def valid(head: list[str]) -> bool:
+        return (
+            1 <= len(head) <= 3
+            and head[0].isalpha()
+            and head[0] not in _PROTECTED
+            and all(word in _PARTICLES for word in head[1:])
+        )
+
+    exchanges: dict[str, set[str]] = defaultdict(set)
+    prefixes: set[str] = set()
+    split = [phrase.split() for phrase in phrases]
+    for words in split:
+        prefixes.update(" ".join(words[:i]) for i in range(1, len(words)))
+    for a, b in combinations(split, 2):
+        common = 0
+        while common < min(len(a), len(b)) and a[-common - 1] == b[-common - 1]:
+            common += 1
+        if not common or (common == 1 and not a[-1].startswith("<")):
+            continue
+        if valid(a[:-common]) and valid(b[:-common]):
+            x, y = " ".join(a[:-common]), " ".join(b[:-common])
+            exchanges[x].add(y)
+            exchanges[y].add(x)
+    for old, heads in exchanges.items():
+        for source in phrases:
+            if not source.startswith(old + " "):
+                continue
+            tail = source[len(old) + 1 :]
+            # Never infer "select <id>" from "select track <id>", or shorten
+            # a scoped command to a prefix of another example.
+            if tail.split()[0] in _PARTICLES or _slot(tail):
+                continue
+            for new in heads:
+                candidate = new + " " + tail
+                if candidate not in prefixes:
+                    yield candidate
+
+
+def _questions(step: Step, phrases: Sequence[str]) -> Iterator[str]:
+    if not _read_only(step):
+        return
+    fields = {_normal(step.look or "").removeprefix("the user looks at ")}
+    for phrase in phrases:
+        for head in ("show me ", "show ", "check ", "read ", "tell me "):
+            if phrase.startswith(head):
+                fields.add(phrase.removeprefix(head))
+                break
+    for name in sorted(fields):
+        if name and "<" not in name:
+            for lead in ("what is", "what's", "what are", "tell me"):
+                yield lead + " " + name
+            yield f"what does {name} say"
+
+
+@traced("clew.phrases.suggest")
+def suggest_phrases(step: Step) -> list[str]:
+    """Return candidates for author review. Never change the scenario or the live index."""
+    original = tuple(_normal(p) for p in step.phrases if p.strip())
+    proposed = set(_pairs(original))
+    # This wider dictionary is for review only. It may change the intended meaning.
+    for phrase in original:
+        for family in (
+            ("play", "watch", "screen"),
+            ("open", "pick", "switch to", "select", "choose"),
+            ("write", "add", "leave", "log", "record", "post"),
+            ("show", "display", "list", "bring up"),
+            ("start", "launch", "begin"),
+        ):
+            for head in family:
+                if phrase.startswith(head + " "):
+                    proposed.update(verb + phrase[len(head) :] for verb in family)
+    result = sorted(proposed.difference(original))
+    annotate(clew_step=step.id, clew_count=len(result))
+    return result
+
+
+def _parts(tokens: list[str]) -> Iterator[list[str]]:
+    part: list[str] = []
+    previous = ""
+    punctuation = (",", ".", ";", "?", "!")
+    for token in tokens:
+        lower = token.casefold()
+        if lower in _JOIN or token in punctuation:
+            if part:
+                yield part
+                part = []
+            elif not (previous == "punctuation" or (previous == "and" and lower == "then")):
+                yield []
+            previous = lower if lower in _JOIN else "punctuation"
+        elif token.endswith(punctuation):
+            yield [*part, token.rstrip(",.;?!")]
+            part = []
+            previous = "punctuation"
+        else:
+            part.append(token)
+            previous = ""
+    yield part
+
+
+@traced("clew.phrases.withdrawal")
+def is_withdrawal(message: str) -> bool:
+    """Check a chat reply for an explicit stop before interpreting it as a slot or correction."""
+    cancelled = _withdrawn(message)
+    annotate(clew_cancelled=cancelled)
+    return cancelled
+
+
+def split_clauses(request: str) -> tuple[str, ...]:
+    """Keep every clause for a single decision, respecting quotes and the local size limits."""
+    if len(request) > _MAX_LENGTH or any(c in request for c in "<>"):
+        return ()
+    parts = tuple(_parts(_tokens(request.strip().rstrip(".?!").rstrip())))
+    if len(parts) > _MAX_PARTS or not all(parts):
+        return ()
+    return tuple(" ".join(part) for part in parts)
+
+
+def _trigrams(text: str) -> set[str]:
+    value = " " + _normal(text) + " "
+    return {value[i : i + 3] for i in range(len(value) - 2)}
+
+
+def _only_added_words(left: list[str], right: list[str]) -> bool:
+    """Does one wording merely add words to the other without replacing any?"""
+    if len(left) == len(right):
+        return False
+    short, long = (left, right) if len(left) < len(right) else (right, left)
+    remaining = iter(long)
+    return all(word in remaining for word in short)
+
+
+def _identifier(token: str) -> str:
+    """Unwrap a backtick span only where the grammar expects a record or number."""
+    return token.strip("`") if token.startswith("`") and token.endswith("`") else token
+
+
+def _owner_index(words: Sequence[str]) -> int | None:
+    """Recognize a possessive after the verb, outside quoted text."""
+    for i in range(1, len(words) - 1):
+        word = words[i]
+        if len(word) <= 2 or not word.casefold().endswith(("'s", "\u2019s")):
+            continue
+        if word[0] in _QUOTES and not word.startswith("`"):
+            continue
+        head = _trim(list(words[:i]), _PREFIXES, start=True)
+        if i == 1 or " ".join(head).casefold() in _OPEN + _READ + _PLAY:
+            return i
+        # An intervening word can also be part of a full name or ID. Don't
+        # drop an explicit reference just because it needs a longer lookup.
+        if word[0].isupper() or _literals([word]) or head[0].casefold() in _OPEN + _READ:
+            return i
+    return None
+
+
+def _compact_owner_index(words: list[str]) -> int | None:
+    """Recognize an ID followed by an ordered selection, with or without a restriction."""
+    without_suffix = _trim(words, _ENDINGS, start=False)
+    plain = _trim(without_suffix, _PREFIXES, start=True)
+    if len(plain) < 4:
+        return None
+    for size in (3, 4):
+        if len(plain) <= size or plain[1 - size].casefold() not in _ORDER_WORDS:
+            continue
+        record = _identifier(plain[-size])
+        if (
+            " ".join(plain[:-size]).casefold() in _OPEN + _READ
+            and record.isascii() and record[:1].isalpha() and any(map(str.isdigit, record))
+            and all(c.isalnum() or c in "_-" for c in record)
+        ):
+            return len(without_suffix) - size
+    return None
+
+
+def has_named_owner(request: str) -> bool:
+    """Protect clauses from rewrites that could silently lose their named record."""
+    return any(
+        _owner_index(part) is not None
+        or _compact_owner_index(part) is not None
+        or _of_owner(part) is not None
+        for part in _parts(_tokens(request))
+    )
+
+
+def _of_owner(words: list[str]) -> tuple[list[str], list[str], list[str]] | None:
+    """Recognize a field followed by a container and explicit record ID."""
+    words = _trim(_trim(words, _PREFIXES, start=True), _ENDINGS, start=False)
+    lowered = [word.casefold() for word in words]
+    if lowered.count("of") != 1:
+        return None
+    separator = lowered.index("of")
+    record = words[separator + 1 :]
+    if len(record) != 2 or not re.fullmatch(
+        r"[a-z][a-z0-9_-]*[0-9][a-z0-9_-]*", _identifier(record[-1]), re.I,
+    ):
+        return None
+    for end in range(min(3, separator - 1), 0, -1):
+        if " ".join(lowered[:end]) in _OPEN + _READ:
+            start = end + (lowered[end] == "the")
+            if start < separator:
+                return words[:end], words[start:separator], record
+    return None
+
+
+def _owner_pattern(words: tuple[str, ...]) -> tuple[tuple[str, ...], str] | None:
+    """Index both '<person>'s report' and 'the report by <person>' by the same words."""
+    if not words or sum(w.count("<") for w in words) != 1:
+        return None
+    if (i := _owner_index(words)) is not None:
+        name = _slot(words[i][:-2])
+        if name:
+            return (*words[:i], "", *words[i + 1 :]), name
+    if len(words) < 4 or words[-2] not in {"for", "of", "by", "on"}:
+        return None
+    name = _slot(words[-1])
+    if name:
+        for n in range(min(3, len(words) - 3), 0, -1):
+            if " ".join(words[:n]) in _OPEN + _READ:
+                start = n + 1 if words[n] == "the" else n
+                field = words[start:-2]
+                if field:
+                    return (*words[:n], "", *field), name
+    return None
+
+
+def _selection(step: Step, phrase: str) -> str | None:
+    """Infer a record type only from an explicit, single-record selection."""
+    words = phrase.split()
+    if (
+        len(words) != 3
+        or words[0] not in _SELECT
+        or not words[1].isalpha()
+        or _slot(words[2]) != words[1]
+        or step.user_input
+        or not step.action_target
+        or len(step.results_in) != 1
+    ):
+        return None
+    result = next(iter(step.results_in))
+    if result.name == "selected" and result.args == ((words[1], words[2]),):
+        return words[1]
+    return None
+
+
+def _selection_verbs(
+    steps: Mapping[StepKey, Step], owners: Mapping[str, set[StepKey]]
+) -> dict[str, set[str]]:
+    """Require a pair such as 'select album <album>' and 'pick album <album>'.
+
+    Another step may reuse 'pick' only with its own explicit noun and typed
+    selection. Never transfer a verb to a bare ID, a write or a personal step.
+    """
+    verbs: dict[str, set[str]] = defaultdict(set)
+    for key, step in steps.items():
+        heads = {
+            phrase.split()[0]
+            for raw in step.phrases
+            if owners[phrase := _normal(raw)] == {key} and _selection(step, phrase)
+        }
+        for verb in heads:
+            verbs[verb].update(heads - {verb})
+    return verbs
+
+
+def _choice_phrases(noun: str) -> Iterator[str]:
+    article = "an" if noun[0] in "aeiou" else "a"
+    plural = noun + ("es" if noun.endswith(("s", "x", "sh", "ch")) else "s")
+    if noun.endswith("y") and len(noun) > 1 and noun[-2] not in "aeiou":
+        plural = noun[:-1] + "ies"
+    for verb in _SELECT:
+        for which in (article, "any", "some"):
+            yield f"{verb} {which} {noun}"
+        yield f"{verb} one of the {plural}"
+
+
+def _capture(
+    pattern: tuple[str, ...], tokens: list[str], free: frozenset[str]
+) -> dict[str, str] | None:
+    extra = len(tokens) - len(pattern)
+    if extra < 0:
+        return None
+    captures: dict[str, str] = {}
+    pos = 0
+    for word in pattern:
+        token = tokens[pos]
+        pos += 1
+        name = _slot(word)
+        if not name:
+            if word != token.casefold():
+                return None
+            continue
+        if token.startswith("`"):
+            if not token.endswith("`"):
+                return None  # A possessive must go through the owner checks.
+            value = _identifier(token)
+        elif token[0] in _QUOTES:
+            value = token[1:-1]
+        else:
+            if name in free and extra:
+                values = tokens[pos - 1 : pos + extra]
+                if any(
+                    w[0] in _QUOTES
+                    or w.casefold() in _JOIN
+                    or w.endswith((",", ".", ";", "?", "!"))
+                    for w in values
+                ):
+                    return None
+                pos += extra
+                extra = 0
+                value = " ".join(values)
+            else:
+                if token.casefold() in _JOIN:
+                    return None
+                value = token
+        if not value.strip() or any(c in value for c in "<>\r\n") or value == "*":
+            return None
+        if captures.setdefault(name, value) != value:
+            return None
+    return captures if pos == len(tokens) else None
+
+
+def ranked_selection(ref: str, step: Step, kind: str, request: str) -> PhraseMatch | None:
+    """Check the original words against the action chosen by ranked search.
+
+    An empty capture means the action has a trailing argument but we cannot
+    read it as one name. The planner must withhold example defaults then too.
+    """
+    text = request.strip().rstrip(".?!")
+    parsed = _tokens(text)
+    # A broken quote can still identify the command, never its value.
+    tokens = _trim(parsed or text.split(), _PREFIXES, start=True)
+    literal = tuple(t.casefold() for t in tokens)
+    for phrase in _instructions(step):
+        words = tuple(phrase.split())
+        if len(words) < 3 or words[-2:] != (kind, f"<{kind}>"):
+            continue
+        verb = words[:-3] if words[-3] == "the" else words[:-2]
+        for head in ((*verb, kind), (*verb, "the", kind)):
+            if literal[:len(head)] != head or len(tokens) <= len(head):
+                continue
+            pattern = (*head, words[-1])
+            values = None
+            if parsed:
+                values = _capture(pattern, tokens, frozenset()) or _capture(
+                    pattern, _trim(tokens, _ENDINGS, start=False), frozenset()
+                )
+            return PhraseMatch(ref, request, phrase, values or {})
+    return None
+
+
+def _brief(step: Step, phrase: str) -> Iterator[str]:
+    """Short commands still need the same operation, subject and modifiers."""
+    words = phrase.split()
+    subject = selection_kind(step.requires)
+    if (
+        len(words) >= 3
+        and words[1] == "its"
+        and subject
+        and _read_only(step)
+        and words[0] in _READ
+        and "<" not in phrase
+    ):
+        yield " ".join([words[0], subject, *words[2:]])
+        return
+    if len(words) < 3 or words[1] not in {"the", "a", "an"}:
+        return
+    verb, tail = words[0], words[2:]
+    if verb in _PROTECTED or not tail[0].isalpha():
+        return
+    if "<" in phrase:
+        # Keep a literal operation and object before a final argument. The
+        # normal resolver must still validate the value and destination.
+        if len(tail) >= 3 and _slot(tail[-1]) and phrase.count("<") == 1:
+            yield " ".join([verb, *tail])
+        return
+    yield " ".join([verb, *tail])
+    if (
+        len(tail) == 2
+        and tail[0] in {"latest", "newest", "selected", "current"}
+        and tail[1] in {subject, selection_kind(step.results_in)}
+    ):
+        yield f"{verb} {tail[1]} {tail[0]}"
+    if not _read_only(step) or verb not in _READ:
+        return
+    for head in ("read", "show", "check"):
+        yield " ".join([head, *tail])
+    if not subject or len(tail) < 4 or tail[-1] != subject:
+        return
+    # "Read the notes on this version" can be shortened to "read version
+    # notes". Never drop a modifier such as newest or a named owner.
+    for ending in (
+        ["this", subject],
+        ["the", "current", subject],
+        ["the", "selected", subject],
+        ["the", "latest", subject],
+        ["the", "newest", subject],
+    ):
+        if tail[-len(ending) :] != ending:
+            continue
+        field = tail[: -len(ending)]
+        if len(field) > 1 and field[-1] in {"of", "on", "for"}:
+            for head in ("read", "show", "check"):
+                if ending[1] in {"latest", "newest"}:
+                    yield " ".join([head, ending[1], subject, *field[:-1]])
+                    yield " ".join([head, subject, *field[:-1], ending[1]])
+                else:
+                    yield " ".join([head, subject, *field[:-1]])
+                yield " ".join([head, *ending[:-1], subject + "'s", *field[:-1]])
+
+
+def _evidence(step: Step, phrases: tuple[str, ...]) -> Iterator[tuple[str, str]]:
+    """Require all words, including scope, polarity, time and values, to agree."""
+    if not phrases:
+        return
+    for text in _instructions(step):
+        if not _JOIN.intersection(text.split()):
+            yield text, text
+            for variant in _brief(step, text):
+                yield variant, text
+    parent = selection_kind(step.requires)
+    selection = selection_kind(step.results_in)
+    for phrase in phrases:
+        if _JOIN.intersection(phrase.split()):
+            continue
+        # A named option can be selected by its full label. Require both
+        # an authored pair and a declared selection under the current parent.
+        if (
+            parent
+            and selection
+            and len(step.results_in) == 1
+            and not step.user_input
+            and phrase.startswith("select the ")
+            and phrase.endswith(" " + selection)
+            and "<" not in phrase
+            and "choose " + phrase.removeprefix("select ") in phrases
+        ):
+            target = phrase.removeprefix("select ")
+            yield f"go to {target}", phrase
+            yield f"go to {target} for this {parent}", phrase
+        if (
+            parent
+            and selection
+            and len(step.results_in) == 1
+            and f"<{selection}>" in phrase
+            and phrase.startswith(("open ", "select ", "pick "))
+        ):
+            for variant in (phrase, *_heads(phrase, step)):
+                yield f"{variant} for this {parent}", phrase
+        for variant in _brief(step, phrase):
+            yield variant, phrase

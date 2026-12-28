@@ -23,17 +23,6 @@ from clew.session import Session
 from clew.tracking import EventKind, PlanStatus, PlanTracker, QuestionKind, TrackingConfig
 
 
-def texture_plan(*steps: Step) -> Plan:
-    return Plan(
-        (),
-        tuple(
-            PlannedStep(StepKind.GUIDED, StepRole.MATCH, step.id, (), "texture", step)
-            for step in steps
-        ),
-        0,
-    )
-
-
 class TextureHost:
     def __init__(self, directory: Path) -> None:
         self.directory = directory
@@ -264,3 +253,14 @@ class ExternalSaveTest(TestCase):
             session.recheck_gap()
             self.assertEqual(host.registered, ["chair-v2-supplied-by-user"])
         self.assertEqual(state.status, PlanStatus.DONE)
+
+
+def texture_plan(*steps: Step) -> Plan:
+    return Plan(
+        (),
+        tuple(
+            PlannedStep(StepKind.GUIDED, StepRole.MATCH, step.id, (), "texture", step)
+            for step in steps
+        ),
+        0,
+    )

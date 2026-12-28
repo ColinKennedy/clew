@@ -47,9 +47,8 @@ _TOKEN = re.compile(r"[A-Za-z0-9_]+(?:['\u2019][A-Za-z]+)*|[^\sA-Za-z0-9_]")
 _QUOTES = "\"'`\u201c\u201d\u2018\u2019"
 _ID_RE = re.compile(r"^(?:sh\d+|[A-Za-z]+_[A-Za-z0-9_]+|[A-Z]{3,}|\w*\d\w*)$")
 
-
-def _phr(items: Iterable[str]) -> list[tuple[str, ...]]:
-    return [tuple(p.replace("\u2019", "'").split()) for p in items]
+_IDENT_TAIL = re.compile(r"^([a-z]{2,}?)(sh\d+)$")
+_INF = 99.0
 
 
 class _Env:
@@ -133,11 +132,6 @@ class _Env:
         )
 
 
-@lru_cache(maxsize=1)
-def _env() -> _Env:
-    return _Env()
-
-
 # ---------------------------------------------------------------------------------------------
 # Normalisation layer. Everything below only decides what a word MEANS; output text is always cut
 # from the original input.
@@ -168,8 +162,13 @@ class _Tok:
         self.cands = cands  # spelling candidates of an ambiguous word
 
 
-_IDENT_TAIL = re.compile(r"^([a-z]{2,}?)(sh\d+)$")
-_INF = 99.0
+def _phr(items: Iterable[str]) -> list[tuple[str, ...]]:
+    return [tuple(p.replace("\u2019", "'").split()) for p in items]
+
+
+@lru_cache(maxsize=1)
+def _env() -> _Env:
+    return _Env()
 
 
 def _idish(low: str) -> bool:

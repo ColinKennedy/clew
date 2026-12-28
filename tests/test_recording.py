@@ -20,11 +20,16 @@ def _state(visible: set[str], facts: Collection[Fact] | None = None) -> Observed
     return ObservedState(visible=frozenset(visible), facts=frozenset(facts or ()))
 
 
-S0 = _state({"project_picker", "chat"}, {Fact.of("logged_in")})
-S1 = _state(
+# Stays here because it needs _state at import.
+S0 = _state({"project_picker", "chat"}, {Fact.of("logged_in")})  # colint: ignore[STY-004]
+# Stays here because it needs S0 and _state at import.
+S1 = _state(  # colint: ignore[STY-004]
     {"project_picker", "chat", "shot_list"}, S0.facts | {Fact.of("selected", project="ORBIT")}
 )
-S2 = _state(set(S1.visible) | {"shot_detail"}, S1.facts | {Fact.of("selected", shot="sh0040")})
+# Stays here because it needs S1 and _state at import.
+S2 = _state(  # colint: ignore[STY-004]
+    set(S1.visible) | {"shot_detail"}, S1.facts | {Fact.of("selected", shot="sh0040")}
+)
 
 
 def _recorded() -> Recorder:

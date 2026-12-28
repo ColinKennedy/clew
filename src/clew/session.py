@@ -47,6 +47,11 @@ from clew.tracking import (
     failed_attempt,
 )
 
+_P = ParamSpec("_P")
+_R = TypeVar("_R")
+_Key = TypeVar("_Key", int, tuple[int, int])
+PreviousStepAction = Literal["restore", "view"]
+
 
 @runtime_checkable
 class _Chooser(Protocol):
@@ -91,38 +96,6 @@ class RevisionFeedback:
 
     rejected: tuple[int, ...]
     reason: str | None = None
-
-
-_P = ParamSpec("_P")
-_R = TypeVar("_R")
-_Key = TypeVar("_Key", int, tuple[int, int])
-PreviousStepAction = Literal["restore", "view"]
-
-
-def _serialized(
-    method: Callable[Concatenate[Session, _P], _R],
-) -> Callable[Concatenate[Session, _P], _R]:
-    """Keep an MCP restore from racing an advance on a different worker."""
-
-    @wraps(method)
-    def run(session: Session, /, *args: _P.args, **kwargs: _P.kwargs) -> _R:
-        with session.lock:
-            if session._journal:
-                session._journal.check()
-            try:
-                result = method(session, *args, **kwargs)
-            except RevisionNeedsGuidance:
-                session.checkpoint("revision_refused")
-                raise
-            except BaseException:
-                # A shutdown checkpoint must never erase an unresolved dispatch.
-                if session._journal and session._journal.uncertain:
-                    session._journal.blocked = True
-                raise
-            session.checkpoint(method.__name__)
-            return result
-
-    return run
 
 
 class _Views(Generic[_Key]):
@@ -345,7 +318,34 @@ class SessionViews:
             self._preview_refs.clear()
 
 
-class Session:
+def _serialized(
+    method: Callable[Concatenate[Session, _P], _R],
+) -> Callable[Concatenate[Session, _P], _R]:
+    """Keep an MCP restore from racing an advance on a different worker."""
+
+    @wraps(method)
+    def run(session: Session, /, *args: _P.args, **kwargs: _P.kwargs) -> _R:
+        with session.lock:
+            if session._journal:
+                session._journal.check()
+            try:
+                result = method(session, *args, **kwargs)
+            except RevisionNeedsGuidance:
+                session.checkpoint("revision_refused")
+                raise
+            except BaseException:
+                # A shutdown checkpoint must never erase an unresolved dispatch.
+                if session._journal and session._journal.uncertain:
+                    session._journal.blocked = True
+                raise
+            session.checkpoint(method.__name__)
+            return result
+
+    return run
+
+
+# Stays here because it needs _serialized at import.
+class Session:  # colint: ignore[STY-004]
     """Own one active plan and coordinate its guided steps and gap fills.
 
     With `use_example_defaults`, the first scenario that uses an unresolved slot may

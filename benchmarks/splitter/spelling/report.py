@@ -37,26 +37,9 @@ from .fixer import Fixed, Fixer
 
 _TOKEN = re.compile(r"[A-Za-z0-9_]+(?:'[A-Za-z]+)*")
 
-
-def _region_result(text: str, fixed: Fixed, s: int, e: int) -> tuple[str, bool]:
-    res, pos, cross = [], s, False
-    for a, b, _, new in fixed.changes:
-        if b <= s or a >= e:
-            continue
-        if a < s or b > e:
-            cross = True
-        res.append(text[pos : max(a, s)])
-        res.append(new)
-        pos = min(b, e)
-    res.append(text[pos:e])
-    return "".join(res), cross
-
-
-def _flag_in(fixed: Fixed, s: int, e: int) -> list[tuple[int, int, str, str, tuple[str, ...]]]:
-    return [f for f in fixed.flags if f[1] > s and f[0] < e]
-
-
 _FIXER: Fixer | None = None
+
+Region = tuple[int, int, str, str, bool]
 
 
 class Tally:
@@ -82,7 +65,22 @@ class Tally:
         self.ambiguous: list[str] = []
 
 
-Region = tuple[int, int, str, str, bool]
+def _region_result(text: str, fixed: Fixed, s: int, e: int) -> tuple[str, bool]:
+    res, pos, cross = [], s, False
+    for a, b, _, new in fixed.changes:
+        if b <= s or a >= e:
+            continue
+        if a < s or b > e:
+            cross = True
+        res.append(text[pos : max(a, s)])
+        res.append(new)
+        pos = min(b, e)
+    res.append(text[pos:e])
+    return "".join(res), cross
+
+
+def _flag_in(fixed: Fixed, s: int, e: int) -> list[tuple[int, int, str, str, tuple[str, ...]]]:
+    return [f for f in fixed.flags if f[1] > s and f[0] < e]
 
 
 def _score_text(

@@ -55,42 +55,7 @@ PROMPT = "task: sentence similarity | query: "
 _ID = re.compile(r"[A-Za-z]+_sh\d+_[a-z]+|sh\d{4}|ORBIT", re.IGNORECASE)
 _SAMPLE = {"task": "ORBIT_sh0040_anim", "shot": "sh0040", "project": "ORBIT", "body": "lighting"}
 
-
-def record_ids(text: str) -> dict[str, str]:
-    """The IDs in a text by kind. A command and its example must name the same kinds."""
-    kinds = {}
-    for found in _ID.finditer(text):
-        kind = "task" if found[0].count("_") > 1 else "shot"
-        kinds[kind if "sh" in found[0].casefold() else "project"] = found[0]
-    return kinds
-
-
-def topic(text: str) -> str | None:
-    found = _korean.topic(text)
-    return found[0] if found else None
-
-
-def _filled(phrase: str) -> str:
-    sample = {**_SAMPLE, "body": "조명"} if is_korean(phrase) else _SAMPLE
-    return re.sub(r"<(\w+)>", lambda m: sample.get(m[1], m[1]), phrase)
-
-
-def encoder(
-    name: str, prompt: str | None
-) -> Callable[[Sequence[str]], Iterable[NDArray[Numeric]]]:
-    # NOTE: `fastembed` loads ONNX Runtime, which is slow; only embedding with a model needs it.
-    from fastembed import TextEmbedding
-
-    if prompt is None:  # colint: ignore[API-006] - "" is not None
-        prompt = PROMPT if name == MODEL else ""
-    if name in {model["model"] for model in TextEmbedding.list_supported_models()}:
-        model = TextEmbedding(name, threads=8)
-        return lambda texts: model.embed([prompt + text for text in texts])
-    # NOTE: `sentence_transformers` is not a project dependency; only this code path needs it.
-    from sentence_transformers import SentenceTransformer
-
-    other = SentenceTransformer(name)
-    return lambda texts: other.encode([prompt + text for text in texts])
+BAD = ("wrong", "acted on an unsupported request")
 
 
 class Matcher:
@@ -150,6 +115,43 @@ class Matcher:
         return tuple(matches), (float(lowest[0]), float(lowest[1]))
 
 
+def record_ids(text: str) -> dict[str, str]:
+    """The IDs in a text by kind. A command and its example must name the same kinds."""
+    kinds = {}
+    for found in _ID.finditer(text):
+        kind = "task" if found[0].count("_") > 1 else "shot"
+        kinds[kind if "sh" in found[0].casefold() else "project"] = found[0]
+    return kinds
+
+
+def topic(text: str) -> str | None:
+    found = _korean.topic(text)
+    return found[0] if found else None
+
+
+def _filled(phrase: str) -> str:
+    sample = {**_SAMPLE, "body": "조명"} if is_korean(phrase) else _SAMPLE
+    return re.sub(r"<(\w+)>", lambda m: sample.get(m[1], m[1]), phrase)
+
+
+def encoder(
+    name: str, prompt: str | None
+) -> Callable[[Sequence[str]], Iterable[NDArray[Numeric]]]:
+    # NOTE: `fastembed` loads ONNX Runtime, which is slow; only embedding with a model needs it.
+    from fastembed import TextEmbedding
+
+    if prompt is None:  # colint: ignore[API-006] - "" is not None
+        prompt = PROMPT if name == MODEL else ""
+    if name in {model["model"] for model in TextEmbedding.list_supported_models()}:
+        model = TextEmbedding(name, threads=8)
+        return lambda texts: model.embed([prompt + text for text in texts])
+    # NOTE: `sentence_transformers` is not a project dependency; only this code path needs it.
+    from sentence_transformers import SentenceTransformer
+
+    other = SentenceTransformer(name)
+    return lambda texts: other.encode([prompt + text for text in texts])
+
+
 def fit(
     x: NDArray[np.float64], y: NDArray[np.float64]
 ) -> Callable[[NDArray[np.float64]], NDArray[np.float64]]:
@@ -178,9 +180,6 @@ def confidence(
     held = np.flatnonzero(~tuning & usable)
     out[held] = fit(x[train], y[train])(x[held])
     return out
-
-
-BAD = ("wrong", "acted on an unsupported request")
 
 
 def summary(outcomes: Iterable[str]) -> str:

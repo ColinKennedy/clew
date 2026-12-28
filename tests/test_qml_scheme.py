@@ -39,22 +39,6 @@ from clew.schemes import check_target, handler, split_scheme
 
 pytest.importorskip("tree_sitter_qmljs", reason="needs clewkit[qtpy]")
 
-
-def _scheme(root: Path, *import_paths: str) -> QmlScheme:
-    return QmlScheme(root, import_paths=import_paths)
-
-
-def _write(root: Path, files: dict[str, str]) -> None:
-    for name, text in files.items():
-        path = root / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
-
-
-def _errors(diagnostics: list[SchemeDiagnostic]) -> list[SchemeDiagnostic]:
-    return [d for d in diagnostics if d.severity == "error"]
-
-
 # One base type shared by two widgets: ``row`` comes from the base, the rest from each file.
 APP = {
     "qml/ListPanel.qml": """\
@@ -84,6 +68,21 @@ Item {
 }
 """,
 }
+
+
+def _scheme(root: Path, *import_paths: str) -> QmlScheme:
+    return QmlScheme(root, import_paths=import_paths)
+
+
+def _write(root: Path, files: dict[str, str]) -> None:
+    for name, text in files.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+
+def _errors(diagnostics: list[SchemeDiagnostic]) -> list[SchemeDiagnostic]:
+    return [d for d in diagnostics if d.severity == "error"]
 
 
 @pytest.fixture

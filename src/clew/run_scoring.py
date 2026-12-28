@@ -61,18 +61,6 @@ class RunRecord(TypedDict):
     end: RunState
 
 
-def record_state(state: ObservedState, *, surfaces: Collection[str] = ()) -> RunState:
-    pins = sorted(state.pins, key=lambda pin: (str(pin.target), pin.scope.value))
-    return {
-        "visible": sorted(state.visible),
-        "collapsed": sorted(state.collapsed),
-        "selection": dict(state.selection),
-        "facts": [{"name": fact.name, "args": fact.kwargs} for fact in sorted(state.facts)],
-        "surfaces": sorted(surfaces),
-        "pins": [pin.to_json() for pin in pins],
-    }
-
-
 @dataclass(frozen=True)
 class ExpectedEnd:
     """Only requirements specified by the case are checked at the end of the run."""
@@ -112,6 +100,18 @@ class RunGrade(TypedDict):
     end_state_problems: list[str]  # noqa: DC06 - key of a JSON record, read by name from stored data
     off_route_events: list[int]  # noqa: DC06 - key of a JSON record, read by name from stored data
     passed: bool
+
+
+def record_state(state: ObservedState, *, surfaces: Collection[str] = ()) -> RunState:
+    pins = sorted(state.pins, key=lambda pin: (str(pin.target), pin.scope.value))
+    return {
+        "visible": sorted(state.visible),
+        "collapsed": sorted(state.collapsed),
+        "selection": dict(state.selection),
+        "facts": [{"name": fact.name, "args": fact.kwargs} for fact in sorted(state.facts)],
+        "surfaces": sorted(surfaces),
+        "pins": [pin.to_json() for pin in pins],
+    }
 
 
 def route_widgets(steps: Sequence[Step]) -> frozenset[str]:

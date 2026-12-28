@@ -15,142 +15,6 @@ from clew.model import Fact, ObservedState
 from ..e2e.pipeline import load_set
 from ..fast_path.routes import SHOT, TASK
 
-
-@dataclass(frozen=True)
-class Fixture:
-    group: str
-    case: Case
-    accepted: tuple[tuple[str, ...], ...]
-    target: str = ""
-    answer: str = ""
-    note: str = ""
-    job: str = ""
-    suite: str = ""
-
-
-def reference_cases() -> Iterator[Fixture]:
-    """Yield the earlier study cases, which need the optional host checkout."""
-    # NOTE: `fast_path_fixtures` needs the optional host checkout, so it is imported only when this
-    # runs.
-    from fast_path_fixtures import study_cases
-
-    from ..fast_path import study
-
-    for group, case in study.cases(phrases=True):
-        yield Fixture("prior", case, tuple((s,) for s in case.expected), suite=group)
-    for case in study_cases(study.DIR / "accuracy-pairs.feature"):
-        yield Fixture("prior", case, tuple((s,) for s in case.expected), suite="new")
-
-
-def start(screen: str) -> ObservedState:
-    facts = []
-    selected = {}
-    if screen in ("project", "ember", "halcyon"):
-        selected = {"project": "ORBIT" if screen == "project" else screen.upper()}
-        visible = "project_picker shot_list"
-    elif screen == "empty":
-        visible = "project_picker"
-    elif screen in ("shot", "pass", "fail", "jobs"):
-        visible = "shot_detail version_list job_monitor"
-        selected = {"shot": SHOT}
-    elif screen in ("task", "started"):
-        visible = "shot_detail task_list"
-        selected = {"shot": SHOT, "task": TASK}
-        status = "in_progress" if screen == "started" else "not_started"
-        facts.append(Fact.of("status", task=TASK, status=status))
-    elif screen == "other_task":
-        visible = "shot_detail task_list"
-        selected = {"shot": "ORBIT_sh0010"}
-    else:
-        visible = "version_preview notes version_list"
-        selected = {
-            "version": {"version": TASK + "_v002", "approved": "ORBIT_sh0110_comp_v002"}[screen]
-        }
-    return ObservedState(
-        visible=frozenset(visible.split()), selection=selected, facts=frozenset(facts)
-    )
-
-
-def archive_cases() -> Iterator[Fixture]:
-    # Freeze the starts independently of any method. Projects and shots other
-    # than the ones in the Examples table still have to exist in the real app.
-    targets = {
-        1: "HALO",
-        2: "ORBIT",
-        3: "NOVA",
-        4: "HALO",
-        11: SHOT,
-        12: "ORBIT_sh0030",
-        13: "ORBIT_sh0020",
-        14: "ORBIT_sh0050",
-        15: SHOT,
-        16: "ORBIT_sh0010",
-        67: "HALO",
-        68: SHOT,
-        69: "ORBIT_sh0020",
-        70: "ORBIT_sh0050",
-        81: "NOVA_sh0030",
-        82: SHOT,
-    }
-    questions = {
-        5: "shots",
-        17: "count",
-        18: "range",
-        19: "duration",
-        20: "description",
-        25: "approved",
-        26: "status",
-        27: "status",
-        28: "status",
-        46: "done",
-        47: "job",
-        48: "done",
-        50: "passed",
-        54: "cause",
-        55: "cause",
-        69: "range",
-        71: "approved",
-        76: "done",
-        77: "cause",
-        82: "approved",
-    }
-    notes = {
-        38: "the timing of the jump",
-        39: "the shadows",
-        40: "the camera move",
-        41: "the color grade",
-        74: "the framing",
-        75: "the lighting",
-    }
-    for c in load_set("paraphrase-holdout"):
-        n = int(c.id.split("_")[-1])
-        if n <= 4 or n in (67, 68, 81):
-            screen = "empty"
-        elif n <= 16 or n in (69, 70, 82, 120, 124):
-            screen = "project"
-        elif 46 <= n <= 50 or 54 <= n <= 56 or n == 78:
-            screen = "fail" if n in (47, 50, 54, 55, 56, 78) else "pass"
-        elif 59 <= n <= 62 or n == 125:
-            screen = "started"
-        elif 63 <= n <= 66:
-            screen = "task"
-        elif 17 <= n <= 24 or 42 <= n <= 58 or n in (71, 72, 76, 77, 79, 80, 83, 84, 123):
-            screen = "shot"
-        else:
-            screen = "version"
-        expected = tuple(options[0] for options in c.accept) if all(c.accept) else ()
-        case = Case(c.id, c.text, (), expected, start(screen))
-        yield Fixture(
-            "archive",
-            case,
-            c.accept,
-            targets.get(n, ""),
-            questions.get(n, ""),
-            notes.get(n, ""),
-            screen if screen in ("pass", "fail") else "",
-        )
-
-
 # Same words with a shifted parent, ambiguous scope or a harmful extra action.
 # These are targeted probes, deliberately separate from the archived requests.
 PAIRS = (
@@ -294,6 +158,141 @@ PAIRS = (
         'Log a note "Move it real quick" then remove it',
     ),
 )
+
+
+@dataclass(frozen=True)
+class Fixture:
+    group: str
+    case: Case
+    accepted: tuple[tuple[str, ...], ...]
+    target: str = ""
+    answer: str = ""
+    note: str = ""
+    job: str = ""
+    suite: str = ""
+
+
+def reference_cases() -> Iterator[Fixture]:
+    """Yield the earlier study cases, which need the optional host checkout."""
+    # NOTE: `fast_path_fixtures` needs the optional host checkout, so it is imported only when this
+    # runs.
+    from fast_path_fixtures import study_cases
+
+    from ..fast_path import study
+
+    for group, case in study.cases(phrases=True):
+        yield Fixture("prior", case, tuple((s,) for s in case.expected), suite=group)
+    for case in study_cases(study.DIR / "accuracy-pairs.feature"):
+        yield Fixture("prior", case, tuple((s,) for s in case.expected), suite="new")
+
+
+def start(screen: str) -> ObservedState:
+    facts = []
+    selected = {}
+    if screen in ("project", "ember", "halcyon"):
+        selected = {"project": "ORBIT" if screen == "project" else screen.upper()}
+        visible = "project_picker shot_list"
+    elif screen == "empty":
+        visible = "project_picker"
+    elif screen in ("shot", "pass", "fail", "jobs"):
+        visible = "shot_detail version_list job_monitor"
+        selected = {"shot": SHOT}
+    elif screen in ("task", "started"):
+        visible = "shot_detail task_list"
+        selected = {"shot": SHOT, "task": TASK}
+        status = "in_progress" if screen == "started" else "not_started"
+        facts.append(Fact.of("status", task=TASK, status=status))
+    elif screen == "other_task":
+        visible = "shot_detail task_list"
+        selected = {"shot": "ORBIT_sh0010"}
+    else:
+        visible = "version_preview notes version_list"
+        selected = {
+            "version": {"version": TASK + "_v002", "approved": "ORBIT_sh0110_comp_v002"}[screen]
+        }
+    return ObservedState(
+        visible=frozenset(visible.split()), selection=selected, facts=frozenset(facts)
+    )
+
+
+def archive_cases() -> Iterator[Fixture]:
+    # Freeze the starts independently of any method. Projects and shots other
+    # than the ones in the Examples table still have to exist in the real app.
+    targets = {
+        1: "HALO",
+        2: "ORBIT",
+        3: "NOVA",
+        4: "HALO",
+        11: SHOT,
+        12: "ORBIT_sh0030",
+        13: "ORBIT_sh0020",
+        14: "ORBIT_sh0050",
+        15: SHOT,
+        16: "ORBIT_sh0010",
+        67: "HALO",
+        68: SHOT,
+        69: "ORBIT_sh0020",
+        70: "ORBIT_sh0050",
+        81: "NOVA_sh0030",
+        82: SHOT,
+    }
+    questions = {
+        5: "shots",
+        17: "count",
+        18: "range",
+        19: "duration",
+        20: "description",
+        25: "approved",
+        26: "status",
+        27: "status",
+        28: "status",
+        46: "done",
+        47: "job",
+        48: "done",
+        50: "passed",
+        54: "cause",
+        55: "cause",
+        69: "range",
+        71: "approved",
+        76: "done",
+        77: "cause",
+        82: "approved",
+    }
+    notes = {
+        38: "the timing of the jump",
+        39: "the shadows",
+        40: "the camera move",
+        41: "the color grade",
+        74: "the framing",
+        75: "the lighting",
+    }
+    for c in load_set("paraphrase-holdout"):
+        n = int(c.id.split("_")[-1])
+        if n <= 4 or n in (67, 68, 81):
+            screen = "empty"
+        elif n <= 16 or n in (69, 70, 82, 120, 124):
+            screen = "project"
+        elif 46 <= n <= 50 or 54 <= n <= 56 or n == 78:
+            screen = "fail" if n in (47, 50, 54, 55, 56, 78) else "pass"
+        elif 59 <= n <= 62 or n == 125:
+            screen = "started"
+        elif 63 <= n <= 66:
+            screen = "task"
+        elif 17 <= n <= 24 or 42 <= n <= 58 or n in (71, 72, 76, 77, 79, 80, 83, 84, 123):
+            screen = "shot"
+        else:
+            screen = "version"
+        expected = tuple(options[0] for options in c.accept) if all(c.accept) else ()
+        case = Case(c.id, c.text, (), expected, start(screen))
+        yield Fixture(
+            "archive",
+            case,
+            c.accept,
+            targets.get(n, ""),
+            questions.get(n, ""),
+            notes.get(n, ""),
+            screen if screen in ("pass", "fail") else "",
+        )
 
 
 def paired_cases() -> Iterator[Fixture]:

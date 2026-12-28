@@ -19,6 +19,12 @@ import clew
 from clew.telemetry import span, state_change
 
 
+class Trial(Protocol):
+    def __call__(
+        self, f: Fixture, *, with_session: bool, include_start: bool
+    ) -> ProductionResult: ...
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
@@ -117,12 +123,6 @@ def compare_runs(before: Path, after: Path, output: Path) -> None:
                             for m in ("match_ms", "ms")
                         ),
                     )
-
-
-class Trial(Protocol):
-    def __call__(
-        self, f: Fixture, *, with_session: bool, include_start: bool
-    ) -> ProductionResult: ...
 
 
 def save_trials(output: Path, sets: dict[str, list[Fixture]], trial: Trial) -> None:

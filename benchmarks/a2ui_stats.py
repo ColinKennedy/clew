@@ -84,7 +84,8 @@ def _output_tokens(run: Run) -> float:
     return run["tokens_reported"]["output_tokens"]
 
 
-METRICS: tuple[tuple[str, Callable[[Run], float], str], ...] = (
+# Stays here because it needs _output_tokens and _selection_tokens at import.
+METRICS: tuple[tuple[str, Callable[[Run], float], str], ...] = (  # colint: ignore[STY-004]
     ("Total wait, all four turns", _total_wait, "{:.1f} s"),
     ("Total wait, the three selections", _selection_wait, "{:.1f} s"),
     ("List turn: list appears", lambda run: run["turns"][_LIST_TURN]["last_ui_s"], "{:.1f} s"),

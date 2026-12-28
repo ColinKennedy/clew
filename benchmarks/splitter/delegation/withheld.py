@@ -25,14 +25,6 @@ from .check import make_planner, screen
 
 DataService = host_module("data").DataService
 
-
-def without(library: Mapping[str, Scenario], phrase: str) -> dict[str, Scenario]:
-    def keep(step: Step) -> Step:
-        return replace(step, phrases=tuple(p for p in step.phrases if p != phrase))
-
-    return {k: replace(s, steps=tuple(keep(step) for step in s.steps)) for k, s in library.items()}
-
-
 Label = tuple[
     list[tuple[str, str | None, dict[str, str | None], list[str], str]], dict[str, str]
 ]
@@ -45,6 +37,13 @@ class WithheldRow(TypedDict, total=False):
     actual: Label
     grade: str
     example: str
+
+
+def without(library: Mapping[str, Scenario], phrase: str) -> dict[str, Scenario]:
+    def keep(step: Step) -> Step:
+        return replace(step, phrases=tuple(p for p in step.phrases if p != phrase))
+
+    return {k: replace(s, steps=tuple(keep(step) for step in s.steps)) for k, s in library.items()}
 
 
 def label(plan: Plan) -> Label:
