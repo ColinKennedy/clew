@@ -76,7 +76,7 @@ external = ["DC"]
 warnings-as-errors = true
 
 [tool.colint.lint]
-select = ["DOC-001"]
+select = ["DOC-001", "DOC-002"]
 
 [tool.mypy]
 files = ["."]
