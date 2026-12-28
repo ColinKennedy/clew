@@ -31,6 +31,7 @@ def _sort_key(tag: str | None) -> tuple[object, ...]:
         try:
             return (0, date.fromisoformat(tag))
         except ValueError:
+            # NOTE: An impossible date such as 2026-02-30 is sorted like any other text tag.
             pass
     version = _VERSION.fullmatch(tag)
     if version is not None:

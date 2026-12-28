@@ -308,6 +308,7 @@ class BridgeServer:
                             self.wfile.write(b": keepalive\n\n")
                         self.wfile.flush()
                 except OSError:
+                    # NOTE: The client closed the stream, so there is nothing left to send.
                     pass
                 finally:
                     bridge._hub.remove(q)
