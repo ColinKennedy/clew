@@ -8,11 +8,11 @@ from clew.model import Fact, ObservedState, Scenario, Step, Target, WidgetChange
 from clew.playback.host import ActionAnimator, AnimationHandle, Checkpoint
 from fakes import FakeDriver
 
-__all__ = ["FakeAnimator", "FakeHost", "demo_scenario"]
+__all__ = ["FakeAnimation", "FakeAnimator", "FakeHost", "demo_scenario"]
 
-SHOW = WidgetChangeKind.SHOW
-PROJECT = Fact.of("selected", project="ORBIT")
-SHOT = Fact.of("selected", shot="sh0040")
+_SHOW = WidgetChangeKind.SHOW
+_PROJECT = Fact.of("selected", project="ORBIT")
+_SHOT = Fact.of("selected", shot="sh0040")
 
 
 class FakeAnimation:
@@ -85,7 +85,7 @@ def demo_scenario(name: str = "demo") -> Scenario:
         (
             Step(
                 "pick",
-                results_in=frozenset({PROJECT}),
+                results_in=frozenset({_PROJECT}),
                 action="Pick the project",
                 action_target=Target.parse("project_picker"),
             ),
@@ -97,11 +97,11 @@ def demo_scenario(name: str = "demo") -> Scenario:
             ),
             Step(
                 "open",
-                requires=frozenset({PROJECT}),
-                results_in=frozenset({SHOT}),
+                requires=frozenset({_PROJECT}),
+                results_in=frozenset({_SHOT}),
                 action="Open the shot",
                 action_target=Target.parse("shot_list"),
-                changes=(WidgetChange(SHOW, "shot_detail"),),
+                changes=(WidgetChange(_SHOW, "shot_detail"),),
             ),
             Step(
                 "review",
