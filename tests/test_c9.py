@@ -231,7 +231,7 @@ def test_sweep_groups_by_model(planner: Planner, cases_file: Path) -> None:
     assert len(plain) == 3 and "model" not in plain[0]
 
 
-def test_cli_evaluate_label_and_grid_sweep(  # colint: ignore[API-002]  # noqa: E501 - pytest supplies fixtures by name
+def test_cli_evaluate_label_and_grid_sweep(  # colint: ignore[API-002]
     tmp_path: Path, cases_file: Path, planner: Planner, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Carry CLI evaluation labels into the weight sweep."""
@@ -297,7 +297,7 @@ def no_matplotlib(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.usefixtures("no_matplotlib")
-def test_without_matplotlib_json_is_written_and_a_hint_is_printed(  # colint: ignore[API-002]  # noqa: E501 - pytest supplies fixtures by name
+def test_without_matplotlib_json_is_written_and_a_hint_is_printed(  # colint: ignore[API-002]
     tmp_path: Path, cases_file: Path, planner: Planner, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Write JSON and explain the optional chart dependency when it is missing."""

@@ -17,11 +17,11 @@ from dataclasses import dataclass
 from itertools import combinations
 
 
-def words(text: str) -> str:  # colint: ignore[API-002]  # noqa: E501 - parsing the raw text is this function's job
+def words(text: str) -> str:  # colint: ignore[API-002]
     return " ".join(text.casefold().split()).rstrip(".?!")
 
 
-def examples(feature: str) -> Iterator[tuple[str, str]]:  # colint: ignore[API-002]  # noqa: E501 - parsing the raw text is this function's job
+def examples(feature: str) -> Iterator[tuple[str, str]]:  # colint: ignore[API-002]
     """Read the existing convention. Historical '=> ...' annotations are optional."""
     step = None
     for line in feature.splitlines():
@@ -161,7 +161,7 @@ def replace_beginning(phrase: str, replacement: str, beginnings: tuple[str, ...]
     return None
 
 
-def pad_trim(text: str) -> str:  # colint: ignore[API-002]  # noqa: E501 - parsing the raw text is this function's job
+def pad_trim(text: str) -> str:  # colint: ignore[API-002]
     """Conservative edge edits. Keep the original case and all interior characters."""
     prefix = (
         "if you have a moment",

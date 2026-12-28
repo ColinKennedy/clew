@@ -816,7 +816,7 @@ class SQLitePlanStore:
 
     @staticmethod
     @traced("clew.store.migrate")
-    def migrate(source: Path, destination: Path) -> int:  # colint: ignore[API-002]  # noqa: E501 - the file access belongs to this function
+    def migrate(source: Path, destination: Path) -> int:  # colint: ignore[API-002]
         """Write and verify a new file. Never upgrade or overwrite the original in place."""
         with closing(sqlite3.connect(source.absolute().as_uri() + "?mode=ro", uri=True)) as old:
             old.execute("BEGIN")

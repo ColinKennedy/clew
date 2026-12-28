@@ -247,7 +247,7 @@ def test_no_git_repository_is_needed_or_consulted(app: Path) -> None:
     assert [] == _scheme(app).check("qml:qml/Panels.qml#shot_list")
 
 
-def test_path_cannot_escape_the_project_root(  # colint: ignore[API-002]  # noqa: E501 - pytest supplies fixtures by name
+def test_path_cannot_escape_the_project_root(  # colint: ignore[API-002]
     app: Path, tmp_path_factory: pytest.TempPathFactory
 ) -> None:
     """Reject references that leave the declared project directory."""

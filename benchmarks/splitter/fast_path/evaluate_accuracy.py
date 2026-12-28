@@ -140,7 +140,7 @@ def text_cases(jobs: Sequence[tuple[str, Case]], name: str) -> Iterator[AuditRow
         raise AssertionError
     entries = expand(index(lib, *MODES["both"]), edits=True)
 
-    def norm(text: str) -> str:  # colint: ignore[API-002]  # noqa: E501 - parsing the raw text is this function's job
+    def norm(text: str) -> str:  # colint: ignore[API-002]
         return " ".join(text.casefold().split()).rstrip(".?!")
 
     known = {norm(case.request) for _, case in jobs}
@@ -161,7 +161,7 @@ def text_cases(jobs: Sequence[tuple[str, Case]], name: str) -> Iterator[AuditRow
         yield record
 
 
-def save(path: Path, rows: Sequence[AuditRow]) -> None:  # colint: ignore[API-002]  # noqa: E501 - the file access belongs to this function
+def save(path: Path, rows: Sequence[AuditRow]) -> None:  # colint: ignore[API-002]
     with path.open("w", encoding="utf-8") as stream:
         for r in rows:
             print(json.dumps(r, ensure_ascii=False), file=stream)

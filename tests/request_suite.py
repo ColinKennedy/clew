@@ -105,7 +105,7 @@ def modifiers(request: str) -> tuple[str, str, str, str]:
     )
 
 
-def initial(case: Mapping[str, object]) -> ObservedState:  # colint: ignore[API-002]  # noqa: E501 - takes the case row as loaded
+def initial(case: Mapping[str, object]) -> ObservedState:  # colint: ignore[API-002]
     """Return a fresh observation. Never let one test change the next one's selection."""
     screen = case["screen"]
     assert isinstance(screen, str)

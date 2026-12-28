@@ -82,7 +82,7 @@ class ModifiedRow(TypedDict):
     grade: str
 
 
-def grade_rewrites(planner: Planner) -> Iterator[RewriteRow]:  # colint: ignore[API-002]  # noqa: E501 - calling the object is this function's job
+def grade_rewrites(planner: Planner) -> Iterator[RewriteRow]:  # colint: ignore[API-002]
     """Count final requested steps on one fixed screen, ignoring prerequisites."""
     from dataclasses import replace
 
@@ -131,7 +131,7 @@ def measure(planner: Planner, row: ScreenRow, repeats: int) -> Measurement:
     )
 
 
-def values(path: Path) -> list[ScreenRow]:  # colint: ignore[API-002]  # noqa: E501 - the file access belongs to this function
+def values(path: Path) -> list[ScreenRow]:  # colint: ignore[API-002]
     return [
         cast(ScreenRow, json.loads(line)) for line in path.read_text(encoding="utf-8").splitlines()
     ]

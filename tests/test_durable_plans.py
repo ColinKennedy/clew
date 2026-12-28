@@ -110,7 +110,7 @@ def fresh(
     )
 
 
-def driver_of(tools: PlanTools) -> FakeDriver:  # colint: ignore[API-002]  # noqa: E501 - accessor that hides this lookup from tests
+def driver_of(tools: PlanTools) -> FakeDriver:  # colint: ignore[API-002]
     """Inspect the fake driver installed by fresh."""
     result = tools.session.tracker.driver
     assert isinstance(result, FakeDriver)

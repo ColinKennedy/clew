@@ -117,7 +117,7 @@ def tools_for(planner: Planner) -> PlanTools:
     )
 
 
-def driver(tools: PlanTools) -> FakeDriver:  # colint: ignore[API-002]  # noqa: E501 - accessor that hides this lookup from tests
+def driver(tools: PlanTools) -> FakeDriver:  # colint: ignore[API-002]
     """Inspect the fake driver installed by tools_for."""
     result = tools.session.tracker.driver
     assert isinstance(result, FakeDriver)

@@ -61,7 +61,7 @@ class TransferReport(TypedDict):
     entries: dict[str, int]
 
 
-def read_only(feature: str) -> Iterator[tuple[str, str]]:  # colint: ignore[API-002]  # noqa: E501 - parsing the raw text is this function's job
+def read_only(feature: str) -> Iterator[tuple[str, str]]:  # colint: ignore[API-002]
     step = ""
     for line in feature.splitlines():
         line = line.strip()

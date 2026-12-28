@@ -74,7 +74,7 @@ def round_trip(state: TrackerState) -> TrackerState:
     return restored
 
 
-def open_shot_plan(planner: Planner) -> Plan:  # colint: ignore[API-002]  # noqa: E501 - calling the object is this function's job
+def open_shot_plan(planner: Planner) -> Plan:  # colint: ignore[API-002]
     result = planner.plan(["pick the project", "open shot sh0040"], START)
     assert [
         "open_shot/pick-project",
@@ -84,7 +84,7 @@ def open_shot_plan(planner: Planner) -> Plan:  # colint: ignore[API-002]  # noqa
     return result
 
 
-def review_plan(planner: Planner) -> Plan:  # colint: ignore[API-002]  # noqa: E501 - calling the object is this function's job
+def review_plan(planner: Planner) -> Plan:  # colint: ignore[API-002]
     result = planner.plan(["pick version v003", "check its status", "play it"], SHOT_OPEN)
     assert [
         "review_version/pick-version",
@@ -213,7 +213,7 @@ def test_retry_restores_the_missing_view_after_a_partial_step(
     assert "version_preview" in driver.state.visible
 
 
-def test_navigation_step_skipped_when_a_later_result_already_holds(  # colint: ignore[API-002]  # noqa: E501 - pytest supplies fixtures by name
+def test_navigation_step_skipped_when_a_later_result_already_holds(  # colint: ignore[API-002]
     library: dict[str, Scenario], planner: Planner
 ) -> None:
     """Skip redundant navigation when the intended destination is already reached."""
@@ -241,7 +241,7 @@ def test_navigation_step_skipped_when_a_later_result_already_holds(  # colint: i
 # --------------------------------------------------------------------------- async waits
 
 
-def render_and_review_plan(planner: Planner) -> Plan:  # colint: ignore[API-002]  # noqa: E501 - calling the object is this function's job
+def render_and_review_plan(planner: Planner) -> Plan:  # colint: ignore[API-002]
     render = planner.plan(["render the shot", "wait for the render"], SHOT_OPEN)
     review = Step(
         "review-render",
@@ -299,7 +299,7 @@ def test_async_wait_with_a_detour_then_resume_offer(
     assert [EventKind.DONE] == kinds(tracker.tick(state))
 
 
-def test_plan_ending_on_an_async_result_waits_then_finishes(  # colint: ignore[API-002]  # noqa: E501 - pytest supplies fixtures by name
+def test_plan_ending_on_an_async_result_waits_then_finishes(  # colint: ignore[API-002]
     library: dict[str, Scenario], planner: Planner
 ) -> None:
     """Wait for the final external result before marking the plan complete."""
@@ -867,7 +867,7 @@ def test_with_placements_moves_hints_out_of_the_changes() -> None:
     assert plain.with_placements() == plain  # idempotent
 
 
-def test_replay_hands_the_driver_placements_not_hinted_changes(  # colint: ignore[API-002]  # noqa: E501 - pytest supplies fixtures by name
+def test_replay_hands_the_driver_placements_not_hinted_changes(  # colint: ignore[API-002]
     library: dict[str, Scenario],
 ) -> None:
     """Deliver placement hints to replay drivers through the placement field."""

@@ -112,7 +112,7 @@ def test_repeated_target_collapses_to_one_step() -> None:
     assert 1 == draft.dropped[0][0]
 
 
-def test_preview_is_loadable_and_writes_nothing(tmp_path: Path) -> None:  # colint: ignore[API-002]  # noqa: E501 - pytest supplies fixtures by name
+def test_preview_is_loadable_and_writes_nothing(tmp_path: Path) -> None:  # colint: ignore[API-002]
     """Produce a loadable preview without writing scenario files."""
     preview = _recorded().draft(name="Open a shot").preview()
     assert preview.ok and preview.scenario is not None

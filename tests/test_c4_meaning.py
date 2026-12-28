@@ -36,7 +36,7 @@ SHOT_OPEN = ObservedState(
 
 
 @pytest.fixture(scope="module")
-def artifact(tmp_path_factory: pytest.TempPathFactory) -> Path:  # colint: ignore[API-002]  # noqa: E501 - pytest supplies fixtures by name
+def artifact(tmp_path_factory: pytest.TempPathFactory) -> Path:  # colint: ignore[API-002]
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         embedder = Embedder(DEFAULT_MODEL, cache_dir=CACHE, download="CI" in os.environ)

@@ -31,7 +31,7 @@ MODES = (
 JsonRow = dict[str, Any]  # type: ignore[explicit-any]  # experiment-specific JSON payloads
 
 
-def read(path: Path) -> list[JsonRow]:  # colint: ignore[API-002]  # noqa: E501 - the file access belongs to this function
+def read(path: Path) -> list[JsonRow]:  # colint: ignore[API-002]
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
 
 

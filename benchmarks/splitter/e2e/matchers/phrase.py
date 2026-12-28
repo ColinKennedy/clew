@@ -32,7 +32,7 @@ class Phrase(Matcher):
         return out
 
 
-def core_ms(core: Core, intent: str) -> float:  # colint: ignore[API-002]  # noqa: E501 - calling the object is this function's job
+def core_ms(core: Core, intent: str) -> float:  # colint: ignore[API-002]
     phrase = parse_intent(intent).phrase or intent
     return core.embed_cost([phrase])
 

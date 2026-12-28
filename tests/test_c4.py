@@ -384,7 +384,7 @@ def test_no_usable_match_is_one_gap(planner: Planner) -> None:
     assert () == planner.plan([], SHOT_OPEN).steps
 
 
-def test_weak_matches_rejected_on_raw_scores(  # colint: ignore[API-002]  # noqa: E501 - pytest supplies fixtures by name
+def test_weak_matches_rejected_on_raw_scores(  # colint: ignore[API-002]
     library: dict[str, Scenario], index: SearchIndex, planner: Planner
 ) -> None:
     """Reject weak candidates before combining their ranks."""

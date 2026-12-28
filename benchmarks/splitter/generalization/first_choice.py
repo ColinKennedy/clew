@@ -46,7 +46,7 @@ class First:
         return [0] * len(batch.questions)
 
 
-def read(path: Path) -> list[Record]:  # colint: ignore[API-002]  # noqa: E501 - the file access belongs to this function
+def read(path: Path) -> list[Record]:  # colint: ignore[API-002]
     with path.open(encoding="utf-8") as source:
         return [json.loads(line) for line in source]
 

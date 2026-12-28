@@ -347,7 +347,7 @@ def run_config(
     return res
 
 
-def print_row(label: str, res: dict[str, Summary]) -> None:  # colint: ignore[API-002]  # noqa: E501 - takes the mapping itself, not a view of it
+def print_row(label: str, res: dict[str, Summary]) -> None:  # colint: ignore[API-002]
     cells = []
     for name, sm in res.items():
         cells.append(

@@ -792,12 +792,12 @@ class Planner:
         scenario, _, step = ref.rpartition("/")
         return {"/".join(key) for key in self._settled.copies.get((scenario, step), ())} | {ref}
 
-    def accepts_layout(self, ref: str) -> bool:  # colint: ignore[API-002]  # noqa: E501 - normalizing the raw input is this function's job
+    def accepts_layout(self, ref: str) -> bool:  # colint: ignore[API-002]
         """False if the host ranked this step above the user's own scenarios."""
         scenario, _, step = ref.rpartition("/")
         return (scenario, step) not in self._settled.fixed
 
-    def use_layouts(self, layouts: Mapping[str, StepLayout]) -> None:  # colint: ignore[API-002]  # noqa: E501 - public or shared signature takes the whole object
+    def use_layouts(self, layouts: Mapping[str, StepLayout]) -> None:  # colint: ignore[API-002]
         """Use the screens the user saved. This never changes which steps are planned."""
         active: dict[StepKey, StepLayout] = {}
         outdated = set()

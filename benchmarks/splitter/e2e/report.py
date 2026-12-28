@@ -323,7 +323,7 @@ def tune(write: bool, floor_share: float = 0.85) -> None:
     print("phrase", p_ph, k)
     if write:
 
-        def fmt(d: Mapping[str, object]) -> str:  # colint: ignore[API-002]  # noqa: E501 - takes the mapping itself, not a view of it
+        def fmt(d: Mapping[str, object]) -> str:  # colint: ignore[API-002]
             return "{" + ", ".join(f"{k!r}: {v!r}" for k, v in d.items()) + "}"
 
         {

@@ -44,7 +44,7 @@ from test_repeat_guard import SUBMIT, Jobs, plan
 from test_short_plan_auto_run import CONFIRM, OPEN, OPENED
 
 
-def fake_driver(session: Session) -> FakeDriver:  # colint: ignore[API-002]  # noqa: E501 - accessor that hides this lookup from tests
+def fake_driver(session: Session) -> FakeDriver:  # colint: ignore[API-002]
     driver = session.tracker.driver
     assert isinstance(driver, FakeDriver)
     return driver

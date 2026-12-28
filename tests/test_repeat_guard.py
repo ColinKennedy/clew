@@ -58,7 +58,7 @@ def plan(*steps: Step) -> Plan:
     )
 
 
-def restore(state: TrackerState) -> TrackerState:  # colint: ignore[API-002]  # noqa: E501 - serializing the object is the point
+def restore(state: TrackerState) -> TrackerState:  # colint: ignore[API-002]
     return TrackerState.from_dict(json.loads(json.dumps(state.to_dict())))
 
 

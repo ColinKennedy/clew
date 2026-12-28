@@ -99,7 +99,7 @@ def score(  # colint: ignore[API-002] - takes the mapping itself, not a view of 
         )
 
 
-def save(path: Path, rows: Iterable[object]) -> None:  # colint: ignore[API-002]  # noqa: E501 - the file access belongs to this function
+def save(path: Path, rows: Iterable[object]) -> None:  # colint: ignore[API-002]
     with path.open("w", encoding="utf-8") as out:
         for row in rows:
             print(json.dumps(row, ensure_ascii=False), file=out)

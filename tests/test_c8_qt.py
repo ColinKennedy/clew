@@ -108,7 +108,7 @@ def test_title_can_be_read_in_full_on_hover(setup: tuple[FakeHost, Player, Playe
     assert overlay.title.toolTip() == overlay.title.text()
 
 
-def test_start_becomes_next_and_controls_drive_player(  # colint: ignore[API-002]  # noqa: E501 - pytest supplies fixtures by name
+def test_start_becomes_next_and_controls_drive_player(  # colint: ignore[API-002]
     setup: tuple[FakeHost, Player, PlayerOverlay], qtbot: QtBot
 ) -> None:
     """Switch from Start to Next and route playback buttons to the player."""
@@ -346,7 +346,7 @@ def test_kebab_stays_in_the_top_left_corner_while_growing_and_shrinking(qtbot: Q
     assert not bad, f"the kebab left the corner: {bad[:4]}"
 
 
-def test_close_button_hides_the_overlay_and_reports_it(  # colint: ignore[API-002]  # noqa: E501 - pytest supplies fixtures by name
+def test_close_button_hides_the_overlay_and_reports_it(  # colint: ignore[API-002]
     setup: tuple[FakeHost, Player, PlayerOverlay], qtbot: QtBot
 ) -> None:
     """Hide the overlay and notify the host when the user closes it."""

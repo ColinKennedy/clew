@@ -838,7 +838,7 @@ class Session:
 
     @traced("clew.session.bind")
     @_serialized
-    def bind(self, values: Mapping[str, object]) -> Proposal | None:  # colint: ignore[API-002]  # noqa: E501 - public or shared signature takes the whole object
+    def bind(self, values: Mapping[str, object]) -> Proposal | None:  # colint: ignore[API-002]
         """Give data slots real values, e.g. ``{"shot": "sh0040"}``, typed by the user or
         filled in by the host's AI. Updates the proposal under review, or the running plan
         (steps that already ran are not redone). Returns the updated proposal, if any."""

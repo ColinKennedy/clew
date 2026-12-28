@@ -116,7 +116,7 @@ def _table(title: str, models: tuple[str, ...], cell: Callable[[str, str], str])
     return "\n".join(lines) + "\n"
 
 
-def load(path: Path) -> Report:  # colint: ignore[API-002]  # noqa: E501 - the file access belongs to this function
+def load(path: Path) -> Report:  # colint: ignore[API-002]
     return cast(Report, json.loads(path.read_text(encoding="utf-8")))
 
 

@@ -33,7 +33,7 @@ class WriteError(ValueError):
         super().__init__("; ".join(self.problems))
 
 
-def scenario_filename(name: str) -> str:  # colint: ignore[API-002]  # noqa: E501 - normalizing the raw input is this function's job
+def scenario_filename(name: str) -> str:  # colint: ignore[API-002]
     """A safe file stem for a scenario name (``"Open a shot!"`` -> ``open_a_shot``)."""
     stem = re.sub(r"[^\w]+", "_", name.strip().lower()).strip("_")
     return stem or "scenario"

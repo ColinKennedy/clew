@@ -89,7 +89,7 @@ def test_refusals_and_scope_changes_never_produce_a_partial_plan(
         ("archive-ph0_080", ["pick-task", "send-task-for-review"], False),
     ],
 )
-def test_whole_requests_recovered_without_an_ai_call(  # colint: ignore[API-002]  # noqa: E501 - pytest supplies fixtures by name
+def test_whole_requests_recovered_without_an_ai_call(  # colint: ignore[API-002]
     local: Combined, key: str, steps: list[str], review: bool
 ) -> None:
     """Recover complete requests without invoking an AI plugin."""
@@ -150,7 +150,7 @@ REPLIES = {
 }
 
 
-def test_replay_every_measured_plan_and_target(  # colint: ignore[API-002]  # noqa: E501 - pytest supplies fixtures by name
+def test_replay_every_measured_plan_and_target(  # colint: ignore[API-002]
     planners: Callable[[UnexpectedAI | SplitRecorder | Recorded], Combined], local: Combined
 ) -> None:
     """Reproduce each measured route and its exact UI targets."""
