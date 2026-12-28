@@ -52,13 +52,11 @@ def cases() -> Iterator[EvalCase]:
     labels = (HERE / "reserved.tsv").read_text(encoding="utf-8").splitlines()
     for i, (text, line) in enumerate(zip(phrases(), labels, strict=True), 1):
         number, answer, original = line.split("\t", 2)
-        if not (int(number) == i and text == original):
-            raise AssertionError
+        assert int(number) == i and text == original
         allowed = tuple(
             tuple(group.split("|")) if group != "stop" else () for group in answer.split()
         )
-        if not allowed:
-            raise AssertionError
+        assert allowed
         yield EvalCase(f"rewrite-{i:03}", text, (), allowed)
 
 

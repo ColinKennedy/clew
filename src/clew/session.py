@@ -306,8 +306,7 @@ class SessionViews:
         return tuple(step.planned for step in session.state.steps) if session.state else ()
 
     def _save_progress(self, step: TrackedStep) -> None:
-        if self._runs is None:
-            raise AssertionError
+        assert self._runs is not None
         self._runs.drop(step.key)
         if step.progress is not StepProgress.PENDING:
             self._runs.capture(step.key)
@@ -427,8 +426,7 @@ class Session:
         """Commit the uncertain state before calling a driver, including on auto-run."""
         from clew.tracking import failed_attempt
 
-        if not self._journal:
-            raise AssertionError
+        assert self._journal
         pending = TrackerState.from_dict(state.to_dict())
         failed_attempt(pending, i, step, inputs, operation="execute")
         pending.approved = None
@@ -458,8 +456,7 @@ class Session:
         return True
 
     def _receipt(self, state: TrackerState, i: int, step: Step, outputs: dict[str, str]) -> None:
-        if not self._journal:
-            raise AssertionError
+        assert self._journal
         self._journal.save(self, "verified", attempt={
             "attempt_id": step.attempt_id, "step_id": state.steps[i].planned.occurrence_id,
             "progress": state.steps[i].progress.value, "outputs": outputs,

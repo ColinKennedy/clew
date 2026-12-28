@@ -359,6 +359,5 @@ NEAR_MISS_HOLDOUT: list[Case] = build_near("nh", GOLD, _NEAR_HOLDOUT_ROWS)
 
 # Labels that duplicate dev labels are dropped so each intent is labelled once overall.
 for _k in [k for k in GOLD if k in _DEV_GOLD]:
-    if GOLD[_k].accept != _DEV_GOLD[_k].accept:
-        raise AssertionError(_k)
+    assert GOLD[_k].accept == _DEV_GOLD[_k].accept, _k
     del GOLD[_k]

@@ -449,8 +449,7 @@ def pig_latin(word: str) -> str:
     """play -> ayplay, open -> openway, don't -> on'tday. Case pattern is kept."""
     low = word.lower()
     match = re.match(r"[^aeiou]*", low)
-    if match is None:
-        raise AssertionError
+    assert match is not None
     cluster = match.group(0)
     if cluster == "":
         out = low + "way"

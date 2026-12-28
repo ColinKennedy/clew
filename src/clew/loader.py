@@ -894,8 +894,7 @@ def _check(
                     fp, text.action_line, f"step {text.id!r} has a When but no 'action' target"
                 )
             else:
-                if entry.action_target is None:
-                    raise AssertionError
+                assert entry.action_target is not None
                 out.error(
                     lp, entry.action_target[1], f"step {text.id!r} has 'action' but no When line"
                 )
@@ -907,8 +906,7 @@ def _check(
                     f"step {text.id!r} has a 'looks at' line but no 'explanation'",
                 )
             else:
-                if entry.explanation_target is None:
-                    raise AssertionError
+                assert entry.explanation_target is not None
                 out.error(
                     lp,
                     entry.explanation_target[1],

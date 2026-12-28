@@ -97,8 +97,7 @@ def execute(plan: Plan, driver: Driver, library: Library) -> TrackerState:
 def _approve(session: Session) -> TrackerState:
     session.approve()
     state = session.state
-    if state is None:
-        raise AssertionError
+    assert state is not None
     return state
 
 
@@ -193,17 +192,13 @@ def trial(
         # representations must leave the host untouched.
         cancelled = getattr(plan, "cancelled", False)
         if cancelled or plan.gaps or (session is not None and not case.expected):
-            if executed:
-                raise AssertionError
+            assert not executed
             if cancelled:
-                if not (not plan.steps and not plan.bindings):
-                    raise AssertionError
-            elif session is None and plan.path != ["GAP"]:
-                raise AssertionError
-            if not (before == snapshot(ui, driver) and notes == accuracy.note_snapshot(ui)):
-                raise AssertionError
-            if tasks != {t.id: str(t.status) for t in ui.data.tasks()}:
-                raise AssertionError
+                assert not plan.steps and not plan.bindings
+            elif session is None:
+                assert plan.path == ["GAP"]
+            assert before == snapshot(ui, driver) and notes == accuracy.note_snapshot(ui)
+            assert tasks == {t.id: str(t.status) for t in ui.data.tasks()}
             grade = (
                 "deferred"
                 if case.expected
@@ -236,8 +231,7 @@ def trial(
         # user skip. Only an observed result can satisfy a benchmark step.
         verified = getattr(StepProgress, "VERIFIED", StepProgress.SKIPPED)
         skipped = [s.planned.ref for s in state.steps if s.progress is verified]
-        if not all(s.step_id is not None and s.step is not None for s in plan.steps):
-            raise AssertionError
+        assert all(s.step_id is not None and s.step is not None for s in plan.steps)
         names = cast(tuple[str, ...], tuple(s.step_id for s in plan.steps))
         version = next(
             (

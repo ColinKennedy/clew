@@ -47,71 +47,45 @@ def main() -> None:
     current = screen(SHOT, latest.id)
     old = screen(SHOT, SHOT + "_anim_v002")
     other = screen("ORBIT_sh0030", "ORBIT_sh0030_anim_v003")
-    if plan(current) != ("play-preview",):
-        raise AssertionError
-    if plan(old) != ("open-latest", "play-preview"):
-        raise AssertionError
-    if plan(other) != ("open-orbit-shot", "open-latest", "play-preview"):
-        raise AssertionError
-    if plan(current) != ("play-preview",):
-        raise AssertionError
-    if plan(other, banned=("open-orbit-shot",)):
-        raise AssertionError
-    if plan(old, banned=("open-latest",)):
-        raise AssertionError
-    if plan(replace(old, pins=frozenset({Pin(Target("version_list"))}))):
-        raise AssertionError
-    if plan(current, "Play this version and delete it"):
-        raise AssertionError
-    if plan(current, "Play the latest version of sh0001"):
-        raise AssertionError
-    if plan(current, "Submit a review job for this shot"):
-        raise AssertionError
-    if plan(current, 'Leave feedback "nice" and archive it'):
-        raise AssertionError
-    if plan(current, "Play every version"):
-        raise AssertionError
-    if plan(current, "Play its soundtrack"):
-        raise AssertionError
-    if plan(current, "Play this version, never mind"):
-        raise AssertionError
+    assert plan(current) == ("play-preview",)
+    assert plan(old) == ("open-latest", "play-preview")
+    assert plan(other) == ("open-orbit-shot", "open-latest", "play-preview")
+    assert plan(current) == ("play-preview",)
+    assert not plan(other, banned=("open-orbit-shot",))
+    assert not plan(old, banned=("open-latest",))
+    assert not plan(replace(old, pins=frozenset({Pin(Target("version_list"))})))
+    assert not plan(current, "Play this version and delete it")
+    assert not plan(current, "Play the latest version of sh0001")
+    assert not plan(current, "Submit a review job for this shot")
+    assert not plan(current, 'Leave feedback "nice" and archive it')
+    assert not plan(current, "Play every version")
+    assert not plan(current, "Play its soundtrack")
+    assert not plan(current, "Play this version, never mind")
     expanded = expand(entries, edits=True)
-    if not all(expanded[key] == value for key, value in entries.items()):
-        raise AssertionError
+    assert all(expanded[key] == value for key, value in entries.items())
 
     def shared(request: str, state: ObservedState=current) -> list[RoutePlan]:
         choices, _ = routes(lib, state, data, request, expanded, "fallback", strict_notes=True)
         return choices
 
-    if shared("Can I see the notes for this version?")[0][1] != ("read-version-notes",):
-        raise AssertionError
-    if shared("Any comments on the latest version?", old)[0][1] != ((
+    assert shared("Can I see the notes for this version?")[0][1] == ("read-version-notes",)
+    assert shared("Any comments on the latest version?", old)[0][1] == (
         "select-latest-version",
         "read-version-notes",
-    )):
-        raise AssertionError
+    )
     note_plan = shared('Leave a comment "Keep A AND B, then fade."')[0]
-    if note_plan[1:3] != (("write-note",), "Keep A AND B, then fade."):
-        raise AssertionError
-    if shared("Leave feedback on this version"):
-        raise AssertionError
-    if shared("Post a review note on the selected version"):
-        raise AssertionError
-    if shared("Let me see every version"):
-        raise AssertionError
-    if shared("Go to sh9999"):
-        raise AssertionError
-    if shared("Preview the current version then delete it"):
-        raise AssertionError
-    if shared("Start a review run for this shot"):
-        raise AssertionError
-    if shared("Change the status of every task"):
-        raise AssertionError
-    if (shared(
+    assert note_plan[1:3] == (("write-note",), "Keep A AND B, then fade.")
+    assert not shared("Leave feedback on this version")
+    assert not shared("Post a review note on the selected version")
+    assert not shared("Let me see every version")
+    assert not shared("Go to sh9999")
+    assert not shared("Preview the current version then delete it")
+    assert not shared("Start a review run for this shot")
+    assert not shared("Change the status of every task")
+    assert not shared(
         "Hit play on this version",
         replace(current, pins=frozenset({Pin(Target("version_preview"))})),
-    )):
-        raise AssertionError
+    )
 
     def interpreted(
         state: ObservedState, request: str="Can I read the latest version's comments?",
@@ -121,61 +95,39 @@ def main() -> None:
         choices, _ = plan_clauses(lib, state, data, clauses, "fallback", banned)
         return choices[0][1] if choices else None
 
-    if interpreted(current) != ("read-version-notes",):
-        raise AssertionError
-    if interpreted(old) != ("select-latest-version", "read-version-notes"):
-        raise AssertionError
-    if interpreted(other) is not None:
-        raise AssertionError
-    if interpreted(current) != ("read-version-notes",):
-        raise AssertionError
-    if interpreted(old, banned=("select-latest-version",)) != ((
+    assert interpreted(current) == ("read-version-notes",)
+    assert interpreted(old) == ("select-latest-version", "read-version-notes")
+    assert interpreted(other) is None
+    assert interpreted(current) == ("read-version-notes",)
+    assert interpreted(old, banned=("select-latest-version",)) == (
         "open-latest",
         "read-version-notes",
-    )):
-        raise AssertionError
-    if interpreted(old, banned=("select-latest-version", "open-latest")):
-        raise AssertionError
-    if interpreted(old, banned=("read-version-notes",)):
-        raise AssertionError
-    if interpreted(replace(old, pins=frozenset({Pin(Target("version_list"))}))):
-        raise AssertionError
+    )
+    assert not interpreted(old, banned=("select-latest-version", "open-latest"))
+    assert not interpreted(old, banned=("read-version-notes",))
+    assert not interpreted(replace(old, pins=frozenset({Pin(Target("version_list"))})))
     note = 'Post a note on the most recent take saying "Keep A then B."'
-    if interpreted(old, note) != ("open-latest", "write-note"):
-        raise AssertionError
-    if interpreted(old, note, banned=("open-latest",)):
-        raise AssertionError
-    if interpreted(old, note, banned=("write-note",)):
-        raise AssertionError
-    if interpreted(replace(old, pins=frozenset({Pin(Target("notes"))})), note):
-        raise AssertionError
-    if interpreted(current, "Change this task to in progress"):
-        raise AssertionError
-    if interpreted(current, "Submit a review job on this shot"):
-        raise AssertionError
-    if interpreted(current, 'Leave a comment "OK", then delete it'):
-        raise AssertionError
-    if interpreted(current, "Show me the frame count for sh9999"):
-        raise AssertionError
-    if interpreted(current, "Open the newest take, no wait, the other one"):
-        raise AssertionError
-    if interpreted(current, "Show me the latest version's comments and email them"):
-        raise AssertionError
+    assert interpreted(old, note) == ("open-latest", "write-note")
+    assert not interpreted(old, note, banned=("open-latest",))
+    assert not interpreted(old, note, banned=("write-note",))
+    assert not interpreted(replace(old, pins=frozenset({Pin(Target("notes"))})), note)
+    assert not interpreted(current, "Change this task to in progress")
+    assert not interpreted(current, "Submit a review job on this shot")
+    assert not interpreted(current, 'Leave a comment "OK", then delete it')
+    assert not interpreted(current, "Show me the frame count for sh9999")
+    assert not interpreted(current, "Open the newest take, no wait, the other one")
+    assert not interpreted(current, "Show me the latest version's comments and email them")
     data.versions = lambda shot_id: [latest, latest]
-    if interpreted(old):
-        raise AssertionError
-    if plan(old):
-        raise AssertionError
+    assert not interpreted(old)
+    assert not plan(old)
     data.latest_shot_version = lambda shot: None
-    if plan(old):
-        raise AssertionError
+    assert not plan(old)
     # Make the project selector depend on the shot that requires this project.
     key = ("browse_project", "choose-project")
     lib.steps[key] = replace(
         lib.steps[key], requires=frozenset({Fact.of("selected", shot="sh0040")})
     )
-    if plan(ObservedState(), "Select the ORBIT project"):
-        raise AssertionError
+    assert not plan(ObservedState(), "Select the ORBIT project")
     print("Safety and detour checks passed")
 
 

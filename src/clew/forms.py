@@ -142,8 +142,7 @@ class PlanForms:
             def apply(action: str, arguments: dict[str, object]) -> dict[str, object]:
                 if self.book:
                     plan = current.snapshot["plan"]
-                    if not isinstance(plan, dict):
-                        raise AssertionError
+                    assert isinstance(plan, dict)
                     return self.book.command(
                         plan["id"],
                         plan["revision"],

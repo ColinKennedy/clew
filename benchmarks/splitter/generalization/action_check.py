@@ -148,8 +148,7 @@ def _specific(
     if len(candidates) != 1:
         return None
     target = candidates[0]
-    if target.step is None:
-        raise AssertionError
+    assert target.step is not None
     literals = tuple(w for w in _literals(_tokens(clause)) if tokenize(w))
     # Never supply slots or identifiers from a different example.
     # A single step can act on the selected or the latest version. The

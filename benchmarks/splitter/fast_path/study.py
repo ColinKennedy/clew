@@ -118,8 +118,7 @@ def replay(
         if name in ("open-latest", "select-latest-version") and plan[3]:
             step = replace(step, results_in=frozenset({Fact.of("selected", version=plan[3])}))
         if name == "write-note":
-            if step.action_target is None:
-                raise AssertionError
+            assert step.action_target is not None
             step = replace(
                 step, action_target=replace(step.action_target, element=f"input[{body}]")
             )
@@ -232,8 +231,7 @@ def attempt(
             )
             ms = (perf_counter() - start) * 1000
             decisions[method if mode == "both" else mode] = dict(plans=plans, stage=stage, ms=ms)
-        if before != snapshot(runtime.ui, driver):
-            raise AssertionError
+        assert before == snapshot(runtime.ui, driver)
         for decision in decisions.values():
             for plan in decision["plans"]:
                 if plan[1:] in results:
@@ -241,8 +239,7 @@ def attempt(
                 if results:
                     close()
                     shell, host, runtime, driver, _ = fresh()
-                    if snapshot(runtime.ui, driver) != before:
-                        raise AssertionError
+                    assert snapshot(runtime.ui, driver) == before
                     if compare:
                         notes_before = accuracy.note_snapshot(runtime.ui)
                 executed: list[str] = []

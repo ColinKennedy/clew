@@ -572,8 +572,7 @@ class PlayerOverlay(QWidget):
         return super().eventFilter(watched, event)
 
     def _pointer_drag(self, here: QPoint) -> None:
-        if self._press is None:
-            raise AssertionError
+        assert self._press is not None
         delta = here - self._press
         geometry = QRect(self._press_geometry)
         if self._moving:

@@ -136,8 +136,7 @@ def predict(
 def text_cases(jobs: Sequence[tuple[str, Case]], name: str) -> Iterator[AuditRow]:
     lib = study_library()
     refs = {k[1]: "/".join(k) for k in lib.steps}
-    if len(refs) != len(lib.steps):
-        raise AssertionError
+    assert len(refs) == len(lib.steps)
     entries = expand(index(lib, *MODES["both"]), edits=True)
 
     def norm(text: str) -> str:

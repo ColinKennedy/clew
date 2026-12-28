@@ -81,8 +81,7 @@ def score(
 
     data = DataService()
     refs = {key[1]: "/".join(key) for key in lib.steps}
-    if len(refs) != len(lib.steps):
-        raise AssertionError
+    assert len(refs) == len(lib.steps)
     for c in cases:
         paths: dict[str, list[str]] = {}
         for name, model in models.items():

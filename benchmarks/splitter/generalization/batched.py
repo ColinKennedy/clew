@@ -61,8 +61,8 @@ def measure(fixture: Fixture, mode: Matching, judge: LocalLLM) -> ProductionResu
     after_split, after_decision = calls()
     row["splits"] = after_split - splits
     row["judgments"] = after_decision - decisions
-    if mode == "batched" and (row["splits"] or row["judgments"] != int(row["batch_called"])):
-        raise AssertionError
+    if mode == "batched":
+        assert not row["splits"] and row["judgments"] == int(row["batch_called"])
     return row
 
 
@@ -138,12 +138,11 @@ def save_table(
         for pair in pairs:
             first = pair[modes[0]]
             case = "-".join(v for v in (first["group"], first["suite"], first["case"]) if v)
-            if not (all(
+            assert all(
                 cast("Mapping[str, object]", row)[k] == cast("Mapping[str, object]", first)[k]
                 for row in pair.values()
                 for k in ("group", "suite", "case", "request", "supported")
-            )):
-                raise AssertionError
+            )
             values = [cast("Mapping[str, object]", pair[m])[key] for m in modes for key in metrics]
             writer.writerow(
                 [

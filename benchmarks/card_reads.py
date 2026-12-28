@@ -23,12 +23,10 @@ def run(folder: Path, count: int) -> None:
     inflate = getattr(persistence, "_inflate", zlib.decompress)
     compress = getattr(store, "_compress", zlib.compress)
     original_value = record(durable_book(store, FakeDriver()).propose("open project")["plan"])["id"]
-    if not isinstance(original_value, str):
-        raise AssertionError
+    assert isinstance(original_value, str)
     original = original_value
     saved = store.load(replace(CHAT, slot=original))
-    if saved is None:
-        raise AssertionError
+    assert saved is not None
     raw = saved.document
     with store.connection() as db:
         seed = [
@@ -57,8 +55,7 @@ def run(folder: Path, count: int) -> None:
     end = perf_counter()
     peak = tracemalloc.get_traced_memory()[1]
     tracemalloc.stop()
-    if len(cards) != 5:
-        raise AssertionError
+    assert len(cards) == 5
     file_bytes = store.path.stat().st_size
     sparse = hasattr(store, "summaries")
     with store.connection() as db:

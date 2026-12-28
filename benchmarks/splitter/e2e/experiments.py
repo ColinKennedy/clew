@@ -286,8 +286,7 @@ def memory_pool(core: Core, matcher: Flex, mode: str) -> list[Memory]:
                     pk = base.pick(f)
                     if not (pk.ask and pk.step in acc):
                         continue
-                    if pk.step is None:
-                        raise AssertionError
+                    assert pk.step is not None
                     steps = [pk.step]
                 else:
                     steps = list(acc)

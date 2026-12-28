@@ -34,8 +34,7 @@ def scaling() -> None:
                     lib, facts[-1], frozenset(), Screen(), (), depth=depth, content_facts=()
                 )
                 samples.append((perf_counter_ns() - start) / 1000)
-                if chain != [("scale", f"make-{i}-0") for i in range(depth)]:
-                    raise AssertionError
+                assert chain == [("scale", f"make-{i}-0") for i in range(depth)]
             visited = sum(width**i for i in range(1, depth + 1))
             print(
                 depth,
@@ -83,8 +82,7 @@ def main() -> None:
     ):
         facts = frozenset(state)
         actual = search(facts)
-        if actual != expected:
-            raise AssertionError((label, actual, expected))
+        assert actual == expected, (label, actual, expected)
         samples = []
         for _ in range(1000):
             start = perf_counter_ns()

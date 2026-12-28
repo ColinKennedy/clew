@@ -58,8 +58,7 @@ INPROG = ("update_task/start-task",)
 def label(table: dict[str, StepGold], key: str, accept: tuple[str, ...], note: str = "") -> None:
     new = StepGold(tuple(accept), note)
     if key in table:
-        if table[key].accept != new.accept:
-            raise AssertionError(f"conflicting labels for {key!r}")
+        assert table[key].accept == new.accept, f"conflicting labels for {key!r}"
         return
     table[key] = new
 

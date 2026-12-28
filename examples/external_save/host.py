@@ -145,8 +145,7 @@ class Workflow:
     def skip_wait(self) -> None:
         state = self.session.state
         if state and self.can_skip_wait():
-            if state.current is None:
-                raise AssertionError
+            assert state.current is not None
             self.session.jump_to(state.current + 1)
             self.readiness = None
 

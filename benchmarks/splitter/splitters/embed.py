@@ -131,8 +131,7 @@ def _embed_uncached(text: str) -> NDArray[float64]:
     # One text per call: no batch padding, so the vector never depends on neighbours.
     import numpy as np
 
-    if _MODEL is None:
-        raise AssertionError
+    assert _MODEL is not None
     v = next(iter(_MODEL.embed([text])))
     v = np.asarray(v, dtype=np.float64)
     return v / (np.linalg.norm(v) or 1.0)

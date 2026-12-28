@@ -99,8 +99,7 @@ def trial(f: Fixture, methods: Sequence[str], *, timed: bool = False) -> TrialRe
                 pending[method] = route(
                     models[method], case.request, lib, driver.observe(), runtime.ui.data
                 )
-            if read_start() != baseline:
-                raise AssertionError
+            assert read_start() == baseline
         for method in methods:
             if not timed:
                 choice = pending[method]
@@ -115,8 +114,7 @@ def trial(f: Fixture, methods: Sequence[str], *, timed: bool = False) -> TrialRe
             if (timed and outcomes) or results:
                 close()
                 shell, host, runtime, driver = fresh()
-                if read_start() != baseline:
-                    raise AssertionError
+                assert read_start() == baseline
             executed: list[str] = []
             original = driver.execute
 
@@ -132,15 +130,14 @@ def trial(f: Fixture, methods: Sequence[str], *, timed: bool = False) -> TrialRe
             choice = route(models[method], case.request, lib, state, runtime.ui.data)
             plan_ms = (perf_counter() - start) * 1000
             if choice is None:
-                if not (not executed and read_start() == baseline):
-                    raise AssertionError
+                assert not executed and read_start() == baseline
                 grade = "deferred" if case.expected else "stopped"
                 outcomes[method] = dict(grade=grade, ms=plan_ms, match_ms=plan_ms)
                 driver.execute = original
                 continue
             key = (choice.plan[1:], choice.bindings, choice.field)
-            if not timed and choice != pending[method]:
-                raise AssertionError
+            if not timed:
+                assert choice == pending[method]
             with ThreadPoolExecutor(1) as pool:
                 future = pool.submit(
                     study.replay,

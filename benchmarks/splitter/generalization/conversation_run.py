@@ -66,22 +66,17 @@ def trial(
     elapsed = perf_counter_ns() - start
     plan = result["plan"]
     if any(event["kind"] == "auto_started" for event in records(result["events"])):
-        if not (actionable and record(plan)["status"] == PlanStatus.DONE):
-            raise AssertionError(text)
+        assert actionable and record(plan)["status"] == PlanStatus.DONE, text
         case.check_result(driver)
         return "local", elapsed, None
-    if not (not driver.actions and before == driver.observe()):
-        raise AssertionError(text)
+    assert not driver.actions and before == driver.observe(), text
     if result["outcome"] == "cancelled":
-        if not (group == "withdrawn" and plan is None):
-            raise AssertionError(text)
+        assert group == "withdrawn" and plan is None, text
         return "cancelled", elapsed, None
     plan = record(plan)
-    if not (plan["coverage"] == "none" and plan["request"] == text):
-        raise AssertionError(text)
-    packet = plan["matching"]["handoff"]
-    if packet and not (packet["request"] == text and packet["reason"]):
-        raise AssertionError(text)
+    assert plan["coverage"] == "none" and plan["request"] == text, text
+    if packet := plan["matching"]["handoff"]:
+        assert packet["request"] == text and packet["reason"], text
     if group == "rambling":
         # The test supplies the interpretation. No AI time or accuracy is inferred.
         start = perf_counter_ns()
@@ -89,12 +84,10 @@ def trial(
         retry = tools.propose_plan(case.request)
         total = elapsed + perf_counter_ns() - start
         if any(event["kind"] == "auto_started" for event in records(retry["events"])):
-            if record(retry["plan"])["status"] != PlanStatus.DONE:
-                raise AssertionError
+            assert record(retry["plan"])["status"] == PlanStatus.DONE
             case.check_result(driver)
             return "host", elapsed, total
-        if driver.actions:
-            raise AssertionError
+        assert not driver.actions
     return "host", elapsed, None
 
 
@@ -111,8 +104,7 @@ def measure(repeat: int) -> None:
             group = row[0]
             outcome, wall, retry = trial(*row)
             decision = outcome, retry is not None
-            if previous.setdefault(number, decision) != decision:
-                raise AssertionError(row[2])
+            assert previous.setdefault(number, decision) == decision, row[2]
             counts[group][outcome] += 1
             times[group].append(wall / 1e6)
             if retry is not None:

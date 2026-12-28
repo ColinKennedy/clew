@@ -85,8 +85,7 @@ def load_cases(extra: tuple[str, ...] = ()) -> list[str]:
     mods = {}
     for name in ("cases", "cases_holdout", "typos", "cases_typos", *extra):
         spec = importlib.util.spec_from_file_location(f"_splitcases.{name}", HERE / f"{name}.py")
-        if not (spec is not None and spec.loader is not None):
-            raise AssertionError
+        assert spec is not None and spec.loader is not None
         mod = importlib.util.module_from_spec(spec)
         sys.modules[spec.name] = mod
         spec.loader.exec_module(mod)

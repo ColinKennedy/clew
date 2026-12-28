@@ -51,8 +51,7 @@ def cases() -> Iterator[Fixture]:
                 .replace("<task>", "ORBIT_sh0010_anim")
                 .replace("<body>", f'"{BODY}"')
             )
-            if "<" in text:
-                raise AssertionError
+            assert "<" not in text
             expected: list[tuple[str, ...]] = [(f"{scenario}/{step}",)]
             if step in ("play-preview", "read-version-notes") and any(
                 word in text for word in ("latest", "newest", "most recent")

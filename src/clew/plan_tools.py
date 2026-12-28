@@ -295,8 +295,7 @@ def _revision_result(
     else:
         return result
     issues = result["issues"]
-    if not isinstance(issues, list):
-        raise AssertionError
+    assert isinstance(issues, list)
     issues.insert(0, issue)
     result.update(revision_status="needs_guidance", revision_applied=feedback.reason is None)
     return result
@@ -662,8 +661,7 @@ class PlanTools:
                 source = session.proposal.plan
                 occurrences = list(source.steps)
             else:
-                if not (session.state and session._plan):
-                    raise AssertionError
+                assert session.state and session._plan
                 source = session._plan
                 occurrences = [item.planned for item in session.state.steps]
             plan["id"] = source.plan_id

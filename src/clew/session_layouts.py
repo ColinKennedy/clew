@@ -93,8 +93,7 @@ class SessionLayouts:
             observed = session._observe()
             session.tracker.look(state, observed)
             screen, notes = state.layout.screen, state.layout
-            if screen is None:
-                raise AssertionError
+            assert screen is not None
             steps = [s.planned for s in state.steps]
             end = len(steps) if state.current is None else state.current
             # A layout belongs to a shipped step, so a gap hands its changes to the one before.
@@ -112,8 +111,7 @@ class SessionLayouts:
                 if not before or (note.planned is None and now != "open"):
                     continue
                 step = steps[before[-1]].step
-                if step is None:
-                    raise AssertionError
+                assert step is not None
                 change = panel_change(widget, now, observed.placed.get(widget))
                 if change.kind in (WidgetChangeKind.HIDE, WidgetChangeKind.COLLAPSE) and any(
                     target is not None and target.widget == widget

@@ -1496,8 +1496,7 @@ class PlanTracker:
                 exclude=banned_keys(state.rejections, tracked.planned.intent),
             )
         if chain:
-            if lib is None:
-                raise AssertionError
+            assert lib is not None
             inserted: list[TrackedStep] = []
             for scenario, step_id in chain:
                 template = lib.steps[(scenario, step_id)]
@@ -1766,8 +1765,7 @@ class PlanTracker:
             return
 
         template = tracked.planned.step
-        if template is None:
-            raise AssertionError
+        assert template is not None
         attempt_id = uuid.uuid4().hex
         executed = replace(
             decision.step, attempt_id=attempt_id,
@@ -2125,8 +2123,7 @@ def failed_attempt(
         if tracked.planned.step and tracked.planned.step.output_slots:
             issue["missing_outputs"] = sorted(tracked.planned.step.output_slots)
     if executed.action or executed.action_target:
-        if executed.attempt_id is None:
-            raise AssertionError
+        assert executed.attempt_id is not None
         state.attempts[tracked.key] = {"id": executed.attempt_id, "inputs": inputs, "issue": issue}
         state_change(f"plan.attempt.{tracked.key}", None, "uncertain")
     else:
@@ -2413,8 +2410,7 @@ def _target_from(data: list[str | None] | None) -> Target | None:
     if data is None:  # colint: ignore[API-006] - empty is not None
         return None
     widget, element, *source = data
-    if widget is None:
-        raise AssertionError
+    assert widget is not None
     return Target(widget, element, source[0] if source else None)
 
 
@@ -2435,8 +2431,7 @@ def _pins_from(data: Iterable[_PinData]) -> tuple[Pin, ...]:
     out = []
     for d in data:
         target = _target_from(d["target"])
-        if target is None:
-            raise AssertionError
+        assert target is not None
         out.append(Pin(target, PinScope(d["scope"])))
     return tuple(out)
 

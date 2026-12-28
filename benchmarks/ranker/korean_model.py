@@ -136,8 +136,7 @@ class Matcher:
             values: dict[str, str] = {}
             for name in re.findall(r"<(\w+)>", self.phrases[i]):
                 if name == "body":
-                    if body is None:
-                        raise AssertionError
+                    assert body is not None
                     values[name] = body
                 else:
                     values[name] = ids[name]
@@ -249,8 +248,7 @@ def main() -> None:
         text_slots=host.text_slots,
     )
     index = planner._phrases
-    if index is None:
-        raise AssertionError
+    assert index is not None
 
     def outcome(
         case: Case, state: ObservedState, matches: tuple[PhraseMatch, ...] | Literal["rules"] | None

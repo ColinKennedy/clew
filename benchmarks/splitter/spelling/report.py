@@ -179,8 +179,7 @@ def _replay(
         if orig.id not in docs:
             docs[orig.id] = parse(orig)
         doc = docs[orig.id]
-        if doc is None:
-            raise AssertionError
+        assert doc is not None
         level = level_of(v)
         out = None
         for attempt in range(200):

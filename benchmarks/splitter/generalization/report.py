@@ -37,19 +37,15 @@ def outcome(result: Record) -> Record:
 def check_prior(rows: list[Record]) -> int:
     old = read_rows(HERE.parent / "fast_path" / "accuracy-audit.jsonl")
     audit = {(r["group"], r["case"]): r for r in old}
-    if not (len(audit) == len(rows) == 262):
-        raise AssertionError
+    assert len(audit) == len(rows) == 262
     for row in rows:
         reference = audit[row["suite"], row["case"]]
         for field in ("request", "supported"):
-            if row[field] != reference[field]:
-                raise AssertionError(key(row))
+            assert row[field] == reference[field], key(row)
         previous = row["methods"]["previous"]
-        if previous["grade"] != reference["complete"]:
-            raise AssertionError(key(row))
+        assert previous["grade"] == reference["complete"], key(row)
         for field in ("actual", "skipped", "selection", "issues", "reply"):
-            if previous.get(field) != reference.get(field):
-                raise AssertionError((key(row), field))
+            assert previous.get(field) == reference.get(field), (key(row), field)
     return sum(
         any(
             row["methods"]["all"].get(k) != row["methods"]["previous"].get(k)
@@ -64,8 +60,7 @@ def compare_replay(rows: list[Record], second: list[Record]) -> None:
     def results(data: list[Record]) -> dict[tuple[str, str, str], dict[str, Record]]:
         return {key(r): {k: outcome(v) for k, v in r["methods"].items()} for r in data}
 
-    if not (len(rows) == len(second) == len(results(second))):
-        raise AssertionError
+    assert len(rows) == len(second) == len(results(second))
     first, repeated = results(rows), results(second)
     for k, expected in first.items():
         if repeated.get(k) != expected:
@@ -78,8 +73,7 @@ def check_wall(rows: list[Record], wall: list[Record], baseline: str) -> None:
         for r in rows
         if r["supported"] and (r["suite"] == "original" or r["group"] == "archive")
     }
-    if len(expected) != 159:
-        raise AssertionError
+    assert len(expected) == 159
     seen = set()
     orders: dict[tuple[str, str, str], tuple[str, ...]] = {}
     for row in wall:
@@ -88,11 +82,9 @@ def check_wall(rows: list[Record], wall: list[Record], baseline: str) -> None:
         if name in seen or k not in expected or row["repeat"] not in (0, 1):
             raise ValueError(f"Unexpected timing row {name}")
         seen.add(name)
-        if row["request"] != expected[k]["request"]:
-            raise AssertionError
+        assert row["request"] == expected[k]["request"]
         order = tuple(row["methods"])
-        if set(order) != {baseline, "all"}:
-            raise AssertionError
+        assert set(order) == {baseline, "all"}
         if k in orders and order != orders[k][::-1]:
             raise ValueError(f"Timing order was not reversed for {k}")
         orders[k] = order
@@ -169,8 +161,7 @@ def audit(row: Record, text: dict[str, Record]) -> Record:
             result[field] = run[field]
     if row["group"] == "archive":
         source = text[row["case"]]
-        if not (source["request"] == row["request"] and source["supported"] == row["supported"]):
-            raise AssertionError
+        assert source["request"] == row["request"] and source["supported"] == row["supported"]
         result["text_steps"] = source["paths"]["all"]
     if row["methods"]["previous"]["grade"] in ("wrong", "unsafe"):
         result["previous_failure"] = outcome(row["methods"]["previous"])
@@ -214,12 +205,9 @@ def run(directory: Path, transfer: bool, repeat: Path | None) -> None:
     rows = read_rows(directory / "check.jsonl")
     wall = read_rows(directory / "wall.jsonl")
     overall = read_rows(directory / "overall.jsonl")
-    if not (len(set(map(key, rows))) == len(rows) == 433):
-        raise AssertionError
-    if Counter(r["group"] for r in rows) != dict(prior=262, archive=125, pairs=40, stops=6):
-        raise AssertionError
-    if not all(set(r["methods"]) == set(METHODS) for r in rows):
-        raise AssertionError
+    assert len(set(map(key, rows))) == len(rows) == 433
+    assert Counter(r["group"] for r in rows) == dict(prior=262, archive=125, pairs=40, stops=6)
+    assert all(set(r["methods"]) == set(METHODS) for r in rows)
     if repeat:
         compare_replay(rows, read_rows(repeat))
     check_wall(rows, wall, "without_questions")
@@ -241,14 +229,12 @@ def run(directory: Path, transfer: bool, repeat: Path | None) -> None:
     )
     text = load("text.json")
     generated = read_rows(directory / "generated.jsonl")
-    if len(set(map(key, generated))) != len(generated):
-        raise AssertionError
-    if Counter((r["group"], r["supported"]) for r in generated) != ({
+    assert len(set(map(key, generated))) == len(generated)
+    assert Counter((r["group"], r["supported"]) for r in generated) == {
         (group, ok): count
         for group, count in (("combine", text["inferred"]), ("suggestions", text["accepted"]))
         for ok in (True, False)
-    }):
-        raise AssertionError
+    }
     diagnostics = {}
     for group in ("combine", "suggestions"):
         comparison = ui_measure(
@@ -261,15 +247,14 @@ def run(directory: Path, transfer: bool, repeat: Path | None) -> None:
         }
         diagnostics[group] = comparison
     rewrites = read_rows(directory / "rewrites.jsonl")
-    if not (
-        len(rewrites) == 201
-        and measure(cast("list[MeasurementRow]", rewrites)) == text["rewrites"]
-    ):
-        raise AssertionError
+    assert (
+        len(rewrites) == 201 and measure(cast("list[MeasurementRow]", rewrites)) == text["rewrites"]
+    )
     corpus = read_rows(directory / "paraphrase-holdout.jsonl")
-    if not (len(corpus) == 125
-        and measure(cast("list[MeasurementRow]", corpus)) == text["paraphrase-holdout"]):
-        raise AssertionError
+    assert (
+        len(corpus) == 125
+        and measure(cast("list[MeasurementRow]", corpus)) == text["paraphrase-holdout"]
+    )
     archive_text = {r["case"]: r for r in corpus}
     for count in (1, 2, 3):
         ui[f"clauses-{count}"] = compact(
@@ -329,10 +314,8 @@ def run(directory: Path, transfer: bool, repeat: Path | None) -> None:
 
         extra = load("transfer.json")
         public_rows = cast("list[TransferRow]", read_rows(directory / "transfer-audit.jsonl"))
-        if not (len(public_rows) == 2974 and results(public_rows) == extra["total"]):
-            raise AssertionError
-        if results([r for r in public_rows if not r["named"]]) != extra["without_slots"]:
-            raise AssertionError
+        assert len(public_rows) == 2974 and results(public_rows) == extra["total"]
+        assert results([r for r in public_rows if not r["named"]]) == extra["without_slots"]
         checks["public_ten_points_no_errors"] = ten_points(extra["total"])
         data["public"] = {k: v for k, v in extra.items() if k != "per_action"}
         data["public"]["selected"] = [
