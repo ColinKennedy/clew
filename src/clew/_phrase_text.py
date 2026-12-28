@@ -201,14 +201,18 @@ def tokens(text: str) -> list[str]:
     return tokens
 
 
-# API-002: callers pass the raw message.
-def withdrawn(request: str) -> bool:  # colint: ignore[API-002]
+def _lowercase_without_end_punctuation(request: str) -> str:
+    """So that " Never mind! " and "never mind" read the same."""
+    return request.strip().rstrip(".!").casefold()
+
+
+def withdrawn(request: str) -> bool:
     """A standalone stop or a final retraction, outside quoted data.
 
     A verb with an object can be an app command. An earlier retraction
     followed by new words may be a correction. Leave both for matching.
     """
-    text = request.strip().rstrip(".!").casefold()
+    text = _lowercase_without_end_punctuation(request)
 
     if text in {"cancel", "stop"}:
         return True
