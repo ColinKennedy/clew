@@ -117,7 +117,7 @@ def tools_for(planner: Planner) -> PlanTools:
     )
 
 
-def driver(tools: PlanTools) -> FakeDriver:
+def driver(tools: PlanTools) -> FakeDriver:  # noqa: API-002 - accessor that hides this lookup from tests
     """Inspect the fake driver installed by tools_for."""
     result = tools.session.tracker.driver
     assert isinstance(result, FakeDriver)
@@ -678,7 +678,7 @@ def test_local_backend_uses_one_call_and_preserves_repeated_indices(
     """Keep repeated positions distinct within a single local model request."""
     calls = []
 
-    def complete(system: str, user: str, schema: dict[str, object], max_tokens: int) -> str:
+    def complete(system: str, user: str, schema: dict[str, object], max_tokens: int) -> str:  # noqa: API-002 - parsing the raw text is this function's job
         calls.append(json.loads(user.split("\n", 1)[1]))
         assert schema["minItems"] == schema["maxItems"] == 2
         return response

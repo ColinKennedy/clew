@@ -683,7 +683,7 @@ class CommandIndex(PhraseIndex):
             options.append(hit)
         return tuple(options)
 
-    def outcome(self, text: str, ranked: set[str]) -> PhraseMatch | None:
+    def outcome(self, text: str, ranked: set[str]) -> PhraseMatch | None:  # noqa: API-002 - normalizing the raw input is this function's job
         """An unambiguous result constrains ranked planning even for pre-split intents.
 
         Do not introduce captures into a ranked plan. A host must validate

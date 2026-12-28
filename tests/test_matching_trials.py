@@ -89,7 +89,7 @@ def test_refusals_and_scope_changes_never_produce_a_partial_plan(
         ("archive-ph0_080", ["pick-task", "send-task-for-review"], False),
     ],
 )
-def test_whole_requests_recovered_without_an_ai_call(
+def test_whole_requests_recovered_without_an_ai_call(  # noqa: API-002 - pytest supplies fixtures by name
     local: Combined, key: str, steps: list[str], review: bool
 ) -> None:
     """Recover complete requests without invoking an AI plugin."""
@@ -100,7 +100,7 @@ def test_whole_requests_recovered_without_an_ai_call(
     assert plan.requires_review is review
 
 
-def test_abbreviated_playback_checks_the_actual_version(local: Combined) -> None:
+def test_abbreviated_playback_checks_the_actual_version(local: Combined) -> None:  # noqa: API-002 - pytest supplies fixtures by name
     """Resolve abbreviated playback against the actual version."""
     state = initial({"screen": "screen-35"})
     plan = local.plan_request("play version latest", state)
@@ -118,7 +118,7 @@ def test_abbreviated_playback_checks_the_actual_version(local: Combined) -> None
         "read frame range frame range",
     ],
 )
-def test_ranked_look_returns_the_requested_answer(local: Combined, text: str) -> None:
+def test_ranked_look_returns_the_requested_answer(local: Combined, text: str) -> None:  # noqa: API-002 - pytest supplies fixtures by name
     """Return the requested value when ranking an inspection step."""
     state = initial({"screen": "screen-35"})
     plan = local.plan_request(text, state)
@@ -150,7 +150,7 @@ REPLIES = {
 }
 
 
-def test_replay_every_measured_plan_and_target(
+def test_replay_every_measured_plan_and_target(  # noqa: API-002 - pytest supplies fixtures by name
     planners: Callable[[UnexpectedAI | SplitRecorder | Recorded], Combined], local: Combined
 ) -> None:
     """Reproduce each measured route and its exact UI targets."""

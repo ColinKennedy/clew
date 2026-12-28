@@ -105,7 +105,7 @@ def modifiers(request: str) -> tuple[str, str, str, str]:
     )
 
 
-def initial(case: Mapping[str, object]) -> ObservedState:
+def initial(case: Mapping[str, object]) -> ObservedState:  # noqa: API-002 - takes the case row as loaded
     """Return a fresh observation. Never let one test change the next one's selection."""
     screen = case["screen"]
     assert isinstance(screen, str)
@@ -136,7 +136,7 @@ class Choice(UnexpectedAI):
     def __init__(self) -> None:
         self.calls: list[str] = []
 
-    def choose(self, slot: str, intent: str, state: ObservedState) -> dict[str, str]:
+    def choose(self, slot: str, intent: str, state: ObservedState) -> dict[str, str]:  # noqa: API-002 - host callback signature
         self.calls.append(slot)
         return {"project": state.selection.get("project", "ORBIT"), "shot": "sh0010"}
 
@@ -176,12 +176,12 @@ def planners(directory: Path, resolve: PhraseResolver) -> Planners:
     )
 
 
-def check_steps(steps: Sequence[PlannedStep], expected: Outcome) -> None:
+def check_steps(steps: Sequence[PlannedStep], expected: Sequence[ExpectedStep]) -> None:
     """Avoid depending on scores, search order or which example justified a step."""
     refs = [item.ref for item in steps]
-    wanted = [s["ref"] for s in expected["steps"]]
+    wanted = [s["ref"] for s in expected]
     assert refs == wanted, f"Planned {refs}, expected {wanted}"
-    for item, want in zip(steps, expected["steps"], strict=True):
+    for item, want in zip(steps, expected, strict=True):
         assert item.step is not None, item.ref
         look = item.step.look_target
         fields = {
@@ -197,7 +197,7 @@ def check_steps(steps: Sequence[PlannedStep], expected: Outcome) -> None:
             assert value == required, f"{item.ref} {name} was {value!r}, expected {required!r}"
 
 
-def check_refusal(planner: Planner, text: str, state: ObservedState) -> None:
+def check_refusal(planner: Planner, text: str, state: ObservedState) -> None:  # noqa: API-002 - calling the object is this function's job
     assert_refusal(planner.plan_request(text, state), text)
 
 

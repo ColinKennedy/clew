@@ -74,7 +74,7 @@ class WordLabels(LocalLLM):
         return [LABELS.index(a) - 1 for a in answers]
 
 
-def check(judge: BatchJudge, size: int) -> Counter[str]:
+def check(judge: BatchJudge, size: int) -> Counter[str]:  # noqa: API-002 - host callback signature
     results: Counter[str] = Counter()
     for i in range(0, len(CHECKS), size):
         subset = CHECKS[i : i + size]

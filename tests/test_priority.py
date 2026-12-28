@@ -262,7 +262,7 @@ def test_known_requests_are_unaffected_by_a_full_copy(tmp_path: Path, raised: bo
 def test_priority_settles_a_tie_between_different_steps(tmp_path: Path, name: str) -> None:
     """The user's step reads the same but opens the shot from another widget, so it is no copy."""
 
-    def moved(layout: str) -> str:
+    def moved(layout: str) -> str:  # noqa: API-002 - parsing the raw text is this function's job
         return layout.replace("action: shot_list/row[<shot>]", "action: chat/row[<shot>]")
 
     mine = _save(tmp_path / name, layout=moved)

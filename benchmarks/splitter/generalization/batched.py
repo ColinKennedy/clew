@@ -121,7 +121,7 @@ def report(pairs: list[dict[str, ProductionResult]]) -> None:
         )
 
 
-def save_table(
+def save_table(  # noqa: API-002 - the file access belongs to this function
     pairs: list[dict[str, ProductionResult]], path: Path, modes: Sequence[str] = MODES
 ) -> None:
     """Keep the measured outcomes and elapsed times without duplicating the fixture data."""

@@ -29,14 +29,12 @@ def test_tables_have_a_column_per_model_and_skip_failed_attempts() -> None:
     """Keep slow or incomplete failures out of the medians while still counting them."""
     failed_early: Run = {"model": "opus", "mode": "a2ui", "passed": False, "error": "timed out"}
     text = markdown(
-        {
-            "runs": [
-                _run("haiku", "a2ui", 2.0),
-                _run("haiku", "a2ui", 4.0),
-                _run("haiku", "a2ui", 90.0, passed=False),
-                failed_early,
-            ]
-        }
+        [
+            _run("haiku", "a2ui", 2.0),
+            _run("haiku", "a2ui", 4.0),
+            _run("haiku", "a2ui", 90.0, passed=False),
+            failed_early,
+        ]
     )
     tables = {part.splitlines()[0]: part.splitlines() for part in text.split("### ")[1:]}
 

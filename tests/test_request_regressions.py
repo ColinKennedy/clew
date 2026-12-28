@@ -248,7 +248,7 @@ def check_answer(planner: Planner, case: dict[str, str]) -> None:
         plan = planner.plan_request(case["request"], state)
     assert not plan.gaps, case["request"]
     assert plan.bindings == expected.get("bindings", {})
-    check_steps(plan.steps, expected)
+    check_steps(plan.steps, expected["steps"])
 
 
 @pytest.mark.parametrize("case", SUCCESSES, ids=itemgetter("case"))
@@ -276,7 +276,7 @@ def test_automatic_results_without_a_sibling_or_model(local: Planners, case: Mea
         plan = planner.plan_request(case["request"], initial(case))
         assert plan.requires_review is case["review"]
         assert plan.bindings == expected.get("bindings", {})
-        check_steps(plan.steps, expected)
+        check_steps(plan.steps, expected["steps"])
 
 
 @pytest.mark.parametrize("case", REWRITES, ids=itemgetter("case"))
@@ -313,7 +313,7 @@ def test_gap_filler_only_chooses_the_record_on_approval(
     session.advance()
     assert [expected["choice"]] == choice.calls
     assert session.state and session.state.bindings == expected["bindings"]
-    check_steps([s.planned for s in session.state.steps], expected)
+    check_steps([s.planned for s in session.state.steps], expected["steps"])
     assert [expected["steps"][0]["ref"].split("/")[-1]] == [s.id for s in driver.executed]
 
 
@@ -342,7 +342,7 @@ def catalog() -> dict[str, Scenario]:
 
 
 @pytest.mark.parametrize("case", RECOVERED, ids=itemgetter("case"))
-def test_recovered_without_its_example(catalog: dict[str, Scenario], case: dict[str, str]) -> None:
+def test_recovered_without_its_example(catalog: dict[str, Scenario], case: dict[str, str]) -> None:  # noqa: API-002 - pytest supplies fixtures by name
     """Recover the route after removing its exact example from the library."""
     phrase = case["example"]
     reduced = {

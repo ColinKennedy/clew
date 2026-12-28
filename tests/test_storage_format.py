@@ -29,7 +29,7 @@ def legacy_store(path: Path) -> SQLitePlanStore:
     return SQLitePlanStore(path)
 
 
-def payload_size(store: SQLitePlanStore) -> int:
+def payload_size(store: SQLitePlanStore) -> int:  # noqa: API-002 - calling the object is this function's job
     with store.connection() as db:
         return sum(
             db.execute(f"SELECT coalesce(sum(length(payload)),0) FROM {table}").fetchone()[0]

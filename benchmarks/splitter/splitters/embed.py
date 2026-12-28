@@ -156,12 +156,12 @@ def _best(text: str, kind: str) -> float:
     return float(np.max(_ANCH[kind] @ _embed(text.lower())))
 
 
-def action_margin(text: str) -> float:
+def action_margin(text: str) -> float:  # noqa: API-002 - parsing the raw text is this function's job
     t = text.lower()
     return _best(t, "act") - _best(t, "obj")
 
 
-def vague_margin(text: str) -> float:
+def vague_margin(text: str) -> float:  # noqa: API-002 - parsing the raw text is this function's job
     t = text.lower()
     return _best(t, "vague") - _best(t, "act")
 

@@ -413,7 +413,7 @@ class RankingConfig:
                 found[item.name] = kind
         return found
 
-    def with_settings(self, changes: Mapping[str, object]) -> RankingConfig:
+    def with_settings(self, changes: Mapping[str, object]) -> RankingConfig:  # noqa: API-002 - public or shared signature takes the whole object
         """Override settings by name, checking names, number types and signs."""
         data: dict[str, object] = dict(self.to_dict())
         weights: dict[str, object] = dict(self.to_dict()["weights"])

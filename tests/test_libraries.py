@@ -96,7 +96,7 @@ def test_bad_paths_are_reported(tmp_path: Path) -> None:
         load_libraries(mine, index_dir)
 
 
-def test_a_stale_index_says_how_to_fix_it(
+def test_a_stale_index_says_how_to_fix_it(  # noqa: API-002 - pytest supplies fixtures by name
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Explain how to rebuild an outdated search index."""

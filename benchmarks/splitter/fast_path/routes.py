@@ -62,7 +62,7 @@ def normalize(text: str) -> str:
     return " ".join(w for w in text.split() if w not in ("a", "the", "its", "me"))
 
 
-def index(lib: Library, count: int, outcomes: int) -> dict[str, dict[str, int]]:
+def index(lib: Library, count: int, outcomes: int) -> dict[str, dict[str, int]]:  # noqa: API-002 - takes the mapping itself, not a view of it
     entries: dict[str, dict[str, int]] = {}
 
     def add(phrase: str, step: str, weight: int) -> None:
@@ -124,7 +124,7 @@ def split(request: str) -> list[tuple[str, str]]:
     return [(p, quotes[0] if quotes else "") for p in parts]
 
 
-def match(
+def match(  # noqa: API-002 - takes the mapping itself, not a view of it
     part: str, quote: str, entries: dict[str, dict[str, int]], *, strict_notes: bool = False
 ) -> list[Goal]:
     body = ""

@@ -168,7 +168,9 @@ def trial(f: Fixture, methods: Sequence[str], *, timed: bool = False) -> TrialRe
                 match_ms=plan_ms,
             )
             if f.group == "prior":
-                verdict = prior_verdict(f, runtime.ui, choice, before, after, notes, run)
+                verdict = prior_verdict(
+                    f, runtime.ui, choice, before["state"]["selection"], after, notes, run
+                )
                 run.pop("observed")
             else:
                 verdict = verify(f, runtime.ui, choice, before, after, notes, run, tasks)

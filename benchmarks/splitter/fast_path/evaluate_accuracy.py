@@ -76,12 +76,12 @@ def summary(rows: Sequence[AuditRow]) -> Summary:
     return dict(total=len(rows), supported=len(supported), methods=counts, **changes)
 
 
-def done(s: Summary, method: str = "complete") -> int:
-    return sum(s["methods"][method][k] for k in CORRECT)
+def done(methods: Mapping[str, Counter[str]], method: str = "complete") -> int:
+    return sum(methods[method][k] for k in CORRECT)
 
 
-def errors(s: Summary, method: str = "complete") -> int:
-    return sum(s["methods"][method][k] for k in ("unsafe", "wrong"))
+def errors(methods: Mapping[str, Counter[str]], method: str = "complete") -> int:
+    return sum(methods[method][k] for k in ("unsafe", "wrong"))
 
 
 def audit(row: StudyRow) -> AuditRow:
@@ -140,7 +140,7 @@ def text_cases(jobs: Sequence[tuple[str, Case]], name: str) -> Iterator[AuditRow
         raise AssertionError
     entries = expand(index(lib, *MODES["both"]), edits=True)
 
-    def norm(text: str) -> str:
+    def norm(text: str) -> str:  # noqa: API-002 - parsing the raw text is this function's job
         return " ".join(text.casefold().split()).rstrip(".?!")
 
     known = {norm(case.request) for _, case in jobs}
@@ -161,7 +161,7 @@ def text_cases(jobs: Sequence[tuple[str, Case]], name: str) -> Iterator[AuditRow
         yield record
 
 
-def save(path: Path, rows: Sequence[AuditRow]) -> None:
+def save(path: Path, rows: Sequence[AuditRow]) -> None:  # noqa: API-002 - the file access belongs to this function
     with path.open("w", encoding="utf-8") as stream:
         for r in rows:
             print(json.dumps(r, ensure_ascii=False), file=stream)
@@ -202,13 +202,13 @@ def main() -> None:
         baseline=previous["total"] == 230
         and previous["supported"] == 112
         and original["supported"] == 75
-        and done(original, "control") == 54
-        and done(previous, "control") == 89
-        and errors(previous, "control") == 0,
-        gain=done(original) >= 68 and previous["lost"] == 0,
-        safety=errors(results["all"]) == 0,
+        and done(original["methods"], "control") == 54
+        and done(previous["methods"], "control") == 89
+        and errors(previous["methods"], "control") == 0,
+        gain=done(original["methods"]) >= 68 and previous["lost"] == 0,
+        safety=errors(results["all"]["methods"]) == 0,
         pairs=results["new"]["total"] == 32
-        and done(results["new"]) == 16
+        and done(results["new"]["methods"]) == 16
         and results["new"]["methods"]["complete"]["stopped"] == 16,
     )
     if args.holdout:
@@ -220,8 +220,8 @@ def main() -> None:
             results[name] = summary([r for r in archive if (len(r["expected"]) > 1) == multi])
         checks["archive"] = (
             s["supported"] > 0
-            and 10 * (done(s) - done(s, "control")) >= s["supported"]
-            and errors(s) <= errors(s, "control")
+            and 10 * (done(s["methods"]) - done(s["methods"], "control")) >= s["supported"]
+            and errors(s["methods"]) <= errors(s["methods"], "control")
         )
         # Supplementary stress tests. Do not pool variants with the primary score.
         for name in ("holdout", "near-miss-holdout", "typo-holdout"):
@@ -234,11 +234,11 @@ def main() -> None:
             "supported",
             s["supported"],
             "control",
-            done(s, "control"),
+            done(s["methods"], "control"),
             "complete",
-            done(s),
+            done(s["methods"]),
             "errors",
-            errors(s),
+            errors(s["methods"]),
             "lost",
             s["lost"],
         )

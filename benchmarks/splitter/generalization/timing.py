@@ -139,11 +139,13 @@ def paired_timing(rows: list[Record], baseline: str = "without_questions") -> Re
     return output
 
 
-def slowdowns(local: Record, wall: Record, baseline: str = "without_questions") -> list[str]:
+def slowdowns(
+    matcher_ms: Record, common: Record, baseline: str = "without_questions"
+) -> list[str]:
     flags = []
     for metric, source, old, new, tolerance in (
-        ("match", local["matcher_ms"], baseline, "all", 2),
-        ("end_to_end", wall["common"], baseline + "_ms", "all_ms", 10),
+        ("match", matcher_ms, baseline, "all", 2),
+        ("end_to_end", common, baseline + "_ms", "all_ms", 10),
     ):
         for quantile in ("median", "p90"):
             a, b = source[old][quantile], source[new][quantile]

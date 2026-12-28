@@ -294,10 +294,10 @@ def attempt(
                 if compare:
                     results[plan[1:]]["observed"] = accuracy.observe(
                         runtime.ui,
-                        before,
+                        before["state"]["selection"],
                         after,
                         notes_before,
-                        plan,
+                        plan[1],
                     )
         for decision in decisions.values():
             decision["runs"] = [results[p[1:]] for p in decision["plans"]]
@@ -351,10 +351,10 @@ def report(
                 ms = d["ms"]
                 if d["plans"]:
                     choice = 0
-                    if close_pair(d):
+                    if close_pair(d["plans"]):
                         counts["ties"] += 1
                         if judge is not None:  # colint: ignore[API-006] - empty is not None
-                            choice, delay = judge[signature(r, d)]
+                            choice, delay = judge[signature(r["request"], d["plans"])]
                             ms += delay
                     run = d["runs"][choice]
                     ms += run["ms"]
@@ -378,13 +378,12 @@ def report(
             print(key, len(auto), dict(counts), times(all_ms), times(auto))
 
 
-def close_pair(d: StudyDecision) -> bool:
-    p = d["plans"]
+def close_pair(p: Sequence[RoutePlan]) -> bool:
     return len(p) > 1 and p[0][0] - p[1][0] <= 0.1
 
 
-def signature(row: StudyRow, d: StudyDecision) -> str:
-    return json.dumps([row["request"], [p[1] for p in d["plans"]]])
+def signature(request: str, plans: Sequence[RoutePlan]) -> str:
+    return json.dumps([request, [p[1] for p in plans]])
 
 
 def main() -> None:

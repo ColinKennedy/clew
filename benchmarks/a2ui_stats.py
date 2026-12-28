@@ -9,7 +9,7 @@ from __future__ import annotations
 import argparse
 import json
 import statistics
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from types import MappingProxyType
 from typing import NotRequired, TypedDict, cast
@@ -116,13 +116,12 @@ def _table(title: str, models: tuple[str, ...], cell: Callable[[str, str], str])
     return "\n".join(lines) + "\n"
 
 
-def load(path: Path) -> Report:
+def load(path: Path) -> Report:  # noqa: API-002 - the file access belongs to this function
     return cast(Report, json.loads(path.read_text(encoding="utf-8")))
 
 
-def markdown(report: Report) -> str:
+def markdown(runs: Sequence[Run]) -> str:
     """One Markdown table per metric. A route with no passing attempt on a model shows "-"."""
-    runs = report["runs"]
     models = tuple(dict.fromkeys(run["model"] for run in runs))
 
     def select(mode: str, model: str) -> list[Run]:
@@ -132,7 +131,7 @@ def markdown(report: Report) -> str:
         group = select(mode, model)
         return f"{sum(run['passed'] for run in group)} / {len(group)}"
 
-    def median(measure: Callable[[Run], float], style: str) -> Callable[[str, str], str]:
+    def median(measure: Callable[[Run], float], style: str) -> Callable[[str, str], str]:  # noqa: API-002 - takes the format string it applies
         def cell(mode: str, model: str) -> str:
             values = [measure(run) for run in select(mode, model) if run["passed"]]
             return style.format(statistics.median(values)) if values else "-"
@@ -149,7 +148,7 @@ if __name__ == "__main__":
     parser.add_argument("report", type=Path)
     parser.add_argument("-o", "--output", type=Path)
     args = parser.parse_args()
-    text = markdown(load(args.report))
+    text = markdown(load(args.report)["runs"])
     print(text)
     if args.output:
         args.output.write_text(text, encoding="utf-8")

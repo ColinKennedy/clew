@@ -175,7 +175,7 @@ def resolve(
     return None
 
 
-def record_templates(entries: dict[str, str]) -> dict[tuple[str, str], tuple[str, str]]:
+def record_templates(entries: dict[str, str]) -> dict[tuple[str, str], tuple[str, str]]:  # noqa: API-002 - takes the mapping itself, not a view of it
     """Match a variable record as one token in a literal surrounding phrase."""
     templates = {}
     for phrase, step in entries.items():
@@ -188,7 +188,7 @@ def record_templates(entries: dict[str, str]) -> dict[tuple[str, str], tuple[str
     return templates
 
 
-def reference(
+def reference(  # noqa: API-002 - takes the mapping itself, not a view of it
     text: str,
     templates: dict[tuple[str, str], tuple[str, str]],
     data: DataService | SimpleNamespace,
@@ -208,7 +208,7 @@ def reference(
     return next(iter(found)) if len(found) == 1 else None
 
 
-def question_index(lib: Library | SimpleNamespace) -> dict[str, tuple[str, str]]:
+def question_index(lib: Library | SimpleNamespace) -> dict[str, tuple[str, str]]:  # noqa: API-002 - indexes the whole library
     """Invert observations to questions. Only read-only steps with actual evidence qualify."""
     available = {step.id: step for step in lib.steps.values() if step.look and not step.action}
     result: dict[str, tuple[str, str] | None] = {}

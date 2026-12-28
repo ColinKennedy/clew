@@ -110,7 +110,7 @@ def fresh(
     )
 
 
-def driver_of(tools: PlanTools) -> FakeDriver:
+def driver_of(tools: PlanTools) -> FakeDriver:  # noqa: API-002 - accessor that hides this lookup from tests
     """Inspect the fake driver installed by fresh."""
     result = tools.session.tracker.driver
     assert isinstance(result, FakeDriver)
@@ -1107,7 +1107,7 @@ def test_two_mcp_clients_reconnect_in_reverse_order(tmp_path: Path, mode: str) -
         register_book(endpoint, PlanBook(create, store=store, conversation=CHAT if store else None))
         return endpoint
 
-    async def call(client: Client, name: str, **arguments: object) -> dict[str, object]:
+    async def call(client: Client, name: str, **arguments: object) -> dict[str, object]:  # noqa: API-002 - calling the object is this function's job
         result = await client.call_tool(name, arguments)
         assert not result.is_error, result.content
         return record(result.structured_content)

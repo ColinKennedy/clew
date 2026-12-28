@@ -124,7 +124,7 @@ class Chooser(FakeGapFiller):
         return {slot: self.value} if self.value else None
 
 
-def resolve(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:
+def resolve(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:  # noqa: API-002 - host callback signature
     if match.ref == "library/pick":
         if state.selection.get("album") != "A" or match.values.get("song") not in {"B", "C"}:
             return None
@@ -524,7 +524,7 @@ def empty_session(driver: FakeDriver, filler: FakeGapFiller) -> Session:
         )
     }
 
-    def check(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:
+    def check(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:  # noqa: API-002 - host callback signature
         if match.ref == "library/album":
             return PhraseResolution(match.values) if match.values == {"album": "A"} else None
         if match.ref == "library/pick":

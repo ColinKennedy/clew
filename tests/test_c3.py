@@ -74,7 +74,7 @@ def round_trip(state: TrackerState) -> TrackerState:
     return restored
 
 
-def open_shot_plan(planner: Planner) -> Plan:
+def open_shot_plan(planner: Planner) -> Plan:  # noqa: API-002 - calling the object is this function's job
     result = planner.plan(["pick the project", "open shot sh0040"], START)
     assert [
         "open_shot/pick-project",
@@ -84,7 +84,7 @@ def open_shot_plan(planner: Planner) -> Plan:
     return result
 
 
-def review_plan(planner: Planner) -> Plan:
+def review_plan(planner: Planner) -> Plan:  # noqa: API-002 - calling the object is this function's job
     result = planner.plan(["pick version v003", "check its status", "play it"], SHOT_OPEN)
     assert [
         "review_version/pick-version",
@@ -213,7 +213,7 @@ def test_retry_restores_the_missing_view_after_a_partial_step(
     assert "version_preview" in driver.state.visible
 
 
-def test_navigation_step_skipped_when_a_later_result_already_holds(
+def test_navigation_step_skipped_when_a_later_result_already_holds(  # noqa: API-002 - pytest supplies fixtures by name
     library: dict[str, Scenario], planner: Planner
 ) -> None:
     """Skip redundant navigation when the intended destination is already reached."""
@@ -241,7 +241,7 @@ def test_navigation_step_skipped_when_a_later_result_already_holds(
 # --------------------------------------------------------------------------- async waits
 
 
-def render_and_review_plan(planner: Planner) -> Plan:
+def render_and_review_plan(planner: Planner) -> Plan:  # noqa: API-002 - calling the object is this function's job
     render = planner.plan(["render the shot", "wait for the render"], SHOT_OPEN)
     review = Step(
         "review-render",
@@ -299,7 +299,7 @@ def test_async_wait_with_a_detour_then_resume_offer(
     assert [EventKind.DONE] == kinds(tracker.tick(state))
 
 
-def test_plan_ending_on_an_async_result_waits_then_finishes(
+def test_plan_ending_on_an_async_result_waits_then_finishes(  # noqa: API-002 - pytest supplies fixtures by name
     library: dict[str, Scenario], planner: Planner
 ) -> None:
     """Wait for the final external result before marking the plan complete."""
@@ -414,7 +414,7 @@ def test_gap_hook_fills_and_verifies(planner: Planner) -> None:
     assert [EventKind.NEEDS_GAP_FILL] == kinds(failing.tick(other))
 
 
-def test_plan_gap_steps(library: dict[str, Scenario], planner: Planner) -> None:
+def test_plan_gap_steps(library: dict[str, Scenario], planner: Planner) -> None:  # noqa: API-002 - pytest supplies fixtures by name
     """Handle uncovered actions as explicit gaps in the plan."""
     result = planner.plan(["pick version v003", "order a pizza", "write a note"], SHOT_OPEN)
     assert ["review_version/pick-version", "GAP"] == result.path[:2]
@@ -472,7 +472,7 @@ def test_pinned_widget_blocking_a_step_asks_and_never_forces(
     assert [EventKind.RAN] == kinds(tracker.resume(state))
 
 
-def test_layout_pin_is_adapted_around(library: dict[str, Scenario], planner: Planner) -> None:
+def test_layout_pin_is_adapted_around(library: dict[str, Scenario], planner: Planner) -> None:  # noqa: API-002 - pytest supplies fixtures by name
     """Adapt the route while keeping a layout pin intact."""
     result = planner.plan(["compare two versions"], SHOT_OPEN)
     assert ["compare_versions/open-versions", "compare_versions/pick-pair"] == result.path
@@ -545,11 +545,11 @@ def test_hint_only_changes_nothing_the_tracker_decides(
     plain = _run_detour(_without_hints(library), planner)
 
     def summary(
-        run: tuple[FakeDriver, TrackerState, list[TrackerEvent]],
+        events: list[TrackerEvent],
     ) -> list[tuple[object, ...]]:
-        return [(e.kind, e.message, e.changes, e.dropped) for e in run[2]]
+        return [(e.kind, e.message, e.changes, e.dropped) for e in events]
 
-    assert summary(hinted) == summary(plain)
+    assert summary(hinted[2]) == summary(plain[2])
     assert hinted[1].to_dict()["steps"] == plain[1].to_dict()["steps"]
     # Only the host-facing placements differ.
     assert (Placement("shot_detail", "shot_list"),) == hinted[0].executed[-1].placements
@@ -867,7 +867,7 @@ def test_with_placements_moves_hints_out_of_the_changes() -> None:
     assert plain.with_placements() == plain  # idempotent
 
 
-def test_replay_hands_the_driver_placements_not_hinted_changes(
+def test_replay_hands_the_driver_placements_not_hinted_changes(  # noqa: API-002 - pytest supplies fixtures by name
     library: dict[str, Scenario],
 ) -> None:
     """Deliver placement hints to replay drivers through the placement field."""

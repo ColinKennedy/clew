@@ -300,7 +300,7 @@ class QmlScheme:
             return [SchemeDiagnostic(shown, None, None, "error", f"qml:{shown}# names no widget")]
         return self._check_widget(shown, loaded, ref.widget, element_name(ref.element))
 
-    def lint_file(self, path: str) -> list[SchemeDiagnostic]:
+    def lint_file(self, path: str) -> list[SchemeDiagnostic]:  # noqa: API-002 - normalizing the raw input is this function's job
         """Problems in one QML file that would stop a sidecar from addressing it."""
         shown = path.replace("\\", "/")
         located = self._locate(shown)
@@ -326,7 +326,7 @@ class QmlScheme:
         found.extend(self._duplicates(shown, loaded.root, None))
         return sorted(found, key=lambda d: (d.line or 0, d.column or 0))
 
-    def widget_elements(  # noqa: DC04 - called by the host (catalog.py)
+    def widget_elements(  # noqa: DC04, API-002 - called by the host (catalog.py); normalizing the raw input is this function's job
         self, path: str, widget: str, *, inherited: bool = True
     ) -> frozenset[str] | None:
         """The element names of one widget, or ``None`` if the file or widget does not exist.

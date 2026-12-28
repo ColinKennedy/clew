@@ -39,7 +39,7 @@ _EXTRA_STOP = frozenset(["me", "again", "actually", "just", "now", "up", "out"])
 _CUT = frozenset(["and", "about", "but", "or", "then"])
 
 
-def stem(word: str) -> str:
+def stem(word: str) -> str:  # noqa: API-002 - parsing the raw text is this function's job
     return _snowball.stem_words([word.lower()])[0]
 
 

@@ -41,7 +41,7 @@ WRITTEN = "written_by_model"
 """Requests by a language model that never saw an example line. Only ``korean_model`` uses them."""
 
 
-def scenarios(source: Path, target: Path, *, examples: bool) -> Path:
+def scenarios(source: Path, target: Path, *, examples: bool) -> Path:  # noqa: API-002 - the file access belongs to this function
     """Copy the library, with or without its example lines."""
     target.mkdir()
     for path in source.iterdir():
@@ -53,7 +53,7 @@ def scenarios(source: Path, target: Path, *, examples: bool) -> Path:
     return target
 
 
-def grade(case: Mapping[str, object], same: Mapping[str, str]) -> str:
+def grade(case: Mapping[str, object], same: Mapping[str, str]) -> str:  # noqa: API-002 - maps every ref through the table
     """Steps that do the same thing in two scenarios count as one."""
     wanted, actual = (
         [same.get(ref, ref) for ref in cast("Sequence[str]", case[key]) if ref != "GAP"]

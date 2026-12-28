@@ -58,7 +58,7 @@ READ = Step(
 )
 
 
-def resolve(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:
+def resolve(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:  # noqa: API-002 - host callback signature
     if match.ref == "music/pick" and (
         state.selection.get("album") != "collection-A" or match.values != {"song": "Ab3"}
     ):
@@ -250,7 +250,7 @@ def test_duplicate_id_and_pins_stop_the_entire_request() -> None:
 def test_explicit_reselections_bind_each_step_to_its_own_record() -> None:
     """Bind each explicit reselection to its own record."""
 
-    def resolve_song(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:
+    def resolve_song(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:  # noqa: API-002 - host callback signature
         if state.selection.get("album") != "collection-A":
             return None
         if match.values.get("song") not in {"Ab3", "Cd4"}:

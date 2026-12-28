@@ -47,7 +47,7 @@ COVERAGE_WORDS = {"and", "then", "please"}
 ACTOR = "the user "
 
 
-def tokens(text: str) -> tuple[str, ...]:
+def tokens(text: str) -> tuple[str, ...]:  # noqa: API-002 - parsing the raw text is this function's job
     return tuple(TOKEN.findall(text.replace("\N{RIGHT SINGLE QUOTATION MARK}", "'")))
 
 

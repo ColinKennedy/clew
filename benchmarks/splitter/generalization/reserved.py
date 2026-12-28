@@ -21,7 +21,7 @@ HERE = Path(__file__).parent
 CACHE = HERE.parent / "baseline_cache" / "gemma4_e4b.json"
 
 
-def normalized(text: str) -> str:
+def normalized(text: str) -> str:  # noqa: API-002 - parsing the raw text is this function's job
     return " ".join(text.casefold().split()).strip(".!?")
 
 

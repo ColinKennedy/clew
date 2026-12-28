@@ -5,7 +5,7 @@ import pytest
 from clew.cli import _add_help_options, main
 
 
-def test_root_help_map_lists_all_commands(capsys: pytest.CaptureFixture[str]) -> None:
+def test_root_help_map_lists_all_commands(capsys: pytest.CaptureFixture[str]) -> None:  # noqa: API-002 - pytest supplies fixtures by name
     """Include every command in the top-level help map."""
     with pytest.raises(SystemExit) as exc:
         main(["--help-map"])
@@ -32,7 +32,7 @@ def test_root_help_map_lists_all_commands(capsys: pytest.CaptureFixture[str]) ->
     ] == [line.split()[1] for line in children if line.startswith("        ")]
 
 
-def test_help_map_shows_only_the_selected_subtree(capsys: pytest.CaptureFixture[str]) -> None:
+def test_help_map_shows_only_the_selected_subtree(capsys: pytest.CaptureFixture[str]) -> None:  # noqa: API-002 - pytest supplies fixtures by name
     """Restrict nested help to the selected command tree."""
     parser = argparse.ArgumentParser(prog="clew", add_help=False)
     commands = parser.add_subparsers()
@@ -60,7 +60,7 @@ def test_help_map_shows_only_the_selected_subtree(capsys: pytest.CaptureFixture[
         (["index", "scenarios", "--output", "index", "-o", "other"], "-o"),
     ],
 )
-def test_short_flags_are_rejected(
+def test_short_flags_are_rejected(  # noqa: API-002 - pytest supplies fixtures by name
     args: list[str], flag: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Reject unsupported short options instead of guessing their meaning."""
@@ -71,7 +71,7 @@ def test_short_flags_are_rejected(
 
 
 @pytest.mark.parametrize("command", [[], ["index"]])
-def test_long_help_flag(command: list[str], capsys: pytest.CaptureFixture[str]) -> None:
+def test_long_help_flag(command: list[str], capsys: pytest.CaptureFixture[str]) -> None:  # noqa: API-002 - pytest supplies fixtures by name
     """Expose command help through the long option."""
     with pytest.raises(SystemExit) as exc:
         main([*command, "--help"])

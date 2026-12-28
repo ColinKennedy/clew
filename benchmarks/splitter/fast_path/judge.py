@@ -25,10 +25,10 @@ async def main() -> None:
     lib = study_library()
     steps = {name: step for (_, name), step in lib.steps.items()}
     if all(
-        signature(row, d) in votes
+        signature(row["request"], d["plans"]) in votes
         for row in rows
         for d in row["decisions"].values()
-        if close_pair(d)
+        if close_pair(d["plans"])
     ):
         report(rows, votes)
         return
@@ -48,8 +48,8 @@ async def main() -> None:
     try:
         for row in rows:
             for d in row["decisions"].values():
-                key = signature(row, d)
-                if not close_pair(d) or key in votes:
+                key = signature(row["request"], d["plans"])
+                if not close_pair(d["plans"]) or key in votes:
                     continue
                 candidates = [[steps[n] for n in p[1]] for p in d["plans"]]
                 start = perf_counter()

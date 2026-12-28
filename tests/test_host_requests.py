@@ -176,7 +176,7 @@ def test_request_executes(app: tuple[object, Planners], case: dict[str, str]) ->
     expected = OUTCOMES[case["outcome"]]
     assert choice.calls == ([expected["choice"]] if "choice" in expected else [])
     assert session.state.bindings == expected.get("bindings", {})
-    check_steps([s.planned for s in session.state.steps], expected)
+    check_steps([s.planned for s in session.state.steps], expected["steps"])
     planned = [s["ref"].split("/")[-1] for s in expected["steps"]]
     assert executed == expected.get("executed", planned)
     assert ui.selection == expected["selection"]
@@ -213,7 +213,7 @@ def test_rewrite_resolves_with_app_records(
     plan = engines.success.plan_request(case["request"], initial(case))
     assert not plan.gaps, case["request"]
     assert plan.bindings == expected.get("bindings", {})
-    check_steps(plan.steps, expected)
+    check_steps(plan.steps, expected["steps"])
 
 
 def test_live_scenarios_open_latest_for_the_chosen_shot(

@@ -26,7 +26,7 @@ from .check import make_planner, screen
 DataService = host_module("data").DataService
 
 
-def without(library: Mapping[str, Scenario], phrase: str) -> dict[str, Scenario]:
+def without(library: Mapping[str, Scenario], phrase: str) -> dict[str, Scenario]:  # noqa: API-002 - takes the mapping itself, not a view of it
     def keep(step: Step) -> Step:
         return replace(step, phrases=tuple(p for p in step.phrases if p != phrase))
 

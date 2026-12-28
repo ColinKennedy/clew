@@ -58,7 +58,7 @@ def plan(*steps: Step) -> Plan:
     )
 
 
-def restore(state: TrackerState) -> TrackerState:
+def restore(state: TrackerState) -> TrackerState:  # noqa: API-002 - serializing the object is the point
     return TrackerState.from_dict(json.loads(json.dumps(state.to_dict())))
 
 

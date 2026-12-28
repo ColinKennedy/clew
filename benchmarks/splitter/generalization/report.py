@@ -22,7 +22,7 @@ Record = dict[str, Any]  # type: ignore[explicit-any]
 HERE = Path(__file__).parent
 
 
-def read_rows(path: Path) -> list[Record]:
+def read_rows(path: Path) -> list[Record]:  # noqa: API-002 - the file access belongs to this function
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
 
 
@@ -30,7 +30,7 @@ def key(row: Record) -> tuple[str, str, str]:
     return row["group"], row["suite"], row["case"]
 
 
-def outcome(result: Record) -> Record:
+def outcome(result: Record) -> Record:  # noqa: API-002 - takes the mapping itself, not a view of it
     return {k: v for k, v in result.items() if k not in ("ms", "match_ms")}
 
 
@@ -117,7 +117,7 @@ def compact(table: Measurement) -> Measurement:
     return {**table, "methods": {m: table["methods"][m] for m in ("previous", "all")}}
 
 
-def no_errors(result: dict[str, int | float]) -> bool:
+def no_errors(result: dict[str, int | float]) -> bool:  # noqa: API-002 - reads the result record it is given
     return not any(result.get(k) for k in ("unsafe", "wrong", "lost"))
 
 
@@ -129,8 +129,8 @@ def ten_points(table: Measurement) -> bool:
 def rewrite_evidence(rows: list[Record]) -> Record:
     # Count "open shot sh0050" and "open shot sh0100" as one wording.
     # Only group an exact shNNNN token. Never merge cases with different grades.
-    def form(r: Record) -> tuple[object, ...]:
-        parts = r["request"].casefold().split()
+    def form(request: str) -> tuple[object, ...]:  # noqa: API-002 - parsing the raw text is this function's job
+        parts = request.casefold().split()
         return tuple(
             "<shot>" if len(p) == 6 and p.startswith("sh") and p[2:].isdecimal() else p
             for p in parts
@@ -141,7 +141,7 @@ def rewrite_evidence(rows: list[Record]) -> Record:
     for row in rows:
         if not row["supported"]:
             continue
-        k = form(row), row["grades"]["previous"], row["grades"]["all"]
+        k = form(row["request"]), row["grades"]["previous"], row["grades"]["all"]
         if k not in done:
             done.add(k)
             collapsed.append(row)
@@ -177,7 +177,7 @@ def audit(row: Record, text: dict[str, Record]) -> Record:
     return result
 
 
-def write_times(path: Path, wall: list[Record], baseline: str) -> None:
+def write_times(path: Path, wall: list[Record], baseline: str) -> None:  # noqa: API-002 - the file access belongs to this function
     with path.open("w", encoding="utf-8") as file:
         print(
             "group",
@@ -227,7 +227,7 @@ def run(directory: Path, transfer: bool, repeat: Path | None) -> None:
     local = load("local-time.json")
     times = paired_timing(wall)
     before_after = paired_timing(overall, "previous")
-    flags = slowdowns(local, times)
+    flags = slowdowns(local["matcher_ms"], times["common"])
     archive = [r for r in rows if r["group"] == "archive"]
     prior = [r for r in rows if r["group"] == "prior"]
     targeted = [r for r in rows if r["group"] in ("pairs", "stops")]
@@ -307,7 +307,7 @@ def run(directory: Path, transfer: bool, repeat: Path | None) -> None:
         ],
         rewrites_ten_points_no_errors=ten_points(text["rewrites"]),
         slowdown_flags=flags,
-        overall_slowdown_flags=slowdowns(local, before_after, "previous"),
+        overall_slowdown_flags=slowdowns(local["matcher_ms"], before_after["common"], "previous"),
     )
     data: Record = dict(
         checks=checks,

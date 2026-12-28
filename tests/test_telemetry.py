@@ -95,7 +95,7 @@ def test_compiling_field_names_is_nested_in_matching() -> None:
     assert any(s.name == "clew.phrases.match" and compiled.parent == s.context for s in finished())
 
 
-def test_conversation_benchmark_checks_the_original_data_and_retries(
+def test_conversation_benchmark_checks_the_original_data_and_retries(  # noqa: API-002 - pytest supplies fixtures by name
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Check conversation benchmark input and retry behavior."""
@@ -126,7 +126,7 @@ def test_outcome_report_records_creation(tmp_path: Path, monkeypatch: pytest.Mon
 
     from clew.evaluation import Case
 
-    def trial(f: Fixture, *, with_session: bool, include_start: bool) -> ProductionResult:
+    def trial(f: Fixture, *, with_session: bool, include_start: bool) -> ProductionResult:  # noqa: API-002 - trial callback signature
         return {"case": f.case.name, "grade": "stopped", "ms": 0}
 
     _EXPORTER.clear()
@@ -306,7 +306,7 @@ def test_loading_a_library_spans_the_file_reads(tmp_path: Path) -> None:
     assert "clew.load.find" in names()
 
 
-def test_threshold_run_traces_observations_and_replies(
+def test_threshold_run_traces_observations_and_replies(  # noqa: API-002 - pytest supplies fixtures by name
     request: pytest.FixtureRequest,
     tmp_path: Path,
 ) -> None:

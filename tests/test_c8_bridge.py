@@ -23,7 +23,7 @@ class FakePlayer:
     def state(self) -> dict[str, object]:
         return {"scenarios": ["a"], "index": self.index, "status": "idle"}
 
-    def command(self, cmd: dict[str, object]) -> dict[str, object]:
+    def command(self, cmd: dict[str, object]) -> dict[str, object]:  # noqa: API-002 - player protocol signature
         if cmd["op"] == "boom":
             raise RuntimeError("bad")
         if cmd["op"] == "next":
