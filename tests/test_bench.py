@@ -42,7 +42,7 @@ def library() -> dict[str, Scenario]:
 
 
 @pytest.fixture(scope="module")
-def index(library: dict[str, Scenario], tmp_path_factory: pytest.TempPathFactory) -> SearchIndex:  # noqa: API-002 - pytest supplies fixtures by name
+def index(library: dict[str, Scenario], tmp_path_factory: pytest.TempPathFactory) -> SearchIndex:  # colint: ignore[API-002]  # noqa: E501 - pytest supplies fixtures by name
     path = tmp_path_factory.mktemp("bench-index") / "idx"
     SearchIndex.build(library).save(path)
     return SearchIndex.load(path)
@@ -94,7 +94,7 @@ def test_bench_with_one_plugin_only(
     assert "judge |" not in markdown(report)
 
 
-def test_cli_bench(  # noqa: API-002 - pytest supplies fixtures by name
+def test_cli_bench(  # colint: ignore[API-002] - pytest supplies fixtures by name
     tmp_path: Path,
     library: dict[str, Scenario],
     index: SearchIndex,

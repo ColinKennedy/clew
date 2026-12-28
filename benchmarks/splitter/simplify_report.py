@@ -92,7 +92,7 @@ def as_simple(got: object) -> Simple | None:
         return None
 
 
-def not_renamed(pred_verb: str, gold_verb: str, text: str) -> bool:  # noqa: API-002 - parsing the raw text is this function's job
+def not_renamed(pred_verb: str, gold_verb: str, text: str) -> bool:  # colint: ignore[API-002]  # noqa: E501 - parsing the raw text is this function's job
     """The predicted verb is the gold verb, a word the user typed, or a close spelling of one."""
     first = pred_verb.split(" ")[0] if pred_verb else ""
     if not first:

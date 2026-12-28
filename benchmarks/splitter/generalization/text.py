@@ -74,7 +74,7 @@ def measure(rows: Sequence[MeasurementRow], reference: str = "previous") -> Meas
     return dict(supported=len(supported), unsupported=len(rows) - len(supported), methods=result)
 
 
-def score(  # noqa: API-002 - takes the mapping itself, not a view of it
+def score(  # colint: ignore[API-002] - takes the mapping itself, not a view of it
     cases: Iterable[EvalCase], lib: Library, models: Mapping[str, Matcher]
 ) -> Iterator[TextRow]:
     DataService = host_module("data.service").DataService
@@ -99,7 +99,7 @@ def score(  # noqa: API-002 - takes the mapping itself, not a view of it
         )
 
 
-def save(path: Path, rows: Iterable[object]) -> None:  # noqa: API-002 - the file access belongs to this function
+def save(path: Path, rows: Iterable[object]) -> None:  # colint: ignore[API-002]  # noqa: E501 - the file access belongs to this function
     with path.open("w", encoding="utf-8") as out:
         for row in rows:
             print(json.dumps(row, ensure_ascii=False), file=out)

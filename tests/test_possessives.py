@@ -323,7 +323,7 @@ def podcast(phrase: str, *others: Step) -> Planner:
     )
     episodes = {"POD11": "eu-657", "POD13": "uk-793", "POD15": "ca-165", "POD18": "us-215"}
 
-    def verify_audio(  # noqa: API-002 - host callback signature
+    def verify_audio(  # colint: ignore[API-002] - host callback signature
         match: PhraseMatch | Inspection | ShortSelection, state: ObservedState
     ) -> PhraseResolution | None:
         if match.ref == "app/station":

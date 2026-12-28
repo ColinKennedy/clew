@@ -57,7 +57,7 @@ def index() -> PhraseIndex:
     return PhraseIndex({("shots", s.id): s for s in scenario.steps}, frozenset({"body"}))
 
 
-def found(index: PhraseIndex, request: str) -> list[tuple[str, dict[str, str]]] | None:  # noqa: API-002 - calling the object is this function's job
+def found(index: PhraseIndex, request: str) -> list[tuple[str, dict[str, str]]] | None:  # colint: ignore[API-002]  # noqa: E501 - calling the object is this function's job
     matches = index.match(request)
     if matches is None:
         return None

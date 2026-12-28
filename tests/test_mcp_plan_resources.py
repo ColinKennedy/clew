@@ -34,7 +34,7 @@ STATUS = "clew://plan/status"
 CURRENT = "clew://plan/current"
 
 
-async def read(client: Client, uri: str) -> dict[str, object]:  # noqa: API-002 - calling the object is this function's job
+async def read(client: Client, uri: str) -> dict[str, object]:  # colint: ignore[API-002]  # noqa: E501 - calling the object is this function's job
     (item,) = (await client.read_resource(uri)).contents
     assert item.uri == uri and item.mime_type == "application/json"
     assert isinstance(item, TextResourceContents)

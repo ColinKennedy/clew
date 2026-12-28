@@ -26,7 +26,7 @@ def split(document: str) -> dict[Record, bytes]:
 
 
 # Nested tracker, template and host payloads each have their own JSON schema.
-def partition(checkpoint: dict[str, Any]) -> dict[Record, bytes]:  # type: ignore[explicit-any]  # noqa: API-002 - public or shared signature takes the whole object
+def partition(checkpoint: dict[str, Any]) -> dict[Record, bytes]:  # type: ignore[explicit-any]  # colint: ignore[API-002] - public or shared signature takes the whole object
     """Copy only containers that are modified while separating the rows."""
     data = checkpoint.copy()
     rows: dict[Record, bytes] = {}

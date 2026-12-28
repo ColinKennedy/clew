@@ -746,7 +746,7 @@ def parse_scenario(
     return result.scenario
 
 
-def parse_library(  # noqa: API-002 - public or shared signature takes the whole object
+def parse_library(  # colint: ignore[API-002] - public or shared signature takes the whole object
     texts: Mapping[str, tuple[str, str]], *, vocabulary: Vocabulary | None = None
 ) -> dict[str, Scenario]:
     """Load many scenarios from ``{key: (feature_text, layout_text)}`` (a backend, a database...).

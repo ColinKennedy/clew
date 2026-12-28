@@ -59,7 +59,7 @@ def make_session(*, defaults: bool = True) -> Session:
     )
 
 
-def songs(session: Session, request: str) -> list[str]:  # noqa: API-002 - calling the object is this function's job
+def songs(session: Session, request: str) -> list[str]:  # colint: ignore[API-002]  # noqa: E501 - calling the object is this function's job
     """The song each step of the proposal would open."""
     proposal = session.propose(request)
     found = []

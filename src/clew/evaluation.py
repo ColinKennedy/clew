@@ -214,7 +214,7 @@ class _ContextStep(TypedDict):
     layout: NotRequired[list[_ContextChange]]
 
 
-def check_expected_visibility(case: Case, library: Mapping[str, Scenario]) -> None:  # noqa: API-002 - public or shared signature takes the whole object
+def check_expected_visibility(case: Case, library: Mapping[str, Scenario]) -> None:  # colint: ignore[API-002]  # noqa: E501 - public or shared signature takes the whole object
     """Check that an explicit benchmark route can be found by search or repair."""
     for ref in case.expected:
         name, _, _ = ref.rpartition("/")

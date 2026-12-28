@@ -10,7 +10,7 @@ from clew.plugins import Driver, ResultProvider, StepReceipt
 from clew.telemetry import annotate
 
 
-def lookup(  # noqa: API-002 - public or shared signature takes the whole object
+def lookup(  # colint: ignore[API-002] - public or shared signature takes the whole object
     driver: Driver, attempt_id: str, step: Step, bindings: Mapping[str, str],
 ) -> tuple[frozenset[Fact], dict[str, str]] | None:
     """Accept only an unambiguous receipt for this occurrence and every declared result."""

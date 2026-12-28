@@ -62,7 +62,7 @@ class Project:
             resolve_phrase=self.resolve,
         )
 
-    def resolve(self, match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:  # noqa: API-002 - host callback signature
+    def resolve(self, match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:  # colint: ignore[API-002]  # noqa: E501 - host callback signature
         selected = state.selection.get(self.kind)
         record = match.values.get(self.kind, selected)
         if record not in self.records:

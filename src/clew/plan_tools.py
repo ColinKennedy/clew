@@ -138,7 +138,7 @@ _GUIDE_EXAMPLES = 3
 
 
 @traced("clew.planning.guide")
-def planning_guide(planner: Planner) -> str:  # noqa: API-002 - public or shared signature takes the whole object
+def planning_guide(planner: Planner) -> str:  # colint: ignore[API-002]  # noqa: E501 - public or shared signature takes the whole object
     """Prompt text for a host's AI: when to call ``propose_plan``, and what the scenarios cover.
 
     Add it to the prompt of an agent that has the planning tools. Build it again after the

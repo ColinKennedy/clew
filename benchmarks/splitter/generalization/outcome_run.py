@@ -124,7 +124,7 @@ class Trial(Protocol):
     ) -> ProductionResult: ...
 
 
-def save_trials(output: Path, sets: dict[str, list[Fixture]], trial: Trial) -> None:  # noqa: API-002 - takes the mapping itself, not a view of it
+def save_trials(output: Path, sets: dict[str, list[Fixture]], trial: Trial) -> None:  # colint: ignore[API-002]  # noqa: E501 - takes the mapping itself, not a view of it
     with (
         span("clew.bench.outcomes", clew_path=str(output)),
         output.open("x", encoding="utf-8") as stream,

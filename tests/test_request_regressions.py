@@ -342,7 +342,7 @@ def catalog() -> dict[str, Scenario]:
 
 
 @pytest.mark.parametrize("case", RECOVERED, ids=itemgetter("case"))
-def test_recovered_without_its_example(catalog: dict[str, Scenario], case: dict[str, str]) -> None:  # noqa: API-002 - pytest supplies fixtures by name
+def test_recovered_without_its_example(catalog: dict[str, Scenario], case: dict[str, str]) -> None:  # colint: ignore[API-002]  # noqa: E501 - pytest supplies fixtures by name
     """Recover the route after removing its exact example from the library."""
     phrase = case["example"]
     reduced = {

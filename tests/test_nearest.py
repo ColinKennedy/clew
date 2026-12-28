@@ -84,7 +84,7 @@ ANYTHING: Settings = {
 """Cutoffs that accept any score, so that only the fixed rules can stop a request."""
 
 
-def resolve(match: PhraseMatch, state: ObservedState) -> PhraseResolution:  # noqa: API-002 - host callback signature
+def resolve(match: PhraseMatch, state: ObservedState) -> PhraseResolution:  # colint: ignore[API-002]  # noqa: E501 - host callback signature
     """Like a real host, say which record "this shot" is."""
     if match.ref == "shots/write-note":
         return PhraseResolution(match.values)

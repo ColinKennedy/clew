@@ -102,7 +102,7 @@ def wrap_resume(
     return resume
 
 
-async def ask_plan_input(  # noqa: API-002 - public or shared signature takes the whole object
+async def ask_plan_input(  # colint: ignore[API-002]  # noqa: E501 - public or shared signature takes the whole object
     forms: PlanForms, session_id: str, field: str, capabilities: Mapping[str, object],
     send: Callable[[str, dict[str, object]], Awaitable[Mapping[str, object]]],
 ) -> dict[str, object]:

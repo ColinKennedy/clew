@@ -207,7 +207,7 @@ def _id_regions(clean: str, damaged: str) -> list[Region] | None:
     ]
 
 
-def run(  # noqa: API-002 - calling the object is this function's job
+def run(  # colint: ignore[API-002] - calling the object is this function's job
     fixer: Fixer, originals: Sequence[Case], variants: Sequence[Case], seed: int, ids: bool = False
 ) -> tuple[dict[str, Tally], float, int, int]:
     tallies: dict[str, Tally] = defaultdict(Tally)

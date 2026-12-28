@@ -451,7 +451,7 @@ class SQLitePlanStore:
             }
 
     @traced("clew.store.fork")
-    def fork_many(  # noqa: API-002 - public or shared signature takes the whole object
+    def fork_many(  # colint: ignore[API-002] - public or shared signature takes the whole object
         self,
         source: Conversation,
         destination: Conversation,
@@ -485,7 +485,7 @@ class SQLitePlanStore:
                 state_change("fork.created", None, slot)
 
     @traced("clew.store.commit")
-    def commit(  # noqa: API-002 - public or shared signature takes the whole object
+    def commit(  # colint: ignore[API-002] - public or shared signature takes the whole object
         self, key: Conversation, expected: str | None, changes: Mapping[Row, bytes | None]
     ) -> str:
         token = uuid4().hex
@@ -816,7 +816,7 @@ class SQLitePlanStore:
 
     @staticmethod
     @traced("clew.store.migrate")
-    def migrate(source: Path, destination: Path) -> int:  # noqa: API-002 - the file access belongs to this function
+    def migrate(source: Path, destination: Path) -> int:  # colint: ignore[API-002]  # noqa: E501 - the file access belongs to this function
         """Write and verify a new file. Never upgrade or overwrite the original in place."""
         with closing(sqlite3.connect(source.absolute().as_uri() + "?mode=ro", uri=True)) as old:
             old.execute("BEGIN")

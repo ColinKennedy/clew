@@ -44,7 +44,7 @@ def test_plugin() -> None:
     assert [("local", "R-1234", True)] == calls
 
 
-def test_storage(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:  # noqa: API-002 - pytest supplies fixtures by name
+def test_storage(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:  # colint: ignore[API-002]  # noqa: E501 - pytest supplies fixtures by name
     """Reject invalid storage edits and protect private record contents."""
     path = str(tmp_path / "test.db")
     store = SQLitePlanStore(path)
@@ -94,7 +94,7 @@ def test_plugin_boundaries(monkeypatch: pytest.MonkeyPatch) -> None:
         storage_main(["missing"])
 
 
-def test_scoped_desktop_inspection(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:  # noqa: API-002 - pytest supplies fixtures by name
+def test_scoped_desktop_inspection(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:  # colint: ignore[API-002]  # noqa: E501 - pytest supplies fixtures by name
     """Limit desktop inspection to the selected storage scope."""
     from fakes import FakeDriver
     from test_durable_plans import CHAT, durable_book, fresh
@@ -123,7 +123,7 @@ def test_scoped_desktop_inspection(tmp_path: Path, capsys: pytest.CaptureFixture
         assert json.loads(capsys.readouterr().out)["id"] == expected
 
 
-def test_provider_failure_does_not_print_credentials(capsys: pytest.CaptureFixture[str]) -> None:  # noqa: API-002 - pytest supplies fixtures by name
+def test_provider_failure_does_not_print_credentials(capsys: pytest.CaptureFixture[str]) -> None:  # colint: ignore[API-002]  # noqa: E501 - pytest supplies fixtures by name
     """Keep credentials out of provider failure messages."""
 
     def fail(args: Namespace) -> None:

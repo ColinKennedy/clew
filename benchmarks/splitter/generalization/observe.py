@@ -58,7 +58,7 @@ def prior_verdict(
     return accuracy.grade(row, "m")
 
 
-def verify(  # noqa: API-002 - copies before changing it
+def verify(  # colint: ignore[API-002] - copies before changing it
     f: Fixture | SimpleNamespace,
     ui: UI,
     route: Route,

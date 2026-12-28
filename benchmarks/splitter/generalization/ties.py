@@ -43,7 +43,7 @@ def build(judge: LocalLLM) -> Planner:
     )
 
 
-def trial(planner: Planner, judge: LocalLLM, count: int, mode: Matching) -> TrialResult:  # noqa: API-002 - calling the object is this function's job
+def trial(planner: Planner, judge: LocalLLM, count: int, mode: Matching) -> TrialResult:  # colint: ignore[API-002]  # noqa: E501 - calling the object is this function's job
     intents = [f"open the {item}" for item in ITEMS[:count]]
     state = ObservedState()
     before = len(judge.latency_ms["judge"])

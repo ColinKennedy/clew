@@ -79,7 +79,7 @@ def display() -> Iterator[DisplayModule]:
         yield display
 
 
-def test_display_vocabulary(display: DisplayModule) -> None:  # noqa: API-002 - pytest supplies fixtures by name
+def test_display_vocabulary(display: DisplayModule) -> None:  # colint: ignore[API-002]  # noqa: E501 - pytest supplies fixtures by name
     """Recognize the supported vocabulary for requests to display information."""
     planner, supported = display.display()
     planner.itemizer = planner.judge = UnexpectedAI()
@@ -94,7 +94,7 @@ def test_display_vocabulary(display: DisplayModule) -> None:  # noqa: API-002 - 
     assert 51 == checked.total()
 
 
-def test_massive_english_partition(display: DisplayModule) -> None:  # noqa: API-002 - pytest supplies fixtures by name
+def test_massive_english_partition(display: DisplayModule) -> None:  # colint: ignore[API-002]  # noqa: E501 - pytest supplies fixtures by name
     """Exercise English display requests on the held-out MASSIVE partition."""
     path = os.environ.get("CLEW_MASSIVE_ARCHIVE")
     if not path:
@@ -111,7 +111,7 @@ def test_massive_english_partition(display: DisplayModule) -> None:  # noqa: API
     assert MASSIVE.keys() <= {row["case"] for row in rows}
 
 
-def test_massive_batch_keeps_known_matches_and_holds_mistakes_for_review(  # noqa: API-002 - pytest supplies fixtures by name
+def test_massive_batch_keeps_known_matches_and_holds_mistakes_for_review(  # colint: ignore[API-002]  # noqa: E501 - pytest supplies fixtures by name
     display: DisplayModule,
 ) -> None:
     """Retain known batch matches and send mistakes to review."""

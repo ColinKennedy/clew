@@ -232,7 +232,7 @@ def test_empty_fragment_is_an_error(app: Path) -> None:
     assert 1 == len(_errors(_scheme(app).check("qml:qml/Panels.qml#/row")))
 
 
-def test_path_is_resolved_from_the_project_root_not_the_working_directory(  # noqa: API-002 - pytest supplies fixtures by name
+def test_path_is_resolved_from_the_project_root_not_the_working_directory(  # colint: ignore[API-002]  # noqa: E501 - pytest supplies fixtures by name
     app: Path, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Resolve relative QML paths from the project regardless of working directory."""
@@ -247,7 +247,7 @@ def test_no_git_repository_is_needed_or_consulted(app: Path) -> None:
     assert [] == _scheme(app).check("qml:qml/Panels.qml#shot_list")
 
 
-def test_path_cannot_escape_the_project_root(  # noqa: API-002 - pytest supplies fixtures by name
+def test_path_cannot_escape_the_project_root(  # colint: ignore[API-002]  # noqa: E501 - pytest supplies fixtures by name
     app: Path, tmp_path_factory: pytest.TempPathFactory
 ) -> None:
     """Reject references that leave the declared project directory."""

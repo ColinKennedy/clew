@@ -82,7 +82,7 @@ def test_schema_declaration_and_pair_lint(tmp_path: Path) -> None:
     assert 0 == main(["lint", str(source / "shot.feature"), "--allow-legacy"])
 
 
-def test_cli_tutor_protected_action_passes_strict_lint(  # noqa: API-002 - pytest supplies fixtures by name
+def test_cli_tutor_protected_action_passes_strict_lint(  # colint: ignore[API-002]  # noqa: E501 - pytest supplies fixtures by name
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Produce a protected action that passes strict lint from the CLI tutor."""

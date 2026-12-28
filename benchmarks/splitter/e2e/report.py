@@ -145,7 +145,7 @@ def run_rows(
         print_failures(shown, failures, show)
 
 
-def print_failures(  # noqa: API-002 - takes the mapping itself, not a view of it
+def print_failures(  # colint: ignore[API-002] - takes the mapping itself, not a view of it
     shown: dict[tuple[str, str, str, str], list[pipeline.CaseScore]], kind: str, limit: int
 ) -> None:
     for (splitter, spelling, mname, s), scores in shown.items():
@@ -189,7 +189,7 @@ def tuning_pool() -> list[tuple[str, tuple[str, ...], float]]:
     return pool
 
 
-def evaluate(matcher: Matcher, pool: Pool) -> tuple[float, float, float, float]:  # noqa: API-002 - calling the object is this function's job
+def evaluate(matcher: Matcher, pool: Pool) -> tuple[float, float, float, float]:  # colint: ignore[API-002]  # noqa: E501 - calling the object is this function's job
     ran = ok = refused = wrong = 0.0
     for text, accept, w in pool:
         ans = matcher.pick(text).step
@@ -205,7 +205,7 @@ def evaluate(matcher: Matcher, pool: Pool) -> tuple[float, float, float, float]:
     return ran, ok, refused, wrong
 
 
-def coordinate_descent(  # noqa: API-002 - takes the mapping itself, not a view of it
+def coordinate_descent(  # colint: ignore[API-002] - takes the mapping itself, not a view of it
     cls: type[Matcher],
     base: dict[str, object],
     grid: Mapping[str, Sequence[object]],
@@ -323,7 +323,7 @@ def tune(write: bool, floor_share: float = 0.85) -> None:
     print("phrase", p_ph, k)
     if write:
 
-        def fmt(d: Mapping[str, object]) -> str:  # noqa: API-002 - takes the mapping itself, not a view of it
+        def fmt(d: Mapping[str, object]) -> str:  # colint: ignore[API-002]  # noqa: E501 - takes the mapping itself, not a view of it
             return "{" + ", ".join(f"{k!r}: {v!r}" for k, v in d.items()) + "}"
 
         {

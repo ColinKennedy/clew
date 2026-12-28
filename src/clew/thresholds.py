@@ -421,7 +421,7 @@ def _count(results: Iterable[ThresholdCase]) -> ThresholdCounts:
 
 
 def _grade(planner: Planner, case: Case, matching: Matching) -> ThresholdCase:
-    def template(ref: str) -> tuple[Step, ...]:  # noqa: API-002 - normalizing the raw input is this function's job
+    def template(ref: str) -> tuple[Step, ...]:  # colint: ignore[API-002]  # noqa: E501 - normalizing the raw input is this function's job
         scenario, _, step_id = ref.rpartition("/")
         return planner.lib.template(scenario, (step_id,))
 

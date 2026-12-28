@@ -141,7 +141,7 @@ def screen_changes(
     return tuple(changes)
 
 
-def pin_violations(  # noqa: API-002 - public or shared signature takes the whole object
+def pin_violations(  # colint: ignore[API-002] - public or shared signature takes the whole object
     step: Step,
     changes: Sequence[WidgetChange],
     pins: Iterable[Pin],

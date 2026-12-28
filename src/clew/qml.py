@@ -300,7 +300,7 @@ class QmlScheme:
             return [SchemeDiagnostic(shown, None, None, "error", f"qml:{shown}# names no widget")]
         return self._check_widget(shown, loaded, ref.widget, element_name(ref.element))
 
-    def lint_file(self, path: str) -> list[SchemeDiagnostic]:  # noqa: API-002 - normalizing the raw input is this function's job
+    def lint_file(self, path: str) -> list[SchemeDiagnostic]:  # colint: ignore[API-002]  # noqa: E501 - normalizing the raw input is this function's job
         """Problems in one QML file that would stop a sidecar from addressing it."""
         shown = path.replace("\\", "/")
         located = self._locate(shown)

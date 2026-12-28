@@ -8,7 +8,7 @@ import pytest
 from clew.cli import main
 
 
-def test_audit_prompt_accepts_multiple_paths(  # noqa: API-002 - pytest supplies fixtures by name
+def test_audit_prompt_accepts_multiple_paths(  # colint: ignore[API-002]  # noqa: E501 - pytest supplies fixtures by name
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Include every supplied path in the duplicate audit."""
@@ -32,7 +32,7 @@ def test_audit_prompt_accepts_multiple_paths(  # noqa: API-002 - pytest supplies
     assert "Feature: Task review\n" == feature.read_text(encoding="utf-8")
 
 
-def test_audit_prompt_rejects_invalid_paths(  # noqa: API-002 - pytest supplies fixtures by name
+def test_audit_prompt_rejects_invalid_paths(  # colint: ignore[API-002]  # noqa: E501 - pytest supplies fixtures by name
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Reject invalid audit inputs before building the prompt."""

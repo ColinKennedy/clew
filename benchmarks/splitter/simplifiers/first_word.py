@@ -6,7 +6,7 @@ from __future__ import annotations
 from ..simplify_gold import Simplified
 
 
-def simplify(intent: str) -> Simplified:  # noqa: API-002 - parsing the raw text is this function's job
+def simplify(intent: str) -> Simplified:  # colint: ignore[API-002]  # noqa: E501 - parsing the raw text is this function's job
     parts = intent.split()
     return {
         "verb": parts[0].lower() if parts else "",

@@ -55,7 +55,7 @@ def host() -> tuple[PlanTools, FakeDriver]:
     return PlanTools(session, response_version=1), driver
 
 
-def filler(tools: PlanTools) -> FakeGapFiller:  # noqa: API-002 - accessor that hides this lookup from tests
+def filler(tools: PlanTools) -> FakeGapFiller:  # colint: ignore[API-002]  # noqa: E501 - accessor that hides this lookup from tests
     """Inspect the fake gap filler installed by the fixture."""
     result = tools.session.filler
     assert isinstance(result, FakeGapFiller)

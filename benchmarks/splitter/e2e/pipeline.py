@@ -321,7 +321,7 @@ OUTCOMES = (
 )
 
 
-def run_set(pipe: Pipeline, cases: list[EvalCase]) -> list[CaseScore] | None:  # noqa: API-002 - calling the object is this function's job
+def run_set(pipe: Pipeline, cases: list[EvalCase]) -> list[CaseScore] | None:  # colint: ignore[API-002]  # noqa: E501 - calling the object is this function's job
     """Score every case; None when the splitter has no recorded answer for this set."""
     scores = []
     for case in cases:

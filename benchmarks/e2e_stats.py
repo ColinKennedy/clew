@@ -65,7 +65,7 @@ def _row(label: str, runs: list[Run]) -> StatsRow:
     }
 
 
-def load(path: Path) -> Input:  # noqa: API-002 - the file access belongs to this function
+def load(path: Path) -> Input:  # colint: ignore[API-002] - the file access belongs to this function
     return cast(Input, json.loads(path.read_text(encoding="utf-8")))
 
 

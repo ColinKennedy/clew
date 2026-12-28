@@ -36,7 +36,7 @@ SHOT_OPEN = ObservedState(
 
 
 @pytest.fixture(scope="module")
-def artifact(tmp_path_factory: pytest.TempPathFactory) -> Path:  # noqa: API-002 - pytest supplies fixtures by name
+def artifact(tmp_path_factory: pytest.TempPathFactory) -> Path:  # colint: ignore[API-002]  # noqa: E501 - pytest supplies fixtures by name
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         embedder = Embedder(DEFAULT_MODEL, cache_dir=CACHE, download="CI" in os.environ)
@@ -92,7 +92,7 @@ def test_meaning_catches_other_words(planner: Planner, artifact: Path) -> None:
         ),
     ],
 )
-def test_expected_paths_with_meaning(  # noqa: API-002 - pytest supplies fixtures by name
+def test_expected_paths_with_meaning(  # colint: ignore[API-002] - pytest supplies fixtures by name
     planner: Planner, intents: list[str], expected: list[str]
 ) -> None:
     """Preserve expected routes when semantic ranking is enabled."""

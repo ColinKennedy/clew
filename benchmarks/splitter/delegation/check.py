@@ -70,7 +70,7 @@ def names(steps: Sequence[PlannedStep]) -> str:
     return " ".join(s.step_id or "GAP" for s in steps)
 
 
-def proposed(  # noqa: API-002 - calling the object is this function's job
+def proposed(  # colint: ignore[API-002] - calling the object is this function's job
     planner: Planner, state: ObservedState, row: dict[str, str], repeat: int
 ) -> tuple[Plan, Result]:
     times = []

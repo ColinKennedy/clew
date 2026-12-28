@@ -60,7 +60,7 @@ def scenarios(tmp_path: Path) -> Path:
 
 
 @pytest.mark.filterwarnings("error")
-def test_index_and_planner_need_no_model(  # noqa: API-002 - pytest supplies fixtures by name
+def test_index_and_planner_need_no_model(  # colint: ignore[API-002]  # noqa: E501 - pytest supplies fixtures by name
     scenarios: Path, tmp_path: Path, lookups: list[str], capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Build and search an index offline without installing a model."""
@@ -74,7 +74,7 @@ def test_index_and_planner_need_no_model(  # noqa: API-002 - pytest supplies fix
     assert not lookups
 
 
-def test_index_help_says_how_to_get_the_model_back(capsys: pytest.CaptureFixture[str]) -> None:  # noqa: API-002 - pytest supplies fixtures by name
+def test_index_help_says_how_to_get_the_model_back(capsys: pytest.CaptureFixture[str]) -> None:  # colint: ignore[API-002]  # noqa: E501 - pytest supplies fixtures by name
     """Explain how to restore optional model support in CLI help."""
     with pytest.raises(SystemExit) as stopped:
         main(["index", "--help"])
@@ -102,7 +102,7 @@ def test_threshold_tests_need_no_model(scenarios: Path, tmp_path: Path, lookups:
     assert not lookups
 
 
-def test_a_missing_model_fails_at_once_and_says_what_to_do(  # noqa: API-002 - pytest supplies fixtures by name
+def test_a_missing_model_fails_at_once_and_says_what_to_do(  # colint: ignore[API-002]  # noqa: E501 - pytest supplies fixtures by name
     scenarios: Path, tmp_path: Path, lookups: list[str], capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Report missing model files immediately with recovery instructions."""

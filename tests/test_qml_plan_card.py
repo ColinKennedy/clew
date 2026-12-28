@@ -286,7 +286,7 @@ def test_proposal_navigation_is_disabled_and_below_approve(qtbot: QtBot, card: C
         assert not button.isEnabled()
         assert "Approve the plan" in button.property("help")
 
-    def top(item: QQuickItem) -> float:  # noqa: API-002 - maps the item when polled
+    def top(item: QQuickItem) -> float:  # colint: ignore[API-002] - maps the item when polled
         return item.mapToItem(root, QPointF()).y()
 
     qtbot.waitUntil(lambda: top(approve) < top(previous) < top(explanation))
