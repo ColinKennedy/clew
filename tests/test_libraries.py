@@ -8,8 +8,12 @@ from pathlib import Path
 import pytest
 
 from checks import present
-from clew import SearchIndex, load_libraries, load_library
+from clew import ObservedState, Planner, SearchIndex, load_libraries, load_library
+from clew.cli import main
 from clew.index import IndexFormatError
+from clew.plugins import GapFiller, GapFillResult
+from clew.session import Session
+from clew.tracking import PlanTracker
 from clew.writer import write_scenario
 
 FIXTURES = Path(__file__).parent / "fixtures" / "ranking" / "scenarios"
@@ -100,8 +104,6 @@ def test_a_stale_index_says_how_to_fix_it(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Explain how to rebuild an outdated search index."""
-    from clew.cli import main
-
     folder = _user_folder(tmp_path)
     index_dir = SearchIndex.build(load_library(FIXTURES)).save(tmp_path / "db")
     cases = tmp_path / "cases.feature"
@@ -114,8 +116,6 @@ def test_a_stale_index_says_how_to_fix_it(
 
 def test_planner_from_paths_finds_a_users_scenario(tmp_path: Path) -> None:
     """Find user-authored scenarios through the path-based planner."""
-    from clew import ObservedState, Planner
-
     planner = Planner.from_paths(FIXTURES, _user_folder(tmp_path))
     plan = planner.plan(["archive the old notes"], ObservedState())
     assert "archive_notes" in {p.scenario for p in plan.steps}
@@ -123,11 +123,6 @@ def test_planner_from_paths_finds_a_users_scenario(tmp_path: Path) -> None:
 
 def test_session_swaps_planner_only_when_idle(tmp_path: Path) -> None:
     """Prevent planner replacement from disrupting an active session."""
-    from clew import Planner
-    from clew.plugins import GapFiller, GapFillResult
-    from clew.session import Session
-    from clew.tracking import PlanTracker
-
     class NoFill(GapFiller):
         def fill(self, facts: object, intent: str, pins: object) -> GapFillResult:
             return GapFillResult(False, "no")

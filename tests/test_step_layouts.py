@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import Callable, Mapping
 from dataclasses import replace
@@ -32,7 +33,7 @@ from clew import (
     WidgetChange,
     WidgetChangeKind,
 )
-from clew.authoring import ToolFailure
+from clew.authoring import AuthoringTools, ToolFailure
 from clew.planning import StepKind, StepRole
 from clew.plugins import DriverError, GapFillResult
 from clew.session import Session, Turn
@@ -629,10 +630,8 @@ def test_progress_notes_survive_saving_the_tracker_state(tmp_path: Path) -> None
 
 def test_the_mcp_server_offers_the_layout_tools(tmp_path: Path) -> None:
     """Expose layout preference operations to MCP clients."""
-    import asyncio
-
     pytest.importorskip("mcp")
-    from clew.authoring import AuthoringTools
+    # NOTE: needs the optional `mcp` extra, so only the code that uses it imports it.
     from clew.mcp_server import build_server
 
     run = Run(tmp_path).advance(3)
@@ -640,6 +639,7 @@ def test_the_mcp_server_offers_the_layout_tools(tmp_path: Path) -> None:
     server = build_server(AuthoringTools(), plan=run.tools)
 
     def call(name: str, arguments: dict[str, object]) -> dict[str, object]:
+        # NOTE: needs the optional `mcp` extra, so only the code that uses it imports it.
         from mcp.types import CallToolResult
 
         result = asyncio.run(server.call_tool(name, arguments))

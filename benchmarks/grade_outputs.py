@@ -22,7 +22,11 @@ from pathlib import Path
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from concurrent.futures import ThreadPoolExecutor
+
 from benchmarks.host_fixture import HOST_ROOT
+
+from clew.evaluation import load_cases
 
 PROMPT = (
     "You are grading how well different systems split a user's request about a "
@@ -65,7 +69,6 @@ def main() -> int:
             ):
                 outputs[row["case"]][model] = row["itemize"]["intents"]
     requests = {}
-    from clew.evaluation import load_cases
 
     for c in load_cases(args.cases):
         requests[c.name] = c.request
@@ -94,8 +97,6 @@ def main() -> int:
         except ValueError:
             graded = {}
         return case, labels, graded
-
-    from concurrent.futures import ThreadPoolExecutor
 
     with ThreadPoolExecutor(
         max_workers=8

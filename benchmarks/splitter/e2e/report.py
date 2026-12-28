@@ -26,7 +26,8 @@ if TYPE_CHECKING:
     from .matchers._core import Matcher
 
 from . import pipeline
-from .matchers import ORDER, registry
+from .matchers import ORDER, _params, registry
+from .matchers._core import get_core, parse_intent
 
 PARAMS_FILE = Path(__file__).resolve().parent / "matchers" / "_params.py"
 
@@ -249,8 +250,6 @@ def frange(a: float, b: float, step: float) -> list[float]:
 
 
 def tune(write: bool, floor_share: float = 0.85) -> None:
-    from .matchers import _params
-
     reg = registry()
     pool = tuning_pool()
     print(
@@ -361,9 +360,8 @@ def verb_study(show: int = 6) -> None:
     Incompatible pairs: intents whose verb never appears in any gold-accepted intent (delete,
     archive, print, ...) against the verb of every step the unfiltered retrieval would take.
     """
+    # NOTE: `numpy` is slow to load; only this code path needs it.
     import numpy as np
-
-    from .matchers._core import get_core, parse_intent
 
     core = get_core()
     step_verb = {s.ref: s.verb for s in core.steps}

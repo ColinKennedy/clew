@@ -22,6 +22,7 @@ from unittest.mock import Mock
 import pytest
 
 from clew import (
+    AuthoringTools,
     Fact,
     ObservedState,
     PlanTools,
@@ -371,9 +372,9 @@ def test_mcp_reconnect_reads_current_progress_without_replaying_events(
 ) -> None:
     """Read current progress on MCP reconnect without replaying old events."""
     pytest.importorskip("mcp")
+    # NOTE: needs the optional `mcp` extra, so only the code that uses it imports it.
     from mcp.client import Client
 
-    from clew import AuthoringTools
     from clew.mcp_server import build_server
     from test_mcp_plan_resources import CURRENT, STATUS, read
 
@@ -411,6 +412,7 @@ def test_mcp_reconnect_reads_current_progress_without_replaying_events(
 def test_mcp_resubscribe_after_missing_a_change(store: SQLitePlanStore | Backend) -> None:
     """Recover missed changes when an MCP client subscribes again."""
     pytest.importorskip("mcp")
+    # NOTE: needs the optional `mcp` extra, so only the code that uses it imports it.
     from mcp.client import Client
     from mcp.server import MCPServer
 

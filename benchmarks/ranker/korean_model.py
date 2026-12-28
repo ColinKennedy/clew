@@ -78,6 +78,7 @@ def _filled(phrase: str) -> str:
 def encoder(
     name: str, prompt: str | None
 ) -> Callable[[Sequence[str]], Iterable[NDArray[Numeric]]]:
+    # NOTE: `fastembed` loads ONNX Runtime, which is slow; only embedding with a model needs it.
     from fastembed import TextEmbedding
 
     if prompt is None:  # colint: ignore[API-006] - "" is not None
@@ -85,6 +86,7 @@ def encoder(
     if name in {model["model"] for model in TextEmbedding.list_supported_models()}:
         model = TextEmbedding(name, threads=8)
         return lambda texts: model.embed([prompt + text for text in texts])
+    # NOTE: `sentence_transformers` is not a project dependency; only this code path needs it.
     from sentence_transformers import SentenceTransformer
 
     other = SentenceTransformer(name)

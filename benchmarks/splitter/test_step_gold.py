@@ -6,6 +6,8 @@ from pathlib import Path
 
 from benchmarks.host_fixture import HOST_ROOT
 
+from clew.loader import load_library
+
 from . import harness
 from .cases import CASES
 from .cases_holdout import HOLDOUT
@@ -25,8 +27,6 @@ def _library_path() -> Path:
 
 
 def _step_ids() -> set[str]:
-    from clew.loader import load_library
-
     lib = load_library(str(_library_path()))
     return {f"{key}/{step.id}" for key, sc in lib.items() for step in sc.steps}
 

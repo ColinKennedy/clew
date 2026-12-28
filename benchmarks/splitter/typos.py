@@ -41,7 +41,8 @@ import random
 import re
 from dataclasses import dataclass
 
-from .cases import Case
+from .cases import CASES, Case
+from .simplify_gold import GOLD, Simple
 
 # --------------------------------------------------------------------------- rejection set
 
@@ -950,8 +951,6 @@ def _replay_damage(
 
 def _carry_intent(doc: Doc, out: list[str], k: int, simple: Simple) -> Simple | None:
     """The Simple record for the damaged form of expected intent k, or None when not reliable."""
-    from .simplify_gold import Simple
-
     idx = [i for i, p in enumerate(doc.pieces) if p.word and p.owner == k]
     low = [doc.pieces[i].text.lower() for i in idx]
     roles: dict[int, str] = {}
@@ -1047,10 +1046,9 @@ def __getattr__(name: str) -> list[tuple[str, Simple]]:
     module)."""
     if name in ("SIMPLE_TYPO_DEV", "SIMPLE_TYPO_HOLDOUT"):
         if name not in _SIMPLE_CACHE:
+            # NOTE: `cases_typos` imports `typos` and the held-out cases, so it is loaded on demand.
             from . import cases_typos
-            from .cases import CASES
             from .cases_holdout import HOLDOUT
-            from .simplify_gold import GOLD
             from .simplify_gold_holdout import HOLDOUT_GOLD
 
             if name == "SIMPLE_TYPO_DEV":

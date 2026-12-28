@@ -145,6 +145,7 @@ def test_busy_is_a_call_failure_and_the_same_tool_works_after_the_plugin_finishe
 def test_mcp_errors_are_json_text_without_rejected_strings(monkeypatch: pytest.MonkeyPatch) -> None:
     """Return parseable MCP errors without exposing rejected input."""
     pytest.importorskip("mcp")
+    # NOTE: needs the optional `mcp` extra, so only the code that uses it imports it.
     from mcp.server.mcpserver.exceptions import ToolError
     from mcp.types import CallToolResult
 

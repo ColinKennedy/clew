@@ -78,6 +78,7 @@ def setup(
     dict[str, tuple[int, int, float]],
 ]:
     start = perf_counter()
+    # NOTE: `latency` needs the optional host checkout, so it is imported only when this runs.
     import latency
 
     latency.configure_qt()
@@ -165,6 +166,7 @@ def attempt(
 ) -> StudyRow:
     group, case = row
     app, lib, indexes, _, _ = setup(phrases or compare)
+    # NOTE: `latency` needs the optional host checkout, so it is imported only when this runs.
     import latency
     from PySide6.QtCore import QEvent
 

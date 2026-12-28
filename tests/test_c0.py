@@ -73,6 +73,7 @@ def open_shot() -> Scenario:
 
 def test_package_imports_and_version() -> None:
     """Verify the installed package exposes its version."""
+    # NOTE: this import is what the test checks.
     import clew.cli
     import fakes
 

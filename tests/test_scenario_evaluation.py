@@ -162,6 +162,7 @@ def test_ranker_weight_sweep_replans_and_counts_unfilled_gaps(tmp_path: Path) ->
         assert 1 == baseline["remaining_gaps"]
 
     pytest.importorskip("matplotlib")
+    # NOTE: needs the optional `ci` extra, so only the code that uses it imports it.
     from matplotlib.figure import Figure
 
     figure = Figure()
@@ -208,6 +209,7 @@ def test_ranker_counts_wait_stops_and_required_input_without_changing_grades() -
 @pytest.mark.parametrize("meaning", [False, True])
 def test_parallel_ranker_preserves_order_and_keeps_model_in_parent(meaning: bool) -> None:
     """Keep parallel results ordered and model calls in the parent process."""
+    # NOTE: `numpy` is slow to load; only this code path needs it.
     import numpy as np
 
     class LocalModel(Embedder):

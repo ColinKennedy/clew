@@ -74,6 +74,7 @@ class DisplayModule(Protocol):
 def display() -> Iterator[DisplayModule]:
     with pytest.MonkeyPatch.context() as patch:
         patch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "benchmarks"))
+        # NOTE: benchmark code is loaded only by the tests that exercise it.
         from benchmarks.splitter.delegation import display
 
         yield display

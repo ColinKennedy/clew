@@ -30,6 +30,10 @@ from collections.abc import Iterable, Sequence
 from functools import lru_cache
 from typing import Literal
 
+from ..spelling.fixer import DEFAULT_SCENARIOS, get_fixer, osa
+from ..spelling.lang_en import ENGLISH
+from ..spelling.lexicon import VerbLexicon
+
 try:
     import wordfreq  # noqa: F401
 
@@ -53,10 +57,6 @@ class _Env:
     lexicon."""
 
     def __init__(self) -> None:
-        from ..spelling.fixer import DEFAULT_SCENARIOS, get_fixer
-        from ..spelling.lang_en import ENGLISH
-        from ..spelling.lexicon import VerbLexicon
-
         self.lang = lang = ENGLISH
         self.fixer = fx = get_fixer()
         self.lex = VerbLexicon(DEFAULT_SCENARIOS, fx._zipf, lang)
@@ -304,7 +304,6 @@ def _near(a: str, b: str) -> bool:
     if min(len(a), len(b)) < 3 or abs(len(a) - len(b)) > 1:
         return False
     lim = 1 if max(len(a), len(b)) <= 5 else 2
-    from ..spelling.fixer import osa
 
     return osa(a, b) <= lim and fx._cost(a, b) <= (1.0 if lim == 1 else 1.6)
 
@@ -313,6 +312,7 @@ def _has_verb_reading(word: str) -> bool:
     """Can English use this word as a verb? (lemminflect; True when it is not installed, so
     nothing is repaired.)"""
     try:
+        # NOTE: `lemminflect` is not a project dependency; only this code path needs it.
         from lemminflect import getAllLemmas
     except Exception:
         return True

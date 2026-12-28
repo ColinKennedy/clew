@@ -25,6 +25,8 @@ else:
 from clew.config import RankingConfig
 from clew.planning import Planner
 
+from .clew_parser import RulesParser
+
 
 class StudyConfigFactory(Protocol):
     def __call__(
@@ -100,8 +102,6 @@ class ConfFlex(FlexGateMatcher):
 
 
 def make_router(scenarios: Path | None = None, index: Path | None = None) -> ConfFlex:
-    from .clew_parser import RulesParser
-
     planner = cast(StudyPlannerFactory, Planner).from_paths(
         scenarios or HERE / "scenarios",
         index or HERE / "index",

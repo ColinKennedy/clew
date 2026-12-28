@@ -10,12 +10,15 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 import json
+from types import SimpleNamespace
 
 import pytest
 
 from clew.cli import main
 from clew.persistence import Conversation, SQLitePlanStore, StaleConversation
 from clew.storage_cli import storage_main
+from fakes import FakeDriver
+from test_durable_plans import CHAT, durable_book, fresh
 
 
 def test_plugin() -> None:
@@ -68,8 +71,6 @@ def test_storage(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
 
 def test_plugin_boundaries(monkeypatch: pytest.MonkeyPatch) -> None:
     """Isolate unavailable providers and enforce provider argument requirements."""
-    from types import SimpleNamespace
-
     def missing() -> None:
         raise ImportError("Install provider dependencies")
 
@@ -96,9 +97,6 @@ def test_plugin_boundaries(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_scoped_desktop_inspection(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """Limit desktop inspection to the selected storage scope."""
-    from fakes import FakeDriver
-    from test_durable_plans import CHAT, durable_book, fresh
-
     path = tmp_path / "mixed.db"
     store = SQLitePlanStore(path)
     desktop = record(fresh(store).propose_plan("open project")["plan"])["id"]

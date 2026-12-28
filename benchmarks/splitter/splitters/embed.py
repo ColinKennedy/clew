@@ -129,6 +129,7 @@ except Exception as exc:
 
 def _embed_uncached(text: str) -> NDArray[float64]:
     # One text per call: no batch padding, so the vector never depends on neighbours.
+    # NOTE: `numpy` is slow to load; only this code path needs it.
     import numpy as np
 
     if _MODEL is None:

@@ -25,6 +25,8 @@ from typing import Literal
 
 from benchmarks.host_fixture import HOST_ROOT, host_module
 
+from clew.loader import load_library
+
 from .lang_en import ENGLISH, LanguagePack
 from .lexicon import verb_gap
 
@@ -120,8 +122,6 @@ def library_vocabulary(
     directory: Path | str = DEFAULT_SCENARIOS,
 ) -> tuple[set[str], dict[str, str]]:
     """(words lowercased, identifiers) of every scenario in the library."""
-    from clew.loader import load_library
-
     texts: list[str | None] = []
     names: list[str] = []
     for key, scenario in load_library(directory).items():
@@ -226,6 +226,7 @@ class Fixer:
         extra_words: Iterable[str] = (),
         extra_ids: Iterable[str] = (),
     ) -> None:
+        # NOTE: `wordfreq` is not a project dependency; only this code path needs it.
         from wordfreq import top_n_list, zipf_frequency
 
         self.lang = lang

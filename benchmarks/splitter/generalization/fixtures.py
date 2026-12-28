@@ -30,6 +30,8 @@ class Fixture:
 
 def reference_cases() -> Iterator[Fixture]:
     """Yield the earlier study cases, which need the optional host checkout."""
+    # NOTE: `fast_path_fixtures` needs the optional host checkout, so it is imported only when this
+    # runs.
     from fast_path_fixtures import study_cases
 
     from ..fast_path import study

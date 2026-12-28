@@ -20,11 +20,13 @@ from pathlib import Path
 
 from benchmarks.host_fixture import host_module
 
+from ..e2e.pipeline import load_set
 from ..fast_path.accuracy import paired, text_grade
 from ..fast_path.phrase_groups import expand
 from ..fast_path.routes import MODES, index
-from . import author
+from . import author, reserved
 from .engine import METHODS, Matcher, sources
+from .fixtures import paired_cases
 
 GOOD = {"exact", "satisfied"}
 BAD = {"wrong", "unsafe"}
@@ -106,10 +108,9 @@ def save(path: Path, rows: Iterable[object]) -> None:
 
 
 def run(output: Path, include_reserved: bool) -> None:
+    # NOTE: `fast_path_fixtures` needs the optional host checkout, so it is imported only when this
+    # runs.
     from fast_path_fixtures import study_library
-
-    from ..e2e.pipeline import load_set
-    from . import reserved
 
     lib = study_library()
     entries = make_entries(lib)
@@ -140,7 +141,6 @@ def run(output: Path, include_reserved: bool) -> None:
             known = {reserved.normalized(p) for p in models["all"].phrases}
             known.update(reserved.normalized(p) for p in models["all"].questions)
             known.update(reserved.normalized(p) for p in entries)
-            from .fixtures import paired_cases
 
             known.update(reserved.normalized(f.case.request) for f in paired_cases())
             details["no_exact_entry"] = measure(

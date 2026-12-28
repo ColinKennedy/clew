@@ -53,6 +53,7 @@ class FlexPlus(Flex):
         cache = self.core._wn_cache
         key = (verb, step.ref)
         if key not in cache:
+            # NOTE: `experiments` imports this module's package, so a top-level import is circular.
             from ..experiments import wn_scores
 
             try:
@@ -71,6 +72,7 @@ class FlexPlus(Flex):
             if s >= p["wn_thr"] and p["wn_level"] > lvl:
                 lvl, fit = p["wn_level"], max(fit, 0.8)
         if p["sim"] or p["learn"]:
+            # NOTE: `experiments` imports this module's package, so a top-level import is circular.
             from ..experiments import masked, phrasings
 
             a = masked(intent)

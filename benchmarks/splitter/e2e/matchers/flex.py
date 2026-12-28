@@ -54,6 +54,7 @@ from ._core import (
     _strip_slots,
     _strong_verb,
     content_words,
+    osa,
     parse_intent,
     stem,
     typo_close,
@@ -96,8 +97,6 @@ def shape(token: str) -> str:
 
 
 def _shapes_agree(a: str, b: str) -> bool:
-    from ._core import osa
-
     return a == b or (min(len(a), len(b)) >= 3 and osa(a, b) <= 1)
 
 

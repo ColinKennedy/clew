@@ -21,8 +21,10 @@ pytest.importorskip("qtpy")
 pytest.importorskip("PySide6")
 
 from qtpy.QtCore import QEvent, QModelIndex, QPoint, QSize, Qt
+from qtpy.QtGui import QEnterEvent
 from qtpy.QtTest import QTest
 
+from clew.model import Pin, PinScope, Target
 from clew.overlay.qt import PlayerOverlay
 from clew.playback import Player
 from fakes_playback import FakeHost, demo_scenario
@@ -150,8 +152,6 @@ def test_question_prompt_yes_no(
     setup: tuple[FakeHost, Player, PlayerOverlay], qtbot: QtBot
 ) -> None:
     """Route both answers from the displayed question to the player."""
-    from clew.model import Pin, PinScope, Target
-
     host, _player, overlay = setup
     pick(overlay, "open shot")
     overlay.start_button.click()
@@ -192,7 +192,6 @@ def test_leave_event_starts_collapse_timer_and_enter_cancels(
     _host, _player, overlay = setup
     overlay.leaveEvent(QEvent(QEvent.Type.Leave))
     assert overlay._collapse_timer.isActive()
-    from qtpy.QtGui import QEnterEvent
 
     overlay.enterEvent(QEnterEvent(QPoint(1, 1), QPoint(1, 1), QPoint(1, 1)))
     assert not overlay._collapse_timer.isActive()
@@ -292,6 +291,7 @@ def test_current_step_expands_with_action_and_explanation_cues(
     setup: tuple[FakeHost, Player, PlayerOverlay],
 ) -> None:
     """Show action and explanation cues for the expanded step."""
+    # NOTE: needs the optional `qtpy` extra, so only the code that uses it imports it.
     from clew.overlay.qt.overlay import CUE_COLORS
 
     _host, player, overlay = setup

@@ -307,6 +307,7 @@ def main() -> None:
         print("  ", line)
 
     if args.holdout:
+        # NOTE: held-out data is loaded only on request, so development runs never see it.
         from ..cases_holdout import HOLDOUT
 
         variants = make_variants(HOLDOUT, seed=2, per_case=10)  # = TYPO_HOLDOUT

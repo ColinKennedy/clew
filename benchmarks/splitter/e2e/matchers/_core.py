@@ -29,7 +29,8 @@ from clew.index import _stemmer as _snowball
 from clew.loader import load_library
 
 from ...simplifiers.rules_simple import base_verb, simplify
-from ...spelling.lang_en import LanguagePack
+from ...spelling.fixer import get_fixer
+from ...spelling.lang_en import ENGLISH, LanguagePack
 
 SCENARIOS = Path(os.environ.get("CLEW_HOST_SCENARIOS") or HOST_ROOT / "scenarios")
 
@@ -150,8 +151,6 @@ def _real_word() -> Callable[[str], bool] | None:
     """wordfreq-based "is this already a real English word?" (None when wordfreq is not
     installed)."""
     try:
-        from ...spelling.fixer import get_fixer
-
         return get_fixer().is_real
     except Exception:
         return None
@@ -159,6 +158,7 @@ def _real_word() -> Callable[[str], bool] | None:
 
 def _lemma(word: str) -> str:
     try:
+        # NOTE: `lemminflect` is not a project dependency; only this code path needs it.
         from lemminflect import getLemma
 
         got = getLemma(word, "VERB")
@@ -171,8 +171,6 @@ def _lemma(word: str) -> str:
 
 
 def _lang() -> LanguagePack:
-    from ...spelling.lang_en import ENGLISH
-
     return ENGLISH
 
 
@@ -311,6 +309,7 @@ def parse_intent(text: str) -> Parsed:
 def _is_modifier_word(word: str) -> bool:
     """An adjective or participle that is never a noun ("updated", "selected")."""
     try:
+        # NOTE: `lemminflect` is not a project dependency; only this code path needs it.
         from lemminflect import getAllLemmas
 
         lem = getAllLemmas(word)
@@ -322,6 +321,7 @@ def _is_modifier_word(word: str) -> bool:
 def _strong_verb(word: str, any_verb: bool = False) -> bool:
     """A word that English knows as a verb (and, unless `any_verb`, never as a noun)."""
     try:
+        # NOTE: `lemminflect` is not a project dependency; only this code path needs it.
         from lemminflect import getAllLemmas
 
         lem = getAllLemmas(word)

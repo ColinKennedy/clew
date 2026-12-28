@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
@@ -42,6 +44,7 @@ from clew.tracking import (
     TrackedStep,
     TrackerEvent,
     TrackerState,
+    failed_attempt,
 )
 
 
@@ -366,6 +369,7 @@ class Session:
         conversation: Conversation | None = None,
         host_state: HostState | None = None,
     ) -> None:
+        # NOTE: `clew._archive` imports this module, so a top-level import would be circular.
         from clew._archive import Journal
 
         # Kept explicit: a host store may define __len__ and be empty
@@ -425,8 +429,6 @@ class Session:
 
     def _reserve(self, state: TrackerState, i: int, step: Step, inputs: dict[str, str]) -> bool:
         """Commit the uncertain state before calling a driver, including on auto-run."""
-        from clew.tracking import failed_attempt
-
         if not self._journal:
             raise AssertionError
         pending = TrackerState.from_dict(state.to_dict())
@@ -438,9 +440,6 @@ class Session:
             "target": str(step.action_target) if step.action_target else None, "inputs": inputs,
         }
         if not step.repeatable:
-            import hashlib
-            import json
-
             prior = state.attempts.get(tracked.key)
             identity = [tracked.planned.occurrence_id, inputs, prior["id"] if prior else None]
             canonical = json.dumps(identity, sort_keys=True).encode()

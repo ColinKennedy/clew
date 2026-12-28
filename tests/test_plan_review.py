@@ -11,6 +11,8 @@ if TYPE_CHECKING:
     from clew.ranking import Library
 
 
+import asyncio
+import threading
 from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
@@ -18,14 +20,24 @@ from types import SimpleNamespace
 
 import pytest
 
-from clew import Fact, ObservedState, PlanTools, load_library
+from clew import (
+    AuthoringTools,
+    DriverError,
+    Fact,
+    ObservedState,
+    PlanTools,
+    ToolFailure,
+    load_library,
+)
 from clew.config import RankingConfig
 from clew.index import SearchIndex
-from clew.model import Scenario, Step, Target
-from clew.planning import Plan, PlannedStep, Planner, StepKind, StepRole
+from clew.model import Scenario, Screen, Step, Target
+from clew.plan_tools import planning_guide
+from clew.planning import Plan, PlannedStep, Planner, Rejection, StepKind, StepRole, banned_keys
 from clew.plugins import Feedback, GapFillResult
+from clew.ranking import Library, curated_fill
 from clew.session import Session, Turn
-from clew.tracking import PlanStatus, PlanTracker
+from clew.tracking import PlanStatus, PlanTracker, TrackerState
 from fakes import FakeDriver
 from request_suite import UnexpectedAI
 
@@ -553,8 +565,6 @@ def test_revision_reports_the_corrected_intent_when_no_scenario_covers_it(
 
 def test_tool_errors_are_tool_failures(library: dict[str, Scenario], index: SearchIndex) -> None:
     """Return planning errors through the tool failure contract."""
-    from clew import ToolFailure
-
     tools = PlanTools(make_session(library, index), response_version=1)
     with pytest.raises(ToolFailure):
         tools.approve_plan()
@@ -565,8 +575,6 @@ def test_tool_errors_are_tool_failures(library: dict[str, Scenario], index: Sear
 
 def test_planning_guide_says_when_to_plan_and_lists_what_scenarios_cover() -> None:
     """Explain when to plan and which authored workflows are available."""
-    from clew.plan_tools import planning_guide
-
     def guide(count: int) -> str:
         scenarios = {
             f"s{i}": Scenario(
@@ -596,10 +604,8 @@ def test_planning_guide_says_when_to_plan_and_lists_what_scenarios_cover() -> No
 
 def test_mcp_server_serves_the_plan_tools(library: dict[str, Scenario], index: SearchIndex) -> None:
     """Expose planning operations through a live MCP server."""
-    import asyncio
-
     pytest.importorskip("mcp")
-    from clew import AuthoringTools
+    # NOTE: needs the optional `mcp` extra, so only the code that uses it imports it.
     from clew.mcp_server import build_server
 
     tools = PlanTools(make_session(library, index), response_version=1)
@@ -620,9 +626,8 @@ def test_mcp_server_serves_the_plan_tools(library: dict[str, Scenario], index: S
 
 def test_mcp_ui_preference_changes_route_without_rejecting_steps() -> None:
     """Switch the preferred UI over MCP without rejecting any work."""
-    import asyncio
-
     pytest.importorskip("mcp")
+    # NOTE: needs the optional `mcp` extra, so only the code that uses it imports it.
     from mcp.server.mcpserver import MCPServer
 
     from clew.mcp_server import register_planning
@@ -684,7 +689,6 @@ class Flaky(FakeDriver):
 
     def execute(self, step: Step) -> None:
         if step.id == self.bad:
-            from clew import DriverError
 
             raise DriverError("not ready")
         super().execute(step)
@@ -831,8 +835,6 @@ def test_revising_ui_preference_after_pause_keeps_completed_work(
 
 
 def _mini_library() -> tuple[dict[str, Scenario], Library]:
-    from clew.ranking import Library
-
     ready = frozenset({Fact.of("ready")})
     scenarios = {
         "main": Scenario(
@@ -847,8 +849,6 @@ def _mini_library() -> tuple[dict[str, Scenario], Library]:
 
 def test_rejected_steps_are_not_used_as_automatic_repair_steps() -> None:
     """Prevent automatic repairs from reintroducing rejected steps."""
-    from clew.planning import Rejection
-
     scenarios, lib = _mini_library()
     go = scenarios["main"].steps[0]
     planned = PlannedStep(StepKind.GUIDED, StepRole.MATCH, "do it", (0,), "main", go)
@@ -868,9 +868,6 @@ def test_rejected_steps_are_not_used_as_automatic_repair_steps() -> None:
 
 def test_rejections_survive_saving_the_tracker_state() -> None:
     """Retain rejection bans across tracker serialization."""
-    from clew.planning import Rejection
-    from clew.tracking import TrackerState
-
     plan = chain_plan()
     plan = Plan(plan.intents, plan.steps, 0.0, rejections=(Rejection("x/y", ("a",)),))
     state = TrackerState.from_plan(plan)
@@ -882,10 +879,6 @@ def test_rejections_survive_saving_the_tracker_state() -> None:
 
 def test_the_planner_picks_another_repair_step_when_one_is_rejected() -> None:
     """Find a different prerequisite repair when the first option was rejected."""
-    from clew.model import Screen
-    from clew.planning import Rejection, banned_keys
-    from clew.ranking import curated_fill
-
     _, lib = _mini_library()
     need = frozenset({Fact.of("ready")})
     args = (lib, need, frozenset[Fact](), Screen(frozenset(), frozenset()), ())
@@ -901,8 +894,6 @@ def test_an_uncovered_request_is_rejected_with_guidance_not_a_dead_end(
     library: dict[str, Scenario], index: SearchIndex
 ) -> None:
     """Offer a way forward when no scenario covers the request."""
-    from clew import ToolFailure
-
     planner = make_planner(
         library, index, itemizer=SimpleNamespace(itemize=lambda r: ["reticulate the splines"])
     )
@@ -1023,10 +1014,8 @@ def test_mcp_plan_tools_run_off_the_event_loop_and_tell_the_host(
     library: dict[str, Scenario], index: SearchIndex
 ) -> None:
     """Keep the MCP event loop responsive and notify the host of plan changes."""
-    import asyncio
-    import threading
-
     pytest.importorskip("mcp")
+    # NOTE: needs the optional `mcp` extra, so only the code that uses it imports it.
     from mcp.server.mcpserver import MCPServer
 
     from clew.mcp_server import register_planning
@@ -1053,9 +1042,8 @@ def test_mcp_rejection_and_correction_replace_the_selected_steps(
     library: dict[str, Scenario], index: SearchIndex, guided: bool
 ) -> None:
     """Apply a correction and rejection together through MCP."""
-    import asyncio
-
     pytest.importorskip("mcp")
+    # NOTE: needs the optional `mcp` extra, so only the code that uses it imports it.
     from mcp.server.mcpserver import MCPServer
 
     from clew.mcp_server import register_planning

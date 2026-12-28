@@ -9,6 +9,7 @@ if TYPE_CHECKING:
 
 import pytest
 
+from .accuracy import RunResult, paired, respond
 from .interpret import frame_answer, interpret
 from .routes import FRAMES, NOTES
 
@@ -125,8 +126,6 @@ def test_newlines_preserve_order() -> None:
 
 def test_answer_depends_only_on_the_shown_values() -> None:
     """Base the answer solely on values visible to the user."""
-    from .accuracy import RunResult, respond
-
     run: RunResult = {"done": True, "observed": {"shown": [9, 17], "source": {"count": 0}}}
     assert 9 == respond(run, "count")["reply"]
     stopped = run.copy()
@@ -137,7 +136,5 @@ def test_answer_depends_only_on_the_shown_values() -> None:
 
 def test_both_gains_and_losses_count() -> None:
     """Report lost successes alongside newly correct answers."""
-    from .accuracy import paired
-
     assert {"gained": 1, "lost": 1, "sign_test": 1} == paired([True, False], [False, True])
     assert paired([False] * 6, [True] * 6)["sign_test"] == 2 / 64

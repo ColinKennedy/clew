@@ -6,14 +6,17 @@ import json
 import subprocess
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
+from importlib import import_module
 from pathlib import Path, PurePosixPath
 from threading import RLock
 from typing import cast
 from uuid import uuid4
 
+from clew.agentic_report import write_agentic_html
 from clew.evaluation import Result, write_json
 from clew.lint import Catalog
 from clew.loader import LAYOUT_SUFFIX, SCENARIO_SCHEMA_VERSION, check_scenario_text, find_scenarios
+from clew.matrix import write_matrix_html
 from clew.schemes import check_target
 from clew.telemetry import span, state_change, traced
 from clew.visibility import Feature
@@ -223,8 +226,6 @@ class Refinement:
         catalog = settings.get("catalog")
         vocabulary = settings.get("vocabulary_adapter")
         if vocabulary:
-            from importlib import import_module
-
             module, _, attr = str(vocabulary).partition(":")
             vocab = getattr(import_module(module), attr)
             vocab = vocab() if callable(vocab) else vocab
@@ -535,9 +536,6 @@ class Refinement:
         self, selections: Sequence[tuple[str, str | None]],
     ) -> dict[str, object]:
         """Visualize any selection of saved runs using the evaluation matrix."""
-        from clew.agentic_report import write_agentic_html
-        from clew.matrix import write_matrix_html
-
         if len(selections) < 2 or len({run for run, _ in selections}) != len(selections):
             raise ValueError("compare at least two distinct saved run IDs")
         runs = {}

@@ -19,12 +19,23 @@ from test_refinement import make_study
 from test_session_hooks import Chats
 
 pytest.importorskip("mcp")
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
+from unittest.mock import Mock
+
 from jsonschema import Draft202012Validator  # type: ignore[import-untyped]
 from mcp.client import Client
 from mcp.server import MCPServer
 from mcp.types import ElicitResult
 
 from clew.mcp_server import build_server, register_book, register_planning
+from clew.session import Turn
+from clew.workflows import PlanBook
+from fakes import FakeDriver
+from test_delegation import REQUEST as song_request
+from test_delegation import SCREEN, Chooser, session_for
+from test_recovery_contract import Host, tools_for
 
 
 def proposal_forms() -> PlanForms:
@@ -117,8 +128,6 @@ def test_refinement_request_progress(tmp_path: Path) -> None:
 
 def test_discovery_preserves_default_inventory() -> None:
     """All default tool hints are available without enabling forms."""
-    from test_recovery_contract import Host, tools_for
-
     async def exercise() -> None:
         async with Client(build_server(AuthoringTools(), plan=tools_for(Host()))) as client:
             tools = (await client.list_tools()).tools
@@ -145,8 +154,6 @@ def test_form_rejects_old_proposal_and_expired_handle(monkeypatch: pytest.Monkey
 
 def test_form_uses_book_version_and_operation() -> None:
     """Only one answer commits against the card's version, even after a lost reply."""
-    from clew.workflows import PlanBook
-
     def create(slot: str) -> PlanTools:
         return file_tools()
 
@@ -217,11 +224,6 @@ def test_reply_lifecycle_and_request_progress(version: int) -> None:
 
 def test_form_choice_keeps_host_verification() -> None:
     """Only a host-approved song choice resolves the pending step."""
-    from clew.session import Turn
-    from fakes import FakeDriver
-    from test_delegation import REQUEST as song_request
-    from test_delegation import SCREEN, Chooser, session_for
-
     driver = FakeDriver(SCREEN)
     session = session_for(driver, Chooser(driver, None))
     session.turn(Turn.NEW, song_request)
@@ -235,8 +237,6 @@ def test_form_choice_keeps_host_verification() -> None:
 
 def test_declined_form_and_concurrent_answers() -> None:
     """Cancellation leaves the slot open and competing replies bind it once."""
-    from concurrent.futures import ThreadPoolExecutor
-
     forms = proposal_forms()
     first = forms.begin("file", "acp")
     assert {"outcome": "cancelled"} == forms.finish("file", "acp", first.token, None)
@@ -256,10 +256,6 @@ def test_declined_form_and_concurrent_answers() -> None:
 
 def test_cancelled_request_does_not_publish_late_progress() -> None:
     """Stop progress when a call ends even if its evaluation worker finishes later."""
-    from collections.abc import Callable
-    from threading import Event
-    from unittest.mock import Mock
-
     sent = Event()
     finish = Event()
     completed = Event()

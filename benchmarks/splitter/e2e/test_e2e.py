@@ -22,8 +22,9 @@ import unittest
 from pathlib import Path
 
 from . import pipeline
-from .matchers import registry
-from .matchers._core import SCENARIOS, get_core, typo_close
+from .matchers import ORDER, registry
+from .matchers._core import SCENARIOS, get_core, parse_intent, typo_close
+from .pipeline import EvalCase, IntentOut, Out, score_case
 
 CHOOSE = ("browse_project/choose-project", "open_shot/pick-project")
 SHOT_LIST = ("browse_project/inspect-shot-list",)
@@ -136,8 +137,6 @@ class RawInputToSteps(unittest.TestCase):
 class Matchers(unittest.TestCase):
     def test_registry_has_every_matcher(self) -> None:
         """Expose every supported matcher to the benchmark."""
-        from .matchers import ORDER
-
         self.assertEqual(set(ORDER), set(registry()))
 
     def test_every_matcher_answers_with_a_known_step_or_none(self) -> None:
@@ -320,8 +319,6 @@ class FlexGates(unittest.TestCase):
 
     def test_parse_phrasal_verbs_questions_and_scope(self) -> None:
         """Preserve verb phrases, questions and scope when interpreting commands."""
-        from .matchers._core import parse_intent
-
         self.assertEqual(parse_intent("Kick off a review job").verb, "kick off")
         self.assertEqual(parse_intent("Take a look at the shots").verb, "look at")
         self.assertEqual(
@@ -334,8 +331,6 @@ class FlexGates(unittest.TestCase):
 
     def test_a_real_word_is_never_fuzzed_into_a_library_verb(self) -> None:
         """Leave real words intact even when they resemble action verbs."""
-        from .matchers._core import parse_intent
-
         self.assertEqual(parse_intent("Lock the shot detail panel").verb, "lock")
         self.assertIsNone(self.step("loop the selected version").step)
         self.assertIsNone(self.step("Lock the shot detail panel").step)
@@ -388,8 +383,6 @@ class FlexGates(unittest.TestCase):
 
     def test_ask_is_counted_apart_from_runs_and_refusals(self) -> None:
         """Track clarification separately from execution and refusal."""
-        from .pipeline import EvalCase, IntentOut, Out, score_case
-
         case = EvalCase("x", "t", ("a", "b"), (("s/1",), ()))
         out = Out(
             [IntentOut("a", "a", "s/1", ask=True), IntentOut("b", "b", "s/2", ask=True)], False, 0.0

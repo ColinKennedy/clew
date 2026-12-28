@@ -22,11 +22,26 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from nltk.corpus import Synset, _WordNet
 
+import json
+import os
+import random
+
 import numpy as np
 
+from ..spelling.fixer import fix
 from . import pipeline
-from .matchers._core import _ID_LIKE, Core, Parsed, StepInfo, _frame, _strip_slots, parse_intent
-from .matchers.flex import Flex, object_fit, verb_level, with_id_candidates
+from .matchers._core import (
+    _ID_LIKE,
+    Core,
+    Parsed,
+    StepInfo,
+    _frame,
+    _strip_slots,
+    parse_intent,
+    verb_score,
+)
+from .matchers.flex import Flex, context_score, object_fit, verb_level, with_id_candidates
+from .matchers.flex_plus import FlexPlus
 
 Intent = tuple[str, tuple[str, ...], str]
 OpenPair = tuple[str, tuple[str, ...], str, StepInfo, Parsed]
@@ -36,8 +51,6 @@ Summary = dict[str, int | float]
 
 def fixed_intents(sets: Sequence[str] = pipeline.SET_NAMES) -> list[Intent]:
     """Unique (spell-fixed intent, accept, set) of the gold intents of each dev set."""
-    from ..spelling.fixer import fix
-
     out, seen = [], set()
     for name in sets:
         for c in pipeline.load_set(name):
@@ -68,12 +81,8 @@ def fixed_pairs(path: str, intents: Sequence[Intent]) -> list[tuple[str, tuple[s
     """(intent, accept, step ref) pairs chosen once with the default model, so every model
     scores the same pairs:
     the object and ids fit the step and the verb is not the step's own word."""
-    import json
-    import os
-
     if os.path.exists(path):
         return [(t, tuple(a), r) for t, a, r in json.load(open(path))]
-    from .matchers._core import verb_score
 
     core = Core()
     m = Flex(core)
@@ -144,6 +153,7 @@ _WN: _WordNet | None = None
 def _wn() -> _WordNet:
     global _WN
     if _WN is None:
+        # NOTE: `nltk` is not a project dependency; only this code path needs it.
         from nltk.corpus import wordnet
 
         _WN = wordnet
@@ -211,8 +221,6 @@ def auc_report(
             "to-X",
         )
     }
-    from .matchers._core import verb_score
-    from .matchers.flex import context_score
 
     t_sim = t_ctx = 0.0
     best: dict[tuple[str, tuple[str, ...]], dict[str, float]] = {}
@@ -270,8 +278,6 @@ def memory_pool(core: Core, matcher: Flex, mode: str) -> list[Memory]:
     asks right (what a confirmation actually yields). The group is the original case id (typo
     variants share it).
     """
-    from ..spelling.fixer import fix
-
     base = Flex(core)
     out, seen = [], set()
     for name in pipeline.SET_NAMES:
@@ -309,10 +315,6 @@ def run_config(
     sets: Sequence[str] = pipeline.SET_NAMES,
     quiet: bool = False,
 ) -> dict[str, Summary]:
-    import random
-
-    from .matchers.flex_plus import FlexPlus
-
     m = FlexPlus(core, **cfg)
     pipe = pipeline.Pipeline("rules_fuzzy", m, "fixer")
     mem = None
@@ -380,8 +382,6 @@ def main() -> None:
     FAIL.update(args.fail)
     core = Core(model=args.model)
     if args.cmd == "run":
-        import json
-
         for spec in args.cfg or ["base:{}"]:
             name, _, js = spec.partition(":")
             cfg = json.loads(js or "{}")
@@ -405,7 +405,6 @@ def main() -> None:
         return
     m = Flex(core)
     t0 = time.perf_counter()
-    import os
 
     intents = fixed_intents()
     pairs = fixed_pairs(os.path.join(os.environ.get("TEMP", "."), "bench_pairs.json"), intents)

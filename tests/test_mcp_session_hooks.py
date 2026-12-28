@@ -14,6 +14,7 @@ from test_session_hooks import Chats
 def test_mcp_fork_tool_is_opt_in(tmp_path: Path) -> None:
     """An ordinary plan server exposes only the existing same-chat fork operation."""
     pytest.importorskip("mcp")
+    # NOTE: needs the optional `mcp` extra, so only the code that uses it imports it.
     from mcp.server import MCPServer
 
     from clew.mcp_server import register_book
@@ -27,6 +28,7 @@ def test_mcp_fork_tool_is_opt_in(tmp_path: Path) -> None:
 def test_mcp_child_is_host_verified_and_retryable(tmp_path: Path) -> None:
     """Complete a real child with stable IDs and reject unrelated conversations."""
     pytest.importorskip("mcp")
+    # NOTE: needs the optional `mcp` extra, so only the code that uses it imports it.
     from mcp.client import Client
     from mcp.server import MCPServer
 
@@ -66,6 +68,7 @@ def test_mcp_child_is_host_verified_and_retryable(tmp_path: Path) -> None:
 def test_mcp_storage_failure_keeps_provider_details_private(tmp_path: Path) -> None:
     """Tell the caller to retry the existing child without exposing storage errors."""
     pytest.importorskip("mcp")
+    # NOTE: needs the optional `mcp` extra, so only the code that uses it imports it.
     from mcp.server import MCPServer
 
     from clew.mcp_server import register_book

@@ -27,6 +27,8 @@ if TYPE_CHECKING:
 
     from clew.model import Scenario
 
+import difflib
+
 from benchmarks.host_fixture import HOST_ROOT
 
 from clew.loader import load_library
@@ -160,8 +162,6 @@ def main() -> None:
     study = json.loads(STUDY_SPLITS.read_text(encoding="utf-8"))["prompt"]
     print("prompt matches study:", prompt == study)
     if prompt != study:
-        import difflib
-
         for line in list(
             difflib.unified_diff(
                 study.splitlines(), prompt.splitlines(), "study", "now", lineterm=""

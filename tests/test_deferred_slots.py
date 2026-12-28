@@ -24,6 +24,7 @@ from clew import (
     Target,
     ToolFailure,
 )
+from clew.forms import PlanForms
 from clew.session import Session
 from fakes import FakeDriver, FakeReasoner
 
@@ -256,8 +257,6 @@ def test_gap_input_form(
     workflow: tuple[PlanTools, FakeDriver, SimpleNamespace, FakeReasoner],
 ) -> None:
     """Require host opt-in before a form can resolve a running gap."""
-    from clew.forms import PlanForms
-
     tools, driver, filler, _ = workflow
     filler.resolve_slots.return_value = SlotFillResult({})
     tools.propose_plan(REQUEST)

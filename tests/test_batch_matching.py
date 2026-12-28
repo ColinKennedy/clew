@@ -625,6 +625,7 @@ def test_pin_overrides_batch_selection() -> None:
 def test_mcp_exposes_default_and_per_call_choices() -> None:
     """Expose session and per-request matching preferences through MCP."""
     pytest.importorskip("mcp")
+    # NOTE: needs the optional `mcp` extra, so only the code that uses it imports it.
     from mcp.server.mcpserver import MCPServer
     from mcp.server.mcpserver.exceptions import ToolError
     from mcp.types import CallToolResult

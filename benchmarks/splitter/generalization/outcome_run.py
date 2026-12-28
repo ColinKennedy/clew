@@ -34,6 +34,7 @@ def main() -> None:
         compare_runs(args.compare[0], args.compare[1], args.output)
         return
 
+    # NOTE: `fixtures` needs the optional host checkout, so it is imported only when this runs.
     from .fixtures import archive_cases, paired_cases, reference_cases
     from .production import trial
     from .wording_checks import wording_checks

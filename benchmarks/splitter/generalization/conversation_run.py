@@ -30,6 +30,7 @@ from clew.telemetry import annotate, span, traced
 def samples() -> Iterator[tuple[str, Case, str, bool]]:
     tests = Path(__file__).resolve().parents[3] / "tests"
     with span("clew.bench.conversation_samples", clew_path=str(tests)):
+        # NOTE: `tests/` helpers are importable only once `tests/` is on the import path.
         from test_conversation_handoff import BY_ID, PAIRS, SEQUENCES, UNCERTAIN
 
     for row in PAIRS:
@@ -50,6 +51,7 @@ def trial(
     group: str, case: Case, text: str, actionable: bool
 ) -> tuple[str, int, None] | tuple[str, int, int]:
     """Time the public call, including automatic execution and excluding setup."""
+    # NOTE: `tests/` helpers are importable only once `tests/` is on the import path.
     from checks import record, records
     from request_suite import UnexpectedAI
     from test_outcome_projects import Driver

@@ -23,6 +23,7 @@ from clew.plugins import BatchJudge, Itemizer, Judge
 
 from ..generalization import transfer
 from ..generalization.phrases import examples
+from ..generalization.selective import CautiousPlanner, HybridPlanner
 
 
 def display(
@@ -71,8 +72,6 @@ def rows(
     """The two original configurations have no splitter. Experiments explicitly opt in."""
     planner, supported = display(judge=judge)
     if variant:
-        from ..generalization.selective import CautiousPlanner, HybridPlanner
-
         experiment = {"guarded": CautiousPlanner, "hybrid": HybridPlanner}[variant]
         planner = experiment(
             planner.lib.scenarios, planner.index, planner.config,

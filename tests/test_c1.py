@@ -24,6 +24,8 @@ from clew import (
 )
 from clew.cli import main
 from clew.lint import lint
+from clew.loader import parse_scenario
+from clew.writer import render_layout
 
 FIXTURES = Path(__file__).parent / "fixtures"
 GOOD, BROKEN = FIXTURES / "good", FIXTURES / "broken"
@@ -97,9 +99,6 @@ def test_app_vocabulary_extends_and_overrides() -> None:
 
 def test_personal_action_needs_a_result_and_round_trips() -> None:
     """Require observable results for personal actions and preserve them on reload."""
-    from clew.loader import parse_scenario
-    from clew.writer import render_layout
-
     feature = (GOOD / "review_version.feature").read_text(encoding="utf8")
     layout = (GOOD / "review_version.layout.yaml").read_text(encoding="utf8")
     marked = layout.replace("  pick-version:", "  pick-version:\n    perform: user")
@@ -320,8 +319,6 @@ def test_host_scenarios_load_and_lint_clean() -> None:
 @pytest.mark.parametrize("old,new", [("blue", "action"), ("orange", "explanation")])
 def test_renamed_target_key_names_its_replacement(old: str, new: str) -> None:
     """Name the replacement key when an author uses an obsolete target name."""
-    from clew.loader import parse_scenario
-
     layout = f'__version__: "1.0.0"\nsteps:\n  go: {{{old}: toolbar}}\n'
     feature = (
         "# __version__: 1.0.0\nFeature: F\n\n  Scenario: S\n"

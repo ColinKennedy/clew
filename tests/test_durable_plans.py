@@ -17,21 +17,32 @@ if TYPE_CHECKING:
     from clew.workflows import PlanBook
 
 
+import asyncio
+import json
 import os
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from itertools import permutations
 from pathlib import Path
+from threading import Barrier
 from uuid import uuid4
 
 import pytest
 
-from clew import PlanTools, PlanTracker
+from clew import ObservedState, PlanTools, PlanTracker, Step
 from clew.persistence import Conversation, SavedConversation, SQLitePlanStore, StaleConversation
-from clew.session import Session
+from clew.session import Session, Turn
+from clew.workflows import PlanBook
 from fakes import FakeDriver, FakeGapFiller
-from test_short_plan_auto_run import CONFIRM, OPEN, setup
+from test_external_waits import SAVED
+from test_gap_issues import mixed_tools
+from test_observed_progress import NOTES, RESULTS, SHOT, action, plan_for
+from test_plan_views import Views
+from test_repeat_guard import plan
+from test_short_plan_auto_run import CONFIRM, CONFIRMED, OPEN, setup
 
 CHAT = Conversation("alice", "review")
 SUBMIT = replace(
@@ -139,9 +150,6 @@ def test_manual_progress_reopens_after_every_change(
     store: SQLitePlanStore | Backend, order: tuple[int, int, int], supplied: bool
 ) -> None:
     """Recover the same step IDs and cursor after each out-of-order manual action."""
-    from clew import ObservedState
-    from test_observed_progress import RESULTS, action, plan_for
-
     tools = fresh(store)
     tools.session.tracker.stepwise = True
     tools.session.start_plan(plan_for(*(action(f.name, f) for f in RESULTS)))
@@ -179,8 +187,6 @@ def test_stale_manual_progress_cannot_replace_a_newer_step(
     store: SQLitePlanStore | Backend,
 ) -> None:
     """Prevent stale observations from overwriting another worker's progress."""
-    from test_observed_progress import NOTES, SHOT, action, plan_for
-
     first = fresh(store)
     first.session.tracker.stepwise = True
     first.session.start_plan(plan_for(action("select", SHOT), action("save", NOTES)))
@@ -228,8 +234,6 @@ def test_manual_updates_preserve_the_saved_repeat_decision(
     store: SQLitePlanStore | Backend,
 ) -> None:
     """Preserve the outstanding repeat question while unrelated steps finish."""
-    from test_observed_progress import NOTES, SHOT, action, plan_for
-
     driver = FakeDriver()
     tools = fresh(store, driver)
     tools.session.tracker.stepwise = True
@@ -335,8 +339,6 @@ def test_shutdown_cannot_overwrite_interrupted_dispatch(store: SQLitePlanStore |
 
 
 def durable_book(store: SQLitePlanStore | Backend, driver: FakeDriver) -> PlanBook:
-    from clew.workflows import PlanBook
-
     def create(slot: str) -> PlanTools:
         return fresh(store, driver, key=replace(CHAT, slot=slot))
 
@@ -345,9 +347,8 @@ def durable_book(store: SQLitePlanStore | Backend, driver: FakeDriver) -> PlanBo
 
 def test_new_worker_and_mixed_clients(store: SQLitePlanStore | Backend) -> None:
     """Share saved progress between fresh Python and MCP clients."""
-    import asyncio
-
     pytest.importorskip("mcp")
+    # NOTE: needs the optional `mcp` extra, so only the code that uses it imports it.
     from mcp.client import Client
     from mcp.server import MCPServer
 
@@ -438,10 +439,6 @@ fresh(SQLitePlanStore(sys.argv[1]), Crash()).propose_plan("open project")
 
 def test_wait_while_away(store: SQLitePlanStore | Backend) -> None:
     """Offer to resume when the expected external result arrives during absence."""
-    from clew import ObservedState, Step
-    from test_external_waits import SAVED
-    from test_repeat_guard import plan
-
     before = fresh(store)
     before.session.start_plan(plan(Step("inspect", requires=frozenset({SAVED}))))
     reopened = fresh(store)
@@ -500,8 +497,6 @@ def test_read_cards_without_hydrating_a_plan(
 
 def test_sparse_update_keeps_unrelated_rows(tmp_path: Path) -> None:
     """Write the changed step without rewriting unrelated definitions or progress."""
-    from test_repeat_guard import plan
-
     class CountingStore(SQLitePlanStore):
         changed: set[tuple[str, str]]
 
@@ -549,9 +544,8 @@ def test_lost_reply_and_versions(store: SQLitePlanStore | Backend) -> None:
 
 def test_other_worker_publishes_version(tmp_path: Path) -> None:
     """Notify an MCP subscriber after another worker commits a plan."""
-    import asyncio
-
     pytest.importorskip("mcp")
+    # NOTE: needs the optional `mcp` extra, so only the code that uses it imports it.
     from mcp.client import Client
     from mcp.server import MCPServer
 
@@ -599,8 +593,6 @@ def test_fork_after_dispatch(tmp_path: Path) -> None:
 
 def test_fork_before_submission(tmp_path: Path) -> None:
     """Prevent two pending branches from submitting the same work."""
-    from clew.workflows import PlanBook
-
     store = SQLitePlanStore(tmp_path / "fork.db")
     driver = FakeDriver()
 
@@ -655,10 +647,6 @@ def test_migration_and_cleanup(tmp_path: Path) -> None:
 
 def test_saved_wait_lookup(tmp_path: Path) -> None:
     """Find saved waits by exact result within the correct owner's chat."""
-    from clew import ObservedState, Step
-    from test_external_waits import SAVED
-    from test_repeat_guard import plan
-
     store = SQLitePlanStore(tmp_path / "offline.db")
     book = durable_book(store, FakeDriver())
     key = replace(CHAT, slot="waiting")
@@ -672,8 +660,6 @@ def test_saved_wait_lookup(tmp_path: Path) -> None:
 
 def test_lazy_view(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Read one saved view without loading the entire workflow."""
-    from test_plan_views import Views
-
     class Screen(Views):
         def capture(self) -> dict[str, object]:
             return {"views": self.saved.copy()}
@@ -692,9 +678,8 @@ def test_lazy_view(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_python_mcp_race(tmp_path: Path) -> None:
     """Commit only one answer when Python and MCP clients race."""
-    import asyncio
-
     pytest.importorskip("mcp")
+    # NOTE: needs the optional `mcp` extra, so only the code that uses it imports it.
     from mcp.client import Client
     from mcp.server import MCPServer
 
@@ -736,8 +721,6 @@ def test_python_mcp_race(tmp_path: Path) -> None:
 
 def test_message_fork_and_revoked_access(tmp_path: Path) -> None:
     """Fork at the linked message and enforce revoked access on cached plans."""
-    from clew.workflows import PlanBook
-
     driver = FakeDriver()
     store = SQLitePlanStore(tmp_path / "message.db")
     book = durable_book(store, driver)
@@ -763,9 +746,6 @@ def test_message_fork_and_revoked_access(tmp_path: Path) -> None:
 @pytest.mark.parametrize("stepwise", [False, True])
 def test_reopen_manual_step_after_pause(store: SQLitePlanStore | Backend, stepwise: bool) -> None:
     """Recover a manual step after a pause in either playback mode."""
-    from clew.session import Turn
-    from test_short_plan_auto_run import CONFIRMED
-
     driver = FakeDriver()
 
     def restart() -> PlanTools:
@@ -795,8 +775,6 @@ def test_reopen_manual_step_after_pause(store: SQLitePlanStore | Backend, stepwi
 
 def test_pending_gap_round_trip(store: SQLitePlanStore | Backend) -> None:
     """Preserve a pending gap so the next worker can complete it."""
-    from test_gap_issues import mixed_tools
-
     template, driver = mixed_tools()
 
     def reopen() -> PlanTools:
@@ -822,8 +800,6 @@ def test_pending_gap_round_trip(store: SQLitePlanStore | Backend) -> None:
 
 def test_independent_writers(tmp_path: Path) -> None:
     """Allow separate workers to update independent workflows."""
-    from concurrent.futures import ThreadPoolExecutor
-
     path = tmp_path / "parallel.db"
     store = SQLitePlanStore(path)
     book = durable_book(store, FakeDriver())
@@ -853,8 +829,6 @@ def test_sparse_history_matches_document_store(store: SQLitePlanStore | Backend)
 
 def test_reopen_additive_and_required_changes(store: SQLitePlanStore | Backend) -> None:
     """Accept compatible additions but block execution on unknown required features."""
-    import json
-
     driver = FakeDriver()
     book = durable_book(store, driver)
     pid = record(book.propose("open project")["plan"])["id"]
@@ -879,11 +853,6 @@ def test_reopen_additive_and_required_changes(store: SQLitePlanStore | Backend) 
 
 def test_parallel_branches_claim_one_submission(tmp_path: Path) -> None:
     """Give concurrent branches a single shared submission attempt."""
-    from concurrent.futures import ThreadPoolExecutor
-    from threading import Barrier
-
-    from clew.workflows import PlanBook
-
     path = tmp_path / "claims.db"
     store = SQLitePlanStore(path)
     driver = FakeDriver()
@@ -959,9 +928,8 @@ def test_damaged_partition_cannot_dispatch(tmp_path: Path, table: str) -> None:
 
 def test_mcp_lost_create_reply_then_python_resume(store: SQLitePlanStore | Backend) -> None:
     """Recover a lost MCP creation reply and continue once through Python."""
-    import asyncio
-
     pytest.importorskip("mcp")
+    # NOTE: needs the optional `mcp` extra, so only the code that uses it imports it.
     from mcp.client import Client
     from mcp.server import MCPServer
 
@@ -1024,10 +992,6 @@ def test_consistent_fork_and_delete(tmp_path: Path, monkeypatch: pytest.MonkeyPa
 
 def test_three_days_away_and_changed_membership(store: SQLitePlanStore | Backend) -> None:
     """Recheck expired access and recover the pending decision after a new login."""
-    from datetime import UTC, datetime, timedelta
-
-    from clew.workflows import PlanBook
-
     driver = FakeDriver()
     active = durable_book(store, driver)
     now = datetime(2026, 1, 1, tzinfo=UTC)
@@ -1080,14 +1044,12 @@ def test_mixed_card_page(store: SQLitePlanStore | Backend, monkeypatch: pytest.M
 @pytest.mark.parametrize("mode", ["memory", "sqlite", "host"])
 def test_two_mcp_clients_reconnect_in_reverse_order(tmp_path: Path, mode: str) -> None:
     """Restore the same repeat question across two reconnected MCP clients."""
-    import asyncio
-
     pytest.importorskip("mcp")
+    # NOTE: needs the optional `mcp` extra, so only the code that uses it imports it.
     from mcp.client import Client
     from mcp.server import MCPServer
 
     from clew.mcp_server import register_book
-    from clew.workflows import PlanBook
 
     backend = Backend() if mode == "host" else None
     service = FakeDriver()

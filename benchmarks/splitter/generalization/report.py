@@ -15,6 +15,7 @@ if TYPE_CHECKING:
 from .engine import IDEAS, METHODS
 from .text import GOOD, measure, save
 from .timing import paired_timing, slowdowns
+from .transfer import results
 
 # Recorded methods have different JSON payloads.
 Record = dict[str, Any]  # type: ignore[explicit-any]
@@ -325,8 +326,6 @@ def run(directory: Path, transfer: bool, repeat: Path | None) -> None:
         ),
     )
     if transfer:
-        from .transfer import results
-
         extra = load("transfer.json")
         public_rows = cast("list[TransferRow]", read_rows(directory / "transfer-audit.jsonl"))
         if not (len(public_rows) == 2974 and results(public_rows) == extra["total"]):

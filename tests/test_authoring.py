@@ -8,8 +8,9 @@ from pathlib import Path
 import pytest
 
 from checks import records
-from clew import Recorder
+from clew import ObservedState, Recorder
 from clew.authoring import AuthoringTools, ToolFailure, folder_sink
+from clew.lint import Catalog
 from clew.loader import load_scenario
 
 START = {"visible": ["project_picker", "chat"], "facts": ["logged_in()"]}
@@ -118,6 +119,7 @@ def test_folder_sink_never_replaces(tmp_path: Path) -> None:
 def test_mcp_server_serves_the_same_tools(tmp_path: Path) -> None:
     """Expose the same authoring operations to MCP clients."""
     pytest.importorskip("mcp")
+    # NOTE: needs the optional `mcp` extra, so only the code that uses it imports it.
     from clew.mcp_server import build_server
 
     tools = _tools(tmp_path)
@@ -144,8 +146,6 @@ def test_mcp_server_serves_the_same_tools(tmp_path: Path) -> None:
 
 def test_describe_ui_asks_the_host(tmp_path: Path) -> None:
     """Get the current UI description from the host."""
-    from clew import ObservedState
-
     seen = ObservedState(visible=frozenset({"chat", "shot_list"}))
     tools = AuthoringTools(observe=lambda: seen)
     assert ["chat", "shot_list"] == tools.describe_ui()["visible"]
@@ -155,8 +155,6 @@ def test_describe_ui_asks_the_host(tmp_path: Path) -> None:
 
 def test_a_catalog_rejects_widgets_the_app_does_not_have(tmp_path: Path) -> None:
     """Reject targets absent from the host widget catalog."""
-    from clew.lint import Catalog
-
     catalog = Catalog.from_data({"widgets": {"project_picker": {"elements": ["item"]}, "chat": {}}})
     tools = AuthoringTools(sink=folder_sink(tmp_path), catalog=catalog)
     _record_two(tools)  # shot_list is not in this catalog

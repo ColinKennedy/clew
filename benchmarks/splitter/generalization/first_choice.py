@@ -23,9 +23,12 @@ from unittest.mock import patch
 
 from clew import ObservedState, phrases
 
+from ..delegation.display import display
+from ..delegation.display import rows as display_rows
 from .batched import timing
 from .fixtures import archive_cases, paired_cases, reference_cases
 from .production import trial
+from .transfer import test_partition
 
 
 class First:
@@ -103,9 +106,6 @@ def compare(pairs: list[Record]) -> Iterator[Comparison]:
 
 def coverage(archive: Path) -> None:
     """Measure choices before judging. Restrict changes to one offline run."""
-    from ..delegation.display import display
-    from .transfer import test_partition
-
     judge = First()
     planner, supported = display(judge=judge)
     screen = ObservedState(visible=frozenset({"display"}))
@@ -149,8 +149,6 @@ def main() -> None:
     print("With judge", timing([dict(ms=r["model_ms"]) for r in rows]))
     print("First choice", timing(rows))
     if args.massive:
-        from ..delegation.display import rows as display_rows
-
         judge = First()
         changes = 0
         for actual, original in zip(

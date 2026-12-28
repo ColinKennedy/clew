@@ -36,6 +36,7 @@ def test_independent_selection() -> None:
 def test_mcp_book() -> None:
     """Exercise plan selection through an in-process MCP client."""
     pytest.importorskip("mcp")
+    # NOTE: needs the optional `mcp` extra, so only the code that uses it imports it.
     from mcp.client import Client
     from mcp.server import MCPServer
 

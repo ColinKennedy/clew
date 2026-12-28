@@ -55,6 +55,7 @@ class Matcher(Protocol):
 def match(planner: Planner) -> Iterator[Matcher]:
     with pytest.MonkeyPatch.context() as patch:
         patch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "benchmarks"))
+        # NOTE: benchmark code is loaded only by the tests that exercise it.
         from benchmarks.splitter.generalization.meaning_match import recognize
         from benchmarks.splitter.generalization.multi_match import match_sequence
 

@@ -32,7 +32,10 @@ pytest.importorskip("PySide6")
 from PySide6.QtCore import QUrl
 from PySide6.QtQuickWidgets import QQuickWidget
 
+from clew.persistence import SQLitePlanStore
 from clew.qt import QML_IMPORT_DIR
+from fakes import FakeDriver
+from test_durable_plans import CHAT, durable_book
 from test_qml_plan_card import click, find
 
 
@@ -151,10 +154,6 @@ def test_sqlite_history_reads_only_visible_summaries(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Read two saved states from SQLite without loading a complete plan."""
-    from clew.persistence import SQLitePlanStore
-    from fakes import FakeDriver
-    from test_durable_plans import CHAT, durable_book
-
     widget, root = history
     driver = FakeDriver()
     store = SQLitePlanStore(tmp_path / "history.db")

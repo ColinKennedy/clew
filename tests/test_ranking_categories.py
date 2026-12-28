@@ -109,6 +109,7 @@ def test_opt_in_changes_the_winner_and_cache_matches_live() -> None:
 def test_mcp_ranking_schema_validation_and_session_isolation() -> None:
     """Validate MCP ranking settings and keep them local to one session."""
     pytest.importorskip("mcp")
+    # NOTE: needs the optional `mcp` extra, so only the code that uses it imports it.
     from mcp.server.mcpserver import MCPServer
     from mcp.server.mcpserver.exceptions import ToolError
     from mcp.types import CallToolResult
