@@ -73,13 +73,13 @@ def test_schema_declaration_and_pair_lint(tmp_path: Path) -> None:
         assert any("__version__" in problem.message for problem in result.diagnostics)
     source, _, _ = make_study(tmp_path)
     (source / "unrelated.feature").write_text("invalid", encoding="utf-8")
-    assert main(["lint", str(source / "shot.layout.yaml"), str(source / "shot.feature")]) == 0
-    assert main(["lint", str(source / "shot.layout.yaml"), str(source)]) == 1
-    assert main(["lint", str(source)]) == 1
+    assert 0 == main(["lint", str(source / "shot.layout.yaml"), str(source / "shot.feature")])
+    assert 1 == main(["lint", str(source / "shot.layout.yaml"), str(source)])
+    assert 1 == main(["lint", str(source)])
     (source / "shot.feature").write_text(FEATURE.split("\n", 1)[1], encoding="utf-8")
     (source / "shot.layout.yaml").write_text(LAYOUT.split("\n", 1)[1], encoding="utf-8")
-    assert main(["lint", str(source / "shot.feature")]) == 1
-    assert main(["lint", str(source / "shot.feature"), "--allow-legacy"]) == 0
+    assert 1 == main(["lint", str(source / "shot.feature")])
+    assert 0 == main(["lint", str(source / "shot.feature"), "--allow-legacy"])
 
 
 def test_cli_tutor_protected_action_passes_strict_lint(
@@ -87,7 +87,7 @@ def test_cli_tutor_protected_action_passes_strict_lint(
 ) -> None:
     """Produce a protected action that passes strict lint from the CLI tutor."""
     _, _, config = make_study(tmp_path)
-    assert main(["refine", "tutor", str(config)]) == 0
+    assert 0 == main(["refine", "tutor", str(config)])
     text = json.loads(capsys.readouterr().out)["instructions"]
     feature = text.split("```gherkin render.feature\n", 1)[1].split("```", 1)[0]
     layout = text.split("```yaml render.layout.yaml\n", 1)[1].split("```", 1)[0]
@@ -103,7 +103,7 @@ def test_cli_evaluates_and_applies_explicitly(
     """Separate refinement evaluation from explicitly applying the edits."""
     source, output, config = make_study(tmp_path)
     original = (source / "shot.feature").read_bytes()
-    assert main(["refine", "start", str(config)]) == 0
+    assert 0 == main(["refine", "start", str(config)])
     start = json.loads(capsys.readouterr().out)
     instructions = start["clewkit-tutor"]["instructions"]
     assert "Author routes for user-preferred surfaces" in instructions
@@ -123,20 +123,20 @@ def test_cli_evaluates_and_applies_explicitly(
 
     edits = tmp_path / "edits.json"
     edits.write_text(json.dumps({"shot": ["invalid", LAYOUT]}), encoding="utf-8")
-    assert main(["refine", "iterate", str(config), str(edits)]) == 1
+    assert 1 == main(["refine", "iterate", str(config), str(edits)])
     assert json.loads(capsys.readouterr().out)["diagnostics"]
-    assert {path.name for path in output.iterdir()} == {"baseline"}
+    assert {"baseline"} == {path.name for path in output.iterdir()}
 
     edited = FEATURE.replace("    When", "    # example: pull up the shot\n    When")
     edits.write_text(json.dumps({"shot": [edited, LAYOUT]}), encoding="utf-8")
-    assert main(["refine", "iterate", str(config), str(edits)]) == 0
+    assert 0 == main(["refine", "iterate", str(config), str(edits)])
     report = json.loads(capsys.readouterr().out)
     run_id = report["run_id"]
-    assert report["improved_outcomes"] == 1
+    assert 1 == report["improved_outcomes"]
     assert report["recommended"] is True
     assert (source / "shot.feature").read_bytes() == original
     assert (
-        main(
+        0 == main(
             [
                 "refine",
                 "compare",
@@ -149,11 +149,10 @@ def test_cli_evaluates_and_applies_explicitly(
                 "2 After",
             ]
         )
-        == 0
     )
     comparison = json.loads(capsys.readouterr().out)
     rows = json.loads(Path(comparison["results"]).read_text(encoding="utf-8"))
-    assert [row["label"]["tag"] for row in rows] == ["1 Before", "2 After"]
+    assert ["1 Before", "2 After"] == [row["label"]["tag"] for row in rows]
     assert all(
         tag in Path(comparison["html"]).read_text(encoding="utf-8")
         for tag in ("1 Before", "2 After")
@@ -161,9 +160,9 @@ def test_cli_evaluates_and_applies_explicitly(
     assert (
         "label" not in json.loads((output / "baseline/results.json").read_text(encoding="utf-8"))[0]
     )
-    assert main(["refine", "apply", str(config), run_id]) == 0
+    assert 0 == main(["refine", "apply", str(config), run_id])
     assert (source / "shot.feature").read_bytes() == edited.encode()
-    assert Refinement.from_config(config).apply(run_id)["applied"] == []
+    assert [] == Refinement.from_config(config).apply(run_id)["applied"]
 
 
 def test_apply_reports_conflicts_before_writing(tmp_path: Path) -> None:
@@ -207,7 +206,7 @@ def test_listed_roots_apply_to_the_matching_original_directories(tmp_path: Path)
     config.write_text(json.dumps(settings), encoding="utf-8")
     with pytest.raises(ValueError, match="directories or their order changed"):
         Refinement.from_config(config).apply(run_id)
-    assert runner.apply(run_id)["applied"] == ["root-1/shot", "root-2/shot"]
+    assert ["root-1/shot", "root-2/shot"] == runner.apply(run_id)["applied"]
     assert (source / "shot.feature").read_bytes() == edited.encode()
     assert not (other / "shot.feature").exists()
 
@@ -242,9 +241,9 @@ print(json.dumps({'edits': {'shot': [feature, layout]}}))
     assert rejected["diagnostics"]
     assert accepted["recommended"]
     visibility = accepted["visibility"]["shot"]
-    assert visibility["before"]["agent"] == [0]
+    assert [0] == visibility["before"]["agent"]
     assert "agent" not in visibility["after"]
-    assert visibility["after"]["test"] == [0]
+    assert [0] == visibility["after"]["test"]
 
 
 def test_disappearing_case_is_coverage_loss(tmp_path: Path) -> None:
@@ -263,7 +262,7 @@ def test_disappearing_case_is_coverage_loss(tmp_path: Path) -> None:
     runner.start()
     candidate = FEATURE.replace("Feature:", "@hide:agent\nFeature:")
     result = runner.iterate("baseline", {"shot": (candidate, LAYOUT)})
-    assert result["coverage"] == {"missing": ["open shot"], "added": []}
+    assert {"missing": ["open shot"], "added": []} == result["coverage"]
     assert result["recommended"] is False
 
 
@@ -282,33 +281,33 @@ def test_native_tags_preserve_prompt_conditions_in_multi_run_export(
         .replace("}]))", "} for prompt in ('default', 'direct')]))"),
         encoding="utf-8",
     )
-    assert main(["refine", "start", str(config), "--tag", "01 Baseline"]) == 0
+    assert 0 == main(["refine", "start", str(config), "--tag", "01 Baseline"])
     capsys.readouterr()
     runner = Refinement.from_config(config)
     first = runner.iterate("baseline", {"shot": (FEATURE, LAYOUT)}, tag="02 First")
     first_id = str(first["run_id"])
     second = runner.iterate(first_id, {"shot": (FEATURE, LAYOUT)}, tag="03 Second")
     second_id = str(second["run_id"])
-    assert second["coverage"] == {"added": [], "missing": []}
-    assert len(records(second["cases"])) == 2
+    assert {"added": [], "missing": []} == second["coverage"]
+    assert 2 == len(records(second["cases"]))
     (output / second_id / "matrix-plan.json").write_text(
         json.dumps({"conditions": [{"prompt": "Use the direct route."}]}),
         encoding="utf-8",
     )
-    assert main(["refine", "compare", str(config), "baseline", first_id, second_id]) == 0
+    assert 0 == main(["refine", "compare", str(config), "baseline", first_id, second_id])
     exported = json.loads(capsys.readouterr().out)
-    assert exported["runs"] == {
+    assert {
         "01 Baseline": "baseline",
         "02 First": first_id,
         "03 Second": second_id,
-    }
+    } == exported["runs"]
     rows = json.loads(Path(exported["results"]).read_text(encoding="utf-8"))
     assert {(row["label"]["tag"], row["label"]["prompt"]) for row in rows} == {
         (tag, prompt) for tag in exported["runs"] for prompt in ("default", "direct")
     }
     assert "Use the direct route." in Path(exported["html"]).read_text(encoding="utf-8")
     receipt = json.loads((output / second_id / "inputs.json").read_text(encoding="utf-8"))
-    assert receipt["tag"] == "03 Second"
+    assert "03 Second" == receipt["tag"]
 
 
 def test_mcp_refinement_is_opt_in(tmp_path: Path) -> None:

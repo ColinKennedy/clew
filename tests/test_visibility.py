@@ -87,14 +87,14 @@ def visibility_fixtures(tmp_path: Path) -> Path:
 def test_filter_projects_each_feature_and_keeps_explicit_lookup(visibility_fixtures: Path) -> None:
     """Filter discovery per feature while retaining explicit lookup."""
     library = load_library(visibility_fixtures)
-    assert set(library) == {*Feature, "x-docs", "shared", "draft", "outline"}
+    assert {*Feature, "x-docs", "shared", "draft", "outline"} == set(library)
     for consumer in (*Feature, "x-docs"):
-        assert set(visible_to(library, consumer)) == {consumer, "shared", "outline"}
+        assert {consumer, "shared", "outline"} == set(visible_to(library, consumer))
     host = FakeHost(scenarios=list(library.values()))
     player = Player(host)
-    assert player.state()["scenarios"] == ["Items", "picker", "shared"]
+    assert ["Items", "picker", "shared"] == player.state()["scenarios"]
     player.load("draft")
-    assert player.state()["scenario"] == "draft"
+    assert "draft" == player.state()["scenario"]
     host.library["draft"] = replace(library["draft"], visibility=Visibility())
     assert "draft" in player.command({"op": "list"})["scenarios"]
 
@@ -116,26 +116,26 @@ def test_visibility_lists_can_name_multiple_features(tag: str, visible: set[str]
 def test_agent_and_unit_collectors_keep_original_row_ids(visibility_fixtures: Path) -> None:
     """Keep original example IDs in both agent and unit test discovery."""
     unit = discover_scenario_tests(visibility_fixtures)
-    assert {case.id for case in unit} == {
+    assert {
         "outline-example-1",
         "outline-example-2",
         "shared",
         "test",
-    }
+    } == {case.id for case in unit}
     suite = unittest_suite(unit, lambda _: pytest.fail("discovery must not replay scenarios"))
     tests = list(suite)
     assert all(isinstance(test, TestCase) for test in tests)
     assert [test.id() for test in tests if isinstance(test, TestCase)] == [case.id for case in unit]
     agent = discover_agent_tests(visibility_fixtures, guidance=["intent"])
-    assert {attempt.scenario.id for attempt in agent} == {
+    assert {
         "agent",
         "outline-example-0",
         "outline-example-2",
         "shared",
-    }
+    } == {attempt.scenario.id for attempt in agent}
     all_rows = discover_scenario_tests(visibility_fixtures, pattern="outline", visible_to="search")
-    assert [case.example for case in all_rows] == [0, 1, 2]
-    assert len(discover_scenario_tests(visibility_fixtures, visible_to=None)) == 12
+    assert [0, 1, 2] == [case.example for case in all_rows]
+    assert 12 == len(discover_scenario_tests(visibility_fixtures, visible_to=None))
 
 
 def test_embeddings_and_phrases_use_search_visibility(visibility_fixtures: Path) -> None:
@@ -154,12 +154,12 @@ def test_embeddings_and_phrases_use_search_visibility(visibility_fixtures: Path)
         embed_documents=embed_documents,
     )
     index = SearchIndex.build(library, embedder=embedder)
-    assert set(index.manifest["scenarios"]) == {"outline", "search", "shared"}
+    assert {"outline", "search", "shared"} == set(index.manifest["scenarios"])
     assert embedded and any("open search" in text for text in embedded)
     assert all("open picker" not in text for text in embedded)
-    assert index.verify(library) == []
+    assert [] == index.verify(library)
     planner = Planner(library, SearchIndex.build(library))
-    assert planner.plan_request("inspect the search panel", ObservedState()).path == ["search/open"]
+    assert ["search/open"] == planner.plan_request("inspect the search panel", ObservedState()).path
     assert (
         "picker/open"
         not in planner.plan_request(
@@ -195,10 +195,10 @@ def test_stale_artifact_cannot_reintroduce_hidden_scenario(tmp_path: Path) -> No
     )
     libraries = load_libraries(folder, artifact)
     assert libraries.index is not None
-    assert set(libraries.index.manifest["scenarios"]) == {"shared"}
+    assert {"shared"} == set(libraries.index.manifest["scenarios"])
     assert any("search visibility changed" in note for note in libraries.notes)
-    assert main(["index", str(folder), "--no-embeddings", "--output", str(tmp_path / "db")]) == 0
-    assert set(SearchIndex.load(tmp_path / "db").manifest["scenarios"]) == {"shared"}
+    assert 0 == main(["index", str(folder), "--no-embeddings", "--output", str(tmp_path / "db")])
+    assert {"shared"} == set(SearchIndex.load(tmp_path / "db").manifest["scenarios"])
 
 
 def test_picker_only_folder_needs_no_search_artifact(tmp_path: Path) -> None:
@@ -206,7 +206,7 @@ def test_picker_only_folder_needs_no_search_artifact(tmp_path: Path) -> None:
     write_fixture(tmp_path, "picker", feature("Picker", "@only:picker"))
     libraries = load_libraries(tmp_path)
     assert libraries.index is None
-    assert list(libraries.scenarios) == ["picker"]
+    assert ["picker"] == list(libraries.scenarios)
     assert any("visible to search" in note for note in libraries.notes)
     with pytest.raises(ValueError, match="no scenarios are visible to search"):
         Planner.from_paths(tmp_path)
@@ -244,9 +244,9 @@ def test_repair_visibility_during_planning_and_after_a_detour(repair_visible: bo
     facts.clear()
     tracker.resume(state)
     if repair_visible:
-        assert actions[0] == "open repair"
+        assert "open repair" == actions[0]
     else:
-        assert actions == []
+        assert [] == actions
         assert state.status is PlanStatus.NEEDS_GAP
 
 

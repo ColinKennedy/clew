@@ -66,16 +66,16 @@ def test_bench_measures_both_plugins(
     cases = load_cases(cases_file)
     fake = FakeReasoner(itemized={"go": ["open the versions tab"]})
     report = bench(cases, make, itemizer=fake, judge=fake, repeats=2, config=KEYWORD_ONLY)
-    assert len(report["rows"]) == 2
-    assert report["reference"]["cases"] == 1
+    assert 2 == len(report["rows"])
+    assert 1 == report["reference"]["cases"]
     item = report["itemizer"]
-    assert item["latency_ms"]["n"] == 2
+    assert 2 == item["latency_ms"]["n"]
     assert item["count_ok_rate"] == 1.0 and item["ids_kept_rate"] == 1.0
     assert (
         item["plan_ok_rate"] == report["reference"]["gold_intents_plan_ok_rate"]
     )  # same intents as the gold ones
-    assert report["reference"]["whole_request_plan_ok_rate"] == 0.0  # "go" alone matches nothing
-    assert [call[0] for call in fake.calls].count("itemize") == 2
+    assert 0.0 == report["reference"]["whole_request_plan_ok_rate"]  # "go" alone matches nothing
+    assert 2 == [call[0] for call in fake.calls].count("itemize")
     assert report["judge"]["plan_ok_rate"] is not None
     table = markdown(report)
     assert "whole-request" in table and "itemizer" in table and "judge" in table
@@ -123,13 +123,12 @@ def test_cli_bench(
         "--output",
         str(out),
     ]
-    assert main(args) == 0
+    assert 0 == main(args)
     data = json.loads(out.read_text(encoding="utf-8"))
     assert data["itemizer"]["count_ok_rate"] == 1.0 and len(data["rows"]) == 1
     assert "whole-request" in capsys.readouterr().out
     assert (
-        main(
+        2 == main(
             ["bench", str(cases_file), str(SCENARIOS), "--index", str(saved), "--output", str(out)]
         )
-        == 2
     )

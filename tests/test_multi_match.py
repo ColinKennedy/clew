@@ -79,10 +79,10 @@ def test_delegated_follow_up_requires_review_and_defers_the_choice(
     text = f"Open {article} shot and get its latest version"
     plan = present(match(text, initial({"screen": screen}), callback=None))
     assert plan.request == text and plan.requires_review
-    assert plan.path[-2:] == ["open_shot/pick-shot", "review_version/open-latest"]
-    assert plan.intents == (f"Open {article} shot", "get its latest version")
+    assert ["open_shot/pick-shot", "review_version/open-latest"] == plan.path[-2:]
+    assert (f"Open {article} shot", "get its latest version") == plan.intents
     assert "shot" not in plan.bindings and not plan.batch_called
-    assert present(plan.trace)["judge_calls"] == 0
+    assert 0 == present(plan.trace)["judge_calls"]
 
 
 @pytest.mark.parametrize(
@@ -123,13 +123,13 @@ def test_reviews_the_whole_note_route_preserving_quoted_text(match: Matcher) -> 
     state = initial(case)
     plan = present(match(case["request"], state))
     assert plan.requires_review
-    assert plan.path == ["read_notes/read-version-notes", "add_review_note/write-note"]
-    assert plan.bindings["body"] == "the framing"
+    assert ["read_notes/read-version-notes", "add_review_note/write-note"] == plan.path
+    assert "the framing" == plan.bindings["body"]
     assert all(step.guard["version"] == state.selection["version"] for step in plan.steps)
     quoted = "the camera, and then   the lights"
     plan = present(match(case["request"].replace("the framing", f'"{quoted}"'), state))
     assert plan.requires_review and plan.bindings["body"] == quoted
-    assert len(plan.steps) == 2
+    assert 2 == len(plan.steps)
     assert match(case["request"] + " then erase them", state) is None
 
 
@@ -139,8 +139,8 @@ def test_two_looks_keep_the_job_and_host_field(match: Matcher) -> None:
     state = initial(case)
     plan = present(match(case["request"], state))
     assert plan.requires_review
-    assert plan.path == ["check_job/check-review", "inspect_failed_job/inspect-failed-review"]
-    assert plan.steps[0].answer == "job"
+    assert ["check_job/check-review", "inspect_failed_job/inspect-failed-review"] == plan.path
+    assert "job" == plan.steps[0].answer
     assert all(step.guard["job"] == state.selection["job"] for step in plan.steps)
     explicit = case["request"].replace("peek at the job monitor", "did the review job pass")
     assert match(explicit, state) is None
@@ -152,7 +152,7 @@ def test_task_follow_up_needs_the_exact_named_task(match: Matcher) -> None:
     state = initial(case)
     plan = present(match(case["request"], state))
     assert not plan.requires_review
-    assert plan.path == ["update_task/pick-task", "submit_task/send-task-for-review"]
+    assert ["update_task/pick-task", "submit_task/send-task-for-review"] == plan.path
     assert plan.steps[-1].guard["task"] == plan.bindings["task"] == "ORBIT_sh0040_anim"
     assert match(case["request"].replace("_anim", "_layout"), state) is None
 
@@ -170,7 +170,7 @@ def test_review_prevents_executing_even_a_recognized_prefix(
     with pytest.raises(ValueError, match="Review"):
         tracker.start(plan)
     session = Session(planner, tracker, UnexpectedAI())
-    assert session.start_plan(plan) == []
+    assert [] == session.start_plan(plan)
     assert present(session.proposal).plan.requires_review and not driver.executed
     session.approve()
     assert [step.id for step in driver.executed] == [step.step_id for step in plan.steps]

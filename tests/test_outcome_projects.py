@@ -118,7 +118,7 @@ class Driver:
                 self.actions.append((self.selected, value))
         else:
             assert step.explanation_target and step.explanation_target.widget == "details"
-            assert step.explanation_target.element_address == (self.project.display, None)
+            assert (self.project.display, None) == step.explanation_target.element_address
             assert self.selected in self.data
             self.actions.append((self.selected, "read"))
 
@@ -202,8 +202,8 @@ def test_case_inventory() -> None:
     assert AUTOMATIC.issubset(c.case for c in CASES if c.result != "-")
     for project in PROJECTS:
         rows = [c for c in CASES if c.project == project]
-        assert len(rows) == 48
-        assert sum(c.result == "-" for c in rows) == 24
+        assert 48 == len(rows)
+        assert 24 == sum(c.result == "-" for c in rows)
         for c in rows:
             assert c.start in (*project.records, "-")
             assert c.target in (*project.records, "-")

@@ -199,19 +199,19 @@ def local() -> Planners:
 def test_frozen_coverage() -> None:
     """Guard suite counts so relabeling examples cannot shrink success coverage."""
     # Changing a row from a positive to a refusal must never silently shrink the suite.
-    assert Counter(r["suite"] for r in SUCCESSES) == {
+    assert {
         "replay": 200,
         "targeted": 45,
         "rewrites": 17,
-    }
-    assert Counter(r["suite"] for r in REFUSALS) == {
+    } == Counter(r["suite"] for r in SUCCESSES)
+    assert {
         "replay": 201,
         "targeted": 40,
         "rewrites": 145,
-    }
-    assert len(SUPPORTED) == 277
-    assert len(CHOICES) == 12
-    assert sum(len(modifiers(r["request"])) for r in SUPPORTED) == 1108
+    } == Counter(r["suite"] for r in REFUSALS)
+    assert 277 == len(SUPPORTED)
+    assert 12 == len(CHOICES)
+    assert 1108 == sum(len(modifiers(r["request"])) for r in SUPPORTED)
     assert len(EXAMPLES) == 182 and len(RECOVERED) == 35
     all_cases = REQUESTS + EXAMPLES
     assert len({r["case"] for r in all_cases}) == len(all_cases)
@@ -259,13 +259,13 @@ def test_known_success(local: Planners, case: dict[str, str]) -> None:
 
 def test_local_improvement_inventory() -> None:
     """Track the measured rewrites and the two cases requiring review."""
-    assert len(REWRITES) == 56
-    assert Counter((c["case"].startswith("rewrite-"), c["review"]) for c in MEASURED) == {
+    assert 56 == len(REWRITES)
+    assert {
         (False, False): 11,
         (True, False): 38,
         (True, True): 2,
-    }
-    assert {c["case"] for c in MEASURED if c["review"]} == {"rewrite-017", "rewrite-024"}
+    } == Counter((c["case"].startswith("rewrite-"), c["review"]) for c in MEASURED)
+    assert {"rewrite-017", "rewrite-024"} == {c["case"] for c in MEASURED if c["review"]}
 
 
 @pytest.mark.parametrize("case", MEASURED, ids=itemgetter("case"))
@@ -311,10 +311,10 @@ def test_gap_filler_only_chooses_the_record_on_approval(
     assert not choice.calls and not driver.executed
     session.approve()
     session.advance()
-    assert choice.calls == [expected["choice"]]
+    assert [expected["choice"]] == choice.calls
     assert session.state and session.state.bindings == expected["bindings"]
     check_steps([s.planned for s in session.state.steps], expected)
-    assert [s.id for s in driver.executed] == [expected["steps"][0]["ref"].split("/")[-1]]
+    assert [expected["steps"][0]["ref"].split("/")[-1]] == [s.id for s in driver.executed]
 
 
 @pytest.mark.parametrize("case", REFUSALS, ids=itemgetter("case"))

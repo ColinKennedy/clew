@@ -46,9 +46,9 @@ def setup(steps: Sequence[Step], *, stepwise: bool = True) -> tuple[PlanTools, F
 def test_auto_run_default_and_session_override() -> None:
     """Distinguish the default automatic limit from a session override."""
     tools, driver = setup([OPEN, CONFIRM])
-    assert tools.propose_plan("open project")["status"] == "done"
-    assert [step.id for step in driver.executed] == ["open"]
-    assert tools.propose_plan("open project then confirm project")["phase"] == "proposal"
+    assert "done" == tools.propose_plan("open project")["status"]
+    assert ["open"] == [step.id for step in driver.executed]
+    assert "proposal" == tools.propose_plan("open project then confirm project")["phase"]
     tools.configure_auto_run(0)
     assert tools.propose_plan("open project")["auto_started"] is False
     fresh, _ = setup([OPEN])
@@ -64,14 +64,14 @@ def test_auto_run_stops_for_personal_action_and_resumes_after_pause(stepwise: bo
     tools.configure_auto_run(2)
     result = tools.propose_plan("open project then confirm project")
     assert result["auto_started"] is True
-    assert result["status"] == "active"
-    assert [event["kind"] for event in records(result["events"])][-1] == "waiting"
-    assert [step.id for step in driver.executed] == ["open"]
+    assert "active" == result["status"]
+    assert "waiting" == [event["kind"] for event in records(result["events"])][-1]
+    assert ["open"] == [step.id for step in driver.executed]
     tools.session.turn(Turn.PAUSE)
     driver.user(add=[CONFIRMED], show=["another-view"])
     tools.session.turn(Turn.RESUME)
-    assert tools.show_plan()["status"] == "done"
-    assert [step.id for step in driver.executed] == ["open"]
+    assert "done" == tools.show_plan()["status"]
+    assert ["open"] == [step.id for step in driver.executed]
 
 
 def test_auto_run_completes_multiple_steps_when_no_input_is_needed() -> None:
@@ -90,8 +90,8 @@ def test_auto_run_completes_multiple_steps_when_no_input_is_needed() -> None:
     tools.configure_auto_run(2)
     result = tools.propose_plan("open project then inspect project")
     assert result["auto_started"] is True
-    assert result["status"] == "done"
-    assert [step.id for step in driver.executed] == ["open", "inspect"]
+    assert "done" == result["status"]
+    assert ["open", "inspect"] == [step.id for step in driver.executed]
 
 
 @pytest.mark.parametrize("configured", [False, True])
@@ -99,32 +99,32 @@ def test_run_through_on_approval_stops_at_input(configured: bool) -> None:
     """Stop approved continuous execution at the first required input."""
     tools, driver = setup([OPEN, CONFIRM])
     request = "open project then confirm project"
-    assert tools.propose_plan(request)["phase"] == "proposal"
-    assert tools.approve_plan()["events"] == []
+    assert "proposal" == tools.propose_plan(request)["phase"]
+    assert [] == tools.approve_plan()["events"]
     assert not driver.executed
 
     tools.configure_run_on_approve(configured)
-    assert tools.propose_plan(request)["phase"] == "proposal"
+    assert "proposal" == tools.propose_plan(request)["phase"]
     result = tools.approve_plan(run_through=None if configured else True)
     assert result["requires_user_input"]
-    assert result["current_step"] == 2
-    assert [step.id for step in driver.executed] == ["open"]
+    assert 2 == result["current_step"]
+    assert ["open"] == [step.id for step in driver.executed]
 
-    assert tools.propose_plan(request)["phase"] == "proposal"
-    assert tools.approve_plan(run_through=False)["events"] == []
+    assert "proposal" == tools.propose_plan(request)["phase"]
+    assert [] == tools.approve_plan(run_through=False)["events"]
 
 
 def test_run_through_approval_preserves_revised_progress() -> None:
     """Keep completed work when approving a revised continuous run."""
     inspect = Step("inspect", look="Inspect project", phrases=("inspect project",))
     tools, driver = setup([OPEN, inspect])
-    assert tools.propose_plan("open project then inspect project")["phase"] == "proposal"
+    assert "proposal" == tools.propose_plan("open project then inspect project")["phase"]
     tools.approve_plan()
     tools.advance_plan()
     tools.session.turn(Turn.PAUSE)
     tools.revise_plan([])
-    assert tools.approve_plan(run_through=True)["status"] == "done"
-    assert [step.id for step in driver.executed] == ["open", "inspect"]
+    assert "done" == tools.approve_plan(run_through=True)["status"]
+    assert ["open", "inspect"] == [step.id for step in driver.executed]
 
 
 def test_denied_plan_revision_is_new_and_reapproval_restores_progress_after_a_pause() -> None:
@@ -142,16 +142,16 @@ def test_denied_plan_revision_is_new_and_reapproval_restores_progress_after_a_pa
         issue = records(result["issues"])[0]
         assert issue["code"] == "plan_denied" and issue["next"] == "stop"
         assert issue["denied_plan"] == denied_id
-    assert tools.show_plan()["phase"] == "none"
+    assert "none" == tools.show_plan()["phase"]
     with pytest.raises(ToolFailure, match="before advancing"):
         tools.advance_plan()
-    assert [step.id for step in driver.executed] == ["open"]
+    assert ["open"] == [step.id for step in driver.executed]
 
     driver.user(show=["another-view"])
     result = tools.revise_plan([], revised_intents=["open project", "inspect project"])
     assert result["revision_applied"] and result["revision"] == 0
     assert all(step["progress"] == "pending" for step in records(tools.show_plan()["steps"]))
-    assert [step.id for step in driver.executed] == ["open"]
+    assert ["open"] == [step.id for step in driver.executed]
 
     tools.reapprove_plan(denied_id)
     reopened = tools.show_plan()
@@ -160,10 +160,10 @@ def test_denied_plan_revision_is_new_and_reapproval_restores_progress_after_a_pa
     assert reopened["current_step"] == 2 and records(reopened["steps"])[0]["progress"] == "ran"
     revised = tools.revise_plan([], revised_intents=["open project", "inspect project"])
     assert revised["revision_applied"] and revised["revision"] == 1
-    assert records(tools.show_plan()["steps"])[0]["progress"] == "ran"
+    assert "ran" == records(tools.show_plan()["steps"])[0]["progress"]
     tools.approve_plan()
-    assert tools.advance_plan()["status"] == "done"
-    assert [step.id for step in driver.executed] == ["open", "inspect"]
+    assert "done" == tools.advance_plan()["status"]
+    assert ["open", "inspect"] == [step.id for step in driver.executed]
     with pytest.raises(ToolFailure, match="No denied plan"):
         tools.reapprove_plan(denied_id)
-    assert [step.id for step in driver.executed] == ["open", "inspect"]
+    assert ["open", "inspect"] == [step.id for step in driver.executed]

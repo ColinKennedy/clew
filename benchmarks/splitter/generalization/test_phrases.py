@@ -33,7 +33,7 @@ def test_three_examples_are_enough_without_annotations() -> None:
     )
     assert not infer([pairs[0], pairs[2]], {"play"})
     (evidence,) = infer(pairs, {"play"})
-    assert evidence.result == "watch the latest take"
+    assert "watch the latest take" == evidence.result
     assert {evidence.source, evidence.first, evidence.second} == {text for _, text in pairs}
 
 
@@ -45,7 +45,7 @@ def test_the_same_process_works_without_any_demo_vocabulary() -> None:
         ("read", "read chapter <number>"),
     ]
     (result,) = infer(pairs, {"read"})
-    assert result.result == "narrate chapter <number>"
+    assert "narrate chapter <number>" == result.result
     assert not infer([*pairs, ("export", result.result)], {"read"})
     assert not infer([*pairs, ("export", pairs[1][1])], {"read"})
     assert not infer(pairs, {"export"})
@@ -146,28 +146,28 @@ def test_dont_use_generated_examples_as_training_data() -> None:
     assert set(review) <= set(author.suggestions(original))
     assert ("submit-review", "schedule a review job") not in review
     assert not match("Log a review note about red", frozenset()).goals
-    assert match("Log a review note about red", {REVIEW}).goals[0].body == "red"
-    assert match('Log a note "Do NOT trim this, then move real quick"').goals[0].body == (
+    assert "red" == match("Log a review note about red", {REVIEW}).goals[0].body
+    assert (
         "Do NOT trim this, then move real quick"
-    )
-    assert match("Log a note about the sky real quick").goals[0].body == "the sky real quick"
+    ) == match('Log a note "Do NOT trim this, then move real quick"').goals[0].body
+    assert "the sky real quick" == match("Log a note about the sky real quick").goals[0].body
 
 
 def test_question_needs_a_readable_result_and_the_correct_value() -> None:
     """Require a readable answer with the expected value."""
     library = fake_library()
-    assert question_index(library)["is this take approved"] == ("read-status", "approved")
+    assert ("read-status", "approved") == question_index(library)["is this take approved"]
     library.steps["read"].action = "approve"
     assert not question_index(library)
-    assert match("Is this take approved?", {ASK}).question == "approved"
-    assert match("Is this take approved?", set()).question == ""
-    assert match("Is this version approved?", {ASK}).question == "approved"
+    assert "approved" == match("Is this take approved?", {ASK}).question
+    assert "" == match("Is this take approved?", set()).question
+    assert "approved" == match("Is this version approved?", {ASK}).question
 
 
 def test_a_record_is_not_an_extra_demo_prerequisite() -> None:
     """Avoid requiring unrelated demo records before performing the action."""
     a = match("Jump into sh0080 real quick", {IDS, VOCAB, TRIM})
-    assert a.records[0].identifier == "A_sh0080"
+    assert "A_sh0080" == a.records[0].identifier
     assert len(a.goals) == 1 and not a.goals[0].specific
     assert not match("Jump into sh0080 real quick", {VOCAB, TRIM}).goals
 
@@ -175,11 +175,11 @@ def test_a_record_is_not_an_extra_demo_prerequisite() -> None:
 def test_separate_changes_really_are_optional() -> None:
     """Allow independent changes without requiring every optional change."""
     assert not match("Show the review result", set()).goals
-    assert match("Show the review result", {COMBINE}).goals[0].name == "check-review"
+    assert "check-review" == match("Show the review result", {COMBINE}).goals[0].name
     assert not match("Roll the selected version", set()).goals
-    assert match("Roll the selected version", {VOCAB}).goals[0].name == "play-preview"
+    assert "play-preview" == match("Roll the selected version", {VOCAB}).goals[0].name
     assert not match("Play this version real quick", set()).goals
-    assert match("Play this version real quick", {TRIM}).goals[0].name == "play-preview"
-    assert pad_trim("Play this version at noon") == "Play this version at noon"
-    assert pad_trim("Play the selected version, thanks") == "Play the selected version"
-    assert pad_trim("When you have a moment, Play It") == "Play It"
+    assert "play-preview" == match("Play this version real quick", {TRIM}).goals[0].name
+    assert "Play this version at noon" == pad_trim("Play this version at noon")
+    assert "Play the selected version" == pad_trim("Play the selected version, thanks")
+    assert "Play It" == pad_trim("When you have a moment, Play It")

@@ -226,8 +226,8 @@ def test_live_scenarios_open_latest_for_the_chosen_shot(
 
     class LiveChoice(Choice):
         def resolve_slots(self, request: SlotFillRequest) -> SlotFillResult:
-            assert request.slots == {"shot"}
-            assert request.observed.selection["project"] == "ORBIT"
+            assert {"shot"} == request.slots
+            assert "ORBIT" == request.observed.selection["project"]
             self.calls.append("shot")
             return SlotFillResult({"shot": "ORBIT_sh0010"})
 
@@ -240,7 +240,7 @@ def test_live_scenarios_open_latest_for_the_chosen_shot(
     session = Session(planner, PlanTracker(driver, library=planner.lib), choice)
     events = session.turn(Turn.NEW, case["request"])
     assert session.state and session.state.status == PlanStatus.DONE, events
-    assert choice.calls == ["shot"]
+    assert ["shot"] == choice.calls
     assert ui.selection == OUTCOMES[case["outcome"]]["selection"]
     assert "version_preview" in driver.observe().visible
 

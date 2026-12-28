@@ -110,9 +110,9 @@ def test_scroll_and_expand_without_loading_every_plan(
     assert all(count <= 40 for _, count in pages)
     assert sum(start == 0 for start, _ in pages) >= 3
     click(qtbot, widget, "historyRow0")
-    assert details == [("0", 4, 0, 25)]
+    assert [("0", 4, 0, 25)] == details
     click(qtbot, widget, "nextHistorySteps")
-    assert details[-1] == ("0", 4, 25, 25)
+    assert ("0", 4, 25, 25) == details[-1]
     qtbot.waitUntil(lambda: find(root, "historyStep26") is not None)
     click(qtbot, widget, "backToHistory")
     assert present(find(root, "historyRow0")).isEnabled()
@@ -141,7 +141,7 @@ def test_ignore_old_chat_response_and_retry(
     qtbot.waitUntil(lambda: len(pending) == 3)
     root.receive(pending[2][0], summaries(100, 5))
     assert not root.property("failed")
-    assert present(find(root, "historyRow0")).property("card")["id"] == "100"
+    assert "100" == present(find(root, "historyRow0")).property("card")["id"]
 
 
 def test_sqlite_history_reads_only_visible_summaries(
@@ -190,6 +190,6 @@ def test_sqlite_history_reads_only_visible_summaries(
     assert all(kind == "summaries" and limit <= 40 for kind, _, limit in requests)
     click(qtbot, widget, "historyRow998")
     qtbot.waitUntil(lambda: find(root, "historyStep1") is not None)
-    assert requests[-1] == ("steps", linked["position"], 25)
+    assert ("steps", linked["position"], 25) == requests[-1]
     assert store.versions(CHAT) == before
-    assert len(driver.executed) == 1
+    assert 1 == len(driver.executed)

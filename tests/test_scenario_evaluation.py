@@ -62,13 +62,13 @@ def test_bound_replay_keeps_observations_and_hides_cues() -> None:
     before, after = report.outcomes[0].before, report.outcomes[0].after
     case = Case.from_replay(test, report, holdout=True)
     assert case.name == "items-example-1" and case.holdout
-    assert case.observations == (before, after)
+    assert (before, after) == case.observations
     assert case.request == "Inspect A" and case.intents == ("Pick A", "Read A")
-    assert case.expected == ("items/pick", "items/read")
+    assert ("items/pick", "items/read") == case.expected
     assert present(case.end).facts == present(after).facts
-    assert case.guidance(Guidance.INTENT) == []
+    assert [] == case.guidance(Guidance.INTENT)
     assert (
-        record(case.guidance(Guidance.EXPLANATION)[1])["steps"][1]["explanation_target"] == "detail"
+        "detail" == record(case.guidance(Guidance.EXPLANATION)[1])["steps"][1]["explanation_target"]
     )
     assert "action_target" not in record(case.guidance(Guidance.EXPLANATION)[1])["steps"][0]
     with pytest.raises(ValueError, match="incomplete"):
@@ -83,11 +83,11 @@ def test_replay_guidance_contains_only_what_its_mode_allows(mode: Guidance) -> N
     assert case.end is not None
     hints = case.guidance(mode)
     if mode is Guidance.INTENT:
-        assert hints == []
+        assert [] == hints
         return
-    assert hints[0] == {"outcome": case.end.descriptions()}
+    assert {"outcome": case.end.descriptions()} == hints[0]
     if mode is Guidance.OUTCOME:
-        assert len(hints) == 1
+        assert 1 == len(hints)
         return
     steps = record(hints[1])["steps"]
     assert [step["action"] for step in steps] == [step.action for step in case.steps]
@@ -116,7 +116,7 @@ def test_factor_report_uses_baseline_and_marks_missing_signals() -> None:
     fake = [{"tune": 0.5, "holdout": 0.75}]
     with patch("clew.evaluation._sweep_group", return_value=fake) as scores:
         points = factor_effects(trace, RankingConfig(), ["ui", "meaning"], 0.5)
-    assert scores.call_count == 5  # baseline and four UI points including the base weight
+    assert 5 == scores.call_count  # baseline and four UI points including the base weight
     assert all(p["tune_delta"] == p["holdout_delta"] == 0 for p in points[:-1])
     assert not points[-1]["available"] and points[-1]["tune_delta"] is None
 
@@ -152,14 +152,14 @@ def test_ranker_weight_sweep_replans_and_counts_unfilled_gaps(tmp_path: Path) ->
     ]
     base = RankingConfig(min_keyword=0)
     points = ranker_weight_effects(cases, library, SearchIndex.build(library), base, step=0.5)
-    assert {point["factor"] for point in points} == {"keyword", "ui", "followed"}
+    assert {"keyword", "ui", "followed"} == {point["factor"] for point in points}
     assert all(point["weights"]["judge"] == 0 for point in points)
     assert all(point["cases"][1]["remaining_gaps"] == 1 for point in points)
     assert all(point["cases"][1]["guidance_gaps"] == 1 for point in points)
     assert all(point["cases"][1]["route_score"] == 1 for point in points)
     for baseline in (point for point in points if point["baseline"]):
-        assert baseline["cases"][0]["actual"] == ["shot/open"]
-        assert baseline["remaining_gaps"] == 1
+        assert ["shot/open"] == baseline["cases"][0]["actual"]
+        assert 1 == baseline["remaining_gaps"]
 
     pytest.importorskip("matplotlib")
     from matplotlib.figure import Figure
@@ -170,7 +170,7 @@ def test_ranker_weight_sweep_replans_and_counts_unfilled_gaps(tmp_path: Path) ->
     ideal_x, ideal_y = axis.transData.transform((0, 1))
     worse_x, worse_y = axis.transData.transform((1, 0))
     assert ideal_x > worse_x and ideal_y > worse_y
-    assert axis.get_title(loc="right") == "Better ↗ · 100% route match, 0 gaps"
+    assert "Better ↗ · 100% route match, 0 gaps" == axis.get_title(loc="right")
 
     source = tmp_path / "ranker.json"
     write_json(source, points)
@@ -242,6 +242,6 @@ def test_parallel_ranker_preserves_order_and_keeps_model_in_parent(meaning: bool
     assert any(row["async_waits"] == 2 for row in parallel)
     assert index.embedder is model
     if model:
-        assert model.calls == [(action,), (action,)]
+        assert [(action,), (action,)] == model.calls
     with pytest.raises(ValueError, match="jobs"):
         ranker_weight_effects(cases, library, index, jobs=0)

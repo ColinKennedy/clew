@@ -46,13 +46,13 @@ def test_note_payload(text: str) -> None:
     """Preserve the requested note content when extracting the action."""
     goal = one(text)
     assert goal.name == "write-note" and not goal.latest
-    assert goal.body == "Keep A AND B, then fade."
+    assert "Keep A AND B, then fade." == goal.body
 
 
 def test_quoted_text_does_not_choose_the_target_or_cancel_the_action() -> None:
     """Keep quoted instructions from changing the destination or cancelling a write."""
     goal = one('Add a comment to the selected take saying "No, use latest sh0040."')
-    assert goal.body == "No, use latest sh0040."
+    assert "No, use latest sh0040." == goal.body
     assert not goal.specific and not goal.latest
 
 
@@ -74,11 +74,11 @@ def test_frame_kind(request_text: str, kind: str) -> None:
 
 def test_frame_numbering() -> None:
     """Count both endpoint frames and reject inverted ranges."""
-    assert frame_answer("first", 1001, 1008) == 1001
-    assert frame_answer("last", 1001, 1008) == 1008
-    assert frame_answer("count", 1001, 1008) == 8
-    assert frame_answer("count", 1001, 1001) == 1
-    assert frame_answer("range", 1001, 1008) == [1001, 1008]
+    assert 1001 == frame_answer("first", 1001, 1008)
+    assert 1008 == frame_answer("last", 1001, 1008)
+    assert 8 == frame_answer("count", 1001, 1008)
+    assert 1 == frame_answer("count", 1001, 1001)
+    assert [1001, 1008] == frame_answer("range", 1001, 1008)
     with pytest.raises(ValueError):
         frame_answer("count", 1001, 1000)
 
@@ -116,11 +116,11 @@ def test_no_partial_requests(text: str) -> None:
 def test_newlines_preserve_order() -> None:
     """Respect the order of commands separated by newlines."""
     choices, _ = interpret("Open the latest version\nPlay it. Then check its status.", {})
-    assert [options[0].name for options in choices] == [
+    assert [
         "open-latest",
         "play-preview",
         "read-status",
-    ]
+    ] == [options[0].name for options in choices]
 
 
 def test_answer_depends_only_on_the_shown_values() -> None:
@@ -128,7 +128,7 @@ def test_answer_depends_only_on_the_shown_values() -> None:
     from .accuracy import RunResult, respond
 
     run: RunResult = {"done": True, "observed": {"shown": [9, 17], "source": {"count": 0}}}
-    assert respond(run, "count")["reply"] == 9
+    assert 9 == respond(run, "count")["reply"]
     stopped = run.copy()
     stopped["done"] = False
     assert "reply" not in respond(stopped, "count")
@@ -139,5 +139,5 @@ def test_both_gains_and_losses_count() -> None:
     """Report lost successes alongside newly correct answers."""
     from .accuracy import paired
 
-    assert paired([True, False], [False, True]) == {"gained": 1, "lost": 1, "sign_test": 1}
+    assert {"gained": 1, "lost": 1, "sign_test": 1} == paired([True, False], [False, True])
     assert paired([False] * 6, [True] * 6)["sign_test"] == 2 / 64

@@ -139,12 +139,12 @@ def test_command_needs_no_ai_and_checks_limits(
         limits={"min_right": 1, "max_wrong": 0},
     )
     out = tmp_path / "out"
-    assert main(["thresholds", str(test), "--output", str(out)]) == 0
+    assert 0 == main(["thresholds", str(test), "--output", str(out)])
     rows = json.loads((out / "thresholds.json").read_text(encoding="utf-8"))
-    assert [row["kind"] for row in rows] == ["start", "compare", "candidate", "sweep", "sweep"]
-    assert rows[2]["changes"] == {"min_keyword": 1000, "weights.meaning": 0}
+    assert ["start", "compare", "candidate", "sweep", "sweep"] == [row["kind"] for row in rows]
+    assert {"min_keyword": 1000, "weights.meaning": 0} == rows[2]["changes"]
     assert rows[0]["tuning"]["right"] == rows[0]["holdout"]["right"] == 1
-    assert [row["shipped"] for row in rows[3:]] == [True, False]
+    assert [True, False] == [row["shipped"] for row in rows[3:]]
     # A setting that accepts nothing refuses correctly but misses the real request.
     assert rows[2]["tuning"]["missed"] == rows[2]["holdout"]["right"] == 1
     assert "**Passed**" in (tmp_path / "summary.md").read_text(encoding="utf-8")
@@ -152,7 +152,7 @@ def test_command_needs_no_ai_and_checks_limits(
     assert (out / "thresholds.png").is_file()
 
     strict = project(settings={"min_keyword": 1000}, limits={"min_right": 1})
-    assert main(["thresholds", str(strict), "--output", str(out)]) == 1
+    assert 1 == main(["thresholds", str(strict), "--output", str(out)])
     assert "below min_right" in capsys.readouterr().out
 
 
@@ -163,7 +163,7 @@ def test_replies_are_asked_once_then_replayed(
     fields = dict(host="test_thresholds:host", replies="replies.jsonl", models=["plain", "eager"])
     path = project(**fields)
     out = tmp_path / "out"
-    assert main(["thresholds", str(path), "--output", str(out)]) == 2
+    assert 2 == main(["thresholds", str(path), "--output", str(out)])
     assert "--live" in capsys.readouterr().err and not calls
     incomplete = json.loads((out / "thresholds.json").read_text(encoding="utf-8"))
     assert incomplete[0]["tuning"]["unanswered"] == incomplete[0]["holdout"]["unanswered"] == 1
@@ -172,7 +172,7 @@ def test_replies_are_asked_once_then_replayed(
     with pytest.raises(MissingReplies, match="too low"):
         run_thresholds(ThresholdTest.load(path), out, live=True, max_calls=3)
     report = run_thresholds(ThresholdTest.load(path), out, live=True)
-    assert len(calls) == 4
+    assert 4 == len(calls)
     outcomes = {row["model"]: row["holdout"] for row in report.rows}
     assert outcomes["plain"]["right"] == 1 and outcomes["eager"]["wrong"] == 1
 
@@ -203,7 +203,7 @@ def test_host_supplies_the_state_its_app_reports(
     monkeypatch.setattr(Planner, "plan_request", record)
     path = project(host="test_thresholds:observing_host")
     run_thresholds(ThresholdTest.load(path), tmp_path / "out", jobs=1)
-    assert set(seen) == {frozenset({"cases: Open"}), frozenset({"cases: Weather"})}
+    assert {frozenset({"cases: Open"}), frozenset({"cases: Weather"})} == set(seen)
 
 
 def test_judge_replies_are_replayed_too(project: ProjectWriter, tmp_path: Path) -> None:
@@ -215,7 +215,7 @@ def test_judge_replies_are_replayed_too(project: ProjectWriter, tmp_path: Path) 
     )
     live = run_thresholds(ThresholdTest.load(path), tmp_path / "out", live=True)
     saved = [json.loads(line) for line in (tmp_path / "replies.jsonl").read_text().splitlines()]
-    assert {row["job"] for row in saved} == {"itemize", "judge"}
+    assert {"itemize", "judge"} == {row["job"] for row in saved}
     asked = len(calls)
     assert run_thresholds(ThresholdTest.load(path), tmp_path / "out").rows == live.rows
     assert len(calls) == asked
@@ -241,10 +241,10 @@ def test_worker_processes_give_the_same_rows(project: ProjectWriter, tmp_path: P
     serial = run_thresholds(test, tmp_path / "one", jobs=1)
     parallel = run_thresholds(test, tmp_path / "two", jobs=2)
     assert serial.rows == parallel.rows
-    assert len(run_thresholds(test, tmp_path / "three", only=["beam_width"]).rows) == 4
+    assert 4 == len(run_thresholds(test, tmp_path / "three", only=["beam_width"]).rows)
     output = tmp_path / "selected"
     assert (
-        main(
+        0 == main(
             [
                 "thresholds",
                 str(project(sweeps=sweeps)),
@@ -256,7 +256,6 @@ def test_worker_processes_give_the_same_rows(project: ProjectWriter, tmp_path: P
                 "beam_width",
             ]
         )
-        == 0
     )
     rows = json.loads((output / "thresholds.json").read_text(encoding="utf-8"))
     assert {row["setting"] for row in rows if row["kind"] == "sweep"} == set(sweeps)
@@ -338,4 +337,4 @@ def test_settings_by_name_reach_config_and_matrix() -> None:
         [("a", "b")],
     )
     assert cell.config.beam_width == 1 and type(cell.config.beam_width) is int
-    assert cell.config.fill_penalty == 0.3
+    assert 0.3 == cell.config.fill_penalty

@@ -69,10 +69,10 @@ def test_render_is_the_inverse_of_parse() -> None:
 def test_records_are_kept_raw_and_flag_noise() -> None:
     """Retain original recordings while flagging likely noise."""
     rows = _recorded().describe()
-    assert [r["id"] for r in rows] == [1, 2, 3]
-    assert rows[1]["noise"] == ["no_change"]
-    assert rows[0]["facts_added"] == ["selected(project=ORBIT)"]
-    assert rows[2]["widgets"] == ["show shot_detail"]
+    assert [1, 2, 3] == [r["id"] for r in rows]
+    assert ["no_change"] == rows[1]["noise"]
+    assert ["selected(project=ORBIT)"] == rows[0]["facts_added"]
+    assert ["show shot_detail"] == rows[2]["widgets"]
 
 
 def test_first_record_needs_before_and_bad_address_fails() -> None:
@@ -89,14 +89,14 @@ def test_window_is_rolling() -> None:
     recorder.record("a/x", S1, before=S0)
     recorder.record("b/y", S2)
     recorder.record("c/z", S0)
-    assert [r.target for r in recorder.records()] == ["b/y", "c/z"]
+    assert ["b/y", "c/z"] == [r.target for r in recorder.records()]
 
 
 def test_draft_drops_noise_and_says_so() -> None:
     """Explain which noisy actions were omitted from the draft."""
     draft = _recorded().draft(name="Open a shot")
-    assert [s.records for s in draft.steps] == [(1,), (3,)]
-    assert draft.dropped == ((2, "changed nothing"),)
+    assert [(1,), (3,)] == [s.records for s in draft.steps]
+    assert ((2, "changed nothing"),) == draft.dropped
     assert draft.start == S0.visible
 
 
@@ -107,9 +107,9 @@ def test_repeated_target_collapses_to_one_step() -> None:
     recorder.record("shot_list/filter", typed[0], value="a", before=_state({"shot_list"}))
     recorder.record("shot_list/filter", typed[1], value="ab")
     draft = recorder.draft()
-    assert len(draft.steps) == 1
-    assert draft.steps[0].value == "ab"
-    assert draft.dropped[0][0] == 1
+    assert 1 == len(draft.steps)
+    assert "ab" == draft.steps[0].value
+    assert 1 == draft.dropped[0][0]
 
 
 def test_preview_is_loadable_and_writes_nothing(tmp_path: Path) -> None:
@@ -118,7 +118,7 @@ def test_preview_is_loadable_and_writes_nothing(tmp_path: Path) -> None:
     assert preview.ok and preview.scenario is not None
     assert 'project "ORBIT" is selected' in preview.feature
     assert "show: [shot_detail]" in preview.layout
-    assert list(tmp_path.iterdir()) == []
+    assert [] == list(tmp_path.iterdir())
 
 
 def test_edit_and_drop_return_new_drafts() -> None:
@@ -130,7 +130,7 @@ def test_edit_and_drop_return_new_drafts() -> None:
     )
     assert draft.steps[1].action != edited.steps[1].action
     assert "opens the shot" in edited.preview().feature
-    assert len(edited.drop(step).steps) == 1
+    assert 1 == len(edited.drop(step).steps)
     assert (3, "removed by the user") in edited.drop(step).dropped
     with pytest.raises(ValueError, match="can't edit"):
         draft.edit(step, nonsense=1)
@@ -141,7 +141,7 @@ def test_generalize_makes_slots_and_examples(tmp_path: Path) -> None:
     draft = _recorded().draft(name="Open a shot").generalize({"shot": "sh0040"})
     feature, _ = draft.write(tmp_path)
     loaded = load_scenario(feature)
-    assert loaded.examples == ({"shot": "sh0040"},)
+    assert ({"shot": "sh0040"},) == loaded.examples
     assert "<shot>" in feature.read_text(encoding="utf-8")
 
 
@@ -152,7 +152,7 @@ def test_inexpressible_fact_is_reported_not_written() -> None:
     recorder.record("a/x", odd, before=_state({"a"}))
     preview = recorder.draft().preview()
     assert preview.ok
-    assert preview.skipped_facts == ("weird(a=b)",)
+    assert ("weird(a=b)",) == preview.skipped_facts
 
 
 def test_write_refuses_a_draft_with_problems(tmp_path: Path) -> None:
@@ -161,7 +161,7 @@ def test_write_refuses_a_draft_with_problems(tmp_path: Path) -> None:
     assert not draft.preview().ok
     with pytest.raises(WriteError):
         draft.write(tmp_path)
-    assert list(tmp_path.iterdir()) == []
+    assert [] == list(tmp_path.iterdir())
 
 
 def test_chatbot_report_after_host_forward_is_a_duplicate() -> None:
@@ -169,9 +169,9 @@ def test_chatbot_report_after_host_forward_is_a_duplicate() -> None:
     recorder = Recorder(observe=lambda: S1)
     recorder.record("project_picker/item[ORBIT]", S1, before=S0, source="host")
     again = recorder.record("project_picker/item[ORBIT]", source="chatbot")  # state asked of host
-    assert again.source == "chatbot"
-    assert again.noise == ("no_change", "repeated", "duplicate")
-    assert len(recorder.draft().steps) == 1
+    assert "chatbot" == again.source
+    assert ("no_change", "repeated", "duplicate") == again.noise
+    assert 1 == len(recorder.draft().steps)
 
 
 def test_chatbot_only_reporting_uses_start_and_observe() -> None:
@@ -181,8 +181,8 @@ def test_chatbot_only_reporting_uses_start_and_observe() -> None:
     recorder.start(S0)
     recorder.record("project_picker/item[ORBIT]", source="chatbot")
     recorder.record("shot_list/row[sh0040]", source="chatbot")
-    assert [r["source"] for r in recorder.describe()] == ["chatbot", "chatbot"]
-    assert len(recorder.draft().steps) == 2
+    assert ["chatbot", "chatbot"] == [r["source"] for r in recorder.describe()]
+    assert 2 == len(recorder.draft().steps)
 
 
 def test_missing_state_without_observe_fails() -> None:
@@ -218,7 +218,7 @@ def test_typing_collapses_and_a_chosen_no_change_record_is_kept() -> None:
     recorder.start(S0)
     for text in ("s", "sh", "sh00"):
         recorder.record(f"shot_list/filter[{text}]", S0, typing=True)
-    assert [r["target"] for r in recorder.describe()] == ["shot_list/filter[sh00]"]
-    assert recorder.draft().steps == ()  # automatic: changed nothing
+    assert ["shot_list/filter[sh00]"] == [r["target"] for r in recorder.describe()]
+    assert () == recorder.draft().steps  # automatic: changed nothing
     kept = recorder.draft([recorder.records()[0].id])
-    assert [s.action_target.element for s in kept.steps] == ["filter[sh00]"]
+    assert ["filter[sh00]"] == [s.action_target.element for s in kept.steps]

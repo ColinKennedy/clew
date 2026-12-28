@@ -18,11 +18,11 @@ FIXTURES = Path(__file__).parent / "fixtures" / "good"
 def test_discover_scenarios_and_each_outline_example() -> None:
     """Discover plain scenarios and individual outline rows."""
     cases = discover_scenario_tests(FIXTURES)
-    assert [case.id for case in cases] == [
+    assert [
         "plain",
         "review_version-example-0",
         "review_version-example-1",
-    ]
+    ] == [case.id for case in cases]
     assert discover_scenario_tests(FIXTURES, pattern="review_*") == cases[1:]
 
 
@@ -65,10 +65,10 @@ def test_unittest_load_tests_reports_each_result() -> None:
     suite = unittest.defaultTestLoader.loadTestsFromModule(module)
     result = suite.run(unittest.TestResult())
 
-    assert result.testsRun == 3
+    assert 3 == result.testsRun
     assert not result.errors
-    assert [test.id() for test, _ in result.failures] == [
+    assert [
         "review_version-example-0",
         "review_version-example-1",
-    ]
+    ] == [test.id() for test, _ in result.failures]
     assert all("filter-shots" in trace and "logged_in" in trace for _, trace in result.failures)

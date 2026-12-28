@@ -116,7 +116,7 @@ class RenderDriver:
         if step.id == "configure":
             self.current.update(next(iter(step.results_in)).kwargs)
         else:
-            assert step.id == "submit"
+            assert "submit" == step.id
             self.submissions.append(self.current.copy())
 
 
@@ -193,7 +193,7 @@ def test_existing_tracker_replay() -> None:
         tracker, state = start(scenario_for("exact", result), driver, stepwise)
         tracker.jump(state, 1)
         finish(tracker, state)
-        assert driver.submissions == [VALUES]
+        assert [VALUES] == driver.submissions
         if evidence != "lost":
             driver.evidence.update(
                 {
@@ -335,7 +335,7 @@ def test_slot_sources() -> None:
     loaded = check_scenario_text(feature, LAYOUT)
     assert loaded.scenario, loaded.diagnostics
     submit = loaded.scenario.steps[-1]
-    assert slots_of(submit) == {*INPUTS, "hint", "job"}
+    assert {*INPUTS, "hint", "job"} == slots_of(submit)
     inputs = slots_of(replace(submit, slots=frozenset(), action_tip=None, results_in=frozenset()))
     assert inputs == set(INPUTS)
 
@@ -386,8 +386,8 @@ def test_real_submit_retry_after_error() -> None:
 def test_result_then_is_not_always_a_new_output() -> None:
     """A result can describe an input. Do not promote every Then slot to generated."""
     configure = scenario_for("exact", "none").steps[0]
-    assert slots_of(configure) == {"preset"}
-    assert next(iter(configure.results_in)).kwargs == {"preset": "<preset>"}
+    assert {"preset"} == slots_of(configure)
+    assert {"preset": "<preset>"} == next(iter(configure.results_in)).kwargs
     assert configure.action is not None
     assert "<preset>" in configure.action
 
@@ -431,7 +431,7 @@ def test_confirmation_sequences() -> None:
         known, protected, wording, bound, blocked = flags
         model = RepeatDecision(known, protected, wording, bound)
         if not known:
-            assert model.question == "unknown"
+            assert "unknown" == model.question
         elif protected:
             assert model.question == ("custom" if wording and bound else "generic")
         else:
@@ -490,7 +490,7 @@ def test_bind_verified_output_without_yaml() -> None:
                 assert not matches
         if len(matches) == 1:
             bound = bind_step(next_step, matches[0].kwargs)
-            assert str(bound.explanation_target) == "monitor/row[42]"
+            assert "monitor/row[42]" == str(bound.explanation_target)
             outcome = "follow" if active == "queued" else "complete"
         else:
             outcome = "hold"
@@ -526,11 +526,11 @@ def test_absent_host_keys() -> None:
             assert explicit == guarded == (complete and correct)
             if permissive != explicit:
                 assert definition in {"any", "missing"}
-                assert mask == (True, True, False)
-                assert request[:2] == ("same", "same")
+                assert (True, True, False) == mask
+                assert ("same", "same") == request[:2]
                 totals[definition, request[2]] += 1
     print("Explicit list changes the answer", totals)
-    assert sum(totals.values()) == 6
+    assert 6 == sum(totals.values())
 
 
 def test_when_identity_fields_matter() -> None:

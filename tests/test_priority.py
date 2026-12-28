@@ -89,9 +89,9 @@ def _shown(planner: Planner, state: ObservedState = START) -> set[str]:
 @pytest.mark.parametrize("name", ["aaa", "zzz"])
 def test_the_users_layout_wins_whatever_the_folder_is_called(tmp_path: Path, name: str) -> None:
     """Prefer the user's layout independently of directory naming."""
-    assert _shown(_planner(SHIPPED, None)) == {"shot_detail", "project_picker"}
+    assert {"shot_detail", "project_picker"} == _shown(_planner(SHIPPED, None))
     planner = _planner(SHIPPED, _save(tmp_path / name))
-    assert _shown(planner) == {"shot_detail", "notes_panel"}
+    assert {"shot_detail", "notes_panel"} == _shown(planner)
 
 
 @pytest.mark.parametrize("ref", ["open_shot", OPEN])
@@ -99,9 +99,9 @@ def test_the_host_can_put_a_shipped_scenario_or_step_first(tmp_path: Path, ref: 
     """Allow an explicit host preference for a shipped scenario or step."""
     mine = _save(tmp_path / "aaa")
     raised = _planner(SHIPPED, mine, priorities={ref: USER_PRIORITY + 1})
-    assert _shown(raised) == {"shot_detail", "project_picker"}
+    assert {"shot_detail", "project_picker"} == _shown(raised)
     other = _planner(SHIPPED, mine, priorities={"open_shot/pick-project": USER_PRIORITY + 1})
-    assert _shown(other) == {"shot_detail", "notes_panel"}
+    assert {"shot_detail", "notes_panel"} == _shown(other)
 
 
 def test_a_copied_phrase_still_matches_and_the_host_sees_the_shipped_name(tmp_path: Path) -> None:
@@ -120,7 +120,7 @@ def test_a_copied_phrase_still_matches_and_the_host_sees_the_shipped_name(tmp_pa
 def test_a_phrase_added_by_the_user_reaches_the_shipped_step(tmp_path: Path) -> None:
     """Route a user-authored phrase to the corresponding shipped action."""
     planner = _planner(SHIPPED, _save(tmp_path / "mine", feature=_with_phrase))
-    assert planner.plan_request(PHRASE, START).path == [OPEN]
+    assert [OPEN] == planner.plan_request(PHRASE, START).path
 
 
 def test_a_planner_with_a_user_folder_can_be_sent_to_another_process(tmp_path: Path) -> None:
@@ -156,9 +156,9 @@ def test_the_higher_priority_keeps_a_phrase_shared_by_different_steps(tmp_path: 
         return _with_phrase(text).replace("the user double-clicks shot", "the user reveals shot")
 
     mine = _save(tmp_path / "mine", feature=reworded)
-    assert _planner(shipped, mine).plan_request(PHRASE, START).path == ["mine/open_shot/open-shot"]
+    assert ["mine/open_shot/open-shot"] == _planner(shipped, mine).plan_request(PHRASE, START).path
     raised = _planner(shipped, mine, priorities={"open_shot": USER_PRIORITY + 1})
-    assert raised.plan_request(PHRASE, START).path == [OPEN]
+    assert [OPEN] == raised.plan_request(PHRASE, START).path
 
 
 def test_a_pin_brings_back_the_shipped_layout(tmp_path: Path) -> None:
@@ -166,8 +166,8 @@ def test_a_pin_brings_back_the_shipped_layout(tmp_path: Path) -> None:
     planner = _planner(SHIPPED, _save(tmp_path / "mine"))
     notes = Pin(Target("notes_panel"), PinScope.LAYOUT)
     pinned = ObservedState(START.visible, pins=frozenset({notes}), facts=START.facts)
-    assert _shown(planner, pinned) == {"shot_detail", "project_picker"}
-    assert _shown(planner) == {"shot_detail", "notes_panel"}
+    assert {"shot_detail", "project_picker"} == _shown(planner, pinned)
+    assert {"shot_detail", "notes_panel"} == _shown(planner)
 
 
 @pytest.mark.parametrize("name", ["aaa", "zzz"])
@@ -178,7 +178,7 @@ def test_rejecting_a_step_also_rejects_its_copies(tmp_path: Path, name: str) -> 
     (rejected,) = [i for i, ref in enumerate(plan.path) if ref.endswith(OPEN)]
     revised = planner.replan(plan, [rejected], START)
     assert not {OPEN, f"{name}/{OPEN}"} & set(revised.path)
-    assert {r.ref for r in revised.rejections} == {OPEN, f"{name}/{OPEN}"}
+    assert {OPEN, f"{name}/{OPEN}"} == {r.ref for r in revised.rejections}
 
 
 def test_the_user_cannot_change_their_priority(tmp_path: Path) -> None:
@@ -197,7 +197,7 @@ def test_the_user_cannot_change_their_priority(tmp_path: Path) -> None:
 
     locked = {"open_shot": USER_PRIORITY + 1}
     planner = _planner(SHIPPED, _save(tmp_path / "tagged", feature=tagged), priorities=locked)
-    assert _shown(planner) == {"shot_detail", "project_picker"}
+    assert {"shot_detail", "project_picker"} == _shown(planner)
 
 
 def test_changing_the_ranking_over_mcp_keeps_priorities(tmp_path: Path) -> None:
@@ -237,7 +237,7 @@ def test_the_user_folder_may_be_missing_and_keeps_a_prebuilt_index(tmp_path: Pat
     index = SearchIndex.build(load_library(SHIPPED)).save(tmp_path / "db")
     assert not load_libraries(SHIPPED, index, user_folder=tmp_path / "none").user_scenarios
     libraries = load_libraries(SHIPPED, index, user_folder=_save(tmp_path / "mine"))
-    assert libraries.user_scenarios == {"mine/open_shot"}
+    assert {"mine/open_shot"} == libraries.user_scenarios
     assert "open_shot" in libraries.scenarios
 
 

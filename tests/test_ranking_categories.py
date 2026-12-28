@@ -72,10 +72,10 @@ def test_each_opt_in_is_measured_against_the_screen_before_its_step() -> None:
         if r.get("step_ids") == ["next"]
     )
     assert set(row["ranks"]) == set(EXPERIMENTAL_CATEGORIES)
-    assert row["norm"]["ui_disruption"] == 0.25
-    assert row["norm"]["selection_continuity"] == 0.5
-    assert row["norm"]["prerequisite_readiness"] == 0.5
-    assert row["norm"]["chunk_continuity"] == 1.0
+    assert 0.25 == row["norm"]["ui_disruption"]
+    assert 0.5 == row["norm"]["selection_continuity"]
+    assert 0.5 == row["norm"]["prerequisite_readiness"]
+    assert 1.0 == row["norm"]["chunk_continuity"]
 
 
 def test_opt_in_changes_the_winner_and_cache_matches_live() -> None:
@@ -94,16 +94,16 @@ def test_opt_in_changes_the_winner_and_cache_matches_live() -> None:
     opt = replace(base, categories=(*DEFAULT_CATEGORIES, "selection_continuity"))
     old = evaluate([case], Planner(library, index, base))
     new = evaluate([case], Planner(library, index, opt))
-    assert old[0]["actual"] == ["a/look"]
-    assert new[0]["actual"] == ["z/look"]
+    assert ["a/look"] == old[0]["actual"]
+    assert ["z/look"] == new[0]["actual"]
     with pytest.raises(ValueError, match="Rebuild"):
         sweep(old, [opt])
-    assert [row["tune"] for row in sweep(new, [base, opt])] == [1, 0]
+    assert [1, 0] == [row["tune"] for row in sweep(new, [base, opt])]
     only = replace(base, categories=("selection_continuity",))
-    assert len(weight_grid(only)) == 1
+    assert 1 == len(weight_grid(only))
     (point,) = ranker_weight_effects([case], library, index, only)
     assert point["share"] == point["mean_route_score"] == 1
-    assert point["factor"] == "selection_continuity"
+    assert "selection_continuity" == point["factor"]
 
 
 def test_mcp_ranking_schema_validation_and_session_isolation() -> None:
@@ -131,7 +131,7 @@ def test_mcp_ranking_schema_validation_and_session_isolation() -> None:
         )
         names = schema["properties"]["categories"]
         assert names["minItems"] == 1 and names["uniqueItems"]
-        assert names["items"]["enum"] == [*DEFAULT_CATEGORIES, *EXPERIMENTAL_CATEGORIES]
+        assert [*DEFAULT_CATEGORIES, *EXPERIMENTAL_CATEGORIES] == names["items"]["enum"]
         invalid: list[dict[str, object]] = [
             {},
             {"categories": []},
@@ -160,18 +160,18 @@ def test_mcp_ranking_schema_validation_and_session_isolation() -> None:
         assert isinstance(result, CallToolResult)
         assert not result.is_error
         assert present(result.structured_content)["categories"] == categories
-        assert record(present(result.structured_content)["weights"])["ui_preference"] == 0.8
-        assert session.planner.config.ui_hide_cost == 4
-        assert session.planner.config.weights.keyword == 2
-        assert session.planner.config.weights.ui_preference == 0.8
+        assert 0.8 == record(present(result.structured_content)["weights"])["ui_preference"]
+        assert 4 == session.planner.config.ui_hide_cost
+        assert 2 == session.planner.config.weights.keyword
+        assert 0.8 == session.planner.config.weights.ui_preference
         assert session.planner.itemizer is initial.itemizer
         assert session.planner.index is initial.index
         assert initial.config == config
-        assert session.planner.config.min_keyword == 0
+        assert 0 == session.planner.config.min_keyword
         proposal = await server.call_tool("propose_plan", {"request": action})
         assert isinstance(proposal, CallToolResult)
         assert not proposal.is_error
-        assert set(present(session.proposal).plan.steps[0].scores) == {*categories, "fused"}
+        assert {*categories, "fused"} == set(present(session.proposal).plan.steps[0].scores)
         with pytest.raises(ToolError, match="before proposing"):
             await server.call_tool("configure_ranking", {"categories": ["keyword"]})
         assert session.planner.config.categories == tuple(categories)

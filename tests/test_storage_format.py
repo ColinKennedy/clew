@@ -44,7 +44,7 @@ def test_migration_preserves_old_source_and_reduces_identical_payload(tmp_path: 
     saved = old.load(CHAT)
     before = old.path.read_bytes()
     target = tmp_path / "new.db"
-    assert SQLitePlanStore.migrate(old.path, target) == 1
+    assert 1 == SQLitePlanStore.migrate(old.path, target)
     assert old.path.read_bytes() == before
     current = SQLitePlanStore(target)
     assert current.load(CHAT) == saved
@@ -92,6 +92,6 @@ def test_read_original_version_two_row(tmp_path: Path) -> None:
         db.execute("UPDATE plans SET payload=?", (payload,))
 
     rows = SQLitePlanStore(store.path).read_rows(CHAT, "plans")
-    assert list(rows.values()) == [
+    assert [
         b'{"operation":"verified","status":"active","progress":"ran","outputs":{}}'
-    ]
+    ] == list(rows.values())

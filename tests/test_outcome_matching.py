@@ -73,14 +73,12 @@ def test_explicit_result_breaks_false_tie(
         plan = planner.plan_request(case["request"], state, trace=True, matching=mode)
         if expected == START:
             task = "ORBIT_sh0040_anim"
-            assert plan.bindings == {"task": task}
+            assert {"task": task} == plan.bindings
             assert plan.steps[-1].guard["task"] == task
-            assert (
-                next(iter(present(plan.steps[-1].step).results_in)).kwargs["status"]
-                == "in_progress"
-            )
+            [change, *_] = present(plan.steps[-1].step).results_in
+            assert "in_progress" == change.kwargs["status"]
         else:
-            assert plan.steps[-1].answer == "shots"
+            assert "shots" == plan.steps[-1].answer
     assert plan.path == expected
     assert not plan.requires_review
     assert present(plan.trace)["judge_calls"] == len(batch.batches) == int(mode == "ai")
@@ -98,14 +96,14 @@ def test_result_still_requires_the_correct_record_and_respects_pins(
     case = next(c for c in REQUESTS if c["case"] == "archive-ph0_079")
     state = initial(case)
     change = "set it to in progress"
-    assert planner.plan_request(change, state, ui_preferences=preferences).path == ["GAP"]
+    assert ["GAP"] == planner.plan_request(change, state, ui_preferences=preferences).path
     task = "ORBIT_sh0040_anim"
     state = replace(state, selection={**state.selection, "task": task})
     cmd = planner.plan_request(change, state, ui_preferences=preferences)
     assert cmd.path == START[1:]
     widget = present(present(cmd.steps[0].step).action_target).widget
     blocked = replace(state, pins=frozenset({Pin(Target(widget))}))
-    assert planner.plan_request(change, blocked, ui_preferences=preferences).path == ["GAP"]
+    assert ["GAP"] == planner.plan_request(change, blocked, ui_preferences=preferences).path
     for text in (
         "Set ORBIT_sh0040_an1m to in progress",
         "Set the shot status to in progress",
@@ -114,7 +112,7 @@ def test_result_still_requires_the_correct_record_and_respects_pins(
         "Set it to in progress after approval",
         "Set it to in progress and also send a message",
     ):
-        assert planner.plan_request(text, state, ui_preferences=preferences).path == ["GAP"]
+        assert ["GAP"] == planner.plan_request(text, state, ui_preferences=preferences).path
 
 
 @pytest.mark.parametrize(
@@ -136,9 +134,9 @@ def test_authored_operation_and_result_agree(
     plan = planner.plan_request(wording, state)
     assert not plan.requires_review and plan.path == START[1:]
     assert plan.steps[0].guard["task"] == task
-    assert present(plan.steps[0].step).results_in == {
+    assert {
         Fact.of("status", task=task, status="in_progress")
-    }
+    } == present(plan.steps[0].step).results_in
     for changed in (
         "Don't " + wording,
         wording + " tomorrow",
@@ -146,7 +144,7 @@ def test_authored_operation_and_result_agree(
         wording.replace("the task", "the shot"),
         wording + " and remove the shot",
     ):
-        assert planner.plan_request(changed, state).path == ["GAP"]
+        assert ["GAP"] == planner.plan_request(changed, state).path
 
 
 PUMP = Step(
@@ -182,10 +180,10 @@ def test_equivalence_depends_on_examples_for_the_same_operation(
     assert plan.path == ["pumps/engage"] and not plan.requires_review
     for i in needed:
         fewer = replace(PUMP, phrases=PUMP.phrases[:i] + PUMP.phrases[i + 1 :])
-        assert workshop(fewer).plan_request(command, SELECTED).path == ["GAP"]
+        assert ["GAP"] == workshop(fewer).plan_request(command, SELECTED).path
     other = replace(PUMP, id="alternate", action_target=Target("pumps", "other"))
     for steps in ((PUMP, other), (other, PUMP)):
-        assert workshop(*steps).plan_request(command, SELECTED).path == ["GAP"]
+        assert ["GAP"] == workshop(*steps).plan_request(command, SELECTED).path
 
 
 @pytest.mark.parametrize(
@@ -208,7 +206,7 @@ def test_equivalence_depends_on_examples_for_the_same_operation(
 )
 def test_incomplete_or_incompatible_evidence(text: str) -> None:
     """Withhold matches when the evidence is incomplete or contradictory."""
-    assert workshop(PUMP).plan_request(text, SELECTED).path == ["GAP"]
+    assert ["GAP"] == workshop(PUMP).plan_request(text, SELECTED).path
 
 
 def test_reject_multiple_changes_and_mismatched_owners() -> None:
@@ -216,7 +214,7 @@ def test_reject_multiple_changes_and_mismatched_owners() -> None:
     wrong = frozenset({Fact.of("mode", pump="P8", mode="active")})
     for changes in (wrong, PUMP.results_in | wrong):
         planner = workshop(replace(PUMP, results_in=changes))
-        assert planner.plan_request("make the pump active", SELECTED).path == ["GAP"]
+        assert ["GAP"] == planner.plan_request("make the pump active", SELECTED).path
 
 
 @pytest.mark.parametrize(
@@ -237,4 +235,4 @@ def test_mentioning_a_result_is_not_evidence_for_a_command(example: str) -> None
     altered = replace(PUMP, phrases=(*PUMP.phrases[:2], example))
     planner = workshop(altered)
     for text in ("make the pump active", "move the pump into flow"):
-        assert planner.plan_request(text, SELECTED).path == ["GAP"]
+        assert ["GAP"] == planner.plan_request(text, SELECTED).path

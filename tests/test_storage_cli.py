@@ -40,8 +40,8 @@ def test_plugin() -> None:
         storage_main(["studio", "--help"], providers)
     assert not calls
     args = ["studio", "--profile", "local", "jobs", "inspect", "--job", "R-1234", "--json"]
-    assert storage_main(args, providers) == 9
-    assert calls == [("local", "R-1234", True)]
+    assert 9 == storage_main(args, providers)
+    assert [("local", "R-1234", True)] == calls
 
 
 def test_storage(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -58,7 +58,7 @@ def test_storage(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert present(store.load(key)).token == token
     for action in ("inspect", "stats", "validate", "export"):
         extra = [] if action == "stats" else ["--plan", "P"]
-        assert main(["storage", action, path, *extra]) == 0
+        assert 0 == main(["storage", action, path, *extra])
     output = capsys.readouterr().out
     assert "secret" not in output and "redacted" in output
     assert present(store.load(key)).token == token
@@ -84,8 +84,8 @@ def test_plugin_boundaries(monkeypatch: pytest.MonkeyPatch) -> None:
             SimpleNamespace(name="first", load=lambda: register),
         ],
     )
-    assert storage_main(["second", "--profile", "local"], {"second": register}) == 0
-    assert storage_main(["first", "--profile", "local"]) == 0
+    assert 0 == storage_main(["second", "--profile", "local"], {"second": register})
+    assert 0 == storage_main(["first", "--profile", "local"])
     with pytest.raises(SystemExit):
         storage_main(["first"], {"first": register})
     with pytest.raises(SystemExit):
@@ -105,7 +105,7 @@ def test_scoped_desktop_inspection(tmp_path: Path, capsys: pytest.CaptureFixture
     other = record(durable_book(store, FakeDriver()).propose("open project")["plan"])["id"]
     for offset, expected in enumerate((desktop, other)):
         assert (
-            storage_main(
+            0 == storage_main(
                 [
                     "inspect",
                     str(path),
@@ -119,7 +119,6 @@ def test_scoped_desktop_inspection(tmp_path: Path, capsys: pytest.CaptureFixture
                     str(offset),
                 ]
             )
-            == 0
         )
         assert json.loads(capsys.readouterr().out)["id"] == expected
 

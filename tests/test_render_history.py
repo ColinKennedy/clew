@@ -78,27 +78,27 @@ def test_return_to_setup_after_submission_and_a_detour(collapsed: frozenset[str]
     tools = PlanTools(Session(planner, PlanTracker(host), FakeGapFiller(host), views=host))
     tools.propose_plan("Render sh0030 and open sh0090")
     completed = record(tools.approve_plan()["plan"])
-    assert completed["status"] == "done"
-    assert host.state.selection == {"shot": "sh0090"}
-    assert host.jobs == ["queued"]
+    assert "done" == completed["status"]
+    assert {"shot": "sh0090"} == host.state.selection
+    assert ["queued"] == host.jobs
     host.jobs[0] = "finished"
     host.state = replace(host.state, placed={"render": "shots"}, collapsed=frozenset({"render"}))
 
     for _ in range(2):
         restored = tools.call("restore_plan_view", {"step": 3})
-        assert restored["result"] == {"restored": 3}
+        assert {"restored": 3} == restored["result"]
         assert restored["plan"] == completed
-        assert host.state.selection == {
+        assert {
             "shot": "sh0030",
             "version": "v004",
             "preset": "final",
             "frames": "1001-1050",
-        }
-        assert host.state.placed == {"render": "versions"}
+        } == host.state.selection
+        assert {"render": "versions"} == host.state.placed
         assert host.state.collapsed == collapsed - {"render"}
-        assert host.jobs == ["finished"]
+        assert ["finished"] == host.jobs
         assert [step.id for step in host.executed] == [step.id for step in steps]
 
     retry = tools.call("continue_at_step", {"step": 4})
-    assert record(retry["plan"])["question"]["kind"] == "confirm_repeat"
-    assert host.jobs == ["finished"]
+    assert "confirm_repeat" == record(retry["plan"])["question"]["kind"]
+    assert ["finished"] == host.jobs

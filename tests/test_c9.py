@@ -61,17 +61,17 @@ def test_weight_grid_covers_the_simplex_and_keeps_the_total() -> None:
     """Cover the weight combinations without changing the overall total."""
     base = RankingConfig()
     grid = weight_grid(base, ["keyword", "meaning", "ui"], step=0.25)
-    assert len(grid) == 15  # compositions of 4 units over 3 factors
-    assert len({tuple(sorted(c.weights.__dict__.items())) for c in grid}) == 15
+    assert 15 == len(grid)  # compositions of 4 units over 3 factors
+    assert 15 == len({tuple(sorted(c.weights.__dict__.items())) for c in grid})
     total = base.weights.keyword + base.weights.meaning + base.weights.ui
     for config in grid:
         w = config.weights
         assert w.keyword + w.meaning + w.ui == pytest.approx(total)
         assert (w.followed, w.judge) == (base.weights.followed, base.weights.judge)
     assert any(c.weights.keyword == pytest.approx(total) and c.weights.ui == 0 for c in grid)
-    assert len(weight_grid(base, step=0.25)) == 35  # default: four fused factors
-    assert len(weight_grid(base, ["ui"])) == 1
-    assert len(weight_grid(base, ["keyword", "ui"], step=0.5)) == 3
+    assert 35 == len(weight_grid(base, step=0.25))  # default: four fused factors
+    assert 1 == len(weight_grid(base, ["ui"]))
+    assert 3 == len(weight_grid(base, ["keyword", "ui"], step=0.5))
 
 
 @pytest.mark.parametrize(
@@ -91,12 +91,12 @@ def test_labels_are_recorded_on_results_and_cached_traces(
     [row] = evaluate(load_cases(cases_file), planner, label=label)
     assert row["label"] == label and row["cache"]
     [tagged] = evaluate(load_cases(cases_file), planner, label=label, tag="2026-12-22")
-    assert tagged["label"] == {**label, "tag": "2026-12-22"}
+    assert {**label, "tag": "2026-12-22"} == tagged["label"]
     assert "tag" not in label
     assert "label" not in evaluate(load_cases(cases_file), planner)[0]
-    assert label_name(label) == "fake:small"
-    assert label_name({"model": "m", "region": "eu"}) == "m:eu"
-    assert label_name(None) == "unlabeled"
+    assert "fake:small" == label_name(label)
+    assert "m:eu" == label_name({"model": "m", "region": "eu"})
+    assert "unlabeled" == label_name(None)
 
 
 @pytest.mark.parametrize("mode", list(Guidance), ids=str)
@@ -212,7 +212,7 @@ def test_cli_grades_a_saved_record(planner: Planner, cases_file: Path, tmp_path:
         "--output",
         str(target),
     ]
-    assert main(args) == 0
+    assert 0 == main(args)
     [row] = json.loads(target.read_text(encoding="utf-8"))
     assert row["grade"]["passed"]
 
@@ -254,9 +254,9 @@ def test_cli_evaluate_label_and_grid_sweep(
             "v0.2.1",
         ]
     )
-    assert code == 0
+    assert 0 == code
     data = json.loads(results.read_text(encoding="utf-8"))
-    assert data[0]["label"] == {"agent": "fake", "model": "small", "tag": "v0.2.1"}
+    assert {"agent": "fake", "model": "small", "tag": "v0.2.1"} == data[0]["label"]
     # A second model's results join the same file, as a host would merge them.
     other = [{**row, "label": {"agent": "fake", "model": "large"}} for row in data]
     results.write_text(json.dumps(data + other), encoding="utf-8")
@@ -278,15 +278,15 @@ def test_cli_evaluate_label_and_grid_sweep(
             str(chart),
         ]
     )
-    assert code == 0
+    assert 0 == code
     rows = json.loads(report.read_text(encoding="utf-8"))
-    assert {row["model"] for row in rows} == {"fake:small:v0.2.1", "fake:large"}
+    assert {"fake:small:v0.2.1", "fake:large"} == {row["model"] for row in rows}
     per_model = len(rows) // 2
     assert 3 <= per_model <= 4  # the 3 grid points plus the base config unless it is one of them
     assert chart.is_file()  # matplotlib is in the dev group: the model x weights heatmap
-    assert main(["sweep", str(results), "--output", str(report)]) == 2
+    assert 2 == main(["sweep", str(results), "--output", str(report)])
     assert "give ranking config files" in capsys.readouterr().err
-    assert main(["sweep", str(results), "--grid", "0.3", "--output", str(report)]) == 2
+    assert 2 == main(["sweep", str(results), "--grid", "0.3", "--output", str(report)])
 
 
 @pytest.fixture
@@ -304,7 +304,7 @@ def test_without_matplotlib_json_is_written_and_a_hint_is_printed(
     index = planner.index.save(tmp_path / "index")
     results, report, chart = tmp_path / "r.json", tmp_path / "s.json", tmp_path / "c.png"
     assert (
-        main(
+        0 == main(
             [
                 "evaluate",
                 str(cases_file),
@@ -317,13 +317,11 @@ def test_without_matplotlib_json_is_written_and_a_hint_is_printed(
                 str(chart),
             ]
         )
-        == 0
     )
     assert (
-        main(
+        0 == main(
             ["sweep", str(results), "--grid", "0.5", "--output", str(report), "--chart", str(chart)]
         )
-        == 0
     )
     assert results.is_file() and report.is_file() and not chart.exists()
     err = capsys.readouterr().err
@@ -331,7 +329,7 @@ def test_without_matplotlib_json_is_written_and_a_hint_is_printed(
     with pytest.raises(PlottingUnavailable):
         plot(report, chart)
     assert try_plot(report, chart) is False
-    assert main(["plot", str(report), "--output", str(chart)]) == 2
+    assert 2 == main(["plot", str(report), "--output", str(chart)])
     assert "clewkit[ci]" in capsys.readouterr().err
 
 

@@ -40,9 +40,9 @@ def test_tables_have_a_column_per_model_and_skip_failed_attempts() -> None:
     )
     tables = {part.splitlines()[0]: part.splitlines() for part in text.split("### ")[1:]}
 
-    assert tables["Attempts passed"][2] == "| Route | haiku | opus |"
-    assert tables["Attempts passed"][4] == "| Full session, A2UI JSON | 2 / 3 | 0 / 1 |"
-    assert tables["Total wait, all four turns"][4] == "| Full session, A2UI JSON | 6.0 s | - |"
-    assert tables["List turn: chat control returns"][4] == "| Full session, A2UI JSON | 3.0 s | - |"
+    assert "| Route | haiku | opus |" == tables["Attempts passed"][2]
+    assert "| Full session, A2UI JSON | 2 / 3 | 0 / 1 |" == tables["Attempts passed"][4]
+    assert "| Full session, A2UI JSON | 6.0 s | - |" == tables["Total wait, all four turns"][4]
+    assert "| Full session, A2UI JSON | 3.0 s | - |" == tables["List turn: chat control returns"][4]
     selection_tokens = tables["Total tokens, the three selections"]
-    assert selection_tokens[4] == "| Full session, A2UI JSON | 1,500 | - |"
+    assert "| Full session, A2UI JSON | 1,500 | - |" == selection_tokens[4]

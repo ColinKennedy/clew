@@ -65,16 +65,16 @@ def experiment(
 
 def test_outcome_coverage() -> None:
     """Preserve the measured mix of rewrite, selection and review cases."""
-    assert len({r["case"] for r in CASES}) == 72
-    assert Counter(
-        (r["case"].startswith("rewrite-"), "selection" in r, r["review"]) for r in CASES
-    ) == {
+    assert 72 == len({r["case"] for r in CASES})
+    assert {
         (True, True, False): 37,
         (True, True, True): 2,
         (True, False, False): 17,
         (False, True, False): 13,
         (False, True, True): 3,
-    }
+    } == Counter(
+        (r["case"].startswith("rewrite-"), "selection" in r, r["review"]) for r in CASES
+    )
 
 
 def replay(
@@ -111,7 +111,7 @@ def replay(
     assert driver.observe() == observed and not actions
     assert ui.data.snapshot() == before and ui.jobs.jobs() == jobs
     if "selection" not in case:
-        assert proposal.plan.path == ["GAP"]
+        assert ["GAP"] == proposal.plan.path
         return
     assert not proposal.plan.gaps and not proposal.unbound
     session.approve()

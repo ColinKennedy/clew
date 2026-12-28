@@ -92,10 +92,10 @@ def test_two_clients_cannot_approve_one_repeat_twice() -> None:
     driver = Host()
     tools = tools_for(driver)
     tools.propose_plan("send")
-    assert tools.approve_plan()["status"] == "done"
+    assert "done" == tools.approve_plan()["status"]
     repeat = tools.continue_at_step(1)
-    assert repeat["question_kind"] == "confirm_repeat"
-    assert records(repeat["issues"])[0]["target"]["source"] == "app.Render"
+    assert "confirm_repeat" == repeat["question_kind"]
+    assert "app.Render" == records(repeat["issues"])[0]["target"]["source"]
     assert tools.show_plan()["question_id"] == repeat["question_id"]
     with pytest.raises(ToolFailure):
         tools.answer_plan(True)
@@ -113,8 +113,8 @@ def test_two_clients_cannot_approve_one_repeat_twice() -> None:
             return "stale"
 
     with ThreadPoolExecutor(max_workers=2) as pool:
-        assert sorted(pool.map(answer, range(2))) == ["done", "stale"]
-    assert len(driver.calls) == 2
+        assert ["done", "stale"] == sorted(pool.map(answer, range(2)))
+    assert 2 == len(driver.calls)
 
 
 @pytest.mark.parametrize("fault", ["before", "during", "after"])
@@ -171,13 +171,13 @@ def test_generated_id_is_verified_then_bound_without_redispatch() -> None:
     with pytest.raises(ToolFailure):
         tools.set_slots({"job": "42"})
     error = tools.approve_plan()
-    assert records(error["issues"])[0]["code"] == "result_unverified"
-    assert records(error["issues"])[0]["target"] == {
+    assert "result_unverified" == records(error["issues"])[0]["code"]
+    assert {
         "widget": "render",
         "element": "send[sh0030]",
         "source": "qml:src/Render.qml#render",
-    }
-    assert len(driver.calls) == 1
+    } == records(error["issues"])[0]["target"]
+    assert 1 == len(driver.calls)
     receipt = StepReceipt(
         present(driver.calls[0].attempt_id),
         {"shot": "sh0030"},
@@ -199,14 +199,14 @@ def test_generated_id_is_verified_then_bound_without_redispatch() -> None:
     driver.receipt = receipt
     result = tools.recheck_plan()
     assert result["issues"] == [] and record(result["bindings"])["job"] == "42"
-    assert records(result["events"])[0]["reason"] == "result_reused"
-    assert len(driver.calls) == 1
+    assert "result_reused" == records(result["events"])[0]["reason"]
+    assert 1 == len(driver.calls)
     with pytest.raises(ToolFailure):
         tools.answer_plan(True, question)
-    assert records(tools.show_plan()["steps"])[1]["look_target"] == "monitor/row[42]"
+    assert "monitor/row[42]" == records(tools.show_plan()["steps"])[1]["look_target"]
     tools.advance_plan()
     tools.continue_at_step(1)
-    assert sum(s.id == "submit" for s in driver.calls) == 1
+    assert 1 == sum(s.id == "submit" for s in driver.calls)
 
 
 def test_mcp_repeat_roundtrip() -> None:
@@ -229,7 +229,7 @@ def test_mcp_repeat_roundtrip() -> None:
         await server.call_tool("answer_plan", {"question_id": question, "yes": False})
 
     asyncio.run(exercise())
-    assert len(driver.calls) == 1
+    assert 1 == len(driver.calls)
 
 
 def test_manual_submission_waits_for_the_right_receipt_without_a_second_click() -> None:
@@ -240,8 +240,8 @@ def test_manual_submission_waits_for_the_right_receipt_without_a_second_click() 
     tools.propose_plan("send", {"shot": "sh0030"})
     result = tools.approve_plan(run_through=True)
     (issue,) = records(result["issues"])
-    assert issue["code"] == "waiting"
-    assert tools.advance_plan()["issues"] == [issue]
+    assert "waiting" == issue["code"]
+    assert [issue] == tools.advance_plan()["issues"]
     assert not driver.calls
     driver.receipt = StepReceipt(
         issue["attempt_id"],
@@ -249,7 +249,7 @@ def test_manual_submission_waits_for_the_right_receipt_without_a_second_click() 
         frozenset({Fact.of("created", job="42")}),
         {"job": "42"},
     )
-    assert record(tools.recheck_plan()["bindings"])["job"] == "42"
+    assert "42" == record(tools.recheck_plan()["bindings"])["job"]
     assert not driver.calls
     tools.advance_plan()
     assert all(s.id != "submit" for s in driver.calls)
@@ -271,13 +271,13 @@ def test_manual_repeat_requires_a_new_result_transition_or_receipt() -> None:
     tools = tools_for(driver, (step,))
     tools.propose_plan("save")
     first = tools.approve_plan(run_through=True)
-    assert records(first["issues"])[0]["code"] == "waiting"
+    assert "waiting" == records(first["issues"])[0]["code"]
     driver.user(add=[ready])
-    assert tools.recheck_plan()["status"] == "done"
+    assert "done" == tools.recheck_plan()["status"]
     warning = tools.continue_at_step(1)
-    assert warning["question_kind"] == "confirm_repeat"
+    assert "confirm_repeat" == warning["question_kind"]
     question = warning["question_id"]
     assert isinstance(question, str)
     tools.answer_plan(True, question)
-    assert records(tools.recheck_plan()["issues"])[0]["code"] == "waiting"
+    assert "waiting" == records(tools.recheck_plan()["issues"])[0]["code"]
     assert not driver.executed

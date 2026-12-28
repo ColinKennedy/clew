@@ -77,31 +77,31 @@ def found(index: PhraseIndex, request: str) -> list[tuple[str, dict[str, str]]] 
 )
 def test_spacing_particles_and_politeness(index: PhraseIndex, request_text: str) -> None:
     """Recognize Korean requests across spacing, particle and politeness variants."""
-    assert found(index, request_text) == [("play", {})]
+    assert [("play", {})] == found(index, request_text)
 
 
 @pytest.mark.parametrize("request_text", ["sh0060 열어줘", "sh0060을 열어줘", "sh0060 샷을 띄워줘"])
 def test_an_id_is_captured_without_its_particle(index: PhraseIndex, request_text: str) -> None:
     """Keep Korean particles out of captured record identifiers."""
-    assert found(index, request_text) == [("open-shot", {"shot": "sh0060"})]
+    assert [("open-shot", {"shot": "sh0060"})] == found(index, request_text)
 
 
 @pytest.mark.parametrize("request_text", ["이 버전 승인됐나요?", "이 버전 승인됐는지 확인해줘"])
 def test_question_endings(index: PhraseIndex, request_text: str) -> None:
     """Recognize Korean question endings as requests for information."""
-    assert found(index, request_text) == [("read-status", {})]
+    assert [("read-status", {})] == found(index, request_text)
 
 
 def test_joined_commands_keep_their_order(index: PhraseIndex) -> None:
     """Preserve execution order when Korean commands are joined."""
-    assert found(index, "sh0060 열고 최신 버전 재생해줘") == [
+    assert [
         ("open-shot", {"shot": "sh0060"}),
         ("play", {}),
-    ]
-    assert found(index, "조명에 대해 노트 남기고 최신 버전 재생해줘") == [
+    ] == found(index, "sh0060 열고 최신 버전 재생해줘")
+    assert [
         ("write-note", {"body": "조명"}),
         ("play", {}),
-    ]
+    ] == found(index, "조명에 대해 노트 남기고 최신 버전 재생해줘")
 
 
 @pytest.mark.parametrize(
@@ -126,7 +126,7 @@ def test_an_unexplained_word_leaves_the_request_unmatched(
 
 def test_english_still_matches(index: PhraseIndex) -> None:
     """Preserve English matching alongside Korean language support."""
-    assert found(index, "open shot sh0060") == [("open-shot", {"shot": "sh0060"})]
+    assert [("open-shot", {"shot": "sh0060"})] == found(index, "open shot sh0060")
 
 
 def test_unknown_language_and_slot_are_errors() -> None:

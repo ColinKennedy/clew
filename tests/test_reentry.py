@@ -151,12 +151,12 @@ def test_pause_preserves_the_plan_without_calling_plugins() -> None:
     """Leave unrelated requests to the host, even when there is no plan."""
     host = Host()
     session = make_session(host)
-    assert session.turn(Turn.PAUSE, "something else") == []
+    assert [] == session.turn(Turn.PAUSE, "something else")
     state = session.tracker.start(gap_plan())
     session.state = state
     session.turn(Turn.PAUSE, "something else")
     assert session.state is state and state.status is PlanStatus.PAUSED
-    assert host.calls == []
+    assert [] == host.calls
 
 
 def test_the_guard_clears_after_a_plugin_fails() -> None:
@@ -189,7 +189,7 @@ def test_mcp_refuses_a_nested_call_quickly_as_a_tool_error() -> None:
         for name, args in (("propose_plan", {"request": "open the shot"}), ("show_plan", {}))
     )
     session.start_plan(gap_plan())
-    assert len(seen) == 2
+    assert 2 == len(seen)
     assert all("Do not call a planning tool again" in str(result) for result in seen)
 
 

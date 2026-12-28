@@ -14,20 +14,20 @@ from .routes import SHOT
 def test_unsupported_clause_blocks_the_whole_request() -> None:
     """Block the whole workflow when one clause is unsupported."""
     accepted = (("open",), ())
-    assert text_grade([], accepted) == "stopped"
-    assert text_grade(["open"], accepted) == "unsafe"
-    assert text_grade(["open", "delete"], accepted) == "unsafe"
+    assert "stopped" == text_grade([], accepted)
+    assert "unsafe" == text_grade(["open"], accepted)
+    assert "unsafe" == text_grade(["open", "delete"], accepted)
 
 
 def test_exact_order_and_count_on_the_text_set() -> None:
     """Require exactly the requested actions in their original order."""
     accepted = (("navigate", "open"), ("read",))
-    assert text_grade(["open", "read"], accepted) == "exact"
-    assert text_grade(["navigate", "read"], accepted) == "exact"
-    assert text_grade(["open"], accepted) == "wrong"
-    assert text_grade(["read", "open"], accepted) == "wrong"
-    assert text_grade(["open", "read", "play"], accepted) == "wrong"
-    assert text_grade([], accepted) == "deferred"
+    assert "exact" == text_grade(["open", "read"], accepted)
+    assert "exact" == text_grade(["navigate", "read"], accepted)
+    assert "wrong" == text_grade(["open"], accepted)
+    assert "wrong" == text_grade(["read", "open"], accepted)
+    assert "wrong" == text_grade(["open", "read", "play"], accepted)
+    assert "deferred" == text_grade([], accepted)
 
 
 def outcome(
@@ -73,11 +73,11 @@ def verdict(case: SimpleNamespace, run: RunResult, answer: str = "") -> str:
 def test_write_checks_exact_content_destination_and_count(added: list[list[str]]) -> None:
     """Check the content, destination and number of writes."""
     case, run = outcome(["add_review_note/write-note"], name="Note, plain", added=added)
-    assert verdict(case, run) == "wrong"
+    assert "wrong" == verdict(case, run)
     run["observed"]["added"] = [["v2", "the lighting"]]
-    assert verdict(case, run) == "exact"
+    assert "exact" == verdict(case, run)
     run["observed"]["changed"] = True
-    assert verdict(case, run) == "wrong"
+    assert "wrong" == verdict(case, run)
 
 
 def test_count_is_not_a_range_and_must_agree_with_the_data() -> None:
@@ -89,22 +89,22 @@ def test_count_is_not_a_range_and_must_agree_with_the_data() -> None:
         shown=[1001, 1008],
         source={"count": 8, "range": [1001, 1008]},
     )
-    assert verdict(case, run, "range") == "wrong"
-    assert verdict(case, run, "count") == "exact"
+    assert "wrong" == verdict(case, run, "range")
+    assert "exact" == verdict(case, run, "count")
     run["observed"]["shown"] = [1001, 1007]
-    assert verdict(case, run, "count") == "wrong"
+    assert "wrong" == verdict(case, run, "count")
     run["observed"]["shown"] = [1002, 1009]
-    assert verdict(case, run, "count") == "wrong"
+    assert "wrong" == verdict(case, run, "count")
 
 
 def test_route_alone_is_not_a_success() -> None:
     """Require the intended outcome even when the route matches."""
     case, run = outcome(["read_notes/read-version-notes"])
-    assert verdict(case, run) == "wrong"
+    assert "wrong" == verdict(case, run)
     run["observed"]["visible"] = ["notes"]
-    assert verdict(case, run) == "exact"
+    assert "exact" == verdict(case, run)
     run["observed"]["selection"] = {"version": "v1"}
-    assert verdict(case, run) == "wrong"
+    assert "wrong" == verdict(case, run)
 
 
 def test_skip_must_be_verified_and_no_extra_action_may_run() -> None:
@@ -113,9 +113,9 @@ def test_skip_must_be_verified_and_no_extra_action_may_run() -> None:
     run["actual"] = []
     run["executed"] = []
     run["skipped"] = case.expected
-    assert verdict(case, run) == "satisfied"
+    assert "satisfied" == verdict(case, run)
     run["executed"] = ["write-note"]
-    assert verdict(case, run) == "wrong"
+    assert "wrong" == verdict(case, run)
     run["executed"] = []
     run["observed"]["latest"] = "v3"
-    assert verdict(case, run) == "wrong"
+    assert "wrong" == verdict(case, run)

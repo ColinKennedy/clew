@@ -128,7 +128,7 @@ def test_production_comparison_does_not_trade_a_lost_case_for_a_gain() -> None:
         dict(rows[0], grades={"satisfied": ["all"]}),
         dict(rows[1], grades={"deferred": ["all"]}),
     ]
-    assert compare(rows, previous) == ["A"]
+    assert ["A"] == compare(rows, previous)
     with pytest.raises(ValueError, match="Different request"):
         compare(rows[::-1], previous)
     with pytest.raises(ValueError):
@@ -158,8 +158,8 @@ def test_measure_finished_actions_separately_from_new_successes_and_refusals() -
     assert times["paired_changes"] == dict(
         n=2, median_change_ms=7.5, slower_over_10_ms=0, faster_over_10_ms=0
     )
-    assert times["new"]["all_ms"]["median"] == 100
-    assert times["supported"]["all_ms"]["n"] == 4
+    assert 100 == times["new"]["all_ms"]["median"]
+    assert 4 == times["supported"]["all_ms"]["n"]
     with pytest.raises(ValueError):
         paired_timing([trial("A", "exact", "deferred")])
 
@@ -178,7 +178,7 @@ def test_both_relative_and_absolute_time_limits_apply() -> None:
             "all_ms": dict(median=31, p90=520),
         }
     }
-    assert slowdowns(local, wall) == ["match-p90", "end_to_end-median"]
+    assert ["match-p90", "end_to_end-median"] == slowdowns(local, wall)
 
 
 def test_second_comparison_requires_both_orders_and_the_same_outcome() -> None:
@@ -194,7 +194,7 @@ def test_second_comparison_requires_both_orders_and_the_same_outcome() -> None:
         wall.append(dict(row, repeat=0))
         wall.append(dict(row, repeat=1, methods=dict(reversed(list(pair.items())))))
     check_wall(cases, wall, "previous")
-    assert paired_timing(wall, "previous")["common"]["previous_ms"]["n"] == 159
+    assert 159 == paired_timing(wall, "previous")["common"]["previous_ms"]["n"]
     with pytest.raises(ValueError, match="Incomplete"):
         check_wall(cases, wall[:-1], "previous")
     with pytest.raises(ValueError, match="reversed"):
@@ -243,5 +243,5 @@ def test_different_shots_can_exercise_the_same_command() -> None:
             for i in (10, 20, 30)
         ]
     )
-    assert len(results["gains"]) == 3
-    assert results["grouped_supported"]["methods"]["all"]["gained"] == 1
+    assert 3 == len(results["gains"])
+    assert 1 == results["grouped_supported"]["methods"]["all"]["gained"]

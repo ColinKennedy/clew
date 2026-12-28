@@ -62,9 +62,9 @@ def test_duplicate_and_undo_cannot_earn_credit(spams: int) -> None:
     spam = score("sh0010", *["sh0010"] * spams)
     struggle = score("sh0020", "sh0030", "sh0010")
     cycles = score("sh0010", *["sh0020", "sh0010"] * spams)
-    assert clean["points"] == 10
+    assert 10 == clean["points"]
     assert spam["points"] == 10 - spams
-    assert struggle["points"] == 4
+    assert 4 == struggle["points"]
     assert cycles["points"] == 10 - spams * 8
     assert struggle["outcome_score"] == cycles["outcome_score"] == 1
 
@@ -84,11 +84,11 @@ def test_transport_replay_and_linked_failure_count_once() -> None:
     record["events"][:0] = [failed, failed]
     record["turns"][0]["tools"] = [{"id": "tool-1", "name": "select", "status": "failed"}]
     report = assess(record, reference_steps([STEP]), ROUTE, ROUTE, END, ["shots"])
-    assert report["points"] == 7
+    assert 7 == report["points"]
     counts = report["counts"]
     assert isinstance(counts, dict)
-    assert counts["failed"] == 1
-    assert counts["milestone"] == 1
+    assert 1 == counts["failed"]
+    assert 1 == counts["milestone"]
 
 
 def test_cue_only_click_can_be_valid_without_an_observed_change() -> None:
@@ -99,8 +99,8 @@ def test_cue_only_click_can_be_valid_without_an_observed_change() -> None:
     record = RunRecord(start=state, end=state, events=[click, click])
     route = ("preview/play",)
     report = assess(record, reference_steps([step]), route, route, None, ["preview"])
-    assert report["points"] == -1
-    assert report["counts"] == {"action": 1, "redundant": 1}
+    assert -1 == report["points"]
+    assert {"action": 1, "redundant": 1} == report["counts"]
 
 
 def test_review_after_attempts_and_only_receives_frozen_evidence() -> None:
@@ -111,21 +111,21 @@ def test_review_after_attempts_and_only_receives_frozen_evidence() -> None:
     calls = []
 
     def agent(_case: Case, hints: object) -> AgentRun:
-        assert hints == []
+        assert [] == hints
         calls.append("agent")
         return AgentRun(ROUTE, record=recorded(["sh0010"]))
 
     def judge(evidence: dict[str, object]) -> dict[str, object]:
-        assert calls[:2] == ["agent", "agent"]
+        assert ["agent", "agent"] == calls[:2]
         calls.append("judge")
-        assert set(evidence) == {"record", "reference", "actual", "expected"}
+        assert {"record", "reference", "actual", "expected"} == set(evidence)
         reference = evidence["reference"]
         assert isinstance(reference, dict)
         reference["request"] = "changed"
         return {"fulfillment": 1, "efficiency": 0.8, "reason": "Reached target", "events": [0]}
 
     rows = evaluate([case], planner, agent=agent, repeats=2, cache_steps=False, route_judge=judge)
-    assert calls == ["agent", "agent", "judge", "judge"]
+    assert ["agent", "agent", "judge", "judge"] == calls
     assert all(row["reference"]["request"] == case.request for row in rows)
     assert all(row["review"]["efficiency"] == 0.8 for row in rows)
 
@@ -171,14 +171,14 @@ def test_structured_route_review_keeps_summary_and_explanation() -> None:
         cache_steps=False,
         route_judge=lambda _evidence: next(responses),
     )
-    assert reviewed["review"] == {
+    assert {
         "fulfillment": 1,
         "efficiency": 0.8,
         "summary": summary,
         "explanation": explanation,
         "reason": f"{summary}\n\n{explanation}",
         "events": [0],
-    }
+    } == reviewed["review"]
     assert abstained["review"]["abstain"] is True
-    assert invalid["review_error"] == "expected a single-line review summary"
+    assert "expected a single-line review summary" == invalid["review_error"]
     assert invalid["assessment"]

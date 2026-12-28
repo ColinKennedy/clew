@@ -173,7 +173,7 @@ def test_tips_and_tip_only_slots_do_not_change_template(field: str) -> None:
     )
     library = Library({"tasks": Scenario("Start tasks", (GO, variant))})
     assert library.template("tasks", ("go",)) is library.template("tasks", ("variant",))
-    assert getattr(library.steps["tasks", "variant"], field) == "Hint <hint>"
+    assert "Hint <hint>" == getattr(library.steps["tasks", "variant"], field)
 
 
 def test_repeated_slot_and_distinct_slots_are_different_steps() -> None:
@@ -308,8 +308,8 @@ def test_judge_sees_each_template_once(distinct_choice: bool) -> None:
         library["variant"] = Scenario("Click Go", (variant,))
 
     def ranker(intent: str, candidates: Sequence[Sequence[Step]]) -> list[int]:
-        assert len(candidates) == 2
-        assert {run[0].results_in for run in candidates} == {frozenset(), variant.results_in}
+        assert 2 == len(candidates)
+        assert {frozenset(), variant.results_in} == {run[0].results_in for run in candidates}
         return list(range(len(candidates)))
 
     reasoner = FakeReasoner(ranker=ranker)
@@ -337,7 +337,7 @@ def test_duplicate_templates_share_retrieval_slots() -> None:
     rows = result.trace["expansions"][0]["candidates"]
     assert {row["scenario"] for row in rows if "scenario" in row} == set(scenarios)
     copies = {row["template_group"] for row in rows if row.get("scenario", "").startswith("copy-")}
-    assert len(copies) == 1
+    assert 1 == len(copies)
     variant = next(row["template_group"] for row in rows if row.get("scenario") == "variant")
     assert variant not in copies
 
@@ -362,6 +362,6 @@ def test_retrieval_keeps_the_occurrence_that_continues_the_current_route() -> No
     config = RankingConfig(use_meaning=False, min_keyword=0.01, retrieve_top_k=1)
     planner = Planner(scenarios, SearchIndex.build(scenarios), config)
 
-    assert planner.plan(["click go"], ObservedState()).path == ["copy-0/go"]
+    assert ["copy-0/go"] == planner.plan(["click go"], ObservedState()).path
     continued = planner.plan(["click go"], ObservedState(), previous=("copy-4", "prepare"))
-    assert continued.path == ["copy-4/go"]
+    assert ["copy-4/go"] == continued.path

@@ -87,7 +87,7 @@ def test_missing_values_can_be_bound_after_restart(review: Review) -> None:
     assert present(worker.proposal).unbound == initial.unbound
     worker.bind({"shot": "sh0099", "project": "ORBIT"})
     restored = review()
-    assert present(restored.proposal).bindings["shot"] == "sh0099"
+    assert "sh0099" == present(restored.proposal).bindings["shot"]
     assert "shot" not in present(restored.proposal).unbound
     assert not fake_driver(restored).executed
     restored.approve()
@@ -101,7 +101,7 @@ def test_example_and_explicit_values_stay_distinct_after_revision(review: Review
     changed = review().revise([len(first.plan.steps) - 1], note="no")
     restored = review().proposal
     assert present(restored).revision == changed.revision == 1
-    assert present(restored).bindings["shot"] == "sh0099"
+    assert "sh0099" == present(restored).bindings["shot"]
     assert "shot" not in present(restored).defaults
     assert "project" in present(restored).defaults
     assert present(restored).plan.rejections == changed.plan.rejections
@@ -135,12 +135,12 @@ def test_discard_revision_recovers_parent_progress(store: SQLitePlanStore | Back
     tools.approve_plan(run_through=False)
     tools.advance_plan()
     parent = record(tools.show_plan()["plan"])
-    assert parent["current_step"] == 2
+    assert 2 == parent["current_step"]
     tools.revise_plan([])
     assert reopen().session.proposal
     reopen().discard_plan()
     resumed = record(reopen().show_plan()["plan"])
-    assert resumed["status"] == "paused"
+    assert "paused" == resumed["status"]
     assert resumed["revision"] == parent["revision"]
     assert resumed["steps"][0]["id"] == parent["steps"][0]["id"]
     assert resumed["steps"][0]["progress"] == parent["steps"][0]["progress"]
@@ -192,13 +192,13 @@ def test_repair_keeps_original_occurrences(store: SQLitePlanStore | Backend) -> 
     before.turn(Turn.PAUSE)
     worker = reopen()
     worker.turn(Turn.RESUME)
-    assert present(worker.state).path[:2] == ["chain/sa", "chain/sa"]
+    assert ["chain/sa", "chain/sa"] == present(worker.state).path[:2]
     assert not fake_driver(worker).executed
     restored = reopen()
     assert present(restored.state).steps[2].planned.occurrence_id == next_id
     restored.advance()
     restored.advance()
-    assert [s.id for s in fake_driver(restored).executed] == ["sa", "sb"]
+    assert ["sa", "sb"] == [s.id for s in fake_driver(restored).executed]
 
 
 def test_jump_after_pause_fills_only_missing_prerequisite(
@@ -210,9 +210,9 @@ def test_jump_after_pause_fills_only_missing_prerequisite(
     before.turn(Turn.PAUSE)
     worker = fresh(store).session
     worker.jump_to(3)
-    assert [call[0] for call in fake_filler(worker).calls] == [frozenset({Fact.of("c")})]
-    assert [s.id for s in fake_driver(worker).executed] == ["sd"]
-    assert present(fresh(store).session.state).status == "done"
+    assert [frozenset({Fact.of("c")})] == [call[0] for call in fake_filler(worker).calls]
+    assert ["sd"] == [s.id for s in fake_driver(worker).executed]
+    assert "done" == present(fresh(store).session.state).status
 
 
 class SavedViews:
@@ -263,7 +263,7 @@ def test_previous_view_respects_current_pin(store: SQLitePlanStore | Backend) ->
     worker = fresh(store, views=restored, host_state=restored)
     with pytest.raises(ToolFailure, match="pinned"):
         worker.restore_plan_view(0)
-    assert restored.current == "start"
+    assert "start" == restored.current
     restored.pinned = False
     worker.restore_plan_view(0)
     assert restored.current_view() == original.current
@@ -291,7 +291,7 @@ def test_preview_survives_reopen_without_running_step(store: SQLitePlanStore | B
     tools.configure_auto_run(0)
     tools.session.propose("open project")
     tools.view_plan_step(1)
-    assert original.current == "preview open"
+    assert "preview open" == original.current
     views = SavedViews()
     worker = reopen(views)
     worker.restore_step_view(1)
@@ -304,7 +304,7 @@ def repeat_decision(store: SQLitePlanStore | Backend) -> tuple[str, str]:
     session = fresh(store, driver).session
     session.start_plan(plan(SUBMIT), {"shot": "sh10"})
     session.jump_to(0)
-    assert len(driver.executed) == 1
+    assert 1 == len(driver.executed)
     return present(present(session.state).question_id), present(driver.executed[0].attempt_id)
 
 
@@ -329,7 +329,7 @@ def test_receipt_arriving_while_closed_prevents_repeat(store: SQLitePlanStore | 
     worker.answer(True, question_id=question)
     assert not service.executed
     persisted = fresh(store, Jobs()).session.state
-    assert present(persisted).status == "done"
+    assert "done" == present(persisted).status
     assert present(persisted).attempts[0]["id"] == attempt
 
 
@@ -344,9 +344,9 @@ def test_wrong_job_or_failure_never_releases_wait(
     initial.start_plan(plan(Step("inspect", requires=frozenset({SAVED}))))
     worker = fresh(store).session
     worker.reconcile(ObservedState(facts=frozenset({event})))
-    assert present(fresh(store).session.state).status == "waiting"
+    assert "waiting" == present(fresh(store).session.state).status
     worker.reconcile(ObservedState(facts=frozenset({SAVED})))
-    assert present(present(fresh(store).session.state).question).kind == "resume_offer"
+    assert "resume_offer" == present(present(fresh(store).session.state).question).kind
     assert not fake_driver(worker).executed
 
 
@@ -403,9 +403,9 @@ def test_mcp_reconnect_reads_current_progress_without_replaying_events(
     another.approve_plan(run_through=False)
     another.advance_plan()
     saved = present(store.load(CHAT)).token
-    assert asyncio.run(snapshot())["current_step"] == 2
+    assert 2 == asyncio.run(snapshot())["current_step"]
     assert present(store.load(CHAT)).token == saved
-    assert len(service.executed) == 1
+    assert 1 == len(service.executed)
 
 
 def test_mcp_resubscribe_after_missing_a_change(store: SQLitePlanStore | Backend) -> None:
@@ -443,4 +443,4 @@ def test_mcp_resubscribe_after_missing_a_change(store: SQLitePlanStore | Backend
             assert latest[pid] != current[pid] == writer.versions()[pid]
 
     asyncio.run(reconnect())
-    assert len(service.executed) == 1
+    assert 1 == len(service.executed)

@@ -124,7 +124,7 @@ def test_unusual_word_order_keeps_playback(planners: PlannerFactory, request_tex
     """Recognize playback even when the request uses unusual word order."""
     state = initial({"screen": "screen-35"})
     plan = planners("HybridPlanner", UnexpectedAI()).plan_request(request_text, state)
-    assert plan.path == ["play_version/play-preview"]
+    assert ["play_version/play-preview"] == plan.path
 
 
 @pytest.mark.parametrize("shot", ["sh0010", "sh0100", "sh0050"])
@@ -134,7 +134,7 @@ def test_do_not_read_another_shots_frames(planners: PlannerFactory, shot: str) -
     plan = planners("HybridPlanner", UnexpectedAI()).plan_request(
         f"read frame range of {shot}", state
     )
-    assert plan.path == ["GAP"]
+    assert ["GAP"] == plan.path
 
 
 class SplitRecorder:
@@ -170,7 +170,7 @@ def test_filter_preserves_every_successful_fallback(planners: PlannerFactory) ->
                 assert row["classic_splits"] == "1" and model.requests == [case["request"]]
             elif row["classic_splits"] == "1":
                 assert row["classic_outcome"] not in ("exact", "satisfied"), row["case"]
-                assert plan.path == ["GAP"]
+                assert ["GAP"] == plan.path
     assert seen == REPLAY.keys()
 
 
@@ -209,6 +209,6 @@ def test_only_offer_an_approximate_second_step_for_review(
         if verb == "delete":
             assert plan.path == ["GAP"] and not model.batches
         else:
-            assert plan.path == ["open_shot/pick-shot", "review_version/open-latest"]
+            assert ["open_shot/pick-shot", "review_version/open-latest"] == plan.path
             assert plan.requires_review and len(model.batches) == 1
     assert not model.requests

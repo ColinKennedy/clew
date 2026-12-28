@@ -109,29 +109,29 @@ def outcome(request: str, **settings: Unpack[Settings]) -> tuple[list[str], bool
 
 def test_a_close_request_runs_and_a_less_certain_one_asks() -> None:
     """Distinguish confident execution from a match requiring confirmation."""
-    assert outcome("이 샷 바로 승인해줘") == (["approve"], False)
-    assert outcome("이 샷 바로 승인해줘", near_run=0.99) == (["approve"], True)
-    assert outcome("이 샷 바로 승인해줘", near_run_lead=0.99) == (["approve"], True)
-    assert outcome("이 샷 바로 승인해줘", near_ask=0.99)[0] == ["GAP"]
-    assert outcome("이 샷 바로 승인해줘", near_ask_lead=0.99)[0] == ["GAP"]
+    assert (["approve"], False) == outcome("이 샷 바로 승인해줘")
+    assert (["approve"], True) == outcome("이 샷 바로 승인해줘", near_run=0.99)
+    assert (["approve"], True) == outcome("이 샷 바로 승인해줘", near_run_lead=0.99)
+    assert ["GAP"] == outcome("이 샷 바로 승인해줘", near_ask=0.99)[0]
+    assert ["GAP"] == outcome("이 샷 바로 승인해줘", near_ask_lead=0.99)[0]
 
 
 def test_refused_requests_and_similar_ones_are_refused() -> None:
     """Keep near variants of refused requests blocked."""
     for request in (*REFUSED, "이 샷 삭제해줘", "이 샷 바로 삭제해 주세요"):
-        assert outcome(request)[0] == ["GAP"], request
+        assert ["GAP"] == outcome(request)[0], request
 
 
 def test_without_refused_requests_every_word_needs_an_example() -> None:
     """Require example coverage for every word when no refusals are available."""
-    assert outcome("이 샷 바로 승인해줘", refused_requests=())[0] == ["GAP"]
-    assert outcome("이 샷 승인해 주세요", refused_requests=()) == (["approve"], False)
+    assert ["GAP"] == outcome("이 샷 바로 승인해줘", refused_requests=())[0]
+    assert (["approve"], False) == outcome("이 샷 승인해 주세요", refused_requests=())
 
 
 def test_free_text_without_quotes_asks() -> None:
     """Ask before interpreting unquoted free text."""
-    assert outcome('"승인됨"이라고 새 노트 남겨줘', near_run=0.5) == (["write-note"], False)
-    assert outcome("승인됨이라고 새 노트 남겨줘", near_run=0.5) == (["write-note"], True)
+    assert (["write-note"], False) == outcome('"승인됨"이라고 새 노트 남겨줘', near_run=0.5)
+    assert (["write-note"], True) == outcome("승인됨이라고 새 노트 남겨줘", near_run=0.5)
 
 
 @pytest.mark.parametrize(
@@ -149,12 +149,12 @@ def test_free_text_without_quotes_asks() -> None:
 )
 def test_words_that_letters_cannot_judge_stop_the_request(request_text: str) -> None:
     """Stop when character similarity cannot distinguish the intended words."""
-    assert outcome(request_text, **ANYTHING)[0] == ["GAP"]
+    assert ["GAP"] == outcome(request_text, **ANYTHING)[0]
 
 
 def test_showing_and_changing_are_never_exchanged() -> None:
     """Keep inspection requests distinct from commands that modify data."""
-    assert outcome("지금 이 샷 승인됐어?", **ANYTHING)[0] == ["read-status"]
+    assert ["read-status"] == outcome("지금 이 샷 승인됐어?", **ANYTHING)[0]
     assert outcome("지금 이 샷 상태 바꿔줘", **ANYTHING)[0] != ["read-status"]
 
 
@@ -169,14 +169,14 @@ def test_a_named_record_reaches_the_host() -> None:
     near = planner()
     near.resolve_phrase = select_first
     plan = near.plan_request("sh0020 이 샷 바로 승인해줘", STATE)
-    assert seen[-1] == ("shots/approve", {"shot": "sh0020"})
-    assert plan.path == ["shots/open-shot", "shots/approve"]
+    assert ("shots/approve", {"shot": "sh0020"}) == seen[-1]
+    assert ["shots/open-shot", "shots/approve"] == plan.path
 
 
 def test_joined_commands_each_need_an_example() -> None:
     """Require an example for each action in a compound request."""
-    assert outcome("이 샷 바로 승인하고 이 샷 상태 바로 보여줘")[0] == ["approve", "read-status"]
-    assert outcome("이 샷 바로 승인하고 이 샷 삭제해줘")[0] == ["GAP"]
+    assert ["approve", "read-status"] == outcome("이 샷 바로 승인하고 이 샷 상태 바로 보여줘")[0]
+    assert ["GAP"] == outcome("이 샷 바로 승인하고 이 샷 삭제해줘")[0]
 
 
 def test_an_unsure_match_waits_for_approval_and_can_be_rejected() -> None:
@@ -198,13 +198,13 @@ def test_an_unsure_match_waits_for_approval_and_can_be_rejected() -> None:
     assert "shots/approve" not in session.revise([0]).plan.path
     session.propose("이 샷 바로 승인해줘")
     session.approve()
-    assert App.ran == ["approve"]
+    assert ["approve"] == App.ran
 
 
 def test_settings_are_checked() -> None:
     """Reject invalid nearest-match configuration."""
     config = RankingConfig.from_mapping({"refused_requests": ["샷 삭제해줘"]})
-    assert config.refused_requests == ("샷 삭제해줘",)
+    assert ("샷 삭제해줘",) == config.refused_requests
     assert RankingConfig.from_mapping(config.to_dict()) == config
     with pytest.raises(ValueError, match="refused_requests"):
         RankingConfig(refused_requests="샷 삭제해줘")  # type: ignore[arg-type]
