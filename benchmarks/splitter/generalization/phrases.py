@@ -198,7 +198,7 @@ def replace_beginning(phrase: str, replacement: str, beginnings: tuple[str, ...]
     return None
 
 
-# API-002: the helper hides this lookup from callers.
+# API-002: cleaning the text is this function's job.
 def pad_trim(text: str) -> str:  # colint: ignore[API-002]
     """Conservative edge edits. Keep the original case and all interior characters."""
     prefix = (
