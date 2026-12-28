@@ -137,7 +137,9 @@ class Matcher:
             for name in re.findall(r"<(\w+)>", self.phrases[i]):
                 if name == "body":
                     if body is None:
-                        raise AssertionError
+                        raise ValueError(
+                            f"Phrase {self.phrases[i]!r} needs a body, but the request has none."
+                        )
                     values[name] = body
                 else:
                     values[name] = ids[name]
@@ -250,7 +252,7 @@ def main() -> None:
     )
     index = planner._phrases
     if index is None:
-        raise AssertionError
+        raise RuntimeError("The planner has no phrase index.")
 
     def outcome(
         case: Case, state: ObservedState, matches: tuple[PhraseMatch, ...] | Literal["rules"] | None

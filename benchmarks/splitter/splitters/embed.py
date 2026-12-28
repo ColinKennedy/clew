@@ -132,7 +132,7 @@ def _embed_uncached(text: str) -> NDArray[float64]:
     import numpy as np
 
     if _MODEL is None:
-        raise AssertionError
+        raise RuntimeError("The embedding model is not loaded.")
     v = next(iter(_MODEL.embed([text])))
     v = np.asarray(v, dtype=np.float64)
     return v / (np.linalg.norm(v) or 1.0)

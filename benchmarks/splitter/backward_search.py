@@ -35,7 +35,7 @@ def scaling() -> None:
                 )
                 samples.append((perf_counter_ns() - start) / 1000)
                 if chain != [("scale", f"make-{i}-0") for i in range(depth)]:
-                    raise AssertionError
+                    raise RuntimeError(f"Expected a chain of {depth} steps, got {chain!r}.")
             visited = sum(width**i for i in range(1, depth + 1))
             print(
                 depth,
@@ -84,7 +84,7 @@ def main() -> None:
         facts = frozenset(state)
         actual = search(facts)
         if actual != expected:
-            raise AssertionError((label, actual, expected))
+            raise RuntimeError(f"{label}: expected {expected!r}, got {actual!r}.")
         samples = []
         for _ in range(1000):
             start = perf_counter_ns()

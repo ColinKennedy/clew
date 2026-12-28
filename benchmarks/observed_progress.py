@@ -37,7 +37,9 @@ def measure(count: int, database: Path | None, *, only_last: bool) -> tuple[floa
     repeated = session.reconcile(screen)
     end = perf_counter()
     if not (len(changes) == len(visible) and not repeated and not driver.executed):
-        raise AssertionError
+        raise RuntimeError(
+            "Reconcile did not report each visible change exactly once without running actions."
+        )
     return (middle - start) * 1000, (end - middle) * 1000
 
 

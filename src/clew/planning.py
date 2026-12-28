@@ -841,7 +841,7 @@ class Planner:
     def _ask_batch(self, batch: JudgeBatch) -> tuple[int, ...] | None:
         """Validate all answers before using even one. There is no retry or partial approval."""
         if not (self.batch_judge is not None and batch.questions):
-            raise AssertionError
+            raise RuntimeError("Batch judging needs a batch judge and at least one question.")
         try:
             with outside(
                 "clew.plugin.judge_batch",
@@ -1828,7 +1828,7 @@ class Planner:
         if allow_partial and plan.steps[0].role == StepRole.FILL:
             parent, child, *rest = plan.steps
             if not (parent.pending and child.pending):
-                raise AssertionError
+                raise RuntimeError("A fill and the step after it must both be pending.")
             name = child.pending.choice or next(iter(supplied), None)
             owner = next((k for k, v in guard.items() if v is None), None)
             if owner and name and bound.keys() == {name}:
@@ -1842,7 +1842,7 @@ class Planner:
         for i, step in enumerate(plan.steps):
             match = step.pending
             if match is None:
-                raise AssertionError
+                raise RuntimeError("A plan step has no pending match.")
             # Only the reviewed selections have placeholders. Preserve the original
             # phrase for the host, even when the user's expression was abbreviated.
             captures = {
@@ -2133,7 +2133,7 @@ class _PhraseRoute:
         needed: set[Fact] = set()
         for planned in reversed(self.steps[start:]):
             if planned.step is None:
-                raise AssertionError
+                raise RuntimeError("A matched route entry has no step.")
             step = planned.step
             if planned.role == StepRole.FILL and not any(
                 want.matches(result) for want in needed for result in step.results_in
@@ -2218,7 +2218,9 @@ class _PhraseRoute:
             # Match the actual row in both the action and the observed result.
             kind = selection_kind(step.results_in)
             if not (kind and step.action_target):
-                raise AssertionError
+                raise RuntimeError(
+                    "A scoped selection needs a selection kind and an action target."
+                )
             element, _ = step.action_target.element_address
             target = replace(step.action_target, element=f"{element}[{checked.selections[kind]}]")
             step = replace(
@@ -2581,7 +2583,7 @@ class _Run:
 
     def _trace_retrieval(self, i: int) -> None:
         if self.trace is None:
-            raise AssertionError
+            raise RuntimeError("Tracing retrieval needs a trace to write to.")
         order = np.argsort(-self.strength[i], kind="stable")[:12]
         self.trace["retrieval"].append(
             {
@@ -2877,7 +2879,7 @@ class _Run:
                 ranked.clear()
             return
         if self.p.judge is None:
-            raise AssertionError
+            raise RuntimeError("Breaking a tie needs a judge.")
         occurrences = list(choices.values())
         group = [copies[0] for copies in occurrences]
         key = (position, tuple((e.spec.doc, e.spec.span) for e in group))
@@ -3133,7 +3135,7 @@ class _Run:
         matched = {i: position for i, step in enumerate(members) if step.role is StepRole.MATCH}
         anchor = members[next(iter(matched))]
         if not (anchor.scenario is not None and anchor.step is not None):
-            raise AssertionError
+            raise RuntimeError("The retained step has no scenario or step ID.")
         step_ids = tuple(step.step.id for step in members if step.step is not None)
         if any((anchor.scenario, step_id) not in self.p._step_doc for step_id in step_ids):
             return None
@@ -3201,7 +3203,7 @@ class _Run:
                     )
                 else:
                     if not (item.step is not None and seg.spec is not None):
-                        raise AssertionError
+                        raise RuntimeError("A guided segment has no step or spec.")
                     covered = tuple(range(seg.start, seg.start + seg.span))
                     step = self._bind_authored(self.lib.steps[item.step], item.intent)
                     steps.append(
@@ -3229,7 +3231,7 @@ class _Run:
 
     def _trace_expansion(self, beam: _Beam, position: int, evaluations: list[_Evaluation]) -> None:
         if self.trace is None:
-            raise AssertionError
+            raise RuntimeError("Tracing an expansion needs a trace to write to.")
         rows: list[TraceCandidate] = []
         groups: dict[tuple[int, tuple[Step, ...]], int] = {}
         for e in sorted(evaluations, key=lambda e: (-e.fused, e.spec.doc, e.spec.span)):

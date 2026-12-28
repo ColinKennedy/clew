@@ -1497,7 +1497,7 @@ class PlanTracker:
             )
         if chain:
             if lib is None:
-                raise AssertionError
+                raise RuntimeError("A fill chain was found without a step library.")
             inserted: list[TrackedStep] = []
             for scenario, step_id in chain:
                 template = lib.steps[(scenario, step_id)]
@@ -1767,7 +1767,7 @@ class PlanTracker:
 
         template = tracked.planned.step
         if template is None:
-            raise AssertionError
+            raise RuntimeError("The step to run has no template.")
         attempt_id = uuid.uuid4().hex
         executed = replace(
             decision.step, attempt_id=attempt_id,
@@ -2126,7 +2126,7 @@ def failed_attempt(
             issue["missing_outputs"] = sorted(tracked.planned.step.output_slots)
     if executed.action or executed.action_target:
         if executed.attempt_id is None:
-            raise AssertionError
+            raise RuntimeError("An executed action has no attempt ID.")
         state.attempts[tracked.key] = {"id": executed.attempt_id, "inputs": inputs, "issue": issue}
         state_change(f"plan.attempt.{tracked.key}", None, "uncertain")
     else:
@@ -2414,7 +2414,7 @@ def _target_from(data: list[str | None] | None) -> Target | None:
         return None
     widget, element, *source = data
     if widget is None:
-        raise AssertionError
+        raise ValueError("A saved target has no widget.")
     return Target(widget, element, source[0] if source else None)
 
 
@@ -2436,7 +2436,7 @@ def _pins_from(data: Iterable[_PinData]) -> tuple[Pin, ...]:
     for d in data:
         target = _target_from(d["target"])
         if target is None:
-            raise AssertionError
+            raise ValueError("A saved pin has no target.")
         out.append(Pin(target, PinScope(d["scope"])))
     return tuple(out)
 

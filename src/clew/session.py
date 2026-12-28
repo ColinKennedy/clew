@@ -307,7 +307,7 @@ class SessionViews:
 
     def _save_progress(self, step: TrackedStep) -> None:
         if self._runs is None:
-            raise AssertionError
+            raise RuntimeError("Saving progress needs a run store.")
         self._runs.drop(step.key)
         if step.progress is not StepProgress.PENDING:
             self._runs.capture(step.key)
@@ -428,7 +428,7 @@ class Session:
         from clew.tracking import failed_attempt
 
         if not self._journal:
-            raise AssertionError
+            raise RuntimeError("Reserving an attempt needs a journal.")
         pending = TrackerState.from_dict(state.to_dict())
         failed_attempt(pending, i, step, inputs, operation="execute")
         pending.approved = None
@@ -459,7 +459,7 @@ class Session:
 
     def _receipt(self, state: TrackerState, i: int, step: Step, outputs: dict[str, str]) -> None:
         if not self._journal:
-            raise AssertionError
+            raise RuntimeError("Saving a receipt needs a journal.")
         self._journal.save(self, "verified", attempt={
             "attempt_id": step.attempt_id, "step_id": state.steps[i].planned.occurrence_id,
             "progress": state.steps[i].progress.value, "outputs": outputs,

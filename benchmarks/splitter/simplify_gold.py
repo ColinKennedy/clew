@@ -43,7 +43,7 @@ def _g(
     ids: tuple[str, ...] = (),
 ) -> None:
     if key in table:
-        raise AssertionError(key)
+        raise ValueError(f"Duplicate gold label for {key!r}.")
     table[key] = Simple(verb, obj, value, ids)
 
 

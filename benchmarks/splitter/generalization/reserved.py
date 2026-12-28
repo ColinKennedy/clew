@@ -53,12 +53,12 @@ def cases() -> Iterator[EvalCase]:
     for i, (text, line) in enumerate(zip(phrases(), labels, strict=True), 1):
         number, answer, original = line.split("\t", 2)
         if not (int(number) == i and text == original):
-            raise AssertionError
+            raise ValueError(f"reserved.tsv does not match the phrase list at line {i}.")
         allowed = tuple(
             tuple(group.split("|")) if group != "stop" else () for group in answer.split()
         )
         if not allowed:
-            raise AssertionError
+            raise ValueError(f"reserved.tsv line {i} has no allowed answers.")
         yield EvalCase(f"rewrite-{i:03}", text, (), allowed)
 
 

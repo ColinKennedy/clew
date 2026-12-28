@@ -450,7 +450,7 @@ def pig_latin(word: str) -> str:
     low = word.lower()
     match = re.match(r"[^aeiou]*", low)
     if match is None:
-        raise AssertionError
+        raise ValueError("The typo text does not match the expected pattern.")
     cluster = match.group(0)
     if cluster == "":
         out = low + "way"

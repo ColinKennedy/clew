@@ -24,11 +24,13 @@ def run(folder: Path, count: int) -> None:
     compress = getattr(store, "_compress", zlib.compress)
     original_value = record(durable_book(store, FakeDriver()).propose("open project")["plan"])["id"]
     if not isinstance(original_value, str):
-        raise AssertionError
+        raise TypeError(
+            f"The proposed plan's ID must be a string, not {type(original_value).__name__}."
+        )
     original = original_value
     saved = store.load(replace(CHAT, slot=original))
     if saved is None:
-        raise AssertionError
+        raise RuntimeError(f"Plan {original!r} was not saved.")
     raw = saved.document
     with store.connection() as db:
         seed = [
@@ -58,7 +60,7 @@ def run(folder: Path, count: int) -> None:
     peak = tracemalloc.get_traced_memory()[1]
     tracemalloc.stop()
     if len(cards) != 5:
-        raise AssertionError
+        raise RuntimeError(f"Expected 5 card summaries, got {len(cards)}.")
     file_bytes = store.path.stat().st_size
     sparse = hasattr(store, "summaries")
     with store.connection() as db:

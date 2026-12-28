@@ -287,7 +287,7 @@ def memory_pool(core: Core, matcher: Flex, mode: str) -> list[Memory]:
                     if not (pk.ask and pk.step in acc):
                         continue
                     if pk.step is None:
-                        raise AssertionError
+                        raise RuntimeError("The picker asked to confirm but named no step.")
                     steps = [pk.step]
                 else:
                     steps = list(acc)

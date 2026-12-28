@@ -1032,7 +1032,7 @@ class PhraseIndex:
             head, field, records = of_owner
         else:
             if i is None:
-                raise AssertionError
+                raise ValueError("A token position is required when no owner is given.")
             head = _trim(tokens[:i], _PREFIXES, start=True)
             records = [tokens[i][:-2] if possessive is not None else tokens[i]]
             field = _trim(tokens[i + 1 :], _ENDINGS, start=False)

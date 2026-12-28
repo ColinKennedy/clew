@@ -59,7 +59,7 @@ def label(table: dict[str, StepGold], key: str, accept: tuple[str, ...], note: s
     new = StepGold(tuple(accept), note)
     if key in table:
         if table[key].accept != new.accept:
-            raise AssertionError(f"conflicting labels for {key!r}")
+            raise ValueError(f"Conflicting labels for {key!r}.")
         return
     table[key] = new
 

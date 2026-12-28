@@ -67,21 +67,23 @@ def trial(
     plan = result["plan"]
     if any(event["kind"] == "auto_started" for event in records(result["events"])):
         if not (actionable and record(plan)["status"] == PlanStatus.DONE):
-            raise AssertionError(text)
+            raise RuntimeError(
+                f"An auto-started plan did not finish an actionable request: {text!r}"
+            )
         case.check_result(driver)
         return "local", elapsed, None
     if not (not driver.actions and before == driver.observe()):
-        raise AssertionError(text)
+        raise RuntimeError(f"The app changed before approval: {text!r}")
     if result["outcome"] == "cancelled":
         if not (group == "withdrawn" and plan is None):
-            raise AssertionError(text)
+            raise RuntimeError(f"Only a withdrawn request may be cancelled, with no plan: {text!r}")
         return "cancelled", elapsed, None
     plan = record(plan)
     if not (plan["coverage"] == "none" and plan["request"] == text):
-        raise AssertionError(text)
+        raise RuntimeError(f"Expected an uncovered plan for the request: {text!r}")
     packet = plan["matching"]["handoff"]
     if packet and not (packet["request"] == text and packet["reason"]):
-        raise AssertionError(text)
+        raise RuntimeError(f"The handoff lacks the request or a reason: {text!r}")
     if group == "rambling":
         # The test supplies the interpretation. No AI time or accuracy is inferred.
         start = perf_counter_ns()
@@ -90,11 +92,11 @@ def trial(
         total = elapsed + perf_counter_ns() - start
         if any(event["kind"] == "auto_started" for event in records(retry["events"])):
             if record(retry["plan"])["status"] != PlanStatus.DONE:
-                raise AssertionError
+                raise RuntimeError("The retried plan auto-started but did not finish.")
             case.check_result(driver)
             return "host", elapsed, total
         if driver.actions:
-            raise AssertionError
+            raise RuntimeError("The app ran actions although the retry did not auto-start.")
     return "host", elapsed, None
 
 
@@ -112,7 +114,7 @@ def measure(repeat: int) -> None:
             outcome, wall, retry = trial(*row)
             decision = outcome, retry is not None
             if previous.setdefault(number, decision) != decision:
-                raise AssertionError(row[2])
+                raise RuntimeError(f"Repeating the trial gave a different outcome: {row[2]!r}")
             counts[group][outcome] += 1
             times[group].append(wall / 1e6)
             if retry is not None:

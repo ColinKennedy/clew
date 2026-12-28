@@ -52,7 +52,7 @@ def cases() -> Iterator[Fixture]:
                 .replace("<body>", f'"{BODY}"')
             )
             if "<" in text:
-                raise AssertionError
+                raise ValueError(f"A placeholder was left unfilled: {text!r}")
             expected: list[tuple[str, ...]] = [(f"{scenario}/{step}",)]
             if step in ("play-preview", "read-version-notes") and any(
                 word in text for word in ("latest", "newest", "most recent")
