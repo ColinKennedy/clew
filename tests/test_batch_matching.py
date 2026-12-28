@@ -65,8 +65,10 @@ class Recorder(UnexpectedAI):
 
     def judge_batch(self, batch: JudgeBatch) -> Sequence[int]:
         self.batches.append(batch)
+
         if isinstance(self.reply, Exception):
             raise self.reply
+
         return [0] * len(batch.questions) if self.reply is None else cast(Sequence[int], self.reply)
 
     def itemize_guided(self, *args: object) -> None:
@@ -96,6 +98,7 @@ def sample(
     **options: Unpack[SampleOptions],
 ) -> Planner:
     library = {}
+
     for item in items:
         for kind in ("local", "remote"):
             name = f"{kind}-{item}"
@@ -106,7 +109,9 @@ def sample(
                 phrases=(f"open the {item}", f"open the {kind} {item}") if phrases else (),
             )
             library[name] = Scenario(name, (step,))
+
     cfg = RankingConfig(use_meaning=False, min_keyword=0, judge_margin=0.2, **options)
+
     return Planner(library, SearchIndex.build(library), cfg, itemizer=judge, judge=judge)
 
 
@@ -121,6 +126,7 @@ def driver(tools: PlanTools) -> FakeDriver:
     """Inspect the fake driver installed by tools_for."""
     result = tools.session.tracker.driver
     assert isinstance(result, FakeDriver)
+
     return result
 
 
@@ -219,8 +225,10 @@ def test_batch_never_approves_a_prefix_or_retries(phrases: bool, reply: object) 
     assert not result["covered"] and result["batch_called"]
     assert ["GAP"] == [s["ref"] for s in records(result["steps"])]
     assert not result["bindings"]
+
     with pytest.raises(ToolFailure):
         tools.approve_plan()
+
     assert not driver(tools).executed and len(judge.batches) == 1
 
 
@@ -255,12 +263,16 @@ def test_invalid_mode_cannot_mutate_session_or_pending_proposal(bad: str | int |
     tools = tools_for(sample(Recorder()))
     tools.propose_plan("open the local album")
     before = tools.session.proposal
+
     with pytest.raises(ToolFailure, match="matching"):
         tools.configure_matching(cast(Literal["classic", "batched", "ai"], bad))
+
     with pytest.raises(ToolFailure, match="matching"):
         tools.propose_plan(REQUEST, matching=cast(Literal["classic", "batched", "ai"], bad))
+
     with pytest.raises(ToolFailure, match="matching"):
         tools.revise_plan([], matching=cast(Literal["classic", "batched", "ai"], bad))
+
     assert tools.session.proposal is before and tools.session.default_matching == "classic"
 
 
@@ -268,10 +280,13 @@ def test_an_old_judge_is_never_called_as_a_substitute() -> None:
     """Avoid passing batch decisions to an incompatible legacy judge."""
     tools = tools_for(sample(UnexpectedAI()))
     assert tools.propose_plan("open the local album")["covered"]
+
     with pytest.raises(ToolFailure, match="BatchJudge"):
         tools.propose_plan(REQUEST, matching="ai")
+
     with pytest.raises(ToolFailure, match="BatchJudge"):
         tools.configure_matching("batched")
+
     assert "classic" == tools.session.default_matching
 
 
@@ -280,8 +295,10 @@ def test_respect_disabled_judging(config: SampleOptions) -> None:
     """Honor the setting that disables model judging."""
     judge = Recorder()
     tools = tools_for(sample(judge, **config))
+
     with pytest.raises(ToolFailure, match="disabled"):
         tools.configure_matching("ai")
+
     assert not judge.batches
 
 
@@ -346,14 +363,17 @@ def test_preferred_surface_can_resolve_ties_and_change_after_a_detour(phrases: b
     assert revised["revision_applied"] and revised["ui_preferences"] == ["local"]
     assert "local-album/local-album" == records(revised["steps"])[0]["ref"]
     assert [] == revised["rejected"]
+
     if phrases:
         assert not judge.batches
+
     assert not driver(tools).executed
 
 
 @pytest.fixture(scope="module")
 def frozen() -> tuple[dict[str, Scenario], SearchIndex]:
     lib = load_library(FIXTURES / "scenarios")
+
     return lib, SearchIndex.build(lib)
 
 
@@ -404,8 +424,10 @@ def test_all_known_successes_keep_their_existing_results_without_judging(
         )
 
     monkeypatch.setattr(planner, "plan_request", batched)
+
     for case in SUCCESSES:
         check_answer(planner, case)
+
     assert not judge.batches
 
 
@@ -531,13 +553,17 @@ def test_unsupported_requests_cannot_run_even_if_judge_always_accepts(
     planner = frozen_planner(frozen, judge)
     cases = [(case, case["request"]) for case in REFUSALS]
     cases.extend((case, text) for case in SUPPORTED for text in modifiers(case["request"]))
+
     for case, text in cases:
         before = len(judge.batches)
         result = planner.plan_request(text, initial(case), matching="batched")
         assert len(judge.batches) - before == int(result.batch_called), text
+
         if text in WITHDRAWALS:
             assert result.cancelled and not result.steps and not result.batch_called, text
+
             continue
+
         assert result.requires_review or result.path == ["GAP"], text
 
 
@@ -560,8 +586,10 @@ def test_an_overconfident_judge_cannot_auto_run_approximate_matches(
     assert session.state is None and not driver.executed and not chooser.calls
     assert present(session.proposal).plan.requires_review and len(judge.batches) == 1
     assert PlanTools(session, response_version=1).show_plan()["requires_review"]
+
     with pytest.raises(ValueError, match="Review"):
         tracker.start(present(session.proposal).plan)
+
     session.discard()
     assert not driver.executed
 
@@ -602,6 +630,7 @@ def test_forced_review_preserves_quoted_text_and_refuses_a_bad_id(
     plan = p.plan_request(text, state, matching="ai")
     assert "Light and shade, then framing" == plan.bindings["body"]
     assert 1 == len(judge.batches[0].questions)
+
     for request in (
         "open shot sh9999",
         "bring me sh9999",
@@ -610,6 +639,7 @@ def test_forced_review_preserves_quoted_text_and_refuses_a_bad_id(
         " and open the latest version",
     ):
         assert ["GAP"] == p.plan_request(request, state, matching="ai").path
+
     assert 1 == len(judge.batches)
 
 
@@ -638,14 +668,17 @@ def test_mcp_exposes_default_and_per_call_choices() -> None:
 
     async def run() -> None:
         schemas = {t.name: t.input_schema for t in await server.list_tools()}
+
         for name, field in (
             ("configure_matching", "default_matching"),
             ("propose_plan", "matching"),
             ("revise_plan", "matching"),
         ):
             assert field in schemas[name]["properties"]
+
         with pytest.raises(ToolError):
             await server.call_tool("configure_matching", {"default_matching": "unknown"})
+
         await server.call_tool("configure_matching", {"default_matching": "batched"})
         await server.call_tool("configure_auto_run", {"auto_run_max_steps": 0})
         args = {"request": "open the local album"}
@@ -682,6 +715,7 @@ def test_local_backend_uses_one_call_and_preserves_repeated_indices(
     def complete(system: str, user: str, schema: dict[str, object], max_tokens: int) -> str:
         calls.append(json.loads(user.split("\n", 1)[1]))
         assert schema["minItems"] == schema["maxItems"] == 2
+
         return response
 
     llm = LocalLLM(SimpleNamespace(complete=complete), retries=5)

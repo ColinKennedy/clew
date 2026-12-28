@@ -33,11 +33,13 @@ class AgentTest:
     @property
     def id(self) -> str:
         parts = [self.scenario.id, self.guidance.value]
+
         if self.condition:
             parts.extend(
                 f"{quote(key, safe='')}={quote(value, safe='')}"
                 for key, value in sorted(self.condition.label.items())
             )
+
         return "-".join([*parts, f"run-{self.repeat}"])
 
     @traced("clew.pytest.run")
@@ -46,6 +48,7 @@ class AgentTest:
     ) -> Result:
         """Grade one fresh agent session against the successful reference replay."""
         case = Case.from_replay(self.scenario, report)
+
         with span("clew.pytest.agent", clew_attempt=self.id):
             [row] = evaluate(
                 [case],
@@ -56,13 +59,16 @@ class AgentTest:
                 min_route_score=min_route_score,
                 cache_steps=False,
             )
+
         row["repeat"] = self.repeat
         grade = row["grade"]
+
         if "error" in row or not grade["passed"]:
             raise AssertionError(
                 f"{self.id}: expected {row['expected']}, got {row['actual']}, grade {grade}"
                 + (f", {row['error']}" if "error" in row else "")
             )
+
         return row
 
 
@@ -79,15 +85,20 @@ def discover_agent_tests(
     """Cross scenario rows with all six modes, selected modes or explicit matrix cells."""
     if repeats < 1:
         raise ValueError("repeats must be positive")
+
     variants: list[tuple[Guidance, Condition | None]]
+
     if cells is not None:  # colint: ignore[API-006] - empty is not None
         if guidance is not None:  # colint: ignore[API-006] - empty is not None
             raise ValueError("matrix cells already specify guidance")
+
         variants = [(cell.guidance, cell) for cell in cells]
     else:
         variants = [(Guidance(mode), None) for mode in (Guidance if guidance is None else guidance)]
+
     if not variants:
         raise ValueError("select at least one guidance mode or matrix cell")
+
     scenarios = discover_scenario_tests(
         directory, pattern=pattern, vocabulary=vocabulary, visible_to=Feature.AGENT
     )
@@ -97,8 +108,10 @@ def discover_agent_tests(
         for mode, cell in variants
         for repeat in range(1, repeats + 1)
     )
+
     if len({attempt.id for attempt in attempts}) != len(attempts):
         raise ValueError("agent test IDs must be unique")
+
     return attempts
 
 
@@ -110,10 +123,13 @@ def pytest_configure(config: pytest.Config) -> None:
 
 def pytest_generate_tests(metafunc: pytest.Metafunc) -> None:
     marker = metafunc.definition.get_closest_marker("clew_agentic")
+
     if marker is None:
         return
+
     if "clew_attempt" not in metafunc.fixturenames:
         raise pytest.UsageError("clew_agentic requires the clew_attempt argument")
+
     with span("clew.pytest.collect"):
         attempts = discover_agent_tests(*marker.args, **marker.kwargs)
         metafunc.parametrize("clew_attempt", attempts, ids=[attempt.id for attempt in attempts])

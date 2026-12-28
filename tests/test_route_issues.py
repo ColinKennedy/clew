@@ -44,6 +44,7 @@ def test_pins_do_not_turn_an_open_request_into_a_render(trace: bool) -> None:
     """Prevent locks from redirecting an open request to a render."""
     search = ranked(load_library(SCENARIOS))
     assert "open_shot/open-shot" == search.plan_request(OPEN, START).path[-1]
+
     for widgets, blocked in [
         (["shot_list"], "shot_list"),
         (["project_picker", "shot_list", "shot_detail"], "project_picker"),
@@ -55,9 +56,11 @@ def test_pins_do_not_turn_an_open_request_into_a_render(trace: bool) -> None:
         assert "blocked_by_pin" == issue["code"]
         assert "ask_user" == issue["next"]
         assert {"target": blocked, "scope": "all"} == issue["pin"]
+
         if blocked == "shot_list":
             assert {"widget": "shot_list", "element": "filter"} == issue["target"]
             assert "open_shot/filter-shots" == issue["ref"]
+
         if trace and blocked == "shot_list":
             assert any(
                 row["unit"] == "scenario:render_shot" and row["status"] == "goal_mismatch"
@@ -113,6 +116,7 @@ def test_false_pin_reasons_are_not_reported_as_actual_locks() -> None:
     state = replace(START, pins=frozenset({Pin(Target("shot_list"))}))
     matching = ["open shot sh0040"]
     assert "blocked_by_pin" == route_issues(search.plan(matching, state))[0]["code"]
+
     for plan in (
         search.plan(["open shot sh0050"], state),
         search.plan(matching, state, ran=["only/pick"]),
@@ -147,6 +151,7 @@ def test_unrelated_pin_is_not_the_reason_for_a_miss_or_unverified_route() -> Non
     uncertain = planner(replace(PLAY, requires=frozenset({Fact.of("signed_in")}))).plan_request(
         "play the selected song", state
     )
+
     for plan, code, action in (
         (miss, "no_match", "host_fallback"),
         (uncertain, "unverified_route", "observe"),

@@ -37,6 +37,7 @@ def _recorded() -> Recorder:
     recorder.record("project_picker/item[ORBIT]", S1, before=S0)
     recorder.record("shot_list/filter", S1, value="s")
     recorder.record("shot_list/row[sh0040]", S2)
+
     return recorder
 
 
@@ -51,14 +52,17 @@ def test_writer_refuses_to_overwrite_and_unknown_facts(tmp_path: Path) -> None:
     """Protect existing files and reject facts the writer cannot represent."""
     scenario = next(iter(load_library(FIXTURES).values()))
     write_scenario(scenario, tmp_path, name="one")
+
     with pytest.raises(WriteError, match="already exists"):
         write_scenario(scenario, tmp_path, name="one")
+
     write_scenario(scenario, tmp_path, name="one", overwrite=True)
 
 
 def test_render_is_the_inverse_of_parse() -> None:
     """Render facts back into text that parses to the original values."""
     vocab = default_vocabulary()
+
     for fact in (
         Fact.of("selected", shot="sh0040"),
         Fact.of("selected", version="*"),
@@ -68,6 +72,7 @@ def test_render_is_the_inverse_of_parse() -> None:
         text = vocab.render(fact)
         assert text is not None
         assert vocab.parse(text) == fact
+
     assert vocab.render(Fact.of("weird", a="b")) is None
 
 
@@ -84,6 +89,7 @@ def test_first_record_needs_before_and_bad_address_fails() -> None:
     """Require a starting observation and validate the first target address."""
     with pytest.raises(ValueError, match="before"):
         Recorder().record("shot_list", S1)
+
     with pytest.raises(ValueError, match="bad target"):
         Recorder().record("not an address!", S1, before=S0)
 
@@ -137,6 +143,7 @@ def test_edit_and_drop_return_new_drafts() -> None:
     assert "opens the shot" in edited.preview().feature
     assert 1 == len(edited.drop(step).steps)
     assert (3, "removed by the user") in edited.drop(step).dropped
+
     with pytest.raises(ValueError, match="can't edit"):
         draft.edit(step, nonsense=1)
 
@@ -164,8 +171,10 @@ def test_write_refuses_a_draft_with_problems(tmp_path: Path) -> None:
     """Refuse to publish a draft with unresolved problems."""
     draft = _recorded().draft(name="Open a shot").edit("shot-list-row-sh0040", id="bad id")
     assert not draft.preview().ok
+
     with pytest.raises(WriteError):
         draft.write(tmp_path)
+
     assert [] == list(tmp_path.iterdir())
 
 
@@ -193,8 +202,10 @@ def test_chatbot_only_reporting_uses_start_and_observe() -> None:
 def test_missing_state_without_observe_fails() -> None:
     """Require explicit state when no observation callback is available."""
     recorder = Recorder()
+
     with pytest.raises(ValueError, match="observe"):
         recorder.record("a/x", before=S0)
+
     with pytest.raises(ValueError, match="observe"):
         recorder.start()
 
@@ -204,12 +215,14 @@ def test_scenarios_load_from_text_without_files() -> None:
     for key, scenario in load_library(FIXTURES).items():
         feature, layout = render_feature(scenario), render_layout(scenario, f"{key}.feature")
         assert parse_scenario(feature, layout, name=key) == scenario
+
     texts = {
         key: (render_feature(s), render_layout(s, f"{key}.feature"))
         for key, s in load_library(FIXTURES).items()
     }
     assert parse_library(texts) == load_library(FIXTURES)
     feature, layout = texts["open_shot"]
+
     with pytest.raises(ScenarioError, match="unknown fact phrasing"):
         parse_scenario(feature.replace("is selected", "is glowing"), layout, name="open_shot")
 
@@ -218,8 +231,10 @@ def test_typing_collapses_and_a_chosen_no_change_record_is_kept() -> None:
     """Combine typing events while retaining explicitly selected unchanged records."""
     recorder = Recorder()
     recorder.start(S0)
+
     for text in ("s", "sh", "sh00"):
         recorder.record(f"shot_list/filter[{text}]", S0, typing=True)
+
     assert ["shot_list/filter[sh00]"] == [r["target"] for r in recorder.describe()]
     assert () == recorder.draft().steps  # automatic: changed nothing
     kept = recorder.draft([recorder.records()[0].id])

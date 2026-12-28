@@ -75,16 +75,21 @@ class Backend:
 
     def save(self, key: Conversation, document: str, expected: str | None) -> str:
         current = self.load(key)
+
         if (current.token if current else None) != expected:
             raise StaleConversation
+
         row = SavedConversation(uuid4().hex, document)
         self.rows[key] = row
+
         return row.token
 
     def delete(self, key: Conversation, expected: str) -> None:
         current = self.load(key)
+
         if not current or current.token != expected:
             raise StaleConversation
+
         del self.rows[key]
 
 
@@ -92,6 +97,7 @@ class Backend:
 def store(request: pytest.FixtureRequest, tmp_path: Path) -> SQLitePlanStore | Backend:
     if request.param == "host":
         return Backend()
+
     return SQLitePlanStore(tmp_path / "plans.db")
 
 
@@ -107,6 +113,7 @@ def fresh(
 ) -> PlanTools:
     driver = driver or FakeDriver()
     planner = setup(steps)[0].session.planner
+
     return PlanTools(
         Session(
             planner,
@@ -125,6 +132,7 @@ def driver_of(tools: PlanTools) -> FakeDriver:
     """Inspect the fake driver installed by fresh."""
     result = tools.session.tracker.driver
     assert isinstance(result, FakeDriver)
+
     return result
 
 
@@ -134,12 +142,16 @@ def test_isolation_and_stale_delete(store: SQLitePlanStore | Backend) -> None:
     assert ("review",) == store.list_chats("alice")
     assert not store.list_chats("bob")
     assert store.load(Conversation("bob", "review")) is None
+
     with pytest.raises(StaleConversation):
         store.save(CHAT, "{}", None)
+
     store.delete(CHAT, token)
     store.save(CHAT, "{}", None)
+
     with pytest.raises(StaleConversation):
         store.delete(CHAT, token)
+
     with pytest.raises(StaleConversation):
         store.save(CHAT, "{}", token)
 
@@ -155,6 +167,7 @@ def test_manual_progress_reopens_after_every_change(
     tools.session.start_plan(plan_for(*(action(f.name, f) for f in RESULTS)))
     initial = record(tools.show_plan()["plan"])
     remaining = {0, 1, 2}
+
     for index in order:
         remaining.remove(index)
         # Only the newly observed fact is still visible on the next worker.
@@ -194,8 +207,10 @@ def test_stale_manual_progress_cannot_replace_a_newer_step(
     driver_of(first).user(add=[NOTES])
     driver_of(stale).user(add=[SHOT])
     first.external_update()
+
     with pytest.raises(StaleConversation):
         stale.external_update()
+
     reopened = fresh(store)
     assert reopened.show_plan() == first.show_plan()
     driver_of(reopened).user(add=[SHOT])
@@ -222,8 +237,10 @@ def test_auto_run_quiet_reopen_repeat_and_stale_answer(store: SQLitePlanStore | 
     assert record(first.show_plan()["plan"])["question"] == question
     assert 1 == len(driver.executed)
     first.answer_plan(True, question["id"])
+
     with pytest.raises(StaleConversation):
         second.answer_plan(True, question["id"])
+
     assert 2 == len(driver.executed)
     saved = present(store.load(CHAT)).read()
     attempts = [e["attempt_id"] for e in records(saved["events"]) if e["operation"] == "dispatch"]
@@ -288,16 +305,20 @@ def test_reapproval_preserves_saved_ids_after_the_source_step_disappears(
 def test_bad_schema_and_cannot_write_before_dispatch(store: SQLitePlanStore | Backend) -> None:
     """Reject unknown schemas and stop before dispatch if a save conflicts."""
     token = store.save(CHAT, '{"schema":999}', None)
+
     with pytest.raises(ValueError, match="schema"):
         fresh(store)
+
     store.delete(CHAT, token)
     tools = fresh(store)
     tools.configure_auto_run(0)
     tools.propose_plan("open project")
     other = fresh(store)
     other.discard_plan()
+
     with pytest.raises(StaleConversation):
         tools.approve_plan()
+
     assert not driver_of(tools).executed
 
 
@@ -331,10 +352,13 @@ def test_shutdown_cannot_overwrite_interrupted_dispatch(store: SQLitePlanStore |
             raise KeyboardInterrupt
 
     tools = fresh(store, Interrupted())
+
     with pytest.raises(KeyboardInterrupt):
         tools.propose_plan("open project")
+
     with pytest.raises(StaleConversation):
         tools.session.checkpoint()
+
     assert "outcome_unknown" == records(fresh(store).show_plan()["issues"])[0]["code"]
 
 
@@ -362,6 +386,7 @@ def test_new_worker_and_mixed_clients(store: SQLitePlanStore | Backend) -> None:
     async def reconnect() -> dict[str, object]:
         server = MCPServer("reopened")
         register_book(server, durable_book(store, driver))
+
         async with Client(server) as client:
             result = await client.call_tool("list_plans", {})
             assert [
@@ -388,6 +413,7 @@ def test_new_worker_and_mixed_clients(store: SQLitePlanStore | Backend) -> None:
                     "arguments": {"step": 1},
                 },
             )
+
             return record(record(result.structured_content["plan"])["question"])
 
     question = asyncio.run(reconnect())
@@ -428,10 +454,12 @@ fresh(SQLitePlanStore(sys.argv[1]), Crash()).propose_plan("open project")
     assert "outcome_unknown" == records(tools.show_plan()["issues"])[0]["code"]
     attempt = present(tools.session.state).attempts[0]
     assert bool(attempt["issue"])
+
     if dispatched:
         assert attempt["id"] == marker.read_text()
     else:
         assert not marker.exists()
+
     question = record(tools.recheck_plan()["plan"])["question"]
     assert "confirm_retry" == question["kind"]
     assert not driver_of(tools).executed
@@ -507,6 +535,7 @@ def test_sparse_update_keeps_unrelated_rows(tmp_path: Path) -> None:
             changes: Mapping[tuple[str, str], bytes | None],
         ) -> str:
             self.changed.update(changes)
+
             return super().commit(key, expected, changes)
 
     store = CountingStore(tmp_path / "sparse.db")
@@ -598,8 +627,10 @@ def test_fork_before_submission(tmp_path: Path) -> None:
 
     def factory(pid: str) -> PlanTools:
         tools = fresh(store, driver, key=replace(CHAT, slot=pid))
+
         if not tools.session.proposal and not tools.session.state:
             tools.configure_auto_run(0)
+
         return tools
 
     book = PlanBook(factory, store=store, conversation=CHAT)
@@ -619,8 +650,10 @@ def test_one_corrupt_step_is_local(tmp_path: Path) -> None:
     driver = FakeDriver()
     book = durable_book(store, driver)
     one, two = [book.propose("open project")["plan"] for _ in range(2)]
+
     with store.connection() as db:
         db.execute("UPDATE revision_steps SET payload=? WHERE slot=?", (b"bad", record(one)["id"]))
+
     cold = durable_book(store, driver)
     result = cold.command(record(one)["id"], 0, "show_plan")
     assert "damaged_step" == records(result["issues"])[0]["code"]
@@ -640,8 +673,10 @@ def test_migration_and_cleanup(tmp_path: Path) -> None:
     assert not store.cleanup(key, token)["previews"]
     assert present(store.load(key)).token == token
     assert 1 == SQLitePlanStore.migrate(source, target)
+
     with pytest.raises(FileExistsError):
         SQLitePlanStore.migrate(source, target)
+
     assert present(SQLitePlanStore(target).load(key)).read() == present(store.load(key)).read()
 
 
@@ -739,6 +774,7 @@ def test_message_fork_and_revoked_access(tmp_path: Path) -> None:
     other.open(fork)
     authorized = False
     assert "plan_unavailable" == records(other.command(fork, 0, "show_plan")["issues"])[0]["code"]
+
     with pytest.raises(PermissionError):
         other.history(fork, "steps")
 
@@ -750,6 +786,7 @@ def test_reopen_manual_step_after_pause(store: SQLitePlanStore | Backend, stepwi
 
     def restart() -> PlanTools:
         planner = setup([OPEN, CONFIRM])[0].session.planner
+
         return PlanTools(
             Session(
                 planner,
@@ -809,10 +846,12 @@ def test_independent_writers(tmp_path: Path) -> None:
         tools = durable_book(SQLitePlanStore(path), FakeDriver()).open(slot)
         identifier = record(tools.continue_at_step(1)["plan"])["question"]["id"]
         assert isinstance(identifier, str)
+
         return identifier
 
     with ThreadPoolExecutor(max_workers=3) as pool:
         answers = list(pool.map(review, plans))
+
     assert 3 == len(set(answers))
     assert all(summary["has_question"] for summary in book.summaries())
 
@@ -839,6 +878,7 @@ def test_reopen_additive_and_required_changes(store: SQLitePlanStore | Backend) 
     data["extra"] = "optional"
     token = store.save(key, json.dumps(data), present(saved).token)
     assert record(book.command(pid, 0, "show_plan")["plan"])["id"] == pid
+
     for change in (
         {"required_features": ["future"]},
         {"formats": {"plan": "2.0.0"}},
@@ -848,6 +888,7 @@ def test_reopen_additive_and_required_changes(store: SQLitePlanStore | Backend) 
         result = book.command(pid, 0, "continue_at_step", {"step": 1})
         assert "incompatible_record" == records(result["issues"])[0]["code"]
         assert "unavailable" == record(result["plan"])["status"]
+
     assert 1 == len(driver.executed)
 
 
@@ -860,6 +901,7 @@ def test_parallel_branches_claim_one_submission(tmp_path: Path) -> None:
     def create(pid: str) -> PlanTools:
         tools = fresh(store, driver, key=replace(CHAT, slot=pid))
         tools.configure_auto_run(0)
+
         return tools
 
     book = PlanBook(create, store=store, conversation=CHAT)
@@ -872,10 +914,12 @@ def test_parallel_branches_claim_one_submission(tmp_path: Path) -> None:
         tools = worker.open(slot)
         ready.wait(timeout=10)
         tools.approve_plan(run_through=True)
+
         return present(tools.session.state).attempts[0]["id"]
 
     with ThreadPoolExecutor(2) as pool:
         attempts = list(pool.map(run, (pid, other)))
+
     assert 1 == len(driver.executed)
     assert attempts == [driver.executed[0].attempt_id] * 2
 
@@ -891,10 +935,12 @@ def test_open_single_card_never_enumerates_chat(
     version = book.versions()[pid]
     monkeypatch.setattr(store, "versions", lambda *_: pytest.fail("Scanned the chat"))
     second = durable_book(store, driver)
+
     for _ in range(2):
         assert (
             record(second.command(pid, 0, "show_plan", state_version=version)["plan"])["id"] == pid
         )
+
     [issue, *_] = records(second.command("missing", 0, "show_plan")["issues"])
     assert "plan_unavailable" == issue["code"]
     assert 1 == len(driver.executed)
@@ -917,8 +963,10 @@ def test_damaged_partition_cannot_dispatch(tmp_path: Path, table: str) -> None:
     driver = FakeDriver()
     book = durable_book(store, driver)
     pid = record(book.propose("open project")["plan"])["id"]
+
     with store.connection() as db:
         assert db.execute(f"UPDATE {table} SET payload=? WHERE slot=?", (b"bad", pid)).rowcount
+
     cold = durable_book(store, driver)
     result = cold.command(pid, 0, "continue_at_step", {"step": 1})
     assert "damaged_plan" == records(result["issues"])[0]["code"]
@@ -940,6 +988,7 @@ def test_mcp_lost_create_reply_then_python_resume(store: SQLitePlanStore | Backe
     async def issue() -> dict[str, object]:
         server = MCPServer("worker")
         register_book(server, durable_book(store, driver))
+
         async with Client(server) as client:
             result = await client.call_tool(
                 "create_plan",
@@ -948,6 +997,7 @@ def test_mcp_lost_create_reply_then_python_resume(store: SQLitePlanStore | Backe
                     "operation_id": "same-request",
                 },
             )
+
             return record(result.structured_content["plan"])
 
     asyncio.run(issue())
@@ -978,8 +1028,10 @@ def test_consistent_fork_and_delete(tmp_path: Path, monkeypatch: pytest.MonkeyPa
         original(source, destination, versions, documents)
 
     monkeypatch.setattr(store, "fork_many", competing_update)
+
     with pytest.raises(StaleConversation):
         book.fork("branch", ids)
+
     assert set(book.versions()) == set(ids)
     monkeypatch.setattr(store, "fork_many", original)
     mapping = book.fork("branch", ids)
@@ -1014,8 +1066,10 @@ def test_three_days_away_and_changed_membership(store: SQLitePlanStore | Backend
     assert "plan_unavailable" == records(old.command(pid, 0, "show_plan")["issues"])[0]["code"]
     expires = now + timedelta(hours=12)
     member = False
+
     with pytest.raises(PermissionError):
         login().summaries()
+
     member = True
     assert record(login().open(pid).show_plan()["plan"])["question"] == decision
     assert 1 == len(driver.executed)
@@ -1028,8 +1082,10 @@ def test_mixed_card_page(store: SQLitePlanStore | Backend, monkeypatch: pytest.M
     pid, other = [record(book.propose("open project")["plan"])["id"] for _ in range(2)]
     book.link(pid, "first")
     book.open(pid).continue_at_step(1)
+
     if isinstance(store, SQLitePlanStore):
         monkeypatch.setattr(store, "load", lambda *_: pytest.fail("Read a whole plan"))
+
     cold = durable_book(store, driver)
     selections = (other, pid, pid, "missing", other)
     cards = cold.summaries(slots=selections, positions=(None, 0, None, None, 10))
@@ -1037,6 +1093,7 @@ def test_mixed_card_page(store: SQLitePlanStore | Backend, monkeypatch: pytest.M
     assert not cards[1]["has_question"] and cards[2]["has_question"]
     assert ["unavailable", "unavailable"] == [c["status"] for c in cards[3:]]
     assert 2 == len(driver.executed)
+
     with pytest.raises(ValueError):
         cold.summaries(slots=selections, positions=(1,))
 
@@ -1061,21 +1118,26 @@ def test_two_mcp_clients_reconnect_in_reverse_order(tmp_path: Path, mode: str) -
         def create(pid: str) -> PlanTools:
             key = replace(CHAT, slot=pid) if store else None
             tools = fresh(store, service, key=key, steps=(submit,))
+
             if not tools.session.proposal and not tools.session.state:
                 tools.configure_auto_run(0)
+
             return tools
 
         endpoint: MCPServer[None] = MCPServer("review")
         register_book(endpoint, PlanBook(create, store=store, conversation=CHAT if store else None))
+
         return endpoint
 
     async def call(client: Client, name: str, **arguments: object) -> dict[str, object]:
         result = await client.call_tool(name, arguments)
         assert not result.is_error, result.content
+
         return record(result.structured_content)
 
     async def run() -> None:
         first = server()
+
         async with Client(first) as direct, Client(first) as assistant:
             created = await call(direct, "create_plan", request="submit review")
             plan = record(created["plan"])
@@ -1096,13 +1158,18 @@ def test_two_mcp_clients_reconnect_in_reverse_order(tmp_path: Path, mode: str) -
             assert 1 == len(service.executed)
             job_id = service.executed[0].attempt_id
             question = record(repeat["plan"])["question"]["id"]
+
         del first, direct, assistant
         second = server()
+
         async with Client(second) as assistant, Client(second) as direct:
             cards = records((await call(assistant, "list_plans"))["plans"])
+
             if mode == "memory":
                 assert not cards
+
                 return
+
             assert len(cards) == 1 and cards[0]["id"] == plan["id"]
             current = await call(direct, "plan_command", **ref, action="show_plan")
             assert current["plan"] == repeat["plan"]

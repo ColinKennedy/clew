@@ -74,10 +74,13 @@ class Driver(FakeDriver):
     def execute(self, step: Step) -> None:
         super().execute(step)
         selected = dict(self.state.selection)
+
         if step.id == "shot":
             selected.pop("version", None)
+
         for result in step.results_in:
             selected.update(result.kwargs)
+
         self.state = replace(self.state, facts=frozenset(), selection=selected)
 
 
@@ -96,18 +99,23 @@ def planner(
     ) -> PhraseResolution | None:
         if match.ref == "film/notes":
             return PhraseResolution()
+
         if match.ref == "film/latest":
             if (selected := state.selection.get("shot")) is None:
                 return None
+
             return PhraseResolution(
                 selections={"version": selected + "_latest"},
                 guard={"project": state.selection["project"]},
             )
+
         parent = state.selection.get("project")
         project = match.values.get("project", parent)
         code = match.values.get("shot")
+
         if project != "ORBIT" or code is None or code not in records:
             return None
+
         return PhraseResolution(
             {"project": project, "shot": code},
             before=("film/project",) if parent != project else (),
@@ -115,6 +123,7 @@ def planner(
         )
 
     library = {"film": Scenario("film", (PROJECT, shot, latest, notes), start=EMPTY.visible)}
+
     return Planner(
         library,
         SearchIndex.build(library),
@@ -187,12 +196,14 @@ def test_numbered_inspection_keeps_the_property_and_resolves_each_version(apostr
     assert ("0130", "0010") == proposal.plan.intents[-2:]
     assert not proposal.plan.requires_review and not driver.executed
     assert {"project": "ORBIT"} == proposal.bindings
+
     for i, code in enumerate(SHOTS[1:]):
         pick, latest, view = proposal.plan.steps[3 + i * 3 : 6 + i * 3]
         assert pick.intent_indices == latest.intent_indices == view.intent_indices == (i + 2,)
         assert "ORBIT" == pick.guard["project"]
         assert latest.guard["shot"] == code
         assert view.guard["version"] == code + "_latest"
+
     session.approve()
     assert present(session.state).status == PlanStatus.DONE
     assert [s.id for s in driver.executed] == ["project", "shot", "latest"] + [
@@ -293,8 +304,10 @@ def test_nested_inspections_reject_ambiguous_numbers_and_stale_versions() -> Non
         match: PhraseMatch | Inspection | ShortSelection, state: ObservedState
     ) -> PhraseResolution | None:
         result = resolve(match, state)
+
         if match.ref == "film/latest" and state.selection.get("shot") == "sh0130":
             return replace(present(result), selections={"version": "sh0150_latest"})
+
         return result
 
     p.resolve_phrase = stale
@@ -326,6 +339,7 @@ def test_numbered_inspections_share_one_decision_per_clause(
     class Judge:
         def judge_batch(self, batch: JudgeBatch) -> list[int]:
             batches.append(batch)
+
             return [0] * len(batch.questions)
 
     p = planner(batch_judge=Judge())
@@ -334,8 +348,10 @@ def test_numbered_inspections_share_one_decision_per_clause(
     assert not batches
     plan = p.plan_request(NOTES_REQUEST, EMPTY, matching=mode)
     assert not plan.gaps and len(plan.steps) == 12
+
     if mode == "ai":
         assert len(batches) == 1 and len(batches[0].questions) == len(plan.intents) == 5
+
         for q in batches[0].questions[-3:]:
             assert [
                 ["shot", "latest", "notes"]
@@ -408,6 +424,7 @@ def test_literal_selection_keeps_priority_unless_one_template_can_handle_the_lis
 
     def index(literal: Step, *templates: Step) -> PhraseIndex:
         steps = {("test", s.id): s for s in (literal, SHOT, *templates)}
+
         return PhraseIndex(steps, frozenset())
 
     text = "open sh0150 and 0130"
@@ -416,6 +433,7 @@ def test_literal_selection_keeps_priority_unless_one_template_can_handle_the_lis
     matches = index(fixed).match(text)
     assert matches and [m.ref for m in matches] == ["test/shot", "test/shot"]
     assert [{"shot": "sh0150"}, {"shot": "sh0130"}] == [m.values for m in matches]
+
     for incompatible in (
         replace(fixed, action_target=Target("other", "sh0150")),
         replace(fixed, action_target=Target("shots", "another")),
@@ -424,6 +442,7 @@ def test_literal_selection_keeps_priority_unless_one_template_can_handle_the_lis
         replace(fixed, results_in=fixed.results_in | {Fact.of("edited")}),
     ):
         assert () == index(incompatible).match(text)
+
     assert () == index(fixed, replace(SHOT, id="duplicate")).match(text)
 
 

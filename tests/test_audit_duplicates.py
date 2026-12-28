@@ -22,8 +22,10 @@ def test_audit_prompt_accepts_multiple_paths(
     assert 0 == main(["audit-duplicates", str(folder), str(feature), str(layout), str(folder)])
     output = capsys.readouterr()
     assert "" == output.err
+
     for path in (folder, feature, layout):
         assert 1 == output.out.count(json.dumps(path.resolve().as_posix()))
+
     assert "Review these scopes together" in output.out
     assert "Preserve their original names" in output.out
     assert "Preserve # repeatable: false" in output.out

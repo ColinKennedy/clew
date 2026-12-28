@@ -1096,9 +1096,11 @@ _EXTRA_TARGETS = frozenset(
 
 # canonical targets for fuzzy matching: (stripped-of-apostrophe key) -> canonical form
 _TARGETS = {}
+
 for _w in set(VERBS) | _PHRASE_WORDS | _HEDGE_WORDS | _EXTRA_TARGETS | set(_FUNCTION):
     if len(_w.replace("'", "")) >= 4 or _w in VERBS:
         _TARGETS[_w.replace("'", "")] = _w
+
 _TARGET_CANON = frozenset(_TARGETS.values())
 _GUARD = frozenset(w for w in (_COMMON | _APP_WORDS) if len(w) >= 3 and w not in _TARGETS)
 _EXACT_OK = frozenset(
@@ -1254,17 +1256,21 @@ class _Tok:
 
 def _build_near() -> dict[str, set[str]]:
     near: dict[str, set[str]] = {c: set() for row in _KEY_ROWS for c in row}
+
     for r, row in enumerate(_KEY_ROWS):
         for i, c in enumerate(row):
             if i + 1 < len(row):
                 near[c].add(row[i + 1])
                 near[row[i + 1]].add(c)
+
             if r + 1 < len(_KEY_ROWS):
                 below = _KEY_ROWS[r + 1]
+
                 for j in (i - 1, i):
                     if 0 <= j < len(below):
                         near[c].add(below[j])
                         near[below[j]].add(c)
+
     return near
 
 
@@ -1279,8 +1285,10 @@ def _add(a: tuple[float, int], b: tuple[float, int]) -> tuple[float, int]:
 def _sub_cost(ca: str, cb: str) -> tuple[float, int]:
     if cb in _NEAR.get(ca, ()):
         return (0.5, 1)
+
     if ca in "aeiou" and cb in "aeiou":
         return (1.0, 1)
+
     return (1.5, 1)
 
 
@@ -1296,12 +1304,15 @@ def _dist(a: str, b: str) -> tuple[float, int]:
     la, lb = len(a), len(b)
     d = [[_INF] * (lb + 1) for _ in range(la + 1)]
     d[0][0] = (0.0, 0)
+
     for i in range(1, la + 1):
         prev = a[i - 2] if i > 1 else ""
         ex = (0.5, 1) if (a[i - 1] == prev or a[i - 1] in _NEAR.get(prev, ())) else (1.5, 1)
         d[i][0] = _add(d[i - 1][0], ex)
+
     for j in range(1, lb + 1):
         d[0][j] = _add(d[0][j - 1], (1.0, 1))
+
     for i in range(1, la + 1):
         for j in range(1, lb + 1):
             ca, cb = a[i - 1], b[j - 1]
@@ -1309,9 +1320,12 @@ def _dist(a: str, b: str) -> tuple[float, int]:
             prev = a[i - 2] if i > 1 else ""
             ex = (0.5, 1) if (ca == prev or ca in _NEAR.get(prev, ())) else (1.5, 1)
             best = min(best, _add(d[i - 1][j], ex), _add(d[i][j - 1], (1.0, 1)))
+
             if i > 1 and j > 1 and a[i - 1] == b[j - 2] and a[i - 2] == b[j - 1]:
                 best = min(best, _add(d[i - 2][j - 2], (0.5, 1)))
+
             d[i][j] = best
+
     return d[la][lb]
 
 
@@ -1330,35 +1344,49 @@ def _fuzzy(w: str) -> tuple[str, str, float] | None:
     ordinary word (kind 'G', None). Returns None when the word is simply unknown."""
     key = w.replace("'", "")
     n = len(key)
+
     if n < 4:
         return None
+
     lim = _limit(n)
     best = None
+
     for t, canon in sorted(_TARGETS.items()):
         if abs(len(t) - n) > lim:
             continue
+
         c = _dist(key, t)
+
         if not _within(c, lim):
             continue
+
         rank = (
             c,
             0 if canon in VERBS else 1,
         )  # on a tie a verb beats filler ("pkay" is play, not okay)
+
         if best is None or rank < best[0]:
             best = (rank, canon)
+
     gbest = None
+
     for g in sorted(_GUARD):
         if abs(len(g) - n) > lim:
             continue
+
         c = _dist(key, g)
+
         if _within(c, lim) and (gbest is None or c < gbest[0]):
             gbest = (c, g)
+
     if gbest and (
         best is None or gbest[0][0] + 0.3 < best[0][0][0]
     ):  # a meaningful word wins ties and near ties
         return ("G", gbest[1], gbest[0][0])
+
     if best:
         return ("T", best[1], best[0][0][0])
+
     return None
 
 
@@ -1366,10 +1394,13 @@ def _fuzzy(w: str) -> tuple[str, str, float] | None:
 def _fuzzy_short(w: str, targets: tuple[str, ...]) -> str | None:
     """Short (3 letter) word that is one slip away from one of `targets`; used only with context."""
     best = None
+
     for t in targets:
         c = _dist(w, t)
+
         if c[1] <= 1 and (best is None or c < best[0]):
             best = (c, t)
+
     return best[1] if best else None
 
 
@@ -1377,25 +1408,33 @@ def _split_word(low: str) -> tuple[tuple[bool, bool, int], int] | None:
     """Split an unknown run-together token ('openshot') into two known words, one a verb or
     joiner."""
     best = None
+
     for k in range(1, len(low)):
         a, b = low[:k], low[k:]
+
         if (len(a) < 2 and a not in ("a", "i")) or (len(b) < 2 and b != "a"):
             continue
+
         if a in _SPLIT_KNOWN_A and b in _SPLIT_KNOWN_A:
             vj = (a in VERBS or a in _JOIN_WORDS or a == "i") or (b in VERBS or b in _JOIN_WORDS)
             score = (vj, a in VERBS or a in _JOIN_WORDS, len(a))
+
             if best is None or score > best[0]:
                 best = (score, k)
+
     return best
 
 
 def _resolve(w: str, start: int) -> list[_Tok]:
     """Tokens for one raw word: usually one, two when a missing space is repaired."""
     low = w.lower().replace("\u2019", "'")
+
     if low in _SHORT_TABLE:
         return [_Tok(w, start, _SHORT_TABLE[low], 1)]
+
     if any(c.isdigit() or c == "_" for c in low):
         m = _IDENT_TAIL.match(low)
+
         if (
             m
             and "_" not in low
@@ -1403,33 +1442,49 @@ def _resolve(w: str, start: int) -> list[_Tok]:
             and (m.group(1) in VERBS or m.group(1) in _JOIN_WORDS)
         ):
             k = len(m.group(1))
+
             return [_Tok(w[:k], start, low[:k]), _Tok(w[k:], start + k, low[k:])]
+
         return [_Tok(w, start, low)]
+
     if low in _SHORT_TABLE:
         return [_Tok(w, start, _SHORT_TABLE[low], 1)]
+
     if low in _APOSTROPHE:
         return [_Tok(w, start, _APOSTROPHE[low], 0)]
+
     if low in _EXACT_OK:
         return [_Tok(w, start, low)]
+
     if low.endswith("s") and low[:-1] in VERBS and low not in _APP_WORDS and len(low) >= 4:
         return [_Tok(w, start, low[:-1], 1)]  # "reads": a verb with a stray key
+
     plain = low.replace("'", "")
+
     if plain != low and plain in _EXACT_OK:
         return [_Tok(w, start, plain)]
+
     f = _fuzzy(low)
+
     if len(plain) >= 4 and plain == low and not (f and f[0] == "T" and f[2] <= 0.5):
         sp = _split_word(plain)
+
         if sp:
             (vj, _, _), k = sp[0], sp[1]
+
             if vj:
                 return [_Tok(w[:k], start, low[:k], 1), _Tok(w[k:], start + k, low[k:], 1)]
+
             return [
                 _Tok(w, start, low, 3)
             ]  # two ordinary words run together: understood, left whole
+
     if f and f[0] == "T":
         return [_Tok(w, start, f[1], 1)]
+
     if f:
         return [_Tok(w, start, f[1], 3)]
+
     return [_Tok(w, start, low, 2)]
 
 
@@ -1457,6 +1512,7 @@ def _typo(t: _Tok) -> bool:
 
 def _near1(a: str, b: str, wmax: float = 1.0) -> bool:
     c = _dist(a, b)
+
     return c[1] <= 1 and c[0] <= wmax
 
 
@@ -1464,9 +1520,12 @@ def _word_class(low: str) -> tuple[str, int] | None:
     """(canonical, res) for a word that is not a digit/identifier, or None when it is unknown."""
     if low in _EXACT_OK:
         return low, 0
+
     f = _fuzzy(low)
+
     if f:
         return f[1], 1 if f[0] == "T" else 3
+
     return None
 
 
@@ -1475,9 +1534,11 @@ def _merge_spaced(toks: list[_Tok], text: str) -> list[_Tok]:
     token."""
     out = []
     i = 0
+
     while i < len(toks):
         t = toks[i]
         u = toks[i + 1] if i + 1 < len(toks) else None
+
         if (
             u is not None
             and _unknown(t)
@@ -1489,12 +1550,16 @@ def _merge_spaced(toks: list[_Tok], text: str) -> list[_Tok]:
             and (_unknown(u) or len(u.raw) <= 2)
         ):
             wc = _word_class(t.low + u.raw)
+
             if wc and (wc[1] == 0 or (wc[1] == 1 and _unknown(u))):
                 out.append(_Tok(text[t.start : u.end], t.start, wc[0], wc[1]))
                 i += 2
+
                 continue
+
         out.append(t)
         i += 1
+
     return out
 
 
@@ -1502,9 +1567,11 @@ def _context(toks: list[_Tok]) -> None:
     """Repairs that need a neighbouring word: 'snd open', 'the play', 'once thats dne', 'can
     yuo'."""
     n = len(toks)
+
     for i, t in enumerate(toks):
         if not _is_alpha_tok(t):
             continue
+
         nxt = toks[i + 1] if i + 1 < n else None
         prev = toks[i - 1] if i else None
         pl = prev.low if prev is not None and _is_alpha_tok(prev) else ""
@@ -1531,6 +1598,7 @@ def _context(toks: list[_Tok]) -> None:
         low, raw = t.low, t.raw
         typo = _typo(t) and 3 <= len(raw) <= 5
         short = typo and len(raw) <= 4
+
         if (
             raw in ("the", "ten", "them")
             and nxt_verb
@@ -1615,10 +1683,13 @@ def _context(toks: list[_Tok]) -> None:
             # a slip of "and"/"then"/"also"/"next" in front of a new clause ("snd open", "thrn
             # look")
             cands = []
+
             for j in ("and", "then", "also", "next"):
                 if j == "and" and len(raw) > 4:
                     continue
+
                 c = _dist(raw, j)
+
                 if (
                     c[1] == 1
                     and c[0] <= (0.75 if j in ("and", "then") else 1.0)
@@ -1626,7 +1697,9 @@ def _context(toks: list[_Tok]) -> None:
                 ):
                     if low in VERBS and nxt_verb is False:
                         continue
+
                     cands.append((c[0], j))
+
             if cands and (low not in VERBS or nxt_verb):
                 t.low, t.res = min(cands)[1], 1
             elif short and len(raw) == 3 and at_start and not t.text.isupper():
@@ -1637,10 +1710,13 @@ def _context(toks: list[_Tok]) -> None:
 
 def _verb3(t: _Tok) -> None:
     cands = []
+
     for v in _VERBS_SHORT:
         c = _dist(t.raw, v)
+
         if c[1] == 1 and c[0] <= 1.0:
             cands.append((c[0], v))
+
     if cands:
         t.low, t.res = min(cands)[1], 1
 
@@ -1649,6 +1725,7 @@ def _check_then(toks: list[_Tok]) -> None:
     """A joiner "then" that came from a damaged word must be followed by a new clause; else it
     was "the"."""
     n = len(toks)
+
     for i, t in enumerate(toks):
         if t.low == "then" and t.res == 1 and not _starts_clause(toks, i + 1, n):
             t.low = "the"
@@ -1656,16 +1733,20 @@ def _check_then(toks: list[_Tok]) -> None:
 
 def _tokenize(text: str) -> list[_Tok]:
     toks = []
+
     for m in _TOKEN.finditer(text):
         w = m.group()
+
         if w[0].isalnum() or w[0] == "_":
             toks.extend(_resolve(w, m.start()))
         else:
             toks.append(_Tok(w, m.start()))
+
     toks = _merge_spaced(toks, text)
     _context(toks)
     _context(toks)
     _check_then(toks)
+
     return toks
 
 
@@ -1678,10 +1759,13 @@ def _match_at(
 ) -> int:
     """Longest phrase (tuple of lowercase words) matching at toks[i]; returns its length or 0."""
     n = len(toks) if limit is None else limit
+
     for ph in phrases:
         k = len(ph)
+
         if i + k <= n and all(toks[i + j].low == ph[j] for j in range(k)):
             return k
+
     return 0
 
 
@@ -1689,14 +1773,21 @@ def _skip_edge(toks: list[_Tok], i: int, n: int) -> int:
     """Skip filler, joiners and punctuation (not quotes) starting at i."""
     while i < n:
         t = toks[i]
+
         if not _is_word(t) and t.low not in ('"', "'", "\u201c"):
             i += 1
+
             continue
+
         k = _match_at(toks, i, _EDGE_WORDS, n)
+
         if k:
             i += k
+
             continue
+
         break
+
     return i
 
 
@@ -1704,9 +1795,12 @@ def _starts_clause(toks: list[_Tok], i: int, n: int) -> bool:
     """True when a new clause (a verb phrase, "I ...", a negation) begins at toks[i] after
     filler."""
     i = _skip_edge(toks, i, n)
+
     if i >= n:
         return False
+
     w = toks[i].low
+
     return bool(w in VERBS or w == "i" or w in _NEGATION or w == "actually")
 
 
@@ -1729,8 +1823,10 @@ def _split_segments(text: str, toks: list[_Tok]) -> list[tuple[str, list[int]]]:
         t = toks[i]
         prev_end = toks[i - 1].end if i else 0
         gap = text[prev_end : t.start]
+
         if "\n" in gap and cur:
             flush("hard")
+
         if _is_word(t):
             # list markers: "1." "2)"
             if (
@@ -1747,29 +1843,41 @@ def _split_segments(text: str, toks: list[_Tok]) -> list[tuple[str, list[int]]]:
             ):
                 num = int(t.low)
                 line_start = (not cur) or "\n" in gap
+
                 if line_start or num == last_num + 1 or num == 1:
                     last_num = num
                     flush("hard")
                     i += 2
+
                     continue
+
             low = t.low
             nxt = toks[i + 1].low if i + 1 < n else ""
+
             if low == "go" and nxt == "ahead" and i + 2 < n and toks[i + 2].low == "and":
                 cur.extend((i, i + 1, i + 2))
                 i += 3
+
                 continue
+
             if low == "and" and nxt == "then":
                 flush("soft")
                 i += 2
+
                 continue
+
             if low == "then":
                 flush("soft")
                 i += 1
+
                 continue
+
             if low == "after" and nxt == "that":
                 flush("soft")
                 i += 2
+
                 continue
+
             if (
                 low in ("once", "when")
                 and nxt in ("that's", "that")
@@ -1779,14 +1887,20 @@ def _split_segments(text: str, toks: list[_Tok]) -> list[tuple[str, list[int]]]:
                 k = 3 if toks[i + 2].low == "done" else 4
                 flush("soft")
                 i += k
+
                 continue
+
             if low in ("also", "next", "and", "afterwards") and _starts_clause(toks, i + 1, n):
                 flush("soft")
                 i += 1
+
                 continue
+
             cur.append(i)
             i += 1
+
             continue
+
         # punctuation
         if t.low in (";", "!", "?"):
             flush("hard")
@@ -1801,8 +1915,11 @@ def _split_segments(text: str, toks: list[_Tok]) -> list[tuple[str, list[int]]]:
             flush("comma")
         else:
             cur.append(i)
+
         i += 1
+
     segs.append((kind, cur))
+
     return segs
 
 
@@ -1810,27 +1927,35 @@ def _trim(toks: list[_Tok], idx: list[int]) -> list[int]:
     """Trim edge filler/joiners/punctuation; keep balanced edge quotes."""
     idx = list(idx)
     changed = True
+
     while changed and idx:
         changed = False
         # leading
         j = _skip_edge_list(toks, idx)
+
         if j:
             idx = idx[j:]
             changed = True
+
         # trailing
         while idx and not _is_word(toks[idx[-1]]) and toks[idx[-1]].low not in ('"', "'"):
             idx.pop()
             changed = True
+
         if idx and toks[idx[-1]].low in ('"', "'") and _unbalanced(toks, idx):
             idx.pop()
             changed = True
+
         if idx and toks[idx[0]].low in ('"', "'") and _unbalanced(toks, idx):
             idx.pop(0)
             changed = True
+
         k = _tail_edge(toks, idx)
+
         if k:
             idx = idx[:-k]
             changed = True
+
     return idx
 
 
@@ -1843,29 +1968,38 @@ def _unbalanced(toks: list[_Tok], idx: list[int]) -> bool:
 
 def _skip_edge_list(toks: list[_Tok], idx: list[int]) -> int:
     sub = [toks[i] for i in idx]
+
     return _skip_edge(sub, 0, len(sub))
 
 
 def _tail_edge(toks: list[_Tok], idx: list[int]) -> int:
     sub = [toks[i] for i in idx]
     n = len(sub)
+
     for ph in sorted(_TAIL, key=lambda p: -len(p)):
         k = len(ph)
+
         if n > k and all(sub[n - k + j].low == ph[j] for j in range(k)):
             return k
+
     return 0
 
 
 def _kind_of(tok: _Tok) -> str | None:
     low = tok.low
+
     if "_" in low:
         return "task"
+
     if re.fullmatch(r"sh\d+", low):
         return "shot"
+
     if tok.text.isupper() and len(low) >= 3 and low.isalpha():
         return "proj"
+
     if any(c.isdigit() for c in low):
         return "num"
+
     return None
 
 
@@ -1873,70 +2007,93 @@ def _first_word(toks: list[_Tok], idx: list[int]) -> str | None:
     for i in idx:
         if _is_word(toks[i]):
             return toks[i].low
+
     return None
 
 
 def _has_verb(toks: list[_Tok], idx: list[int]) -> bool:
     w = _first_word(toks, idx)
+
     if w in VERBS or w == "i":
         return True
+
     content = [i for i in idx if _is_word(toks[i])]
+
     return len(content) > 4
 
 
 def _swap(toks: list[_Tok], prev: list[int], rep: list[int]) -> list[int]:
     """Apply a verbless correction `rep` to the earlier intent `prev` (lists of token indexes)."""
     rep = [i for i in rep]
+
     for i in reversed(rep):
         k = _kind_of(toks[i])
+
         if k:
             for j in range(len(prev) - 1, -1, -1):
                 if _kind_of(toks[prev[j]]) == k:
                     new = prev[:j] + rep[rep.index(i) : rep.index(i) + 1] + prev[j + 1 :]
+
                     # a noun in rep directly before the id replaces the same noun in prev
                     return new
+
             break
+
     for j in range(len(prev) - 1, -1, -1):
         if toks[prev[j]].low in ("to", "as", "into") and j < len(prev) - 1:
             return prev[: j + 1] + rep
+
     if toks[rep[0]].low in _FUNCTION:
         for j in range(len(prev) - 1, 0, -1):
             if toks[prev[j]].low == toks[rep[0]].low:
                 return prev[:j] + rep
+
     count = len(rep)
+
     if len(prev) > count:
         return prev[:-count] + rep
+
     return rep
 
 
 def _render(text: str, toks: list[_Tok], idx: list[int]) -> str:
     out = []
+
     for n, i in enumerate(idx):
         if n:
             p = idx[n - 1]
             out.append(text[toks[p].end : toks[i].start] if i == p + 1 else " ")
+
         out.append(toks[i].text)
+
     return "".join(out)
 
 
 def _strip_not_but(toks: list[_Tok], idx: list[int]) -> list[int]:
     low = [toks[i].low for i in idx]
+
     if "not" in low and "but" in low:
         a, b = low.index("not"), low.index("but")
+
         if 0 < a < b <= a + 4:
             return idx[:a] + idx[b + 1 :]
+
     return idx
 
 
 def _unsure(text: str, toks: list[_Tok], flips: int) -> bool:
     if flips >= 3:
         return True
+
     if _HEDGE_RE.search(text):
         # "or rather" is a correction, not a hedge
         stripped = re.sub(r"\bor rather\b", "", text, flags=re.I)
+
         if _HEDGE_RE.search(stripped):
             return True
+
     low = [t.low for t in toks]
+
     for i, w in enumerate(low):
         if (
             w == "not"
@@ -1945,13 +2102,16 @@ def _unsure(text: str, toks: list[_Tok], flips: int) -> bool:
             and "but" not in low[i + 1 : i + 5]
         ) and any(low[j] == low[i + 1] for j in range(i)):
             return True
+
     return False
 
 
 def _vague(toks: list[_Tok], idx: list[int]) -> bool:
     words = [toks[i].low for i in idx if _is_word(toks[i])]
+
     if not words:
         return True
+
     return bool(words[0] in _VAGUE_VERBS and all(w in _VAGUE_REST for w in words[1:]))
 
 
@@ -1963,23 +2123,32 @@ def _ambiguous(toks: list[_Tok], idx: list[int]) -> bool:
     """
     low = [toks[i].low for i in idx]
     n = len(low)
+
     for k in range(1, n):
         w = low[k]
+
         if w in _RUNON_VERBS and low[k - 1] not in _NOT_RUNON_PREV and _is_word(toks[idx[k - 1]]):
             return True
+
         for ph in _STRONG_MID:
             if tuple(low[k : k + len(ph)]) == ph:
                 return True
+
         if w in ("don't", "dont") or (w == "do" and k + 1 < n and low[k + 1] == "not"):
             return True
+
         if w == "actually" and low[k - 1] not in ("i", "we", "it", "that", "which"):
             j = k + 1
+
             while j < n and low[j] in _EDGE_ANY | {"could", "can", "you", "please"}:
                 j += 1
+
             if j < n and low[j] in VERBS:
                 return True
+
         if w == "instead" and k + 1 < n:
             return True
+
     return False
 
 
@@ -1992,9 +2161,12 @@ def _gibberish(toks: list[_Tok]) -> bool:
         and not (t.text.isupper() and len(t.text) >= 3)
         and not any(c.isdigit() or c == "_" for c in t.low)
     ]
+
     if len(words) < 3:
         return False
+
     bad = sum(1 for t in words if t.res == 2 and len(t.low) >= 4)
+
     return bad >= 3 and bad * 10 >= len(words) * 5
 
 
@@ -2008,64 +2180,92 @@ def _split(text: str) -> list[str] | None:
     retracted = False
     ctext = " ".join(t.low for t in toks)
     flips = len(_DROP_RE.findall(ctext))
+
     if _gibberish(toks):
         return None
+
     for kind, raw in segs:
         idx = _trim(toks, raw)
+
         # leading markers
         while idx:
             sub = [toks[i] for i in idx]
             k = _match_at(sub, 0, _DROP_MARKERS)
+
             if k:
                 if out:
                     out.pop()
+
                 retracted = True
                 pending = False
                 idx = _trim(toks, idx[k:])
+
                 continue
+
             k = _match_at(sub, 0, _REPLACE_MARKERS)
+
             if k:
                 # "actually" needs a following clause to count as a correction
                 flips += 1
                 pending = True
                 retracted = True
                 idx = _trim(toks, idx[k:])
+
                 continue
+
             break
+
         idx = _strip_not_but(toks, idx)
+
         if not idx:
             continue
+
         if _ambiguous(toks, idx):
             return None
+
         first = toks[idx[0]].low
         nxt = toks[idx[1]].low if len(idx) > 1 else ""
+
         if first in _NEGATION or (first == "do" and nxt == "not"):
             if pending and out:
                 out.pop()
+
             pending = False
             retracted = True
+
             continue
+
         if pending:
             pending = False
+
             if out and not _has_verb(toks, idx):
                 out[-1] = _swap(toks, out[-1], idx)
             elif out:
                 out[-1] = idx
             else:
                 out.append(idx)
+
             continue
+
         if kind == "comma" and out:
             w = toks[idx[0]]
+
             if w.low in _FUNCTION or (_kind_of(w) and w.low not in VERBS) or not _is_word(w):
                 out[-1] = out[-1] + list(range(out[-1][-1] + 1, idx[0])) + idx
+
                 continue
+
         out.append(idx)
+
     if not out and not retracted:
         return None
+
     if _unsure(ctext, toks, flips):
         return None
+
     if any(_vague(toks, o) for o in out):
         return None
+
     return [_render(text, toks, o) for o in out]
 
 

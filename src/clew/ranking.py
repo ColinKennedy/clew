@@ -98,31 +98,39 @@ class Library:
     def __post_init__(self) -> None:
         producers: dict[str, list[StepKey]] = defaultdict(list)
         content: dict[tuple[str, str], set[str]] = defaultdict(set)
+
         for key in sorted(self.scenarios):
             scenario = self.scenarios[key]
             can_fill = scenario.visibility.allows(Feature.FILL)
             screens = scenario.screens()
+
             for i, step in enumerate(scenario.steps):
                 sk = (key, step.id)
                 self.steps[sk] = step
                 self.position[sk] = i
                 self.targets[sk] = screens[i + 1]
+
                 for fact in step.results_in:
                     if can_fill:
                         producers[fact.name].append(sk)
+
                     if step.action_target is not None:
                         for arg, _ in fact.args:
                             content[(fact.name, arg)].add(step.action_target.widget)
+
         self.producers = dict(producers)
         self.content_widgets = {k: frozenset(v) for k, v in content.items()}
 
     def under(self, pins: Iterable[Pin]) -> Library:
         """The library to use while ``pins`` hold."""
         pinned = self.preferred_widgets & {pin.target.widget for pin in pins}
+
         if not pinned or self.without_preferred is None:
             return self
+
         if pinned not in self._pinned:
             self._pinned[pinned] = Library(self.without_preferred(pinned))
+
         return self._pinned[pinned]
 
     def layouts_at(
@@ -133,26 +141,34 @@ class Library:
         A change holds from its own step until a later step changes that widget or needs it open.
         """
         held: dict[str, tuple[int, WidgetChange]] = {}
+
         if not self.step_layouts:
             return held
+
         for i, planned in enumerate(steps[: index + 1]):
             if planned.step is None:
                 continue
+
             for change in planned.step.changes:
                 held.pop(change.widget, None)
+
             scenario, _, step_id = planned.ref.rpartition("/")
+
             if saved := self.step_layouts.get((scenario, step_id)):
                 held.update({change.widget: (i, change) for change in saved.changes})
+
             for target in (planned.step.action_target, planned.step.explanation_target):
                 if target and target.widget in held and held[target.widget][1].kind in (
                     WidgetChangeKind.HIDE, WidgetChangeKind.COLLAPSE,
                 ):
                     del held[target.widget]
+
         return held
 
     def template(self, scenario: str, step_ids: tuple[str, ...]) -> tuple[Step, ...]:
         """Return the shared template for these ordered step occurrences."""
         run = tuple(self.steps[scenario, step_id] for step_id in step_ids)
+
         return self._templates.template(run)
 
     def followed(self, previous: StepKey | None, step: StepKey) -> float:
@@ -160,9 +176,12 @@ class Library:
         in the same scenario, else 0."""
         if not previous or previous[0] != step[0]:
             return 0.0
+
         gap = self.position[step] - self.position[previous]
+
         if gap == 1:
             return 1.0
+
         return 0.5 if gap > 1 else 0.0
 
 
@@ -175,23 +194,29 @@ def fact_satisfied(required: Fact, known: Fact) -> bool:
     side, because binding happens later (C2/C5); ``*`` in ``required`` matches anything."""
     if required.name != known.name or len(required.args) != len(known.args):
         return False
+
     for (rkey, rval), (kkey, kval) in zip(required.args, known.args, strict=True):
         if rkey != kkey:
             return False
+
         if rval in (kval, WILDCARD) or is_slot(rval) or is_slot(kval):
             continue
+
         return False
+
     return True
 
 
 def missing_facts(required: Iterable[Fact], known: Iterable[Fact]) -> frozenset[Fact]:
     known = tuple(known)
+
     return frozenset(r for r in required if not any(fact_satisfied(r, k) for k in known))
 
 
 def observed_facts(state: ObservedState) -> frozenset[Fact]:
     """The state's facts plus its selection as ``selected(kind=value)`` facts."""
     selection = {Fact.of("selected", **{kind: value}) for kind, value in state.selection.items()}
+
     return state.facts | selection
 
 
@@ -220,16 +245,21 @@ def screen_changes(
     skip = set(keep) - own
     needed = set(target.visible) - skip
     must_expand = set(target.visible - target.collapsed) - skip
+
     for t in (step.action_target, step.explanation_target):
         if t is not None:
             needed.add(t.widget)
             must_expand.add(t.widget)
+
     changes: list[WidgetChange] = []
+
     for widget in sorted(needed - current.visible):
         kind = WidgetChangeKind.COLLAPSE if widget not in must_expand else WidgetChangeKind.SHOW
         changes.append(WidgetChange(kind, widget))
+
     for widget in sorted(must_expand & current.collapsed):
         changes.append(WidgetChange(WidgetChangeKind.EXPAND, widget))
+
     for change in step.changes:
         if (change.kind is WidgetChangeKind.HIDE and change.widget in current.visible) or (
             change.kind is WidgetChangeKind.COLLAPSE
@@ -237,6 +267,7 @@ def screen_changes(
             and change.widget not in current.collapsed
         ):
             changes.append(change)
+
     return tuple(changes)
 
 
@@ -256,23 +287,31 @@ def pin_violations(
     """
     reasons = []
     content_facts = tuple(content_facts)
+
     for pin in pins:
         widget = pin.target.widget
+
         for change in changes:
             if change.widget == widget:
                 reasons.append(f"{change.kind.value} {widget} (pinned)")
+
         if pin.scope is not PinScope.ALL:
             continue
+
         action = step.action_target
+
         if action is not None and pin.blocks_content(action):
             reasons.append(f"acts on {action} (pinned {pin.target})")
+
         if pin.target.element is None:
             for fact in step.results_in:
                 if fact.name not in content_facts:
                     continue
+
                 for key, _ in fact.args:
                     if widget in content_widgets.get((fact.name, key), ()):
                         reasons.append(f"changes {fact.name}({key}) shown in {widget} (pinned)")
+
     return reasons
 
 
@@ -298,22 +337,30 @@ def curated_fill(
     """
     if depth <= 0:
         return None
+
     pins = tuple(pins)
     content_facts = tuple(content_facts)
     pinned = frozenset(pin.target.widget for pin in pins)
     chain: list[StepKey] = []
+
     for fact in sorted(missing):
         if not missing_facts([fact], facts):
             continue  # supplied by an earlier fill
+
         best: tuple[int, StepKey, list[StepKey]] | None = None
+
         for key in lib.producers.get(fact.name, ()):
             step = lib.steps[key]
+
             if step.wait_for_result:
                 continue
+
             if key in exclude or not any(fact_satisfied(fact, r) for r in step.results_in):
                 continue
+
             needs = missing_facts(step.requires, facts)
             sub: list[StepKey] = []
+
             if needs:
                 found = curated_fill(
                     lib,
@@ -325,20 +372,29 @@ def curated_fill(
                     content_facts=content_facts,
                     exclude=exclude,
                 )
+
                 if found is None:
                     continue
+
                 sub = found
+
             changes = screen_changes(screen, step, lib.targets[key], pinned)
+
             if pin_violations(step, changes, pins, lib.content_widgets, content_facts):
                 continue
+
             cost = 100 * len(sub) + len(changes)
+
             if not best or (cost, key) < (best[0], best[1]):
                 best = (cost, key, sub)
+
         if not best:
             return None
+
         for key in (*best[2], best[1]):
             chain.append(key)
             facts = facts | lib.steps[key].results_in
+
     return chain
 
 
@@ -349,17 +405,22 @@ def _ranks(values: Sequence[float]) -> list[int]:
     """1-based competition ranks, highest value first (ties share the best rank)."""
     order = sorted(values, reverse=True)
     first: dict[float, int] = {}
+
     for i, v in enumerate(order):
         first.setdefault(v, i + 1)
+
     return [first[v] for v in values]
 
 
 def _template_ranks(values: Sequence[float], templates: Sequence[Hashable]) -> list[int]:
     """Rank occurrences against one best value per template."""
     best: dict[Hashable, float] = {}
+
     for value, template in zip(values, templates, strict=True):
         best[template] = max(best.get(template, value), value)
+
     order = sorted(best.values())
+
     return [1 + len(order) - bisect_right(order, value) for value in values]
 
 
@@ -377,18 +438,23 @@ def fuse(
     """
     weights = {f: getattr(config.weights, f) for f in active if getattr(config.weights, f) > 0}
     ranks_by_factor = {}
+
     for f in active:
         values = [v[f] for v in factor_values]
         ranks_by_factor[f] = (
             _ranks(values) if templates is None else _template_ranks(values, templates)
         )
+
     ranks = [{f: ranks_by_factor[f][i] for f in active} for i in range(len(factor_values))]
     total = sum(weights.values())
+
     if not total:
         return [0.0] * len(factor_values), ranks
+
     if config.fusion is Fusion.RRF:
         best = sum(w / (config.rrf_k + 1) for w in weights.values())
         scores = [sum(w / (config.rrf_k + r[f]) for f, w in weights.items()) / best for r in ranks]
     else:
         scores = [sum(w * v[f] for f, w in weights.items()) / total for v in factor_values]
+
     return scores, ranks

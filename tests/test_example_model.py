@@ -36,10 +36,12 @@ class StandIn(Embedder):
     def embed_similar(self, texts: Sequence[str]) -> NDArray[np.float32]:
         self.asked += texts
         rows = np.zeros((len(texts), 256), dtype=np.float32)
+
         for row, text in zip(rows, texts, strict=True):
             line, score = MEANS.get(text, (text, 0.0))
             row[self.axes.setdefault(text, len(self.axes))] = (1 - score**2) ** 0.5
             row[self.axes.setdefault(line, len(self.axes))] += score
+
         return rows
 
 
@@ -57,6 +59,7 @@ def planner(model: Embedder | None, **settings: object) -> Planner:
         example_model=model.model_name if model else None,
     ).with_settings(settings)
     vectors = ExampleVectors(model) if model else None
+
     return Planner(
         LIBRARY,
         SearchIndex.build(LIBRARY, examples=vectors),
@@ -68,6 +71,7 @@ def planner(model: Embedder | None, **settings: object) -> Planner:
 
 def outcome(request: str, model: Embedder | None, **settings: object) -> tuple[list[str], bool]:
     plan = planner(model, **settings).plan_request(request, STATE)
+
     return [ref.removeprefix("shots/") for ref in plan.path], plan.requires_review
 
 
@@ -153,6 +157,7 @@ def scenarios(tmp_path: Path) -> Path:
     folder.mkdir()
     (folder / "shots.feature").write_text(FEATURE, encoding="utf-8")
     (folder / "shots.layout.yaml").write_text(LAYOUT, encoding="utf-8")
+
     return folder
 
 
@@ -172,6 +177,7 @@ def test_index_command_saves_the_vectors(
 
     def stand_in(name: str, **given: object) -> Embedder:
         options.append(given["download"])
+
         return StandIn(name)
 
     monkeypatch.setattr("clew.index.Embedder", stand_in)
@@ -208,12 +214,14 @@ def test_threshold_tests_compare_with_and_without_the_model(
         path = tmp_path / "test.yaml"
         path.write_text(json.dumps({**data, **changes}), encoding="utf-8")
         report = run_thresholds(ThresholdTest.load(path), tmp_path / "report", jobs=1)
+
         return [row["name"] for row in report.rows]
 
     models: list[StandIn] = []
 
     def stand_in(name: str, **_options: object) -> StandIn:
         models.append(StandIn(name))
+
         return models[-1]
 
     monkeypatch.setattr("clew.thresholds.Embedder", stand_in)
@@ -221,9 +229,12 @@ def test_threshold_tests_compare_with_and_without_the_model(
     assert len(models) == 1 and "날씨 알려줘" in models[0].asked
     run(candidates={})
     assert 1 == len(models)
+
     with pytest.raises(ValueError, match="one example_model at a time"):
         run(candidates={name: {"example_model": name} for name in ("one", "two")})
+
     monkeypatch.setattr("clew.thresholds.Embedder", Missing)
+
     with pytest.raises(ValueError, match="stand-in is not on this computer"):
         run()
 
@@ -232,5 +243,6 @@ def test_settings_are_checked() -> None:
     """Reject invalid model settings before attempting inference."""
     config = RankingConfig.from_mapping({"example_model": "any", "refused_requests": ["a"]})
     assert RankingConfig.from_mapping(config.to_dict()) == config
+
     with pytest.raises(ValueError, match="needs refused_requests"):
         RankingConfig(example_model="any")

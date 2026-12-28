@@ -57,14 +57,18 @@ class Jobs(FakeDriver):
 
     def execute(self, step: Step) -> None:
         self.executed.append(step)
+
         if self.fault == "execute":
             self.fault = None
+
             raise DriverError("application error")
 
     def observe(self) -> ObservedState:
         if self.fault == "before" or (self.fault == "after" and self.executed):
             self.fault = None
+
             raise DriverError("read failed")
+
         return self.state
 
     def lookup_result(
@@ -108,22 +112,28 @@ def test_repeat_after_detour_restoration_and_rejection(stepwise: bool) -> None:
     tracker.tick(state)
     assert state.question and state.question.confirm_tip == "Run again for sh10."
     assert state.question_id == token
+
     with pytest.raises(ValueError, match="question_id"):
         tracker.answer(state, True)
+
     tracker.answer(state, False, question_id=token)
     assert state.status == PlanStatus.PAUSED
     tracker.resume(state)
     assert state.question_id != token
+
     with pytest.raises(ValueError, match="question_id"):
         tracker.answer(state, True, question_id=token)
+
     assert 1 == len(driver.executed)
     current = state.question_id
     tracker.answer(state, True, question_id=current)
     assert 2 == len(driver.executed)
     assert driver.executed[0].attempt_id != driver.executed[1].attempt_id
     assert state.issue is None
+
     with pytest.raises(ValueError):
         tracker.answer(state, True, question_id=current)
+
     assert 2 == len(driver.executed)
 
 
@@ -135,8 +145,10 @@ def test_changed_bindings_and_pin_invalidate_consent() -> None:
     tracker.run(state)
     tracker.jump(state, 0)
     state.bindings["shot"] = "sh20"
+
     with pytest.raises(ValueError, match="changed"):
         tracker.answer(state, True, question_id=state.question_id)
+
     tracker.tick(state)
     assert present(state.question).confirm_tip is None
     assert state.confirm_label is None and "sh10" not in present(state.question).text
@@ -160,12 +172,15 @@ def test_failed_attempt_survives_status_rechecks_without_redispatch(fault: str) 
     state = restore(state)
     assert state.status == PlanStatus.ERROR
     assert "application error" not in str(state.issue)
+
     if fault == "before":
         assert "observation_failed" == present(state.issue)["code"]
         assert "not_attempted" == present(state.issue)["dispatch"]
         tracker.recheck(state)
         assert not driver.executed and state.issue is None
+
         return
+
     if fault == "missing":
         assert [str(JOB)] == present(state.issue)["missing_facts"]
         assert "result_unverified" == present(state.issue)["code"]
@@ -174,6 +189,7 @@ def test_failed_attempt_survives_status_rechecks_without_redispatch(fault: str) 
             "execute" if fault == "execute" else "observe"
         )
         assert "outcome_unknown" == present(state.issue)["code"]
+
     tracker.recheck(state)
     assert present(state.question).kind == QuestionKind.CONFIRM_RETRY
     assert state.confirm_label is None
@@ -201,9 +217,12 @@ def test_protected_write_requires_attempt_proof_even_with_open_panel_and_old_job
     state = tracker.start(plan(step, INSPECT), {"shot": "sh20"})
     tracker.tick(state)
     assert len(driver.executed) == 1 and present(state.issue)["missing_outputs"] == ["job"]
+
     with pytest.raises(ValueError, match="uncertain"):
         tracker.jump(state, 1)
+
     original = present(driver.executed[0].attempt_id)
+
     for attempt, shot in (("other", "sh20"), (original, "sh30")):
         driver.receipt = StepReceipt(attempt, {"shot": shot}, frozenset({JOB}), {"job": "42"})
         tracker.recheck(state)
@@ -211,6 +230,7 @@ def test_protected_write_requires_attempt_proof_even_with_open_panel_and_old_job
             present(state.question).kind == QuestionKind.CONFIRM_RETRY
             and "job" not in state.bindings
         )
+
     driver.receipt = StepReceipt(original, {"shot": "sh20"}, frozenset({JOB}), {"job": "42"})
     (event,) = tracker.recheck(state)
     assert event.outputs == {"job": "42"} and event.reason == "result_reused"

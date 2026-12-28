@@ -31,6 +31,7 @@ class ReferenceEnd(TypedDict):
 def freeze_end(end: ExpectedEnd | None) -> ReferenceEnd | None:
     if not end:
         return None
+
     return {
         "open": sorted(end.open), "collapsed": sorted(end.collapsed), "hidden": sorted(end.hidden),
         "facts": [{"name": f.name, "args": f.kwargs} for f in sorted(end.facts)],
@@ -40,6 +41,7 @@ def freeze_end(end: ExpectedEnd | None) -> ReferenceEnd | None:
 def thaw_end(end: ReferenceEnd | None) -> ExpectedEnd | None:
     if not end:
         return None
+
     return ExpectedEnd(
         open=frozenset(end["open"]), collapsed=frozenset(end["collapsed"]),
         hidden=frozenset(end["hidden"]),
@@ -72,6 +74,7 @@ def _facts(facts: Sequence[RecordedFact]) -> frozenset[Fact]:
 
 def _goal(step: ReferenceStep) -> ExpectedEnd:
     layout = step["layout"]
+
     return ExpectedEnd(
         open=frozenset(w for w in layout if layout[w] in {"show", "expand"}),
         collapsed=frozenset(w for w in layout if layout[w] == "collapse"),
@@ -98,13 +101,18 @@ def assess(
     """Credit each observed goal transition once. Keep per-event explanations."""
     unique = []
     ids: set[str] = set()
+
     for index, event in enumerate(record["events"]):
         identity = event.get("id")
+
         if identity is not None and identity in ids:
             continue
+
         if identity is not None:
             ids.add(identity)
+
         unique.append((index, event))
+
     grade = grade_run(
         expected,
         actual,
@@ -133,12 +141,14 @@ def assess(
     previously_lost: set[str] = set()
     host_points = 0
     first_completion: int | None = None
+
     for position, (index, event) in enumerate(unique):
         if "before" in event and event["before"] != before:
             for goal in goals:
                 observed_effects.update(
                     set(goal.descriptions()) - set(goal.missing(event["before"]))
                 )
+
         before = event.get("before", before)
         after = event["after"]
         target, action = event["target"], event["action"]
@@ -157,14 +167,19 @@ def assess(
         ]
         matched = candidates[0] if candidates else current
         step = steps[matched] if matched is not None else None
+
         if not event["ok"]:
             reasons["failed"] = 2
+
             if event.get("turn") and event.get("tool"):
                 failed.add((event["turn"], event["tool"]))
+
         if position in off_route:
             reasons["off_route"] = 5
+
         if step is not None and matched is not None:
             cue = step["explanation_target"] if inspection else step["action_target"]
+
             if _matches(target, cue):
                 reasons["explanation" if inspection else "action"] = 0
             elif (
@@ -180,46 +195,61 @@ def assess(
                 }
             ):
                 reasons["wrong_element"] = 3
+
             if matched != current and not inspection and candidates:
                 reasons["out_of_order"] = 3
+
             requirements = prerequisites[matched]
+
             if set(requirements.missing(before)) - set(requirements.missing(after)):
                 reasons["prerequisite"] = 0
+
             if (
                 requirements.missing(before)
                 and not inspection
                 and ("action" in reasons or target in step["layout"])
             ):
                 reasons["missing_prerequisite"] = 3
+
         key = (action, target)
         mutation = action in {"select", "show", "hide", "collapse", "expand"}
+
         if before == after and (
             key in seen_noops or (mutation and "action" not in reasons)
         ):
             reasons["redundant"] = 1
+
         if before == after:
             seen_noops.add(key)
         else:
             seen_noops.clear()
+
         old_missing = set(safe_end.missing(before))
         new_missing = set(safe_end.missing(after))
+
         if new_missing - old_missing:
             reasons["regression"] = 8
             previously_lost.update(new_missing - old_missing)
+
         if old_missing - new_missing:
             reasons["outcome_progress"] = 0
+
             if recovered := previously_lost & (old_missing - new_missing):
                 reasons["recovery"] = 0
                 previously_lost.difference_update(recovered)
+
         current_credit = 0
+
         if matched is not None and step is not None and event["ok"]:
             goal = goals[matched]
             proven = bool(goal.descriptions()) and not goal.missing(after)
             cue_only = not goal.descriptions() and (
                 "action" in reasons or (step["action_target"] is None and "explanation" in reasons)
             )
+
             if proven or cue_only:
                 pending.discard(matched)
+
             if (
                 proven
                 and matched not in credited
@@ -229,26 +259,33 @@ def assess(
                 current_credit = 10
                 reasons["milestone"] = 0
                 credited.update(i for i, other in enumerate(goals) if other == goal)
+
         for goal in goals:
             observed_effects.update(set(goal.descriptions()) - set(goal.missing(after)))
+
         penalty = max(reasons.values(), default=0)
         points = current_credit - penalty
         turn = event.get("turn")
+
         if turn is not None and turn not in turn_ids:
             reasons["unknown_turn"] = 0
             turn = None
+
         if turn is None:
             host_points += points
         else:
             turn_events[turn].append(index)
             turn_points[turn] += points
+
         for reason in reasons:
             counts[reason] += 1
+
         # Kept explicit: zero differs from None
         if (
             first_completion is None and end is not None and not new_missing  # colint: ignore[API-006]  # noqa: E501
         ):
             first_completion = position + 1
+
         rows.append(
             {
                 "event": index,
@@ -265,7 +302,9 @@ def assess(
             }
         )
         before = after
+
     turns = []
+
     for turn_info in record.get("turns", []):
         turn_id = turn_info["id"]
         failures = {tool["id"] for tool in turn_info["tools"] if tool.get("status") == "failed"}
@@ -290,8 +329,10 @@ def assess(
             }
         )
         turn_points[turn_id] -= penalty
+
     end_requirements = safe_end.descriptions()
     missing = safe_end.missing(record["end"])
+
     return {
         "version": 1,
         "turn_coverage": "turns" in record,

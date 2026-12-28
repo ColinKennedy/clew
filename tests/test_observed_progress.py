@@ -53,6 +53,7 @@ def host() -> tuple[PlanTools, FakeDriver]:
     planner = Planner(library, SearchIndex.build(library), itemizer=FakeReasoner())
     driver = FakeDriver()
     session = Session(planner, PlanTracker(driver, stepwise=True), FakeGapFiller(driver))
+
     return PlanTools(session, response_version=1), driver
 
 
@@ -60,6 +61,7 @@ def filler(tools: PlanTools) -> FakeGapFiller:
     """Inspect the fake gap filler installed by the fixture."""
     result = tools.session.filler
     assert isinstance(result, FakeGapFiller)
+
     return result
 
 
@@ -78,6 +80,7 @@ def test_manual_progress_in_every_order(
         )
     )
     remaining = {0, 1, 2}
+
     for index in order:
         remaining.remove(index)
         driver.user(add=[RESULTS[index]])
@@ -87,6 +90,7 @@ def test_manual_progress_in_every_order(
             [EventKind.SKIPPED] if remaining else [EventKind.SKIPPED, EventKind.DONE]
         )
         assert [] == tools.external_update()
+
         for read in (tools.plan_status, tools.show_plan):
             status = read()
             assert status["current_step"] == (min(remaining) + 1 if remaining else None)
@@ -94,6 +98,7 @@ def test_manual_progress_in_every_order(
             assert [s["progress"] for s in records(status["steps"])] == [
                 "pending" if i in remaining else "verified" for i in range(3)
             ]
+
         assert not driver.executed and not filler(tools).calls
 
 
@@ -152,29 +157,36 @@ def test_every_batch_order_and_dependency_shape(
             strict=True,
         )
     ]
+
     if shape == "chain":
         for i in range(1, 4):
             steps[i] = replace(steps[i], requires=frozenset({results[i - 1]}))
+
     if shape in ("diamond", "protected"):
         steps[1] = replace(steps[1], requires=frozenset({SHOT}), repeatable=shape != "protected")
         steps[2] = replace(steps[2], requires=frozenset({SHOT}), user_input=True)
         steps[3] = replace(steps[3], requires=frozenset({NOTES, READY}))
+
     tools.session.start_plan(plan_for(*steps))
     seen: set[int] = set()
     verified: set[int] = set()
+
     for group in batches:
         seen.update(group)
         driver.user(add=[results[i] for i in group])
+
         if shape == "chain":
             expected = set(range(next((i for i in range(4) if i not in seen), 4)))
         elif shape == "diamond":
             expected = seen & {0, 1, 2} if 0 in seen else set()
+
             if len(seen) == 4:
                 expected.add(3)
         elif shape == "protected":
             expected = seen & {0, 2} if 0 in seen else set()
         else:
             expected = seen.copy()
+
         events = tools.external_update()
         newly_verified = [e.step for e in events if e.kind == EventKind.SKIPPED]
         assert newly_verified == sorted(expected - verified)
@@ -202,6 +214,7 @@ def test_pause_at_each_boundary_of_every_order(
     session.start_plan(
         plan_for(*(replace(action(result.name, result), user_input=True) for result in RESULTS))
     )
+
     for position, i in enumerate(order):
         if position == pause_after:
             session.turn(Turn.PAUSE)
@@ -212,11 +225,13 @@ def test_pause_at_each_boundary_of_every_order(
             session.turn(Turn.RESUME)
         else:
             driver.user(add=[RESULTS[i]])
+
         tools.external_update()
         assert [s["progress"] for s in records(tools.show_plan()["steps"])] == [
             "verified" if j in order[: position + 1] else "pending" for j in range(3)
         ]
         assert not driver.executed
+
     assert "done" == tools.plan_status()["status"]
 
 
@@ -443,8 +458,10 @@ def test_automatic_continuation_only_runs_after_an_active_wait(
         )
     )
     tools.session.advance()
+
     if pause:
         tools.session.turn(Turn.PAUSE)
+
     driver.user(add=[READY])
     tools.external_update()
     assert tools.plan_status()["status"] == ("offered" if pause else "done")
@@ -475,8 +492,10 @@ def test_long_plan_refresh_bounds_fact_comparisons(
     def counted(required: Fact, known: Fact) -> bool:
         nonlocal comparisons
         comparisons += 1
+
         if comparisons > 8 * count:
             pytest.fail("Progress verification is scanning unrelated shots.")
+
         return original(required, known)
 
     monkeypatch.setattr(ranking, "fact_satisfied", counted)

@@ -45,6 +45,7 @@ SELECTED = ObservedState(selection={"pump": "P7"})
 @pytest.fixture(scope="module")
 def catalog() -> tuple[dict[str, Scenario], SearchIndex]:
     library = load_library(FIXTURES / "scenarios")
+
     return library, SearchIndex.build(library)
 
 
@@ -76,10 +77,12 @@ def test_explicit_result_breaks_false_tie(
     state = initial(case)
     batch = Recorder()
     planner = build(catalog, batch=batch)
+
     if mode == "intents":
         plan = planner.plan(clauses, state, trace=True)
     else:
         plan = planner.plan_request(case["request"], state, trace=True, matching=mode)
+
         if expected == START:
             task = "ORBIT_sh0040_anim"
             assert {"task": task} == plan.bindings
@@ -88,9 +91,11 @@ def test_explicit_result_breaks_false_tie(
             assert "in_progress" == change.kwargs["status"]
         else:
             assert "shots" == plan.steps[-1].answer
+
     assert plan.path == expected
     assert not plan.requires_review
     assert present(plan.trace)["judge_calls"] == len(batch.batches) == int(mode == "ai")
+
     if mode == "ai":
         assert len(batch.batches[0].questions) == len(clauses)
         assert all(len(q.candidates) == 1 for q in batch.batches[0].questions)
@@ -113,6 +118,7 @@ def test_result_still_requires_the_correct_record_and_respects_pins(
     widget = present(present(cmd.steps[0].step).action_target).widget
     blocked = replace(state, pins=frozenset({Pin(Target(widget))}))
     assert ["GAP"] == planner.plan_request(change, blocked, ui_preferences=preferences).path
+
     for text in (
         "Set ORBIT_sh0040_an1m to in progress",
         "Set the shot status to in progress",
@@ -146,6 +152,7 @@ def test_authored_operation_and_result_agree(
     assert {
         Fact.of("status", task=task, status="in_progress")
     } == present(plan.steps[0].step).results_in
+
     for changed in (
         "Don't " + wording,
         wording + " tomorrow",
@@ -158,6 +165,7 @@ def test_authored_operation_and_result_agree(
 
 def workshop(*steps: Step) -> Planner:
     catalog = {"pumps": Scenario("workshop", steps)}
+
     return Planner(catalog, SearchIndex.build(catalog), judge=UnexpectedAI())
 
 
@@ -176,10 +184,13 @@ def test_equivalence_depends_on_examples_for_the_same_operation(
     """Infer equivalent wording only from examples of the same operation."""
     plan = workshop(PUMP).plan_request(command, SELECTED)
     assert plan.path == ["pumps/engage"] and not plan.requires_review
+
     for i in needed:
         fewer = replace(PUMP, phrases=PUMP.phrases[:i] + PUMP.phrases[i + 1 :])
         assert ["GAP"] == workshop(fewer).plan_request(command, SELECTED).path
+
     other = replace(PUMP, id="alternate", action_target=Target("pumps", "other"))
+
     for steps in ((PUMP, other), (other, PUMP)):
         assert ["GAP"] == workshop(*steps).plan_request(command, SELECTED).path
 
@@ -210,6 +221,7 @@ def test_incomplete_or_incompatible_evidence(text: str) -> None:
 def test_reject_multiple_changes_and_mismatched_owners() -> None:
     """Reject combinations of incompatible changes or owners."""
     wrong = frozenset({Fact.of("mode", pump="P8", mode="active")})
+
     for changes in (wrong, PUMP.results_in | wrong):
         planner = workshop(replace(PUMP, results_in=changes))
         assert ["GAP"] == planner.plan_request("make the pump active", SELECTED).path
@@ -232,5 +244,6 @@ def test_mentioning_a_result_is_not_evidence_for_a_command(example: str) -> None
     """Avoid treating a description of a result as permission to act."""
     altered = replace(PUMP, phrases=(*PUMP.phrases[:2], example))
     planner = workshop(altered)
+
     for text in ("make the pump active", "move the pump into flow"):
         assert ["GAP"] == planner.plan_request(text, SELECTED).path

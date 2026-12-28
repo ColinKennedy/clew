@@ -75,10 +75,13 @@ class Journal:
     def reopen(self, session: Session) -> None:
         with outside("clew.history.load"):
             record = self.store.load(self.key)
+
         if record is None:
             return
+
         data = record.read()
         formats = data.get("formats", {})
+
         if (
             not _records.supports_schema(data.get("schema"))
             or not _compatible(data.get("format", "1.0.0"))
@@ -90,6 +93,7 @@ class Journal:
             or data.get("slot", "") != self.key.slot
         ):
             raise ValueError("Unsupported schema or wrong conversation.")
+
         self.token = record.token
         self.created = str(data["created"])
         self.origin = data.get("origin")
@@ -109,8 +113,10 @@ class Journal:
         session._denied = cast(dict[int, tuple[Plan, TrackerState]], _unpack(current["denied"]))
         session._next_denial = int(str(current["next_denial"]))
         reapproved = current["reapproved"]
+
         if isinstance(reapproved, int) and session.state:
             session._reapproved = (reapproved, session.state)
+
         session._settings = cast(dict[str, int | bool], current["settings"])
         session.tracker.stepwise = bool(current["stepwise"])
         session.tracker.config = TrackingConfig.from_mapping(
@@ -120,17 +126,23 @@ class Journal:
         session._explanation_mode = bool(current["explain"])
         session._default_matching = cast(Matching, current["matching"])
         session._previous_step_action = cast(PreviousStepAction, current["navigation"])
+
         if session.state and not isinstance(session.state, TrackerState):
             raise ValueError("Invalid tracker state.")
+
         if session.proposal and not isinstance(session.proposal, Proposal):
             raise ValueError("Invalid proposal.")
+
         if session._plan and not isinstance(session._plan, Plan):
             raise ValueError("Invalid running plan.")
+
         if current["host"] and self.host is None:
             raise ValueError("Reopen this conversation with its host state adapter.")
+
         if self.host:
             with outside("clew.history.reopen_host"):
                 self.host.reopen(cast(dict[str, object], current["host"]))
+
             _restore_views(session, cast(dict[str, object], current["views"]))
 
     def check(self) -> None:
@@ -154,19 +166,24 @@ class Journal:
         proposal = session.proposal
         plan = proposal.plan if proposal else session._plan if state else None
         revision = proposal.revision if proposal else state.revision if state else None
+
         if plan is None and (denial := session.latest_denied_plan) is not None:
             plan, denied_state = session._denied_plan(denial)
             revision = denied_state.revision
+
         plan_id = plan.plan_id if plan else None
         host: dict[str, object] = {}
+
         if self.host:
             with outside("clew.history.capture_host"):
                 host = self.host.capture()
+
         # The approved template is immutable across advances. Avoid walking it for
         # every receipt while still taking a fresh copy of mutable tracker state.
         if self._plan is not session._plan:
             self._plan = session._plan
             self._encoded = _pack(self._plan)
+
         tracker = state.to_dict() if state else None
         current: dict[str, object] = {
             "plan_id": plan_id,
@@ -193,10 +210,12 @@ class Journal:
             "host": host,
             "views": _views(session),
         }
+
         if self.current.get("plan_id") and (
             self.current["plan_id"] != plan_id or self.current["revision"] != revision
         ):
             self.archive.append(self.current)
+
         now = _now()
         self.events.append(
             {
@@ -225,8 +244,10 @@ class Journal:
             "archive": self.archive,
             "events": self.events,
         }
+
         with outside("clew.history.commit"):
             save_checkpoint = getattr(self.store, "save_checkpoint", None)
+
             if save_checkpoint:
                 self.token = save_checkpoint(self.key, checkpoint, self.token)
             else:
@@ -234,6 +255,7 @@ class Journal:
                     checkpoint, ensure_ascii=False, allow_nan=False, separators=(",", ":")
                 )
                 self.token = self.store.save(self.key, document, self.token)
+
         self.current = current
         self.uncertain = pending is not None
         self.blocked = False
@@ -243,8 +265,10 @@ def _pack(value: object) -> object:
     """Distinguish user mappings, immutable collections and data classes in JSON."""
     if isinstance(value, StrEnum):
         return {"enum": type(value).__name__, "value": value.value}
+
     if isinstance(value, TrackerState):
         return {"tracker": value.to_dict()}
+
     if is_dataclass(value) and not isinstance(value, type) and type(value) in _TYPES:
         return {
             "type": type(value).__name__,
@@ -254,35 +278,48 @@ def _pack(value: object) -> object:
                 if field.init and field.name != "trace"
             },
         }
+
     if isinstance(value, Mapping):
         return {"entries": [[_pack(k), _pack(v)] for k, v in value.items()]}
+
     if isinstance(value, frozenset | set):
         return {"set": [_pack(v) for v in sorted(value, key=str)]}
+
     if isinstance(value, tuple):
         return [_pack(v) for v in value]
+
     if value is None or isinstance(value, str | int | float):
         return value
+
     raise TypeError(f"Unsupported plan data {type(value).__name__}")
 
 
 def _unpack(value: object) -> object:
     if isinstance(value, list):
         return tuple(_unpack(v) for v in value)
+
     if not isinstance(value, dict):
         return value
+
     if "tracker" in value:
         return TrackerState.from_dict(value["tracker"])
+
     if "entries" in value:
         return {_unpack(k): _unpack(v) for k, v in value["entries"]}
+
     if "set" in value:
         return frozenset(_unpack(v) for v in value["set"])
+
     for enum in _ENUMS:
         if value.get("enum") == enum.__name__:
             return enum(value["value"])
+
     for constructor in _TYPES:
         if value.get("type") == constructor.__name__:
             args = {k: _unpack(v) for k, v in value["fields"].items()}
+
             return cast(_Constructor, constructor)(**args)
+
     raise ValueError("Unsupported record in saved conversation.")
 
 
@@ -292,6 +329,7 @@ def _now() -> str:
 
 def _views(session: Session) -> dict[str, object]:
     views = session.views
+
     return {
         "runs": _pack(views._runs.handles if views._runs else {}),
         "previews": {
@@ -304,11 +342,14 @@ def _views(session: Session) -> dict[str, object]:
 
 def _restore_views(session: Session, saved: dict[str, object]) -> None:
     views = session.views
+
     if views._runs:
         views._runs.handles = cast(dict[int, str], _unpack(saved["runs"]))
+
     if views._previews:
         steps = views._steps()
         keys = preview_keys(steps)
+
         for number, handle in cast(dict[str, str], saved["previews"]).items():
             key = keys[int(number)]
             views._preview_refs[key] = steps[int(number)]
@@ -318,5 +359,7 @@ def _restore_views(session: Session, saved: dict[str, object]) -> None:
 def _compatible(version: object) -> bool:
     if not isinstance(version, str):
         return False
+
     parts = version.split(".")
+
     return len(parts) == 3 and parts[0] == "1" and all(p.isdecimal() for p in parts)

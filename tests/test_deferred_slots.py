@@ -91,6 +91,7 @@ def workflow() -> tuple[PlanTools, FakeDriver, SimpleNamespace, FakeReasoner]:
         filler,
         use_example_defaults=True,
     )
+
     return PlanTools(session, response_version=1), driver, filler, reasoner
 
 
@@ -128,8 +129,10 @@ def test_eager_binding_skips_the_runtime_lookup(
     assert proposed["unbound"] == {} and proposed["deferred_slots"] == []
     assert not driver.executed
     tools.approve_plan()
+
     for _ in range(3):
         status = tools.advance_plan()
+
     assert "done" == status["status"]
     assert driver.executed[1].action_target == Target.parse("shots/row[chosen-in-advance]")
     assert {Fact.of("latest_open", shot="chosen-in-advance")} == driver.executed[2].results_in
@@ -186,6 +189,7 @@ def test_delayed_lookup_after_detour_recovers_scope_and_keeps_the_chosen_shot(
     assert 2 == filler.resolve_slots.call_count
     filler.fill.assert_not_called()
     assert not reasoner.calls
+
     with pytest.raises(ToolFailure, match="change a resolved slot"):
         tools.set_slots({"shot": "new-shot"})
 
@@ -263,8 +267,10 @@ def test_gap_input_form(
     tools.approve_plan()
     tools.advance_plan()
     tools.advance_plan()
+
     with pytest.raises(ToolFailure):
         PlanForms(tools, lambda _: []).begin("gap", "mcp")
+
     forms = PlanForms(tools, lambda _: ["manual-id"], allow_running=True)
     pending = forms.begin("gap", "mcp")
     forms.finish("gap", "mcp", pending.token, {"value": "manual-id"})

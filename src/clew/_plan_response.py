@@ -40,13 +40,16 @@ class PlanResponse(TypedDict):
 def coverage(intents: Sequence[str], steps: Sequence[PlannedStep]) -> str:
     """Scenario matches are independent of progress on uncovered intents."""
     matched = {i for step in steps if step.step is not None for i in step.intent_indices}
+
     if not matched:
         return "none"
+
     return "full" if matched.issuperset(range(len(intents))) else "partial"
 
 
 def _issue(item: Mapping[str, object]) -> dict[str, object]:
     fields = ("code", "next", "guidance")
+
     return {
         **{key: item[key] for key in fields},
         "details": {key: value for key, value in item.items() if key not in fields},
@@ -60,6 +63,7 @@ def refusal(issues: Sequence[Mapping[str, object]]) -> PlanResponse:
             "code": "call_refused", "next": "inspect",
             "guidance": "Check the current plan and tool prerequisites before retrying.",
         }]
+
     return PlanResponse(outcome="rejected", plan=None, events=[], result={},
                         issues=[_issue(issue) for issue in issues])
 
@@ -85,9 +89,12 @@ def snapshot(
             if source.get("question") else None
         ),
     }
+
     if progress_only:
         return {**common, "step_count": len(keys), "step": source.get("step")}
+
     steps = cast(list[dict[str, object]], source["steps"])
+
     return {
         **common, "request": source["request"], "intents": source["intents"],
         "steps": [{**step, "key": key} for step, key in zip(steps, keys, strict=True)],
@@ -127,9 +134,12 @@ def response(
     """Classify the operation once. Reads never inherit a previous revision outcome."""
     events = list(cast(Sequence[dict[str, object]], call.get("events", [])))
     result = {k: call[k] for k in ("denied_plan", "restored") if k in call}
+
     if name == "reapprove_plan" and plan is not None:  # colint: ignore[API-006] - empty is not None
         result["reapproved_plan"] = call.get("reapproved_plan")
+
     outcome: Outcome = "applied"
+
     if name in READS:
         outcome = "read"
         result = {}
@@ -145,11 +155,14 @@ def response(
         outcome = "failed"
     elif not changed and name in {"advance_plan", "recheck_plan", "set_slots"}:
         outcome = "unchanged"
+
     if call.get("auto_started"):
         events.insert(0, {"kind": "auto_started", "step": None, "message": "Plan started."})
+
     active = [
         _issue(issue) for issue in issues
         if issue["code"] not in {"plan_denied", "cancelled"}
         and not (issue["code"] == "step_rejected" and "previous_rejected_steps" in issue)
     ]
+
     return PlanResponse(outcome=outcome, plan=plan, issues=active, events=events, result=result)

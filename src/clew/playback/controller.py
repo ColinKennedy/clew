@@ -110,11 +110,14 @@ class OverlayController:
         status = state["status"]
         index = state["index"]
         current = index if status == "animating" else index - 1
+
         if status in _PRE_START and status != "done":
             current = -1
+
         rows = tuple(_row(i, entry, current) for i, entry in enumerate(state["steps"]))
         question = state["question"]
         message = state["message"]
+
         return OverlayView(
             title=f"{scenario or 'Scenario player'}  [{status}]",
             status=status,
@@ -147,8 +150,10 @@ class OverlayController:
 
     def set_autoplay(self, on: bool, speed: float | None = None) -> None:
         cmd: AutoplayCommand = {"op": "autoplay", "on": on}
+
         if speed is not None:  # colint: ignore[API-006] - zero differs from None
             cmd["speed"] = speed
+
         self.player.command(cmd)
 
     def answer(self, yes: bool) -> None:
@@ -163,6 +168,7 @@ class OverlayController:
         words = query.casefold().split()
         names = [n for n in self.view().scenarios if all(w in n.casefold() for w in words)]
         needle = query.strip().casefold()
+
         return sorted(
             names, key=lambda n: (n.casefold() != needle, not n.casefold().startswith(needle))
         )
@@ -172,14 +178,19 @@ class OverlayController:
 
         Returns False, with the player's message set, when nothing matches."""
         matches = self.search(text) if text.strip() else []
+
         if not matches:
             self.player.command({"op": "load", "name": text.strip()})  # reports "no such scenario"
+
             return False
+
         if matches[0] == self.player.state()["scenario"]:
             # Already loaded: re-picking it (a stray activation, or focus leaving the search box)
             # must not throw away the user's place. Restart is the way to start over.
             return True
+
         self.player.command({"op": "load", "name": matches[0]})
+
         return True
 
     def tick(self, dt: float) -> None:
@@ -190,13 +201,16 @@ class OverlayController:
 def _primary_label(status: str) -> str:
     if status == "done":
         return "Restart"
+
     return "Start" if status in _PRE_START else "Next"
 
 
 def _row(index: int, entry: StepData, current: int) -> StepRow:
     cues: list[Cue] = []
+
     for kind in ("action", "explanation"):
         cue = entry["action"] if kind == "action" else entry["explanation"]
+
         if cue is not None:
             cues.append(
                 Cue(
@@ -207,6 +221,7 @@ def _row(index: int, entry: StepData, current: int) -> StepRow:
                     color=CUE_COLORS[kind],
                 )
             )
+
     return StepRow(
         index=index,
         title=entry["title"],

@@ -108,8 +108,10 @@ def test_fact_and_target_basics() -> None:
     assert Target.parse("shot_list/row[<shot>]") == Target("shot_list", "row[<shot>]")
     assert Target.parse("shot_list") == Target("shot_list")
     assert "a/b/c" == str(Target("a", "b/c"))
+
     with pytest.raises(ValueError):
         Target.parse("/oops")
+
     assert Pin(Target("task_list")).scope is PinScope.ALL
 
 
@@ -119,6 +121,7 @@ def test_scenario_lookup_and_look_target() -> None:
     assert scenario.step("pick-shot").action_target == Target("shot_list", "row[sh0040]")
     check = scenario.step("check-status")
     assert check.action_target is None and check.look_target == check.explanation_target
+
     with pytest.raises(KeyError):
         scenario.step("nope")
 
@@ -129,6 +132,7 @@ def test_fake_driver_smoke() -> None:
     driver = FakeDriver(
         ObservedState(visible=scenario.start, facts=frozenset({Fact.of("logged_in")}))
     )
+
     for step in scenario.steps[:2]:
         assert not driver.observe().missing(step.requires)
         driver.execute(step)

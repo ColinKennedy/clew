@@ -110,7 +110,9 @@ class Recorder:
         if not state:
             if self._observe is None:
                 raise ValueError("start() needs a state, or a Recorder built with observe=")
+
             state = self._observe()
+
         self._last = state
 
     def record(
@@ -130,21 +132,31 @@ class Recorder:
         fine: the second report changes nothing, so it is marked ``duplicate`` and sanitized away.
         """
         Target.parse_address(target)  # a malformed address is the host's bug: fail loudly now
+
         if not after:
             if self._observe is None:
                 raise ValueError("no state given and no observe= callback to ask for it")
+
             after = self._observe()
+
         start = before if before is not None else self._last
+
         if start is None:
             raise ValueError("the first record needs the state before the action (before=...)")
+
         noise: list[str] = []
+
         if _same_state(start, after):
             noise.append("no_change")
+
         previous = self._records[-1] if self._records else None
+
         if previous is not None and previous.target == target and previous.after is start:
             noise.append("repeated")
+
             if "no_change" in noise and previous.source != source:
                 noise.append("duplicate")
+
         if (
             typing
             and previous is not None
@@ -158,10 +170,12 @@ class Recorder:
                 ["no_change"] if _same_state(start, after) else []
             )
             noise = [n for n in noise if n not in ("repeated", "duplicate")]
+
         entry = Record(self._next_id, target, start, after, value, tuple(noise), typing, source)
         self._next_id += 1
         self._records.append(entry)
         self._last = after
+
         return entry
 
     def records(self) -> tuple[Record, ...]:
@@ -170,6 +184,7 @@ class Recorder:
     def describe(self, last: int | None = None) -> list[dict[str, object]]:
         """JSON-ready rows (oldest first) for the host's UI or AI to choose from."""
         rows = [r.to_json() for r in self._records]
+
         return rows if last is None else rows[-last:]
 
     def clear(self) -> None:
@@ -183,8 +198,10 @@ class Recorder:
         """
         chosen_ids = set(ids) if ids is not None else None
         chosen = [r for r in self._records if chosen_ids is None or r.id in chosen_ids]
+
         if chosen_ids is not None and (missing := chosen_ids - {r.id for r in chosen}):
             raise ValueError(f"no such records: {sorted(missing)}")
+
         return _build_draft(chosen, name, chosen_ids is not None)
 
 
@@ -274,19 +291,25 @@ class Draft:
             "results_in",
             "id",
         }
+
         if unknown := set(fields) - allowed:
             raise ValueError(f"can't edit {sorted(unknown)}; choose from {sorted(allowed)}")
+
         index = self._index(step_id)
+
         if isinstance(fields.get("explanation_target"), str):
             fields["explanation_target"] = Target.parse_address(str(fields["explanation_target"]))
+
         steps = list(self.steps)
         steps[index] = replace(steps[index], **fields)  # type: ignore[arg-type]
+
         return replace(self, steps=tuple(steps))
 
     def drop(self, step_id: str, reason: str = "removed by the user") -> Draft:
         index = self._index(step_id)
         gone = self.steps[index]
         dropped = self.dropped + tuple((r, reason) for r in gone.records)
+
         return replace(self, steps=self.steps[:index] + self.steps[index + 1 :], dropped=dropped)
 
     def generalize(self, slots: Mapping[str, str]) -> Draft:
@@ -295,8 +318,10 @@ class Draft:
         def sub(text: str | None) -> str | None:
             if text is None:  # colint: ignore[API-006] - "" is not None
                 return None
+
             for slot, value in slots.items():
                 text = re.sub(rf"(?<![\w-]){re.escape(value)}(?![\w-])", f"<{slot}>", text)
+
             return text
 
         def fact(f: Fact) -> Fact:
@@ -319,6 +344,7 @@ class Draft:
             )
             for s in self.steps
         )
+
         return replace(self, steps=steps, examples=(dict(slots),))
 
     # -- results ----------------------------------------------------------------------------------
@@ -341,22 +367,29 @@ class Draft:
         scenario = self.scenario()
         skipped = tuple(f for s in self.steps for f in s.skipped_facts)
         problems: list[str] = []
+
         if not self.steps:
             problems.append("the draft has no steps")
+
         try:
             feature = render_feature(scenario, vocab)
             layout = render_layout(scenario, f"{scenario_filename(self.name)}.feature")
         except WriteError as error:
             return Preview("", "", tuple(error.problems + problems), self.dropped, skipped, None)
+
         loaded = None
+
         if not problems:
             result = check_scenario_text(
                 feature, layout, name=scenario_filename(self.name), vocabulary=vocab
             )
             problems.extend(_text(d) for d in result.diagnostics)
+
             if catalog:
                 problems.extend(_text(d) for d in catalog.check(result.widget_refs))
+
             loaded = result.scenario
+
         return Preview(feature, layout, tuple(problems), self.dropped, skipped, loaded)
 
     def write(
@@ -369,8 +402,10 @@ class Draft:
     ) -> tuple[Path, Path]:
         """Write the reviewed draft. Refuses if the preview has problems."""
         preview = self.preview(vocabulary, catalog)
+
         if not preview.ok:
             raise WriteError(preview.problems)
+
         return write_scenario(
             self.scenario(), directory, vocabulary=vocabulary, overwrite=overwrite
         )
@@ -379,6 +414,7 @@ class Draft:
         for i, step in enumerate(self.steps):
             if step.id == step_id:
                 return i
+
         raise KeyError(step_id)
 
 
@@ -393,6 +429,7 @@ def _screen_changes(before: Screen, after: Screen) -> tuple[WidgetChange, ...]:
     changes += [
         WidgetChange(kind.EXPAND, w) for w in sorted((before.collapsed - after.collapsed) & both)
     ]
+
     return tuple(changes)
 
 
@@ -421,12 +458,16 @@ def _words(text: str) -> str:
 def _default_action(target: Target, value: str | None) -> str:
     element, key = target.element_address
     place = _words(target.widget)
+
     if value is not None:  # colint: ignore[API-006] - "" is not None
         return f'the user enters "{value}" in the {place}'
+
     if key:
         return f'the user selects "{key}" in the {place}'
+
     if element:
         return f"the user uses the {_words(element)} in the {place}"
+
     return f"the user uses the {place}"
 
 
@@ -437,32 +478,44 @@ def _step_id(target: Target, taken: set[str]) -> str:
     )
     base = re.sub(r"[^\w.-]+", "-", base).strip("-") or "step"
     candidate, n = base, 2
+
     while candidate in taken:
         candidate, n = f"{base}-{n}", n + 1
+
     taken.add(candidate)
+
     return candidate
 
 
 def _build_draft(records: Sequence[Record], name: str, chosen: bool = False) -> Draft:
     dropped: list[tuple[int, str]] = []
     kept: list[Record] = []
+
     for record in records:
         if "duplicate" in record.noise:
             dropped.append((record.id, "reported twice"))
+
             continue
+
         if "no_change" in record.noise and not chosen:  # a record the user picked is kept
             dropped.append((record.id, "changed nothing"))
+
             continue
+
         if kept and kept[-1].target == record.target and kept[-1].after is record.before:
             dropped.append((kept[-1].id, f"superseded by record {record.id} (same target)"))
             kept[-1] = replace(record, before=kept[-1].before)
+
             continue
+
         kept.append(record)
+
     vocab = default_vocabulary()
     steps: list[DraftStep] = []
     taken: set[str] = set()
     baseline = kept[0].before if kept else ObservedState()
     previous_results: frozenset[Fact] = frozenset()
+
     for record in kept:
         target = Target.parse_address(record.target)
         # Runs from the previous kept step's end, so dropped records' effects are not lost.
@@ -488,5 +541,7 @@ def _build_draft(records: Sequence[Record], name: str, chosen: bool = False) -> 
         )
         previous_results = expressible
         baseline = record.after
+
     start = kept[0].before.visible if kept else frozenset()
+
     return Draft(name, tuple(steps), start, tuple(dropped))

@@ -32,26 +32,34 @@ REQUEST = "open a shot, show versions, then play"
 def tools() -> PlanTools:
     library = load_library(SCENARIOS)
     session = make_session(library, SearchIndex.build(library))
+
     return PlanTools(session)
 
 
 def check_reads(tools: PlanTools, result: dict[str, object]) -> None:
     assert set(result) == KEYS
     assert json.loads(json.dumps(result)) == result
+
     for issue in records(result["issues"]):
         assert {"code", "next", "guidance", "details"} == set(issue)
+
     read = {**result, "outcome": "read", "events": [], "result": {}}
     assert tools.show_plan() == read
     status = tools.plan_status()
     assert {**status, "plan": read["plan"]} == read
+
     if read["plan"] is None:
         assert status["plan"] is None
+
         return
+
     summary = record(status["plan"])
     assert "steps" not in summary
     assert summary["step_count"] == len(record(read["plan"])["steps"])
+
     for key in ("question", "status", "coverage", "revision", "phase", "denied_plan"):
         assert summary[key] == record(read["plan"])[key]
+
     number = summary["current_step"]
     assert summary["step"] == (record(read["plan"])["steps"][number - 1] if number else None)
 
@@ -79,9 +87,11 @@ def test_status_size_and_notifications_do_not_grow_with_completed_steps(
         pytest.fail("status formatted a completed step")
 
     monkeypatch.setattr("clew.plan_tools._step_json", unexpected)
+
     for _ in range(10):
         assert tools.plan_status() == updates[-1]
         tools.external_update()
+
     assert 2 == len(updates)
 
 
@@ -98,6 +108,7 @@ def test_listener_failure_never_invites_a_second_dispatch(caplog: pytest.LogCapt
     assert "done" == record(tools.approve_plan()["plan"])["status"]
     assert 1 == len(host.calls)
     assert "status listener failed" in caplog.text and "private message" not in caplog.text
+
     with pytest.raises(ValueError, match="on_status"):
         PlanTools(original.session, response_version=1, on_status=broken)
 
@@ -117,6 +128,7 @@ def test_mcp_status_listener_can_read_but_cannot_approve_for_the_user() -> None:
 
     def notify(status: dict[str, object]) -> None:
         received.append((status, tools.plan_status()))
+
         try:
             tools.approve_plan()
         except PlanningBusy as error:
@@ -142,9 +154,11 @@ def test_default_and_version_validation(tools: PlanTools) -> None:
     """Default to response version two and reject unsupported version selectors."""
     assert 2 == tools.response_version
     assert "none" == PlanTools(tools.session, response_version=1).show_plan()["phase"]
+
     for version in (True, 0, 3, "2"):
         with pytest.raises(ValueError):
             PlanTools(tools.session, response_version=cast(int, version))
+
     assert {
         "outcome": "read",
         "plan": None,
@@ -230,8 +244,10 @@ def test_same_snapshot_keys_across_lifecycle_and_archive_restore(tools: PlanTool
     number = record(denied["result"])["denied_plan"]
     restored = tools.reapprove_plan(number)
     assert {"reapproved_plan": number} == restored["result"]
+
     for reply in (bound, approved, denied, restored):
         assert set(record(reply["plan"])) == expected
+
     check_reads(tools, restored)
 
 
@@ -320,9 +336,11 @@ def test_invalid_python_call_preserves_snapshot(tools: PlanTools) -> None:
         lambda: tools.call("continue_at_step", {}),
         lambda: tools.continue_at_step(0),
     )
+
     for action in actions:
         with pytest.raises(ToolFailure) as caught:
             action()
+
         response = present(caught.value.response)
         assert set(response) == KEYS and record(response)["outcome"] == "rejected"
         assert "invalid_input" == records(response["issues"])[0]["code"]
@@ -339,6 +357,7 @@ def test_busy_error_has_no_snapshot_and_does_not_replace_the_outer_call() -> Non
     def recurse() -> None:
         with pytest.raises(ToolFailure) as caught:
             tools.call("propose_plan", {"request": "open the shot"})
+
         blocked.append(present(caught.value.response))
 
     host.during = recurse
@@ -369,9 +388,11 @@ def test_mcp_uses_same_contract_for_reads_and_errors(tools: PlanTools) -> None:
         assert hasattr(status, "structured_content")
         assert status.structured_content == tools.plan_status()
         assert "steps" not in record(record(status.structured_content)["plan"])
+
         for args in ({"step": 0}, {"step": "private-content"}):
             with pytest.raises(ToolError) as caught:
                 await server.call_tool("continue_at_step", args)
+
             assert "private-content" not in str(caught.value)
             reply = json.loads(str(caught.value))
             assert set(reply) == KEYS and reply["outcome"] == "rejected"

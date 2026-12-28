@@ -22,12 +22,16 @@ from test_outcome_projects import AUTOMATIC, CASES, ROOT, Case, Driver
 from test_phrases import PICK, PLAY, SCREEN, planner, resolve
 
 BY_ID = {c.case: c for c in CASES}
+
 with (ROOT / "conversation.tsv").open(encoding="utf-8", newline="") as f:
     PAIRS = list(csv.DictReader(f, delimiter="\t"))
+
 with (ROOT / "compound.tsv").open(encoding="utf-8", newline="") as f:
     SEQUENCES = list(csv.DictReader(f, delimiter="\t"))
+
 with (ROOT / "positions.tsv").open(encoding="utf-8", newline="") as f:
     POSITIONS = list(csv.DictReader(f, delimiter="\t"))
+
 PARAGRAPHS = json.loads((ROOT / "paragraphs.json").read_text(encoding="utf-8"))
 
 UNCERTAIN = [
@@ -47,6 +51,7 @@ def host_for(case: Case) -> tuple[PlanTools, Driver]:
     tools = PlanTools(Session(p, PlanTracker(driver, library=p.lib), NoModel()), response_version=1)
     # Give even a partial route ample opportunity to run. It must not start.
     tools.configure_auto_run(10)
+
     return tools, driver
 
 
@@ -84,9 +89,12 @@ def assert_handoff(
     assert record(packet)["request"] == text and packet["reason"] and packet["detail"]
     assert str(packet["detail"]) in str(result["guidance"])
     assert tools.show_plan()["handoff"] == packet
+
     with pytest.raises(ToolFailure):
         tools.call("approve_plan", {})
+
     assert not driver.actions and driver.observe() == before and tools.session.state is None
+
     return packet
 
 
@@ -184,6 +192,7 @@ def test_host_can_clarify_a_ramble_and_retry_once(row: dict[str, str]) -> None:
     before = driver.observe()
     result = tools.propose_plan(text)
     cleanup = Mock(return_value=case.request)
+
     if not result["covered"]:
         packet = record(result["handoff"])
         assert not result["auto_started"] and not driver.actions and driver.observe() == before
@@ -193,6 +202,7 @@ def test_host_can_clarify_a_ramble_and_retry_once(row: dict[str, str]) -> None:
         cleanup.assert_called_once_with(packet)
     else:
         cleanup.assert_not_called()
+
     assert result["auto_started"] and result["status"] == PlanStatus.DONE
     assert not result["handoff"]
     case.check_result(driver)
@@ -213,12 +223,14 @@ def test_long_text_inside_a_quoted_value_stays_local(text: str) -> None:
     )
     p = planner(write, PLAY, check=resolve, text=("text",))
     p.itemizer = p.judge = NoModel()
+
     if "\n" in text:
         request = f'Please save "{text}"'
         declined = p.plan_request(request, SCREEN)
         assert declined.path == ["GAP"] and record(declined.handoff)["request"] == request
         # A separate one-line input of exactly the same length.
         text = text.replace("\n", " ")
+
     plan = p.plan_request(f'Please save "{text}"', SCREEN)
     assert plan.path == ["music/note"] and plan.bindings["text"] == text
     assert not plan.requires_review and not plan.cancelled
@@ -254,10 +266,13 @@ def test_explicit_withdrawal_has_no_work_for_anyone(
     assert not out["steps"] and not out["gaps"] and not out["uncovered_intents"]
     assert not out["auto_started"] and not out["batch_called"]
     assert out["phase"] == "none" and tools.session.proposal is None
+
     with pytest.raises(ToolFailure, match="no proposed plan"):
         tools.approve_plan()
+
     with pytest.raises(ValueError, match="no proposed plan"):
         tools.session.approve()
+
     plan = tools.session.planner.plan_request(request_text, driver.observe(), matching=mode)
     assert plan.cancelled and not tools.session.start_plan(plan)
     assert not driver.actions and tools.session.state is None
@@ -278,10 +293,13 @@ def test_withdrawal_clears_a_pending_review_without_asking_the_classifier() -> N
     (issue,) = records(withdrawn["issues"])
     assert issue["code"] == "cancelled" and issue["next"] == "stop"
     assert tools.show_plan()["phase"] == "none" and tools.session.proposal is None
+
     with pytest.raises(ToolFailure):
         tools.approve_plan()
+
     with pytest.raises(ToolFailure):
         tools.advance_plan()
+
     assert not tools.plan_status()["issues"]
     assert not driver.actions
 
@@ -321,9 +339,11 @@ def test_authored_action_or_quoted_content_takes_priority_over_politeness() -> N
     p = planner(PICK, PLAY, thanks, check=resolve)
     command = "Open song Ab3 and play the preview. Thank you."
     assert ["music/pick", "music/play", "music/thank"] == p.plan_request(command, SCREEN).path
+
     for extra in ("only when ready", "please delete the original", "unless I cancel"):
         text = f"Hey there, open song Ab3, {extra}, then play the preview."
         assert ["GAP"] == p.plan_request(text, SCREEN).path
+
     write = Step(
         "note",
         action="Save <text>",

@@ -97,8 +97,10 @@ class _Handle(QLabel):
     def mouseMoveEvent(self, event: QMouseEvent) -> None:  # noqa: DC04 - Qt override
         if self._origin is None:
             return
+
         here = event.globalPosition().toPoint()
         delta = here - self._origin
+
         if delta.manhattanLength() > 0:
             self._dragged = True
             self._origin = here
@@ -107,6 +109,7 @@ class _Handle(QLabel):
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:  # noqa: DC04 - Qt override
         was_click = self._origin is not None and not self._dragged
         self._origin = None
+
         if was_click and event.button() == Qt.MouseButton.LeftButton:
             self.clicked.emit()
 
@@ -133,8 +136,10 @@ class _Grip(QLabel):
     def mouseMoveEvent(self, event: QMouseEvent) -> None:  # noqa: DC04 - Qt override
         if self._origin is None:
             return
+
         here = event.globalPosition().toPoint()
         delta = here - self._origin
+
         if delta.manhattanLength() > 0:
             self._origin = here
             self.resized.emit(delta)
@@ -207,6 +212,7 @@ class PlayerOverlay(QWidget):
             lambda i: self._load_match(str(i.data()))
         )
         line = self.combo.lineEdit()
+
         if line is not None:
             line.setPlaceholderText("Search scenarios")
             line.returnPressed.connect(lambda: self._combo_activated(-1))
@@ -266,8 +272,10 @@ class PlayerOverlay(QWidget):
         self.answer_row = QWidget()
         self.answer_row.setLayout(answer)
         answer.setContentsMargins(0, 0, 0, 0)
+
         for widget in (self.combo,):
             body.addWidget(widget)
+
         body.addWidget(self.steps, 1)
         body.addLayout(buttons)
         body.addLayout(auto)
@@ -306,6 +314,7 @@ class PlayerOverlay(QWidget):
         self._on_animation_done: Callable[[], None] | None = None
         self._animation.finished.connect(self._animation_finished)
         self._tick_timer: QTimer | None = None
+
         if tick_ms > 0:
             self._tick_timer = QTimer(self)
             self._tick_timer.timeout.connect(lambda: self.controller.tick(tick_ms / 1000))
@@ -329,12 +338,14 @@ class PlayerOverlay(QWidget):
     def _combo_activated(self, index: int) -> None:
         if self._syncing:
             return
+
         self._load_match(self.combo.itemText(index) if index >= 0 else self.combo.currentText())
 
     def _load_match(self, text: str) -> None:
         """Load the scenario named ``text`` (exact, else the best match)."""
         if self._syncing:
             return
+
         if not self.controller.load_match(text):
             self.title.setToolTip(f"No scenario matches {text.strip()!r}")
 
@@ -348,11 +359,13 @@ class PlayerOverlay(QWidget):
     def _autoplay_changed(self, *_: object) -> None:
         if self._syncing:
             return
+
         self.controller.set_autoplay(self.autoplay_box.isChecked(), self.speed.value())
 
     def _cues_toggled(self, enabled: bool) -> None:
         if self._syncing or enabled == self.show_cues:
             return
+
         with span("clew.overlay.set_explanations", clew_enabled=enabled):
             state_change("overlay.explanations", self.show_cues, enabled)
             self.show_cues = enabled
@@ -366,21 +379,26 @@ class PlayerOverlay(QWidget):
         state = self.player.state()
         view = self.controller.view()
         self._syncing = True
+
         try:
             self._render(view)
         finally:
             self._syncing = False
+
         self.state_changed.emit(state)
 
     def _render(self, view: OverlayView) -> None:
         names = list(view.scenarios)
+
         if names != self._scenario_names():
             typed = self.combo.currentText()
             self.combo.clear()
             self.combo.addItems(names)
             self.combo.setCurrentText(typed)
+
         if view.scenario is not None and self.combo.currentText() != view.scenario:
             self.combo.setCurrentText(view.scenario)
+
         self.title.setText(view.title)
         self.start_button.setText(view.primary_label)
         self.start_button.setEnabled(view.primary_enabled)
@@ -388,20 +406,26 @@ class PlayerOverlay(QWidget):
 
         self.steps.clear()
         current_item: QTreeWidgetItem | None = None
+
         for row in view.steps:
             item = QTreeWidgetItem([f"{_MARKS.get(row.status, '')} {row.title}"])
             self.steps.addTopLevelItem(item)
+
             for cue in row.cues if self.show_cues else ():
                 text = f"{cue.label}: {cue.text}  ({cue.target})"
                 child = QTreeWidgetItem([text])
                 child.setForeground(0, QBrush(QColor(cue.color)))
                 child.setToolTip(0, text)
                 item.addChild(child)
+
             item.setExpanded(row.expanded)
+
             if row.current:
                 current_item = item
+
         if current_item:
             self.steps.setCurrentItem(current_item)
+
         self.autoplay_box.setChecked(view.autoplay)
         self.speed.setValue(view.speed)
         self.explanations_box.setChecked(self.show_cues)
@@ -423,30 +447,38 @@ class PlayerOverlay(QWidget):
 
     def leaveEvent(self, event: QEvent) -> None:  # noqa: DC04 - Qt override
         self._inside = False
+
         if not self.collapsed:
             self._collapse_timer.start(self.collapse_delay_ms)
+
         super().leaveEvent(event)
 
     def _maybe_collapse(self) -> None:
         if self.collapsed or self._busy():
             return
+
         self.collapse()
 
     def _busy(self) -> bool:
         """True while the user is clearly still using it, so it must not fold away."""
         if self._inside or self.geometry().contains(QCursor.pos()):
             return True  # the pointer is over it (a popup window also steals the Leave event)
+
         completer = self.combo.completer()
         popups = [self.combo.view(), completer.popup() if completer is not None else None]
+
         if any(popup is not None and popup.isVisible() for popup in popups):
             return True
+
         line = self.combo.lineEdit()
+
         return line is not None and line.hasFocus()  # typing in the search box
 
     def collapse(self) -> None:
         """Animate down to the single handle, remembering position and size."""
         if self.collapsed:
             return
+
         self.collapsed = True
         self.saved_geometry = self.geometry()
         # Hide the content before shrinking: squeezing the live layout into a shrinking native
@@ -466,6 +498,7 @@ class PlayerOverlay(QWidget):
         """Animate back open at the saved position and size."""
         if not self.collapsed:
             return
+
         self.collapsed = False
         # Grow the empty window first, then show the content at its final size.
         self._animate(self.saved_geometry, self._finish_expand)
@@ -486,10 +519,13 @@ class PlayerOverlay(QWidget):
     def _animate(self, target: QRect, done: Callable[[], None]) -> None:
         self._animation.stop()
         self._on_animation_done = done
+
         if self.animation_ms <= 0:
             self.setGeometry(target)
             self._animation_finished()
+
             return
+
         self._animation.setDuration(self.animation_ms)
         self._animation.setStartValue(self.geometry())
         self._animation.setEndValue(target)
@@ -497,6 +533,7 @@ class PlayerOverlay(QWidget):
 
     def _animation_finished(self) -> None:
         done, self._on_animation_done = self._on_animation_done, None
+
         if done is not None:
             done()
 
@@ -510,96 +547,127 @@ class PlayerOverlay(QWidget):
     def _edges_at(self, pos: QPoint) -> Qt.Edge:
         """Which window edges ``pos`` (overlay coordinates) is within ``_EDGE`` pixels of."""
         edges = Qt.Edge(0)
+
         if pos.x() <= _EDGE:
             edges |= Qt.Edge.LeftEdge
+
         if pos.x() >= self.width() - _EDGE:
             edges |= Qt.Edge.RightEdge
+
         if pos.y() <= _EDGE:
             edges |= Qt.Edge.TopEdge
+
         if pos.y() >= self.height() - _EDGE:
             edges |= Qt.Edge.BottomEdge
+
         return edges
 
     @staticmethod
     def _edge_cursor(edges: Qt.Edge) -> Qt.CursorShape | None:
         horizontal = bool(edges & (Qt.Edge.LeftEdge | Qt.Edge.RightEdge))
         vertical = bool(edges & (Qt.Edge.TopEdge | Qt.Edge.BottomEdge))
+
         if horizontal and vertical:
             diagonal = bool(edges & Qt.Edge.LeftEdge) == bool(edges & Qt.Edge.TopEdge)
+
             return Qt.CursorShape.SizeFDiagCursor if diagonal else Qt.CursorShape.SizeBDiagCursor
+
         if horizontal:
             return Qt.CursorShape.SizeHorCursor
+
         return Qt.CursorShape.SizeVerCursor if vertical else None
 
     def _draggable(self, widget: QObject) -> bool:
         """Plain background and labels move the window; controls, lists and the kebab/grip don't."""
         if isinstance(widget, _Handle | _Grip):
             return False
+
         parent = widget.parentWidget() if isinstance(widget, QWidget) else None
+
         while parent is not None and parent is not self:  # e.g. a list's viewport
             if isinstance(parent, QAbstractScrollArea | QAbstractSpinBox | QComboBox):
                 return False
+
             parent = parent.parentWidget()
+
         return type(widget) in (PlayerOverlay, QWidget, QLabel) or isinstance(widget, PlayerOverlay)
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: DC04 - Qt override
         kind = event.type()
+
         if self.collapsed or not isinstance(event, QMouseEvent) or not isinstance(watched, QWidget):
             return super().eventFilter(watched, event)
+
         here = event.globalPosition().toPoint()
         local = self.mapFromGlobal(here)
+
         if kind == QEvent.Type.MouseMove:
             if self._press is not None and event.buttons() & Qt.MouseButton.LeftButton:
                 self._pointer_drag(here)
+
                 return True
+
             shape = self._edge_cursor(self._edges_at(local))
+
             if shape is not None:
                 self.setCursor(shape)
             else:
                 self.unsetCursor()
         elif kind == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
             edges = self._edges_at(local)
+
             if edges or self._draggable(watched):
                 self._edges, self._press = edges, here
                 self._press_geometry = self.geometry()
                 self._moving = not edges
+
                 return bool(
                     edges
                 )  # edge presses are ours; background presses still reach the child
         elif kind == QEvent.Type.MouseButtonRelease and self._press is not None:
             self._press = None
             self._edges = Qt.Edge(0)
+
         return super().eventFilter(watched, event)
 
     def _pointer_drag(self, here: QPoint) -> None:
         if self._press is None:
             raise RuntimeError("A pointer drag needs a press to start from.")
+
         delta = here - self._press
         geometry = QRect(self._press_geometry)
+
         if self._moving:
             geometry.translate(delta)
         else:
             minimum = self.minimumSize()
+
             if self._edges & Qt.Edge.RightEdge:
                 geometry.setWidth(max(minimum.width(), geometry.width() + delta.x()))
+
             if self._edges & Qt.Edge.BottomEdge:
                 geometry.setHeight(max(minimum.height(), geometry.height() + delta.y()))
+
             if self._edges & Qt.Edge.LeftEdge:
                 width = max(minimum.width(), geometry.width() - delta.x())
                 geometry.setLeft(geometry.right() + 1 - width)
+
             if self._edges & Qt.Edge.TopEdge:
                 height = max(minimum.height(), geometry.height() - delta.y())
                 geometry.setTop(geometry.bottom() + 1 - height)
+
         self.setGeometry(geometry)
 
     def _drag(self, delta: QPoint) -> None:
         self.move(self.pos() + delta)
+
         if self.collapsed:
             self.saved_geometry.moveTopLeft(self.pos())
 
     def _resize_by(self, delta: QPoint) -> None:
         if self.collapsed:
             return
+
         minimum = self.minimumSize()
         self.resize(
             max(minimum.width(), self.width() + delta.x()),

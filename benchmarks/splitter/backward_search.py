@@ -28,14 +28,17 @@ def scaling() -> None:
             )
             lib = Library({"scale": Scenario("Scale", tuple(steps))})
             samples = []
+
             for _ in range(100):
                 start = perf_counter_ns()
                 chain = curated_fill(
                     lib, facts[-1], frozenset(), Screen(), (), depth=depth, content_facts=()
                 )
                 samples.append((perf_counter_ns() - start) / 1000)
+
                 if chain != [("scale", f"make-{i}-0") for i in range(depth)]:
                     raise RuntimeError(f"Expected a chain of {depth} steps, got {chain!r}.")
+
             visited = sum(width**i for i in range(1, depth + 1))
             print(
                 depth,
@@ -70,8 +73,10 @@ def main() -> None:
             depth=config.max_fill_depth,
             content_facts=config.pin_content_facts,
         )
+
         if chain is None:
             raise AssertionError("No path to the requested version")
+
         return [step_id for _, step_id in chain] + [notes.id]
 
     for label, state, expected in (
@@ -83,13 +88,17 @@ def main() -> None:
     ):
         facts = frozenset(state)
         actual = search(facts)
+
         if actual != expected:
             raise RuntimeError(f"{label}: expected {expected!r}, got {actual!r}.")
+
         samples = []
+
         for _ in range(1000):
             start = perf_counter_ns()
             search(facts)
             samples.append((perf_counter_ns() - start) / 1000)
+
         p90 = quantiles(samples, n=10)[8]
         print(f"{label}: median {median(samples):.1f} us, p90 {p90:.1f} us, {actual}")
 

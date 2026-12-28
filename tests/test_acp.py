@@ -34,14 +34,17 @@ def test_acp_fork_returns_original_reply_after_publication(tmp_path: Path, keywo
     async def request(session_id: str, cwd: str, *, cursor_id: str) -> Response:
         calls.append((session_id, cwd, cursor_id))
         assert host.cards is None
+
         return reply
 
     async def run() -> None:
         fork = wrap_fork(request, host.hooks)
+
         if keyword:
             result = await fork(session_id="parent", cwd="/work", cursor_id="c")
         else:
             result = await fork("parent", "/work", cursor_id="c")
+
         assert result is reply
 
     asyncio.run(run())
@@ -61,6 +64,7 @@ def test_cancelled_provider_never_copies_plans(tmp_path: Path) -> None:
 
     with pytest.raises(asyncio.CancelledError):
         asyncio.run(run())
+
     assert host.cards is None and not host.book("child").versions()
 
 
@@ -74,6 +78,7 @@ def test_acp_retry_does_not_request_a_second_chat(tmp_path: Path) -> None:
 
     async def request(session_id: str) -> Response:
         calls.append(session_id)
+
         return Response("child")
 
     def offline(chat: str, mapping: Mapping[str, str]) -> None:
@@ -84,6 +89,7 @@ def test_acp_retry_does_not_request_a_second_chat(tmp_path: Path) -> None:
 
     with pytest.raises(ForkPending) as error:
         asyncio.run(run())
+
     assert isinstance(error.value.__cause__, ConnectionError)
     [created] = host.book("child").versions()
     assert {pid: created} == host.hooks.on_fork(error.value.source, error.value.child)
@@ -102,6 +108,7 @@ def test_resume_draws_visible_cards_on_calling_thread(tmp_path: Path) -> None:
 
     async def load(session_id: str, cwd: str) -> str:
         visible.append(pid)
+
         return "loaded"
 
     def draw(chat: str, cards: list[dict[str, object]]) -> None:
@@ -124,10 +131,12 @@ def test_load_binds_sdk_cwd_first(tmp_path: Path) -> None:
     async def load(cwd: str, session_id: str) -> str:
         assert "/work" == cwd
         seen.append(session_id)
+
         return session_id
 
     def visible(chat: str) -> list[str]:
         seen.append(chat)
+
         return []
 
     async def run() -> None:
@@ -135,6 +144,7 @@ def test_load_binds_sdk_cwd_first(tmp_path: Path) -> None:
         assert "parent" == await wrapped("/work", "parent")
         assert "child" == await wrapped("/work", session_id="child")
         assert "parent" == await wrapped(cwd="/work", session_id="parent")
+
         with pytest.raises(ValueError):
             await wrapped("/work", "")
 
@@ -156,12 +166,14 @@ def test_load_with_optional_python_sdk(tmp_path: Path) -> None:
         lambda _: [],
         lambda chat, cards: seen.append(chat),
     )
+
     with patch.object(connection, "request_model_from_dict") as request:
 
         async def run() -> None:
             await load("/work", "parent")
 
         asyncio.run(run())
+
     assert seen == [request.call_args.args[2].session_id] == ["parent"]
 
 
@@ -176,6 +188,7 @@ def test_acp_forms_require_explicit_support_and_keep_review_open() -> None:
     async def send(method: str, params: dict[str, object]) -> dict[str, object]:
         assert params["sessionId"] == "parent" and params["mode"] == "form"
         requests.append(method)
+
         return {"action": "accept", "content": {"value": "doc040"}}
 
     async def run() -> None:
@@ -196,18 +209,22 @@ def test_keyword_only_and_opaque_session_methods(tmp_path: Path) -> None:
 
     async def load(*, cwd: str, session_id: str) -> str:
         calls.append(session_id)
+
         return cwd
 
     async def opaque(*args: object, **kwargs: object) -> str:
         calls.append(str(kwargs["session_id"]))
+
         return str(args[0])
 
     async def run() -> None:
         keyword = wrap_resume(load, host.hooks, lambda _: [], lambda *_: None)
         forwarded = wrap_resume(opaque, host.hooks, lambda _: [], lambda *_: None)
         assert "/work" == await keyword(cwd="/work", session_id="parent")
+
         with pytest.raises(ValueError, match="session_id"):
             await forwarded("/work", "child")
+
         assert "/work" == await forwarded("/work", session_id="child")
 
     asyncio.run(run())

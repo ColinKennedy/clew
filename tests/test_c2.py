@@ -75,6 +75,7 @@ def test_bind_from_examples_resolver_and_precedence(open_shot: Scenario) -> None
 
     def resolver(slots: frozenset[str], scenario: Scenario) -> Mapping[str, str]:
         seen.append(slots)
+
         return {"shot": "sh0100", "unused": "x"}
 
     # Explicit values win; the resolver is only asked for what's still unbound.
@@ -91,19 +92,23 @@ def test_unbound_slots_error_lists_them(open_shot: Scenario) -> None:
     """List every missing binding so the host can request them together."""
     with pytest.raises(UnboundSlots) as info:
         bind_scenario(open_shot)
+
     assert ("project", "shot") == info.value.slots
     assert "<project>, <shot>" in str(info.value)
 
     with pytest.raises(UnboundSlots) as info:
         bind_scenario(open_shot, {"project": "ORBIT"}, resolver=lambda slots, scenario: {})
+
     assert ("shot",) == info.value.slots
 
     with pytest.raises(UnboundSlots):
         bind_step(open_shot.step("pick-shot"), {"project": "ORBIT"})
 
     driver = start_driver(open_shot, LOGGED_IN)
+
     with pytest.raises(UnboundSlots):
         replay(open_shot, driver, {"shot": "sh0040"})
+
     assert [] == driver.executed  # nothing ran
 
 
@@ -183,6 +188,7 @@ def test_driver_error(open_shot: Scenario) -> None:
         def execute(self, step: Step) -> None:
             if step.id == "pick-shot":
                 raise DriverError("shot list not responding")
+
             super().execute(step)
 
     driver = Broken(ObservedState(visible=open_shot.start, facts=frozenset({LOGGED_IN})))
@@ -200,6 +206,7 @@ def test_missing_requirement_hook_seam(open_shot: Scenario) -> None:
 
     def on_missing(step: Step, missing: frozenset[Fact], observed: ObservedState) -> bool:
         calls.append((step.id, missing))
+
         return filler.fill(missing, step.action or step.id, observed.pins).ok
 
     report = replay(open_shot, driver, REAL, on_missing=on_missing)

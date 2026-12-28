@@ -58,20 +58,25 @@ FAIL: set[str] = set()
 def fixed_intents(sets: Sequence[str] = pipeline.SET_NAMES) -> list[Intent]:
     """Unique (spell-fixed intent, accept, set) of the gold intents of each dev set."""
     out, seen = [], set()
+
     for name in sets:
         for c in pipeline.load_set(name):
             for text, acc in zip(c.intents, c.accept, strict=False):
                 f = fix(text).text
+
                 if (f, acc) not in seen:
                     seen.add((f, acc))
                     out.append((f, acc, name))
+
     return out
 
 
 def auc(pos: Sequence[float], neg: Sequence[float]) -> float:
     positives, negatives = np.asarray(pos, float), np.asarray(neg, float)
+
     if not len(positives) or not len(negatives):
         return float("nan")
+
     return float(
         (
             (positives[:, None] > negatives[None, :])
@@ -90,12 +95,16 @@ def fixed_pairs(path: str, intents: Sequence[Intent]) -> list[tuple[str, tuple[s
     core = Core()
     m = Flex(core)
     out = []
+
     for text, acc, _name, step, parsed in open_pairs(m, intents, any_verb=True):
         if verb_score(core, parsed.verb, step, m.p["verb_template"]) >= 1.0:
             continue
+
         out.append((text, list(acc), step.ref))
+
     with open(path, "w") as stream:
         json.dump(out, stream)
+
     return [(t, tuple(a), r) for t, a, r in out]
 
 
@@ -104,17 +113,24 @@ def open_pairs(matcher: Flex, intents: Sequence[Intent], any_verb: bool = False)
     id checks."""
     core, p = matcher.core, matcher.p
     out = []
+
     for text, acc, name in intents:
         parsed = parse_intent(text)
         cands = with_id_candidates(core, text, matcher._cands(text))
+
         for step, _ in cands:
             lvl, _vf = verb_level(core, parsed, step, p)
+
             if lvl == 2 and not any_verb:
                 continue
+
             os_, _ = object_fit(core, parsed.object_words, step, p, parsed.question)
+
             if os_ < p["tau_obj"]:
                 continue
+
             out.append((text, acc, name, step, parsed))
+
     return out
 
 
@@ -125,6 +141,7 @@ def masked(text: str) -> str:
     """The user's words with the polite frame and the identifiers taken out ("pull up the shot
     list")."""
     toks = _frame(text)
+
     return " ".join(w for w, _ in toks if not _ID_LIKE.fullmatch(w)).strip()
 
 
@@ -133,38 +150,47 @@ def phrasings(core: Core, step: StepInfo) -> list[str]:
     per verb."""
     cache = core._phr_cache
     got = cache.get(step.ref)
+
     if got is None:
         scen, sid = step.ref.split("/", 1)
         out = []
+
         for sent in (step.action, step.look):
             if sent:
                 out.append(" ".join(_strip_slots(re.sub(r"^the user\s+", "", sent)).split()))
+
         out.append(sid.replace("-", " ").replace("_", " "))
         out.append(f"{scen.replace('_', ' ')}: {sid.replace('-', ' ')}")
         got = cache[step.ref] = [o for o in dict.fromkeys(out) if o]
+
     return got
 
 
 def sim_max(core: Core, text: str, extra: list[str], step: StepInfo) -> float:
     a = masked(text)
+
     return max(core.cos(a, ph) for ph in [*phrasings(core, step), *extra])
 
 
 def _wn() -> _WordNet:
     global _WN
+
     if _WN is None:
         # NOTE: `nltk` is not a project dependency; only this code path needs it.
         from nltk.corpus import wordnet
 
         _WN = wordnet
+
     return _WN
 
 
 def wn_synsets(verb: str, top: int | None = None) -> list[Synset]:
     wn = _wn()
     got = wn.synsets(verb.replace(" ", "_"), pos="v")
+
     if not got and " " in verb:
         got = wn.synsets(verb.split()[0], pos="v")
+
     return got[:top] if top else got
 
 
@@ -172,29 +198,40 @@ def wn_scores(verb: str, step_verbs: Sequence[str]) -> dict[str, float]:
     """Best over the step's verbs: shared synset, shared among the first 3 senses, wup, path."""
     out = {"share": 0.0, "share3": 0.0, "wup": 0.0, "wup3": 0.0, "path3": 0.0, "hyp": 0.0}
     a_all, a3 = wn_synsets(verb), wn_synsets(verb, 3)
+
     for sv in step_verbs:
         b_all, b3 = wn_synsets(sv), wn_synsets(sv, 3)
+
         if set(a_all) & set(b_all):
             out["share"] = 1.0
+
         if set(a3) & set(b3):
             out["share3"] = 1.0
+
         for x in a_all:
             for y in b_all:
                 w = x.wup_similarity(y) or 0.0
                 out["wup"] = max(out["wup"], w)
+
         for x in a3:
             for y in b3:
                 out["wup3"] = max(out["wup3"], x.wup_similarity(y) or 0.0)
                 out["path3"] = max(out["path3"], x.path_similarity(y) or 0.0)
+
         # related through a hypernym or a verb group of the first senses
         rel = set()
+
         for x in a3:
             rel |= {x, *x.hypernyms(), *x.verb_groups(), *x.similar_tos(), *x.also_sees()}
+
         reb = set()
+
         for y in b3:
             reb |= {y, *y.hypernyms(), *y.verb_groups(), *y.similar_tos(), *y.also_sees()}
+
         if rel & reb:
             out["hyp"] = 1.0
+
     return out
 
 
@@ -224,10 +261,13 @@ def auc_report(
 
     t_sim = t_ctx = 0.0
     best: dict[tuple[str, tuple[str, ...]], dict[str, float]] = {}
+
     for text, acc, _name, step, parsed in pairs:
         y = 0 if not acc else 1
+
         if y and step.ref not in acc:
             continue
+
         vals = {}
         vals["base"] = verb_score(core, parsed.verb, step, matcher.p["verb_template"])
         t0 = time.perf_counter()
@@ -236,33 +276,43 @@ def auc_report(
         t0 = time.perf_counter()
         vals["sim"] = sim_max(core, text, [], step)
         t_sim += time.perf_counter() - t0
+
         try:
             w = wn_scores(parsed.verb, step.verbs)
         except LookupError:
             w = {k: 0.0 for k in ("share", "share3", "wup", "wup3", "path3", "hyp")}
+
         for k, v in w.items():
             vals[f"wn_{k}"] = v
+
         vals["base+wup"] = (vals["base"] + vals["wn_wup"]) / 2
         vals["base+ctx"] = (vals["base"] + vals["ctx"]) / 2
         vals["base+ctx+wup"] = (vals["base"] + vals["ctx"] + vals["wn_wup"]) / 3
         vals["to-X"] = max(core.cos(f"to {parsed.verb}", f"to {sv}") for sv in step.verbs)
+
         for k, v in vals.items():
             cur = best.setdefault((text, acc), {})
             cur[k] = max(cur.get(k, -1.0), v)
+
     for (_text, acc), vals in best.items():
         for k, v in vals.items():
             feats[k][1 if acc else 0].append(v)
+
     res = {}
     print(f"{label}: {len(pairs)} open pairs")
+
     for k, (neg, pos) in feats.items():
         res[k] = auc(pos, neg)
+
     n_pos, n_neg = len(feats["base"][1]), len(feats["base"][0])
     print(
         f"  intents with an open step: {n_pos} supported (best of "
         f"the right steps), {n_neg} unsupported (best of any step)"
     )
+
     for k, v in res.items():
         print(f"  AUC {k:10s} {v:.3f}")
+
     return res
 
 
@@ -280,24 +330,33 @@ def memory_pool(core: Core, matcher: Flex, mode: str) -> list[Memory]:
     """
     base = Flex(core)
     out, seen = [], set()
+
     for name in pipeline.SET_NAMES:
         for c in pipeline.load_set(name):
             grp = c.id.split("~")[0]
+
             for text, acc in zip(c.intents, c.accept, strict=False):
                 if not acc or (grp, text) in seen:
                     continue
+
                 seen.add((grp, text))
                 f = fix(text).text
+
                 if mode == "ask":
                     pk = base.pick(f)
+
                     if not (pk.ask and pk.step in acc):
                         continue
+
                     if pk.step is None:
                         raise RuntimeError("The picker asked to confirm but named no step.")
+
                     steps = [pk.step]
                 else:
                     steps = list(acc)
+
                 out += [(grp, masked(f), parse_intent(f).verb, st) for st in steps]
+
     return out
 
 
@@ -315,20 +374,28 @@ def run_config(
     m = FlexPlus(core, **cfg)
     pipe = pipeline.Pipeline("rules_fuzzy", m, "fixer")
     mem = None
+
     if pool is not None:  # colint: ignore[API-006] - empty is not None
         rng = random.Random(seed)
         mem = [e for e in pool if rng.random() < frac]
+
     res = {}
+
     for name in sets:
         scores = []
+
         for c in pipeline.load_set(name):
             if mem is not None:
                 grp = c.id.split("~")[0]
                 m.memory = [(t, v, st) for g, t, v, st in mem if g != grp]
+
             scores.append(pipeline.score_case(c, pipe.run(c.text)))
+
         res[name] = pipeline.summarize(scores)
+
         if FAIL:
             seen = set()
+
             for sc in scores:
                 for k, o in enumerate(sc.outcomes):
                     if o in FAIL and (sc.case.intents[k], o) not in seen:
@@ -339,15 +406,19 @@ def run_config(
                             f"{sc.answers[k]} "
                             f"gold={[a.split('/')[1] for a in sc.case.accept[k]] or 'REFUSE'}"
                         )
+
                 for e in sc.extras:
                     print(f"    [{name}] EXTRA {e.fixed!r} -> {e.step}")
+
     if not quiet:
         print_row(label, res)
+
     return res
 
 
 def print_row(label: str, res: dict[str, Summary]) -> None:
     cells = []
+
     for name, sm in res.items():
         cells.append(
             f"{name}: ok {100 * sm['step_ok'] / sm['n_step']:.1f}"
@@ -356,6 +427,7 @@ def print_row(label: str, res: dict[str, Summary]) -> None:
             f"{sm['ask_right']}/{sm['ask_wrong']}/{sm['ask_unsupported']} "
             f"p50 {sm['p50_ms']:.0f}"
         )
+
     print(f"{label:28s} | " + " | ".join(cells), flush=True)
 
 
@@ -378,13 +450,16 @@ def main() -> None:
     args = ap.parse_args()
     FAIL.update(args.fail)
     core = Core(model=args.model)
+
     if args.cmd == "run":
         for spec in args.cfg or ["base:{}"]:
             name, _, js = spec.partition(":")
             cfg = json.loads(js or "{}")
             pool = memory_pool(core, Flex(core), args.pool) if args.pool else None
+
             if pool is not None:
                 print(f"pool {args.pool}: {len(pool)} confirmed (phrasing, step) pairs")
+
             for frac in args.fracs if pool is not None else [1.0]:
                 for seed in range(args.seeds if pool is not None and frac < 1.0 else 1):
                     tag = f"{name}" + (
@@ -399,7 +474,9 @@ def main() -> None:
                         seed=seed,
                         sets=args.sets,
                     )
+
         return
+
     m = Flex(core)
     t0 = time.perf_counter()
 

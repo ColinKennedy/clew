@@ -46,6 +46,7 @@ class First:
             for candidate in question.candidates
             for s in candidate
         }
+
         return [0] * len(batch.questions)
 
 
@@ -80,19 +81,25 @@ def compare(pairs: list[Record]) -> Iterator[Comparison]:
         "done",
         "added",
     )
+
     for f, pair in zip(fixtures, pairs, strict=True):
         original = pair["batched"]
+
         if original["matching"] != "batched":
             raise ValueError(f"Expected a batched result, got {original['matching']!r}.")
+
         if (f.group, f.suite, f.case.name, f.case.request) != (tuple(
             original[k] for k in ("group", "suite", "case", "request")
         )):
             raise ValueError(f"The saved result does not belong to fixture {f.case.name!r}.")
+
         if not original["batch_called"]:
             continue
+
         judge.sizes.clear()
         result = trial(f, reasoner=judge, matching="batched")
         (sizes,) = judge.sizes
+
         yield dict(
             case=f.case.name,
             supported=original["supported"],
@@ -110,20 +117,26 @@ def coverage(archive: Path) -> None:
     planner, supported = display(judge=judge)
     screen = ObservedState(visible=frozenset({"display"}))
     cases = test_partition(archive)
+
     for cutoff in (0.7, 0.6, 0.5, 0.4, 0.3):
         counts: Counter[str] = Counter()
+
         with patch.object(phrases, "_MIN_SIMILARITY", cutoff):
             for case in cases:
                 plan = planner.plan_request(case["utt"], screen, matching="batched")
+
                 if not plan.batch_called:
                     continue
+
                 label = case["intent"]
+
                 if label not in supported:
                     counts["unsupported"] += 1
                 elif label in judge.offered:
                     counts["correct action offered"] += 1
                 else:
                     counts["correct action missing"] += 1
+
         print("Cutoff", cutoff, counts)
 
 
@@ -135,29 +148,39 @@ def main() -> None:
     parser.add_argument("--display", type=Path, help="Saved display results with a batch judge")
     parser.add_argument("--coverage", action="store_true", help="Also test five search cutoffs")
     args = parser.parse_args()
+
     if bool(args.massive) != bool(args.display):
         parser.error("Use --massive and --display together")
+
     if args.coverage and not args.massive:
         parser.error("--coverage requires --massive and --display")
+
     with args.output.open("x", encoding="utf-8") as out:
         rows = []
+
         for row in compare(read(args.pairs)):
             print(json.dumps(row), file=out, flush=True)
             rows.append(row)
+
     print("Number of choices per question", Counter(r["choices"] for r in rows))
     print("Changed results", [r["case"] for r in rows if r["differences"]])
     print("With judge", timing([dict(ms=r["model_ms"]) for r in rows]))
     print("First choice", timing(rows))
+
     if args.massive:
         judge = First()
         changes = 0
+
         for actual, original in zip(
             display_rows(args.massive, judge=judge), read(args.display), strict=True
         ):
             if actual["case"] != original["case"]:
                 raise ValueError(f"Display rows are out of order at case {actual['case']!r}.")
+
             changes += actual != original
+
         print("Display choices", Counter(judge.sizes), "changed results", changes)
+
         if args.coverage:
             coverage(args.massive)
 

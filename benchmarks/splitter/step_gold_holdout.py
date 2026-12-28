@@ -364,4 +364,5 @@ NEAR_MISS_HOLDOUT: list[Case] = build_near("nh", GOLD, _NEAR_HOLDOUT_ROWS)
 for _k in [k for k in GOLD if k in _DEV_GOLD]:
     if GOLD[_k].accept != _DEV_GOLD[_k].accept:
         raise ValueError(f"The holdout and dev labels conflict for {_k!r}.")
+
     del GOLD[_k]

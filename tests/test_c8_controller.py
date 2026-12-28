@@ -33,6 +33,7 @@ class MinimalWidget:
 
 def make() -> tuple[FakeHost, OverlayController]:
     host = FakeHost()
+
     return host, OverlayController(Player(host))
 
 
@@ -123,7 +124,9 @@ def test_autoplay_and_tick_are_controller_actions() -> None:
     controller.set_autoplay(True, 8.0)
     view = controller.view()
     assert view.autoplay and view.speed == 8.0
+
     for _ in range(40):
         controller.tick(1.0)
+
     assert ["pick", "filter", "open", "review"] == host.executed
     assert "Restart" == controller.view().primary_label

@@ -63,13 +63,16 @@ class SavedViews:
         self.count += 1
         handle = f"private-{self.count}"
         self.saved[handle] = self.current
+
         return handle
 
     def restore_view(self, handle: str) -> None:
         if self.pinned:
             raise ValueError("View is pinned")
+
         if handle not in self.saved:
             raise ValueError("Expired view")
+
         self.current = self.saved[handle]
 
     def release_view(self, handle: str) -> None:
@@ -89,12 +92,14 @@ class SavedViews:
 def fake_driver(session: Session) -> FakeDriver:
     driver = session.tracker.driver
     assert isinstance(driver, FakeDriver)
+
     return driver
 
 
 def fake_filler(session: Session) -> FakeGapFiller:
     filler = session.filler
     assert isinstance(filler, FakeGapFiller)
+
     return filler
 
 
@@ -105,6 +110,7 @@ def review(
     def open_review(*, defaults: bool = False) -> Session:
         planner = make_planner(library, index, itemizer=SimpleNamespace(itemize=lambda _: INTENTS))
         driver = FakeDriver(START)
+
         return Session(
             planner,
             PlanTracker(driver, library=planner.lib),
@@ -153,8 +159,10 @@ def test_pending_correction_blocks_approval_until_repaired(review: Review) -> No
     note = "Open the task list instead of playing the version."
     PlanTools(review()).revise_plan(rejected, note)
     worker = review()
+
     with pytest.raises(ValueError, match="pending correction"):
         worker.approve()
+
     assert not fake_driver(worker).executed
     PlanTools(worker).revise_plan(rejected, note, [*INTENTS[:2], "open the task list"])
     assert present(review().proposal).revision == first.revision + 1
@@ -215,6 +223,7 @@ def test_repair_keeps_original_occurrences(store: SQLitePlanStore | Backend) -> 
 
     def reopen() -> Session:
         driver = FakeDriver()
+
         return Session(
             Mock(spec=Planner),
             PlanTracker(driver, library=library, stepwise=True),
@@ -262,8 +271,10 @@ def test_previous_view_respects_current_pin(store: SQLitePlanStore | Backend) ->
     restored = SavedViews()
     restored.pinned = True
     worker = fresh(store, views=restored, host_state=restored)
+
     with pytest.raises(ToolFailure, match="pinned"):
         worker.restore_plan_view(0)
+
     assert "start" == restored.current
     restored.pinned = False
     worker.restore_plan_view(0)
@@ -306,6 +317,7 @@ def repeat_decision(store: SQLitePlanStore | Backend) -> tuple[str, str]:
     session.start_plan(plan(SUBMIT), {"shot": "sh10"})
     session.jump_to(0)
     assert 1 == len(driver.executed)
+
     return present(present(session.state).question_id), present(driver.executed[0].attempt_id)
 
 
@@ -315,8 +327,10 @@ def test_reopened_consent_cannot_submit_changed_input(store: SQLitePlanStore | B
     session = fresh(store, Jobs()).session
     session.bind({"shot": "sh20"})
     worker = fresh(store, Jobs()).session
+
     with pytest.raises(ValueError, match="changed"):
         worker.answer(True, question_id=question)
+
     assert not fake_driver(worker).executed
 
 
@@ -390,6 +404,7 @@ def test_mcp_reconnect_reads_current_progress_without_replaying_events(
 
     async def snapshot() -> dict[str, object]:
         server = build_server(AuthoringTools(), plan=worker())
+
         async with Client(server) as client:
             full = await read(client, CURRENT)
             compact = await read(client, STATUS)
@@ -397,6 +412,7 @@ def test_mcp_reconnect_reads_current_progress_without_replaying_events(
             assert full_plan["id"] == compact_plan["id"] == proposal["id"]
             assert full_plan["current_step"] == compact_plan["current_step"]
             assert not full["events"] and not compact["events"]
+
             return record(full["plan"])
 
     assert asyncio.run(snapshot()) == proposal
@@ -427,12 +443,15 @@ def test_mcp_resubscribe_after_missing_a_change(store: SQLitePlanStore | Backend
     def launch() -> MCPServer[None]:
         server: MCPServer[None] = MCPServer("worker")
         register_book(server, durable_book(store, service))
+
         return server
 
     async def reconnect() -> None:
         async with Client(launch()) as client:
             previous = await read(client, uri)
+
         question = record(writer.open(pid).continue_at_step(1)["plan"])["question"]
+
         async with (
             Client(launch()) as client,
             client.listen(resource_subscriptions=[uri]) as updates,

@@ -27,6 +27,7 @@ class HeldStore(Backend):
     def cleanup(self, key: Conversation, expected: str, *, apply: bool = False) -> dict[str, int]:
         if apply:
             raise PermissionError("Retention hold")
+
         return {"held": 1}
 
     def delete(self, key: Conversation, expected: str) -> None:
@@ -39,10 +40,13 @@ def test_retention_is_an_explicit_provider_decision() -> None:
     fresh(store).propose_plan("open project")
     previous = store.load(CHAT)
     assert {"held": 1} == store.cleanup(CHAT, present(previous).token)
+
     with pytest.raises(PermissionError):
         store.cleanup(CHAT, present(previous).token, apply=True)
+
     with pytest.raises(PermissionError):
         store.delete(CHAT, present(previous).token)
+
     assert store.load(CHAT) == previous
 
 
@@ -70,8 +74,10 @@ def test_recover_only_one_plan(tmp_path: Path, table: str) -> None:
     backup, restored = tmp_path / "backup.db", tmp_path / "restored.db"
     SQLitePlanStore.migrate(store.path, backup)
     unrelated = record(book.propose("open project")["plan"])["id"]
+
     with store.connection() as db:
         count = db.execute(f"UPDATE {table} SET payload=? WHERE slot=?", (b"bad", pid)).rowcount
+
     damaged = store.path.read_bytes()
     assert store.recover(key, backup, restored) == count > 0
     assert store.path.read_bytes() == damaged
@@ -91,11 +97,15 @@ def test_stale_backup_cannot_erase_a_later_decision(tmp_path: Path) -> None:
     backup, target = tmp_path / "backup.db", tmp_path / "restored.db"
     SQLitePlanStore.migrate(store.path, backup)
     tools.continue_at_step(1)
+
     with pytest.raises(ValueError, match="exact version"):
         store.recover(CHAT, backup, target)
+
     assert not target.exists()
+
     with pytest.raises(FileExistsError):
         store.recover(CHAT, backup, store.path)
+
     assert record(fresh(store).show_plan()["plan"])["question"]
 
 
@@ -107,10 +117,13 @@ def test_restore_missing_receipt_via_cli(
     fresh(store).propose_plan("open project")
     backup, target = tmp_path / "backup.db", tmp_path / "restored.db"
     SQLitePlanStore.migrate(store.path, backup)
+
     with store.connection() as db:
         count = db.execute("DELETE FROM execution_attempts").rowcount
+
     with pytest.raises(DamagedRecord):
         store.load(CHAT)
+
     assert (
         0 == storage_main(
             [

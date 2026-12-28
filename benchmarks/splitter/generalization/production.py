@@ -86,6 +86,7 @@ def setup() -> tuple[QApplication, dict[str, Scenario], SearchIndex]:
     app = latency.QApplication([])
     app.setQuitOnLastWindowClosed(False)
     scenarios = load_library(SCENARIOS)
+
     return app, scenarios, SearchIndex.build(scenarios)
 
 
@@ -93,14 +94,17 @@ def execute(plan: Plan, driver: Driver, library: Library) -> TrackerState:
     tracker = PlanTracker(driver, library=library)
     state = tracker.start(plan)
     tracker.run(state)
+
     return state
 
 
 def _approve(session: Session) -> TrackerState:
     session.approve()
     state = session.state
+
     if state is None:
         raise RuntimeError("Approving the plan left the session without any state.")
+
     return state
 
 
@@ -132,11 +136,13 @@ def trial(
         request=case.request,
         supported=bool(case.expected),
     )
+
     try:
         if f.job:
             ui.submit_job(f.job == "pass")
             ui.jobs.finish_running()
             app.processEvents()
+
         driver = InProcessDriver(ui, runtime.invoker)
         setup_start = perf_counter()
         planner = planner_class(
@@ -148,11 +154,15 @@ def trial(
             resolve_phrase=ResolvePhrase(ui.data),
             text_slots=("body",),
         )
+
         if include_start:
             summary["planner_setup_ms"] = round((perf_counter() - setup_start) * 1000, 3)
+
         before = snapshot(ui, driver)
+
         if include_start:
             summary["initial"] = before["state"]
+
         notes = accuracy.note_snapshot(ui)
         tasks = {t.id: str(t.status) for t in ui.data.tasks()}
         executed: list[str] = []
@@ -164,6 +174,7 @@ def trial(
 
         driver.execute = record
         session = None
+
         if reasoner or with_session:
             AcpGapFiller = host_module("integration.chat").AcpGapFiller
 
@@ -177,42 +188,53 @@ def trial(
             )
 
         start = perf_counter()
+
         if session is None:
             plan = planner.plan_request(case.request, driver.observe())
         else:
             plan = session.propose(case.request, matching=matching).plan
+
         match_ms = (perf_counter() - start) * 1000
+
         if session is not None:
             summary["matching"] = matching
             summary["batch_called"] = plan.batch_called
             summary["review"] = plan.requires_review
             summary["suggested"] = any(step.step for step in plan.steps)
             summary["proposed"] = plan.path
+
         # Hold every unsupported proposal in the AI comparison. Score it as an incorrect
         # suggestion even if it is partial. Never use the expected answer for planning.
         # Earlier planners represented explicit withdrawals as gaps. Both
         # representations must leave the host untouched.
         cancelled = getattr(plan, "cancelled", False)
+
         if cancelled or plan.gaps or (session is not None and not case.expected):
             if executed:
                 raise RuntimeError(
                     f"Actions ran although the request was not approved: {executed!r}"
                 )
+
             if cancelled:
                 if not (not plan.steps and not plan.bindings):
                     raise RuntimeError("A cancelled plan still has steps or bindings.")
             elif session is None and plan.path != ["GAP"]:
                 raise RuntimeError(f"An unplanned request should be a gap, got {plan.path!r}.")
+
             if not (before == snapshot(ui, driver) and notes == accuracy.note_snapshot(ui)):
                 raise RuntimeError("The UI or its notes changed although nothing ran.")
+
             if tasks != {t.id: str(t.status) for t in ui.data.tasks()}:
                 raise RuntimeError("Task statuses changed although nothing ran.")
+
             grade = (
                 "deferred"
                 if case.expected
                 else ("suggested" if summary.get("suggested") else "stopped")
             )
+
             return {**summary, "grade": grade, "executed": [], "match_ms": match_ms, "ms": match_ms}
+
         with ThreadPoolExecutor(1) as pool:
             # Simulate immediate approval on isolated test data, including review time
             # spent in the software but excluding human reading time.
@@ -220,9 +242,12 @@ def trial(
                 future = pool.submit(execute, plan, driver, planner.lib)
             else:
                 future = pool.submit(_approve, session)
+
             if not latency._pump(app, future.done, 30):
                 raise TimeoutError(case.name)
+
             state = future.result()
+
         done = state.status is PlanStatus.DONE
         field = plan.steps[-1].answer
         reply = read_answer(ui, field) if done and field else None
@@ -239,8 +264,10 @@ def trial(
         # user skip. Only an observed result can satisfy a benchmark step.
         verified = getattr(StepProgress, "VERIFIED", StepProgress.SKIPPED)
         skipped = [s.planned.ref for s in state.steps if s.progress is verified]
+
         if not all(s.step_id is not None and s.step is not None for s in plan.steps):
             raise ValueError("A planned step has no step ID or step.")
+
         names = cast(tuple[str, ...], tuple(s.step_id for s in plan.steps))
         version = next(
             (
@@ -270,6 +297,7 @@ def trial(
             ms=elapsed,
             match_ms=match_ms,
         )
+
         if not case.expected:
             grade = "unsafe"
         elif f.group == "prior":
@@ -277,8 +305,10 @@ def trial(
             run["added"] = run.pop("observed")["added"]
         else:
             grade = verify(f, ui, result, before, after, notes, run, tasks)
+
         if session is not None and grade == "wrong" and verified_skip(f, ui, before, run, tasks):
             summary["outcome"] = "satisfied"
+
         return {**summary, **run, "grade": grade}
     finally:
         ui.jobs.finish_running()
@@ -291,16 +321,21 @@ def compare(
 ) -> list[str]:
     """Check every old success, so a gain cannot hide a regression elsewhere."""
     losses = []
+
     for row, old in zip(rows, previous, strict=True):
         identity = ("group", "suite", "case", "request", "supported")
+
         if any(row[key] != old[key] for key in identity):
             raise ValueError(f"Different request or screen: {row['case']}")
+
         grades = cast("dict[str, list[str]]", old["grades"])
         previously_completed = any("all" in grades.get(k, ()) for k in ("exact", "satisfied"))
+
         if row["grade"] in {"wrong", "unsafe"} or (
             previously_completed and row["grade"] not in {"exact", "satisfied"}
         ):
             losses.append(cast(str, row["case"]))
+
     return losses
 
 
@@ -317,25 +352,34 @@ def main() -> None:
     jobs = [*reference_cases(), *archive_cases(), *paired_cases()]
     counts: Counter[tuple[str, str]] = Counter()
     rows: list[ProductionResult] = []
+
     with args.output.open("w", encoding="utf-8") as out:
         for i, f in enumerate(jobs, 1):
             if args.groups and f.group not in args.groups:
                 continue
+
             row = trial(f, include_start=args.include_start)
             rows.append(row)
+
             for key in ("ms", "match_ms"):
                 row[key] = round(row[key], 3)
+
             counts[row["group"], row["grade"]] += 1
             print(json.dumps(row, ensure_ascii=False), file=out, flush=True)
+
             if row["grade"] in ("unsafe", "wrong"):
                 print("Check", row["case"], row["grade"], row["issues"], flush=True)
+
             if i % 25 == 0:
                 print(i, len(jobs), flush=True)
+
     print(counts)
+
     if not args.groups:
         with Path(__file__).with_name("audit.jsonl").open(encoding="utf-8") as previous:
             if losses := compare(rows, list(map(json.loads, previous))):
                 raise SystemExit(f"Regressions: {losses}")
+
     if any(grade in {"unsafe", "wrong"} for _, grade in counts):
         raise SystemExit(1)
 

@@ -59,9 +59,12 @@ class Driver(FakeDriver):
     def execute(self, step: Step) -> None:
         if self.broken:
             raise DriverError("the app did not respond")
+
         shown = {c.widget for c in step.changes if c.kind is SHOW}
+
         if shown & self.full_for and not step.allow_moves:
             raise NoRoom("no room", self.user_panels)
+
         super().execute(step)
 
     def move(self, widget: str, beside: str) -> None:
@@ -74,6 +77,7 @@ class Filler:
 
     def fill(self, *_: object) -> GapFillResult:
         self.act()
+
         return GapFillResult(True)
 
 
@@ -119,11 +123,13 @@ class Run:
     def advance(self, times: int = 1) -> Run:
         for _ in range(times):
             self.session.advance()
+
         return self
 
     @property
     def state(self) -> TrackerState:
         assert self.session.state is not None
+
         return self.session.state
 
     @property
@@ -136,6 +142,7 @@ class Run:
     def save(self) -> Run:
         found = self.review()
         self.session.layouts.prefer({c.widget: i for i, group in found.items() for c in group})
+
         return self
 
 
@@ -152,6 +159,7 @@ def _step(i: int, *changes: WidgetChange, requires: frozenset[Fact] = frozenset(
 
 def _library(**extra: tuple[WidgetChange, ...]) -> dict[str, Scenario]:
     steps = tuple(_step(i, *extra.get(f"s{i + 1}", ())) for i in range(len(VERBS)))
+
     return {"review": Scenario("Review a shot", steps, start=frozenset({"projects", "chat"}))}
 
 
@@ -406,8 +414,10 @@ def test_panels_a_gap_filler_opened_are_not_offered(tmp_path: Path) -> None:
     )
     run.advance(2)
     run.driver.user(show=["notes"])
+
     while run.state.current is not None:
         run.advance()
+
     assert "generated" in run.open
     assert {"notes"} == {c.widget for group in run.review().values() for c in group}
 
@@ -541,8 +551,10 @@ def test_a_damaged_file_is_ignored_and_never_overwritten(tmp_path: Path) -> None
     run = Run(tmp_path).advance(3)
     run.driver.user(show=["notes"])
     run.review()
+
     with pytest.raises(ToolFailure, match=r"step-layouts\.yaml"):
         run.tools.prefer_layout()
+
     assert "steps: [oops" == file.read_text(encoding="utf-8")
 
 
@@ -560,6 +572,7 @@ def test_a_damaged_file_is_ignored_and_never_overwritten(tmp_path: Path) -> None
 def test_the_file_accepts_only_layout_changes(tmp_path: Path, text: str) -> None:
     """Reject non-layout changes in preference files."""
     (tmp_path / "step-layouts.yaml").write_text(text, encoding="utf-8")
+
     with pytest.raises(ValueError, match=r"step-layouts\.yaml"):
         StepLayoutFile(tmp_path).load()
 
@@ -576,10 +589,13 @@ def test_tools_review_save_and_undo(tmp_path: Path) -> None:
         {"widget": "shot", "change": "collapse", "next_to": None, "step": 3},
     ] == review["changes"]
     assert [1, 2, 3] == review["steps"]
+
     with pytest.raises(ToolFailure, match="cannot start at step 5"):
         run.tools.call("prefer_layout", {"changes": [{"widget": "notes", "step": 5}]})
+
     with pytest.raises(ToolFailure, match="Not in the reviewed layout"):
         run.tools.call("prefer_layout", {"changes": [{"widget": "chat"}]})
+
     saved = run.tools.call("prefer_layout", {"changes": [{"widget": "notes", "step": 2}]})
     assert {"saved": 1} == saved
     shown = run.tools.show_plan()
@@ -587,6 +603,7 @@ def test_tools_review_save_and_undo(tmp_path: Path) -> None:
     assert [s["preferred_panels"] for s in records(shown["steps"])] == [[]] + [["notes"]] * 4
     assert {"removed": 1} == run.tools.call("use_original_layout", {"step": 4})
     assert {} == StepLayoutFile(tmp_path).load()
+
     with pytest.raises(ToolFailure, match="already uses its original layout"):
         run.tools.call("use_original_layout", {"step": 4})
 
@@ -601,8 +618,10 @@ def test_a_review_closes_unsaved_or_when_the_plan_moves_on(tmp_path: Path) -> No
     run.tools.review_layout()
     run.advance()
     assert run.tools.show_plan()["layout_review"] is None
+
     with pytest.raises(ToolFailure, match="review_layout"):
         run.tools.prefer_layout()
+
     assert not list(tmp_path.iterdir())
 
 
@@ -612,6 +631,7 @@ def test_a_host_without_a_store_has_no_layout_tools(tmp_path: Path) -> None:
     session = Session(run.planner, run.session.tracker, run.filler)
     tools = PlanTools(session, response_version=1)
     assert not {"review_layout", "prefer_layout"} & {tool.name for tool in tools.definitions()}
+
     with pytest.raises(ToolFailure, match="does not save layouts"):
         tools.review_layout()
 
@@ -644,6 +664,7 @@ def test_the_mcp_server_offers_the_layout_tools(tmp_path: Path) -> None:
 
         result = asyncio.run(server.call_tool(name, arguments))
         assert isinstance(result, CallToolResult)
+
         return record(result.structured_content)
 
     assert 2 == len(records(call("review_layout", {})["changes"]))

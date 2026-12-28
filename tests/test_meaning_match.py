@@ -52,6 +52,7 @@ def matching() -> Iterator[MeaningMatcher]:
 @pytest.fixture(scope="module")
 def planner() -> Planner:
     library = load_library(FIXTURES / "scenarios")
+
     return Planner(
         library,
         SearchIndex.build(library),
@@ -70,8 +71,10 @@ def proposal(
 ) -> Plan:
     options = match(planner, text, state)
     assert len(options) <= 1
+
     if options:
         assert options[0].text == text
+
     return planner._local(options, state, text, False)
 
 
@@ -94,8 +97,10 @@ def test_alternate_english_forms(
     assert not matching.recognize_structural(planner, text, state)
     plan = proposal(matching.recognize, planner, state, text)
     assert plan.path == expected and plan.requires_review is review
+
     if review:
         assert "the camera move" == plan.bindings["body"]
+
     if key == "prior-original-B11a":
         assert "ORBIT_sh0040_anim" == plan.bindings["task"]
 
@@ -156,6 +161,7 @@ def test_all_refusals_and_modified_commands_still_stop(
         for case in REFUSALS:
             plan = proposal(recognize, planner, initial(case), case["request"])
             assert ["GAP"] == plan.path, case["request"]
+
         for case in SUPPORTED:
             for text in modifiers(case["request"]):
                 assert ["GAP"] == proposal(recognize, planner, initial(case), text).path, text
@@ -186,11 +192,14 @@ def card_library(*, duplicate: bool = False) -> tuple[Planner, ObservedState]:
         action_target=Target("replace"),
     )
     library = {"cards": Scenario("cards", (freeze, balance, replace))}
+
     if duplicate:
         library["other"] = Scenario("other", (freeze, balance))
+
     planner = Planner(
         library, SearchIndex.build(library), itemizer=UnexpectedAI(), judge=UnexpectedAI()
     )
+
     return planner, ObservedState(selection={"card": "C091"}, facts=frozenset({selected}))
 
 
@@ -201,14 +210,17 @@ def test_structural_rules_on_an_unrelated_library(matching: MeaningMatcher) -> N
     assert ["cards/freeze"] == proposal(match, planner, state, "set temporarily frozen").path
     read = proposal(match, planner, state, "read card balance")
     assert read.path == ["cards/balance"] and read.requires_review
+
     for text in ("set frozen", "set temporarily frozen next week", "read all card balances"):
         assert not match(planner, text, state)
+
     assert ["GAP"] == proposal(match, planner, ObservedState(), "set temporarily frozen").path
 
 
 def test_conflicting_owners_cannot_be_resolved_by_iteration_order(matching: MeaningMatcher) -> None:
     """Reject conflicting owners regardless of candidate order."""
     planner, state = card_library(duplicate=True)
+
     for text in ("read card balance", "set temporarily frozen"):
         assert not matching.recognize(planner, text, state)
 
@@ -216,12 +228,14 @@ def test_conflicting_owners_cannot_be_resolved_by_iteration_order(matching: Mean
 def test_alternate_english_on_an_unrelated_library(matching: MeaningMatcher) -> None:
     """Generalize English rephrasing beyond the original application."""
     planner, state = card_library()
+
     for phrase, step in (
         ("send this card off for a replacement request", "cards/replace"),
         ("dig into the library card balance", "cards/balance"),
     ):
         assert not matching.recognize_structural(planner, phrase, state)
         assert [step] == proposal(matching.recognize, planner, state, phrase).path
+
     for phrase in (
         "send every card off for a replacement request",
         "send this card off for a refund",

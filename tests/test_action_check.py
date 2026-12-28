@@ -59,8 +59,10 @@ def checked(
             self, request: str, state: ObservedState, **kwargs: Unpack[PlanningOptions]
         ) -> Plan | None:
             plan = super().fallback(request, state, **kwargs)
+
             if plan and self.allows(request, plan):
                 return check(self, request, state, plan)
+
             return plan
 
     lib = load_library(FIXTURES / "scenarios")
@@ -75,6 +77,7 @@ def checked(
             resolve_phrase=resolve,
             text_slots=("body",),
         )
+
         return planner.plan_request(case["request"], initial(case))
 
     return run
@@ -114,13 +117,16 @@ def test_decline_previous_unsupported_suggestions(
 ) -> None:
     """Keep previously rejected suggestions from becoming executable."""
     source = BENCHMARKS / "splitter" / "generalization" / "selective-audit.tsv"
+
     with source.open(encoding="utf-8", newline="") as stream:
         cases = [
             REPLAY[r["case"]]
             for r in csv.DictReader(stream, delimiter="\t")
             if r["hybrid_outcome"] == "suggested"
         ]
+
     assert 14 == len(cases)
+
     for case in cases:
         assert ["GAP"] == checked(case, SplitRecorder()).path, case["request"]
 
@@ -167,6 +173,7 @@ def original(check: Callable[[Planner, str, ObservedState, Plan], Plan]) -> Hybr
     from benchmarks.splitter.generalization.selective import HybridPlanner
 
     library = load_library(FIXTURES / "scenarios")
+
     return HybridPlanner(
         library,
         SearchIndex.build(library),

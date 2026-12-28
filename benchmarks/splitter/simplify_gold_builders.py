@@ -39,4 +39,5 @@ def add_simple(
 ) -> None:
     if key in table:
         raise ValueError(f"Duplicate gold label for {key!r}.")
+
     table[key] = Simple(verb, obj, value, tuple(ids))

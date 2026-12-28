@@ -79,11 +79,14 @@ class StepLayoutFile:
                 text = self.path.read_text(encoding="utf-8")
             except FileNotFoundError:
                 return {}
+
             try:
                 layouts = _parse(yaml.safe_load(text))
             except (yaml.YAMLError, ValueError) as error:
                 raise ValueError(f"{self.path}: {error}") from error
+
             annotate(clew_layout_count=len(layouts))
+
             return layouts
 
     def save(self, layouts: Mapping[str, StepLayout]) -> None:
@@ -140,21 +143,28 @@ class LayoutNotes:
         screen = Screen(observed.visible, observed.collapsed)
         before, placed = self.screen, self.placed
         self.screen, self.placed = screen, dict(observed.placed)
+
         if before is None or step is None:  # colint: ignore[API-006] - zero differs from None
             return
+
         for widget in before.visible | screen.visible:
             old, new = panel_state(widget, before), panel_state(widget, screen)
             note = self.panels.get(widget)
+
             if old != new:
                 if self.automated:
                     self.panels[widget] = _Panel(step)
+
                     continue
+
                 planned = note.planned if note and note.planned else old
                 self.panels[widget] = _Panel(
                     step, None if planned == new else planned, bool(note and note.moved)
                 )
+
             if self.automated or new == "hidden":
                 continue
+
             if widget in observed.placed and observed.placed[widget] != placed.get(widget):
                 # It still belongs to the step that opened it.
                 note = self.panels.get(widget) or _Panel(step)
@@ -162,6 +172,7 @@ class LayoutNotes:
 
     def by_user(self, widget: str) -> bool:
         note = self.panels.get(widget)
+
         return note is not None and (note.planned is not None or note.moved)
 
     def settle(self, widgets: Iterable[str]) -> None:
@@ -182,6 +193,7 @@ class LayoutNotes:
             for widget, note in self.panels.items()
             if last is not None
         }
+
         return LayoutNotes(
             panels, self.screen, dict(self.placed),
             {keys[key] for key in self.applied if key in keys}, self.automated,
@@ -189,12 +201,16 @@ class LayoutNotes:
 
     def to_dict(self) -> LayoutNotesData:
         panels: dict[str, _PanelData] = {}
+
         for widget, note in sorted(self.panels.items()):
             panels[widget] = {"step": note.step}
+
             if note.planned is not None:
                 panels[widget]["planned"] = note.planned
+
             if note.moved:
                 panels[widget]["moved"] = True
+
         return {
             "panels": panels,
             "visible": sorted(self.screen.visible) if self.screen else None,
@@ -207,6 +223,7 @@ class LayoutNotes:
     @classmethod
     def from_dict(cls, data: LayoutNotesData) -> LayoutNotes:
         visible = data["visible"]
+
         return cls(
             {
                 widget: _Panel(note["step"], note.get("planned"), note.get("moved", False))
@@ -223,62 +240,84 @@ def step_fingerprint(step: Step) -> str:
         str(step.action_target), str(step.explanation_target),
         [[c.kind.value, c.widget, c.next_to] for c in step.changes],
     ]
+
     return hashlib.sha256(json.dumps(data).encode("utf-8")).hexdigest()[:16]
 
 
 def _render(layouts: Mapping[str, StepLayout]) -> str:
     steps: dict[str, dict[str, object]] = {}
+
     for ref, layout in sorted(layouts.items()):
         body: dict[str, object] = {"saved_for": layout.saved_for}
+
         for name, kind in _KINDS.items():
             chosen = sorted((c for c in layout.changes if c.kind is kind), key=lambda c: c.widget)
+
             if chosen and any(c.next_to for c in chosen):
                 body[name] = {
                     c.widget: {"next_to": c.next_to} if c.next_to else None for c in chosen
                 }
             elif chosen:
                 body[name] = [c.widget for c in chosen]
+
         steps[ref] = body
+
     document = {"__version__": _VERSION, "steps": steps}
+
     return _HEADER + yaml.safe_dump(document, sort_keys=False, allow_unicode=True)
 
 
 def _parse(document: object) -> dict[str, StepLayout]:
     if document is None:
         return {}
+
     if not isinstance(document, dict) or document.keys() - {"__version__", "steps"}:
         raise ValueError("expected only __version__ and steps")
+
     if document.get("__version__") != _VERSION:
         raise ValueError(f"unsupported version {document.get('__version__')!r}")
+
     steps = document.get("steps") or {}
+
     if not isinstance(steps, dict):
         raise ValueError("steps must be a mapping")
+
     return {str(ref): _parse_step(str(ref), body) for ref, body in steps.items()}
 
 
 def _parse_step(ref: str, body: object) -> StepLayout:
     if not isinstance(body, dict) or not isinstance(body.get("saved_for"), str):
         raise ValueError(f"{ref}: saved_for is missing")
+
     if unknown := body.keys() - {"saved_for", *_KINDS}:
         raise ValueError(f"{ref}: unknown keys {sorted(map(str, unknown))}")
+
     changes: list[WidgetChange] = []
+
     for name, kind in _KINDS.items():
         listed = body.get(name) or []
+
         if not isinstance(listed, list | dict):
             raise ValueError(f"{ref}: {name} must list panels")
+
         for widget in listed:
             hint = listed[widget] if isinstance(listed, dict) else None
+
             if hint is not None and (not isinstance(hint, dict) or hint.keys() != {"next_to"}):
                 raise ValueError(f"{ref}: {widget} accepts only next_to")
+
             changes.append(WidgetChange(kind, str(widget), str(hint["next_to"]) if hint else None))
+
     if len({c.widget for c in changes}) != len(changes):
         raise ValueError(f"{ref}: a panel is listed twice")
+
     return StepLayout(tuple(changes), body["saved_for"])
 
 
 def panel_state(widget: str, screen: Screen) -> str:
     if widget not in screen.visible:
         return "hidden"
+
     return "collapsed" if widget in screen.collapsed else "open"
 
 

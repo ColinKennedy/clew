@@ -68,6 +68,7 @@ def index(library: dict[str, Scenario], tmp_path_factory: pytest.TempPathFactory
     """Keyword-only artifact, saved and loaded back like at runtime."""
     path = tmp_path_factory.mktemp("index") / "ranking.idx"
     SearchIndex.build(library).save(path)
+
     return SearchIndex.load(path)
 
 
@@ -146,6 +147,7 @@ def test_index_verify_and_format_errors(
 
     with pytest.warns(RuntimeWarning, match="out of sync"):
         out_of_sync = Planner(changed, index, KEYWORD_ONLY)
+
     # Docs pointing at missing steps are skipped instead of crashing.
     assert out_of_sync.plan(["send the note"], SHOT_OPEN).path != []
 
@@ -153,12 +155,16 @@ def test_index_verify_and_format_errors(
     manifest = json.loads((path / "manifest.json").read_text(encoding="utf-8"))
     manifest["format_version"] = 999
     (path / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
     with pytest.raises(IndexFormatError, match="format version 999"):
         SearchIndex.load(path)
+
     with pytest.raises(IndexFormatError, match="not a clew index"):
         SearchIndex.load(tmp_path / "nowhere")
+
     (tmp_path / "other").mkdir()
     (tmp_path / "other" / "keep.txt").write_text("x", encoding="utf-8")
+
     with pytest.raises(IndexFormatError, match="refusing"):
         SearchIndex.build(library).save(tmp_path / "other")
 
@@ -228,6 +234,7 @@ def test_pin_violations_scopes_and_elements() -> None:
 def test_pinning_one_row_allows_actions_on_other_rows() -> None:
     """Leave unrelated rows usable when one row is pinned."""
     pin = Pin(Target.parse_address("version_list/row[v001]"))
+
     for row, blocked in (("v001", True), ("v002", False), ("<version>", True)):
         step = Step("select", action_target=Target("version_list", f"row[{row}]"))
         assert bool(pin_violations(step, (), [pin], {}, ())) is blocked
@@ -511,8 +518,10 @@ def test_plan_request_itemizes_with_reasoner(
     result = planner.plan_request("write a note then send it", SHOT_OPEN)
     assert ("write a note", "send it") == result.intents
     assert ("itemize", "write a note then send it") == reasoner.calls[0]
+
     with pytest.raises(ValueError):
         Planner(library, index, KEYWORD_ONLY).plan_request("x", SHOT_OPEN)
+
     assert plan(["write a note"], SHOT_OPEN, library, index, KEYWORD_ONLY).path
 
 
@@ -558,10 +567,13 @@ def test_config_files(tmp_path: Path) -> None:
     json.dumps(RankingConfig().to_dict())
 
     (tmp_path / "bad.yaml").write_text("beam_wdth: 3\n", encoding="utf-8")
+
     with pytest.raises(ValueError, match="beam_wdth"):
         RankingConfig.load(tmp_path / "bad.yaml")
+
     with pytest.raises(ValueError, match="unknown weight"):
         RankingConfig.from_mapping({"weights": {"vibes": 1}})
+
     with pytest.raises(ValueError):
         RankingConfig(beam_width=0)
 
@@ -575,8 +587,10 @@ def test_meaning_factor_degrades_gracefully(library: dict[str, Scenario], tmp_pa
     index.embeddings = np.zeros((len(index.docs), 4), dtype=np.float32)
     index.embedder = Embedder("no-such-org/no-such-model", cache_dir=tmp_path)
     planner = Planner(library, index, RankingConfig())  # meaning requested
+
     with pytest.warns(RuntimeWarning, match="continues without it"):
         result = planner.plan(["compare two versions"], SHOT_OPEN, trace=True)
+
     assert ["compare_versions/open-versions", "compare_versions/pick-pair"] == result.path
     assert result.trace is not None
     assert {"enabled": False, "note": "embedding model unavailable"} == result.trace["meaning"]
@@ -597,10 +611,12 @@ def _median_ms(
 ) -> float:
     planner.plan(intents, state, trace=trace)  # warm up
     runs = []
+
     for _ in range(20):
         start = time.perf_counter()
         planner.plan(intents, state, trace=trace)
         runs.append((time.perf_counter() - start) * 1000)
+
     return statistics.median(runs)
 
 
@@ -642,7 +658,9 @@ def test_ai_jobs_are_replaceable_separately(
     assert ["compare_versions/open-versions"] == result.path
 
     only_judge = Planner(library, index, KEYWORD_ONLY, judge=tiebreaker)
+
     with pytest.raises(ValueError, match="itemizer"):
         only_judge.plan_request("go", SHOT_OPEN)
+
     plan = only_judge.plan(["open the versions tab"], SHOT_OPEN)
     assert "review_version/open-versions" == plan.path[0]

@@ -58,12 +58,14 @@ print(json.dumps([{
         ),
         encoding="utf-8",
     )
+
     return source, output, config
 
 
 def test_schema_declaration_and_pair_lint(tmp_path: Path) -> None:
     """Validate schema declarations across both scenario files."""
     assert check_scenario_text(FEATURE, LAYOUT, require_version=True).scenario is not None
+
     for feature, layout in [
         (FEATURE.split("\n", 1)[1], LAYOUT),
         (FEATURE, LAYOUT.replace("1.0.0", "2.0.0")),
@@ -73,6 +75,7 @@ def test_schema_declaration_and_pair_lint(tmp_path: Path) -> None:
         result = check_scenario_text(feature, layout, require_version=True)
         assert result.scenario is None
         assert any("__version__" in problem.message for problem in result.diagnostics)
+
     source, _, _ = make_study(tmp_path)
     (source / "unrelated.feature").write_text("invalid", encoding="utf-8")
     assert 0 == main(["lint", str(source / "shot.layout.yaml"), str(source / "shot.feature")])
@@ -175,8 +178,10 @@ def test_apply_reports_conflicts_before_writing(tmp_path: Path) -> None:
     report = runner.iterate("baseline", {"shot": (FEATURE, LAYOUT)})
     original = "uncommitted edit"
     (source / "shot.feature").write_text(original, encoding="utf-8")
+
     with pytest.raises(ValueError, match="changed since baseline"):
         runner.apply(str(report["run_id"]))
+
     assert (source / "shot.feature").read_text(encoding="utf-8") == original
 
 
@@ -185,8 +190,10 @@ def test_listed_roots_apply_to_the_matching_original_directories(tmp_path: Path)
     source, output, config = make_study(tmp_path)
     other = tmp_path / "viewer"
     other.mkdir()
+
     for path in source.iterdir():
         (other / path.name).write_bytes(path.read_bytes())
+
     evaluator = tmp_path / "evaluate.py"
     evaluator.write_text(
         evaluator.read_text(encoding="utf-8").replace(
@@ -206,8 +213,10 @@ def test_listed_roots_apply_to_the_matching_original_directories(tmp_path: Path)
     assert (output / run_id / "scenarios/root-1/shot.feature").read_bytes() == edited.encode()
     settings["scenarios"].reverse()
     config.write_text(json.dumps(settings), encoding="utf-8")
+
     with pytest.raises(ValueError, match="directories or their order changed"):
         Refinement.from_config(config).apply(run_id)
+
     assert ["root-1/shot", "root-2/shot"] == runner.apply(run_id)["applied"]
     assert (source / "shot.feature").read_bytes() == edited.encode()
     assert not (other / "shot.feature").exists()

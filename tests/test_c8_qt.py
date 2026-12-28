@@ -37,6 +37,7 @@ def setup(qtbot: QtBot) -> tuple[FakeHost, Player, PlayerOverlay]:
     overlay = PlayerOverlay(player, collapse_delay_ms=50, animation_ms=0, tick_ms=0)
     qtbot.addWidget(overlay)
     overlay.show()
+
     return host, player, overlay
 
 
@@ -126,8 +127,10 @@ def test_start_becomes_next_and_controls_drive_player(
     assert ["pick"] == host.executed
     # Click a step to jump (forward runs intervening steps).
     item = overlay.steps.topLevelItem(2)
+
     with qtbot.waitSignal(overlay.state_changed):
         overlay.steps.itemClicked.emit(item, 0)
+
     assert ["pick", "filter", "open"] == host.executed
     assert 2 == overlay.steps.indexOfTopLevelItem(present(overlay.steps.currentItem()))
     overlay.steps.itemClicked.emit(overlay.steps.topLevelItem(3), 0)
@@ -304,19 +307,23 @@ def test_current_step_expands_with_action_and_explanation_cues(
     cues = [present(item).child(i) for i in range(present(item).childCount())]
     step = state["steps"][current]
     assert len(cues) == sum(1 for k in ("action", "explanation") if step[k])
+
     for child in cues:
         text = present(child).text(0)
         colour = present(child).foreground(0).color().name()
+
         if text.startswith("Do:"):
             assert colour == CUE_COLORS["action"]
         else:
             assert text.startswith("Look:") and colour == CUE_COLORS["explanation"]
+
     # Other steps stay collapsed.
     assert all(
         not present(overlay.steps.topLevelItem(i)).isExpanded()
         for i in range(overlay.steps.topLevelItemCount())
         if i != current
     )
+
     # Clicking a cue row jumps to its parent step.
     if cues:
         overlay.steps.itemClicked.emit(cues[0], 0)
@@ -352,8 +359,10 @@ def test_close_button_hides_the_overlay_and_reports_it(
     """Hide the overlay and notify the host when the user closes it."""
     _host, _player, overlay = setup
     overlay.show()
+
     with qtbot.waitSignal(overlay.closed):
         QTest.mouseClick(overlay.close_button, Qt.MouseButton.LeftButton)
+
     assert not overlay.isVisible()
     overlay.show()  # the host reopens it
     assert overlay.isVisible()
@@ -481,15 +490,19 @@ def test_show_explanations_hides_cues_and_preserves_playback(
     assert cue_count() > 0
     before = player.state()
     position = QPoint(7, checkbox.height() // 2)
+
     with qtbot.waitSignal(overlay.cues_changed) as hidden:
         QTest.mouseClick(checkbox, Qt.MouseButton.LeftButton, pos=position)
+
     assert hidden.args == [False] and cue_count() == 0
     assert player.state() == before and host.executed == ["pick"]
 
     overlay.controller.primary()
     assert cue_count() == 0 and host.executed == ["pick", "filter"]
+
     with qtbot.waitSignal(overlay.cues_changed) as shown:
         QTest.mouseClick(checkbox, Qt.MouseButton.LeftButton, pos=position)
+
     assert shown.args == [True] and cue_count() > 0
     assert ["pick", "filter"] == host.executed
 

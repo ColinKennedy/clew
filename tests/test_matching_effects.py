@@ -39,6 +39,7 @@ def experiment(
     ResolvePhrase = host_module("integration.phrases").ResolvePhrase
 
     dataset, _ = app
+
     with pytest.MonkeyPatch.context() as patch:
         patch.syspath_prepend(str(BENCHMARKS))
         # NOTE: benchmark code is loaded only by the tests that exercise it.
@@ -50,8 +51,10 @@ def experiment(
 
         def build(case: MeasuredCase) -> Planner:
             model = UnexpectedAI()
+
             if case["case"] in REPLIES:
                 model = Recorded(case["request"], *REPLIES[case["case"]])
+
             return Combined(
                 library,
                 index,
@@ -111,9 +114,12 @@ def replay(
     assert proposal.plan.requires_review is case["review"]
     assert driver.observe() == observed and not actions
     assert ui.data.snapshot() == before and ui.jobs.jobs() == jobs
+
     if "selection" not in case:
         assert ["GAP"] == proposal.plan.path
+
         return
+
     assert not proposal.plan.gaps and not proposal.unbound
     session.approve()
     assert session.state and session.state.status == PlanStatus.DONE
@@ -122,8 +128,10 @@ def replay(
     field = session.state.steps[-1].planned.answer
     assert (read_answer(ui, field) if field else None) == case.get("reply")
     check_effects(ui, before, jobs, case, actions)
+
     if "read-version-notes" in actions:
         assert "notes" in driver.observe().visible
+
     if {"inspect-failed-review", "check-review"} & set(actions):
         assert "job_monitor" in driver.observe().visible
 

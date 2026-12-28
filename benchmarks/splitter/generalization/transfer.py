@@ -68,40 +68,54 @@ class Display:
         authored = list(examples(feature))
         self.steps = {s for s, _ in authored}
         pairs = list(authored)
+
         if COMBINE in flags:
             pairs.extend((e.step, e.result) for e in infer(authored, self.steps))
+
         if ASK in flags:
             pairs.extend(questions(self.reads, authored))
+
         self.entries = unique(pairs)
 
     def match(self, request: str) -> str | None:
         key = words(request)
+
         if key in self.entries:
             return self.entries[key]
+
         if TRIM in self.flags:
             key = words(pad_trim(request))
+
             if key in self.entries:
                 return self.entries[key]
+
         if VOCAB in self.flags:
             found = set()
+
             for phrase, allowed in alternatives(key):
                 step = self.entries.get(phrase)
+
                 if step and (
                     (step in self.reads and allowed == READ)
                     or (step not in self.reads and PLAY in allowed)
                 ):
                     found.add(step)
+
             if len(found) == 1:
                 return next(iter(found))
+
         return None
 
 
 def read_only(feature: str) -> Iterator[tuple[str, str]]:
     step = ""
+
     for line in feature.splitlines():
         line = line.strip()
+
         if line.startswith("# step: "):
             step = line.removeprefix("# step: ")
+
         if line.startswith(LOOK):
             yield step, words(line.removeprefix(LOOK))
 
@@ -111,11 +125,13 @@ def questions(
 ) -> Iterator[tuple[str, str]]:
     """Port the question strategy, using only objects the new read steps show."""
     fields = set(reads.items())
+
     for step, phrase in pairs:
         if step in reads:
             for prefix in ("show ", "check ", "read ", "tell me "):
                 if phrase.startswith(prefix):
                     fields.add((step, phrase.removeprefix(prefix)))
+
     for step, field in fields:
         for lead in (
             "what is",
@@ -134,20 +150,33 @@ def questions(
             "do i have",
         ):
             yield step, lead + " " + field
+
         for prefix in ("the ", "my "):
             if field.startswith(prefix):
                 noun = field.removeprefix(prefix)
+
                 yield step, "what " + noun + " is it"
+
                 yield step, "what " + noun + " is it today"
+
                 yield step, "do i have any " + noun
+
                 yield step, "are there any " + noun
+
                 yield step, "what " + noun + " do i have"
+
                 yield step, "what " + noun + " is it now"
+
                 yield step, "what " + noun + " is it right now"
+
                 yield step, "what is my " + noun
+
         yield step, "what does " + field + " say"
+
         yield step, "what will " + field + " be like"
+
         yield step, "what is " + field + " like"
+
         yield step, "what's " + field + " like"
 
 
@@ -155,17 +184,22 @@ def test_partition(path: Path) -> list[MassiveCase]:
     """Read only the English test partition for transfer evaluation."""
     if hashlib.sha256(path.read_bytes()).hexdigest() != DIGEST:
         raise ValueError("Expected the published MASSIVE 1.0 archive")
+
     with tarfile.open(path, "r:gz") as tar:
         source = tar.extractfile("1.0/data/en-US.jsonl")
+
         if source is None:
             raise ValueError("MASSIVE archive has no English test data")
+
         with source:
             rows = cast("list[MassiveCase]", list(map(json.loads, source)))
+
             return [row for row in rows if row["partition"] == "test"]
 
 
 def results(rows: Sequence[TransferRow]) -> TransferResults:
     report: dict[str, dict[str, int | float]] = {}
+
     for name in VARIANTS:
         supported = [r for r in rows if r["supported"]]
         baseline = [r["grades"]["literal"] == "exact" for r in supported]
@@ -179,6 +213,7 @@ def results(rows: Sequence[TransferRow]) -> TransferResults:
             lost=delta["lost"],
             sign_test=delta["sign_test"],
         )
+
     return dict(supported=len(supported), unsupported=len(rows) - len(supported), methods=report)
 
 
@@ -186,17 +221,22 @@ def run(archive: Path, output: Path) -> None:
     feature = Path(__file__).with_name("transfer.feature").read_text(encoding="utf8")
     models = {k: Display(feature, opts) for k, opts in VARIANTS.items()}
     steps = models["literal"].steps
+
     if len(steps) != 11:
         raise ValueError(f"Expected 11 steps, got {len(steps)}.")
+
     rows: list[TransferRow] = []
     test = test_partition(archive)
+
     if len(test) != 2974:
         raise ValueError(f"Expected 2974 test cases, got {len(test)}.")
+
     for case in test:
         predicted = {k: m.match(case["utt"]) for k, m in models.items()}
         expected = case["intent"]
         supported = expected in steps
         grades: dict[str, str] = {}
+
         for name, guess in predicted.items():
             if guess is None:
                 grades[name] = "deferred" if supported else "stopped"
@@ -204,6 +244,7 @@ def run(archive: Path, output: Path) -> None:
                 grades[name] = "exact"
             else:
                 grades[name] = "wrong" if supported else "unsafe"
+
         rows.append(
             dict(
                 id=case["id"],
@@ -214,6 +255,7 @@ def run(archive: Path, output: Path) -> None:
                 grades=grades,
             )
         )
+
     distinct = {(r["key"], r["expected"]): r for r in rows}
     report: TransferReport = dict(
         total=results(rows),
@@ -226,10 +268,12 @@ def run(archive: Path, output: Path) -> None:
     )
     output.mkdir(exist_ok=True, parents=True)
     (output / "transfer.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf8")
+
     with (output / "transfer-audit.jsonl").open("w", encoding="utf8") as stream:
         for row in rows:
             row.pop("key")
             print(json.dumps(row), file=stream)
+
     print(report["total"])
     print(report["without_slots"]["methods"]["all"])
 

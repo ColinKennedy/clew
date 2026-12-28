@@ -133,12 +133,16 @@ def action_specs(
         tool("recheck_plan", [], {}),
         tool("supply_gap_input", ["text"], {"text": text}),
     ]
+
     if not session or session.views.supported:
         definitions.append(tool("restore_plan_view", ["step"], {"step": number}))
+
     if not session or session.views.previews_supported:
         definitions.append(tool("view_plan_step", ["step"], {"step": number}))
+
         if not session or session.views.supported:
             definitions.append(tool("restore_step_view", ["step"], {"step": number}))
+
     if not session or session.layouts.supported:
         definitions += [
             tool("review_layout", [], {}),
@@ -158,6 +162,8 @@ def action_specs(
             ),
             tool("use_original_layout", ["step"], {"step": number}),
         ]
+
     if not session or session.explanation_mode is not None:
         definitions.append(tool("set_explanation_mode", ["enabled"], {"enabled": boolean}))
+
     return definitions

@@ -42,6 +42,7 @@ class ExternalWaitRoutingTest(TestCase):
 
     def publish_save(self) -> tuple[WaitReadiness, ...]:
         self.observed = ObservedState(facts=frozenset({SAVED}))
+
         return self.routing.refresh(self.routing.refresh_ticket(), self.observed)
 
     def test_one_observation_readies_both_plans_and_only_owner_runs(self) -> None:
@@ -170,9 +171,12 @@ class ExternalWaitRoutingTest(TestCase):
 
         def fill(required: frozenset[Fact], intent: str, pins: object) -> GapFillResult:
             calls.append(required)
+
             if SAVED not in self.observed.facts:
                 return GapFillResult(False, defer_until=frozenset({SAVED}))
+
             self.observed = ObservedState(facts=self.observed.facts | {indexed})
+
             return GapFillResult(True)
 
         step = Step("register", requires=frozenset({indexed}))
@@ -197,4 +201,5 @@ def waiting_session(driver: Driver, action: str, *other_facts: Fact) -> Session:
     plan = Plan((), (PlannedStep(StepKind.GUIDED, StepRole.MATCH, action, (), "asset", step),), 0)
     session = Session(Mock(spec=Planner), PlanTracker(driver), SimpleNamespace())
     session.start_plan(plan)
+
     return session

@@ -78,9 +78,11 @@ def write_fixture(folder: Path, key: str, text: str) -> None:
 def visibility_fixtures(tmp_path: Path) -> Path:
     for consumer in (*Feature, "x-docs"):
         write_fixture(tmp_path, consumer, feature(consumer, f"@only:{consumer}"))
+
     write_fixture(tmp_path, "shared", feature("shared", "@ordinary-tag"))
     write_fixture(tmp_path, "draft", feature("draft", "@hide:all"))
     write_fixture(tmp_path, "outline", OUTLINE)
+
     return tmp_path
 
 
@@ -88,8 +90,10 @@ def test_filter_projects_each_feature_and_keeps_explicit_lookup(visibility_fixtu
     """Filter discovery per feature while retaining explicit lookup."""
     library = load_library(visibility_fixtures)
     assert {*Feature, "x-docs", "shared", "draft", "outline"} == set(library)
+
     for consumer in (*Feature, "x-docs"):
         assert {consumer, "shared", "outline"} == set(visible_to(library, consumer))
+
     host = FakeHost(scenarios=list(library.values()))
     player = Player(host)
     assert ["Items", "picker", "shared"] == player.state()["scenarios"]
@@ -145,6 +149,7 @@ def test_embeddings_and_phrases_use_search_visibility(visibility_fixtures: Path)
 
     def embed_documents(texts: list[str]) -> NDArray[float32]:
         embedded.extend(texts)
+
         return np.ones((len(texts), 1), dtype=np.float32)
 
     embedder = Mock(
@@ -171,6 +176,7 @@ def test_embeddings_and_phrases_use_search_visibility(visibility_fixtures: Path)
     assert "- guide" in guide
     assert "- picker" not in guide and "- search" not in guide
     case = Case("hidden route", "", (), ("picker/open",))
+
     with pytest.raises(ValueError, match=r"picker/open.*hidden from search and fill"):
         evaluate([case], planner)
 
@@ -179,13 +185,17 @@ def test_stale_artifact_cannot_reintroduce_hidden_scenario(tmp_path: Path) -> No
     """Prevent an outdated index from exposing hidden scenarios."""
     folder = tmp_path / "scenarios"
     folder.mkdir()
+
     for name in ("picker", "shared"):
         write_fixture(folder, name, feature(name))
+
     old = SearchIndex.build(load_library(folder))
     artifact = old.save(tmp_path / "old-index")
     write_fixture(folder, "picker", feature("picker", "@only:picker"))
+
     with pytest.warns(RuntimeWarning, match="out of sync"):
         planner = Planner(load_library(folder), old)
+
     assert (
         "picker/open"
         not in planner.plan_request(
@@ -208,6 +218,7 @@ def test_picker_only_folder_needs_no_search_artifact(tmp_path: Path) -> None:
     assert libraries.index is None
     assert ["picker"] == list(libraries.scenarios)
     assert any("visible to search" in note for note in libraries.notes)
+
     with pytest.raises(ValueError, match="no scenarios are visible to search"):
         Planner.from_paths(tmp_path)
 
@@ -243,6 +254,7 @@ def test_repair_visibility_during_planning_and_after_a_detour(repair_visible: bo
     tracker.pause(state, "detour")
     facts.clear()
     tracker.resume(state)
+
     if repair_visible:
         assert "open repair" == actions[0]
     else:
@@ -268,6 +280,7 @@ def test_invalid_tags_report_the_source_line(text: str, line: int, message: str)
     """Point invalid visibility tags to the offending source line."""
     with pytest.raises(ScenarioError, match=message) as caught:
         parse_scenario(text, LAYOUT, name="invalid")
+
     assert any(
         item.line == line and item.path.name == "invalid.feature"
         for item in caught.value.diagnostics

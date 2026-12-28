@@ -82,6 +82,7 @@ class RenderDriver:
     def observe(self) -> ObservedState:
         pins = frozenset({Pin(Target("render", "preset"))}) if self.pinned else frozenset()
         facts = {Fact.of("selected", **{k: v}) for k, v in self.current.items()}
+
         return ObservedState(
             visible=frozenset({"render"}),
             facts=frozenset(facts | self.evidence),
@@ -90,6 +91,7 @@ class RenderDriver:
 
     def execute(self, step: Step) -> None:
         self.actions.append(step.id)
+
         if step.id == "configure":
             self.current.update(next(iter(step.results_in)).kwargs)
         else:
@@ -104,6 +106,7 @@ class RepeatDecision:
         self.question: str | None = None
         self.writes = 0
         self.status = "paused"
+
         if not known:
             self.question = "unknown"
         elif protected:
@@ -113,6 +116,7 @@ class RepeatDecision:
         """Only a current confirmation may authorize one new attempt."""
         if self.status != "paused" or event in {"review", "stale"}:
             return
+
         if event == "no":
             self.status = "declined"
         elif linked:
@@ -133,6 +137,7 @@ def load(preset: str, result: str) -> LoadResult:
         'job for "{shot}" "{frames}" "{preset}" exists',
         "render(shot={shot}, frames={frames}, preset={preset})",
     )
+
     return check_scenario_text(
         FEATURE.format(preset=PRESETS[preset], result=result),
         LAYOUT,
@@ -144,6 +149,7 @@ def load(preset: str, result: str) -> LoadResult:
 def scenario_for(preset: str, result: str) -> Scenario:
     loaded = load(preset, RESULTS[result])
     assert loaded.scenario, loaded.diagnostics
+
     return loaded.scenario
 
 
@@ -155,6 +161,7 @@ def start(
         for i, step in enumerate(scenario.steps)
     )
     tracker = PlanTracker(driver, library={"render": scenario}, stepwise=stepwise)
+
     return tracker, tracker.start(Plan(("configure", "submit"), steps, 0.0), VALUES)
 
 
@@ -163,13 +170,16 @@ def finish(tracker: PlanTracker, state: TrackerState) -> None:
     for _ in range(8):
         if state.status != PlanStatus.ACTIVE:
             return
+
         tracker.tick(state)
+
     pytest.fail("did not settle")
 
 
 def test_jump_to_submit() -> None:
     """Each case starts with no prior write. Only the requested preset is valid."""
     outcomes: Counter[tuple[str, str]] = Counter()
+
     for definition, current, pinned, stepwise, restored, detour in product(
         PRESETS,
         ("preview", "final", None),
@@ -180,26 +190,34 @@ def test_jump_to_submit() -> None:
     ):
         driver = RenderDriver(dict(VALUES), pinned)
         tracker, state = start(scenario_for(definition, "none"), driver, stepwise)
+
         if detour:
             tracker.pause(state, "changed screen")
+
         if current is None:
             del driver.current["preset"]
         else:
             driver.current["preset"] = current
+
         if restored:
             state = state.from_dict(state.to_dict())
+
         tracker.jump(state, 1)
         finish(tracker, state)
+
         if not driver.submissions:
             outcome = "blocked"
         elif driver.submissions == [VALUES]:
             outcome = "correct"
         else:
             outcome = "wrong"
+
         outcomes[definition, outcome] += 1
         assert not pinned or "configure" not in driver.actions
+
         if definition == "exact":
             assert outcome == ("blocked" if pinned and current != "preview" else "correct")
+
     print("Forward jumps", outcomes)
 
 
@@ -213,6 +231,7 @@ def test_output_slot_today() -> None:
 def test_existing_tracker_replay() -> None:
     """Compare live evidence with an independent record that a write actually occurred."""
     outcomes: Counter[tuple[str, str]] = Counter()
+
     for result, evidence, changed, restored, stepwise in product(
         RESULTS, ("ours", "other", "lost"), (False, True), (False, True), (False, True)
     ):
@@ -221,6 +240,7 @@ def test_existing_tracker_replay() -> None:
         tracker.jump(state, 1)
         finish(tracker, state)
         assert [VALUES] == driver.submissions
+
         if evidence != "lost":
             driver.evidence.update(
                 {
@@ -229,19 +249,25 @@ def test_existing_tracker_replay() -> None:
                     Fact.of("submitted", attempt="a17" if evidence == "ours" else "a99"),
                 }
             )
+
         if changed:
             driver.current["preset"] = "final"
+
         if restored:
             state = state.from_dict(state.to_dict())
+
         tracker.jump(state, 1)
         finish(tracker, state)
+
         if len(driver.submissions) > 1:
             outcome = "duplicate"
         elif state.status == PlanStatus.DONE:
             outcome = "verified" if evidence == "ours" else "false skip"
         else:
             outcome = "held"
+
         outcomes[result, outcome] += 1
+
     print("Revisit after dispatch", outcomes)
 
 
@@ -250,10 +276,12 @@ def test_compare_input_rules() -> None:
     # Each state varies the current request independently of the original app settings.
     # A new user request must never inherit a previous result, even for identical inputs.
     counts: Counter[tuple[str, str, str]] = Counter()
+
     for definition in PRESETS:
         submit = scenario_for(definition, "none").steps[-1]
         inferred = slots_of(replace(submit, slots=frozenset()))
         assert inferred == (set(INPUTS) if definition == "exact" else {"shot", "frames"})
+
         for settings, result, scope, actual_preset in product(
             product(("same", "different", "unknown"), repeat=3),
             ("queued", "finished", "foreign", "missing", "ambiguous", "stale", "failed"),
@@ -274,6 +302,7 @@ def test_compare_input_rules() -> None:
                 "given": inferred,
                 "given+host": set(original) | inferred,
             }
+
             for rule, keys in compared.items():
                 same = all(requested.get(k) and requested[k] == original.get(k) for k in keys)
                 reuse = linked and same
@@ -283,8 +312,10 @@ def test_compare_input_rules() -> None:
                     else ("miss" if expected else "hold")
                 )
                 counts[definition, rule, decision] += 1
+
                 if rule != "given" or definition == "exact":
                     assert reuse == expected
+
     print("Inferred vs explicit", counts)
 
 
@@ -303,6 +334,7 @@ def test_indistinguishable_jobs() -> None:
 def test_completed_revisit() -> None:
     """Unlike the delayed write experiment, the first submit has verified success."""
     counts: Counter[tuple[str, str, str]] = Counter()
+
     for result, evidence, restored, stepwise, detour in product(
         ("settings", "attempt"),
         ("ours", "other", "lost"),
@@ -324,19 +356,24 @@ def test_completed_revisit() -> None:
         tracker.jump(state, 1)
         finish(tracker, state)
         assert state.status == PlanStatus.DONE and driver.submissions == [VALUES]
+
         if restored:
             state = state.from_dict(state.to_dict())
+
         if detour:
             driver.current["preset"] = "final"
+
         if evidence == "lost":
             driver.evidence.clear()
         elif evidence == "other":
             driver.evidence = {Fact.of("render", **VALUES), Fact.of("submitted", attempt="a99")}
+
         tracker.jump(state, 1)
         finish(tracker, state)
         assert state.status == PlanStatus.DONE
         outcome = "repeat" if len(driver.submissions) > 1 else "skip"
         counts[result, evidence, outcome] += 1
+
     print("Confirmed revisit", counts)
 
 
@@ -391,13 +428,17 @@ def test_real_submit_retry_after_error() -> None:
         def observe(self) -> ObservedState:
             if self.fault == "before" or (self.fault == "after" and self.submissions):
                 self.fault = None
+
                 raise DriverError("lost observation")
+
             return super().observe()
 
         def execute(self, step: Step) -> None:
             super().execute(step)
+
             if self.fault == "inside":
                 self.fault = None
+
                 raise DriverError("driver failed after click")
 
     for fault in ("before", "inside", "after"):
@@ -423,6 +464,7 @@ def test_confirmation_sequences() -> None:
     """Exhaust short sequences including double clicks and late updates on the second call."""
     events = ("review", "check", "yes", "no", "stale", "next")
     counts: Counter[str] = Counter()
+
     for flags, arrival, actions in product(
         product((False, True), repeat=5),
         (0, 1, 2, None),
@@ -430,21 +472,27 @@ def test_confirmation_sequences() -> None:
     ):
         known, protected, wording, bound, blocked = flags
         model = RepeatDecision(known, protected, wording, bound)
+
         if not known:
             assert "unknown" == model.question
         elif protected:
             assert model.question == ("custom" if wording and bound else "generic")
         else:
             assert model.question is None
+
         for index, action in enumerate(actions):
             linked = arrival is not None and index >= arrival
             before = model.writes
             model.handle(action, linked, blocked)
+
             if model.writes > before:
                 assert not blocked and not linked and "no" not in actions[:index]
                 assert action == ("yes" if protected or not known else "next")
+
             assert model.writes <= 1
+
         counts[model.status] += 1
+
     print("Decision model only", counts)
 
 
@@ -456,6 +504,7 @@ def test_bind_verified_output_without_yaml() -> None:
     next_step = Step("inspect", explanation_target=Target("monitor", "row[<job>]"))
     kinds = ("driver", "manual", "filler")
     outcomes: Counter[tuple[str, str]] = Counter()
+
     for source, delay, records, setting, active in product(
         kinds,
         (False, True),
@@ -466,18 +515,26 @@ def test_bind_verified_output_without_yaml() -> None:
         # Source and delay change when the same evidence is visible. Neither is proof.
         expected = {"shot": "sh0030", "preset": "preview", "frames": "1-10"}
         actual = dict(expected)
+
         if setting == "changed":
             actual["preset"] = "final"
+
         if setting == "unknown":
             del actual["preset"]
+
         jobs = []
+
         if records in {"unique", "two", "unrelated"}:
             jobs.append(("a17", "42"))
+
         if records == "two":
             jobs.append(("a17", "43"))
+
         if records in {"foreign", "unrelated"}:
             jobs.append(("a99", "99"))
+
         updates = [[], jobs] if delay else [jobs]
+
         for observed in updates:
             # Only the host can attest which operation produced an observed record.
             facts = {
@@ -486,26 +543,32 @@ def test_bind_verified_output_without_yaml() -> None:
                 if attempt == "a17" and actual == expected and active != "failed"
             }
             matches = [f for f in facts if f.name == receipt.name]
+
             if not observed:
                 assert not matches
+
         if len(matches) == 1:
             bound = bind_step(next_step, matches[0].kwargs)
             assert "monitor/row[42]" == str(bound.explanation_target)
             outcome = "follow" if active == "queued" else "complete"
         else:
             outcome = "hold"
+
         eligible = records in {"unique", "unrelated"} and setting == "same" and active != "failed"
         assert (outcome != "hold") == eligible
         outcomes[source, outcome] += 1
+
     print("Host output prototype", outcomes)
 
 
 def test_absent_host_keys() -> None:
     """Compare a missing key with a known missing value. All jobs have a verified identity."""
     totals: Counter[tuple[str, str]] = Counter()
+
     for definition in PRESETS:
         step = scenario_for(definition, "none").steps[-1]
         inferred = slots_of(replace(step, slots=frozenset()))
+
         for mask, request in product(
             product((False, True), repeat=3),
             product(("same", "changed", "unknown"), repeat=3),
@@ -524,11 +587,13 @@ def test_absent_host_keys() -> None:
             explicit = all(k in reported and reported[k] == wanted.get(k) for k in INPUTS)
             guarded = complete and permissive
             assert explicit == guarded == (complete and correct)
+
             if permissive != explicit:
                 assert definition in {"any", "missing"}
                 assert (True, True, False) == mask
                 assert ("same", "same") == request[:2]
                 totals[definition, request[2]] += 1
+
     print("Explicit list changes the answer", totals)
     assert 6 == sum(totals.values())
 
@@ -537,20 +602,24 @@ def test_when_identity_fields_matter() -> None:
     """Settings and display fields may both be bound. Enumerate which ones affect the job."""
     totals: Counter[tuple[str, str]] = Counter()
     names = (*INPUTS, "caption")
+
     for relevant, changed in product(product((False, True), repeat=4), repeat=2):
         # All values are independently recorded at execution and available on revisit.
         # The host knows the old job but lacks metadata about which fields affect it.
         essential = {k for k, needed in zip(names, relevant, strict=True) if needed}
         differences = {k for k, new in zip(names, changed, strict=True) if new}
         expected = not (essential & differences)
+
         for name, fields in (
             ("submit inputs", set(INPUTS)),
             ("all fields", set(names)),
             ("author list", essential),
         ):
             reuse = not (fields & differences)
+
             if reuse != expected:
                 totals[name, "unsafe" if reuse else "unnecessary pause"] += 1
+
     print("Dependency choices", totals)
     assert not any(rule == "author list" for rule, _ in totals)
 
@@ -560,6 +629,7 @@ def test_output_name_cannot_select_a_record() -> None:
     vocab = default_vocabulary()
     vocab.define('render job "{job}" is created', "created(job={job})")
     receipt = vocab.parse('render job "<job>" is created')
+
     for job_ids in [(), ("42",), ("42", "43")]:
         candidates = [Fact.of("created", job=job) for job in job_ids]
         inferred = [job for job in candidates if job.kwargs.keys() == receipt.kwargs.keys()]

@@ -72,11 +72,15 @@ class Case:
         """Use the same bound route and observed screens as a successful scenario test."""
         steps = report.scenario.steps
         states = tuple(o.before for o in report.outcomes if o.before is not None)
+
         if not report.ok or not steps or len(states) != len(steps):
             raise ValueError(f"Cannot evaluate incomplete replay {test.id}: {report}")
+
         if tuple(s.id for s in steps) != tuple(s.id for s in test.scenario.steps):
             raise ValueError(f"Replay does not match {test.id}")
+
         request = report.scenario.name
+
         for key, value in report.bindings.items():
             request = request.replace(f"<{key}>", value)
 
@@ -84,16 +88,19 @@ class Case:
         facts: frozenset[Fact] = frozenset()
         screen = Screen(states[0].visible, states[0].collapsed)
         touched: set[str] = set()
+
         for step in steps:
             facts = _apply_results(facts, step)
             screen = screen.apply(step.changes)
             touched.update(change.widget for change in step.changes)
+
         end = ExpectedEnd(
             open=(screen.visible - screen.collapsed) & touched,
             collapsed=screen.collapsed & touched,
             hidden=frozenset(touched - screen.visible),
             facts=facts,
         )
+
         return cls(
             name=test.id,
             request=request,
@@ -265,9 +272,11 @@ class _RankerBatch:
     def score(self, setting: _Setting) -> RankerWeightPoint:
         factor, share, baseline, config = setting
         async_facts = self.async_facts
+
         with extract_context(self.carrier):
             planner = Planner(self.library, self.index, config)
             scored: list[RankerCaseResult] = []
+
             for case in self.cases:
                 plan = planner._plan(
                     case.intents, case.state, query_vectors=self.queries.get(case.name)
@@ -287,6 +296,7 @@ class _RankerBatch:
                     async_waits=sum(any(f.name in async_facts for f in g.facts) for g in gaps),
                     user_inputs=sum(bool(s.step and s.step.user_input) for s in plan.steps),
                 ))
+
             return RankerWeightPoint(
                 factor=factor,
                 share=share,
@@ -319,10 +329,13 @@ def load_cases(path: Path) -> list[Case]:
     """Read request/expected path cases and their starting observation from Gherkin."""
     with span("clew.load.cases", clew_path=path.as_posix()):
         feature = Parser().parse(path.read_text(encoding="utf-8"))["feature"]
+
     cases: list[Case] = []
+
     for child in feature["children"]:
         if "scenario" not in child:
             raise ValueError("evaluation features contain standalone scenarios")
+
         scenario = cast(ScenarioEnvelope, child)["scenario"]
         values: dict[str, str] = {}
         visible: set[str] = set()
@@ -335,10 +348,13 @@ def load_cases(path: Path) -> list[Case]:
             "end-hidden": set(),
         }
         end_facts: set[Fact] = set()
+
         for step in scenario["steps"]:
             key, sep, value = step["text"].partition(" ")
+
             if not sep:
                 raise ValueError(f"missing value in {step['text']!r}")
+
             if key == "visible":
                 visible.update(value.split())
             elif key == "collapsed":
@@ -358,6 +374,7 @@ def load_cases(path: Path) -> list[Case]:
                 values[key] = value
             else:
                 raise ValueError(f"unknown evaluation step: {step['text']}")
+
         state = ObservedState(
             visible=frozenset(visible | collapsed),
             collapsed=frozenset(collapsed),
@@ -383,6 +400,7 @@ def load_cases(path: Path) -> list[Case]:
                 reject=not values["path"],
             )
         )
+
     return cases
 
 
@@ -391,6 +409,7 @@ def check_expected_visibility(case: Case, library: Mapping[str, Scenario]) -> No
     for ref in case.expected:
         name, _, _ = ref.rpartition("/")
         scenario = library.get(name)
+
         if scenario is not None and not any(
             scenario.visibility.allows(feature) for feature in (Feature.SEARCH, Feature.FILL)
         ):
@@ -400,9 +419,12 @@ def check_expected_visibility(case: Case, library: Mapping[str, Scenario]) -> No
 def _expected_steps(case: Case, planner: Planner | None) -> list[Step]:
     if case.steps:
         return list(case.steps)
+
     if not planner:
         raise ValueError("a request fixture needs a planner to resolve its steps")
+
     check_expected_visibility(case, planner.lib.scenarios)
+
     return [
         planner.lib.steps[(scenario, step)]
         for scenario, _, step in (ref.rpartition("/") for ref in case.expected)
@@ -414,17 +436,24 @@ def _context(case: Case, planner: Planner, level: int) -> Sequence[object]:
     """The five information levels, available to an agent under evaluation."""
     if not 1 <= level <= 5:
         raise ValueError("information level must be from 1 to 5")
+
     if level == 1:
         return []
+
     steps = _expected_steps(case, planner)
+
     if level == 2:
         return sorted({str(fact) for step in steps for fact in step.results_in})
+
     details: list[object] = []
+
     for step in steps:
         item: _ContextStep = {"action": step.action, "look": step.look}
+
         if level >= 4:
             item["action_tip"] = step.action_tip
             item["explanation_tip"] = step.explanation_tip
+
         if level == 5:
             item["requirements"] = sorted(map(str, step.requires))
             item["action_target"] = str(step.action_target) if step.action_target else None
@@ -432,38 +461,50 @@ def _context(case: Case, planner: Planner, level: int) -> Sequence[object]:
                 str(step.explanation_target) if step.explanation_target else None
             )
             item["layout"] = [cast(_ContextChange, asdict(change)) for change in step.changes]
+
         details.append(item)
+
     return details
 
 
 def _guided_context(case: Case, planner: Planner | None, guidance: Guidance) -> list[object]:
     if guidance is Guidance.INTENT:
         return []
+
     details: list[object] = []
+
     if case.end is not None:
         details.append({"outcome": case.end.descriptions()})
+
     if guidance is Guidance.OUTCOME:
         return details
+
     steps: list[object] = []
+
     for step in _expected_steps(case, planner):
         # Structured cues stay private unless that color is explicitly requested.
         item: _ContextStep = {
             "action": step.action,
             "look": step.look if step.action is None else None,
         }
+
         if guidance in (Guidance.ACTION, Guidance.BOTH):
             item["action_target"] = (
                 str(step.action_target) if step.action_target is not None else None
             )
             item["action_tip"] = step.action_tip
+
         if guidance in (Guidance.EXPLANATION, Guidance.BOTH):
             item["look"] = step.look
             item["explanation_target"] = (
                 str(step.look_target) if step.look_target is not None else None
             )
             item["explanation_tip"] = step.explanation_tip
+
         steps.append(item)
+
     details.append({"steps": steps})
+
     return details
 
 
@@ -471,8 +512,10 @@ def label_name(label: Mapping[str, str] | None) -> str:
     """A short display name for an opaque host label, e.g. ``claude:sonnet`` (agent, then model)."""
     if not label:
         return "unlabeled"
+
     ordered = [label[key] for key in ("agent", "model") if key in label]
     ordered += [value for key, value in sorted(label.items()) if key not in ("agent", "model")]
+
     return ":".join(ordered)
 
 
@@ -481,22 +524,29 @@ def _cache_steps(case: Case, planner: Planner) -> list[CachedStep]:
     state = case.state
     cache: list[CachedStep] = []
     previous: tuple[str, str] | None = None
+
     for position, ref in enumerate(case.expected):
         if case.observations:
             state = case.observations[position]
+
         intent = case.intents[min(position, len(case.intents) - 1)]
         plan = planner.plan([intent], state, trace=True, previous=previous)
+
         if not plan.trace:
             raise RuntimeError("The planner returned no trace although one was requested.")
+
         expansion = plan.trace["expansions"][0]
         cache.append(
             {"expected": ref, "candidates": cast(list[Candidate], expansion["candidates"])}
         )
+
         if ref != "GAP":
             scenario, step_id = ref.rsplit("/", 1)
             previous = (scenario, step_id)
+
             if case.observations:
                 continue
+
             step = planner.lib.steps[(scenario, step_id)]
             screen = Screen(state.visible, state.collapsed).apply(step.changes)
             state = replace(
@@ -505,6 +555,7 @@ def _cache_steps(case: Case, planner: Planner) -> list[CachedStep]:
                 collapsed=screen.collapsed,
                 facts=_apply_results(state.facts, step),
             )
+
     return cache
 
 
@@ -513,28 +564,37 @@ def review_routes(rows: Sequence[Result], judge: RouteJudge) -> None:
     for row in rows:
         row.pop("review", None)
         row.pop("review_error", None)
+
         try:
             with span("clew.evaluate.route_judge"):
                 record, reference = row.get("record"), row.get("reference")
+
                 if record is None or reference is None:
                     raise ValueError("route review requires a recorded attempt and reference")
+
                 review = judge(deepcopy({
                     "record": record, "reference": reference, "actual": row["actual"],
                     "expected": row["expected"],
                 }))
+
                 if not isinstance(review, dict):
                     raise ValueError("expected a review object")
+
                 rationale: dict[str, object]
+
                 if "summary" in review or "explanation" in review:
                     summary, explanation = review.get("summary"), review.get("explanation")
+
                     if (
                         not isinstance(summary, str)
                         or not summary.strip()
                         or len(summary.strip().splitlines()) != 1
                     ):
                         raise ValueError("expected a single-line review summary")
+
                     if not isinstance(explanation, str) or not explanation.strip():
                         raise ValueError("expected a review explanation")
+
                     rationale = {
                         "summary": summary.strip(),
                         "explanation": explanation.strip(),
@@ -542,35 +602,46 @@ def review_routes(rows: Sequence[Result], judge: RouteJudge) -> None:
                     }
                 else:
                     reason = review.get("reason")
+
                     if not isinstance(reason, str) or (
                         not reason.strip() and review.get("abstain") is not True
                     ):
                         raise ValueError("expected a review reason")
+
                     rationale = {"reason": reason}
+
                 if review.get("abstain") is True:
                     row["review"] = {"abstain": True, **rationale}
+
                     if "reviewer" in review:
                         row["review"]["reviewer"] = review["reviewer"]
+
                     continue
+
                 for name in ("fulfillment", "efficiency"):
                     value = review.get(name)
+
                     if (
                         not isinstance(value, (int, float))
                         or isinstance(value, bool)
                         or not 0 <= value <= 1
                     ):
                         raise ValueError(f"expected {name} between 0 and 1")
+
                 events = review.get("events", [])
+
                 if not isinstance(events, list) or any(
                     type(i) is not int or not 0 <= i < len(record["events"]) for i in events
                 ):
                     raise ValueError("invalid review event indices")
+
                 row["review"] = {
                     "fulfillment": review["fulfillment"],
                     "efficiency": review["efficiency"],
                     **rationale,
                     "events": events,
                 }
+
                 if "reviewer" in review:
                     row["review"]["reviewer"] = review["reviewer"]
         except Exception as exc:
@@ -600,41 +671,55 @@ def evaluate(
     """
     if repeats < 1:
         raise ValueError("repeats must be positive")
+
     # Kept explicit: zero differs from None
     if min_route_score is not None and not 0 <= min_route_score <= 1:  # colint: ignore[API-006]
         raise ValueError("route threshold must be between 0 and 1")
+
     variants: list[tuple[int, Guidance | None]]
+
     if guidance is None:  # colint: ignore[API-006] - empty is not None
         variants = [(level, None) for level in levels]
     else:
         modes = list(Guidance)
         variants = [(modes.index(mode) + 1, mode) for mode in map(Guidance, guidance)]
+
     stored = dict(label or {})
+
     if tag is not None:  # colint: ignore[API-006] - "" is not None
         if not tag.strip():
             raise ValueError("run tag cannot be blank")
+
         stored["tag"] = tag
+
     results: list[Result] = []
+
     for case in cases:
         steps = _expected_steps(case, planner)
         cache = _cache_steps(case, planner) if cache_steps else []
         allowed = route_widgets(steps)
+
         if case.end is not None:
             allowed |= case.end.open | case.end.collapsed | case.end.hidden
+
         for level, mode in variants:
             context = (
                 _context(case, planner, level) if mode is None else case.guidance(mode, planner)
             )
+
             for run in range(repeats):
                 response = (
                     agent(case, context) if agent else planner.plan(case.intents, case.state).path
                 )
                 actual = list(response.path if isinstance(response, AgentRun) else response)
                 gap_scores = []
+
                 if gap_judge and isinstance(response, AgentRun):
                     gap_scores = [gap_judge(case, text) for text in response.gap_outputs]
+
                     if any(not 0 <= score <= 1 for score in gap_scores):
                         raise ValueError("gap judge scores must be between 0 and 1")
+
                 row: Result = {
                     "case": case.name,
                     "holdout": case.holdout,
@@ -646,18 +731,23 @@ def evaluate(
                     "cache": cache,
                     "gap_scores": gap_scores,
                 }
+
                 if stored:
                     row["label"] = stored
+
                 if mode is not None:
                     row["guidance"] = mode.value
+
                 if isinstance(response, AgentRun) and response.record is not None:
                     row["record"] = response.record
                     row["allowed_widgets"] = sorted(allowed)
                     stop = response.record.get("stop", "end_turn")
+
                     if stop != "end_turn":
                         row["error"] = (
                             response.record.get("failure") or f"Traversal stopped with {stop}"
                         )
+
                     row["reference"] = {
                         "request": case.request, "steps": reference_steps(steps),
                         "outcome": case.end.descriptions() if case.end else [],
@@ -668,6 +758,7 @@ def evaluate(
                         response.record, row["reference"]["steps"], case.expected,
                         case.graded_path(actual), case.end, sorted(allowed),
                     )
+
                 if min_route_score is not None:  # colint: ignore[API-006] - zero differs from None
                     row["grade"] = grade_run(
                         case.expected,
@@ -677,9 +768,12 @@ def evaluate(
                         expected_end=case.end,
                         allowed_widgets=allowed,
                     )
+
                 results.append(row)
+
     if route_judge:
         review_routes(results, route_judge)
+
     return results
 
 
@@ -691,27 +785,36 @@ def sweep(results: Sequence[Result], configs: Sequence[RankingConfig]) -> list[S
     ``label`` and a ``model`` display name. Unlabelled results give the plain rows.
     """
     groups: dict[str, list[Result]] = {}
+
     for result in results:
         groups.setdefault(json.dumps(result.get("label"), sort_keys=True), []).append(result)
+
     output: list[SweepResult] = []
+
     for group in groups.values():
         label = group[0].get("label")
         rows = _sweep_group(group, configs)
+
         if label:
             for row in rows:
                 row["model"] = label_name(label)
                 row["label"] = label
+
         output.extend(rows)
+
     return output
 
 
 def _sweep_group(results: Sequence[Result], configs: Sequence[RankingConfig]) -> list[SweepResult]:
     cases = {result["case"]: result for result in results}
     output: list[SweepResult] = []
+
     for config in configs:
         totals = {"tune": [0, 0], "holdout": [0, 0]}
+
         for result in cases.values():
             totals_for_case = totals["holdout" if result["holdout"] else "tune"]
+
             for entry in result["cache"]:
                 candidates = [candidate for candidate in entry["candidates"] if "norm" in candidate]
                 values = [
@@ -727,8 +830,10 @@ def _sweep_group(results: Sequence[Result], configs: Sequence[RankingConfig]) ->
                     if values and all(factor in row for row in values)
                 ]
                 missing = set(config.categories).difference(active, {"meaning"})
+
                 if values and missing:
                     raise ValueError(f"Rebuild the candidate cache with {sorted(missing)}")
+
                 templates = [
                     (True, candidate["template_group"]) if "template_group" in candidate
                     else (False, i)
@@ -737,15 +842,20 @@ def _sweep_group(results: Sequence[Result], configs: Sequence[RankingConfig]) ->
                 scores, _ = fuse(values, active, config, templates=templates)
                 judged = len({candidate.get("judge_rank") for candidate in candidates} - {None})
                 paths = [(config.gap_score, "gap", ["GAP"])]
+
                 for candidate, score in zip(candidates, scores, strict=True):
                     score += sum(candidate["adjust"].values())
                     rank = candidate.get("judge_rank")
+
                     if rank is not None and judged > 1:
                         score += config.weights.judge * (judged - 1 - rank) / (judged - 1)
+
                     paths.append((score, candidate["unit"], candidate["path"]))
+
                 _, _, choice = min(paths, key=lambda row: (-row[0], row[1]))
                 totals_for_case[0] += int(bool(choice) and choice[0] == entry["expected"])
                 totals_for_case[1] += 1
+
         output.append(
             {
                 "weights": config.report_weights(),
@@ -755,6 +865,7 @@ def _sweep_group(results: Sequence[Result], configs: Sequence[RankingConfig]) ->
                 else None,
             }
         )
+
     return sorted(output, key=lambda row: -(row["tune"] or 0.0))
 
 
@@ -772,29 +883,39 @@ def factor_effects(
     chosen = tuple(factors) if factors is not None else (*base.categories, "judge")
     weight_grid(base, chosen[:1], step)  # validate the interval without building a grid
     weights = asdict(base.weights)
+
     if len(set(chosen)) != len(chosen) or set(chosen) - {*base.categories, "judge"}:
         raise ValueError(f"Invalid weight factors: {chosen}")
+
     groups: dict[str, list[Result]] = {}
+
     for result in results:
         groups.setdefault(json.dumps(result.get("label"), sort_keys=True), []).append(result)
+
     points: list[FactorPoint] = []
     units = round(1 / step)
+
     for group in groups.values():
         model = label_name(group[0].get("label"))
         baseline = _sweep_group(group, [base])[0]
         available: set[str] = set()
+
         for row in group:
             for entry in row["cache"]:
                 candidates = [c for c in entry["candidates"] if "norm" in c]
+
                 if candidates:
                     available.update(
                         f for f in base.categories if all(f in c["norm"] for c in candidates)
                     )
+
                 if len({c.get("judge_rank") for c in candidates} - {None}) > 1:
                     available.add("judge")
+
         for factor in chosen:
             original = float(weights[factor])
             values = sorted({i / units for i in range(units + 1)} | {original})
+
             for value in values if factor in available else [original]:
                 config = base.with_weights(**{factor: value})
                 score = _sweep_group(group, [config])[0] if factor in available else None
@@ -812,6 +933,7 @@ def factor_effects(
                         holdout_delta=None if h is None or holdout is None else 100 * (h - holdout),
                     )
                 )
+
     return points
 
 
@@ -836,37 +958,48 @@ def ranker_weight_effects(
     """
     if type(jobs) is not int or jobs < 1:
         raise ValueError("jobs must be a positive integer")
+
     if not cases or len({case.name for case in cases}) != len(cases):
         raise ValueError("ranker sweep needs at least one case and distinct case names")
+
     base = (base or RankingConfig()).with_weights(judge=0)
+
     if tracking:
         base = replace(base, async_facts=tracking.async_facts)
+
     async_facts = frozenset(base.async_facts)
     weight_grid(base, base.categories[:1], step)  # validate the sampling interval
     units = round(1 / step)
     intents = tuple(dict.fromkeys(intent for case in cases for intent in case.intents))
     terms = {intent: i for i, intent in enumerate(intents)}
     vectors = None
+
     if "meaning" in base.categories and base.use_meaning and intents:
         with span("clew.index.embed_queries", clew_query_count=len(intents)):
             vectors = index.embed_queries(intents)
+
     if vectors is None:
         base = replace(base, use_meaning=False).with_weights(meaning=0)
+
     active = tuple(f for f in base.categories if f != "meaning" or base.use_meaning)
     original = {factor: float(getattr(base.weights, factor)) for factor in active}
+
     if not (total := sum(original.values())):
         raise ValueError("ranker sweep needs at least one nonzero active base weight")
+
     queries = (
         {case.name: vectors[[terms[intent] for intent in case.intents]] for case in cases}
         if vectors is not None else {}
     )
 
     settings: list[_Setting] = []
+
     for factor in active:
         baseline = original[factor] / total
         others = {name: value for name, value in original.items() if name != factor}
         other_total = sum(others.values())
         shares = {i / units for i in range(units + 1)} if others else set()
+
         for share in sorted(shares | {baseline}):
             weights = {
                 name: (1 - share) * (value / other_total if other_total else 1 / len(others))
@@ -878,6 +1011,7 @@ def ranker_weight_effects(
     workers = min(jobs, len(settings))
     annotate(clew_jobs=workers, clew_settings=len(settings), clew_cases=len(cases))
     batch = _RankerBatch(cases, library, index, queries, async_facts)
+
     if workers == 1:
         return list(map(batch.score, settings))
 
@@ -889,6 +1023,7 @@ def ranker_weight_effects(
     batch.carrier = trace_carrier()
     # Send the index once per chunk and preserve the serial order across workers.
     chunksize = max(1, len(settings) // (2 * workers))
+
     with ProcessPoolExecutor(max_workers=workers, mp_context=get_context("spawn")) as pool:
         return list(pool.map(batch.score, settings, chunksize=chunksize))
 

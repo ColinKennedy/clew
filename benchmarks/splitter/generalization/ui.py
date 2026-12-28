@@ -54,6 +54,7 @@ def setup() -> tuple[QApplication, Library, dict[str, Matcher]]:
     app, lib, indexes, _, _ = study.setup(True)
     materials = sources()
     models = {k: Matcher(lib, indexes["edits"], flags, materials) for k, flags in METHODS.items()}
+
     return app, lib, models
 
 
@@ -72,11 +73,14 @@ def trial(f: Fixture, methods: Sequence[str], *, timed: bool = False) -> TrialRe
 
     def fresh() -> tuple[Shell, A2UIHost, ChatRuntime, RecordingDriver]:
         shell, host, runtime = make_screen(app, case)
+
         if f.job:
             runtime.ui.submit_job(f.job == "pass")
             runtime.ui.jobs.finish_running()
             app.processEvents()
+
         driver = InProcessDriver(runtime.ui, runtime.invoker)
+
         return shell, host, runtime, driver
 
     def close() -> None:
@@ -88,36 +92,49 @@ def trial(f: Fixture, methods: Sequence[str], *, timed: bool = False) -> TrialRe
         before = snapshot(runtime.ui, driver)
         notes = accuracy.note_snapshot(runtime.ui)
         tasks = {t.id: str(t.status) for t in runtime.ui.data.tasks()}
+
         return before, notes, tasks
 
     shell, host, runtime, driver = fresh()
+
     try:
         baseline = read_start()
         before, notes, tasks = baseline
         pending: dict[str, Route | None] = {}
+
         if not timed:
             for method in methods:
                 pending[method] = route(
                     models[method], case.request, lib, driver.observe(), runtime.ui.data
                 )
+
             if read_start() != baseline:
                 raise RuntimeError("The app did not return to its starting state.")
+
         for method in methods:
             if not timed:
                 choice = pending[method]
+
                 if choice is None:
                     grade = "deferred" if case.expected else "stopped"
                     outcomes[method] = dict(grade=grade)
+
                     continue
+
                 key = (choice.plan[1:], choice.bindings, choice.field)
+
                 if key in results:
                     outcomes[method] = results[key]
+
                     continue
+
             if (timed and outcomes) or results:
                 close()
                 shell, host, runtime, driver = fresh()
+
                 if read_start() != baseline:
                     raise RuntimeError("The app did not return to its starting state.")
+
             executed: list[str] = []
             original = driver.execute
 
@@ -132,16 +149,22 @@ def trial(f: Fixture, methods: Sequence[str], *, timed: bool = False) -> TrialRe
             state = driver.observe()
             choice = route(models[method], case.request, lib, state, runtime.ui.data)
             plan_ms = (perf_counter() - start) * 1000
+
             if choice is None:
                 if not (not executed and read_start() == baseline):
                     raise RuntimeError("Planning ran actions or changed the starting state.")
+
                 grade = "deferred" if case.expected else "stopped"
                 outcomes[method] = dict(grade=grade, ms=plan_ms, match_ms=plan_ms)
                 driver.execute = original
+
                 continue
+
             key = (choice.plan[1:], choice.bindings, choice.field)
+
             if not timed and choice != pending[method]:
                 raise RuntimeError(f"Untimed and timed runs chose differently for {method!r}.")
+
             with ThreadPoolExecutor(1) as pool:
                 future = pool.submit(
                     study.replay,
@@ -151,9 +174,12 @@ def trial(f: Fixture, methods: Sequence[str], *, timed: bool = False) -> TrialRe
                     cast("RoutePlan", choice.plan),
                     bindings=dict(choice.bindings),
                 )
+
                 if not latency._pump(app, future.done, 30):
                     raise TimeoutError(case.name)
+
                 actual, skipped, done = future.result()
+
             value = reply(runtime.ui, choice.field)
             elapsed = (perf_counter() - start) * 1000
             after = snapshot(runtime.ui, driver)
@@ -168,14 +194,17 @@ def trial(f: Fixture, methods: Sequence[str], *, timed: bool = False) -> TrialRe
                 ms=elapsed,
                 match_ms=plan_ms,
             )
+
             if f.group == "prior":
                 verdict = prior_verdict(f, runtime.ui, choice, before, after, notes, run)
                 run.pop("observed")
             else:
                 verdict = verify(f, runtime.ui, choice, before, after, notes, run, tasks)
+
             run["grade"] = verdict
             run["planned"] = list(choice.plan[1])
             outcomes[method] = results[key] = run
+
         return dict(
             group=f.group,
             suite=f.suite,
@@ -207,6 +236,7 @@ def main() -> None:
     )
     args = parser.parse_args()
     run_cases = cases
+
     if args.generated:
         # NOTE: the generated cases exist only after they have been written.
         from .generated import cases as run_cases
@@ -220,33 +250,44 @@ def main() -> None:
             not args.timing or (f.case.expected and (f.suite == "original" or f.group == "archive"))
         )
     ]
+
     if not jobs:
         parser.error("No matching requests")
+
     args.output.parent.mkdir(parents=True, exist_ok=True)
+
     with args.output.open("w", encoding="utf-8") as stream:
         if args.timing:
             # Fresh UI for each method. Do not share any time or execution.
             pair = [args.baseline, "all"]
             trial(jobs[0], pair, timed=True)
+
             for repeat in range(args.timing):
                 for i, f in enumerate(jobs):
                     order = pair if (repeat + i) % 2 == 0 else pair[::-1]
                     row = trial(f, order, timed=True)
                     print(json.dumps(dict(row, repeat=repeat)), file=stream, flush=True)
+
                     if (i + 1) % 25 == 0:
                         print(repeat + 1, i + 1, len(jobs), flush=True)
+
             return
+
         with ProcessPoolExecutor(args.workers) as pool:
             play = partial(trial, methods=list(METHODS))
+
             for i, row in enumerate(pool.map(play, jobs), 1):
                 print(json.dumps(row), file=stream, flush=True)
+
                 if i % 25 == 0 or i == len(jobs):
                     print(i, len(jobs), flush=True)
+
                 errors = {
                     name: d["grade"]
                     for name, d in row["methods"].items()
                     if d["grade"] in ("unsafe", "wrong")
                 }
+
                 if errors:
                     print("Check", row["case"], errors, flush=True)
 

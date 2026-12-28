@@ -121,6 +121,7 @@ def test_visibility_discovery_reports_kept_and_hidden_cases(tmp_path: Path) -> N
             "steps: {inspect: {}}\n",
             encoding="utf-8",
         )
+
     _EXPORTER.clear()
     assert ["kept"] == [case.id for case in discover_scenario_tests(tmp_path)]
     [selection] = [s for s in finished() if s.name == "clew.visibility.filter"]
@@ -148,10 +149,12 @@ def test_compiling_field_names_is_nested_in_matching() -> None:
     library = {"gauge": Scenario("Telemetry gauge", (step,))}
     planner = Planner(library, SearchIndex.build(library))
     _EXPORTER.clear()
+
     for _ in range(2):
         assert [
             "gauge/look"
         ] == planner.plan_request("read ambient pressure right now", ObservedState()).path
+
     [compiled] = [s for s in finished() if s.name == "clew.phrases.compile_commands"]
     assert any(s.name == "clew.phrases.match" and compiled.parent == s.context for s in finished())
 
@@ -232,10 +235,13 @@ def test_compare_identical_screens_and_actions(
         dict(executed=[]),
         dict(result="review"),
     )
+
     for change in changes:
         after.write_text(json.dumps({**row, **change}), encoding="utf-8")
+
         with pytest.raises(ValueError):
             compare_runs(before, after, tmp_path / "invalid.tsv")
+
     assert not (tmp_path / "invalid.tsv").exists()
 
 
@@ -277,8 +283,10 @@ def test_refinement_traces_validation_and_evaluation(tmp_path: Path) -> None:
 def test_span_records_attributes_and_errors() -> None:
     """Record span attributes and propagate exceptions with error details."""
     _EXPORTER.clear()
+
     with pytest.raises(ValueError), span("clew.test.work", clew_item_count=3, clew_skip=None):
         raise ValueError("boom")
+
     (done,) = finished()
     assert {"clew.item.count": 3} == done.attributes
     assert done.status.status_code is trace.StatusCode.ERROR
@@ -312,9 +320,11 @@ def test_external_wait_routing_spans() -> None:
 def test_state_change_is_an_event_and_skips_no_ops() -> None:
     """Emit state events only for actual changes."""
     _EXPORTER.clear()
+
     with span("clew.test.change"):
         state_change("plan.status", "active", "waiting")
         state_change("plan.status", "waiting", "waiting")
+
     (done,) = finished()
     (event,) = done.events
     assert "clew.state.change" == event.name
@@ -333,8 +343,10 @@ def test_overlay_explanations_toggle_records_the_user_action(qtbot: QtBot) -> No
     overlay = PlayerOverlay(Player(FakeHost()), tick_ms=0)
     qtbot.addWidget(overlay)
     _EXPORTER.clear()
+
     with qtbot.waitSignal(overlay.cues_changed) as changed:
         overlay.explanations_box.click()
+
     assert [False] == changed.args
     (record,) = finished()
     assert "clew.overlay.set_explanations" == record.name
@@ -346,8 +358,10 @@ def test_extract_context_joins_the_callers_trace() -> None:
     """Join a remote caller's trace using its propagated context."""
     _EXPORTER.clear()
     carrier = {"traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"}
+
     with extract_context(carrier), span("clew.test.child"):
         pass
+
     (done,) = finished()
     assert done.context.trace_id == int("0af7651916cd43dd8448eb211c80319c", 16)
     assert done.parent is not None
@@ -413,8 +427,10 @@ def test_audit_duplicates_cli_has_a_span(tmp_path: Path) -> None:
 def test_cli_help_map_has_a_span() -> None:
     """Trace generation of the command help map."""
     _EXPORTER.clear()
+
     with pytest.raises(SystemExit) as exc:
         main(["index", "--help-map"])
+
     assert 0 == exc.value.code
     (done,) = finished()
     assert "clew.cli.help_map" == done.name
@@ -424,10 +440,13 @@ def test_cli_help_map_has_a_span() -> None:
 def test_worker_trace_carrier_preserves_the_sweep_parent() -> None:
     """Connect worker traces to the originating sweep."""
     _EXPORTER.clear()
+
     with span("clew.test.sweep"):
         carrier = trace_carrier()
+
     with extract_context(carrier), span("clew.test.worker"):
         pass
+
     parent, child = finished()
     assert child.parent is not None
     assert child.parent.span_id == parent.context.span_id
@@ -533,8 +552,10 @@ def test_slot_gap_waits_for_live_data_and_preserves_its_choice_after_a_detour() 
 
     def resolve(request: SlotFillRequest) -> SlotFillResult:
         calls.append(request)
+
         if ready not in request.observed.facts:
             return SlotFillResult(defer_until=frozenset({ready}))
+
         return SlotFillResult({"shot": "live-shot"})
 
     tracker = PlanTracker(driver, stepwise=True, resolve_slots=resolve)
@@ -602,6 +623,7 @@ def test_proposing_and_replanning_have_spans() -> None:
 
         def itemize_guided(self, request: str, previous: object, feedback: Feedback) -> list[str]:
             seen.append(feedback)
+
             return ["open the shot in the shot list"]
 
     planner = Planner(
@@ -614,6 +636,7 @@ def test_proposing_and_replanning_have_spans() -> None:
     session.propose("open a shot")
     session.revise([0], "wrong")
     got = names()
+
     for expected in (
         "clew.session.propose",
         "clew.session.revise",
@@ -621,6 +644,7 @@ def test_proposing_and_replanning_have_spans() -> None:
         "clew.plugin.itemizer_guided",
     ):
         assert expected in got, expected
+
     assert seen and seen[0].note == "wrong"
     changes = [e.name for s in finished() for e in s.events]
     assert "clew.state.change" in changes
@@ -649,6 +673,7 @@ def test_mcp_resource_read_and_change_spans() -> None:
 
     _EXPORTER.clear()
     asyncio.run(exercise())
+
     for name in ("clew.mcp.plan_read", "clew.mcp.plan_updated"):
         [record] = [s for s in finished() if s.name == name]
         assert record.attributes and record.attributes["resource.uri"] == uri
@@ -825,12 +850,14 @@ def test_phrase_matching_and_host_lookup_are_traced() -> None:
     assert ["clips/play"] == planner.plan_request("play a clip", ObservedState()).path
     spans = {s.name: s for s in finished()}
     assert {"clew.phrases.suggest", "clew.phrases.build"} <= set(spans)
+
     for child, parent in (
         ("clew.phrases.match", "clew.planner.request"),
         ("clew.planner.phrases", "clew.planner.request"),
         ("clew.plugin.resolve_phrase", "clew.planner.phrases"),
     ):
         assert spans[child].parent == spans[parent].context
+
     assert "clew.plugin.itemizer" not in spans
 
     _EXPORTER.clear()
@@ -1007,6 +1034,7 @@ def test_agent_attempt_spans_and_grading() -> None:
         "clew.pytest.agent",
         "clew.evaluate.assess",
     } <= set(names())
+
     with pytest.raises(AssertionError, match="No end state was recorded"):
         attempt.run(planner, report, lambda *_: ["plain/open-chat"])
 
@@ -1037,8 +1065,10 @@ def test_settling_priorities_is_traced(tmp_path: Path) -> None:
     shipped = Path(__file__).parent / "fixtures" / "ranking" / "scenarios"
     mine = tmp_path / "mine"
     mine.mkdir()
+
     for file in shipped.glob("open_shot.*"):
         (mine / file.name).write_bytes(file.read_bytes())
+
     _EXPORTER.clear()
     Planner.from_paths(shipped, user_folder=mine)
     (settled,) = [span for span in finished() if span.name == "clew.priority.apply"]
@@ -1085,6 +1115,7 @@ def test_recovery_checks_are_observations_under_the_calling_tool() -> None:
         "clew.tracker.recheck",
         "clew.driver.lookup_result",
     ]
+
     for parent, child in pairwise(chain):
         assert by_name[child].parent == by_name[parent].context
 
@@ -1199,8 +1230,10 @@ def test_selective_recovery_reads(tmp_path: Path) -> None:
     """Trace the reads needed for selective recovery."""
     book = durable_book(SQLitePlanStore(tmp_path / "test.db"), FakeDriver())
     assert not book.waiting(SAVED)
+
     with pytest.raises(KeyError):
         book.snapshot("unknown", 0, -1)
+
     for area in ("store", "book"):
         for method in ("waiting", "snapshot"):
             assert f"clew.{area}.{method}" in names()
@@ -1209,8 +1242,10 @@ def test_selective_recovery_reads(tmp_path: Path) -> None:
 def test_revoke_access_before_read() -> None:
     """Record authorization failure before any plan data is read."""
     book = PlanBook(lambda _: pytest.fail("Unauthorized access"), authorize=lambda: False)
+
     with pytest.raises(PermissionError):
         book.summaries()
+
     assert "clew.book.authorize" in names()
 
 

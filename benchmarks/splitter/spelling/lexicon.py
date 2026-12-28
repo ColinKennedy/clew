@@ -64,22 +64,29 @@ class VerbLexicon:
     def _strong(self, word: str) -> bool:
         if word in self.lang.grammar or word in self.lang.function_all:
             return False
+
         if word in self.verbs:
             return True
+
         if word in self.nouns:
             return False
+
         gap = self._score(word)
+
         if (
             gap is None and len(word) > 5 and word[:2] in self.lang.verb_prefixes
         ):  # "undock", "reopen"
             gap = self._score(word[2:])
+
         return gap is not None and gap <= self.lang.verb_gap_strong
 
     def weak(self, word: str) -> bool:
         """Verb-capable word that the library uses as a noun, or a noun-leaning English verb."""
         if word in self.lang.grammar or word in self.lang.function_all or word in self.verbs:
             return False
+
         gap = self._score(word)
+
         return gap is not None and gap <= self.lang.verb_gap_weak
 
     def is_verb(self, word: str, next_word: str = "", next_is_id: bool = False) -> bool:
@@ -87,13 +94,17 @@ class VerbLexicon:
         after it."""
         if self.strong(word):
             return True
+
         if not self.weak(word):
             return False
+
         lang = self.lang
+
         if (
             word in self.nouns
         ):  # "project ORBIT", "task ORBIT_sh0040_anim": a noun naming its identifier
             return next_word in lang.determiners or next_word in lang.pronouns
+
         return next_is_id or next_word in lang.determiners or next_word in lang.pronouns
 
 
@@ -101,16 +112,20 @@ def _third_person(word: str) -> str:
     """'chooses' -> 'choose' when no lexicon is available."""
     if word.endswith("es") and word[:-2].endswith(("s", "x", "z", "ch", "sh")):
         return word[:-2]
+
     if word.endswith("s") and not word.endswith("ss"):
         return word[:-1]
+
     return word
 
 
 def _base(word: str) -> str:
     if getLemma is not None:
         got = getLemma(word, "VERB")
+
         if got:
             return got[0]
+
     return _third_person(word)
 
 
@@ -118,23 +133,28 @@ def library_roles(directory: Path | str) -> tuple[set[str], set[str]]:
     """(action verbs, other words) used by the steps of the scenario library."""
     verbs: set[str] = set()
     nouns: set[str] = set()
+
     for scenario in load_library(directory).values():
         for step in scenario.steps:
             lead = re.split(r"[-_ ]", step.id)[
                 0
             ].lower()  # step ids are written verb first: "check-review"
+
             if lead.isalpha() and len(lead) > 2:
                 verbs.add(_base(lead))
+
             for sentence in (step.action, step.look):
                 words = [
                     w.lower()
                     for w in _WORD.findall(re.sub(r"<[^>]*>|\"[^\"]*\"", " ", sentence or ""))
                 ]
+
                 if words and words[0] == "the" and len(words) > 2 and words[1] == "user":
                     verbs.add(_base(words[2]))
                     nouns.update(words[3:])
                 else:
                     nouns.update(words)
+
     return verbs, nouns - verbs
 
 
@@ -149,16 +169,22 @@ def verb_gap(word: str, zipf: Callable[[str], float], lang: LanguagePack = ENGLI
         or not word.isalpha()
     ):
         return None
+
     if "VERB" not in getAllLemmas(word):
         return None
+
     got = getLemma(word, "VERB")
+
     if not got or got[0] != word:
         return None
+
     inf = getAllInflections(word, "VERB")
     forms = set(inf.get("VBG", ())) - {
         word
     }  # "-ing" is the form a noun rarely has ("fame" -> "faming")
     best = max((zipf(f) for f in forms), default=0.0)
+
     if best < lang.verb_form_zipf:
         return None
+
     return zipf(word) - best

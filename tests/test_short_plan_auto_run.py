@@ -33,6 +33,7 @@ CONFIRM = Step(
 def setup(steps: Sequence[Step], *, stepwise: bool = True) -> tuple[PlanTools, FakeDriver]:
     library = {"project": Scenario("Manage project", tuple(steps))}
     driver = FakeDriver()
+
     return PlanTools(
         Session(
             Planner(library, SearchIndex.build(library)),
@@ -53,6 +54,7 @@ def test_auto_run_default_and_session_override() -> None:
     assert tools.propose_plan("open project")["auto_started"] is False
     fresh, _ = setup([OPEN])
     assert fresh.propose_plan("open project")["auto_started"] is True
+
     with pytest.raises(ToolFailure, match="non-negative integer"):
         tools.configure_auto_run(-1)
 
@@ -138,13 +140,17 @@ def test_denied_plan_revision_is_new_and_reapproval_restores_progress_after_a_pa
     denial = tools.deny_plan()
     denied_id = denial["denied_plan"]
     assert isinstance(denied_id, int)
+
     for result in (denial, tools.show_plan(), tools.plan_status()):
         issue = records(result["issues"])[0]
         assert issue["code"] == "plan_denied" and issue["next"] == "stop"
         assert issue["denied_plan"] == denied_id
+
     assert "none" == tools.show_plan()["phase"]
+
     with pytest.raises(ToolFailure, match="before advancing"):
         tools.advance_plan()
+
     assert ["open"] == [step.id for step in driver.executed]
 
     driver.user(show=["another-view"])
@@ -164,6 +170,8 @@ def test_denied_plan_revision_is_new_and_reapproval_restores_progress_after_a_pa
     tools.approve_plan()
     assert "done" == tools.advance_plan()["status"]
     assert ["open", "inspect"] == [step.id for step in driver.executed]
+
     with pytest.raises(ToolFailure, match="No denied plan"):
         tools.reapprove_plan(denied_id)
+
     assert ["open", "inspect"] == [step.id for step in driver.executed]

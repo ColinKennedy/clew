@@ -9,6 +9,7 @@ def test_root_help_map_lists_all_commands(capsys: pytest.CaptureFixture[str]) ->
     """Include every command in the top-level help map."""
     with pytest.raises(SystemExit) as exc:
         main(["--help-map"])
+
     assert 0 == exc.value.code
     root, *children = capsys.readouterr().out.splitlines()
     assert "- clew [--version]  {clewkit command line tools.}" == root
@@ -45,6 +46,7 @@ def test_help_map_shows_only_the_selected_subtree(capsys: pytest.CaptureFixture[
 
     with pytest.raises(SystemExit) as exc:
         parser.parse_args(["group", "--help-map"])
+
     assert 0 == exc.value.code
     assert [
         "- clew group  {group commands}",
@@ -66,6 +68,7 @@ def test_short_flags_are_rejected(
     """Reject unsupported short options instead of guessing their meaning."""
     with pytest.raises(SystemExit) as exc:
         main(args)
+
     assert 2 == exc.value.code
     assert f"unrecognized arguments: {flag}" in capsys.readouterr().err
 
@@ -75,5 +78,6 @@ def test_long_help_flag(command: list[str], capsys: pytest.CaptureFixture[str]) 
     """Expose command help through the long option."""
     with pytest.raises(SystemExit) as exc:
         main([*command, "--help"])
+
     assert 0 == exc.value.code
     assert "--help-map" in capsys.readouterr().out

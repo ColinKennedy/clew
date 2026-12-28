@@ -47,13 +47,17 @@ class Host:
     def observe(self) -> ObservedState:
         if self.fault == "before" or (self.fault == "after" and self.calls):
             self.fault = None
+
             raise DriverError("private diagnostic")
+
         return ObservedState(visible=frozenset({"render", "monitor"}))
 
     def execute(self, step: Step) -> None:
         self.calls.append(step)
+
         if self.fault == "during":
             self.fault = None
+
             raise DriverError("private diagnostic")
 
     def lookup_result(self, attempt_id: str, step: Step, bindings: object) -> StepReceipt | None:
@@ -85,6 +89,7 @@ def tools_for(
     )
     tools = PlanTools(Session(planner, PlanTracker(driver), SimpleNamespace()), response_version=1)
     tools.configure_auto_run(0)
+
     return tools
 
 
@@ -98,8 +103,10 @@ def test_two_clients_cannot_approve_one_repeat_twice() -> None:
     assert "confirm_repeat" == repeat["question_kind"]
     assert "app.Render" == records(repeat["issues"])[0]["target"]["source"]
     assert tools.show_plan()["question_id"] == repeat["question_id"]
+
     with pytest.raises(ToolFailure):
         tools.answer_plan(True)
+
     assert tools.recheck_plan()["question_id"] == repeat["question_id"]
 
     question_id = repeat["question_id"]
@@ -109,12 +116,14 @@ def test_two_clients_cannot_approve_one_repeat_twice() -> None:
         try:
             status = tools.answer_plan(True, question_id)["status"]
             assert isinstance(status, str)
+
             return status
         except ToolFailure:
             return "stale"
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         assert ["done", "stale"] == sorted(pool.map(answer, range(2)))
+
     assert 2 == len(driver.calls)
 
 
@@ -137,6 +146,7 @@ def test_failures_survive_refresh_and_are_safe_to_read(fault: str) -> None:
 def generated_steps() -> tuple[Step, ...]:
     vocabulary = default_vocabulary()
     vocabulary.define('job "{job}" is created', "created(job={job})", outputs=("job",))
+
     return parse_scenario(
         """# __version__: 1.1.0
 Feature: Queue
@@ -169,8 +179,10 @@ def test_generated_id_is_verified_then_bound_without_redispatch() -> None:
     tools = tools_for(driver, generated_steps())
     proposal = tools.propose_plan("send", {"shot": "sh0030"})
     assert proposal["unbound"] == {} and proposal["gaps"] == []
+
     with pytest.raises(ToolFailure):
         tools.set_slots({"job": "42"})
+
     error = tools.approve_plan()
     assert "result_unverified" == records(error["issues"])[0]["code"]
     assert {
@@ -185,6 +197,7 @@ def test_generated_id_is_verified_then_bound_without_redispatch() -> None:
         frozenset({Fact.of("created", job="42")}),
         {"job": "42"},
     )
+
     for bad in (
         replace(receipt, attempt_id="other"),
         replace(receipt, inputs={}),
@@ -195,6 +208,7 @@ def test_generated_id_is_verified_then_bound_without_redispatch() -> None:
     ):
         driver.receipt = bad
         assert tools.recheck_plan()["issues"]
+
     question = tools.plan_status()["question_id"]
     assert isinstance(question, str)
     driver.receipt = receipt
@@ -202,8 +216,10 @@ def test_generated_id_is_verified_then_bound_without_redispatch() -> None:
     assert result["issues"] == [] and record(result["bindings"])["job"] == "42"
     assert "result_reused" == records(result["events"])[0]["reason"]
     assert 1 == len(driver.calls)
+
     with pytest.raises(ToolFailure):
         tools.answer_plan(True, question)
+
     assert "monitor/row[42]" == records(tools.show_plan()["steps"])[1]["look_target"]
     tools.advance_plan()
     tools.continue_at_step(1)

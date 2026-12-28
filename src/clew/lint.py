@@ -43,10 +43,13 @@ class Catalog:
     def check(self, refs: Iterable[WidgetRef]) -> list[Diagnostic]:
         """One diagnostic per reference to a widget or element this catalog does not list."""
         found: list[Diagnostic] = []
+
         for ref in refs:
             if ref.reference is not None:
                 continue  # names source; checked by its scheme
+
             elements = self.widgets.get(ref.widget)
+
             if elements is None:
                 found.append(
                     Diagnostic(
@@ -63,38 +66,52 @@ class Catalog:
                         f"(catalog lists: {known})",
                     )
                 )
+
         return found
 
     @classmethod
     def from_data(cls, data: object) -> Catalog:
         if not isinstance(data, Mapping) or "widgets" not in data:
             raise ValueError("catalog must be a mapping with a 'widgets' key")
+
         widgets = data["widgets"]
+
         if isinstance(widgets, list):
             widgets = {str(widget): None for widget in widgets}
+
         if not isinstance(widgets, Mapping):
             raise ValueError("catalog 'widgets' must be a mapping or a list")
+
         parsed: dict[str, frozenset[str]] = {}
+
         for widget, body in widgets.items():
             body = body or {}
+
             if not isinstance(body, Mapping):
                 raise ValueError(f"catalog widget {widget!r} must map to {{elements: [...]}}")
+
             elements = body.get("elements") or []
+
             if not isinstance(elements, list):
                 raise ValueError(f"catalog widget {widget!r}: 'elements' must be a list")
+
             parsed[str(widget)] = frozenset(str(element) for element in elements)
+
         return cls(parsed)
 
     @classmethod
     def load(cls, path: Path | str) -> Catalog:
         """Read a catalog file. Raises ``ValueError`` (or ``OSError``) if it is unusable."""
         path = Path(path)
+
         with span("clew.load.catalog", clew_path=path.as_posix()):
             text = path.read_text(encoding="utf-8")
+
             try:
                 data = json.loads(text) if path.suffix == ".json" else yaml.safe_load(text)
             except (json.JSONDecodeError, yaml.YAMLError) as exc:
                 raise ValueError(f"{path}: cannot parse catalog: {exc}") from exc
+
         try:
             return cls.from_data(data)
         except ValueError as exc:
@@ -133,50 +150,67 @@ def lint(
     Diagnostics are in file order: per feature file, then orphaned sidecars.
     """
     directory = Path(directory)
+
     if directory.is_dir():
         features, orphans = find_scenarios(directory)
         search_root = directory
     elif directory.is_file() and directory.name.endswith((".feature", LAYOUT_SUFFIX)):
         feature = directory
+
         if directory.name.endswith(LAYOUT_SUFFIX):
             feature = directory.with_name(directory.name[:-len(LAYOUT_SUFFIX)] + ".feature")
+
         features, orphans = [feature], []
         search_root = directory.parent
     else:
         diagnostic = Diagnostic(directory, None, "expected a scenario file or directory")
+
         return LintReport(0, (diagnostic,))
+
     diagnostics: list[Diagnostic] = []
     warnings: list[Diagnostic] = []
     project = Path(root) if root is not None else _project_root(search_root)
     checked: set[tuple[str, str]] = set()
     files_seen: set[tuple[str, str]] = set()
+
     if not features:
         diagnostics.append(Diagnostic(directory, None, "no .feature files found"))
+
     for path in features:
         result = check_scenario(
             path, vocabulary=vocabulary, require_version=require_version, strict=strict,
         )
         diagnostics.extend(result.diagnostics)
+
         if result.scenario is not None:
             rule = result.scenario.visibility
+
             if rule.allows(Feature.GUIDE) and not rule.allows(Feature.SEARCH):
                 warnings.append(Diagnostic(path, None, "visible to guide but hidden from search"))
+
         if catalog:
             diagnostics.extend(catalog.check(result.widget_refs))
+
         for ref in result.widget_refs:
             if ref.reference is None or (str(ref.path), ref.reference) in checked:
                 continue
+
             checked.add((str(ref.path), ref.reference))
             found = check_target(ref.reference, root=project, import_paths=import_paths)
             _relocate(found, ref, diagnostics, warnings)
+
             for scheme_name, location in _files_of(ref.reference):
                 if (scheme_name, location) in files_seen:
                     continue
+
                 files_seen.add((scheme_name, location))
                 cls = handler(scheme_name)
+
                 if cls is None:
                     continue
+
                 source = cls(project, import_paths=tuple(import_paths)).lint_file(location)
+
                 for item in source:
                     target = Diagnostic(
                         project / item.path,
@@ -186,16 +220,20 @@ def lint(
                         else item.message,
                     )
                     (warnings if item.severity == "warning" else diagnostics).append(target)
+
     diagnostics.extend(orphans)
+
     return LintReport(len(features), tuple(diagnostics), tuple(warnings))
 
 
 def _project_root(directory: Path | str) -> Path:
     """The nearest folder at or above ``directory`` with a ``pyproject.toml`` (not the git root)."""
     start = Path(directory).resolve()
+
     for folder in (start, *start.parents):
         if (folder / "pyproject.toml").is_file():
             return folder
+
     return start
 
 
@@ -216,6 +254,8 @@ def _relocate(
 def _files_of(reference: str) -> list[tuple[str, str]]:
     """The source file a ``qml:`` reference names, for a one-time check of the file itself."""
     scheme, rest = split_scheme(reference)
+
     if scheme == "qml":
         return [("qml", rest.partition("#")[0].replace("\\", "/"))]
+
     return []
