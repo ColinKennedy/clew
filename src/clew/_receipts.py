@@ -14,7 +14,7 @@ def lookup(
     driver: Driver, attempt_id: str, step: Step, bindings: Mapping[str, str],
 ) -> tuple[frozenset[Fact], dict[str, str]] | None:
     """Accept only an unambiguous receipt for this occurrence and every declared result."""
-    if not isinstance(driver, ResultProvider):  # noqa: API-001 - None means there is no receipt; keeps the capability check in one place
+    if not isinstance(driver, ResultProvider):  # colint: ignore[API-001]  # noqa: E501 - None means there is no receipt; keeps the capability check in one place
         return None
     inputs = {k: v for k, v in bindings.items() if k not in step.output_slots}
     try:

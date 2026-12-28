@@ -409,7 +409,7 @@ class Plan:
     @property
     def handoff(self) -> dict[str, object] | None:
         """Return the whole request for the host only when no guided intent matched."""
-        if self.cancelled or any(s.step is not None for s in self.steps):  # noqa: API-001 - None means there is nothing to hand off
+        if self.cancelled or any(s.step is not None for s in self.steps):  # colint: ignore[API-001]  # noqa: E501 - None means there is nothing to hand off
             return None
         reason = self.handoff_reason or "no_match"
         pins = {(str(p.target), p.scope.value) for s in self.steps for p in s.pins}
@@ -826,7 +826,7 @@ class Planner:
 
     def check_matching(self, matching: Matching) -> None:
         """Check a session default or a one-call override before changing any state."""
-        if matching == "classic":  # noqa: API-001 - validator shared by several callers
+        if matching == "classic":  # colint: ignore[API-001] - validator shared by several callers
             return
         if matching not in get_args(Matching):
             raise ValueError("matching must be classic, batched or ai")
@@ -1802,7 +1802,7 @@ class Planner:
         allow_partial: bool = False,
     ) -> Plan | None:
         """Check the reviewed selections. During review a user can fill either field first."""
-        if not plan.steps or not all(s.pending for s in plan.steps):  # noqa: API-001 - None means the choice cannot be bound
+        if not plan.steps or not all(s.pending for s in plan.steps):  # colint: ignore[API-001]  # noqa: E501 - None means the choice cannot be bound
             return None
         if any(
             not isinstance(v, str) or not v.strip() or v == WILDCARD

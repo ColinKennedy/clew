@@ -445,7 +445,7 @@ class PlayerOverlay(QWidget):
 
     def collapse(self) -> None:
         """Animate down to the single handle, remembering position and size."""
-        if self.collapsed:  # noqa: API-001 - public method that is safe to call twice
+        if self.collapsed:  # colint: ignore[API-001] - public method that is safe to call twice
             return
         self.collapsed = True
         self.saved_geometry = self.geometry()
@@ -464,7 +464,7 @@ class PlayerOverlay(QWidget):
 
     def expand(self) -> None:
         """Animate back open at the saved position and size."""
-        if not self.collapsed:  # noqa: API-001 - public method that is safe to call twice
+        if not self.collapsed:  # colint: ignore[API-001] - public method that is safe to call twice
             return
         self.collapsed = False
         # Grow the empty window first, then show the content at its final size.

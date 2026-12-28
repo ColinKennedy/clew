@@ -35,7 +35,7 @@ async def main() -> None:
     parts: list[str] = []
 
     def update(event: dict[str, str]) -> None:
-        if event["kind"] == "text":  # noqa: API-001 - host callback; the caller cannot make this check
+        if event["kind"] == "text":  # colint: ignore[API-001]  # noqa: E501 - host callback; the caller cannot make this check
             parts.append(event["text"])
 
     client = AcpClient(

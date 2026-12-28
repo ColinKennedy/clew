@@ -114,7 +114,7 @@ def state_change(what: str, before: object, after: object, **attributes: object)
     Adds a ``clew.state.change`` event to the current span (if recording) and logs it on the
     ``clew.state`` logger, so the change shows up even when no SDK is installed.
     """
-    if before == after:  # noqa: API-001 - callers report values without comparing them
+    if before == after:  # colint: ignore[API-001] - callers report values without comparing them
         return
     _log.info('"%s": "%s" -> "%s"', what, before, after)
     current = trace.get_current_span()

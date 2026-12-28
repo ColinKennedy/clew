@@ -245,7 +245,7 @@ class SavedViews:
         return {"views": dict(self.saved), "count": self.count}
 
     def reopen(self, data: dict[str, object]) -> None:
-        if data:  # noqa: API-001 - journal protocol hook; there may be no saved data
+        if data:  # colint: ignore[API-001] - journal protocol hook; there may be no saved data
             self.saved = record(data["views"])
             count = data["count"]
             assert isinstance(count, int)

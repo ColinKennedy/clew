@@ -123,7 +123,7 @@ class ExternalSaveTest(TestCase):
         self.assertEqual(host.launched, ["chair-edit"])
 
         def refresh(trigger: str) -> None:
-            if trigger != source:  # noqa: API-001 - fake host event handler filters its own events
+            if trigger != source:  # colint: ignore[API-001]  # noqa: E501 - fake host event handler filters its own events
                 return
             host.refresh()
             events = tracker.tick(state)

@@ -173,7 +173,7 @@ def words_from_input(r: Result) -> bool:
 
 def ids_kept(r: Result) -> bool | None:
     """None when the case has no identifiers."""
-    if r.case.expected is None:  # noqa: API-001 - None means the case is not scored
+    if r.case.expected is None:  # colint: ignore[API-001] - None means the case is not scored
         return None
     ids = identifiers("\n".join(r.case.expected))
     if not ids:
