@@ -566,7 +566,7 @@ def _selections(facts: frozenset[Fact]) -> dict[str, str]:
 
 
 def _preferences(values: Sequence[str] | None) -> tuple[str, ...]:
-    if values is not None and (  # noqa: API-006 - an empty container differs from None
+    if values is not None and (  # colint: ignore[API-006] - empty is not None
         not isinstance(values, Sequence) or isinstance(values, str)
         or any(not isinstance(surface, str) or not surface.strip() for surface in values)
     ):
@@ -1268,7 +1268,8 @@ class Planner:
         if not intents:
             result = Plan(intents, (), 0.0, self._empty_trace(intents) if trace else None)
             return replace(result, ui_preferences=preferences, matching=matching)
-        if use_meaning and query_vectors is None:  # noqa: API-006 - array truthiness is ambiguous or content-based
+        # Kept explicit: array truthiness is ambiguous or content-based
+        if use_meaning and query_vectors is None:  # colint: ignore[API-006]
             if self.index.embeddings is None:
                 use_meaning, meaning_note = False, "index has no embeddings"
             else:
@@ -1276,7 +1277,8 @@ class Planner:
                 with otel_span("clew.index.embed_queries", clew_query_count=len(intents)):
                     query_vectors = self.index.embed_queries(intents)
                 timing["query_embedding_ms"] = (time.perf_counter() - t0) * 1000
-                if query_vectors is None:  # noqa: API-006 - array truthiness is ambiguous or content-based
+                # Kept explicit: array truthiness is ambiguous or content-based
+                if query_vectors is None:  # colint: ignore[API-006]
                     use_meaning, meaning_note = False, "embedding model unavailable"
         elif use_meaning and self.index.embeddings is None:
             use_meaning, meaning_note = False, "index has no embeddings"
@@ -1376,7 +1378,10 @@ class Planner:
         if bad and not 0 <= bad[0] <= bad[-1] < len(plan.steps):
             raise IndexError(f"plan has {len(plan.steps)} steps; cannot reject step index {bad}")
         retargeted = False
-        if not fresh and matching == "classic" and ui_preferences is None:  # noqa: API-006 - an empty container differs from None
+        # Kept explicit: empty is not None
+        if (
+            not fresh and matching == "classic" and ui_preferences is None  # colint: ignore[API-006]  # noqa: E501
+        ):
             correction = revised_intents
             if correction is None:
                 correction = self._owner_correction(plan, note, bad)
@@ -1413,7 +1418,9 @@ class Planner:
         annotate(clew_rejected=len(bad), clew_note=note)
         if (
             plan.requires_review and bad and matching == "classic" and not fresh
-            and not note.strip() and revised_intents is None and not preferences_changed  # noqa: API-006 - an empty container differs from None
+            # Kept explicit: empty is not None
+            and not note.strip() and revised_intents is None  # colint: ignore[API-006]
+            and not preferences_changed
         ):
             # A tick rejects one proposed step. Splitting the original text
             # again can merge its intents and lose an accepted prerequisite.
@@ -1422,7 +1429,7 @@ class Planner:
                 matching, feedback, preferences,
             )
         intents = plan.intents
-        if revised_intents is not None:  # noqa: API-006 - an empty container differs from None
+        if revised_intents is not None:  # colint: ignore[API-006] - empty is not None
             if isinstance(revised_intents, str) or any(
                 not isinstance(text, str) or not text.strip() for text in revised_intents
             ):
@@ -1461,8 +1468,8 @@ class Planner:
         if (
             require_guidance
             and note.strip()
-            and revised_intents is None  # noqa: API-006 - an empty container differs from None
-            and ui_preferences is None  # noqa: API-006 - an empty container differs from None
+            and revised_intents is None  # colint: ignore[API-006] - empty is not None
+            and ui_preferences is None  # colint: ignore[API-006] - empty is not None
             and intents == plan.intents
             and (matching == "classic" or not bad)
         ):
@@ -1477,7 +1484,7 @@ class Planner:
             self._phrases is not None and (phrase_plan or retry_gap)
             and (not preferences_changed or matching != "classic")
         ):
-            if retry_gap and revised_intents is None:  # noqa: API-006 - an empty container differs from None
+            if retry_gap and revised_intents is None:  # colint: ignore[API-006] - empty is not None
                 intents = split_clauses(plan.request)
             result = self._revise_phrases(
                 plan, state, intents, set(bad) if owned else unlocked, tuple(bans),
@@ -2417,7 +2424,8 @@ class _Run:
         accepted = (kw >= cfg.min_keyword) & (coverage >= cfg.min_coverage)
         sem: npt.NDArray[np.float32] | None = None
         sem_norm: npt.NDArray[np.float32] | None = None
-        if query_vectors is not None:  # noqa: API-006 - array truthiness is ambiguous or content-based
+        # Kept explicit: array truthiness is ambiguous or content-based
+        if query_vectors is not None:  # colint: ignore[API-006]
             sem = index.meaning_scores(query_vectors)
             sem_norm = np.clip((sem - cfg.meaning_floor) / (1 - cfg.meaning_floor), 0.0, 1.0)
             accepted |= sem >= cfg.min_meaning

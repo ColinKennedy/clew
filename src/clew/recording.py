@@ -319,7 +319,7 @@ class Draft:
         """Turn values into slots: ``{"shot": "sh0040"}`` makes ``<shot>`` plus an Examples row."""
 
         def sub(text: str | None) -> str | None:
-            if text is None:  # noqa: API-006 - an empty string differs from None
+            if text is None:  # colint: ignore[API-006] - "" is not None
                 return None
             for slot, value in slots.items():
                 text = re.sub(rf"(?<![\w-]){re.escape(value)}(?![\w-])", f"<{slot}>", text)
@@ -422,7 +422,7 @@ def _words(text: str) -> str:
 def _default_action(target: Target, value: str | None) -> str:
     element, key = target.element_address
     place = _words(target.widget)
-    if value is not None:  # noqa: API-006 - an empty string differs from None
+    if value is not None:  # colint: ignore[API-006] - "" is not None
         return f'the user enters "{value}" in the {place}'
     if key:
         return f'the user selects "{key}" in the {place}'

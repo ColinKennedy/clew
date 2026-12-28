@@ -161,7 +161,7 @@ def resolve_bindings(
     if resolver and (unbound := needed - bound.keys()):
         resolved = resolver(frozenset(unbound), scenario)
         bound.update({k: str(v) for k, v in resolved.items() if k in unbound})
-    if example is not None:  # noqa: API-006 - row 0 differs from None
+    if example is not None:  # colint: ignore[API-006] - row 0 differs from None
         row = _example_row(scenario, example)
         bound.update({k: str(v) for k, v in row.items() if k in needed and k not in bound})
     if missing := needed - bound.keys():

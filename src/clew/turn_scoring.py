@@ -244,7 +244,10 @@ def assess(
             turn_points[turn] += points
         for reason in reasons:
             counts[reason] += 1
-        if first_completion is None and end is not None and not new_missing:  # noqa: API-006 - zero differs from None
+        # Kept explicit: zero differs from None
+        if (
+            first_completion is None and end is not None and not new_missing  # colint: ignore[API-006]  # noqa: E501
+        ):
             first_completion = position + 1
         rows.append(
             {

@@ -350,7 +350,7 @@ def report(
                     choice = 0
                     if close_pair(d):
                         counts["ties"] += 1
-                        if judge is not None:  # noqa: API-006 - an empty container differs from None
+                        if judge is not None:  # colint: ignore[API-006] - empty is not None
                             choice, delay = judge[signature(r, d)]
                             ms += delay
                     run = d["runs"][choice]

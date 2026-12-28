@@ -365,7 +365,7 @@ class Player:
                     break
 
     def autoplay(self, on: bool, speed: float | None = None) -> None:
-        if speed is not None:  # noqa: API-006 - zero differs from None
+        if speed is not None:  # colint: ignore[API-006] - zero differs from None
             if speed <= 0:
                 raise ValueError("speed must be positive")
             self._speed = speed

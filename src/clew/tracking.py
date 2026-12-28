@@ -626,7 +626,8 @@ class PlanTracker:
     ) -> None:
         self.driver = driver
         self.config = config if config is not None else TrackingConfig()
-        if library is not None and not isinstance(library, Library):  # noqa: API-006 - an empty container differs from None
+        # Kept explicit: empty is not None
+        if library is not None and not isinstance(library, Library):  # colint: ignore[API-006]
             library = Library(library)
         self.lib = library
         self.gap_hook = gap_hook
@@ -640,7 +641,7 @@ class PlanTracker:
             [GapRequest, ObservedState], Plan | GapFillResult | None
         ] | None = None
         self._hints: dict[tuple[str | None, str], str] = {}
-        if library is not None:  # noqa: API-006 - an empty container differs from None
+        if library is not None:  # colint: ignore[API-006] - empty is not None
             for (scenario, _), step in sorted(library.steps.items()):
                 for change in step.changes:
                     if change.kind is WidgetChangeKind.SHOW and change.next_to:
@@ -815,7 +816,7 @@ class PlanTracker:
             raise ValueError("no open question to answer")
         if question.question_id != question_id:
             raise ValueError("Answer the current question using its question_id.")
-        if question_id is not None and (  # noqa: API-006 - an empty string differs from None
+        if question_id is not None and (  # colint: ignore[API-006] - "" is not None
             state.current != question.step
             or state.steps[question.step].key != question.key
             or question.bindings != tuple(sorted(state.bindings.items()))
@@ -827,7 +828,7 @@ class PlanTracker:
         if question.kind in (QuestionKind.RESUME, QuestionKind.NO_ROOM):
             state.approved = question.key
         state.status = PlanStatus.ACTIVE
-        if question_id is not None:  # noqa: API-006 - an empty string differs from None
+        if question_id is not None:  # colint: ignore[API-006] - "" is not None
             return self._tick(state, permitted=question.key)
         return self.tick(state)
 
@@ -2406,7 +2407,7 @@ def _target_to(target: Target | None) -> list[str | None] | None:
 
 
 def _target_from(data: list[str | None] | None) -> Target | None:
-    if data is None:  # noqa: API-006 - an empty container differs from None
+    if data is None:  # colint: ignore[API-006] - empty is not None
         return None
     widget, element, *source = data
     assert widget is not None

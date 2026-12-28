@@ -507,16 +507,17 @@ def evaluate(
     """
     if repeats < 1:
         raise ValueError("repeats must be positive")
-    if min_route_score is not None and not 0 <= min_route_score <= 1:  # noqa: API-006 - zero differs from None
+    # Kept explicit: zero differs from None
+    if min_route_score is not None and not 0 <= min_route_score <= 1:  # colint: ignore[API-006]
         raise ValueError("route threshold must be between 0 and 1")
     variants: list[tuple[int, Guidance | None]]
-    if guidance is None:  # noqa: API-006 - an empty container differs from None
+    if guidance is None:  # colint: ignore[API-006] - empty is not None
         variants = [(level, None) for level in levels]
     else:
         modes = list(Guidance)
         variants = [(modes.index(mode) + 1, mode) for mode in map(Guidance, guidance)]
     stored = dict(label or {})
-    if tag is not None:  # noqa: API-006 - an empty string differs from None
+    if tag is not None:  # colint: ignore[API-006] - "" is not None
         if not tag.strip():
             raise ValueError("run tag cannot be blank")
         stored["tag"] = tag
@@ -574,7 +575,7 @@ def evaluate(
                         response.record, row["reference"]["steps"], case.expected,
                         case.graded_path(actual), case.end, sorted(allowed),
                     )
-                if min_route_score is not None:  # noqa: API-006 - zero differs from None
+                if min_route_score is not None:  # colint: ignore[API-006] - zero differs from None
                     row["grade"] = grade_run(
                         case.expected,
                         case.graded_path(actual),

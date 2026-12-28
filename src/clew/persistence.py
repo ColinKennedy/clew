@@ -491,7 +491,7 @@ class SQLitePlanStore:
         token = uuid4().hex
         scope = (key.owner, key.chat, key.slot)
         with self.connection() as db:
-            if expected is None:  # noqa: API-006 - an empty string differs from None
+            if expected is None:  # colint: ignore[API-006] - "" is not None
                 result = db.execute(
                     "INSERT OR IGNORE INTO conversations VALUES(?,?,?,?)", (*scope, token)
                 )
@@ -596,7 +596,7 @@ class SQLitePlanStore:
         if expected:
             with self._lock:
                 previous = self._recent.pop((key, expected), None)
-            if previous is None:  # noqa: API-006 - an empty container differs from None
+            if previous is None:  # colint: ignore[API-006] - empty is not None
                 record = self.load(key)
                 if not record or record.token != expected:
                     raise StaleConversation("Refresh the plan before saving.")

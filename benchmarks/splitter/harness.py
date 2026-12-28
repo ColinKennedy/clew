@@ -222,7 +222,7 @@ def score(results: list[Result]) -> dict[str | int, dict[str, int | float | None
 
 def failures(results: list[Result], limit: int | None = None) -> list[dict[str, object]]:
     bad = [r for r in results if not is_exact(r)]
-    if limit is not None:  # noqa: API-006 - zero differs from None
+    if limit is not None:  # colint: ignore[API-006] - zero differs from None
         bad = bad[:limit]
     return [
         {

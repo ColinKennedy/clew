@@ -127,7 +127,7 @@ class PlanForms:
                 raise ToolFailure("Unknown form. Refresh the card.")
             self._pending = None
             state_change("form.pending", True, False)
-            if content is None:  # noqa: API-006 - an empty container differs from None
+            if content is None:  # colint: ignore[API-006] - empty is not None
                 return {"outcome": "cancelled"}
             current = self._input(field)
             if (

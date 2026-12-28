@@ -260,7 +260,7 @@ def _plan_json(plan: Plan, values: Mapping[str, object] | None = None) -> dict[s
 
 
 def _stopped(denied: int | None) -> dict[str, object]:
-    if denied is None:  # noqa: API-006 - zero differs from None
+    if denied is None:  # colint: ignore[API-006] - zero differs from None
         return {"issues": []}
     return {
         "denied_plan": denied,
@@ -451,7 +451,8 @@ def _step_number(
         raise _invalid_input(tool, f"{argument} must be an integer.", argument=argument)
     if count == 0:
         raise _invalid_input(tool, "There are no steps to choose. Refresh the plan.")
-    if value < 1 or (count is not None and value > count):  # noqa: API-006 - zero differs from None
+    # Kept explicit: zero differs from None
+    if value < 1 or (count is not None and value > count):  # colint: ignore[API-006]
         bounds = {"allowed_range": [1, count]} if count is not None else {}
         guidance = (
             f"Refresh the plan and choose a step from 1 to {count}."
@@ -745,9 +746,13 @@ class PlanTools:
                 raise ToolFailure("Configure ranking before proposing or starting a plan")
             old = self.session.planner
             base = old.config
-            if weights is not None and not isinstance(weights, Mapping):  # noqa: API-006 - an empty container differs from None
+            # Kept explicit: empty is not None
+            if weights is not None and not isinstance(weights, Mapping):  # colint: ignore[API-006]
                 raise ToolFailure("weights must be a mapping")
-            if ui_costs is not None and not isinstance(ui_costs, Mapping):  # noqa: API-006 - an empty container differs from None
+            # Kept explicit: empty is not None
+            if (
+                ui_costs is not None and not isinstance(ui_costs, Mapping)  # colint: ignore[API-006]  # noqa: E501
+            ):
                 raise ToolFailure("ui_costs must be a mapping")
             if invalid := set(ui_costs or {}).difference(base.ui_costs):
                 raise ToolFailure(f"Unknown widget operations: {invalid}")
@@ -821,7 +826,7 @@ class PlanTools:
         correction, send rejected_steps=[] and replacement ui_preferences. Send [] to clear them."""
         with self.session.lock:
             count = None
-            if denied_plan is None:  # noqa: API-006 - zero differs from None
+            if denied_plan is None:  # colint: ignore[API-006] - zero differs from None
                 if self.session.proposal is not None:
                     count = len(self.session.proposal.plan.steps)
                 elif self.session.state is not None:
@@ -841,7 +846,10 @@ class PlanTools:
                     ui_preferences=ui_preferences, matching=matching, denied_plan=denied_plan,
                 )
             except RevisionNeedsGuidance as error:
-                if denied_plan is None and (self.session.proposal or self.session.state):  # noqa: API-006 - zero differs from None
+                # Kept explicit: zero differs from None
+                if (
+                    denied_plan is None and (self.session.proposal or self.session.state)  # colint: ignore[API-006]  # noqa: E501
+                ):
                     return self._read_snapshot()
                 # An archived correction must never attach to a different active request.
                 denied = self.session.latest_denied_plan if denied_plan is None else denied_plan
@@ -873,7 +881,8 @@ class PlanTools:
     @_plan_call
     def approve_plan(self, run_through: bool | None = None) -> dict[str, object]:
         """Accept the plan. Override run-on-approve for this approval with run_through."""
-        if run_through is not None and type(run_through) is not bool:  # noqa: API-006 - False differs from None
+        # Kept explicit: False differs from None
+        if run_through is not None and type(run_through) is not bool:  # colint: ignore[API-006]
             raise ToolFailure("run_through must be a boolean")
         with self.session.lock:
             proposal = self.session.proposal
@@ -1054,7 +1063,7 @@ class PlanTools:
         if review is None:
             raise ToolFailure("Call review_layout first.")
         starts = {c.widget: i for i, found in review.changes.items() for c in found}
-        if changes is not None:  # noqa: API-006 - an empty container differs from None
+        if changes is not None:  # colint: ignore[API-006] - empty is not None
             chosen: dict[str, int] = {}
             for item in changes:
                 if not isinstance(item, Mapping) or item.get("widget") not in starts:
@@ -1231,7 +1240,7 @@ class PlanTools:
         """Run one tool by name (for hosts that dispatch tool calls themselves)."""
         for tool in self.definitions():
             if tool.name == name:
-                if arguments is not None and (  # noqa: API-006 - an empty container differs from None
+                if arguments is not None and (  # colint: ignore[API-006] - empty is not None
                     not isinstance(arguments, Mapping)
                     or any(not isinstance(key, str) for key in arguments)
                 ):

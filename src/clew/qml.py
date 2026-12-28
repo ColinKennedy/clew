@@ -361,7 +361,7 @@ class QmlScheme:
                     shown, None, None, "error", f'no widget "{widget}" in {shown}{tip}'
                 )
             ]
-        if element is None:  # noqa: API-006 - an empty string differs from None
+        if element is None:  # colint: ignore[API-006] - "" is not None
             return []
         node = nodes[0]
         names = {str(n.name) for n in node.walk() if isinstance(n.name, str) and n is not node}

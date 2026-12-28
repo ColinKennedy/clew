@@ -80,8 +80,8 @@ def discover_agent_tests(
     if repeats < 1:
         raise ValueError("repeats must be positive")
     variants: list[tuple[Guidance, Condition | None]]
-    if cells is not None:  # noqa: API-006 - an empty container differs from None
-        if guidance is not None:  # noqa: API-006 - an empty container differs from None
+    if cells is not None:  # colint: ignore[API-006] - empty is not None
+        if guidance is not None:  # colint: ignore[API-006] - empty is not None
             raise ValueError("matrix cells already specify guidance")
         variants = [(cell.guidance, cell) for cell in cells]
     else:

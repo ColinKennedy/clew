@@ -118,7 +118,7 @@ def run_matrix(
         raise ValueError("invalid cases, matrix, repeats or route score")
     if len({case.name for case in cases}) != len(cases):
         raise ValueError("matrix cases require unique names")
-    if tag is not None:  # noqa: API-006 - an empty string differs from None
+    if tag is not None:  # colint: ignore[API-006] - "" is not None
         if not tag.strip():
             raise ValueError("run tag cannot be blank")
         cells = [replace(cell, label={**cell.label, "tag": tag}) for cell in cells]

@@ -99,7 +99,7 @@ def _attempts(rows: object) -> dict[str, dict[str, object]]:
 
 
 def _tag(tag: str | None) -> str | None:
-    if tag is None:  # noqa: API-006 - an empty string differs from None
+    if tag is None:  # colint: ignore[API-006] - "" is not None
         return None
     if not tag.strip():
         raise ValueError("run tag cannot be blank")
@@ -420,9 +420,9 @@ class Refinement:
         with span("clew.refinement.collect_results"):
             rows = json.loads(result_file.read_text(encoding="utf-8") if result_file else stdout)
             attempts = _attempts(rows)
-            if not attempts and parent is None:  # noqa: API-006 - an empty string differs from None
+            if not attempts and parent is None:  # colint: ignore[API-006] - "" is not None
                 raise ValueError("baseline evaluator returned no cases")
-            if tag is not None:  # noqa: API-006 - an empty string differs from None
+            if tag is not None:  # colint: ignore[API-006] - "" is not None
                 for row in attempts.values():
                     row["label"] = {**_object(row.get("label", {})), "tag": tag}
         if _inventory(snapshot) != files:
@@ -448,7 +448,7 @@ class Refinement:
             try:
                 self._get_results("baseline")
                 saved_tag = self._baseline_inputs().get("tag")
-                if tag is not None and saved_tag != tag:  # noqa: API-006 - an empty string differs from None
+                if tag is not None and saved_tag != tag:  # colint: ignore[API-006] - "" is not None
                     raise ValueError("baseline already exists with a different tag")
             except FileNotFoundError:
                 files = self._source_inventory()

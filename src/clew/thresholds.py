@@ -286,7 +286,7 @@ class ThresholdTest:
 
 
 def _load_host(spec: str | None) -> ThresholdHost:
-    if spec is None:  # noqa: API-006 - an empty string differs from None
+    if spec is None:  # colint: ignore[API-006] - "" is not None
         return ThresholdHost()
     module, sep, name = spec.partition(":")
     if not sep:

@@ -286,7 +286,7 @@ def _parse_feature(
             out.error(path, examples["location"]["line"], "Examples table has no header row")
             continue
         names = [cell["value"] for cell in header["cells"]]
-        if columns is None:  # noqa: API-006 - an empty container differs from None
+        if columns is None:  # colint: ignore[API-006] - empty is not None
             columns, columns_line = names, header["location"]["line"]
         elif names != columns:
             out.error(
@@ -297,7 +297,7 @@ def _parse_feature(
         for row in examples.get("tableBody", []):
             rows.append(dict(zip(names, (cell["value"] for cell in row["cells"]), strict=True)))
             row_visibility.append(rule)
-    if outline and columns is None:  # noqa: API-006 - an empty container differs from None
+    if outline and columns is None:  # colint: ignore[API-006] - empty is not None
         out.error(path, scenario_line, "Scenario Outline has no Examples table")
     examples_line = min((e["location"]["line"] for e in scenario["examples"]), default=None)
 
@@ -683,7 +683,7 @@ def _parse_layout_step(
 
 def _element_name(element: str | None) -> str | None:
     """``row[<shot>]`` -> ``row``; ``panel/button`` -> ``panel``."""
-    if element is None:  # noqa: API-006 - an empty string differs from None
+    if element is None:  # colint: ignore[API-006] - "" is not None
         return None
     return element.split("/", 1)[0].split("[", 1)[0]
 
@@ -782,7 +782,7 @@ def _check(
     result = LoadResult(None, out.diagnostics)
 
     feature = _parse_feature(feature_path, vocab, out, feature_text)
-    if layout_text is None and not layout_path.exists():  # noqa: API-006 - an empty string differs from None
+    if layout_text is None and not layout_path.exists():  # colint: ignore[API-006] - "" is not None
         out.error(feature_path, None, f"missing layout sidecar {layout_path.name}")
         return result
     layout = _parse_layout(layout_path, out, layout_text)

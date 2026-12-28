@@ -129,7 +129,7 @@ class Matcher:
     ) -> None:
         self.entries = entries
         self.features = features
-        if features is None:  # noqa: API-006 - an empty container differs from None
+        if features is None:  # colint: ignore[API-006] - empty is not None
             return
         assert sources is not None
         authored, approved = sources

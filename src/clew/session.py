@@ -367,7 +367,10 @@ class Session:
     ) -> None:
         from clew._archive import Journal
 
-        if (store is None) != (conversation is None) or (host_state and store is None):  # noqa: API-006 - a host store may define __len__ and be empty
+        # Kept explicit: a host store may define __len__ and be empty
+        if (
+            (store is None) != (conversation is None) or (host_state and store is None)  # colint: ignore[API-006]  # noqa: E501
+        ):
             raise ValueError("Supply both store and conversation to enable persistence.")
         self._journal: Journal | None = None
         self._settings: dict[str, int | bool] = {}
@@ -405,7 +408,8 @@ class Session:
         self._next_denial = 1
         self._reapproved: tuple[int, TrackerState] | None = None
 
-        if store is not None and conversation is not None:  # noqa: API-006 - a host store may define __len__ and be empty
+        # Kept explicit: a host store may define __len__ and be empty
+        if store is not None and conversation is not None:  # colint: ignore[API-006]
             journal = Journal(store, conversation, host_state)
             journal.reopen(self)
             self._journal = journal
@@ -656,9 +660,10 @@ class Session:
         """
         proposal, state = self.proposal, self.state
         annotate(clew_rejected=len(rejected), clew_note=note)
-        if denied_plan is None and proposal is None and state is None:  # noqa: API-006 - zero differs from None
+        # Kept explicit: zero differs from None
+        if denied_plan is None and proposal is None and state is None:  # colint: ignore[API-006]
             denied_plan = self.latest_denied_plan
-        if denied_plan is not None:  # noqa: API-006 - zero differs from None
+        if denied_plan is not None:  # colint: ignore[API-006] - zero differs from None
             archived, _ = self._denied_plan(denied_plan)
             fresh = self._new_proposal(
                 self.planner.replan(

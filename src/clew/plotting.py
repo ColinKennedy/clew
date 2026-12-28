@@ -105,7 +105,7 @@ def plot(source: Path | Sequence[Result], output: Path, *, case: str | None = No
             output.parent.mkdir(parents=True, exist_ok=True)
             figure.savefig(output)
         return
-    if case is not None:  # noqa: API-006 - an empty string differs from None
+    if case is not None:  # colint: ignore[API-006] - "" is not None
         raise ValueError("case selection requires a ranker weight or permutation report")
     if "factor" in rows[0]:
         _factor_lines(axis, cast(list[FactorPoint], rows))
@@ -229,7 +229,7 @@ def _ranker_lines(figure: "Figure", rows: list[RankerWeightPoint], case: str | N
     series: dict[str, list[tuple[float, float, int]]] = defaultdict(list)
     baseline: tuple[int, float] | None = None
     for row in rows:
-        if case is None:  # noqa: API-006 - an empty string differs from None
+        if case is None:  # colint: ignore[API-006] - "" is not None
             score, gaps = row["mean_route_score"], row["remaining_gaps"]
         else:
             match = next((result for result in row["cases"] if result["case"] == case), None)
