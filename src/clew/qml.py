@@ -184,7 +184,7 @@ def _text(node: Node, source: bytes) -> str:
 
 def _literal(value: Node | None, source: bytes) -> str | object:
     """The text of a plain string literal, else ``_NOT_LITERAL``."""
-    if value is None or value.type != "expression_statement" or value.named_child_count != 1:
+    if not value or value.type != "expression_statement" or value.named_child_count != 1:
         return _NOT_LITERAL
     string = value.named_children[0]
     if string.type != "string":
@@ -241,7 +241,7 @@ def _members(member: Node, out: _Node, source: bytes) -> None:
 
 
 def _objects_in(node: Node | None, out: _Node, source: bytes) -> None:
-    if node is None:
+    if not node:
         return
     if node.type == "ui_object_definition":
         out.children.append(_build(node, source))
@@ -361,7 +361,7 @@ class QmlScheme:
                     shown, None, None, "error", f'no widget "{widget}" in {shown}{tip}'
                 )
             ]
-        if element is None:
+        if element is None:  # noqa: API-006 - an empty string differs from None
             return []
         node = nodes[0]
         names = {str(n.name) for n in node.walk() if isinstance(n.name, str) and n is not node}
@@ -512,6 +512,6 @@ class QmlScheme:
                 string = next((c for c in child.children if c.type == "string"), None)
                 if string is not None:
                     imports_dirs.append(_text(string, source).strip("\"'"))
-            elif child.type == "ui_object_definition" and root is None:
+            elif child.type == "ui_object_definition" and not root:
                 root = _build(child, source)
         return _File(path, root, imports_dirs, errors)

@@ -65,7 +65,7 @@ def _pct(n: int | float, d: int | float) -> str:
 
 
 def cells(sm: Summary | None) -> list[str]:
-    if sm is None:
+    if sm is None:  # noqa: API-006 - an empty container differs from None
         return ["n/a"] * 8
     return [
         _pct(sm["step_ok"], sm["n_step"]),

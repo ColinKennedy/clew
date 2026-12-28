@@ -39,7 +39,7 @@ class PlanBook:
         conversation: Conversation | None = None,
         authorize: Callable[[], bool] | None = None,
     ) -> None:
-        if (store is None) != (conversation is None):
+        if (store is None) != (conversation is None):  # noqa: API-006 - a host store may define __len__ and be empty
             raise ValueError("Supply a store and conversation together.")
         self._authorize = authorize
         self.store = store
@@ -169,7 +169,7 @@ class PlanBook:
             raise ValueError("Use a nonnegative offset and a limit from 1 to 100.")
         if len(slots) > 100 or any(not slot for slot in slots):
             raise ValueError("Choose up to 100 plan IDs.")
-        if positions is not None:
+        if positions is not None:  # noqa: API-006 - an empty container differs from None
             if len(positions) != len(slots) or any(p is not None and p < 0 for p in positions):
                 raise ValueError("Supply one nonnegative position or null for each plan ID.")
             if not self.store or not self.conversation:

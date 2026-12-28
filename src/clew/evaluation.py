@@ -228,7 +228,7 @@ def check_expected_visibility(case: Case, library: Mapping[str, Scenario]) -> No
 def _expected_steps(case: Case, planner: Planner | None) -> list[Step]:
     if case.steps:
         return list(case.steps)
-    if planner is None:
+    if not planner:
         raise ValueError("a request fixture needs a planner to resolve its steps")
     check_expected_visibility(case, planner.lib.scenarios)
     return [
@@ -507,16 +507,16 @@ def evaluate(
     """
     if repeats < 1:
         raise ValueError("repeats must be positive")
-    if min_route_score is not None and not 0 <= min_route_score <= 1:
+    if min_route_score is not None and not 0 <= min_route_score <= 1:  # noqa: API-006 - zero differs from None
         raise ValueError("route threshold must be between 0 and 1")
     variants: list[tuple[int, Guidance | None]]
-    if guidance is None:
+    if guidance is None:  # noqa: API-006 - an empty container differs from None
         variants = [(level, None) for level in levels]
     else:
         modes = list(Guidance)
         variants = [(modes.index(mode) + 1, mode) for mode in map(Guidance, guidance)]
     stored = dict(label or {})
-    if tag is not None:
+    if tag is not None:  # noqa: API-006 - an empty string differs from None
         if not tag.strip():
             raise ValueError("run tag cannot be blank")
         stored["tag"] = tag
@@ -537,7 +537,7 @@ def evaluate(
                 )
                 actual = list(response.path if isinstance(response, AgentRun) else response)
                 gap_scores = []
-                if gap_judge is not None and isinstance(response, AgentRun):
+                if gap_judge and isinstance(response, AgentRun):
                     gap_scores = [gap_judge(case, text) for text in response.gap_outputs]
                     if any(not 0 <= score <= 1 for score in gap_scores):
                         raise ValueError("gap judge scores must be between 0 and 1")
@@ -574,7 +574,7 @@ def evaluate(
                         response.record, row["reference"]["steps"], case.expected,
                         case.graded_path(actual), case.end, sorted(allowed),
                     )
-                if min_route_score is not None:
+                if min_route_score is not None:  # noqa: API-006 - zero differs from None
                     row["grade"] = grade_run(
                         case.expected,
                         case.graded_path(actual),
@@ -584,7 +584,7 @@ def evaluate(
                         allowed_widgets=allowed,
                     )
                 results.append(row)
-    if route_judge is not None:
+    if route_judge:
         review_routes(results, route_judge)
     return results
 
@@ -831,7 +831,7 @@ def ranker_weight_effects(
     if not cases or len({case.name for case in cases}) != len(cases):
         raise ValueError("ranker sweep needs at least one case and distinct case names")
     base = (base or RankingConfig()).with_weights(judge=0)
-    if tracking is not None:
+    if tracking:
         base = replace(base, async_facts=tracking.async_facts)
     async_facts = frozenset(base.async_facts)
     weight_grid(base, base.categories[:1], step)  # validate the sampling interval

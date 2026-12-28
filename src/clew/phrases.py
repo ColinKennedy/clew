@@ -1255,7 +1255,7 @@ class PhraseIndex:
         # When no matching step has its parent selection, keep the entire
         # request together for the regular planner.
         if (
-            state is not None
+            state
             and any(not part for part in choices)
             and not any(m.choice for part in choices for m in part)
             and not any(self.in_scope(m, state) for part in choices for m in part)

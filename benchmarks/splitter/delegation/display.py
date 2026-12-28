@@ -84,7 +84,7 @@ def rows(
     assert len(test) == 2974
     for case in test:
         expected = case["intent"]
-        if judge is None or variant:
+        if not judge or variant:
             # This harness also measures older checkouts that predate the matching option.
             plan = planner.plan_request(case["utt"], screen)
         else:
@@ -97,7 +97,7 @@ def rows(
         else:
             grade = "wrong" if expected in supported else "unsafe"
         row: DisplayRow = dict(case=case["id"], expected=expected, found=found, grade=grade)
-        if judge is not None:
+        if judge:
             row["batch_called"] = plan.batch_called
             row["review"] = plan.requires_review
         yield row

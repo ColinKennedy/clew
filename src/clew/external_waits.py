@@ -64,7 +64,7 @@ class ExternalWaits:
     @traced("clew.external_waits.focus")
     def focus(self, plan_id: str | None) -> None:  # noqa: DC04 - host selects the active plan
         """Give an approved plan execution ownership, or release ownership."""
-        if plan_id is not None and plan_id not in self._plans:
+        if plan_id is not None and plan_id not in self._plans:  # noqa: API-006 - an empty string differs from None
             raise KeyError(plan_id)
         if plan_id != self._owner:
             state_change("external_waits.owner", self._owner, plan_id)

@@ -400,7 +400,7 @@ class PlayerOverlay(QWidget):
             item.setExpanded(row.expanded)
             if row.current:
                 current_item = item
-        if current_item is not None:
+        if current_item:
             self.steps.setCurrentItem(current_item)
         self.autoplay_box.setChecked(view.autoplay)
         self.speed.setValue(view.speed)

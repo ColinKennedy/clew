@@ -128,7 +128,7 @@ def response(
     """Classify the operation once. Reads never inherit a previous revision outcome."""
     events = list(cast(Sequence[dict[str, object]], call.get("events", [])))
     result = {k: call[k] for k in ("denied_plan", "restored") if k in call}
-    if name == "reapprove_plan" and plan is not None:
+    if name == "reapprove_plan" and plan is not None:  # noqa: API-006 - an empty container differs from None
         result["reapproved_plan"] = call.get("reapproved_plan")
     outcome: Outcome = "applied"
     if name in READS:

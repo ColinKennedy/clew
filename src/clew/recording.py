@@ -133,7 +133,7 @@ class Recorder:
 
     def start(self, state: ObservedState | None = None) -> None:
         """Set the state that the next action starts from (default: ask ``observe``)."""
-        if state is None:
+        if not state:
             if self._observe is None:
                 raise ValueError("start() needs a state, or a Recorder built with observe=")
             state = self._observe()
@@ -156,7 +156,7 @@ class Recorder:
         fine: the second report changes nothing, so it is marked ``duplicate`` and sanitized away.
         """
         Target.parse_address(target)  # a malformed address is the host's bug: fail loudly now
-        if after is None:
+        if not after:
             if self._observe is None:
                 raise ValueError("no state given and no observe= callback to ask for it")
             after = self._observe()
@@ -319,7 +319,7 @@ class Draft:
         """Turn values into slots: ``{"shot": "sh0040"}`` makes ``<shot>`` plus an Examples row."""
 
         def sub(text: str | None) -> str | None:
-            if text is None:
+            if text is None:  # noqa: API-006 - an empty string differs from None
                 return None
             for slot, value in slots.items():
                 text = re.sub(rf"(?<![\w-]){re.escape(value)}(?![\w-])", f"<{slot}>", text)
@@ -380,7 +380,7 @@ class Draft:
                 feature, layout, name=scenario_filename(self.name), vocabulary=vocab
             )
             problems.extend(_text(d) for d in result.diagnostics)
-            if catalog is not None:
+            if catalog:
                 problems.extend(_text(d) for d in catalog.check(result.widget_refs))
             loaded = result.scenario
         return Preview(feature, layout, tuple(problems), self.dropped, skipped, loaded)
@@ -422,7 +422,7 @@ def _words(text: str) -> str:
 def _default_action(target: Target, value: str | None) -> str:
     element, key = target.element_address
     place = _words(target.widget)
-    if value is not None:
+    if value is not None:  # noqa: API-006 - an empty string differs from None
         return f'the user enters "{value}" in the {place}'
     if key:
         return f'the user selects "{key}" in the {place}'

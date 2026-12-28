@@ -25,7 +25,7 @@ def _parts(values: Iterable[str]) -> tuple[tuple[int, int | str], ...]:
 
 
 def _sort_key(tag: str | None) -> tuple[object, ...]:
-    if tag is None:
+    if tag is None:  # noqa: API-006 - an empty string differs from None
         return (3,)
     if _DATE.fullmatch(tag):
         try:

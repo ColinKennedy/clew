@@ -154,7 +154,7 @@ def grade_run(
     if not 0 <= threshold <= 1:
         raise ValueError("route threshold must be between 0 and 1")
     off_route: list[int] = []
-    if record is not None:
+    if record:
         before = record["start"]
         for index, event in enumerate(record["events"]):
             before = event.get("before", before)
@@ -176,7 +176,7 @@ def grade_run(
         max(len(actual_path), len(expected_path), 1) + len(off_route)
     )
     problems: list[str] = []
-    if expected_end is not None:
+    if expected_end:
         problems = (
             expected_end.missing(record["end"])
             if record is not None else ["No end state was recorded"]

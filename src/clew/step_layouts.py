@@ -211,7 +211,7 @@ class LayoutNotes:
         screen = Screen(observed.visible, observed.collapsed)
         before, placed = self.screen, self.placed
         self.screen, self.placed = screen, dict(observed.placed)
-        if before is None or step is None:
+        if before is None or step is None:  # noqa: API-006 - zero differs from None
             return
         for widget in before.visible | screen.visible:
             old, new = panel_state(widget, before), panel_state(widget, screen)

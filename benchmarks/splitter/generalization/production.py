@@ -160,7 +160,7 @@ def trial(
 
         driver.execute = record
         session = None
-        if reasoner is not None or with_session:
+        if reasoner or with_session:
             AcpGapFiller = host_module("integration.chat").AcpGapFiller
 
             from clew.session import Session

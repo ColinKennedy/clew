@@ -451,7 +451,7 @@ def register_book(
     mcp.middleware.append(Discovery())
     mcp.middleware.append(_BookSubscriptions(book))
 
-    if session_hooks is not None:
+    if session_hooks:
         @mcp.tool(annotations=_WRITE, description="Finish linking plans to a child chat already confirmed by the host.")
         async def complete_session_fork(  # noqa: DC02
             child_session_id: Annotated[str, Field(min_length=1, description="Existing child chat ID confirmed by the host for this conversation. Reuse it to retry.")],
@@ -628,7 +628,7 @@ def register_planning(
     plugin or driver is refused (see ``clew.handoff``). ``on_change`` is called, in that thread,
     after each tool finishes, except when a revision was declined and left the plan unchanged."""
 
-    if forms is not None:
+    if forms:
         if forms.tools is not tools:
             raise ValueError("Forms must belong to this planning session.")
         _register_forms(mcp, forms, on_change)
@@ -1583,9 +1583,9 @@ def build_server(
         log_level="WARNING",
     )
     register(mcp, tools)
-    if plan is not None:
+    if plan:
         register_planning(mcp, plan)
-    if refinement is not None or allow_inline_refinement:
+    if refinement or allow_inline_refinement:
         _register_refinement(mcp, refinement, allow_inline=allow_inline_refinement)
     return mcp
 

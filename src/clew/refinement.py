@@ -71,7 +71,7 @@ def _inventory(root: Path) -> _Files:
 @traced("clew.refinement.write_pair")
 def _write_pair(root: Path, key: str, pair: _Pair | None) -> None:
     for index, path in enumerate(_paths(root, key)):
-        if pair is None:
+        if not pair:
             path.unlink(missing_ok=True)
         else:
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -99,7 +99,7 @@ def _attempts(rows: object) -> dict[str, dict[str, object]]:
 
 
 def _tag(tag: str | None) -> str | None:
-    if tag is None:
+    if tag is None:  # noqa: API-006 - an empty string differs from None
         return None
     if not tag.strip():
         raise ValueError("run tag cannot be blank")
@@ -369,7 +369,7 @@ class Refinement:
             except subprocess.TimeoutExpired as error:
                 raise ValueError(f"{key} timed out after {error.timeout} seconds") from error
             if result.returncode and not (
-                result.returncode == 1 and result_file is not None and result_file.is_file()
+                result.returncode == 1 and result_file and result_file.is_file()
             ):
                 raise ValueError(f"{key} exited {result.returncode}: {result.stderr.strip()}")
         return result.stdout
@@ -420,9 +420,9 @@ class Refinement:
         with span("clew.refinement.collect_results"):
             rows = json.loads(result_file.read_text(encoding="utf-8") if result_file else stdout)
             attempts = _attempts(rows)
-            if not attempts and parent is None:
+            if not attempts and parent is None:  # noqa: API-006 - an empty string differs from None
                 raise ValueError("baseline evaluator returned no cases")
-            if tag is not None:
+            if tag is not None:  # noqa: API-006 - an empty string differs from None
                 for row in attempts.values():
                     row["label"] = {**_object(row.get("label", {})), "tag": tag}
         if _inventory(snapshot) != files:
@@ -448,7 +448,7 @@ class Refinement:
             try:
                 self._get_results("baseline")
                 saved_tag = self._baseline_inputs().get("tag")
-                if tag is not None and saved_tag != tag:
+                if tag is not None and saved_tag != tag:  # noqa: API-006 - an empty string differs from None
                     raise ValueError("baseline already exists with a different tag")
             except FileNotFoundError:
                 files = self._source_inventory()
@@ -505,7 +505,7 @@ class Refinement:
             )
 
     def _visibility(self, key: str, pair: _Pair | None) -> dict[str, list[int]]:
-        if pair is None:
+        if not pair:
             return {}
         result = check_scenario_text(
             pair[0].decode("utf-8"), pair[1].decode("utf-8"),

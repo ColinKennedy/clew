@@ -268,7 +268,7 @@ class Library:
     def followed(self, previous: StepKey | None, step: StepKey) -> float:
         """1.0 if ``step`` directly follows ``previous`` in a scenario, 0.5 if it comes later
         in the same scenario, else 0."""
-        if previous is None or previous[0] != step[0]:
+        if not previous or previous[0] != step[0]:
             return 0.0
         gap = self.position[step] - self.position[previous]
         if gap == 1:
@@ -332,9 +332,9 @@ def curated_fill(
             if pin_violations(step, changes, pins, lib.content_widgets, content_facts):
                 continue
             cost = 100 * len(sub) + len(changes)
-            if best is None or (cost, key) < (best[0], best[1]):
+            if not best or (cost, key) < (best[0], best[1]):
                 best = (cost, key, sub)
-        if best is None:
+        if not best:
             return None
         for key in (*best[2], best[1]):
             chain.append(key)

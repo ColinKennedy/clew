@@ -286,7 +286,7 @@ class ThresholdTest:
 
 
 def _load_host(spec: str | None) -> ThresholdHost:
-    if spec is None:
+    if spec is None:  # noqa: API-006 - an empty string differs from None
         return ThresholdHost()
     module, sep, name = spec.partition(":")
     if not sep:
@@ -379,7 +379,7 @@ class _Lab:
         saved.model, saved.prompt = setup.model, setup.prompt
         plugin = saved if host.connect else None
         itemizer: Itemizer | None = plugin
-        if itemizer is None and not any(
+        if not itemizer and not any(
             step.phrases or step.examples
             for scenario in self.library.values() for step in scenario.steps
         ):
@@ -463,7 +463,7 @@ def _score_in_worker(setup: _Setup) -> tuple[ThresholdRow, set[_Question]]:
 
 
 def _read_replies(path: Path | None) -> dict[str, _Reply]:
-    if path is None:
+    if not path:
         return {}
     with span("clew.load.replies", clew_path=path.as_posix()):
         if not path.is_file():

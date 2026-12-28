@@ -626,7 +626,7 @@ class PlanTracker:
     ) -> None:
         self.driver = driver
         self.config = config if config is not None else TrackingConfig()
-        if library is not None and not isinstance(library, Library):
+        if library is not None and not isinstance(library, Library):  # noqa: API-006 - an empty container differs from None
             library = Library(library)
         self.lib = library
         self.gap_hook = gap_hook
@@ -640,7 +640,7 @@ class PlanTracker:
             [GapRequest, ObservedState], Plan | GapFillResult | None
         ] | None = None
         self._hints: dict[tuple[str | None, str], str] = {}
-        if library is not None:
+        if library is not None:  # noqa: API-006 - an empty container differs from None
             for (scenario, _), step in sorted(library.steps.items()):
                 for change in step.changes:
                     if change.kind is WidgetChangeKind.SHOW and change.next_to:
@@ -670,9 +670,9 @@ class PlanTracker:
         ):
             return []
         events: list[TrackerEvent] = []
-        if observed is None:
+        if not observed:
             observed = self._observe(state, events)
-        if observed is None:
+        if not observed:
             return events
         facts = observed_facts(observed)
         before = state.waiting_for
@@ -815,7 +815,7 @@ class PlanTracker:
             raise ValueError("no open question to answer")
         if question.question_id != question_id:
             raise ValueError("Answer the current question using its question_id.")
-        if question_id is not None and (
+        if question_id is not None and (  # noqa: API-006 - an empty string differs from None
             state.current != question.step
             or state.steps[question.step].key != question.key
             or question.bindings != tuple(sorted(state.bindings.items()))
@@ -827,7 +827,7 @@ class PlanTracker:
         if question.kind in (QuestionKind.RESUME, QuestionKind.NO_ROOM):
             state.approved = question.key
         state.status = PlanStatus.ACTIVE
-        if question_id is not None:
+        if question_id is not None:  # noqa: API-006 - an empty string differs from None
             return self._tick(state, permitted=question.key)
         return self.tick(state)
 
@@ -2388,7 +2388,7 @@ class _TrackerData(TypedDict):
 
 
 def _screen_to(screen: Screen | None) -> _ScreenData | None:
-    if screen is None:
+    if not screen:
         return None
     return {"visible": sorted(screen.visible), "collapsed": sorted(screen.collapsed)}
 
@@ -2406,7 +2406,7 @@ def _target_to(target: Target | None) -> list[str | None] | None:
 
 
 def _target_from(data: list[str | None] | None) -> Target | None:
-    if data is None:
+    if data is None:  # noqa: API-006 - an empty container differs from None
         return None
     widget, element, *source = data
     assert widget is not None
@@ -2532,7 +2532,7 @@ def _tracked_from(data: _TrackedData) -> TrackedStep:
 
 
 def _question_to(question: Question | None) -> _QuestionData | None:
-    if question is None:
+    if not question:
         return None
     return {
         "question_id": question.question_id,
@@ -2549,7 +2549,7 @@ def _question_to(question: Question | None) -> _QuestionData | None:
 
 
 def _question_from(data: _QuestionData | None) -> Question | None:
-    if data is None:
+    if not data:
         return None
     return Question(
         QuestionKind(data["kind"]),

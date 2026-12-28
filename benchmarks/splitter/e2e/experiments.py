@@ -315,7 +315,7 @@ def run_config(
     m = FlexPlus(core, **cfg)
     pipe = pipeline.Pipeline("rules_fuzzy", m, "fixer")
     mem = None
-    if pool is not None:
+    if pool is not None:  # noqa: API-006 - an empty container differs from None
         rng = random.Random(seed)
         mem = [e for e in pool if rng.random() < frac]
     res = {}

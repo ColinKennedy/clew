@@ -243,7 +243,7 @@ class AuthoringTools:
     def save_scenario(self, draft_id: str, name: str | None = None) -> dict[str, object]:
         """Save through the host's sink. Refuses a draft that has problems."""
         draft = self._draft(draft_id)
-        if name is not None:
+        if name is not None:  # noqa: API-006 - an empty string differs from None
             draft = draft.rename(name)
         preview = draft.preview(self.vocabulary, self.catalog)
         if not preview.ok:

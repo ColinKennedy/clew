@@ -105,7 +105,7 @@ def plot(source: Path | Sequence[Result], output: Path, *, case: str | None = No
             output.parent.mkdir(parents=True, exist_ok=True)
             figure.savefig(output)
         return
-    if case is not None:
+    if case is not None:  # noqa: API-006 - an empty string differs from None
         raise ValueError("case selection requires a ranker weight or permutation report")
     if "factor" in rows[0]:
         _factor_lines(axis, cast(list[FactorPoint], rows))
@@ -229,7 +229,7 @@ def _ranker_lines(figure: "Figure", rows: list[RankerWeightPoint], case: str | N
     series: dict[str, list[tuple[float, float, int]]] = defaultdict(list)
     baseline: tuple[int, float] | None = None
     for row in rows:
-        if case is None:
+        if case is None:  # noqa: API-006 - an empty string differs from None
             score, gaps = row["mean_route_score"], row["remaining_gaps"]
         else:
             match = next((result for result in row["cases"] if result["case"] == case), None)
@@ -247,7 +247,7 @@ def _ranker_lines(figure: "Figure", rows: list[RankerWeightPoint], case: str | N
         color = line.get_color()
         axis.plot(gap_counts[0], scores[0], marker="o", mfc="none", color=color)
         axis.plot(gap_counts[-1], scores[-1], marker="s", mfc="none", color=color)
-    if baseline is not None:
+    if baseline:
         axis.plot(*baseline, marker="*", color="0.2", markersize=11, label="Base weights", zorder=5)
     max_gaps = max(gaps for points in series.values() for _, _, gaps in points)
     axis.set(

@@ -107,7 +107,7 @@ def bind_fact(fact: Fact, values: Mapping[str, str]) -> Fact:
 
 
 def _fill_target(target: Target | None, values: Mapping[str, str]) -> Target | None:
-    if target is None:
+    if not target:
         return None
     return Target(_fill(target.widget, values), _fill_opt(target.element, values), target.source)
 
@@ -158,10 +158,10 @@ def resolve_bindings(
     precedence). Returns only the slots the scenario uses. Raises ``UnboundSlots``."""
     needed = slots_of(scenario.steps)
     bound = {k: str(v) for k, v in (values or {}).items() if k in needed}
-    if resolver is not None and (unbound := needed - bound.keys()):
+    if resolver and (unbound := needed - bound.keys()):
         resolved = resolver(frozenset(unbound), scenario)
         bound.update({k: str(v) for k, v in resolved.items() if k in unbound})
-    if example is not None:
+    if example is not None:  # noqa: API-006 - row 0 differs from None
         row = _example_row(scenario, example)
         bound.update({k: str(v) for k, v in row.items() if k in needed and k not in bound})
     if missing := needed - bound.keys():

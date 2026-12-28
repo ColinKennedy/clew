@@ -142,7 +142,7 @@ def _run_step(step: Step, driver: Driver, on_missing: MissingRequirementHook | N
         status = StepStatus.RESULT_NOT_REACHED if missing else StepStatus.OK
         return StepOutcome(step, status, missing, before=before, after=before)
     missing = before.missing(step.requires)
-    if missing and on_missing is not None and on_missing(step, missing, before):
+    if missing and on_missing and on_missing(step, missing, before):
         before, error = _observe(driver)
         if before is None:
             return StepOutcome(step, StepStatus.DRIVER_ERROR, error=error)

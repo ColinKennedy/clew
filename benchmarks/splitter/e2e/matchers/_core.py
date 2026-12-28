@@ -707,7 +707,7 @@ def run_gates(
                 continue
             fit = min(fit, os_)
         key = (round(fit, 2), strength)
-        if best is None or key > best[0]:
+        if not best or key > best[0]:
             best = (key, Pick(step.ref, f"strength {strength:.2f}"))
     return best[1] if best else Pick(None, why)
 

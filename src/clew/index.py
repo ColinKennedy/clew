@@ -515,7 +515,7 @@ class SearchIndex:
         bm25: _BM25 = bm25s.BM25()
         bm25.index([tokenize(doc.text) or ["_"] for doc in docs], show_progress=False)
         embeddings = None
-        if embedder is not None and embedder.available:
+        if embedder and embedder.available:
             embeddings = embedder.embed_documents([doc.text for doc in docs])
         from clew import __version__
 

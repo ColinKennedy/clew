@@ -118,7 +118,7 @@ def run_matrix(
         raise ValueError("invalid cases, matrix, repeats or route score")
     if len({case.name for case in cases}) != len(cases):
         raise ValueError("matrix cases require unique names")
-    if tag is not None:
+    if tag is not None:  # noqa: API-006 - an empty string differs from None
         if not tag.strip():
             raise ValueError("run tag cannot be blank")
         cells = [replace(cell, label={**cell.label, "tag": tag}) for cell in cells]
@@ -152,7 +152,7 @@ def run_matrix(
     manifest["batch_wall_s"] = perf_counter() - started
     write_json(output / "matrix-plan.json", manifest)
     write_json(output / "matrix.json", rows)
-    if route_judge is not None:
+    if route_judge:
         review_routes(rows, route_judge)
         write_json(output / "matrix.json", rows)
     write_matrix_html(output / "matrix.html", rows, manifest)
