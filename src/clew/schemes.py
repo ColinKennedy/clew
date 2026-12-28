@@ -116,7 +116,7 @@ def parse_reference(text: str) -> Reference:
 
 def element_name(element: str | None) -> str | None:
     """The first element segment, keys removed: ``row[<shot>]/x`` is ``row``."""
-    if not element:
+    if not element:  # noqa: API-001 - public helper that accepts a reference with no element
         return None
     return _KEY.sub("", element).split("/", 1)[0] or None
 
@@ -129,8 +129,6 @@ class _Handler(Protocol):
 
 def handler(name: str) -> type[_Handler] | None:
     """The handler class registered for a scheme, or ``None``."""
-    if not name:
-        return None
     for entry in entry_points(group="clewkit.schemes"):
         if entry.name == name:
             return cast(type[_Handler], entry.load())

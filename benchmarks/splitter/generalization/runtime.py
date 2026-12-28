@@ -105,7 +105,7 @@ def route(
 
 def reply(ui: UI, field: str) -> str | bool | list[str] | list[int] | int | None:
     """No case, expected answer or data service is available to this reader."""
-    if not field:
+    if not field:  # noqa: API-001 - None means there is no result
         return None
     version = field in {"status", "approved", "review"}
     job = field in {"job", "done", "passed"}

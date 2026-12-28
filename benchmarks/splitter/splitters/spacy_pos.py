@@ -211,7 +211,7 @@ else:
         return m.group(0) if m else " "
 
     def split(text: str) -> list[str] | None:
-        if not text or not text.strip():
+        if not text or not text.strip():  # noqa: API-001 - None means the splitter declines
             return None
         if _HEDGE_RE.search(text):
             return None

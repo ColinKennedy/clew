@@ -67,7 +67,7 @@ class Template:
     tail: bool = False
 
     def match(self, words: Sequence[str], original: str) -> str | None:
-        if len(words) < len(self.words) or (not self.tail and len(words) != len(self.words)):
+        if len(words) < len(self.words) or (not self.tail and len(words) != len(self.words)):  # noqa: API-001 - None means there is no result
             return None
         original_tokens = tuple(w for w in tokens(original) if w.casefold() not in DETERMINERS)
         replacements: dict[str, str] = {}
@@ -120,7 +120,7 @@ def templates(utterance: str, intent: str) -> Iterator[Template]:
 
 
 def action_commands(action: str | None, capability: Capability) -> Iterator[tuple[str, str]]:
-    if not action or not action.casefold().startswith(ACTOR) or "<" in action:
+    if not action or not action.casefold().startswith(ACTOR) or "<" in action:  # noqa: API-001 - generator yields nothing for an unusable action
         return
     words = tokens(action[len(ACTOR) :])
     if not words:
@@ -162,7 +162,7 @@ class AuthoredRouter:
         return next(iter(matched.values())) if len(matched) == 1 else None
 
     def route(self, request: str, spans: Sequence[str]) -> list[str] | None:
-        if not spans or not covers_request(request, spans):
+        if not spans or not covers_request(request, spans):  # noqa: API-001 - None means there is no result
             return None
         intents = [self.intent(span) for span in spans]
         if any(intent is None for intent in intents):

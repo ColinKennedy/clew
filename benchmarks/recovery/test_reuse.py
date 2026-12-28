@@ -406,8 +406,6 @@ class RepeatDecision:
 
     def handle(self, event: str, linked: bool, blocked: bool) -> None:
         """Only a current confirmation may authorize one new attempt."""
-        if self.status != "paused" or event in {"review", "stale"}:
-            return
         if event == "no":
             self.status = "declined"
         elif linked:
@@ -439,7 +437,8 @@ def test_confirmation_sequences() -> None:
         for index, action in enumerate(actions):
             linked = arrival is not None and index >= arrival
             before = model.writes
-            model.handle(action, linked, blocked)
+            if model.status == "paused" and action not in {"review", "stale"}:
+                model.handle(action, linked, blocked)
             if model.writes > before:
                 assert not blocked and not linked and "no" not in actions[:index]
                 assert action == ("yes" if protected or not known else "next")

@@ -59,7 +59,7 @@ READ = Step(
 
 
 def resolve(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:
-    if match.ref == "music/pick" and (
+    if match.ref == "music/pick" and (  # noqa: API-001 - check hook: None declines the match
         state.selection.get("album") != "collection-A" or match.values != {"song": "Ab3"}
     ):
         return None
@@ -251,7 +251,7 @@ def test_explicit_reselections_bind_each_step_to_its_own_record() -> None:
     """Bind each explicit reselection to its own record."""
 
     def resolve_song(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:
-        if state.selection.get("album") != "collection-A":
+        if state.selection.get("album") != "collection-A":  # noqa: API-001 - check hook: None declines the match
             return None
         if match.values.get("song") not in {"Ab3", "Cd4"}:
             return None

@@ -171,10 +171,8 @@ class GemmaResult(TypedDict):
     renamed: Counter[tuple[str, str]]
 
 
-def gemma_verbs(cases: Sequence[Case], gold: dict[str, Simple]) -> GemmaResult | None:
+def gemma_verbs(cases: Sequence[Case], gold: dict[str, Simple]) -> GemmaResult:
     """Gemma's verb match on cases where its split count equals the expected count."""
-    if not BASELINE.exists():
-        return None
     rows = json.loads(BASELINE.read_text(encoding="utf-8"))["rows"]
     total = hits = skipped = 0
     renamed: Counter[tuple[str, str]] = Counter()
@@ -241,7 +239,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     gold_table = all_gold()
     for label, cases in (("clean-dev", CASES), ("clean-holdout", HOLDOUT)):
-        g = gemma_verbs(cases, gold_table)
+        g = gemma_verbs(cases, gold_table) if BASELINE.exists() else None
         if g is None:
             print(f"  {label}: no baseline cache")
             continue

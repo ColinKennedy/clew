@@ -1497,11 +1497,11 @@ def _register_refinement(
         active = True
 
         async def publish(count: int, message: str) -> None:
-            if active and ctx.protocol_version:
+            if active and ctx.protocol_version:  # noqa: API-001 - runs later on the loop, when the tool may have finished
                 await ctx.report_progress(count, message=message)
 
         def report(count: int, message: str) -> None:
-            if active:
+            if active:  # noqa: API-001 - host callback; the caller cannot make this check
                 asyncio.run_coroutine_threadsafe(publish(count, message), loop).result()
 
         try:

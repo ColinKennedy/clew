@@ -173,9 +173,7 @@ def match(
     return goals
 
 
-def latest_id(data: LatestSource, shot: str | None) -> str | None:
-    if not shot:
-        return None
+def latest_id(data: LatestSource, shot: str) -> str | None:
     value = data.latest_shot_version(shot)
     if value is None or sum(v.id == value.id for v in data.versions(shot_id=shot)) != 1:
         return None
@@ -275,7 +273,7 @@ def plan_clauses(
             ):
                 return False
             if name in (OPEN, "select-latest-version"):
-                version = latest_id(data, shot)
+                version = latest_id(data, shot) if shot else None
                 if not version:
                     return False
             if name == SHOT_STEP:
@@ -316,7 +314,7 @@ def plan_clauses(
             ):
                 return []
             if goal.latest or name == OPEN:
-                latest = latest_id(data, shot)
+                latest = latest_id(data, shot) if shot else None
                 if not latest:
                     return []
                 if version != latest and name != OPEN:

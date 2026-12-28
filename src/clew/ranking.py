@@ -296,7 +296,7 @@ def curated_fill(
     one fact the cheapest wins: fewest chained steps, then fewest widget changes from
     ``screen``, then step key. Used by the planner (C4) and the plan tracker (C3).
     """
-    if depth <= 0:
+    if depth <= 0:  # noqa: API-001 - public search; None means no chain within the depth
         return None
     pins = tuple(pins)
     content_facts = tuple(content_facts)

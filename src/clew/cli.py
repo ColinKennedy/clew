@@ -404,7 +404,7 @@ def _grade(args: argparse.Namespace) -> int:
         else:
             expected = tuple(row["expected"])
             actual = [ref for ref in row["actual"] if not reference["reject"] or ref != "GAP"]
-            end = thaw_end(reference["end"])
+            end = None if reference["end"] is None else thaw_end(reference["end"])
         row["grade"] = grade_run(
             expected,
             actual,
@@ -453,9 +453,7 @@ def _bench(args: argparse.Namespace) -> int:
             args.directory, args.index, config=cfg, itemizer=itemizer, judge=judge
         )
 
-    def plugin(spec: str | None) -> object | None:
-        if not spec:
-            return None
+    def plugin(spec: str) -> object:
         hook = _load_hook(spec)
         if hasattr(hook, "itemize") or hasattr(hook, "judge"):
             return hook
@@ -464,8 +462,8 @@ def _bench(args: argparse.Namespace) -> int:
     report = bench(
         load_cases(args.cases),
         make,
-        itemizer=cast("Itemizer | None", plugin(args.itemizer)),
-        judge=cast("Judge | None", plugin(args.judge)),
+        itemizer=cast("Itemizer | None", plugin(args.itemizer) if args.itemizer else None),
+        judge=cast("Judge | None", plugin(args.judge) if args.judge else None),
         repeats=args.repeats,
         config=config,
     )

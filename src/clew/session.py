@@ -419,7 +419,7 @@ class Session:
 
     def checkpoint(self, operation: str = "host") -> None:
         """Save host changes between commands. Session mutations save automatically."""
-        if self._journal:
+        if self._journal:  # noqa: API-001 - public host call; a session may have no journal
             with self.lock:
                 self._journal.save(self, operation)
 

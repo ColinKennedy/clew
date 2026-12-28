@@ -65,7 +65,7 @@ class FakeAnimator:
         self.skip: set[str] = set()
 
     def begin(self, step: Step) -> FakeAnimation | None:
-        if step.id in self.skip:
+        if step.id in self.skip:  # noqa: API-001 - animator protocol: None skips the animation
             return None
         self.began.append(step.id)
         return FakeAnimation(step)

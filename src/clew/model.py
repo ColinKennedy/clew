@@ -133,7 +133,7 @@ class Target:
     @property
     def reference(self) -> str | None:
         """The scheme-qualified text ``clew lint`` checks, or ``None`` for a catalog id."""
-        if self.source is None:
+        if self.source is None:  # noqa: API-001 - None means a catalog id
             return None
         return self.source if self.element is None else f"{self.source}/{self.element}"
 

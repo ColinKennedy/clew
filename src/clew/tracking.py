@@ -1943,20 +1943,22 @@ class PlanTracker:
         changes: list[WidgetChange] = []
 
         def place(widget: str, depth: int = 0) -> None:
-            if _open(widget, visible, collapsed):
-                return
             if widget in visible:
                 changes.append(WidgetChange(WidgetChangeKind.EXPAND, widget))
                 collapsed.discard(widget)
                 return
             anchor = self._hint(widget, step, planned.scenario)
-            if anchor is not None and anchor in needed and depth < len(needed):
+            if (
+                anchor is not None and anchor in needed and depth < len(needed)
+                and not _open(anchor, visible, collapsed)
+            ):
                 place(anchor, depth + 1)  # an anchor shown by this same step goes first
             changes.append(WidgetChange(WidgetChangeKind.SHOW, widget))
             visible.add(widget)
 
         for widget in needed:
-            place(widget)
+            if not _open(widget, visible, collapsed):
+                place(widget)
         return tuple(changes)
 
     def _preview(

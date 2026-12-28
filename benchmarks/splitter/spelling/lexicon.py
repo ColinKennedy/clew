@@ -88,7 +88,7 @@ def library_roles(directory: Path | str) -> tuple[set[str], set[str]]:
 def verb_gap(word: str, zipf: Callable[[str], float], lang: LanguagePack = ENGLISH) -> float | None:
     """How much rarer the "-ing" form ("opening") is than the word; None if the word is not a
     base-form English verb."""
-    if (
+    if (  # noqa: API-001 - None means there is no result
         getAllLemmas is None
         or getLemma is None
         or getAllInflections is None

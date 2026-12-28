@@ -319,7 +319,7 @@ class Draft:
         """Turn values into slots: ``{"shot": "sh0040"}`` makes ``<shot>`` plus an Examples row."""
 
         def sub(text: str | None) -> str | None:
-            if text is None:  # colint: ignore[API-006] - "" is not None
+            if text is None:  # colint: ignore[API-001, API-006]
                 return None
             for slot, value in slots.items():
                 text = re.sub(rf"(?<![\w-]){re.escape(value)}(?![\w-])", f"<{slot}>", text)
