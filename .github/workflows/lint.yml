@@ -28,6 +28,10 @@ jobs:
         run: uv run --locked pytest --disable-plugin-autoload -q tests/test_test_docstrings.py
       - name: Ruff
         run: uv run --locked ruff check .
+      - name: Public API (privata)
+        run: uv run --locked privata
+      - name: Unused code (deadcode)
+        run: uv run --locked deadcode src --tach-config tach.toml
       - name: Colint
         run: uv run --locked colint .
       - name: Function splitting (wanna-split)
@@ -36,7 +40,3 @@ jobs:
         run: uv run --locked --extra mcp pytest --disable-plugin-autoload -q tests/test_mcp_descriptions.py
       - name: Type checking
         run: uv run --locked --extra mcp mypy --strict
-      - name: Public API (privata)
-        run: uv run --locked privata
-      - name: Unused code (deadcode)
-        run: uv run --locked deadcode src --tach-config tach.toml
