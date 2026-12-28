@@ -21,7 +21,7 @@ from .routes import MODES, SHOT, index, plan_clauses, routes
 
 def main() -> None:
     lib = study_library()
-    entries = index(lib, *MODES["both"])
+    entries = index(lib.steps.items(), *MODES["both"])
     latest = SimpleNamespace(id=SHOT + "_anim_v003")
     data = SimpleNamespace(
         latest_shot_version=lambda shot: latest if shot == SHOT else None,

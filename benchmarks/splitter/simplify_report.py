@@ -126,15 +126,14 @@ def as_simple(got: object) -> Simple | None:
         return None
 
 
-# API-002: the helper hides this lookup from callers.
-def not_renamed(pred_verb: str, gold_verb: str, text: str) -> bool:  # colint: ignore[API-002]
+def not_renamed(pred_verb: str, gold_first: str, text: str) -> bool:
     """The predicted verb is the gold verb, a word the user typed, or a close spelling of one."""
     first = pred_verb.split(" ")[0] if pred_verb else ""
 
     if not first:
         return False
 
-    if first == gold_verb.split(" ")[0]:
+    if first == gold_first:
         return True
 
     typed = [w.lower() for w in _WORD.findall(text)]
@@ -153,7 +152,7 @@ def score_pair(text: str, gold: Simple, got: object) -> dict[str, bool]:
         "object": s.object == gold.object,
         "value": s.value == gold.value,
         "ids": list(s.ids) == list(gold.ids),
-        "kept": not_renamed(s.verb, gold.verb, text),
+        "kept": not_renamed(s.verb, gold.verb.split(" ")[0], text),
     }
     flags["exact"] = all(flags[k] for k in ("verb", "object", "value", "ids"))
 

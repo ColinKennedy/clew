@@ -18,7 +18,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping, Sequence
+    from collections.abc import Callable, Iterator, Mapping, Sequence
 
     from ..cases import Case
     from ..typos import Doc
@@ -238,8 +238,12 @@ def _id_regions(clean: str, damaged: str) -> list[Region] | None:
     ]
 
 
-def run(  # colint: ignore[API-002] - the helper hides this lookup from callers
-    fixer: Fixer, originals: Sequence[Case], variants: Sequence[Case], seed: int, ids: bool = False
+def run(
+    fix: Callable[[str], Fixed],
+    originals: Sequence[Case],
+    variants: Sequence[Case],
+    seed: int,
+    ids: bool = False,
 ) -> tuple[dict[str, Tally], float, int, int]:
     tallies: dict[str, Tally] = defaultdict(Tally)
     elapsed, calls, skipped = 0.0, 0, 0
@@ -259,7 +263,7 @@ def run(  # colint: ignore[API-002] - the helper hides this lookup from callers
             continue
 
         t0 = time.perf_counter()
-        fixed = fixer.fix(v.text)
+        fixed = fix(v.text)
         elapsed += time.perf_counter() - t0
         calls += 1
 
@@ -357,8 +361,8 @@ def main() -> None:
         CASES, seed=1, per_case=10
     )  # = cases_typos.TYPO_DEV, without loading the holdout
     id_typos = make_id_typos(CASES, seed=3)  # = cases_typos.ID_TYPOS
-    show("TYPO_DEV", *run(fixer, CASES, typo_dev, 1), args.failures)
-    show("ID_TYPOS", *run(fixer, CASES, id_typos, 3, ids=True), args.failures)
+    show("TYPO_DEV", *run(fixer.fix, CASES, typo_dev, 1), args.failures)
+    show("ID_TYPOS", *run(fixer.fix, CASES, id_typos, 3, ids=True), args.failures)
 
     false = []
 
@@ -378,7 +382,7 @@ def main() -> None:
         from ..cases_holdout import HOLDOUT
 
         variants = make_variants(HOLDOUT, seed=2, per_case=10)  # = TYPO_HOLDOUT
-        show("TYPO_HOLDOUT", *run(fixer, HOLDOUT, variants, 2), args.failures)
+        show("TYPO_HOLDOUT", *run(fixer.fix, HOLDOUT, variants, 2), args.failures)
         false = [
             f"{c.id}: {c.text!r} -> {fixer.fix(c.text).text!r}"
             for c in HOLDOUT

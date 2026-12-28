@@ -205,7 +205,9 @@ def test_outcome_report_records_creation(tmp_path: Path, monkeypatch: pytest.Mon
 
     _EXPORTER.clear()
     output = tmp_path / "report.jsonl"
-    save_trials(output, {"example": [Fixture("example", Case("one", "one", (), ()), ())]}, trial)
+    save_trials(
+        output, {"example": [Fixture("example", Case("one", "one", (), ()), ())]}.items(), trial
+    )
     [written] = [s for s in _finished() if s.name == "clew.bench.outcomes"]
     assert written.attributes["clew.path"] == str(output)
     assert any(e.name == "clew.state.change" for e in written.events)

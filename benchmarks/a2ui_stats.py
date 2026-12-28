@@ -9,7 +9,7 @@ from __future__ import annotations
 import argparse
 import json
 import statistics
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from types import MappingProxyType
 from typing import NotRequired, TypedDict, cast
@@ -122,10 +122,8 @@ def load(path: Path) -> Report:  # colint: ignore[API-002] - reading the file is
     return cast(Report, json.loads(path.read_text(encoding="utf-8")))
 
 
-# API-002: the helper hides this lookup from callers.
-def markdown(report: Report) -> str:  # colint: ignore[API-002]
+def markdown(runs: Sequence[Run]) -> str:
     """One Markdown table per metric. A route with no passing attempt on a model shows "-"."""
-    runs = report["runs"]
     models = tuple(dict.fromkeys(run["model"] for run in runs))
 
     def select(mode: str, model: str) -> list[Run]:
@@ -136,19 +134,20 @@ def markdown(report: Report) -> str:  # colint: ignore[API-002]
 
         return f"{sum(run['passed'] for run in group)} / {len(group)}"
 
-    # API-002: the helper hides this lookup from callers.
-    def median(  # colint: ignore[API-002]
-        measure: Callable[[Run], float], style: str
+    def median(
+        measure: Callable[[Run], float], render: Callable[[float], str]
     ) -> Callable[[str, str], str]:
         def cell(mode: str, model: str) -> str:
             values = [measure(run) for run in select(mode, model) if run["passed"]]
 
-            return style.format(statistics.median(values)) if values else "-"
+            return render(statistics.median(values)) if values else "-"
 
         return cell
 
     tables = [_table("Attempts passed", models, passed)]
-    tables += [_table(title, models, median(measure, style)) for title, measure, style in METRICS]
+    tables += [
+        _table(title, models, median(measure, style.format)) for title, measure, style in METRICS
+    ]
 
     return "\n".join(tables)
 
@@ -158,7 +157,7 @@ if __name__ == "__main__":
     parser.add_argument("report", type=Path)
     parser.add_argument("-o", "--output", type=Path)
     args = parser.parse_args()
-    text = markdown(load(args.report))
+    text = markdown(load(args.report)["runs"])
     print(text)
 
     if args.output:

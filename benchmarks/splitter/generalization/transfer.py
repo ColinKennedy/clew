@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, NotRequired, TypedDict, cast
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping, Sequence
+    from collections.abc import Iterable, Iterator, Mapping, Sequence
 
 
 import argparse
@@ -64,8 +64,8 @@ class TransferReport(TypedDict):
 class Display:
     def __init__(self, feature: str, flags: set[str]) -> None:
         self.flags = flags
-        self.reads = dict(read_only(feature))
-        authored = list(examples(feature))
+        self.reads = dict(read_only(feature.splitlines()))
+        authored = list(examples(feature.splitlines()))
         self.steps = {s for s, _ in authored}
         pairs = list(authored)
 
@@ -113,11 +113,10 @@ class Display:
         return None
 
 
-# API-002: the helper hides this lookup from callers.
-def read_only(feature: str) -> Iterator[tuple[str, str]]:  # colint: ignore[API-002]
+def read_only(lines: Iterable[str]) -> Iterator[tuple[str, str]]:
     step = ""
 
-    for line in feature.splitlines():
+    for line in lines:
         line = line.strip()
 
         if line.startswith("# step: "):

@@ -26,7 +26,7 @@ def prior_verdict(
     f: Fixture | SimpleNamespace,
     ui: UI,
     route: Route,
-    before: Snapshot,
+    initial: dict[str, str],
     after: Snapshot,
     notes_before: dict[str, tuple[str, str]],
     run: RunResult,
@@ -39,11 +39,13 @@ def prior_verdict(
 
     for step in (JOB, "simulate-review-failure"):
         if step in names and after["jobs"] != [
-            dict(target=before["state"]["selection"].get("shot"), will_pass=step == JOB)
+            dict(target=initial.get("shot"), will_pass=step == JOB)
         ]:
             run["issues"].append("job")
 
-    run["observed"] = accuracy.observe(ui, before, after, notes_before, cast("RoutePlan", plan))
+    run["observed"] = accuracy.observe(
+        ui, initial, after, notes_before, cast("RoutePlan", plan)[1]
+    )
     checked = accuracy.checked_run(f.case, run, route.field or ("range" if FRAMES in names else ""))
     row: accuracy.GradeRow = dict(
         supported=bool(f.case.expected),
@@ -160,12 +162,12 @@ def verify(  # colint: ignore[API-002] - copies it so the caller's dict is uncha
     return "wrong" if issues else "exact"
 
 
-def verified_skip(  # colint: ignore[API-002] - the helper hides this lookup from callers
+def verified_skip(
     f: Fixture | SimpleNamespace,
     ui: UI | SimpleNamespace | None,
-    before: Snapshot,
+    initial: dict[str, str],
     run: RunResult,
-    task_before: dict[str, str],
+    task_status: str | None,
 ) -> bool:
     """Audit an archive failure without changing the original route score.
 
@@ -197,7 +199,6 @@ def verified_skip(  # colint: ignore[API-002] - the helper hides this lookup fro
     ):
         return False
 
-    initial = before["state"]["selection"]
     selected = run["selection"]
 
     if skipped == "browse_project/choose-project":
@@ -222,7 +223,7 @@ def verified_skip(  # colint: ignore[API-002] - the helper hides this lookup fro
 
     if skipped == "submit_task/send-task-for-review":
         # verify() has already compared every final task status to the requested state.
-        return task_before.get(TASK) == "pending_review"
+        return task_status == "pending_review"
 
     selections = {"submit_task/choose-animation-task", "update_task/pick-task"}
     earlier = run["planned"][: run["planned"].index(skipped)]

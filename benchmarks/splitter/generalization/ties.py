@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from functools import partial
 from pathlib import Path
 from statistics import median
 from time import perf_counter
@@ -14,7 +15,9 @@ from clew.config import Matching
 from clew.local_llm import LocalLLM, OpenAICompatBackend
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
+
+    from clew.planning import Plan
 
 ITEMS = ("album", "folder", "calendar", "mailbox", "journal", "document")
 MODES: tuple[Matching, ...] = ("classic", "batched")
@@ -55,17 +58,19 @@ def build(judge: LocalLLM) -> Planner:
     )
 
 
-# API-002: the helper hides this lookup from callers.
-def trial(  # colint: ignore[API-002]
-    planner: Planner, judge: LocalLLM, count: int, mode: Matching
+def trial(
+    plan_with: Callable[[list[str], ObservedState], Plan],
+    latencies: list[float],
+    count: int,
+    mode: Matching,
 ) -> TrialResult:
     intents = [f"open the {item}" for item in ITEMS[:count]]
     state = ObservedState()
-    before = len(judge.latency_ms["judge"])
+    before = len(latencies)
     start = perf_counter()
-    plan = planner.plan(intents, state, matching=mode, trace=True)
+    plan = plan_with(intents, state)
     elapsed = (perf_counter() - start) * 1000
-    calls = len(judge.latency_ms["judge"]) - before
+    calls = len(latencies) - before
     # Both targets are valid for every step. This measures the cost of resolving
     # the ties, not a model's ability to tell which target the user preferred.
     correct = (
@@ -125,7 +130,15 @@ def main() -> None:
         for repeat in range(args.repeat):
             for count in COUNTS:
                 for mode in MODES if repeat % 2 == 0 else MODES[::-1]:
-                    row: Row = {**trial(planner, judge, count, mode), "repeat": repeat}
+                    row: Row = {
+                        **trial(
+                            partial(planner.plan, matching=mode, trace=True),
+                            judge.latency_ms["judge"],
+                            count,
+                            mode,
+                        ),
+                        "repeat": repeat,
+                    }
                     rows.append(row)
                     print(json.dumps(row), file=out, flush=True)
 

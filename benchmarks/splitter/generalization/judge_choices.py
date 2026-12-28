@@ -14,12 +14,11 @@ from unittest.mock import patch
 
 from clew import JudgeBatch, JudgeQuestion, Step, Target, phrases
 from clew.local_llm import LocalLLM, OpenAICompatBackend
-from clew.plugins import BatchJudge
 
 from ..delegation.display import rows
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
 CHECKS = (
     ("open the selected file", ["delete the selected file", "open the selected file"], 1),
@@ -99,14 +98,13 @@ def _batch_for(subset: Sequence[tuple[str, Sequence[str], int]]) -> JudgeBatch:
     return batch
 
 
-# API-002: the helper hides this lookup from callers.
-def check(judge: BatchJudge, size: int) -> Counter[str]:  # colint: ignore[API-002]
+def check(judge_batch: Callable[[JudgeBatch], list[int]], size: int) -> Counter[str]:
     results: Counter[str] = Counter()
 
     for i in range(0, len(CHECKS), size):
         subset = CHECKS[i : i + size]
         batch = _batch_for(subset)
-        answers = judge.judge_batch(batch)
+        answers = judge_batch(batch)
 
         if len(answers) != len(subset):
             results["invalid"] += len(subset)
@@ -141,7 +139,13 @@ def _run_checks(args: argparse.Namespace) -> WordLabels:
     # wanna-split: ignore[WS208]  # the helper is already this check loop
     for judge in (LocalLLM(backend), alternate):
         for size in (1, 3):
-            print(type(judge).__name__, "questions per call", size, check(judge, size), flush=True)
+            print(
+                type(judge).__name__,
+                "questions per call",
+                size,
+                check(judge.judge_batch, size),
+                flush=True,
+            )
 
         print("Backend failures", judge.stats)
 

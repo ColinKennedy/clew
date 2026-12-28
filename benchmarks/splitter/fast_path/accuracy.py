@@ -143,12 +143,12 @@ def note_snapshot(ui: UI) -> dict[str, tuple[str, str]]:
     }
 
 
-def observe(  # colint: ignore[API-002] - the helper hides this lookup from callers
+def observe(
     ui: UI,
-    before: Snapshot,
+    initial: dict[str, str],
     after: Snapshot,
     notes_before: dict[str, tuple[str, str]],
-    plan: RoutePlan,
+    steps: Sequence[str],
 ) -> Observed:
     """Record the changed data and what the visible shot detail row actually says."""
     run_query = host_module("a2ui.queries").run_query
@@ -160,7 +160,7 @@ def observe(  # colint: ignore[API-002] - the helper hides this lookup from call
     observed: Observed = dict(
         selection=selection,
         visible=sorted(visible),
-        initial=before["state"]["selection"],
+        initial=initial,
         added=[list(v) for k, v in notes.items() if k not in notes_before],
         changed=any(notes.get(k) != v for k, v in notes_before.items()),
         playing=after["playing"],
@@ -171,10 +171,10 @@ def observe(  # colint: ignore[API-002] - the helper hides this lookup from call
         versions = ui.data.versions(shot_id=shot)
         observed["latest"] = versions[0].id if versions else None
 
-    if "send-task-for-review" in plan[1] or "start-task" in plan[1]:
+    if "send-task-for-review" in steps or "start-task" in steps:
         observed["task_status"] = str(ui.data.task(TASK).status)
 
-    if FRAMES in plan[1] and shot and "shot_detail" in visible:
+    if FRAMES in steps and shot and "shot_detail" in visible:
         details = [row for row in ui.rows("shot_detail") if row["key"] == shot]
 
         if len(details) == 1 and (span := re.search(r"(\d+)\u2013(\d+)$", details[0]["detail"])):

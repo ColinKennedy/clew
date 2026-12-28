@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Iterable, Mapping
 
     from .text import Measurement, MeasurementRow
     from .transfer import TransferRow
@@ -34,9 +34,8 @@ def key(row: Record) -> tuple[str, str, str]:
     return row["group"], row["suite"], row["case"]
 
 
-# API-002: the helper hides this lookup from callers.
-def outcome(result: Record) -> Record:  # colint: ignore[API-002]
-    return {k: v for k, v in result.items() if k not in ("ms", "match_ms")}
+def outcome(items: Iterable[tuple[str, object]]) -> Record:
+    return {k: v for k, v in items if k not in ("ms", "match_ms")}
 
 
 def check_prior(rows: list[Record]) -> int:
@@ -76,7 +75,7 @@ def check_prior(rows: list[Record]) -> int:
 def compare_replay(rows: list[Record], second: list[Record]) -> None:
     # Compare every recorded observation, including replies and note contents.
     def results(data: list[Record]) -> dict[tuple[str, str, str], dict[str, Record]]:
-        return {key(r): {k: outcome(v) for k, v in r["methods"].items()} for r in data}
+        return {key(r): {k: outcome(v.items()) for k, v in r["methods"].items()} for r in data}
 
     if not (len(rows) == len(second) == len(results(second))):
         raise ValueError("The two runs have different sizes or repeated cases.")
@@ -132,7 +131,7 @@ def _checked_timings(
         orders[k] = order
 
         for method, observed in row["methods"].items():
-            if outcome(observed) != outcome(expected[k]["methods"][method]):
+            if outcome(observed.items()) != outcome(expected[k]["methods"][method].items()):
                 raise ValueError(f"Changed timing outcome {name} {method}")
 
     return seen
@@ -161,7 +160,7 @@ def compact(table: Measurement) -> Measurement:
     return {**table, "methods": {m: table["methods"][m] for m in ("previous", "all")}}
 
 
-# API-002: the helper hides this lookup from callers.
+# API-002: each key is looked up separately.
 def no_errors(result: dict[str, int | float]) -> bool:  # colint: ignore[API-002]
     return not any(result.get(k) for k in ("unsafe", "wrong", "lost"))
 
@@ -173,11 +172,11 @@ def ten_points(table: Measurement) -> bool:
 
 
 def rewrite_evidence(rows: list[Record]) -> Record:
-    # API-002: the helper hides this lookup from callers.
     # Count "open shot sh0050" and "open shot sh0100" as one wording.
     # Only group an exact shNNNN token. Never merge cases with different grades.
-    def form(r: Record) -> tuple[object, ...]:  # colint: ignore[API-002]
-        parts = r["request"].casefold().split()
+    # API-002: cleaning the request is this function's job.
+    def form(request: str) -> tuple[object, ...]:  # colint: ignore[API-002]
+        parts = request.casefold().split()
 
         return tuple(
             "<shot>" if len(p) == 6 and p.startswith("sh") and p[2:].isdecimal() else p
@@ -191,7 +190,7 @@ def rewrite_evidence(rows: list[Record]) -> Record:
         if not row["supported"]:
             continue
 
-        k = form(row), row["grades"]["previous"], row["grades"]["all"]
+        k = form(row["request"]), row["grades"]["previous"], row["grades"]["all"]
 
         if k not in done:
             done.add(k)
@@ -248,7 +247,7 @@ def audit(row: Record, text: dict[str, Record]) -> Record:
         result["text_steps"] = source["paths"]["all"]
 
     if row["methods"]["previous"]["grade"] in ("wrong", "unsafe"):
-        result["previous_failure"] = outcome(row["methods"]["previous"])
+        result["previous_failure"] = outcome(row["methods"]["previous"].items())
 
     return result
 
@@ -310,7 +309,7 @@ def run(directory: Path, transfer: bool, repeat: Path | None) -> None:
     local = load("local-time.json")
     times = paired_timing(wall)
     before_after = paired_timing(overall, "previous")
-    flags = slowdowns(local, times)
+    flags = slowdowns(local["matcher_ms"], times["common"])
     archive = [r for r in rows if r["group"] == "archive"]
     prior = [r for r in rows if r["group"] == "prior"]
     targeted = [r for r in rows if r["group"] in ("pairs", "stops")]
@@ -407,7 +406,7 @@ def run(directory: Path, transfer: bool, repeat: Path | None) -> None:
         ],
         rewrites_ten_points_no_errors=ten_points(text["rewrites"]),
         slowdown_flags=flags,
-        overall_slowdown_flags=slowdowns(local, before_after, "previous"),
+        overall_slowdown_flags=slowdowns(local["matcher_ms"], before_after["common"], "previous"),
     )
     data: Record = dict(
         checks=checks,

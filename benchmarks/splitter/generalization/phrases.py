@@ -86,12 +86,11 @@ def words(text: str) -> str:  # colint: ignore[API-002] - normalizing is this fu
     return " ".join(text.casefold().split()).rstrip(".?!")
 
 
-# API-002: the helper hides this lookup from callers.
-def examples(feature: str) -> Iterator[tuple[str, str]]:  # colint: ignore[API-002]
+def examples(lines: Iterable[str]) -> Iterator[tuple[str, str]]:
     """Read the existing convention. Historical '=> ...' annotations are optional."""
     step = None
 
-    for line in feature.splitlines():
+    for line in lines:
         tag, _, value = line.strip().partition(": ")
 
         if tag == "# step":

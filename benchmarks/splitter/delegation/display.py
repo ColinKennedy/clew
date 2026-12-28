@@ -39,9 +39,9 @@ class DisplayRow(TypedDict):
 
 def _display_layout(group: str, name: str) -> list[str]:
     """Write layout lines that point each step at a dummy display target."""
-    readings = dict(transfer.read_only(group))
+    readings = dict(transfer.read_only(group.splitlines()))
     # wanna-split: ignore[WS201] # the helper is already just this work
-    keys = dict(examples(group))
+    keys = dict(examples(group.splitlines()))
     layout = ["version: 1", f"scenario: {name}", "start: [display]", "steps:"]
 
     for key in keys:

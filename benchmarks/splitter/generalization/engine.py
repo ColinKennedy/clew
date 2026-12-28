@@ -83,8 +83,8 @@ class Matcher:
                 *(approved if REVIEW in features else []),
             ]
         )
-        self.records = record_templates(self.phrases) if IDS in features else {}
-        self.questions = question_index(lib) if ASK in features else {}
+        self.records = record_templates(self.phrases.items()) if IDS in features else {}
+        self.questions = question_index(lib.steps.values()) if ASK in features else {}
         self.notes = {
             p.removesuffix(" <body>")
             for p, s in self.phrases.items()
@@ -100,7 +100,7 @@ class Matcher:
         if step and step != NOTE and "<" not in text:
             return plain_goal(step, low), None, ""
 
-        if self.records and (found := reference(text, self.records, data, selected)):
+        if self.records and (found := reference(text, self.records.items(), data, selected)):
             step, record = found
 
             # The record already binds the ID. Treating the demo's ID as

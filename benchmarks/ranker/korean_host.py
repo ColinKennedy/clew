@@ -63,7 +63,7 @@ def scenarios(source: Path, target: Path, *, examples: bool) -> Path:
     return target
 
 
-# API-002: the helper hides this lookup from callers.
+# API-002: each ref is looked up separately.
 def grade(case: Mapping[str, object], same: Mapping[str, str]) -> str:  # colint: ignore[API-002]
     """Steps that do the same thing in two scenarios count as one."""
     wanted, actual = (

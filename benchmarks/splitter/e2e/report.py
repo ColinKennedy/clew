@@ -21,9 +21,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Callable, Collection, Iterable, Sequence
 
-    from .matchers._core import Core, Matcher
+    from .matchers._core import Core, Matcher, Pick
 
 from . import pipeline
 from .matchers import ORDER, _params, registry
@@ -136,7 +136,7 @@ def run_rows(
         pipe = pipeline.Pipeline(splitter, matchers[mname], spelling)
 
         for s in sets:
-            scores = pipeline.run_set(pipe, case_sets[s])
+            scores = pipeline.run_set(pipe.run, case_sets[s])
             results[s].append(
                 ((splitter, spelling, mname), pipeline.summarize(scores) if scores else None)
             )
@@ -156,13 +156,15 @@ def run_rows(
         print_table(f"== {s}", results[s], note)
 
     if failures:
-        print_failures(shown, failures, show)
+        print_failures(shown.items(), failures, show)
 
 
-def print_failures(  # colint: ignore[API-002] - the helper hides this lookup from callers
-    shown: dict[tuple[str, str, str, str], list[pipeline.CaseScore]], kind: str, limit: int
+def print_failures(
+    shown: Iterable[tuple[tuple[str, str, str, str], list[pipeline.CaseScore]]],
+    kind: str,
+    limit: int,
 ) -> None:
-    for (splitter, spelling, mname, s), scores in shown.items():
+    for (splitter, spelling, mname, s), scores in shown:
         seen, lines = set(), []
 
         for sc in scores:
@@ -219,14 +221,11 @@ def tuning_pool() -> list[tuple[str, tuple[str, ...], float]]:
     return pool
 
 
-# API-002: the helper hides this lookup from callers.
-def evaluate(  # colint: ignore[API-002]
-    matcher: Matcher, pool: Pool
-) -> tuple[float, float, float, float]:
+def evaluate(pick: Callable[[str], Pick], pool: Pool) -> tuple[float, float, float, float]:
     ran = ok = refused = wrong = 0.0
 
     for text, accept, w in pool:
-        ans = matcher.pick(text).step
+        ans = pick(text).step
 
         if accept:
             if ans in accept:
@@ -241,10 +240,10 @@ def evaluate(  # colint: ignore[API-002]
     return ran, ok, refused, wrong
 
 
-def coordinate_descent(  # colint: ignore[API-002] - the helper hides this lookup from callers
+def coordinate_descent(
     cls: type[Matcher],
     base: dict[str, object],
-    grid: Mapping[str, Sequence[object]],
+    grid: Collection[tuple[str, Sequence[object]]],
     pool: Pool,
     floor: float,
     rounds: int = 3,
@@ -253,7 +252,7 @@ def coordinate_descent(  # colint: ignore[API-002] - the helper hides this looku
     cur = dict(base)
 
     def key(params: dict[str, object]) -> tuple[float, float, float]:
-        ran, ok, refused, wrong = evaluate(cls(None, **params), pool)
+        ran, ok, refused, wrong = evaluate(cls(None, **params).pick, pool)
 
         return (
             round(ran, 9) if ok >= floor else 99.0 + (floor - ok),
@@ -266,7 +265,7 @@ def coordinate_descent(  # colint: ignore[API-002] - the helper hides this looku
     for _ in range(rounds):
         changed = False
 
-        for name, values in grid.items():
+        for name, values in grid:
             for v in values:
                 if cur[name] == v:
                     continue
@@ -296,7 +295,7 @@ def tune(write: bool, floor_share: float = 0.85) -> None:
         f"tuning on {len(pool)} unique dev intents (dev, near-miss, typo-dev; equal weight per set)"
     )
     cur = reg["current"]()
-    ran0, ok0, _ref0, _wrong0 = evaluate(cur, pool)
+    ran0, ok0, _ref0, _wrong0 = evaluate(cur.pick, pool)
     floor = floor_share * ok0
     print(
         f"current: wrongly ran {ran0:.3f}, step ok {ok0:.3f}"
@@ -309,13 +308,13 @@ def tune(write: bool, floor_share: float = 0.85) -> None:
         "tau_verb_look": frange(0.65, 0.97, 0.01),
     }
     p_verb, k = coordinate_descent(
-        reg["verb_gate"], dict(_params.VERB_GATE), verb_grid, pool, floor
+        reg["verb_gate"], dict(_params.VERB_GATE), verb_grid.items(), pool, floor
     )
     print("verb_gate", {n: p_verb[n] for n in verb_grid}, k)
     p_obj, k = coordinate_descent(
         reg["object_gate"],
         {**p_verb, "tau_obj": 0.70},
-        {"tau_obj": frange(0.55, 0.95, 0.01)},
+        {"tau_obj": frange(0.55, 0.95, 0.01)}.items(),
         pool,
         floor,
     )
@@ -328,7 +327,7 @@ def tune(write: bool, floor_share: float = 0.85) -> None:
     }
     base = {**p_obj, "w_keyword": 1.0, "w_meaning": 1.0}
     grid = {**retr_grid, **verb_grid, "tau_obj": frange(0.55, 0.95, 0.01)}
-    p_tuned, k = coordinate_descent(reg["tuned"], base, grid, pool, floor, rounds=4)
+    p_tuned, k = coordinate_descent(reg["tuned"], base, grid.items(), pool, floor, rounds=4)
     print("tuned", p_tuned, k)
     ng = {**p_tuned, "min_ngram": 0.5}
     p_ng, k = coordinate_descent(
@@ -341,7 +340,7 @@ def tune(write: bool, floor_share: float = 0.85) -> None:
             "tau_obj": grid["tau_obj"],
             "tau_verb_action": verb_grid["tau_verb_action"],
             "tau_verb_look": verb_grid["tau_verb_look"],
-        },
+        }.items(),
         pool,
         floor,
     )
@@ -355,7 +354,7 @@ def tune(write: bool, floor_share: float = 0.85) -> None:
             "tau_obj": grid["tau_obj"],
             "tau_verb_action": verb_grid["tau_verb_action"],
             "tau_verb_look": verb_grid["tau_verb_look"],
-        },
+        }.items(),
         pool,
         floor,
     )
@@ -363,9 +362,8 @@ def tune(write: bool, floor_share: float = 0.85) -> None:
 
     if write:
 
-        # API-002: the helper hides this lookup from callers.
-        def fmt(d: Mapping[str, object]) -> str:  # colint: ignore[API-002]
-            return "{" + ", ".join(f"{k!r}: {v!r}" for k, v in d.items()) + "}"
+        def fmt(items: Iterable[tuple[str, object]]) -> str:
+            return "{" + ", ".join(f"{k!r}: {v!r}" for k, v in items) + "}"
 
         {
             k: p_tuned[k]
@@ -382,12 +380,12 @@ def tune(write: bool, floor_share: float = 0.85) -> None:
             '"""Parameter sets of the matchers. Regenerated by `report --tune '
             '--write`; edit by hand at your peril."""\n'
         )
-        text += f"RETRIEVAL = {fmt(_params.RETRIEVAL)}  # clewkit's defaults\n"
-        text += f"VERB_GATE = {fmt(p_verb)}\n"
-        text += f"OBJECT_GATE = {fmt(p_obj)}\n"
-        text += f"TUNED = {fmt(p_tuned)}\n"
-        text += f"NGRAM = {fmt(p_ng)}\n"
-        text += f"PHRASE = {fmt(p_ph)}\n"
+        text += f"RETRIEVAL = {fmt(_params.RETRIEVAL.items())}  # clewkit's defaults\n"
+        text += f"VERB_GATE = {fmt(p_verb.items())}\n"
+        text += f"OBJECT_GATE = {fmt(p_obj.items())}\n"
+        text += f"TUNED = {fmt(p_tuned.items())}\n"
+        text += f"NGRAM = {fmt(p_ng.items())}\n"
+        text += f"PHRASE = {fmt(p_ph.items())}\n"
         PARAMS_FILE.write_text(text, encoding="utf-8")
         print(f"wrote {PARAMS_FILE}")
 

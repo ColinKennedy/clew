@@ -5,8 +5,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, TypedDict
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Iterator, Mapping, Sequence
+    from collections.abc import Collection, Iterable, Iterator, Sequence
 
+    from clew.model import Step
     from clew.ranking import Library
 
     from ..e2e.pipeline import EvalCase
@@ -52,8 +53,8 @@ class Measurement(TypedDict):
     methods: dict[str, dict[str, int | float]]
 
 
-def make_entries(lib: Library) -> dict[str, dict[str, int]]:
-    return expand(index(lib, *MODES["both"]), edits=True)
+def make_entries(steps: Iterable[tuple[tuple[str, str], Step]]) -> dict[str, dict[str, int]]:
+    return expand(index(steps, *MODES["both"]), edits=True)
 
 
 def measure(rows: Sequence[MeasurementRow], reference: str = "previous") -> Measurement:
@@ -77,8 +78,8 @@ def measure(rows: Sequence[MeasurementRow], reference: str = "previous") -> Meas
     return dict(supported=len(supported), unsupported=len(rows) - len(supported), methods=result)
 
 
-def score(  # colint: ignore[API-002] - the helper hides this lookup from callers
-    cases: Iterable[EvalCase], lib: Library, models: Mapping[str, Matcher]
+def score(
+    cases: Iterable[EvalCase], lib: Library, models: Collection[tuple[str, Matcher]]
 ) -> Iterator[TextRow]:
     DataService = host_module("data.service").DataService
 
@@ -91,7 +92,7 @@ def score(  # colint: ignore[API-002] - the helper hides this lookup from caller
     for c in cases:
         paths: dict[str, list[str]] = {}
 
-        for name, model in models.items():
+        for name, model in models:
             decision = model.match(c.text, data, SELECTION)
             paths[name] = [refs[goal.name] for goal in decision.goals]
 
@@ -120,7 +121,7 @@ def run(output: Path, include_reserved: bool) -> None:
     from fast_path_fixtures import study_library
 
     lib = study_library()
-    entries = make_entries(lib)
+    entries = make_entries(lib.steps.items())
     examples = sources()
     models = {k: Matcher(lib, entries, features, examples) for k, features in METHODS.items()}
     output.mkdir(exist_ok=True, parents=True)
@@ -135,7 +136,7 @@ def run(output: Path, include_reserved: bool) -> None:
 
     for name in (*SETS, *(("rewrites",) if include_reserved else ())):
         cases = reserved.cases() if name == "rewrites" else load_set(name)
-        rows = list(score(cases, lib, models))
+        rows = list(score(cases, lib, models.items()))
         save(output / (name + ".jsonl"), rows)
         details[name] = s = measure(rows)
         print(name, s["supported"], s["methods"]["previous"], s["methods"]["all"])

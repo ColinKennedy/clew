@@ -29,7 +29,7 @@ def test_three_examples_are_enough_without_annotations() -> None:
     # example: watch the selected version
     # example: play the latest take
     When the user plays something
-    """)
+    """.splitlines())
     )
     assert not infer([pairs[0], pairs[2]], {"play"})
     (evidence,) = infer(pairs, {"play"})
@@ -168,9 +168,11 @@ def test_dont_use_generated_examples_as_training_data() -> None:
 def test_question_needs_a_readable_result_and_the_correct_value() -> None:
     """Require a readable answer with the expected value."""
     library = fake_library()
-    assert ("read-status", "approved") == question_index(library)["is this take approved"]
+    assert ("read-status", "approved") == question_index(library.steps.values())[
+        "is this take approved"
+    ]
     library.steps["read"].action = "approve"
-    assert not question_index(library)
+    assert not question_index(library.steps.values())
     # wanna-split: ignore[WS204]  # the assertions are the point of the test
     assert "approved" == match("Is this take approved?", {ASK}).question
     assert "" == match("Is this take approved?", set()).question

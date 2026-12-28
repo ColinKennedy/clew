@@ -5,12 +5,12 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping
+    from collections.abc import Iterable, Iterator, Mapping
     from types import SimpleNamespace
 
     from latency import DataService
 
-    from clew.ranking import Library
+    from clew.model import Step
 
 
 from dataclasses import dataclass
@@ -197,14 +197,12 @@ def resolve(
     return None
 
 
-# API-002: the helper hides this lookup from callers.
-def record_templates(  # colint: ignore[API-002]
-    entries: dict[str, str]
+def record_templates(entries: Iterable[tuple[str, str]]
 ) -> dict[tuple[str, str], tuple[str, str]]:
     """Match a variable record as one token in a literal surrounding phrase."""
     templates = {}
 
-    for phrase, step in entries.items():
+    for phrase, step in entries:
         if step not in {"pick-shot", "pick-task", "pick-project"}:
             continue
 
@@ -217,15 +215,15 @@ def record_templates(  # colint: ignore[API-002]
     return templates
 
 
-def reference(  # colint: ignore[API-002] - the helper hides this lookup from callers
+def reference(
     text: str,
-    templates: dict[tuple[str, str], tuple[str, str]],
+    templates: Iterable[tuple[tuple[str, str], tuple[str, str]]],
     data: DataService | SimpleNamespace,
     selection: Mapping[str, str],
 ) -> tuple[str, Record] | None:
     found = set()
 
-    for (before, after), (kind, step) in templates.items():
+    for (before, after), (kind, step) in templates:
         if not text.lower().startswith(before) or not text.lower().endswith(after):
             continue
 
@@ -241,12 +239,9 @@ def reference(  # colint: ignore[API-002] - the helper hides this lookup from ca
     return next(iter(found)) if len(found) == 1 else None
 
 
-# API-002: the helper hides this lookup from callers.
-def question_index(  # colint: ignore[API-002]
-    lib: Library | SimpleNamespace
-) -> dict[str, tuple[str, str]]:
+def question_index(steps: Iterable[Step]) -> dict[str, tuple[str, str]]:
     """Invert observations to questions. Only read-only steps with actual evidence qualify."""
-    available = {step.id: step for step in lib.steps.values() if step.look and not step.action}
+    available = {step.id: step for step in steps if step.look and not step.action}
     result: dict[str, tuple[str, str] | None] = {}
 
     def add(name: str, field: str, *groups: tuple[str, ...]) -> None:

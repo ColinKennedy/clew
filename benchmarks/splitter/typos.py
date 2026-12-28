@@ -777,7 +777,7 @@ def _mark_protected(pieces: list[Piece]) -> None:
         p.alpha = not p.protected and bool(_ALPHA.fullmatch(p.text))
 
 
-# API-002: the helper hides this lookup from callers.
+# API-002: only this function knows the id format.
 def level_of(case: Case) -> str:  # colint: ignore[API-002]
     """Level of a generated variant ('' for a clean case). Ids look like '<orig>~<level>~<n>'."""
     parts = case.id.split("~")
@@ -1261,7 +1261,7 @@ def _carry_intent(doc: Doc, out: list[str], k: int, simple: Simple) -> Simple | 
     return Simple(simple.verb, " ".join(words["obj"]), " ".join(words["val"]), simple.ids)
 
 
-def carry_simple_gold(  # colint: ignore[API-002] - the helper hides this lookup from callers
+def carry_simple_gold(  # colint: ignore[API-002] - each case is looked up separately
     originals: list[Case], variants: list[Case], seed: int, gold: dict[str, Simple]
 ) -> list[tuple[str, Simple]]:
     """(damaged intent text, Simple) for every intent of every variant whose gold can be carried

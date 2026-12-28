@@ -6,13 +6,16 @@ phrases compare more sharply. Accepted if the phrase cosine >= min_phrase; then 
 
 from __future__ import annotations
 
-from typing import ClassVar
+from typing import TYPE_CHECKING, ClassVar
 
 import numpy as np
 from numpy.typing import NDArray
 
 from ._core import Core, Matcher, Pick, StepInfo, parse_intent, run_gates
 from ._params import PHRASE
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 class Phrase(Matcher):
@@ -28,7 +31,7 @@ class Phrase(Matcher):
 
     def pick(self, intent: str) -> Pick:
         out = run_gates(self.core, intent, self._cands(intent), self.p, verb=True, obj=True)
-        out.ms = core_ms(self.core, intent)
+        out.ms = core_ms(self.core.embed_cost, intent)
 
         return out
 
@@ -46,8 +49,7 @@ def _phrase_similarities(core: Core, intent: str) -> NDArray[np.float32]:
     return sims
 
 
-# API-002: the helper hides this lookup from callers.
-def core_ms(core: Core, intent: str) -> float:  # colint: ignore[API-002]
+def core_ms(embed_cost: Callable[[list[str]], float], intent: str) -> float:
     phrase = parse_intent(intent).phrase or intent
 
-    return core.embed_cost([phrase])
+    return embed_cost([phrase])
