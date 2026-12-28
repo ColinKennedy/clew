@@ -149,7 +149,7 @@ def real(
         result["plan_ms"] = round((perf_counter() - t) * 1000, 4)
         if result["grade"] != "planned":
             if before != snapshot(ui, driver):
-                raise AssertionError
+                raise RuntimeError("The UI changed even though no plan was made.")
             return result
         actions: list[str] = []
         execute = driver.execute

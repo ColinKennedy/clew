@@ -187,11 +187,11 @@ def run(archive: Path, output: Path) -> None:
     models = {k: Display(feature, opts) for k, opts in VARIANTS.items()}
     steps = models["literal"].steps
     if len(steps) != 11:
-        raise AssertionError
+        raise ValueError(f"Expected 11 steps, got {len(steps)}.")
     rows: list[TransferRow] = []
     test = test_partition(archive)
     if len(test) != 2974:
-        raise AssertionError
+        raise ValueError(f"Expected 2974 test cases, got {len(test)}.")
     for case in test:
         predicted = {k: m.match(case["utt"]) for k, m in models.items()}
         expected = case["intent"]

@@ -143,7 +143,9 @@ class PlanForms:
                 if self.book:
                     plan = current.snapshot["plan"]
                     if not isinstance(plan, dict):
-                        raise AssertionError
+                        raise TypeError(
+                            f"The plan snapshot must be a dict, not {type(plan).__name__}."
+                        )
                     return self.book.command(
                         plan["id"],
                         plan["revision"],

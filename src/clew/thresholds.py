@@ -458,7 +458,7 @@ def _start_worker(lab: _Lab) -> None:
 
 def _score_in_worker(setup: _Setup) -> tuple[ThresholdRow, set[_Question]]:
     if _worker is None:
-        raise AssertionError
+        raise RuntimeError("The scoring worker was used before it was started.")
     lab, host = _worker
     with extract_context(lab.carrier):
         return lab.score(setup, host)
@@ -479,7 +479,7 @@ def _ask(
 ) -> None:
     """Ask in short parallel sessions. Each answer is saved at once, so a stopped run resumes."""
     if not (host.connect is not None and test.replies is not None):
-        raise AssertionError
+        raise RuntimeError("Asking questions needs a host connection and a replies file.")
     connect, path = host.connect, test.replies
     groups: dict[tuple[str, str], list[_Question]] = {}
     for question in sorted(questions, key=lambda q: q.key):

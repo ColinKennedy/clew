@@ -62,7 +62,9 @@ def measure(fixture: Fixture, mode: Matching, judge: LocalLLM) -> ProductionResu
     row["splits"] = after_split - splits
     row["judgments"] = after_decision - decisions
     if mode == "batched" and (row["splits"] or row["judgments"] != int(row["batch_called"])):
-        raise AssertionError
+        raise RuntimeError(
+            f"Unexpected batched calls: {row['splits']} splits, {row['judgments']} judgments."
+        )
     return row
 
 
@@ -143,7 +145,7 @@ def save_table(
                 for row in pair.values()
                 for k in ("group", "suite", "case", "request", "supported")
             )):
-                raise AssertionError
+                raise ValueError(f"The modes disagree about the inputs of case {case!r}.")
             values = [cast("Mapping[str, object]", pair[m])[key] for m in modes for key in metrics]
             writer.writerow(
                 [

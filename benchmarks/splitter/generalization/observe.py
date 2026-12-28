@@ -175,7 +175,7 @@ def verified_skip(
         ):
             return False
         if ui is None:  # colint: ignore[API-006] - narrows the type
-            raise AssertionError
+            raise RuntimeError("Verifying the shot list needs a UI.")
         shots = [shot.id for shot in ui.data.shots(project_id=project)]
         return bool(shots) and [row["key"] for row in ui.rows("shot_list")] == shots
     if selected.get("task") != TASK:

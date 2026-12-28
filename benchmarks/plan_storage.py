@@ -58,7 +58,7 @@ def measure(folder: Path, count: int, distinct: bool, mode: str="sqlite") -> dic
     start = perf_counter()
     session.start_plan(plan, auto_run=True)
     if session.state is None:
-        raise AssertionError
+        raise RuntimeError("Starting the plan left the session without any state.")
     while session.state.status == "active":
         session.advance()
     elapsed = perf_counter() - start
@@ -66,15 +66,15 @@ def measure(folder: Path, count: int, distinct: bool, mode: str="sqlite") -> dic
         return {"steps": count, "mode": mode, "run_ms": round(elapsed * 1000, 1)}
     saved = store.load(key)
     if saved is None:
-        raise AssertionError
+        raise RuntimeError("The finished plan was not saved.")
     start = perf_counter()
     tools = PlanTools(open_session())
     if record(tools.show_plan()["plan"])["status"] != "done":
-        raise AssertionError
+        raise RuntimeError("The reopened plan is not done.")
     reopened = perf_counter() - start
     reloaded = store.load(key)
     if not (reloaded is not None and reloaded.token == saved.token):
-        raise AssertionError
+        raise RuntimeError("Reopening the plan lost or changed its saved record.")
     if mode == "host":
         return {
             "steps": count,
@@ -90,7 +90,7 @@ def measure(folder: Path, count: int, distinct: bool, mode: str="sqlite") -> dic
         )
     events = saved.read()["events"]
     if not isinstance(events, list):
-        raise AssertionError
+        raise TypeError(f"Saved events must be a list, not {type(events).__name__}.")
     return {
         "steps": count,
         "distinct": distinct,
@@ -118,16 +118,18 @@ def revisions(folder: Path) -> None:
             result = tools.revise_plan([])
             elapsed = (perf_counter() - start) * 1000
             if record(result["plan"])["revision"] != revision:
-                raise AssertionError
+                raise RuntimeError(f"The plan did not reach revision {revision}.")
             if revision in (1, 10, 100):
                 saved = store.load(CHAT) if store else None
                 for _ in range(10):
                     if tools.show_plan()["plan"] != result["plan"]:
-                        raise AssertionError
+                        raise RuntimeError(
+                            "Showing the plan returned something other than the revised plan."
+                        )
                 if store:
                     loaded = store.load(CHAT)
                     if loaded is None or saved is None or loaded.token != saved.token:
-                        raise AssertionError
+                        raise RuntimeError("Showing the plan lost or changed its saved record.")
                 print(
                     json.dumps(
                         {

@@ -602,7 +602,7 @@ class SQLitePlanStore:
                     raise StaleConversation("Refresh the plan before saving.")
                 previous = _records.split(record.document)
         if previous is None:  # colint: ignore[API-006] - narrows the type
-            raise AssertionError
+            raise RuntimeError("There are no previous rows to compare the plan against.")
         changes: dict[Row, bytes | None] = {
             row: data for row, data in rows.items() if previous.get(row) != data
         }

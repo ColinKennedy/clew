@@ -296,7 +296,7 @@ def _revision_result(
         return result
     issues = result["issues"]
     if not isinstance(issues, list):
-        raise AssertionError
+        raise TypeError(f"The result's issues must be a list, not {type(issues).__name__}.")
     issues.insert(0, issue)
     result.update(revision_status="needs_guidance", revision_applied=feedback.reason is None)
     return result
@@ -663,7 +663,7 @@ class PlanTools:
                 occurrences = list(source.steps)
             else:
                 if not (session.state and session._plan):
-                    raise AssertionError
+                    raise RuntimeError("There is no active plan to update.")
                 source = session._plan
                 occurrences = [item.planned for item in session.state.steps]
             plan["id"] = source.plan_id

@@ -12,7 +12,7 @@ def g(
     key: str, verb: str, obj: str = "", value: str = "", ids: tuple[str, ...] | list[str] = ()
 ) -> None:
     if key in HOLDOUT_GOLD:
-        raise AssertionError(key)
+        raise ValueError(f"Duplicate holdout gold label for {key!r}.")
     HOLDOUT_GOLD[key] = Simple(verb, obj, value, tuple(ids))
 
 

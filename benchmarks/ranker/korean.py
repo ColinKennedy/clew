@@ -248,7 +248,7 @@ def meaning(index: SearchIndex, column: int, strip_ending: bool) -> dict[str, in
         texts = [ENDING.sub("", row[column]) if strip_ending else row[column] for row in rows]
         vectors = index.embed_queries(texts)
         if vectors is None:
-            raise AssertionError
+            raise RuntimeError("The search index returned no vectors for the Korean texts.")
         scores = index.meaning_scores(vectors)[:, steps]
         found = [index.docs[steps[i]].step_ids[0] for i in scores.argmax(axis=1)]
         return [

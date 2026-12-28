@@ -895,7 +895,7 @@ def _check(
                 )
             else:
                 if entry.action_target is None:
-                    raise AssertionError
+                    raise RuntimeError(f"Step {text.id!r} has 'action' but no action target.")
                 out.error(
                     lp, entry.action_target[1], f"step {text.id!r} has 'action' but no When line"
                 )
@@ -908,7 +908,9 @@ def _check(
                 )
             else:
                 if entry.explanation_target is None:
-                    raise AssertionError
+                    raise RuntimeError(
+                        f"Step {text.id!r} has 'explanation' but no explanation target."
+                    )
                 out.error(
                     lp,
                     entry.explanation_target[1],
