@@ -24,6 +24,11 @@ Type every Python function, including fixtures, nested helpers, tests, benchmark
 examples and scripts. Annotate test inputs and use `-> None` even on a test
 without parameters. Keep the repository-wide check enabled for new files.
 
+Run `uv run --locked colint .` for [colint](https://github.com/ColinKennedy/colint/tree/master/docs/rules),
+which checks Python conventions that Ruff does not. `[tool.colint.lint]` in `pyproject.toml` lists
+the enabled rules. Fix a finding when you can. To keep the code as it is, use the comment described
+on that rule's page and give the reason.
+
 Give every test, including benchmark tests and parametrized cases, a descriptive
 name and a one-line docstring explaining what behavior it protects and why.
 Describe the expected outcome in terms a reader can understand without reading

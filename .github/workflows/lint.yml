@@ -19,6 +19,8 @@ jobs:
         run: uv run --locked pytest --disable-plugin-autoload -q tests/test_test_docstrings.py
       - name: Ruff
         run: uv run --locked ruff check .
+      - name: Colint
+        run: uv run --locked colint .
       - name: MCP tool and argument descriptions
         run: uv run --locked --extra mcp pytest --disable-plugin-autoload -q tests/test_mcp_descriptions.py
       - name: Type checking
