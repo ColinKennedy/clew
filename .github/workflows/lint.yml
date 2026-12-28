@@ -30,6 +30,15 @@ jobs:
         run: uv run --locked ruff check .
       - name: Colint
         run: uv run --locked colint .
+      - name: Function splitting (wanna-split)
+        # wanna-split exits 0 when it has findings, so any report fails the step.
+        run: |
+          report="$(uv run --locked wanna-split .)" || exit
+          if [ -n "$report" ]; then
+            echo "$report"
+            echo "::error::Run 'uv run --locked wanna-split .' and split or suppress each finding."
+            exit 1
+          fi
       - name: MCP tool and argument descriptions
         run: uv run --locked --extra mcp pytest --disable-plugin-autoload -q tests/test_mcp_descriptions.py
       - name: Type checking

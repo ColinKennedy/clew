@@ -428,6 +428,7 @@ dev = [
     { name = "tree-sitter" },
     { name = "tree-sitter-qmljs" },
     { name = "types-pyyaml" },
+    { name = "wanna-split" },
 ]
 test = [
     { name = "pytest" },
@@ -471,6 +472,7 @@ dev = [
     { name = "tree-sitter", specifier = ">=0.25" },
     { name = "tree-sitter-qmljs", specifier = ">=0.3.1" },
     { name = "types-pyyaml", specifier = ">=6.0.12.20261217" },
+    { name = "wanna-split", specifier = "~=0.1.1" },
 ]
 test = [{ name = "pytest", specifier = ">=9.2.0" }]
 
@@ -3146,6 +3148,19 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/2c/8f/89bff6f7703a2663a234374ee3ae9ec6b99815cb4cfbec2b9f78f781b749/uvicorn-0.58.0.tar.gz", hash = "sha256:fa388b2da85283ab6fe2d656cff2c5e067c510b10db907ef71b5903deca4c62f", size = 119380, upload-time = "2026-12-16T10:15:27.532Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/0c/91/6f86d2781c752382f77f9b7f1dbbbaafd5172e9cc7b36a9804f99a0d9007/uvicorn-0.58.0-py3-none-any.whl", hash = "sha256:438461e63406d4d7688c70cfe5b83ac9bbb3dae0554e653fe4d154c64665603e", size = 89603, upload-time = "2026-12-16T10:15:26.102Z" },
+]
+
+[[package]]
+name = "wanna-split"
+version = "0.1.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/df/b3/b35b2cd5530360d7fd64e3cc2d742e6ab97731b0a0f07bb71da64a0f3d17/wanna_split-0.1.1.tar.gz", hash = "sha256:00ac4d5d1b7e13654e818d612a98a0cb093613aaef6a359024c24457bac53398", size = 277602, upload-time = "2026-12-28T07:28:27.975Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/0e/fb/dfd604d17e52d2ae7266f5a1b2f84c6d3eabf60ba981c06c0803460326cc/wanna_split-0.1.1-py3-none-macosx_10_12_x86_64.whl", hash = "sha256:0f9c3c34783759228ce15598eef953478b70b605a44c45a178008983477bbe4d", size = 2652257, upload-time = "2026-12-28T07:28:20.218Z" },
+    { url = "https://files.pythonhosted.org/packages/25/1b/1c6ff3599e8e420a48800d75367f9bb84393a1f98869db276a32b2f351b5/wanna_split-0.1.1-py3-none-macosx_11_0_arm64.whl", hash = "sha256:d629d6412fe304661691e23c43336245ae9ef0d40c53caef10c7e4594fec6afc", size = 2541679, upload-time = "2026-12-28T07:28:21.891Z" },
+    { url = "https://files.pythonhosted.org/packages/6e/36/512d4a5610abfa0cec7fe3a660d13614db892fd1562fe7f0f411e062c44c/wanna_split-0.1.1-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:4accd42319fe88e8e6743d625719b762cd646c679ae10bf2877e1a7c5e3bbd63", size = 2575061, upload-time = "2026-12-28T07:28:23.637Z" },
+    { url = "https://files.pythonhosted.org/packages/2c/79/6b44c01adf375236ce116d727b4904f8e93826d152cd6e51f71a15faf10b/wanna_split-0.1.1-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:7731923eca9f2b0146d1f8f315a8ac2494258c485b6835cb2613a48d2f4745c9", size = 2741101, upload-time = "2026-12-28T07:28:24.998Z" },
+    { url = "https://files.pythonhosted.org/packages/31/37/13d807be22eb4c1b407a174e4ca0abc8dc2d35f7283cfc5a7fda6fa85cc1/wanna_split-0.1.1-py3-none-win_amd64.whl", hash = "sha256:b7830419d0592dc3d18f420c852e64958fba54ff40f23222c4b74809804a0818", size = 2670625, upload-time = "2026-12-28T07:28:26.558Z" },
 ]
 
 [[package]]
