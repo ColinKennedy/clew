@@ -185,6 +185,7 @@ def _run_step(step: Step, driver: Driver, on_missing: MissingRequirementHook | N
 
 
 def replay(
+    extra: int,
     scenario: Scenario,
     driver: Driver,
     bindings: Mapping[str, object] | None = None,
