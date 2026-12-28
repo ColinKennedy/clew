@@ -41,11 +41,21 @@ def _inputs(library: Mapping[str, Scenario]) -> dict[str, dict[str, object]]:
     return inputs
 
 
-def changes(
-    before: Mapping[str, Scenario], after: Mapping[str, Scenario]
+def _field_changes(
+    left: Mapping[str, object], right: Mapping[str, object]
 ) -> dict[str, object]:
-    """Return only the changed fields, keyed by relative scenario path."""
-    old, new = _inputs(before), _inputs(after)
+    """Return the before and after values of each field that differs."""
+    return {
+        field: {"before": left.get(field), "after": right.get(field)}
+        for field in left.keys() | right.keys()
+        if left.get(field) != right.get(field)
+    }
+
+
+def _changed_entries(
+    old: Mapping[str, Mapping[str, object]], new: Mapping[str, Mapping[str, object]]
+) -> dict[str, object]:
+    """Mark each added or removed scenario and list the changed fields of the others."""
     result: dict[str, object] = {}
 
     for key in old.keys() | new.keys():
@@ -54,14 +64,16 @@ def changes(
 
             continue
 
-        left, right = old[key], new[key]
-        diff = {
-            field: {"before": left.get(field), "after": right.get(field)}
-            for field in left.keys() | right.keys()
-            if left.get(field) != right.get(field)
-        }
+        diff = _field_changes(old[key], new[key])
 
         if diff:
             result[key] = diff
 
     return result
+
+
+def changes(
+    before: Mapping[str, Scenario], after: Mapping[str, Scenario]
+) -> dict[str, object]:
+    """Return only the changed fields, keyed by relative scenario path."""
+    return _changed_entries(_inputs(before), _inputs(after))

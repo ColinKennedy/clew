@@ -99,8 +99,8 @@ def test_a_different_surface_can_still_provide_the_same_result() -> None:
     assert not route_issues(plan)
 
 
-def test_false_pin_reasons_are_not_reported_as_actual_locks() -> None:
-    """Avoid attributing a refusal to a lock that does not apply."""
+def _pick_only_planner() -> Planner:
+    """Plan over a single step that opens one shot."""
     fixed = Step(
         "pick",
         action="Open shot sh0040",
@@ -113,6 +113,13 @@ def test_false_pin_reasons_are_not_reported_as_actual_locks() -> None:
         SearchIndex.build(library),
         RankingConfig(min_keyword=0, min_coverage=0, use_meaning=False),
     )
+
+    return search
+
+
+def test_false_pin_reasons_are_not_reported_as_actual_locks() -> None:
+    """Avoid attributing a refusal to a lock that does not apply."""
+    search = _pick_only_planner()
     state = replace(START, pins=frozenset({Pin(Target("shot_list"))}))
     matching = ["open shot sh0040"]
     assert "blocked_by_pin" == route_issues(search.plan(matching, state))[0]["code"]
@@ -122,6 +129,7 @@ def test_false_pin_reasons_are_not_reported_as_actual_locks() -> None:
         search.plan(matching, state, ran=["only/pick"]),
         search.plan(matching, state, rejections=[Rejection("only/pick")]),
     ):
+        # wanna-split: ignore[WS204]  # these assertions are the test
         assert ["GAP"] == plan.path
         assert "pin" not in (plan.handoff or {})
         assert route_issues(plan)[0]["code"] != "blocked_by_pin"
@@ -136,6 +144,7 @@ def test_phrase_handoff_identifies_only_the_conflicting_control(source: str) -> 
     plan = search.plan_request("open song Ab3 then play the preview", state)
     assert ["GAP"] == plan.path
     (issue,) = route_issues(plan)
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert {"target": "music/play", "scope": "all"} == issue["pin"]
     assert {"widget": "music", "element": "play", "source": source} == issue["target"]
     assert "music/play" == issue["ref"]

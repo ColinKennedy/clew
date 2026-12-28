@@ -194,6 +194,14 @@ def _scenario_dir(root: Path, layout: str) -> Path:
     return scenarios
 
 
+def _lint_messages(project: Path, layout: str) -> list[str]:
+    """Lint a scenario with this sidecar and return the printed diagnostics."""
+    report = lint(_scenario_dir(project, layout), root=project)
+    messages = [str(d) for d in report.diagnostics]
+
+    return messages
+
+
 def test_lint_checks_python_references_in_a_sidecar(project: Path) -> None:
     """Validate sidecar references against Python source."""
     layout = """\
@@ -206,8 +214,7 @@ steps:
     action: app.shots.ShotList/row
     explanation: app.shots.ShotList/nope
 """
-    report = lint(_scenario_dir(project, layout), root=project)
-    messages = [str(d) for d in report.diagnostics]
+    messages = _lint_messages(project, layout)
     assert 1 == len(messages), messages
     assert 'no element "nope"' in messages[0] and ":8:" in messages[0]
 

@@ -190,15 +190,7 @@ class ThresholdTest:
 
     @classmethod
     def load(cls, path: Path) -> ThresholdTest:
-        with span("clew.load.thresholds", clew_path=path.as_posix()):
-            data: object = yaml.safe_load(path.read_text(encoding="utf-8"))
-
-        known = set(cls.__dataclass_fields__)
-
-        if not isinstance(data, dict) or set(data) - known:
-            extra = sorted(map(str, set(data) - known)) if isinstance(data, dict) else "no mapping"
-
-            raise ValueError(f"{path}: unknown keys {extra}. Choose from {sorted(known)}")
+        data = cls._read_keys(path)
 
         root = path.resolve().parent
         cases = _strings(data, "cases", ())
@@ -253,6 +245,21 @@ class ThresholdTest:
             limits=cast(dict[str, float], limits),
         )
 
+    @classmethod
+    def _read_keys(cls, path: Path) -> dict[str, object]:
+        """Read the YAML file and refuse any key that is not a field."""
+        with span("clew.load.thresholds", clew_path=path.as_posix()):
+            data: object = yaml.safe_load(path.read_text(encoding="utf-8"))
+
+        known = set(cls.__dataclass_fields__)
+
+        if not isinstance(data, dict) or set(data) - known:
+            extra = sorted(map(str, set(data) - known)) if isinstance(data, dict) else "no mapping"
+
+            raise ValueError(f"{path}: unknown keys {extra}. Choose from {sorted(known)}")
+
+        return data
+
     def config(self, changes: Iterable[tuple[str, object]] = ()) -> RankingConfig:
         return RankingConfig().with_settings({**self.settings, **dict(changes)})
 
@@ -263,6 +270,15 @@ class ThresholdTest:
         if unknown := wanted - {"compare", "candidates", *self.sweeps}:
             raise ValueError(f"unknown part {sorted(unknown)}")
 
+        found = self._requested_setups(wanted)
+
+        for setup in found:
+            self.config(setup.changes)  # report a bad value before any work starts
+
+        return found
+
+    def _requested_setups(self, wanted: set[str]) -> list[_Setup]:
+        """List the starting setup, then the wanted parts (every part when none is named)."""
         first = _Setup("start", "start", self.models[0], next(iter(self.prompts)), self.matching[0])
         found = [first]
 
@@ -286,9 +302,6 @@ class ThresholdTest:
                             value=value, changes=((setting, value),))
                     for value in values
                 ]
-
-        for setup in found:
-            self.config(setup.changes)  # report a bad value before any work starts
 
         return found
 
@@ -534,14 +547,8 @@ def _read_replies(path: Path | None) -> dict[str, _Reply]:
         return {row["key"]: row for row in (cast(_Reply, json.loads(line)) for line in lines)}
 
 
-def _ask(
-    test: ThresholdTest, host: ThresholdHost, questions: set[_Question], sessions: int
-) -> None:
-    """Ask in short parallel sessions. Each answer is saved at once, so a stopped run resumes."""
-    if not (host.connect is not None and test.replies is not None):
-        raise RuntimeError("Asking questions needs a host connection and a replies file.")
-
-    connect, path = host.connect, test.replies
+def _session_batches(questions: set[_Question]) -> list[list[_Question]]:
+    """Split the questions into short sessions sharing a model and prompt, in shuffled order."""
     groups: dict[tuple[str, str], list[_Question]] = {}
 
     for question in sorted(questions, key=lambda q: q.key):
@@ -552,6 +559,19 @@ def _ask(
         for group in groups.values() for i in range(0, len(group), _SESSION_QUESTIONS)
     ]
     random.Random(0).shuffle(batches)
+
+    return batches
+
+
+def _ask(
+    test: ThresholdTest, host: ThresholdHost, questions: set[_Question], sessions: int
+) -> None:
+    """Ask in short parallel sessions. Each answer is saved at once, so a stopped run resumes."""
+    if not (host.connect is not None and test.replies is not None):
+        raise RuntimeError("Asking questions needs a host connection and a replies file.")
+
+    connect, path = host.connect, test.replies
+    batches = _session_batches(questions)
     lock = threading.Lock()
     stop = threading.Event()
     carrier = trace_carrier()
@@ -772,12 +792,18 @@ def _example_vectors(
     return vectors
 
 
-def _problems(test: ThresholdTest, start: ThresholdRow) -> list[str]:
+def _request_total(start: ThresholdRow) -> int:
+    """Count the tuning and holdout requests, which must not be zero."""
     total = start["tuning"]["requests"] + start["holdout"]["requests"]
 
     if not total:
         raise ValueError("there are no requests to test")
 
+    return total
+
+
+def _limit_problems(test: ThresholdTest, start: ThresholdRow, total: int) -> list[str]:
+    """Describe planning errors and each configured limit that the starting setup misses."""
     right = (start["tuning"]["right"] + start["holdout"]["right"]) / total
     wrong = (start["tuning"]["wrong"] + start["holdout"]["wrong"]) / total
     problems = []
@@ -792,6 +818,10 @@ def _problems(test: ThresholdTest, start: ThresholdRow) -> list[str]:
         problems.append(f"wrong {wrong:.1%} is above max_wrong {test.limits['max_wrong']:.1%}")
 
     return problems
+
+
+def _problems(test: ThresholdTest, start: ThresholdRow) -> list[str]:
+    return _limit_problems(test, start, _request_total(start))
 
 
 def _markdown(report: ThresholdReport) -> str:

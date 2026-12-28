@@ -45,6 +45,7 @@ def test_the_same_process_works_without_any_demo_vocabulary() -> None:
         ("read", "read chapter <number>"),
     ]
     (result,) = infer(pairs, {"read"})
+    # wanna-split: ignore[WS204]  # the assertions are the point of the test
     assert "narrate chapter <number>" == result.result
     assert not infer([*pairs, ("export", result.result)], {"read"})
     assert not infer([*pairs, ("export", pairs[1][1])], {"read"})
@@ -101,7 +102,12 @@ def test_lookup_reads_the_current_project_every_time() -> None:
     """Resolve records against the currently selected project on each lookup."""
     app = catalog()
 
-    for project in ("A", "B", "A"):
+    # wanna-split: ignore[WS204]  # the assertions are the point of the test
+    for project in (
+        "A",
+        "B",
+        "A",
+    ):
         found = resolve(app, {"project": project}, "shot", "sh0080")
         assert found is not None
         assert found.identifier == project + "_sh0080"
@@ -147,13 +153,15 @@ def test_changed_action_or_destination_stops(text: str) -> None:
 def test_dont_use_generated_examples_as_training_data() -> None:
     """Exclude generated phrases from the examples used to infer more phrases."""
     original, review = sources()
+    # wanna-split: ignore[WS204]  # the assertions are the point of the test
     assert set(review) <= set(author.suggestions(original))
     assert ("submit-review", "schedule a review job") not in review
     assert not match("Log a review note about red", frozenset()).goals
+    # wanna-split: ignore[WS204]  # the assertions are the point of the test
     assert "red" == match("Log a review note about red", {REVIEW}).goals[0].body
-    assert (
-        "Do NOT trim this, then move real quick"
-    ) == match('Log a note "Do NOT trim this, then move real quick"').goals[0].body
+    assert ("Do NOT trim this, then move real quick") == match(
+        'Log a note "Do NOT trim this, then move real quick"'
+    ).goals[0].body
     assert "the sky real quick" == match("Log a note about the sky real quick").goals[0].body
 
 
@@ -163,6 +171,7 @@ def test_question_needs_a_readable_result_and_the_correct_value() -> None:
     assert ("read-status", "approved") == question_index(library)["is this take approved"]
     library.steps["read"].action = "approve"
     assert not question_index(library)
+    # wanna-split: ignore[WS204]  # the assertions are the point of the test
     assert "approved" == match("Is this take approved?", {ASK}).question
     assert "" == match("Is this take approved?", set()).question
     assert "approved" == match("Is this version approved?", {ASK}).question
@@ -171,6 +180,7 @@ def test_question_needs_a_readable_result_and_the_correct_value() -> None:
 def test_a_record_is_not_an_extra_demo_prerequisite() -> None:
     """Avoid requiring unrelated demo records before performing the action."""
     a = match("Jump into sh0080 real quick", {IDS, VOCAB, TRIM})
+    # wanna-split: ignore[WS204]  # the assertions are the point of the test
     assert "A_sh0080" == a.records[0].identifier
     assert len(a.goals) == 1 and not a.goals[0].specific
     assert not match("Jump into sh0080 real quick", {VOCAB, TRIM}).goals
@@ -178,12 +188,15 @@ def test_a_record_is_not_an_extra_demo_prerequisite() -> None:
 
 def test_separate_changes_really_are_optional() -> None:
     """Allow independent changes without requiring every optional change."""
+    # wanna-split: ignore[WS204]  # the assertions are the point of the test
     assert not match("Show the review result", set()).goals
     assert "check-review" == match("Show the review result", {COMBINE}).goals[0].name
     assert not match("Roll the selected version", set()).goals
+    # wanna-split: ignore[WS204]  # the assertions are the point of the test
     assert "play-preview" == match("Roll the selected version", {VOCAB}).goals[0].name
     assert not match("Play this version real quick", set()).goals
     assert "play-preview" == match("Play this version real quick", {TRIM}).goals[0].name
+    # wanna-split: ignore[WS204]  # the assertions are the point of the test
     assert "Play this version at noon" == pad_trim("Play this version at noon")
     assert "Play the selected version" == pad_trim("Play the selected version, thanks")
     assert "Play It" == pad_trim("When you have a moment, Play It")

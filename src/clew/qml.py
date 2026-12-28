@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING
 from clew.schemes import SchemeDiagnostic, element_name, parse_reference, split_scheme
 
 if TYPE_CHECKING:
-    from tree_sitter import Node
+    from tree_sitter import Node, Parser
 
 __all__ = ["QmlDiagnostic", "QmlScheme"]
 
@@ -288,9 +288,7 @@ class QmlScheme:
         nodes = [n for n in (loaded.root.named() if loaded.root else ()) if n.name == widget]
 
         if not nodes:
-            widgets = sorted({str(n.name) for n in (loaded.root.named() if loaded.root else ())})
-            hint = difflib.get_close_matches(widget, widgets, n=1)
-            tip = f' (did you mean "{hint[0]}"?)' if hint else ""
+            tip = _widget_hint(loaded, widget)
 
             return [
                 SchemeDiagnostic(
@@ -469,14 +467,7 @@ class QmlScheme:
         return loaded
 
     def _parse(self, path: Path, source: bytes) -> _File:
-        try:
-            # NOTE: needs the optional `qtpy` extra, so only the code that uses it imports it.
-            import tree_sitter_qmljs
-            from tree_sitter import Language, Parser
-        except ImportError as exc:
-            raise ImportError("the qml: scheme needs clewkit[qtpy] (tree-sitter-qmljs)") from exc
-
-        parser = Parser(Language(tree_sitter_qmljs.language()))
+        parser = _qml_parser()
         tree = parser.parse(source)
         errors: list[tuple[int, int, str]] = []
         _find_errors(tree.root_node, errors)
@@ -493,6 +484,29 @@ class QmlScheme:
                 root = _build(child, source)
 
         return _File(path, root, imports_dirs, errors)
+
+
+def _widget_hint(loaded: _File, widget: str) -> str:
+    """Suggest the file's closest widget name, or nothing."""
+    widgets = sorted({str(n.name) for n in (loaded.root.named() if loaded.root else ())})
+    hint = difflib.get_close_matches(widget, widgets, n=1)
+    tip = f' (did you mean "{hint[0]}"?)' if hint else ""
+
+    return tip
+
+
+def _qml_parser() -> Parser:
+    """Build a tree-sitter QML parser, naming the missing extra if it cannot."""
+    try:
+        # NOTE: needs the optional `qtpy` extra, so only the code that uses it imports it.
+        import tree_sitter_qmljs
+        from tree_sitter import Language, Parser
+    except ImportError as exc:
+        raise ImportError("the qml: scheme needs clewkit[qtpy] (tree-sitter-qmljs)") from exc
+
+    parser = Parser(Language(tree_sitter_qmljs.language()))
+
+    return parser
 
 
 def _text(node: Node, source: bytes) -> str:

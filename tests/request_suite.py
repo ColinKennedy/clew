@@ -224,6 +224,7 @@ def check_refusal(planner: Planner, text: str, state: ObservedState) -> None:
 
 def assert_refusal(plan: Plan, text: str) -> None:
     withdrawn = text in WITHDRAWALS
+    # wanna-split: ignore[WS204]  # this is the assertion helper
     assert plan.cancelled == withdrawn, text
     assert plan.path == ([] if withdrawn else ["GAP"]), f"Proposed {plan.path} for {text!r}"
     assert not plan.bindings, f"Bound {plan.bindings} for {text!r}"

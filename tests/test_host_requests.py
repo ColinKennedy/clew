@@ -65,6 +65,7 @@ def app() -> Iterator[tuple[object, Planners]]:
         yield dataset, planners(FIXTURES / "scenarios", resolver)
 
 
+# wanna-split: ignore[WS201]  # one linear setup of the app; a helper would need untyped app objects
 def prepare(dataset: object, state: ObservedState) -> UI:
     DataService = host_module("data").DataService
     FakeClock = host_module("data").FakeClock
@@ -137,6 +138,7 @@ def check_effects(
 
 
 def check_screen(ui: UI, observed: ObservedState, state: ObservedState, *, replay: bool) -> None:
+    # wanna-split: ignore[WS204]  # this is the assertion helper
     assert observed.selection == state.selection
     assert observed.visible == state.visible
     assert state.facts <= observed.facts

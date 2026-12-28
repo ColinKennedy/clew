@@ -56,19 +56,24 @@ def _known_feature(name: str) -> bool:
     return name in _BUILT_INS or bool(re.fullmatch(r"x-[a-z0-9][a-z0-9-]*", name))
 
 
+def _check_feature_name(name: str, tag: str, example: bool) -> None:
+    """Refuse an empty, unknown or, on Examples, disallowed feature name in ``tag``."""
+    if not name:
+        raise ValueError(f"{tag!r} needs a non-empty list of feature names")
+
+    if example and name not in (Feature.TEST, Feature.AGENT):
+        raise ValueError(f"Examples visibility accepts only test and agent, got {name!r}")
+
+    if name != "all" and not _known_feature(name):
+        raise ValueError(f"unknown visibility feature {name!r} in {tag!r}")
+
+
 def parse_visibility_tag(tag: str, *, example: bool = False) -> Visibility:
     prefix, _, values = tag.partition(":")
     features = frozenset(values.split(","))
 
     for name in sorted(features):
-        if not name:
-            raise ValueError(f"{tag!r} needs a non-empty list of feature names")
-
-        if example and name not in (Feature.TEST, Feature.AGENT):
-            raise ValueError(f"Examples visibility accepts only test and agent, got {name!r}")
-
-        if name != "all" and not _known_feature(name):
-            raise ValueError(f"unknown visibility feature {name!r} in {tag!r}")
+        _check_feature_name(name, tag, example)
 
     return Visibility(features, only=prefix == "@only")
 

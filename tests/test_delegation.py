@@ -87,6 +87,7 @@ def test_one_choice_from_existing_examples(text: str) -> None:
     """Derive a single delegated choice from existing scenario examples."""
     phrases = index(PICK, READ)
     found = phrases.match(text + ", and show the title")
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert found and [m.ref for m in found] == ["library/pick", "library/title"]
     assert found[0].choice == "song" and not found[0].values
     assert found[1].choice is None
@@ -116,6 +117,7 @@ def test_qualifiers_are_not_dropped(text: str) -> None:
 
 def test_only_a_unique_selection_may_offer_a_choice() -> None:
     """Offer delegation only for an unambiguous selection."""
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert not index(PICK, replace(PICK, id="other")).match("pick a song")
     assert not index(PICK, text_slots=("song",)).match("pick a song")
     assert not index(replace(PICK, user_input=True)).match("pick a song")
@@ -243,6 +245,7 @@ def test_missing_invalid_or_wildcard_choice_asks_then_checks_reply(unavailable: 
     session.supply_gap_input("UNKNOWN")
     assert session.state.question and not driver.executed
     session.supply_gap_input("C")
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert session.state.to_dict()["status"] == PlanStatus.DONE.value
     assert "songs/row[C]" == str(driver.executed[0].action_target)
     assert 1 == len(filler.picks)
@@ -301,6 +304,7 @@ def test_its_means_the_record_chosen_by_this_request(followup: str) -> None:
     assert {"song": 0} == proposal.unbound
     assert proposal.plan.steps[1].intent == followup
     session.approve()
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert session.state and session.state.status is PlanStatus.DONE
     assert {"song": "B"} == session.state.steps[1].planned.guard
     assert "title" == session.state.steps[1].planned.answer
@@ -369,6 +373,7 @@ def test_examples_can_teach_a_selection_verb_across_scoped_record_types() -> Non
     assert not index(PICK).match("pick song R1")
     phrases = index(PICK, album)
     inferred = phrases.match("pick song R1")
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert inferred and inferred[0].values == {"song": "R1"}
     assert not phrases.match("pick R1")
     assert not phrases.match("pick song R1 later")
@@ -388,6 +393,7 @@ def test_exchange_of_a_subject_requires_same_context_and_never_changes_which_rec
     )
     phrases = index(base)
     inferred = phrases.match("show the title for this song")
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert inferred and inferred[0].phrase == "show the title for the current song"
     assert not phrases.match("show the title for the latest song")
     assert not phrases.match("show the artwork for this song")
@@ -427,6 +433,7 @@ def test_second_search_needs_both_evidence_and_rank_and_exact_lookup(
     assert ["library/pick", "library/title"] == result.path
     assert {"song": "B"} == result.bindings
     assert ["click song in the song list"] == queries
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert not reasoner.calls
     assert ["GAP"] == planner.plan_request("click song NONE in the song list", SCREEN).path
     assert not reasoner.calls
@@ -470,6 +477,7 @@ def test_two_pairs_may_reuse_a_name_for_the_same_operation() -> None:
     assert not index(replace(READ, phrases=examples[1:])).match(words)
     phrases = index(replace(READ, phrases=examples))
     inferred = phrases.match(words)
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert inferred and inferred[0].phrase == examples[-1]
     assert not phrases.match("check the title of the selected track")
     assert not phrases.match("check the title of the latest track by Jan")
@@ -527,7 +535,8 @@ def test_shorter_message_form_never_edits_a_suffix_inside_free_text() -> None:
     assert not phrases.match("write short note about ...", rank=ranked)
 
 
-def empty_session(driver: FakeDriver, filler: FakeGapFiller) -> Session:
+def _album_track_library() -> dict[str, Scenario]:
+    """Build a scenario that selects an album, then a song in it, then reads the title."""
     album = Step(
         "album",
         action="Select the album",
@@ -544,6 +553,12 @@ def empty_session(driver: FakeDriver, filler: FakeGapFiller) -> Session:
             examples=({"album": "EXAMPLE", "song": "NEVER"},),
         )
     }
+
+    return lib
+
+
+def empty_session(driver: FakeDriver, filler: FakeGapFiller) -> Session:
+    lib = _album_track_library()
 
     def check(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:
         if match.ref == "library/album":
@@ -608,6 +623,7 @@ def test_no_suggestion_asks_for_each_missing_value_once_and_checks_each_answer()
     session.supply_gap_input("C")
     assert not driver.executed and session.state.bindings == {"album": "A"}
     session.supply_gap_input("B")
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert session.state.status is PlanStatus.DONE
     assert 1 == len(filler.picks)
     assert ["album", "pick", "title"] == [s.id for s in driver.executed]
@@ -622,6 +638,7 @@ def test_plan_card_reports_only_the_record_needed_at_the_open_choice() -> None:
 
     def input_needed(slot: str) -> None:
         shown = tools.show_plan()
+        # wanna-split: ignore[WS204]  # these assertions are the test
         assert shown["pending_choice"] == slot
         assert records(shown["issues"])[0]["slot"] == slot
         assert "ambiguous_target" == records(shown["issues"])[0]["code"]
@@ -683,6 +700,7 @@ def test_review_can_name_a_child_before_a_parent_but_never_substitute_either() -
     session.bind({"song": "B"})
     assert not filler.picks and not driver.executed
     session.approve()
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert [("album", "select album")] == filler.picks
     assert session.state and session.state.status is PlanStatus.DONE
     assert {"album": "A", "song": "B"} == session.state.bindings
@@ -831,6 +849,7 @@ def test_revision_keeps_a_partly_typed_choice_after_a_detour(
     assert entered and entered.bindings == first
     driver.user(show=["news"])
     revised = session.revise([2], revised_intents=["pick a song"])
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert ["library/album", "library/pick"] == revised.plan.path
     assert revised.bindings == first and revised.unbound == entered.unbound
     assert "library/title" == revised.plan.rejections[0].ref
@@ -848,12 +867,22 @@ def test_revision_can_reference_the_original_selection_in_a_new_clause() -> None
     session = session_for(driver, filler)
     session.propose("pick a song")
     revised = session.revise([], revised_intents=["pick a song", "show its title"])
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert ["library/pick", "library/title"] == revised.plan.path
     assert {"song": 0} == revised.unbound
     assert not driver.executed and not filler.picks
     session.approve()
     assert session.state and session.state.status is PlanStatus.DONE
     assert {"song": "B"} == session.state.steps[1].planned.guard
+
+
+def _artist_session(artist: Step, driver: FakeDriver, filler: FakeGapFiller) -> Session:
+    """Plan over the pick, title and artist steps with verified phrase matching."""
+    library = {"library": Scenario("Songs", (PICK, READ, artist), start=SCREEN.visible)}
+    planner = Planner(library, SearchIndex.build(library), resolve_phrase=resolve)
+    session = Session(planner, PlanTracker(driver, library=planner.lib), filler)
+
+    return session
 
 
 def test_rejecting_a_completed_reference_keeps_the_verified_choice_after_a_detour() -> None:
@@ -867,9 +896,7 @@ def test_rejecting_a_completed_reference_keeps_the_verified_choice_after_a_detou
     )
     driver = FakeDriver(SCREEN)
     filler = Chooser(driver)
-    library = {"library": Scenario("Songs", (PICK, READ, artist), start=SCREEN.visible)}
-    planner = Planner(library, SearchIndex.build(library), resolve_phrase=resolve)
-    session = Session(planner, PlanTracker(driver, library=planner.lib), filler)
+    session = _artist_session(artist, driver, filler)
     session.propose("pick a song and show its title")
     session.approve()
     assert session.state and session.state.status is PlanStatus.DONE
@@ -877,6 +904,7 @@ def test_rejecting_a_completed_reference_keeps_the_verified_choice_after_a_detou
 
     draft = session.revise([1], revised_intents=["pick a song", "show its artist"])
 
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert ["library/pick", "library/artist"] == draft.plan.path
     assert {0} == draft.done
     assert {"song": "B"} == draft.plan.steps[1].guard
@@ -885,6 +913,7 @@ def test_rejecting_a_completed_reference_keeps_the_verified_choice_after_a_detou
     assert session.state.to_dict()["status"] == PlanStatus.PAUSED.value
     driver.state = replace(driver.state, selection={"album": "A", "song": "B"})
     session.turn(Turn.RESUME)
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert session.state.status is PlanStatus.DONE
     assert ["pick", "title", "artist"] == [step.id for step in driver.executed]
     assert 1 == len(filler.picks)

@@ -22,7 +22,7 @@ from pathlib import Path
 from clew.handoff import PlanningBusy
 from clew.lint import Catalog
 from clew.model import Fact, ObservedState
-from clew.recording import Draft, Recorder
+from clew.recording import Draft, Preview, Recorder
 from clew.telemetry import span, state_change
 from clew.vocabulary import Vocabulary
 from clew.writer import scenario_filename
@@ -193,10 +193,7 @@ class AuthoringTools:
         if name is not None:  # colint: ignore[API-006] - "" is not None
             draft = draft.rename(name)
 
-        preview = draft.preview(self.vocabulary, self.catalog)
-
-        if not preview.ok:
-            raise ToolFailure("not saved: " + "; ".join(preview.problems))
+        preview = self._saveable_preview(draft)
 
         if self.sink is None:
             raise ToolFailure("this host did not provide a place to save scenarios")
@@ -204,6 +201,15 @@ class AuthoringTools:
         location = self.sink(draft.name, preview.feature, preview.layout)
 
         return {"saved": True, "location": location, "preview": preview.to_json()}
+
+    def _saveable_preview(self, draft: Draft) -> Preview:
+        """Render ``draft`` and raise if it has problems that block saving."""
+        preview = draft.preview(self.vocabulary, self.catalog)
+
+        if not preview.ok:
+            raise ToolFailure("not saved: " + "; ".join(preview.problems))
+
+        return preview
 
     # -- plumbing ---------------------------------------------------------------------------------
     def _draft(self, draft_id: str) -> Draft:
@@ -367,6 +373,7 @@ def _state_to_json(state: ObservedState) -> dict[str, object]:
 
 
 def _strings(data: Mapping[str, object], key: str) -> list[str]:
+    # wanna-split: ignore[WS201]  # this function is already that helper
     value = data.get(key, [])
 
     if not isinstance(value, list | tuple | set | frozenset):
@@ -376,6 +383,7 @@ def _strings(data: Mapping[str, object], key: str) -> list[str]:
 
 
 def _mapping(data: Mapping[str, object], key: str) -> dict[str, str]:
+    # wanna-split: ignore[WS201]  # this function is already that helper
     value = data.get(key, {})
 
     if not isinstance(value, Mapping):

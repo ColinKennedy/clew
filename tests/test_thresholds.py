@@ -145,9 +145,11 @@ def test_command_needs_no_ai_and_checks_limits(
     out = tmp_path / "out"
     assert 0 == main(["thresholds", str(test), "--output", str(out)])
     rows = json.loads((out / "thresholds.json").read_text(encoding="utf-8"))
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert ["start", "compare", "candidate", "sweep", "sweep"] == [row["kind"] for row in rows]
     assert {"min_keyword": 1000, "weights.meaning": 0} == rows[2]["changes"]
     assert rows[0]["tuning"]["right"] == rows[0]["holdout"]["right"] == 1
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert [True, False] == [row["shipped"] for row in rows[3:]]
     # A setting that accepts nothing refuses correctly but misses the real request.
     assert rows[2]["tuning"]["missed"] == rows[2]["holdout"]["right"] == 1

@@ -85,6 +85,22 @@ def auc(pos: Sequence[float], neg: Sequence[float]) -> float:
     )
 
 
+def _choose_pairs(intents: Sequence[Intent]) -> list[tuple[str, list[str], str]]:
+    """Pick the pairs the default model leaves open because the verb does not match."""
+    core = Core()
+    m = Flex(core)
+    out: list[tuple[str, list[str], str]] = []
+
+    # wanna-split: ignore[WS201]  # the helper is already just this selection
+    for text, acc, _name, step, parsed in open_pairs(m, intents, any_verb=True):
+        if verb_score(core, parsed.verb, step, m.p["verb_template"]) >= 1.0:
+            continue
+
+        out.append((text, list(acc), step.ref))
+
+    return out
+
+
 def fixed_pairs(path: str, intents: Sequence[Intent]) -> list[tuple[str, tuple[str, ...], str]]:
     """(intent, accept, step ref) pairs chosen once with the default model, so every model
     scores the same pairs:
@@ -92,15 +108,7 @@ def fixed_pairs(path: str, intents: Sequence[Intent]) -> list[tuple[str, tuple[s
     if os.path.exists(path):
         return [(t, tuple(a), r) for t, a, r in json.load(open(path))]
 
-    core = Core()
-    m = Flex(core)
-    out = []
-
-    for text, acc, _name, step, parsed in open_pairs(m, intents, any_verb=True):
-        if verb_score(core, parsed.verb, step, m.p["verb_template"]) >= 1.0:
-            continue
-
-        out.append((text, list(acc), step.ref))
+    out = _choose_pairs(intents)
 
     with open(path, "w") as stream:
         json.dump(out, stream)
@@ -145,6 +153,21 @@ def masked(text: str) -> str:
     return " ".join(w for w, _ in toks if not _ID_LIKE.fullmatch(w)).strip()
 
 
+def _step_sentences(step: StepInfo) -> list[str]:
+    """List the step's sentences, id and scenario-qualified id as plain phrases."""
+    scen, sid = step.ref.split("/", 1)
+    out: list[str] = []
+
+    for sent in (step.action, step.look):
+        if sent:
+            out.append(" ".join(_strip_slots(re.sub(r"^the user\s+", "", sent)).split()))
+
+    out.append(sid.replace("-", " ").replace("_", " "))
+    out.append(f"{scen.replace('_', ' ')}: {sid.replace('-', ' ')}")
+
+    return out
+
+
 def phrasings(core: Core, step: StepInfo) -> list[str]:
     """What the step says about itself: its sentences, its id, its scenario, "verb + own object"
     per verb."""
@@ -152,15 +175,7 @@ def phrasings(core: Core, step: StepInfo) -> list[str]:
     got = cache.get(step.ref)
 
     if got is None:
-        scen, sid = step.ref.split("/", 1)
-        out = []
-
-        for sent in (step.action, step.look):
-            if sent:
-                out.append(" ".join(_strip_slots(re.sub(r"^the user\s+", "", sent)).split()))
-
-        out.append(sid.replace("-", " ").replace("_", " "))
-        out.append(f"{scen.replace('_', ' ')}: {sid.replace('-', ' ')}")
+        out = _step_sentences(step)
         got = cache[step.ref] = [o for o in dict.fromkeys(out) if o]
 
     return got
@@ -319,18 +334,13 @@ def auc_report(
 # ------------------------------------------------------------------------------ end-to-end rows
 
 
-def memory_pool(core: Core, matcher: Flex, mode: str) -> list[Memory]:
-    """(group, masked phrasing, verb, step) from the gold of the dev cases: what users would
-    have confirmed.
-
-    mode "all": every supported gold intent (an upper bound); "ask": only those the plain
-    matcher asks about and
-    asks right (what a confirmation actually yields). The group is the original case id (typo
-    variants share it).
-    """
+def _confirmed_phrasings(core: Core, mode: str) -> list[Memory]:
+    """Collect the masked phrasing, verb and step of each gold intent that `mode` accepts."""
     base = Flex(core)
-    out, seen = [], set()
+    out: list[Memory] = []
+    seen: set[tuple[str, str]] = set()
 
+    # wanna-split: ignore[WS201]  # the helper is already just this collection loop
     for name in pipeline.SET_NAMES:
         for c in pipeline.load_set(name):
             grp = c.id.split("~")[0]
@@ -358,6 +368,39 @@ def memory_pool(core: Core, matcher: Flex, mode: str) -> list[Memory]:
                 out += [(grp, masked(f), parse_intent(f).verb, st) for st in steps]
 
     return out
+
+
+def memory_pool(core: Core, matcher: Flex, mode: str) -> list[Memory]:
+    """(group, masked phrasing, verb, step) from the gold of the dev cases: what users would
+    have confirmed.
+
+    mode "all": every supported gold intent (an upper bound); "ask": only those the plain
+    matcher asks about and
+    asks right (what a confirmation actually yields). The group is the original case id (typo
+    variants share it).
+    """
+    out = _confirmed_phrasings(core, mode)
+
+    return out
+
+
+def _print_failures(name: str, scores: Sequence[pipeline.CaseScore]) -> None:
+    """Print each distinct failing intent of the outcomes in `FAIL`, then the extra intents."""
+    seen = set()
+
+    for sc in scores:
+        for k, o in enumerate(sc.outcomes):
+            if o in FAIL and (sc.case.intents[k], o) not in seen:
+                seen.add((sc.case.intents[k], o))
+                i = sc.out.intents[min(k, len(sc.out.intents) - 1)]
+                print(
+                    f"    [{name}] {o}: {i.fixed!r} verb={parse_intent(i.fixed).verb!r} -> "
+                    f"{sc.answers[k]} "
+                    f"gold={[a.split('/')[1] for a in sc.case.accept[k]] or 'REFUSE'}"
+                )
+
+        for e in sc.extras:
+            print(f"    [{name}] EXTRA {e.fixed!r} -> {e.step}")
 
 
 def run_config(
@@ -394,21 +437,7 @@ def run_config(
         res[name] = pipeline.summarize(scores)
 
         if FAIL:
-            seen = set()
-
-            for sc in scores:
-                for k, o in enumerate(sc.outcomes):
-                    if o in FAIL and (sc.case.intents[k], o) not in seen:
-                        seen.add((sc.case.intents[k], o))
-                        i = sc.out.intents[min(k, len(sc.out.intents) - 1)]
-                        print(
-                            f"    [{name}] {o}: {i.fixed!r} verb={parse_intent(i.fixed).verb!r} -> "
-                            f"{sc.answers[k]} "
-                            f"gold={[a.split('/')[1] for a in sc.case.accept[k]] or 'REFUSE'}"
-                        )
-
-                for e in sc.extras:
-                    print(f"    [{name}] EXTRA {e.fixed!r} -> {e.step}")
+            _print_failures(name, scores)
 
     if not quiet:
         print_row(label, res)
@@ -416,7 +445,8 @@ def run_config(
     return res
 
 
-def print_row(label: str, res: dict[str, Summary]) -> None:
+def _summary_cells(res: dict[str, Summary]) -> list[str]:
+    """Format one result cell per case set."""
     cells = []
 
     for name, sm in res.items():
@@ -428,10 +458,17 @@ def print_row(label: str, res: dict[str, Summary]) -> None:
             f"p50 {sm['p50_ms']:.0f}"
         )
 
+    return cells
+
+
+def print_row(label: str, res: dict[str, Summary]) -> None:
+    cells = _summary_cells(res)
+
     print(f"{label:28s} | " + " | ".join(cells), flush=True)
 
 
-def main() -> None:
+def _parse_args() -> argparse.Namespace:
+    """Read the command line."""
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", choices=["auc", "run"])
     ap.add_argument("--cfg", action="append", default=[], help="name:json overrides")
@@ -447,33 +484,44 @@ def main() -> None:
     )
     ap.add_argument("--seeds", type=int, default=1)
     ap.add_argument("--sets", nargs="+", default=list(pipeline.SET_NAMES))
-    args = ap.parse_args()
+
+    return ap.parse_args()
+
+
+def _run_configs(args: argparse.Namespace, core: Core) -> None:
+    """Run every `--cfg` override, once per pool fraction and seed."""
+    for spec in args.cfg or ["base:{}"]:
+        name, _, js = spec.partition(":")
+        cfg = json.loads(js or "{}")
+        pool = memory_pool(core, Flex(core), args.pool) if args.pool else None
+
+        if pool is not None:
+            print(f"pool {args.pool}: {len(pool)} confirmed (phrasing, step) pairs")
+
+        for frac in args.fracs if pool is not None else [1.0]:
+            for seed in range(args.seeds if pool is not None and frac < 1.0 else 1):
+                tag = f"{name}" + (
+                    f" pool={args.pool} f={frac} s={seed}" if pool is not None else ""
+                )
+                run_config(
+                    core,
+                    cfg,
+                    f"{args.model or 'bge-small'} {tag}",
+                    pool=pool,
+                    frac=frac,
+                    seed=seed,
+                    sets=args.sets,
+                )
+
+
+def main() -> None:
+    args = _parse_args()
+
     FAIL.update(args.fail)
     core = Core(model=args.model)
 
     if args.cmd == "run":
-        for spec in args.cfg or ["base:{}"]:
-            name, _, js = spec.partition(":")
-            cfg = json.loads(js or "{}")
-            pool = memory_pool(core, Flex(core), args.pool) if args.pool else None
-
-            if pool is not None:
-                print(f"pool {args.pool}: {len(pool)} confirmed (phrasing, step) pairs")
-
-            for frac in args.fracs if pool is not None else [1.0]:
-                for seed in range(args.seeds if pool is not None and frac < 1.0 else 1):
-                    tag = f"{name}" + (
-                        f" pool={args.pool} f={frac} s={seed}" if pool is not None else ""
-                    )
-                    run_config(
-                        core,
-                        cfg,
-                        f"{args.model or 'bge-small'} {tag}",
-                        pool=pool,
-                        frac=frac,
-                        seed=seed,
-                        sets=args.sets,
-                    )
+        _run_configs(args, core)
 
         return
 

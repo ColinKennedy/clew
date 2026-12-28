@@ -114,6 +114,7 @@ def outcome(request: str, **settings: Unpack[Settings]) -> tuple[list[str], bool
 
 def test_a_close_request_runs_and_a_less_certain_one_asks() -> None:
     """Distinguish confident execution from a match requiring confirmation."""
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert (["approve"], False) == outcome("이 샷 바로 승인해줘")
     assert (["approve"], True) == outcome("이 샷 바로 승인해줘", near_run=0.99)
     assert (["approve"], True) == outcome("이 샷 바로 승인해줘", near_run_lead=0.99)

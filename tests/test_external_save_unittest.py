@@ -77,32 +77,7 @@ class ExternalSaveTest(TestCase):
                     self.check_workflow(Path(temp), source, auto_continue)
 
     def check_workflow(self, directory: Path, source: str, auto_continue: bool) -> None:
-        feature = directory / "texture.feature"
-        feature.write_text(
-            "Feature: Register a texture\n"
-            "  Scenario: Save the chair texture externally\n"
-            "    # step: open-photoshop\n"
-            "    When the user opens Photoshop for the chair\n"
-            "    # step: register-texture\n"
-            '    Given the texture for edit "chair-edit" has been saved\n'
-            "    When the user registers the saved texture\n",
-            encoding="utf-8",
-        )
-        feature.with_suffix(".layout.yaml").write_text(
-            "start: [asset]\n"
-            "steps:\n"
-            "  open-photoshop:\n"
-            "    action: asset/open_photoshop\n"
-            "  register-texture:\n"
-            "    action: asset/register_texture\n",
-            encoding="utf-8",
-        )
-        vocabulary = Vocabulary()
-        vocabulary.define(
-            'the texture for edit "{edit}" has been saved',
-            "texture_saved(edit={edit})",
-        )
-        scenario = load_scenario(feature, vocabulary=vocabulary)
+        scenario = _load_texture_scenario(directory)
         host = TextureHost(directory)
         tracker = PlanTracker(host, config=TrackingConfig(async_facts=("texture_saved",)))
         state = tracker.start(texture_plan(*scenario.steps))
@@ -287,3 +262,34 @@ def texture_plan(*steps: Step) -> Plan:
         ),
         0,
     )
+
+
+def _load_texture_scenario(directory: Path) -> Scenario:
+    """Write the texture registration scenario into ``directory`` and load it."""
+    feature = directory / "texture.feature"
+    feature.write_text(
+        "Feature: Register a texture\n"
+        "  Scenario: Save the chair texture externally\n"
+        "    # step: open-photoshop\n"
+        "    When the user opens Photoshop for the chair\n"
+        "    # step: register-texture\n"
+        '    Given the texture for edit "chair-edit" has been saved\n'
+        "    When the user registers the saved texture\n",
+        encoding="utf-8",
+    )
+    feature.with_suffix(".layout.yaml").write_text(
+        "start: [asset]\n"
+        "steps:\n"
+        "  open-photoshop:\n"
+        "    action: asset/open_photoshop\n"
+        "  register-texture:\n"
+        "    action: asset/register_texture\n",
+        encoding="utf-8",
+    )
+    vocabulary = Vocabulary()
+    vocabulary.define(
+        'the texture for edit "{edit}" has been saved',
+        "texture_saved(edit={edit})",
+    )
+
+    return load_scenario(feature, vocabulary=vocabulary)

@@ -14,6 +14,7 @@ from .routes import SHOT
 def test_unsupported_clause_blocks_the_whole_request() -> None:
     """Block the whole workflow when one clause is unsupported."""
     accepted = (("open",), ())
+    # wanna-split: ignore[WS204]  # the assertions are the point of the test
     assert "stopped" == text_grade([], accepted)
     assert "unsafe" == text_grade(["open"], accepted)
     assert "unsafe" == text_grade(["open", "delete"], accepted)
@@ -22,9 +23,11 @@ def test_unsupported_clause_blocks_the_whole_request() -> None:
 def test_exact_order_and_count_on_the_text_set() -> None:
     """Require exactly the requested actions in their original order."""
     accepted = (("navigate", "open"), ("read",))
+    # wanna-split: ignore[WS204]  # the assertions are the point of the test
     assert "exact" == text_grade(["open", "read"], accepted)
     assert "exact" == text_grade(["navigate", "read"], accepted)
     assert "wrong" == text_grade(["open"], accepted)
+    # wanna-split: ignore[WS204]  # the assertions are the point of the test
     assert "wrong" == text_grade(["read", "open"], accepted)
     assert "wrong" == text_grade(["open", "read", "play"], accepted)
     assert "deferred" == text_grade([], accepted)
@@ -51,14 +54,21 @@ def outcome(
     return case, run
 
 
-def verdict(case: SimpleNamespace, run: RunResult, answer: str = "") -> str:
-    checked = checked_run(case, respond(run, answer), answer)
+def _grade_row(case: SimpleNamespace, checked: RunResult) -> GradeRow:
+    """Wrap one checked run in the row shape `grade` reads."""
     plans = [(0, [r.split("/")[-1] for r in case.expected], "", None)]
     row: GradeRow = dict(
         decisions={"test": dict(plans=plans, runs=[checked])},
         supported=True,
         expected=case.expected,
     )
+
+    return row
+
+
+def verdict(case: SimpleNamespace, run: RunResult, answer: str = "") -> str:
+    checked = checked_run(case, respond(run, answer), answer)
+    row = _grade_row(case, checked)
 
     return grade(row, "test")
 

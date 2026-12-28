@@ -28,6 +28,7 @@ class Recorder:
 
 
 def make(classifier: Recorder | None = None) -> Session:
+    # wanna-split: ignore[WS201]  # this is already the factory
     library = {"example": Scenario("example", (Step("open", action="Open it"),))}
     driver = SimpleNamespace(observe=ObservedState)
     session = Session(

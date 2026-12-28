@@ -170,6 +170,7 @@ class PythonScheme:
         if origin is None:
             return None
 
+        # wanna-split: ignore[WS213]  # two lines that split one dotted name
         full = f"{origin}.{tail}" if tail else origin
         mod_name, _, cls_name = full.rpartition(".")
         other = self._module(mod_name)
@@ -201,6 +202,14 @@ class PythonScheme:
         except OSError:
             return None
 
+        module = self._parse_module(path, text)
+
+        self._modules[path] = module
+
+        return module
+
+    def _parse_module(self, path: Path, text: str) -> _Module:
+        """Index a module's classes and imports, or keep its syntax error."""
         module = _Module(path, None)
 
         try:
@@ -223,8 +232,6 @@ class PythonScheme:
                     for alias in statement.names:
                         local = alias.asname or alias.name.split(".")[0]
                         module.imports[local] = alias.name if alias.asname else local
-
-        self._modules[path] = module
 
         return module
 
@@ -251,7 +258,8 @@ class PythonScheme:
         return SchemeDiagnostic(path, None, None, "error", message)
 
 
-def _class_attributes(node: ast.ClassDef) -> set[str]:
+def _assigned_names(node: ast.ClassDef) -> set[str]:
+    """Return the plain names assigned directly in a class body."""
     names: set[str] = set()
 
     for statement in node.body:
@@ -262,7 +270,11 @@ def _class_attributes(node: ast.ClassDef) -> set[str]:
         elif isinstance(statement, ast.AnnAssign) and isinstance(statement.target, ast.Name):
             names.add(statement.target.id)
 
-    return {name for name in names if not name.startswith("_")}
+    return names
+
+
+def _class_attributes(node: ast.ClassDef) -> set[str]:
+    return {name for name in _assigned_names(node) if not name.startswith("_")}
 
 
 def _dotted(node: ast.expr) -> str | None:

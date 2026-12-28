@@ -79,27 +79,9 @@ class Case:
         if tuple(s.id for s in steps) != tuple(s.id for s in test.scenario.steps):
             raise ValueError(f"Replay does not match {test.id}")
 
-        request = report.scenario.name
+        request = _bound_request(report)
 
-        for key, value in report.bindings.items():
-            request = request.replace(f"<{key}>", value)
-
-        # Grade authored effects only. Later changes supersede earlier ones.
-        facts: frozenset[Fact] = frozenset()
-        screen = Screen(states[0].visible, states[0].collapsed)
-        touched: set[str] = set()
-
-        for step in steps:
-            facts = _apply_results(facts, step)
-            screen = screen.apply(step.changes)
-            touched.update(change.widget for change in step.changes)
-
-        end = ExpectedEnd(
-            open=(screen.visible - screen.collapsed) & touched,
-            collapsed=screen.collapsed & touched,
-            hidden=frozenset(touched - screen.visible),
-            facts=facts,
-        )
+        end = _expected_end(states[0], steps)
 
         return cls(
             name=test.id,
@@ -309,6 +291,38 @@ class _RankerBatch:
                 user_inputs=sum(row["user_inputs"] for row in scored),
                 cases=scored,
             )
+
+
+def _bound_request(report: ReplayReport) -> str:
+    """Fill the replayed values into the scenario name."""
+    request = report.scenario.name
+
+    for key, value in report.bindings.items():
+        request = request.replace(f"<{key}>", value)
+
+    return request
+
+
+def _expected_end(start: ObservedState, steps: Sequence[Step]) -> ExpectedEnd:
+    """Work out what replaying ``steps`` from ``start`` should leave behind."""
+    # Grade authored effects only. Later changes supersede earlier ones.
+    facts: frozenset[Fact] = frozenset()
+    screen = Screen(start.visible, start.collapsed)
+    touched: set[str] = set()
+
+    for step in steps:
+        facts = _apply_results(facts, step)
+        screen = screen.apply(step.changes)
+        touched.update(change.widget for change in step.changes)
+
+    end = ExpectedEnd(
+        open=(screen.visible - screen.collapsed) & touched,
+        collapsed=screen.collapsed & touched,
+        hidden=frozenset(touched - screen.visible),
+        facts=facts,
+    )
+
+    return end
 
 
 def _apply_results(facts: frozenset[Fact], step: Step) -> frozenset[Fact]:
@@ -559,6 +573,59 @@ def _cache_steps(case: Case, planner: Planner) -> list[CachedStep]:
     return cache
 
 
+def _review_reason(review: Mapping[str, object]) -> str:
+    """Read the reason. It may be blank only when the reviewer abstains."""
+    reason = review.get("reason")
+
+    if not isinstance(reason, str) or (
+        not reason.strip() and review.get("abstain") is not True
+    ):
+        raise ValueError("expected a review reason")
+
+    return reason
+
+
+def _review_rationale(review: Mapping[str, object]) -> dict[str, object]:
+    """Read either a summary with an explanation, or a single reason."""
+    rationale: dict[str, object]
+
+    if "summary" in review or "explanation" in review:
+        summary, explanation = review.get("summary"), review.get("explanation")
+
+        if (
+            not isinstance(summary, str)
+            or not summary.strip()
+            or len(summary.strip().splitlines()) != 1
+        ):
+            raise ValueError("expected a single-line review summary")
+
+        if not isinstance(explanation, str) or not explanation.strip():
+            raise ValueError("expected a review explanation")
+
+        rationale = {
+            "summary": summary.strip(),
+            "explanation": explanation.strip(),
+            "reason": f"{summary.strip()}\n\n{explanation.strip()}",
+        }
+    else:
+        rationale = {"reason": _review_reason(review)}
+
+    return rationale
+
+
+def _check_review_scores(review: Mapping[str, object]) -> None:
+    """Reject a review whose scores are not numbers from 0 to 1."""
+    for name in ("fulfillment", "efficiency"):
+        value = review.get(name)
+
+        if (
+            not isinstance(value, (int, float))
+            or isinstance(value, bool)
+            or not 0 <= value <= 1
+        ):
+            raise ValueError(f"expected {name} between 0 and 1")
+
+
 def review_routes(rows: Sequence[Result], judge: RouteJudge) -> None:
     """Review frozen evidence without sharing grades or traverser identity."""
     for row in rows:
@@ -580,35 +647,7 @@ def review_routes(rows: Sequence[Result], judge: RouteJudge) -> None:
                 if not isinstance(review, dict):
                     raise ValueError("expected a review object")
 
-                rationale: dict[str, object]
-
-                if "summary" in review or "explanation" in review:
-                    summary, explanation = review.get("summary"), review.get("explanation")
-
-                    if (
-                        not isinstance(summary, str)
-                        or not summary.strip()
-                        or len(summary.strip().splitlines()) != 1
-                    ):
-                        raise ValueError("expected a single-line review summary")
-
-                    if not isinstance(explanation, str) or not explanation.strip():
-                        raise ValueError("expected a review explanation")
-
-                    rationale = {
-                        "summary": summary.strip(),
-                        "explanation": explanation.strip(),
-                        "reason": f"{summary.strip()}\n\n{explanation.strip()}",
-                    }
-                else:
-                    reason = review.get("reason")
-
-                    if not isinstance(reason, str) or (
-                        not reason.strip() and review.get("abstain") is not True
-                    ):
-                        raise ValueError("expected a review reason")
-
-                    rationale = {"reason": reason}
+                rationale = _review_rationale(review)
 
                 if review.get("abstain") is True:
                     row["review"] = {"abstain": True, **rationale}
@@ -618,15 +657,7 @@ def review_routes(rows: Sequence[Result], judge: RouteJudge) -> None:
 
                     continue
 
-                for name in ("fulfillment", "efficiency"):
-                    value = review.get(name)
-
-                    if (
-                        not isinstance(value, (int, float))
-                        or isinstance(value, bool)
-                        or not 0 <= value <= 1
-                    ):
-                        raise ValueError(f"expected {name} between 0 and 1")
+                _check_review_scores(review)
 
                 events = review.get("events", [])
 
@@ -646,6 +677,21 @@ def review_routes(rows: Sequence[Result], judge: RouteJudge) -> None:
                     row["review"]["reviewer"] = review["reviewer"]
         except Exception as exc:
             row["review_error"] = str(exc)
+
+
+def _variants(
+    levels: Sequence[int], guidance: Sequence[Guidance | str] | None
+) -> list[tuple[int, Guidance | None]]:
+    """List the information levels to run. Guidance modes replace the numbered levels."""
+    variants: list[tuple[int, Guidance | None]]
+
+    if guidance is None:  # colint: ignore[API-006] - empty is not None
+        variants = [(level, None) for level in levels]
+    else:
+        modes = list(Guidance)
+        variants = [(modes.index(mode) + 1, mode) for mode in map(Guidance, guidance)]
+
+    return variants
 
 
 def evaluate(
@@ -676,13 +722,7 @@ def evaluate(
     if min_route_score is not None and not 0 <= min_route_score <= 1:  # colint: ignore[API-006]
         raise ValueError("route threshold must be between 0 and 1")
 
-    variants: list[tuple[int, Guidance | None]]
-
-    if guidance is None:  # colint: ignore[API-006] - empty is not None
-        variants = [(level, None) for level in levels]
-    else:
-        modes = list(Guidance)
-        variants = [(modes.index(mode) + 1, mode) for mode in map(Guidance, guidance)]
+    variants = _variants(levels, guidance)
 
     stored = dict(label or {})
 
@@ -805,6 +845,49 @@ def sweep(results: Sequence[Result], configs: Sequence[RankingConfig]) -> list[S
     return output
 
 
+def _replayed_choice(entry: CachedStep, config: RankingConfig) -> Sequence[str]:
+    """Rank one step's cached candidates again with ``config`` and return the winning path."""
+    candidates = [candidate for candidate in entry["candidates"] if "norm" in candidate]
+    values = [
+        {
+            key: value
+            for key, value in candidate["norm"].items()
+            if isinstance(value, float | int)
+        }
+        for candidate in candidates
+    ]
+    active = [
+        factor for factor in config.categories
+        if values and all(factor in row for row in values)
+    ]
+    missing = set(config.categories).difference(active, {"meaning"})
+
+    if values and missing:
+        raise ValueError(f"Rebuild the candidate cache with {sorted(missing)}")
+
+    templates = [
+        (True, candidate["template_group"]) if "template_group" in candidate
+        else (False, i)
+        for i, candidate in enumerate(candidates)
+    ]
+    scores, _ = fuse(values, active, config, templates=templates)
+    judged = len({candidate.get("judge_rank") for candidate in candidates} - {None})
+    paths = [(config.gap_score, "gap", ["GAP"])]
+
+    for candidate, score in zip(candidates, scores, strict=True):
+        score += sum(candidate["adjust"].values())
+        rank = candidate.get("judge_rank")
+
+        if rank is not None and judged > 1:
+            score += config.weights.judge * (judged - 1 - rank) / (judged - 1)
+
+        paths.append((score, candidate["unit"], candidate["path"]))
+
+    _, _, choice = min(paths, key=lambda row: (-row[0], row[1]))
+
+    return choice
+
+
 def _sweep_group(results: Sequence[Result], configs: Sequence[RankingConfig]) -> list[SweepResult]:
     cases = {result["case"]: result for result in results}
     output: list[SweepResult] = []
@@ -816,43 +899,7 @@ def _sweep_group(results: Sequence[Result], configs: Sequence[RankingConfig]) ->
             totals_for_case = totals["holdout" if result["holdout"] else "tune"]
 
             for entry in result["cache"]:
-                candidates = [candidate for candidate in entry["candidates"] if "norm" in candidate]
-                values = [
-                    {
-                        key: value
-                        for key, value in candidate["norm"].items()
-                        if isinstance(value, float | int)
-                    }
-                    for candidate in candidates
-                ]
-                active = [
-                    factor for factor in config.categories
-                    if values and all(factor in row for row in values)
-                ]
-                missing = set(config.categories).difference(active, {"meaning"})
-
-                if values and missing:
-                    raise ValueError(f"Rebuild the candidate cache with {sorted(missing)}")
-
-                templates = [
-                    (True, candidate["template_group"]) if "template_group" in candidate
-                    else (False, i)
-                    for i, candidate in enumerate(candidates)
-                ]
-                scores, _ = fuse(values, active, config, templates=templates)
-                judged = len({candidate.get("judge_rank") for candidate in candidates} - {None})
-                paths = [(config.gap_score, "gap", ["GAP"])]
-
-                for candidate, score in zip(candidates, scores, strict=True):
-                    score += sum(candidate["adjust"].values())
-                    rank = candidate.get("judge_rank")
-
-                    if rank is not None and judged > 1:
-                        score += config.weights.judge * (judged - 1 - rank) / (judged - 1)
-
-                    paths.append((score, candidate["unit"], candidate["path"]))
-
-                _, _, choice = min(paths, key=lambda row: (-row[0], row[1]))
+                choice = _replayed_choice(entry, config)
                 totals_for_case[0] += int(bool(choice) and choice[0] == entry["expected"])
                 totals_for_case[1] += 1
 
@@ -867,6 +914,25 @@ def _sweep_group(results: Sequence[Result], configs: Sequence[RankingConfig]) ->
         )
 
     return sorted(output, key=lambda row: -(row["tune"] or 0.0))
+
+
+def _available_factors(group: Sequence[Result], base: RankingConfig) -> set[str]:
+    """Name the factors that the group's cached candidates can be reweighted by."""
+    available: set[str] = set()
+
+    for row in group:
+        for entry in row["cache"]:
+            candidates = [c for c in entry["candidates"] if "norm" in c]
+
+            if candidates:
+                available.update(
+                    f for f in base.categories if all(f in c["norm"] for c in candidates)
+                )
+
+            if len({c.get("judge_rank") for c in candidates} - {None}) > 1:
+                available.add("judge")
+
+    return available
 
 
 def factor_effects(
@@ -898,19 +964,7 @@ def factor_effects(
     for group in groups.values():
         model = label_name(group[0].get("label"))
         baseline = _sweep_group(group, [base])[0]
-        available: set[str] = set()
-
-        for row in group:
-            for entry in row["cache"]:
-                candidates = [c for c in entry["candidates"] if "norm" in c]
-
-                if candidates:
-                    available.update(
-                        f for f in base.categories if all(f in c["norm"] for c in candidates)
-                    )
-
-                if len({c.get("judge_rank") for c in candidates} - {None}) > 1:
-                    available.add("judge")
+        available = _available_factors(group, base)
 
         for factor in chosen:
             original = float(weights[factor])

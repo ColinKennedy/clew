@@ -59,6 +59,7 @@ def test_artifact_stores_embeddings(artifact: Path) -> None:
     """Retain semantic vectors in the saved search artifact."""
     index = SearchIndex.load(artifact, model_cache_dir=CACHE)
     assert (artifact / "embeddings.npy").exists()
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert index.model_name == DEFAULT_MODEL
     assert 384 == record(index.manifest["model"])["dim"]
     assert index.embeddings is not None and index.embeddings.shape == (len(index.docs), 384)

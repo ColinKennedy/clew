@@ -200,6 +200,19 @@ class LayoutNotes:
         )
 
     def to_dict(self) -> LayoutNotesData:
+        panels = self._panel_data()
+
+        return {
+            "panels": panels,
+            "visible": sorted(self.screen.visible) if self.screen else None,
+            "collapsed": sorted(self.screen.collapsed) if self.screen else [],
+            "placed": dict(self.placed),
+            "applied": sorted(self.applied),
+            "automated": self.automated,
+        }
+
+    def _panel_data(self) -> dict[str, _PanelData]:
+        """Describe each noted panel, leaving out unset fields."""
         panels: dict[str, _PanelData] = {}
 
         for widget, note in sorted(self.panels.items()):
@@ -211,14 +224,7 @@ class LayoutNotes:
             if note.moved:
                 panels[widget]["moved"] = True
 
-        return {
-            "panels": panels,
-            "visible": sorted(self.screen.visible) if self.screen else None,
-            "collapsed": sorted(self.screen.collapsed) if self.screen else [],
-            "placed": dict(self.placed),
-            "applied": sorted(self.applied),
-            "automated": self.automated,
-        }
+        return panels
 
     @classmethod
     def from_dict(cls, data: LayoutNotesData) -> LayoutNotes:
@@ -267,6 +273,16 @@ def _render(layouts: Mapping[str, StepLayout]) -> str:
     return _HEADER + yaml.safe_dump(document, sort_keys=False, allow_unicode=True)
 
 
+def _steps_mapping(document: dict[object, object]) -> dict[object, object]:
+    """Return the document's ``steps``, which may be empty or absent."""
+    steps = document.get("steps") or {}
+
+    if not isinstance(steps, dict):
+        raise ValueError("steps must be a mapping")
+
+    return steps
+
+
 def _parse(document: object) -> dict[str, StepLayout]:
     if document is None:
         return {}
@@ -277,21 +293,14 @@ def _parse(document: object) -> dict[str, StepLayout]:
     if document.get("__version__") != _VERSION:
         raise ValueError(f"unsupported version {document.get('__version__')!r}")
 
-    steps = document.get("steps") or {}
-
-    if not isinstance(steps, dict):
-        raise ValueError("steps must be a mapping")
+    steps = _steps_mapping(document)
 
     return {str(ref): _parse_step(str(ref), body) for ref, body in steps.items()}
 
 
-def _parse_step(ref: str, body: object) -> StepLayout:
-    if not isinstance(body, dict) or not isinstance(body.get("saved_for"), str):
-        raise ValueError(f"{ref}: saved_for is missing")
-
-    if unknown := body.keys() - {"saved_for", *_KINDS}:
-        raise ValueError(f"{ref}: unknown keys {sorted(map(str, unknown))}")
-
+# wanna-split: ignore[WS201]  # the loop is this helper's job
+def _parse_changes(ref: str, body: dict[object, object]) -> list[WidgetChange]:
+    """Read the panel changes that step ``ref`` lists, by kind."""
     changes: list[WidgetChange] = []
 
     for name, kind in _KINDS.items():
@@ -307,6 +316,19 @@ def _parse_step(ref: str, body: object) -> StepLayout:
                 raise ValueError(f"{ref}: {widget} accepts only next_to")
 
             changes.append(WidgetChange(kind, str(widget), str(hint["next_to"]) if hint else None))
+
+    return changes
+
+
+def _parse_step(ref: str, body: object) -> StepLayout:
+    if not isinstance(body, dict) or not isinstance(body.get("saved_for"), str):
+        raise ValueError(f"{ref}: saved_for is missing")
+
+    if unknown := body.keys() - {"saved_for", *_KINDS}:
+        raise ValueError(f"{ref}: unknown keys {sorted(map(str, unknown))}")
+
+    # wanna-split: ignore[WS201]  # parse, then refuse duplicates; already short
+    changes = _parse_changes(ref, body)
 
     if len({c.widget for c in changes}) != len(changes):
         raise ValueError(f"{ref}: a panel is listed twice")

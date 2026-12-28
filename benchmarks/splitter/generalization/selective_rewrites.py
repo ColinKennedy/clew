@@ -42,17 +42,22 @@ class SharedReplies:
         return self.replies[key]
 
 
-def main() -> None:
+def _parse_args() -> argparse.Namespace:
+    """Read the command line."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--url", required=True)
     parser.add_argument("--model", required=True)
     parser.add_argument("--trials", action="store_true", help="Hybrid and the new experiments")
     parser.add_argument("--screens", action="store_true", help="Plan the 433 saved requests")
-    args = parser.parse_args()
-    cache = SharedReplies(OpenAICompatBackend(base_url=args.url, model=args.model))
-    model = LocalLLM(cache)
+
+    return parser.parse_args()
+
+
+def _build_planners(args: argparse.Namespace, model: LocalLLM) -> dict[str, Planner]:
+    """Create the planners to compare, all sharing one library, index and model."""
     library = load_library(SCENARIOS)
+    # wanna-split: ignore[WS201]  # the helper is already this construction
     index = SearchIndex.build(library)
     resolve = ResolvePhrase(DataService())
     variants = (
@@ -75,6 +80,16 @@ def main() -> None:
         )
         for name, cls in variants.items()
     }
+
+    return planners
+
+
+def main() -> None:
+    args = _parse_args()
+
+    cache = SharedReplies(OpenAICompatBackend(base_url=args.url, model=args.model))
+    model = LocalLLM(cache)
+    planners = _build_planners(args, model)
     inputs: list[tuple[str, str, dict[str, str], tuple[tuple[str, ...], ...] | None]]
 
     if args.screens:

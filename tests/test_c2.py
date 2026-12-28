@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from clew.replay import ReplayReport
 
 import pytest
 from benchmarks.host_fixture import HOST_ROOT
@@ -115,6 +119,7 @@ def test_unbound_slots_error_lists_them(open_shot: Scenario) -> None:
 # --------------------------------------------------------------------------- replay
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_replay_open_shot_end_to_end(open_shot: Scenario) -> None:
     """Replay the entire shot-opening scenario against the simulated UI."""
     driver = start_driver(open_shot, LOGGED_IN)
@@ -135,6 +140,7 @@ def test_replay_open_shot_end_to_end(open_shot: Scenario) -> None:
     assert "pick-version" in text
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_requirement_missing_stops_by_default(open_shot: Scenario) -> None:
     """Stop at an unmet requirement before dispatching the action."""
     driver = start_driver(open_shot)  # not logged in
@@ -151,11 +157,18 @@ def test_requirement_missing_stops_by_default(open_shot: Scenario) -> None:
     assert "missing logged_in()" in text and "not run" in text
 
 
+def _replay_without_selection(scenario: Scenario) -> ReplayReport:
+    """Replay `scenario` against a driver that never reports a selection."""
+    state = ObservedState(visible=scenario.start, facts=frozenset({LOGGED_IN}))
+    driver = LazyDriver(state, withheld={"selected"})
+
+    return replay(scenario, driver, REAL)
+
+
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_result_not_reached(open_shot: Scenario) -> None:
     """Report when a step runs without producing its promised result."""
-    state = ObservedState(visible=open_shot.start, facts=frozenset({LOGGED_IN}))
-    driver = LazyDriver(state, withheld={"selected"})
-    report = replay(open_shot, driver, REAL)
+    report = _replay_without_selection(open_shot)
 
     (first,) = report.outcomes
     assert first.status is StepStatus.RESULT_NOT_REACHED
@@ -163,6 +176,7 @@ def test_result_not_reached(open_shot: Scenario) -> None:
     assert "not reached selected(project=ORBIT)" in str(report)
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_continue_policy_reports_every_step(open_shot: Scenario) -> None:
     """Preserve per-step diagnostics when replay continues after a failure."""
     state = ObservedState(visible=open_shot.start, facts=frozenset({LOGGED_IN}))

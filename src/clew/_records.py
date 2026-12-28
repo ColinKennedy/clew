@@ -27,6 +27,21 @@ def split(document: str) -> dict[Record, bytes]:
     return partition(data)
 
 
+def _plan_template(  # type: ignore[explicit-any]
+    revision: dict[str, Any], proposal: dict[str, Any]
+) -> tuple[dict[str, Any], Any]:
+    """Find a revision's plan fields, and its paused tracker if the plan was denied."""
+    source = proposal.get("plan") or revision.get("running") or {}
+    denied = (revision.get("denied") or {}).get("entries", [])
+
+    if not source and denied:
+        template, progress = denied[-1][1]
+
+        return template["fields"], progress["tracker"]
+
+    return source.get("fields", {}), None
+
+
 # Nested tracker, template and host payloads each have their own JSON schema.
 def partition(checkpoint: dict[str, Any]) -> dict[Record, bytes]:  # type: ignore[explicit-any]
     """Copy only containers that are modified while separating the rows."""
@@ -62,15 +77,7 @@ def partition(checkpoint: dict[str, Any]) -> dict[Record, bytes]:  # type: ignor
             proposal = proposal.copy()
             revision["proposal"] = dict(revision["proposal"], fields=proposal)
 
-        source = proposal.get("plan") or revision.get("running") or {}
-        plan = source.get("fields", {})
-        denied = (revision.get("denied") or {}).get("entries", [])
-        paused = None
-
-        if not source and denied:
-            template, progress = denied[-1][1]
-            plan = template["fields"]
-            paused = progress["tracker"]
+        plan, paused = _plan_template(revision, proposal)
 
         planned = plan.get("steps", [])
         tracked = (state or paused or {}).get("steps", [])
@@ -180,6 +187,17 @@ def partition(checkpoint: dict[str, Any]) -> dict[Record, bytes]:  # type: ignor
     return rows
 
 
+# wanna-split: ignore[WS202] # the whole body is the check
+def _step_definition(rows: dict[Record, bytes], ref: str) -> object:
+    """Load one step definition, rejecting it if it no longer matches its digest."""
+    raw = rows["plan_steps", ref]
+
+    if sha256(raw).hexdigest() != ref:
+        raise ValueError("Changed step definition.")
+
+    return json.loads(raw)
+
+
 def join(rows: dict[Record, bytes]) -> str:
     document = rows["plans", "current"]
     data = json.loads(document)
@@ -208,18 +226,9 @@ def join(rows: dict[Record, bytes]) -> str:
         for label, template in (("run", revision["running"]), ("proposal", proposal.get("plan"))):
             if template:
                 fields = json.loads(rows["plan_revisions", "template:" + label + name])
+
                 refs = json.loads(rows["plan_revisions", label + name])
-                definitions = []
-
-                for ref in refs:
-                    raw = rows["plan_steps", ref]
-
-                    if sha256(raw).hexdigest() != ref:
-                        raise ValueError("Changed step definition.")
-
-                    definitions.append(json.loads(raw))
-
-                fields["steps"] = definitions
+                fields["steps"] = [_step_definition(rows, ref) for ref in refs]
                 template["fields"] = fields
 
         if revision.get("state"):

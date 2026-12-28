@@ -15,7 +15,7 @@ from pathlib import Path
 import yaml
 
 from clew.loader import LAYOUT_SUFFIX, SCENARIO_SCHEMA_VERSION
-from clew.model import Fact, Scenario, WidgetChange, WidgetChangeKind
+from clew.model import Fact, Scenario, Step, WidgetChange, WidgetChangeKind
 from clew.telemetry import span, state_change
 from clew.visibility import Visibility
 from clew.vocabulary import Vocabulary, default_vocabulary
@@ -78,9 +78,8 @@ def _schema(scenario: Scenario) -> str:
     return "1.0.0"
 
 
-def render_feature(scenario: Scenario, vocab: Vocabulary | None = None) -> str:
-    """The ``.feature`` text. Raises :class:`WriteError` if it can't be expressed."""
-    vocab = vocab if vocab is not None else default_vocabulary()
+def _naming_problems(scenario: Scenario) -> list[str]:
+    """Check the scenario name and that the step ids are usable and unique."""
     problems: list[str] = []
 
     if "\n" in scenario.name or not scenario.name.strip():
@@ -94,6 +93,14 @@ def render_feature(scenario: Scenario, vocab: Vocabulary | None = None) -> str:
 
     if len(set(ids)) != len(ids):
         problems.append("step ids must be unique")
+
+    return problems
+
+
+def render_feature(scenario: Scenario, vocab: Vocabulary | None = None) -> str:
+    """The ``.feature`` text. Raises :class:`WriteError` if it can't be expressed."""
+    vocab = vocab if vocab is not None else default_vocabulary()
+    problems = _naming_problems(scenario)
 
     outline = bool(scenario.examples)
     tag = scenario.visibility.to_tag()
@@ -198,36 +205,36 @@ def _show_value(changes: list[WidgetChange]) -> object:
     return [c.widget for c in changes]
 
 
-def render_layout(scenario: Scenario, feature_name: str) -> str:
-    """The ``.layout.yaml`` text for ``scenario`` (its feature file is called ``feature_name``)."""
-    steps: dict[str, dict[str, object]] = {}
+def _layout_body(step: Step) -> dict[str, object]:
+    """Return one step's layout entry: who performs it, its targets and widget changes."""
+    body: dict[str, object] = {}
 
-    for step in scenario.steps:
-        body: dict[str, object] = {}
+    if step.user_input:
+        body["perform"] = "user"
+    elif step.wait_for_result:
+        body["perform"] = "wait"
 
-        if step.user_input:
-            body["perform"] = "user"
-        elif step.wait_for_result:
-            body["perform"] = "wait"
+    if step.action_target is not None:
+        body["action"] = str(step.action_target)
 
-        if step.action_target is not None:
-            body["action"] = str(step.action_target)
+    if step.explanation_target is not None:
+        body["explanation"] = str(step.explanation_target)
 
-        if step.explanation_target is not None:
-            body["explanation"] = str(step.explanation_target)
+    for kind in WidgetChangeKind:
+        changes = [c for c in step.changes if c.kind is kind]
 
-        for kind in WidgetChangeKind:
-            changes = [c for c in step.changes if c.kind is kind]
+        if changes:
+            body[kind.value] = (
+                _show_value(changes)
+                if kind is WidgetChangeKind.SHOW
+                else [c.widget for c in changes]
+            )
 
-            if changes:
-                body[kind.value] = (
-                    _show_value(changes)
-                    if kind is WidgetChangeKind.SHOW
-                    else [c.widget for c in changes]
-                )
+    return body
 
-        steps[step.id] = body
 
+def _layout_document(scenario: Scenario, feature_name: str) -> dict[str, object]:
+    """Build the whole layout document: header, chunks, starting widgets and steps."""
     document: dict[str, object] = {
         "__version__": _schema(scenario),
         "feature": feature_name,
@@ -238,7 +245,14 @@ def render_layout(scenario: Scenario, feature_name: str) -> str:
         document["chunks"] = {chunk.name: list(chunk.step_ids) for chunk in scenario.chunks}
 
     document["start"] = sorted(scenario.start)
-    document["steps"] = steps
+    document["steps"] = {step.id: _layout_body(step) for step in scenario.steps}
+
+    return document
+
+
+def render_layout(scenario: Scenario, feature_name: str) -> str:
+    """The ``.layout.yaml`` text for ``scenario`` (its feature file is called ``feature_name``)."""
+    document = _layout_document(scenario, feature_name)
 
     return yaml.safe_dump(document, sort_keys=False, default_flow_style=None, allow_unicode=True)
 

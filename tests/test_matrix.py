@@ -75,6 +75,7 @@ def test_matrix_crosses_selected_axes_and_holds_others_fixed() -> None:
         )
         and cell.guidance is Guidance.BOTH
     ]
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert "Be concise" == variant.prompt
     assert 0.9 == variant.config.weights.keyword
     assert variant.config.weights.ui == base.weights.ui

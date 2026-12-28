@@ -5,9 +5,12 @@ from __future__ import annotations
 import asyncio
 import json
 from dataclasses import replace
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 import pytest
+
+if TYPE_CHECKING:
+    from mcp.server import MCPServer
 
 from checks import present, record, records
 from clew import AuthoringTools, Fact, PlanTools, handoff
@@ -15,7 +18,7 @@ from clew.authoring import ToolFailure
 from clew.model import Step, Target
 from clew.plan_tools import _waiting_issues
 from clew.planning import Plan, PlannedStep, StepKind, StepRole
-from clew.tracking import PlanStatus
+from clew.tracking import PlanStatus, TrackerState
 from test_reentry import Host, drive, make_session
 
 
@@ -64,13 +67,15 @@ def test_pending_wait_clears_on_arrival(detour: bool) -> None:
     assert present(state).status == PlanStatus.OFFERED
     assert not tools.plan_status()["issues"]
     tools.external_update()
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert [tools.plan_status()] == updates
     assert "resume_offer" == record(record(updates[0]["plan"])["question"])["kind"]
     assert "execute" not in host.calls
 
 
-def test_async_last_step_reports_position_instead_of_its_internal_key() -> None:
-    """Report a waiting final step by position without leaking internal keys."""
+def _waiting_final_step() -> TrackerState:
+    """Leave a one-step plan waiting, under an internal key unlike its position."""
+    # wanna-split: ignore[WS201]  # already one named step
     session = make_session(Host())
     step = Step("submit", action="submit")
     planned = PlannedStep(StepKind.GUIDED, StepRole.MATCH, "submit", (0,), "jobs", step)
@@ -79,6 +84,13 @@ def test_async_last_step_reports_position_instead_of_its_internal_key() -> None:
     session.tracker.run(state)
     state.waiting_for = frozenset({Fact.of("finished", job="42")})
     state.status = PlanStatus.WAITING
+
+    return state
+
+
+def test_async_last_step_reports_position_instead_of_its_internal_key() -> None:
+    """Report a waiting final step by position without leaking internal keys."""
+    state = _waiting_final_step()
     assert 1 == _waiting_issues(state)[0]["step"]
 
 
@@ -106,6 +118,7 @@ def test_invalid_calls_never_dispatch_or_change_progress(arguments: dict[str, ob
         tools.call("continue_at_step", arguments)
 
     (issue,) = caught.value.issues
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert "invalid_input" == issue["code"]
     assert "correct_input" == issue["next"]
     assert "continue_at_step" == issue["tool"]
@@ -153,11 +166,41 @@ def test_busy_is_a_call_failure_and_the_same_tool_works_after_the_plugin_finishe
     assert record(tools.propose_plan("open the shot")["plan"])["steps"]
 
 
+async def _tool_error(
+    server: MCPServer[None], name: str, args: dict[str, object]
+) -> dict[str, object]:
+    """Call a tool that must fail and return its one issue, which hides the input."""
+    # NOTE: needs the optional `mcp` extra, so the caller has already skipped.
+    from mcp.server.mcpserver.exceptions import ToolError
+
+    with pytest.raises(ToolError) as rejected:
+        await server.call_tool(name, args)
+
+    assert "private-content" not in str(rejected.value)
+    (issue,) = json.loads(str(rejected.value))["issues"]
+
+    return cast(dict[str, object], issue)
+
+
+def _assert_invalid_continue_errors(server: MCPServer[None]) -> None:
+    """Require a JSON error naming the argument for each bad continue call."""
+    invalid: tuple[dict[str, object], ...] = (
+        {},
+        {"step": True},
+        {"step": "private-content"},
+        {"step": 8},
+    )
+
+    for args in invalid:
+        issue = asyncio.run(_tool_error(server, "continue_at_step", args))
+        assert "invalid_input" == issue["code"]
+        assert "step" == record(issue["details"])["argument"]
+
+
 def test_mcp_errors_are_json_text_without_rejected_strings(monkeypatch: pytest.MonkeyPatch) -> None:
     """Return parseable MCP errors without exposing rejected input."""
     pytest.importorskip("mcp")
     # NOTE: needs the optional `mcp` extra, so only the code that uses it imports it.
-    from mcp.server.mcpserver.exceptions import ToolError
     from mcp.types import CallToolResult
 
     from clew.mcp_server import build_server
@@ -168,29 +211,10 @@ def test_mcp_errors_are_json_text_without_rejected_strings(monkeypatch: pytest.M
     drive(session, "execute")
     server = build_server(AuthoringTools(), plan=PlanTools(session))
 
-    async def error(name: str, args: dict[str, object]) -> dict[str, object]:
-        with pytest.raises(ToolError) as rejected:
-            await server.call_tool(name, args)
-
-        assert "private-content" not in str(rejected.value)
-        (issue,) = json.loads(str(rejected.value))["issues"]
-
-        return cast(dict[str, object], issue)
-
-    invalid: tuple[dict[str, object], ...] = (
-        {},
-        {"step": True},
-        {"step": "private-content"},
-        {"step": 8},
-    )
-
-    for args in invalid:
-        issue = asyncio.run(error("continue_at_step", args))
-        assert "invalid_input" == issue["code"]
-        assert "step" == record(issue["details"])["argument"]
+    _assert_invalid_continue_errors(server)
 
     with session.lock, handoff.outside("clew.plugin.gap_filler"):
-        issue = asyncio.run(error("show_plan", {}))
+        issue = asyncio.run(_tool_error(server, "show_plan", {}))
         assert "planning_busy" == issue["code"]
 
     result = asyncio.run(server.call_tool("show_plan", {}))

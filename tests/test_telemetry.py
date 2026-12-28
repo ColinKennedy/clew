@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from checks import present, record
 
 if TYPE_CHECKING:
     from benchmarks.splitter.generalization.production import ProductionResult
+    from mcp.server import MCPServer
     from pytestqt.qtbot import QtBot
+
+    from clew.pytest_plugin import AgentTest
 
 
 import asyncio
@@ -110,17 +113,22 @@ def names() -> list[str]:
     return [s.name for s in finished()]
 
 
-def test_visibility_discovery_reports_kept_and_hidden_cases(tmp_path: Path) -> None:
-    """Report both visible and excluded cases during discovery."""
+def _write_kept_and_hidden_scenarios(directory: Path) -> None:
+    """Write one scenario that tests can discover and one hidden from them."""
     for name, tag in (("kept", ""), ("hidden", "@hide:test\n")):
-        (tmp_path / f"{name}.feature").write_text(
+        (directory / f"{name}.feature").write_text(
             f"{tag}Feature: {name}\n  Scenario: {name}\n    # step: inspect\n",
             encoding="utf-8",
         )
-        (tmp_path / f"{name}.layout.yaml").write_text(
+        (directory / f"{name}.layout.yaml").write_text(
             "steps: {inspect: {}}\n",
             encoding="utf-8",
         )
+
+
+def test_visibility_discovery_reports_kept_and_hidden_cases(tmp_path: Path) -> None:
+    """Report both visible and excluded cases during discovery."""
+    _write_kept_and_hidden_scenarios(tmp_path)
 
     _EXPORTER.clear()
     assert ["kept"] == [case.id for case in discover_scenario_tests(tmp_path)]
@@ -226,6 +234,7 @@ def test_compare_identical_screens_and_actions(
     after.write_text(json.dumps(dict(row, ms=3)), encoding="utf-8")
     _EXPORTER.clear()
     compare_runs(before, after, tmp_path / "audit.tsv")
+    # wanna-split: ignore[WS201, WS202]  # the cases belong beside their assertions
     [report] = [s for s in finished() if s.name == "clew.bench.compare_outcomes"]
     reads = [s for s in finished() if s.name == "clew.bench.read_outcomes"]
     assert len(reads) == 2 and all(s.parent == report.context for s in reads)
@@ -327,6 +336,7 @@ def test_state_change_is_an_event_and_skips_no_ops() -> None:
 
     (done,) = finished()
     (event,) = done.events
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert "clew.state.change" == event.name
     assert event.attributes is not None
     assert "active" == event.attributes["clew.state.before"]
@@ -370,6 +380,7 @@ def test_extract_context_joins_the_callers_trace() -> None:
 def test_loading_a_library_spans_the_file_reads(tmp_path: Path) -> None:
     """Trace each scenario file read during library loading."""
     _EXPORTER.clear()
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert {} == load_library(tmp_path)
     assert "clew.load.library" in names()
     assert "clew.load.find" in names()
@@ -397,6 +408,7 @@ def test_threshold_run_traces_observations_and_replies(
         "clew.write.thresholds",
     }
     assert required <= set(names())
+    # wanna-split: ignore[WS201]  # the assertions are the test
     live, offline = [s for s in finished() if s.name == "clew.thresholds.run"]
     asked = [s for s in finished() if s.name == "clew.plugin.itemize"]
     assert live.context is not None and len(asked) == 2
@@ -448,6 +460,7 @@ def test_worker_trace_carrier_preserves_the_sweep_parent() -> None:
         pass
 
     parent, child = finished()
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert child.parent is not None
     assert child.parent.span_id == parent.context.span_id
     assert child.context.trace_id == parent.context.trace_id
@@ -460,6 +473,7 @@ def test_planning_guide_records_a_span() -> None:
     _EXPORTER.clear()
     planning_guide(planner)
     selection, guide = finished()
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert "clew.planning.guide" == guide.name
     assert "clew.visibility.filter" == selection.name
     assert selection.parent == guide.context
@@ -528,17 +542,16 @@ def test_plan_review_has_spans_and_state_changes() -> None:
     assert 1 == jump.attributes["clew.jump.step"]
 
 
-def test_slot_gap_waits_for_live_data_and_preserves_its_choice_after_a_detour() -> None:
-    """Keep a live slot choice through a detour while awaiting data."""
-    ready = Fact.of("shot_list_loaded")
+def _any_shot_plan() -> Plan:
+    """Build a two-step plan whose ``shot`` slot is left to be chosen at runtime."""
     selected = Fact.of("selected", shot="<shot>")
-    concrete = Fact.of("selected", shot="live-shot")
     opened = Fact.of("opened", shot="<shot>")
     choose = Step(
         "choose", action_target=Target.parse("shots/row[<shot>]"), results_in=frozenset({selected})
     )
     review = Step("review", requires=frozenset({selected}), results_in=frozenset({opened}))
-    plan = Plan(
+
+    return Plan(
         ("choose any shot",),
         tuple(
             PlannedStep(StepKind.GUIDED, StepRole.MATCH, "choose any shot", (0,), step=s)
@@ -547,6 +560,13 @@ def test_slot_gap_waits_for_live_data_and_preserves_its_choice_after_a_detour() 
         1.0,
         deferred_slots=frozenset({"shot"}),
     )
+
+
+def test_slot_gap_waits_for_live_data_and_preserves_its_choice_after_a_detour() -> None:
+    """Keep a live slot choice through a detour while awaiting data."""
+    ready = Fact.of("shot_list_loaded")
+    concrete = Fact.of("selected", shot="live-shot")
+    plan = _any_shot_plan()
     driver = FakeDriver()
     calls: list[SlotFillRequest] = []
 
@@ -558,6 +578,7 @@ def test_slot_gap_waits_for_live_data_and_preserves_its_choice_after_a_detour() 
 
         return SlotFillResult({"shot": "live-shot"})
 
+    # wanna-split: ignore[WS201]  # the calls and their effects are the test
     tracker = PlanTracker(driver, stepwise=True, resolve_slots=resolve)
     state = tracker.start(plan)
     _EXPORTER.clear()
@@ -589,6 +610,15 @@ def test_slot_gap_waits_for_live_data_and_preserves_its_choice_after_a_detour() 
     )
 
 
+def _stepwise_chain_tools(driver: SimpleNamespace) -> PlanTools:
+    """Start the chain plan in a stepwise session on ``driver``."""
+    planner = Mock(spec=Planner, lib=SimpleNamespace(scenarios={}))
+    session = Session(planner, PlanTracker(driver, stepwise=True), SimpleNamespace())
+    session.start_plan(chain_plan())
+
+    return PlanTools(session, response_version=1)
+
+
 def test_advance_plan_traces_one_step() -> None:
     """Limit each advance trace to the requested step."""
     pytest.importorskip("mcp")
@@ -597,16 +627,14 @@ def test_advance_plan_traces_one_step() -> None:
 
     driver, ran = facts_driver(set())
 
-    planner = Mock(spec=Planner, lib=SimpleNamespace(scenarios={}))
-    session = Session(planner, PlanTracker(driver, stepwise=True), SimpleNamespace())
-    session.start_plan(chain_plan())
-    tools = PlanTools(session, response_version=1)
+    tools = _stepwise_chain_tools(driver)
     server = build_server(AuthoringTools(), plan=tools)
     _EXPORTER.clear()
     tools.call("advance_plan")
     assert ["sa"] == ran
     assert "clew.tool.advance_plan" in names()
     asyncio.run(server.call_tool("advance_plan", {}))
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert ["sa", "sb"] == ran
     assert "tools/call advance_plan" in names()
     assert 2 == names().count("clew.session.advance")
@@ -702,6 +730,19 @@ def test_manual_progress_observes_once_and_records_both_steps() -> None:
     assert 3 == len([e for e in progress.events if e.name == "clew.state.change"])
 
 
+def _change_every_setting(tools: PlanTools, server: MCPServer[None]) -> None:
+    """Change each planning setting once directly and once through ``server``."""
+    tools.call("configure_auto_run", {"auto_run_max_steps": 0})
+    asyncio.run(server.call_tool("configure_auto_run", {"auto_run_max_steps": 2}))
+    tools.call("configure_run_on_approve", {"run_on_approve": True})
+    asyncio.run(server.call_tool("configure_run_on_approve", {"run_on_approve": False}))
+    tools.call("configure_auto_continue", {"auto_continue_after_wait": True})
+    asyncio.run(server.call_tool("configure_auto_continue", {"auto_continue_after_wait": False}))
+    tools.external_update()
+    tools.call("configure_ranking", {"categories": ["keyword"]})
+    asyncio.run(server.call_tool("configure_ranking", {"categories": ["ui"]}))
+
+
 def test_ranking_configuration_spans_and_session_change() -> None:
     """Trace ranking configuration and its effect on the current session."""
     pytest.importorskip("mcp")
@@ -715,15 +756,7 @@ def test_ranking_configuration_spans_and_session_change() -> None:
     tools = PlanTools(Session(planner, tracker, SimpleNamespace()), response_version=1)
     server = build_server(AuthoringTools(), plan=tools)
     _EXPORTER.clear()
-    tools.call("configure_auto_run", {"auto_run_max_steps": 0})
-    asyncio.run(server.call_tool("configure_auto_run", {"auto_run_max_steps": 2}))
-    tools.call("configure_run_on_approve", {"run_on_approve": True})
-    asyncio.run(server.call_tool("configure_run_on_approve", {"run_on_approve": False}))
-    tools.call("configure_auto_continue", {"auto_continue_after_wait": True})
-    asyncio.run(server.call_tool("configure_auto_continue", {"auto_continue_after_wait": False}))
-    tools.external_update()
-    tools.call("configure_ranking", {"categories": ["keyword"]})
-    asyncio.run(server.call_tool("configure_ranking", {"categories": ["ui"]}))
+    _change_every_setting(tools, server)
     assert {
         "clew.tool.configure_auto_run",
         "tools/call configure_auto_run",
@@ -788,6 +821,7 @@ def test_view_provider_spans() -> None:
     """Expose host view provider calls in traces."""
     pytest.importorskip("mcp")
     # NOTE: needs the optional `mcp` extra, so only the code that uses it imports it.
+    # wanna-split: ignore[WS201]  # the calls and their asserted replies read as one walk
     from mcp.types import CallToolResult
 
     from clew.mcp_server import build_server
@@ -838,6 +872,7 @@ def test_view_provider_spans() -> None:
     } <= set(names())
 
 
+# wanna-split: ignore[WS202, WS204, WS208]  # the assertions are the test
 def test_phrase_matching_and_host_lookup_are_traced() -> None:
     """Capture local phrase matching and host record lookup."""
     step = Step("play", action="Play a clip", phrases=("play a clip",))
@@ -939,8 +974,8 @@ def test_filler_and_verification_of_a_choice_have_separate_spans() -> None:
     assert "clew.plugin.itemizer" not in spans and "clew.plugin.judge" not in spans
 
 
-def test_secondary_search_runs_only_on_a_miss_and_never_calls_a_model() -> None:
-    """Search locally after a miss without invoking a model."""
+def _album_title_planner() -> Planner:
+    """Plan over one look-only step whose phrase differs from its step text."""
     read = Step(
         "inspect",
         look="the user looks at the album title",
@@ -949,7 +984,13 @@ def test_secondary_search_runs_only_on_a_miss_and_never_calls_a_model() -> None:
     )
     lib = {"music": Scenario("Album details", (read,), start=frozenset({"album"}))}
     # Both documents in this tiny index contain the album title, so its IDF is low.
-    planner = Planner(lib, SearchIndex.build(lib), RankingConfig(min_keyword=0.1))
+
+    return Planner(lib, SearchIndex.build(lib), RankingConfig(min_keyword=0.1))
+
+
+def test_secondary_search_runs_only_on_a_miss_and_never_calls_a_model() -> None:
+    """Search locally after a miss without invoking a model."""
+    planner = _album_title_planner()
     state = ObservedState(visible=frozenset({"album"}))
     _EXPORTER.clear()
     planner.plan_request("inspect this record", state)
@@ -1000,12 +1041,11 @@ def test_deny_and_reapprove_have_mcp_and_session_spans() -> None:
     )
 
 
-def test_agent_attempt_spans_and_grading() -> None:
-    """Trace agent attempts and their grades."""
+def _collect_agent_attempt() -> AgentTest:
+    """Run pytest collection for one repeated agent attempt and return it."""
     # NOTE: a top-level import would register this pytest hook for the whole module.
     from clew.pytest_plugin import pytest_generate_tests
 
-    _EXPORTER.clear()
     function = Mock()
     function.fixturenames = ["clew_attempt"]
     marker = function.definition.get_closest_marker.return_value
@@ -1013,6 +1053,14 @@ def test_agent_attempt_spans_and_grading() -> None:
     marker.kwargs = dict(pattern="plain", guidance=["action"], repeats=2)
     pytest_generate_tests(function)
     _, attempt = function.parametrize.call_args.args[1]
+
+    return cast("AgentTest", attempt)
+
+
+def test_agent_attempt_spans_and_grading() -> None:
+    """Trace agent attempts and their grades."""
+    _EXPORTER.clear()
+    attempt = _collect_agent_attempt()
     library = {"plain": attempt.scenario.scenario}
     planner = Planner(library, SearchIndex.build(library))
     driver = FakeDriver()
@@ -1025,6 +1073,7 @@ def test_agent_attempt_spans_and_grading() -> None:
         )
     )
     result = attempt.run(planner, report, agent)
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert result["repeat"] == 2 and result["guidance"] == "action"
     assert "chat" == agent.call_args.args[1][-1]["steps"][0]["action_target"]
     assert {

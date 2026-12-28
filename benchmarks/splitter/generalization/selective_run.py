@@ -12,6 +12,8 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from .production import ProductionResult
+
 from clew.local_llm import LocalLLM, OpenAICompatBackend
 
 from .batched import SUCCESS, delegated_cases, save_table, timing
@@ -70,32 +72,19 @@ def compare(path: Path, files: Sequence[Path]) -> None:
     save_table(pairs, path, modes)
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("output", type=Path)
-    parser.add_argument("--url")
-    parser.add_argument("--model")
-    parser.add_argument("--variant", choices=VARIANTS, default="guarded")
-    subset = parser.add_mutually_exclusive_group()
-    subset.add_argument("--delegated", action="store_true", help="Use only the 12 choice probes")
-    subset.add_argument("--wording", action="store_true", help="Check the new matches on screen")
-    parser.add_argument("--compare", nargs=3, type=Path, metavar=("FILTER", "GUARDED", "HYBRID"))
-    args = parser.parse_args()
-
-    if args.compare:
-        compare(args.output, args.compare)
-
-        return
-
-    if not args.url or not args.model:
-        parser.error("Supply --url and --model for a live run")
-
+def _warmed_model(args: argparse.Namespace) -> LocalLLM:
+    """Load the local model and stop if its warmup fails."""
     model = LocalLLM(OpenAICompatBackend(base_url=args.url, model=args.model))
     model.itemize("warm up the local model")
 
     if model.stats["itemize_failed"]:
         raise SystemExit("The requested backend failed its warmup")
 
+    return model
+
+
+def _run_trials(args: argparse.Namespace, model: LocalLLM) -> list[ProductionResult]:
+    """Run the chosen cases, writing each row with its model call counts."""
     def calls(job: str) -> int:
         return len(model.latency_ms[job])
 
@@ -122,12 +111,52 @@ def main() -> None:
             if i % 25 == 0:
                 print(i, len(cases), flush=True)
 
+    return results
+
+
+def _print_summary(model: LocalLLM, results: Sequence[ProductionResult]) -> None:
+    """Print the outcomes, model calls and timing of a live run."""
+    splits, judgments = (len(model.latency_ms[job]) for job in ("itemize", "judge"))
     print("Results", Counter(r["outcome"] for r in results))
     print("Automatic", sum(r["outcome"] in SUCCESS and not r["review"] for r in results))
-    print("Splits", calls("itemize") - 1, "judgments", calls("judge"), "failures", model.stats)
+    print("Splits", splits - 1, "judgments", judgments, "failures", model.stats)
     print("All", timing(results))
     print("Supported", timing([r for r in results if r["supported"]]))
     print("Unsupported", timing([r for r in results if not r["supported"]]))
+
+
+def _make_parser() -> argparse.ArgumentParser:
+    """Describe the command line."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--url")
+    parser.add_argument("--model")
+    parser.add_argument("--variant", choices=VARIANTS, default="guarded")
+    subset = parser.add_mutually_exclusive_group()
+    subset.add_argument("--delegated", action="store_true", help="Use only the 12 choice probes")
+    subset.add_argument("--wording", action="store_true", help="Check the new matches on screen")
+    parser.add_argument("--compare", nargs=3, type=Path, metavar=("FILTER", "GUARDED", "HYBRID"))
+
+    return parser
+
+
+def main() -> None:
+    parser = _make_parser()
+    args = parser.parse_args()
+
+    if args.compare:
+        compare(args.output, args.compare)
+
+        return
+
+    if not args.url or not args.model:
+        parser.error("Supply --url and --model for a live run")
+
+    model = _warmed_model(args)
+
+    results = _run_trials(args, model)
+
+    _print_summary(model, results)
 
 
 if __name__ == "__main__":

@@ -33,6 +33,21 @@ else:
     # (it often calls a sentence-initial "Play" a noun). Each prefix is a vote.
     _PREFIXES = ("Please ", "Now ", "You must ")
 
+    def _verb_votes(words: list[str]) -> int:
+        """Count the prefixes after which the tagger reads the first word as a verb."""
+        short = " ".join(words[:10])
+        # wanna-split: ignore[WS201] # the helper is already just this count
+        votes = 0
+
+        for doc, prefix in zip(_NLP.pipe([p + short for p in _PREFIXES]), _PREFIXES, strict=False):
+            k = len(prefix.split())
+
+            if len(doc) > k and doc[k].tag_ in ("VB", "VBP"):
+                votes += 1
+
+        return votes
+
+
     @lru_cache(maxsize=4096)
     def _starts_verb_clause(tail: str) -> bool:
         """True if `tail` begins with an imperative verb that has its own arguments."""
@@ -46,14 +61,7 @@ else:
         if first in _SUBJECTS:  # "I actually want to play it"
             return True
 
-        short = " ".join(words[:10])
-        votes = 0
-
-        for doc, prefix in zip(_NLP.pipe([p + short for p in _PREFIXES]), _PREFIXES, strict=False):
-            k = len(prefix.split())
-
-            if len(doc) > k and doc[k].tag_ in ("VB", "VBP"):
-                votes += 1
+        votes = _verb_votes(words)
 
         return votes >= 2
 

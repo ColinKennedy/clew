@@ -126,6 +126,7 @@ class Driver:
                 self.data[self.selected] = value
                 self.actions.append((self.selected, value))
         else:
+            # wanna-split: ignore[WS204]  # the fake host checks its input inline
             assert step.explanation_target and step.explanation_target.widget == "details"
             assert (self.project.display, None) == step.explanation_target.element_address
             assert self.selected in self.data
@@ -200,6 +201,7 @@ class Case:
 
     def check_refusal(self, plan: Plan) -> None:
         withdrawn = self.case == "mixer-46"
+        # wanna-split: ignore[WS204]  # this is the assertion helper
         assert plan.cancelled == withdrawn, self.request
         assert plan.path == ([] if withdrawn else ["GAP"]), self.request
         assert not plan.bindings

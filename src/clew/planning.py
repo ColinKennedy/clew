@@ -797,6 +797,10 @@ class Planner:
         if matching not in get_args(Matching):
             raise ValueError("matching must be classic, batched or ai")
 
+        self._require_batch_judging()
+
+    def _require_batch_judging(self) -> None:
+        """Refuse batched or ai matching when there is no batch judge or judging is off."""
         if self.batch_judge is None:
             raise ValueError("This host needs a BatchJudge for batched or ai matching")
 
@@ -819,31 +823,7 @@ class Planner:
             ):
                 response = self.batch_judge.judge_batch(batch)
 
-                if not isinstance(response, Sequence) or isinstance(
-                    response, str | bytes | bytearray
-                ):
-                    annotate(clew_batch_result="invalid")
-
-                    return None
-
-                answers = tuple(response)
-
-                if len(answers) != len(batch.questions) or any(
-                    type(i) is not int or not -1 <= i < len(q.candidates)
-                    for i, q in zip(answers, batch.questions, strict=True)
-                ):
-                    annotate(clew_batch_result="invalid")
-
-                    return None
-
-                if -1 in answers:
-                    annotate(clew_batch_result="declined")
-
-                    return None
-
-                annotate(clew_batch_result="accepted")
-
-                return answers
+                return _checked_answers(batch, response)
         except Exception:
             # The plugin span records the exception. Never try a second provider on failure.
             annotate(clew_batch_result="failed")
@@ -1598,23 +1578,7 @@ class Planner:
                 for ban in bans
             ]
 
-        lock_plan = plan
-
-        if phrase_plan:
-            # A verified prerequisite shares its owner's unit. Give each completed
-            # step its own document so it can be retained when its owner changes.
-            steps = []
-
-            for step in plan.steps:
-                if step.scenario is not None and step.step is not None:
-                    doc = self._step_doc.get((step.scenario, step.step.id))
-
-                    if doc is not None:
-                        step = replace(step, unit=self.index.docs[doc].id)
-
-                steps.append(step)
-
-            lock_plan = replace(plan, steps=tuple(steps))
+        lock_plan = self._with_step_units(plan) if phrase_plan else plan
 
         result = self._plan(
             intents,
@@ -1661,6 +1625,23 @@ class Planner:
             },
             deferred_slots=plan.deferred_slots,
         )
+
+    def _with_step_units(self, plan: Plan) -> Plan:
+        """Give each curated step its own document as its unit.
+
+        A verified prerequisite shares its owner's unit. A separate document lets a
+        completed step be retained when its owner changes.
+        """
+        return replace(plan, steps=tuple(map(self._with_step_unit, plan.steps)))
+
+    def _with_step_unit(self, step: PlannedStep) -> PlannedStep:
+        """Set a curated step's unit to its own document, if the index has one."""
+        if step.scenario is None or step.step is None:
+            return step
+
+        doc = self._step_doc.get((step.scenario, step.step.id))
+
+        return step if doc is None else replace(step, unit=self.index.docs[doc].id)
 
     def _owner_correction(
         self, plan: Plan, note: str, rejected: list[int],
@@ -2446,8 +2427,7 @@ class _PhraseRoute:
             return False
 
         name = next(iter(conflicts))
-        scenario, _, step_id = match.ref.rpartition("/")
-        step = self.lib.steps[scenario, step_id]
+        step = self.lib.steps[_step_key(match.ref)]
 
         return (
             name in match.values and name in checked.selections and not step.user_input
@@ -2656,9 +2636,7 @@ class _Run:
                 matches = planner._phrases.match(intent, split=False)
 
                 if matches and not matches[0].choice:
-                    ref = matches[0].ref
-                    scenario, _, step = ref.rpartition("/")
-                    key = (scenario, step)
+                    key = _step_key(matches[0].ref)
 
                     if key in planner._step_doc and not self._rejected(key, i):
                         self.authored[i] = matches[0]
@@ -2880,9 +2858,7 @@ class _Run:
         match_docs: list[int],
     ) -> _Spec:
         doc = self.p.index.docs[doc_index]
-        rows = range(start, start + span)
-        docs = match_docs if len(match_docs) == span else match_docs * span
-        pairs = list(zip(rows, docs, strict=True))
+        pairs = _row_documents(start, span, match_docs)
         sem_raw = sem_norm = None
 
         if self.sem is not None and self.sem_norm is not None:
@@ -2978,25 +2954,7 @@ class _Run:
         return replace(result, matching=matching, batch_called=bool(self.judge_calls))
 
     def search(self, previous: StepKey | None = None) -> Plan:
-        _cfg, n = self.cfg, len(self.intents)
-        start = _Beam(
-            0.0,
-            0,
-            observed_facts(self.state),
-            Screen(self.state.visible, self.state.collapsed),
-            previous,
-        )
-        frontier: list[list[_Beam]] = [[] for _ in range(n + 1)]
-        frontier[0].append(start)
-
-        for position in range(n):
-            beams = self._prune(frontier[position])
-
-            for beam in beams:
-                for child in self._expand(beam):
-                    frontier[child.covered].append(child)
-
-        best = self._prune(frontier[n])[0]
+        best = self._prune(self._frontier(previous)[-1])[0]
         plan = self._to_plan(best)
 
         if self.trace is not None:
@@ -3018,6 +2976,29 @@ class _Run:
             return replace(plan, trace=self.trace)
 
         return plan
+
+    # wanna-split: ignore[WS201]  # the whole beam search is this helper
+    def _frontier(self, previous: StepKey | None) -> list[list[_Beam]]:
+        """Extend the best partial plans one intent at a time, grouped by intents covered."""
+        n = len(self.intents)
+        start = _Beam(
+            0.0,
+            0,
+            observed_facts(self.state),
+            Screen(self.state.visible, self.state.collapsed),
+            previous,
+        )
+        frontier: list[list[_Beam]] = [[] for _ in range(n + 1)]
+        frontier[0].append(start)
+
+        for position in range(n):
+            beams = self._prune(frontier[position])
+
+            for beam in beams:
+                for child in self._expand(beam):
+                    frontier[child.covered].append(child)
+
+        return frontier
 
     def _prune(self, beams: list[_Beam]) -> list[_Beam]:
         """Keep the best ``beam_width`` beams, one per distinct future (same state, same prev)."""
@@ -3045,19 +3026,7 @@ class _Run:
     def _expand(self, beam: _Beam) -> list[_Beam]:
         cfg = self.cfg
         position = beam.covered
-        specs = self.specs[position]
-        lock = self._lock_at(position)
-
-        if lock is not None:
-            if lock.retained:
-                retained = self._retained_spec(position, lock)
-                held = [retained] if retained is not None else []
-            else:
-                held = [s for s in specs if s.doc == lock.doc and s.span == lock.span]
-
-            specs = held or specs
-            lock = lock if held else None
-
+        specs, lock = self._specs_under_lock(position)
         evaluations = [self._evaluate(spec, beam, held=lock is not None) for spec in specs]
         valid = [e for e in evaluations if not e.pinned]
         block = self._check_alternatives(evaluations) if self.pins else None
@@ -3065,6 +3034,76 @@ class _Run:
         if block:
             valid = [e for e in valid if not e.goal_mismatch]
 
+        self._score(valid)
+
+        valid.sort(key=lambda e: (-e.fused, e.spec.doc, e.spec.span))
+
+        if lock is None or self._matching == "classic":
+            self._maybe_judge(position, valid)
+
+        children = [
+            _Beam(
+                beam.score + e.fused * e.spec.span,
+                position + e.spec.span,
+                e.facts,
+                e.screen,
+                e.prev,
+                (
+                    *beam.segments,
+                    _Segment(
+                        position,
+                        e.spec.span,
+                        e.fused,
+                        e.items,
+                        e.spec,
+                        {**e.values, "fused": e.fused},
+                    ),
+                ),
+            )
+            for e in valid
+        ]
+        gap = _Segment(
+            position, 1, cfg.gap_score, (_Item(StepRole.INTENT, position),),
+            block=block if not valid else None,
+        )
+
+        # An accepted step that still works is never swapped for a gap.
+        if lock is None or not valid:
+            children.append(
+                _Beam(
+                    beam.score + cfg.gap_score,
+                    position + 1,
+                    beam.facts,
+                    beam.screen,
+                    beam.prev,
+                    (*beam.segments, gap),
+                )
+            )
+
+        if self.trace is not None:
+            self._trace_expansion(beam, position, evaluations)
+
+        return children
+
+    def _specs_under_lock(self, position: int) -> tuple[list[_Spec], _Lock | None]:
+        """Narrow the candidates to a locked unit. Drop the lock if that unit is gone."""
+        specs = self.specs[position]
+        lock = self._lock_at(position)
+
+        if lock is None:
+            return specs, None
+
+        if lock.retained:
+            retained = self._retained_spec(position, lock)
+            held = [retained] if retained is not None else []
+        else:
+            held = [s for s in specs if s.doc == lock.doc and s.span == lock.span]
+
+        return held or specs, lock if held else None
+
+    def _score(self, valid: list[_Evaluation]) -> None:
+        """Fill in each candidate's factor values, ranks, adjustments and fused score."""
+        cfg = self.cfg
         active = [f for f in cfg.categories if f != "meaning" or self.meaning]
 
         if self.surface_scores:
@@ -3116,55 +3155,6 @@ class _Run:
                 )
 
             e.fused = base + sum(e.adjust.values())
-
-        valid.sort(key=lambda e: (-e.fused, e.spec.doc, e.spec.span))
-
-        if lock is None or self._matching == "classic":
-            self._maybe_judge(position, valid)
-
-        children = [
-            _Beam(
-                beam.score + e.fused * e.spec.span,
-                position + e.spec.span,
-                e.facts,
-                e.screen,
-                e.prev,
-                (
-                    *beam.segments,
-                    _Segment(
-                        position,
-                        e.spec.span,
-                        e.fused,
-                        e.items,
-                        e.spec,
-                        {**e.values, "fused": e.fused},
-                    ),
-                ),
-            )
-            for e in valid
-        ]
-        gap = _Segment(
-            position, 1, cfg.gap_score, (_Item(StepRole.INTENT, position),),
-            block=block if not valid else None,
-        )
-
-        # An accepted step that still works is never swapped for a gap.
-        if lock is None or not valid:
-            children.append(
-                _Beam(
-                    beam.score + cfg.gap_score,
-                    position + 1,
-                    beam.facts,
-                    beam.screen,
-                    beam.prev,
-                    (*beam.segments, gap),
-                )
-            )
-
-        if self.trace is not None:
-            self._trace_expansion(beam, position, evaluations)
-
-        return children
 
     def _check_alternatives(self, evaluations: list[_Evaluation]) -> PinBlock | None:
         """Preserve the strongest retrieved goal when a lock removes it before rank fusion.
@@ -3284,21 +3274,7 @@ class _Run:
                 return
 
             self.judge_calls += 1
-            best = ranked[0].spec
-            intent = " then ".join(self.intents[best.start : best.start + best.span])
-            runs = [[self.lib.steps[(e.spec.scenario, s)] for s in e.spec.step_ids] for e in group]
-            guided = self.feedback is not None and isinstance(self.p.judge, GuidedJudge)
-
-            with outside(
-                "clew.plugin.judge",
-                clew_intent=intent,
-                clew_candidate_count=len(runs),
-                clew_guided=guided,
-            ):
-                if guided and self.feedback is not None and isinstance(self.p.judge, GuidedJudge):
-                    answer = self.p.judge.judge_guided(intent, runs, self.feedback)
-                else:
-                    answer = self.p.judge.judge(intent, runs)
+            answer = self._ask_judge(ranked[0].spec, group)
 
             order = [i for i in dict.fromkeys(answer) if 0 <= i < len(group)]
             order += [i for i in range(len(group)) if i not in order]
@@ -3313,6 +3289,26 @@ class _Run:
 
         ranked.sort(key=lambda e: (-e.fused, e.spec.doc, e.spec.span))
 
+    def _ask_judge(self, best: _Spec, group: list[_Evaluation]) -> Sequence[int]:
+        """Ask the judge to order the tied runs, passing the user's correction if it can."""
+        if self.p.judge is None:
+            raise RuntimeError("Breaking a tie needs a judge.")
+
+        intent = " then ".join(self.intents[best.start : best.start + best.span])
+        runs = [[self.lib.steps[(e.spec.scenario, s)] for s in e.spec.step_ids] for e in group]
+        guided = self.feedback is not None and isinstance(self.p.judge, GuidedJudge)
+
+        with outside(
+            "clew.plugin.judge",
+            clew_intent=intent,
+            clew_candidate_count=len(runs),
+            clew_guided=guided,
+        ):
+            if guided and self.feedback is not None and isinstance(self.p.judge, GuidedJudge):
+                return self.p.judge.judge_guided(intent, runs, self.feedback)
+
+            return self.p.judge.judge(intent, runs)
+
     # ------------------------------------------------------------------ evaluation
 
     def _evaluate(self, spec: _Spec, beam: _Beam, held: bool = False) -> _Evaluation:
@@ -3323,14 +3319,7 @@ class _Run:
             e.extra = _ExtraScores(cfg)
 
             if "selection_continuity" in cfg.categories:
-                # Beam facts accumulate. Replay selection results in order so the latest wins.
-                selected = _selections(observed_facts(self.state))
-
-                for segment in beam.segments:
-                    for item in segment.items:
-                        selected.update(_selections(item.facts))
-
-                e.extra.selections = selected
+                e.extra.selections = self._beam_selections(beam)
 
         facts, screen, prev = beam.facts, beam.screen, beam.prev
         items: list[_Item] = []
@@ -3467,6 +3456,19 @@ class _Run:
 
         return e
 
+    def _beam_selections(self, beam: _Beam) -> dict[str, str]:
+        """Return what is selected after the beam's steps.
+
+        Beam facts accumulate, so replay selection results in order and let the latest win.
+        """
+        selected = _selections(observed_facts(self.state))
+
+        for segment in beam.segments:
+            for item in segment.items:
+                selected.update(_selections(item.facts))
+
+        return selected
+
     def _samples(self, key: StepKey) -> dict[str, str]:
         """The sample value of each slot in the step that has one."""
         examples = self.lib.scenarios[key[0]].examples
@@ -3526,18 +3528,7 @@ class _Run:
             for slot, typed in names.items():
                 values.setdefault(slot, set()).update(typed)
 
-        steps = []
-
-        for planned, names in zip(plan.steps, found, strict=True):
-            own = {s: t[0] for s, t in names.items() if len(values[s]) > 1 and len(t) == 1}
-
-            if own and planned.step is not None:
-                slots = slots_of(planned.step)
-                step = bind_step(planned.step, {**{s: f"<{s}>" for s in slots}, **own})
-                step = replace(step, slots=slots - own.keys())
-                planned = replace(planned, step=step, facts=step.results_in)
-
-            steps.append(planned)
+        steps = _bind_own_names(plan.steps, found, values)
 
         return replace(
             plan, steps=tuple(steps), unsafe_samples=frozenset(unsafe),
@@ -3644,6 +3635,19 @@ class _Run:
     # ------------------------------------------------------------------ output
 
     def _to_plan(self, beam: _Beam) -> Plan:
+        steps = self._planned_steps(beam)
+        n = len(self.intents)
+        block = next((seg.block for seg in beam.segments if seg.block), None)
+
+        return self._use_typed_names(
+            Plan(
+                self.intents, tuple(steps), beam.score / n if n else 0.0,
+                handoff_reason="blocked_by_pin" if block else None, _pin_block=block,
+            )
+        )
+
+    def _planned_steps(self, beam: _Beam) -> list[PlannedStep]:
+        """Turn the beam's segments into plan steps, merging adjacent unmatched intents."""
         steps: list[PlannedStep] = []
         pins = frozenset(self.pins)
 
@@ -3701,15 +3705,7 @@ class _Run:
                         )
                     )
 
-        n = len(self.intents)
-        block = next((seg.block for seg in beam.segments if seg.block), None)
-
-        return self._use_typed_names(
-            Plan(
-                self.intents, tuple(steps), beam.score / n if n else 0.0,
-                handoff_reason="blocked_by_pin" if block else None, _pin_block=block,
-            )
-        )
+        return steps
 
     def _trace_expansion(self, beam: _Beam, position: int, evaluations: list[_Evaluation]) -> None:
         if self.trace is None:
@@ -3791,6 +3787,33 @@ class _Run:
         )
 
 
+def _checked_answers(batch: JudgeBatch, response: object) -> tuple[int, ...] | None:
+    """Accept a batch judge's answers only if every one is valid and none declines."""
+    if not isinstance(response, Sequence) or isinstance(response, str | bytes | bytearray):
+        annotate(clew_batch_result="invalid")
+
+        return None
+
+    answers = tuple(response)
+
+    if len(answers) != len(batch.questions) or any(
+        type(i) is not int or not -1 <= i < len(q.candidates)
+        for i, q in zip(answers, batch.questions, strict=True)
+    ):
+        annotate(clew_batch_result="invalid")
+
+        return None
+
+    if -1 in answers:
+        annotate(clew_batch_result="declined")
+
+        return None
+
+    annotate(clew_batch_result="accepted")
+
+    return answers
+
+
 def _blocking_pin(
     ref: str, step: Step, changes: Sequence[WidgetChange], pins: Iterable[Pin],
     lib: Library, cfg: RankingConfig,
@@ -3805,6 +3828,43 @@ def _blocking_pin(
             return PinBlock(pin, pin.target, ref)
 
     return None
+
+
+def _bind_own_names(
+    planned_steps: Sequence[PlannedStep],
+    found: Sequence[Mapping[str, tuple[str, ...]]],
+    values: Mapping[str, set[str]],
+) -> list[PlannedStep]:
+    """Fill, inside each step, the slots whose typed value changes along the route."""
+    steps = []
+
+    for planned, names in zip(planned_steps, found, strict=True):
+        own = {s: t[0] for s, t in names.items() if len(values[s]) > 1 and len(t) == 1}
+
+        if own and planned.step is not None:
+            slots = slots_of(planned.step)
+            step = bind_step(planned.step, {**{s: f"<{s}>" for s in slots}, **own})
+            step = replace(step, slots=slots - own.keys())
+            planned = replace(planned, step=step, facts=step.results_in)
+
+        steps.append(planned)
+
+    return steps
+
+
+def _row_documents(start: int, span: int, match_docs: list[int]) -> list[tuple[int, int]]:
+    """Pair each covered intent row with its document, repeating one shared document."""
+    rows = range(start, start + span)
+    docs = match_docs if len(match_docs) == span else match_docs * span
+
+    return list(zip(rows, docs, strict=True))
+
+
+def _step_key(ref: str) -> StepKey:
+    """Split a ``scenario/step`` ref at its last separator."""
+    scenario, _, step_id = ref.rpartition("/")
+
+    return scenario, step_id
 
 
 def _selections(facts: frozenset[Fact]) -> dict[str, str]:

@@ -681,11 +681,15 @@ class PlanTracker:
         self._hints: dict[tuple[str | None, str], str] = {}
 
         if library is not None:  # colint: ignore[API-006] - empty is not None
-            for (scenario, _), step in sorted(library.steps.items()):
-                for change in step.changes:
-                    if change.kind is WidgetChangeKind.SHOW and change.next_to:
-                        self._hints.setdefault((scenario, change.widget), change.next_to)
-                        self._hints.setdefault((None, change.widget), change.next_to)
+            self._collect_hints(library)
+
+    def _collect_hints(self, library: Library) -> None:
+        """Remember where the scenarios place each widget they show."""
+        for (scenario, _), step in sorted(library.steps.items()):
+            for change in step.changes:
+                if change.kind is WidgetChangeKind.SHOW and change.next_to:
+                    self._hints.setdefault((scenario, change.widget), change.next_to)
+                    self._hints.setdefault((None, change.widget), change.next_to)
 
     # ------------------------------------------------------------------ public
 
@@ -889,10 +893,7 @@ class PlanTracker:
     ) -> list[TrackerEvent]:
         """Answer the open question or resume offer. No pauses the plan; yes continues
         (a resume question's yes approves that step's changes; pins are never overridden)."""
-        question = state.question
-
-        if question is None or state.status not in (PlanStatus.ASKING, PlanStatus.OFFERED):
-            raise ValueError("no open question to answer")
+        question = _open_question(state)
 
         if question.question_id != question_id:
             raise ValueError("Answer the current question using its question_id.")
@@ -1008,10 +1009,7 @@ class PlanTracker:
     @traced("clew.tracker.skip_unverified")
     def skip_unverified(self, state: TrackerState) -> list[TrackerEvent]:
         """Skip the blocked step after the host accepted the unverified-gap question."""
-        question = state.question
-
-        if question is None or question.kind is not QuestionKind.GAP_UNVERIFIED:
-            raise ValueError("no unverified gap to skip")
+        question = _unverified_gap_question(state)
 
         i = question.step
 
@@ -2593,6 +2591,26 @@ class _TrackerData(TypedDict):
 # --------------------------------------------------------------------------- functions
 
 
+def _open_question(state: TrackerState) -> Question:
+    """Return the question or resume offer that is waiting for an answer."""
+    question = state.question
+
+    if question is None or state.status not in (PlanStatus.ASKING, PlanStatus.OFFERED):
+        raise ValueError("no open question to answer")
+
+    return question
+
+
+def _unverified_gap_question(state: TrackerState) -> Question:
+    """Return the open unverified-gap question."""
+    question = state.question
+
+    if question is None or question.kind is not QuestionKind.GAP_UNVERIFIED:
+        raise ValueError("no unverified gap to skip")
+
+    return question
+
+
 def failed_attempt(
     state: TrackerState, i: int, executed: Step, inputs: dict[str, str],
     *, operation: str | None = None, missing: frozenset[Fact] = frozenset(),
@@ -2732,13 +2750,11 @@ def _unify(pattern: Fact, concrete: Fact) -> dict[str, str]:
     if not fact_satisfied(concrete, pattern):
         return {}
 
-    out = {}
-
-    for (_, value), (_, known) in zip(pattern.args, concrete.args, strict=True):
-        if is_slot(value) and not is_slot(known) and known != WILDCARD:
-            out[value[1:-1]] = known
-
-    return out
+    return {
+        value[1:-1]: known
+        for (_, value), (_, known) in zip(pattern.args, concrete.args, strict=True)
+        if is_slot(value) and not is_slot(known) and known != WILDCARD
+    }
 
 
 def _at(state: TrackerState, i: int) -> str:
@@ -2831,18 +2847,16 @@ def _pins_to(pins: Iterable[Pin]) -> list[_PinData]:
     return [{"target": _target_to(p.target), "scope": p.scope.value} for p in ordered]
 
 
+def _saved_pin(data: _PinData) -> Pin:
+    """Restore one saved pin, which must name a target."""
+    if (target := _target_from(data["target"])) is None:
+        raise ValueError("A saved pin has no target.")
+
+    return Pin(target, PinScope(data["scope"]))
+
+
 def _pins_from(data: Iterable[_PinData]) -> tuple[Pin, ...]:
-    out = []
-
-    for d in data:
-        target = _target_from(d["target"])
-
-        if target is None:
-            raise ValueError("A saved pin has no target.")
-
-        out.append(Pin(target, PinScope(d["scope"])))
-
-    return tuple(out)
+    return tuple(_saved_pin(d) for d in data)
 
 
 def _step_to(step: Step) -> _StepData:

@@ -74,6 +74,7 @@ def planner(
     )
 
 
+# wanna-split: ignore[WS204]  # these assertions are the contract every caller tests.
 def check(plan: Plan, wording: str = REQUEST) -> None:
     assert ["files/open"] == plan.path
     assert not plan.requires_review
@@ -192,6 +193,7 @@ def test_detour_does_not_apply_the_row_to_another_folder() -> None:
     assert [] == driver.executed
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_matching_keeps_live_rows_and_authored_template_separate() -> None:
     """Keep live row identities separate from the reusable authored template."""
     p = planner()
@@ -216,6 +218,7 @@ def test_never_rewrite_a_fixed_or_nested_authored_control(target: str) -> None:
     assert ["GAP"] == p.plan_request(REQUEST, FOLDER).path
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 @pytest.mark.parametrize(
     "wording",
     [

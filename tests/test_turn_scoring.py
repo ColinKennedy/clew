@@ -69,13 +69,14 @@ def test_duplicate_and_undo_cannot_earn_credit(spams: int) -> None:
     cycles = score("sh0010", *["sh0020", "sh0010"] * spams)
     assert 10 == clean["points"]
     assert spam["points"] == 10 - spams
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert 4 == struggle["points"]
     assert cycles["points"] == 10 - spams * 8
     assert struggle["outcome_score"] == cycles["outcome_score"] == 1
 
 
-def test_transport_replay_and_linked_failure_count_once() -> None:
-    """Count retries and linked failures once per original action."""
+def _assess_retried_failure() -> dict[str, object]:
+    """Score a run whose failed action was delivered twice and also failed its tool call."""
     record = recorded(["sh0010"])
     failed = RunEvent(
         id="failed",
@@ -89,21 +90,37 @@ def test_transport_replay_and_linked_failure_count_once() -> None:
     record["events"][:0] = [failed, failed]
     record["turns"][0]["tools"] = [{"id": "tool-1", "name": "select", "status": "failed"}]
     report = assess(record, reference_steps([STEP]), ROUTE, ROUTE, END, ["shots"])
+
+    return report
+
+
+def test_transport_replay_and_linked_failure_count_once() -> None:
+    """Count retries and linked failures once per original action."""
+    report = _assess_retried_failure()
     assert 7 == report["points"]
     counts = report["counts"]
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert isinstance(counts, dict)
     assert 1 == counts["failed"]
     assert 1 == counts["milestone"]
 
 
-def test_cue_only_click_can_be_valid_without_an_observed_change() -> None:
-    """Accept a cue-only click even when the observed state stays unchanged."""
+def _assess_repeated_cue_click() -> dict[str, object]:
+    """Score the same cue-only click made twice on an unchanged screen."""
     step = Step("play", action_target=Target.parse("preview/play_button"))
+    # wanna-split: ignore[WS201]  # this helper is already one setup step
     state = record_state(ObservedState(visible=frozenset({"preview"})))
     click = RunEvent(action="select", target="preview/play_button", ok=True, after=state)
     record = RunRecord(start=state, end=state, events=[click, click])
     route = ("preview/play",)
     report = assess(record, reference_steps([step]), route, route, None, ["preview"])
+
+    return report
+
+
+def test_cue_only_click_can_be_valid_without_an_observed_change() -> None:
+    """Accept a cue-only click even when the observed state stays unchanged."""
+    report = _assess_repeated_cue_click()
     assert -1 == report["points"]
     assert {"action": 1, "redundant": 1} == report["counts"]
 
@@ -186,6 +203,7 @@ def test_structured_route_review_keeps_summary_and_explanation() -> None:
         "reason": f"{summary}\n\n{explanation}",
         "events": [0],
     } == reviewed["review"]
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert abstained["review"]["abstain"] is True
     assert "expected a single-line review summary" == invalid["review_error"]
     assert invalid["assessment"]

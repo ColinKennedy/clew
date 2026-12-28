@@ -387,23 +387,8 @@ class PlayerOverlay(QWidget):
 
         self.state_changed.emit(state)
 
-    def _render(self, view: OverlayView) -> None:
-        names = list(view.scenarios)
-
-        if names != self._scenario_names():
-            typed = self.combo.currentText()
-            self.combo.clear()
-            self.combo.addItems(names)
-            self.combo.setCurrentText(typed)
-
-        if view.scenario is not None and self.combo.currentText() != view.scenario:
-            self.combo.setCurrentText(view.scenario)
-
-        self.title.setText(view.title)
-        self.start_button.setText(view.primary_label)
-        self.start_button.setEnabled(view.primary_enabled)
-        self.previous_button.setEnabled(view.previous_enabled)
-
+    def _render_steps(self, view: OverlayView) -> None:
+        """Rebuild the step tree and keep the current step selected."""
         self.steps.clear()
         current_item: QTreeWidgetItem | None = None
 
@@ -425,6 +410,25 @@ class PlayerOverlay(QWidget):
 
         if current_item:
             self.steps.setCurrentItem(current_item)
+
+    def _render(self, view: OverlayView) -> None:
+        names = list(view.scenarios)
+
+        if names != self._scenario_names():
+            typed = self.combo.currentText()
+            self.combo.clear()
+            self.combo.addItems(names)
+            self.combo.setCurrentText(typed)
+
+        if view.scenario is not None and self.combo.currentText() != view.scenario:
+            self.combo.setCurrentText(view.scenario)
+
+        self.title.setText(view.title)
+        self.start_button.setText(view.primary_label)
+        self.start_button.setEnabled(view.primary_enabled)
+        self.previous_button.setEnabled(view.previous_enabled)
+
+        self._render_steps(view)
 
         self.autoplay_box.setChecked(view.autoplay)
         self.speed.setValue(view.speed)
@@ -630,11 +634,8 @@ class PlayerOverlay(QWidget):
 
         return super().eventFilter(watched, event)
 
-    def _pointer_drag(self, here: QPoint) -> None:
-        if self._press is None:
-            raise RuntimeError("A pointer drag needs a press to start from.")
-
-        delta = here - self._press
+    def _dragged_geometry(self, delta: QPoint) -> QRect:
+        """Move or resize the pressed geometry by ``delta``, keeping the minimum size."""
         geometry = QRect(self._press_geometry)
 
         if self._moving:
@@ -655,6 +656,14 @@ class PlayerOverlay(QWidget):
             if self._edges & Qt.Edge.TopEdge:
                 height = max(minimum.height(), geometry.height() - delta.y())
                 geometry.setTop(geometry.bottom() + 1 - height)
+
+        return geometry
+
+    def _pointer_drag(self, here: QPoint) -> None:
+        if self._press is None:
+            raise RuntimeError("A pointer drag needs a press to start from.")
+
+        geometry = self._dragged_geometry(here - self._press)
 
         self.setGeometry(geometry)
 

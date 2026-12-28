@@ -1,7 +1,11 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
+from typing import TYPE_CHECKING
 from unittest import TestCase
+
+if TYPE_CHECKING:
+    from clew import Scenario
 
 from clew import Fact, ObservedState, Vocabulary
 from clew.loader import parse_scenario
@@ -32,8 +36,8 @@ THUMBNAIL = Fact.of("texture_thumbnail")
 
 
 class AuthoredWaitTest(TestCase):
-    def test_wait_is_observed_or_skipped_without_executing(self) -> None:
-        """Observe an authored wait without dispatching it as an action."""
+    def _parse_wait_scenario(self) -> Scenario:
+        """Parse the texture scenario and check that its wait survives rewriting."""
         vocabulary = Vocabulary(
             (
                 ("the current edit has a saved texture", "saved_texture()"),
@@ -43,6 +47,12 @@ class AuthoredWaitTest(TestCase):
         scenario = parse_scenario(FEATURE, LAYOUT, name="texture", vocabulary=vocabulary)
         written = render_layout(scenario, "texture.feature")
         self.assertIn("perform: wait", written)
+
+        return scenario
+
+    def test_wait_is_observed_or_skipped_without_executing(self) -> None:
+        """Observe an authored wait without dispatching it as an action."""
+        scenario = self._parse_wait_scenario()
         plan = Plan(
             (),
             tuple(

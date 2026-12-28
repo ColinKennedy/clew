@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Never, Protocol, TypedDict, cast
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection
+    from collections.abc import Callable, Collection, Sequence
 
     from latency import Version
     from PySide6.QtWidgets import QApplication
@@ -141,17 +141,8 @@ def trial(app: QApplication, index: Path, kind: str) -> ChatRow:
         app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("output", type=Path)
-    parser.add_argument("--repeats", type=int, default=11)
-    args = parser.parse_args()
-
-    if args.repeats < 2:
-        parser.error("Use at least two repeats.")
-
-    os.environ.pop("CLEW_LLM_URL", None)
-    latency.configure_qt()
+def _run_trials(args: argparse.Namespace) -> list[ChatRow]:
+    """Time both drivers in alternating order and write each row as it finishes."""
     app = latency.QApplication([])
     app.setQuitOnLastWindowClosed(False)
     results = []
@@ -165,8 +156,36 @@ def main() -> None:
                 results.append(row)
                 print(json.dumps(row), file=out, flush=True)
 
+    return results
+
+
+def _print_stats(results: Sequence[ChatRow]) -> None:
+    """Print each driver's timing statistics."""
     for kind in ("direct", "mcp"):
         print(kind, stats([r["wall_ms"] for r in results if r["driver"] == kind]))
+
+
+def _parse_args() -> argparse.Namespace:
+    """Read the command line."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--repeats", type=int, default=11)
+    args = parser.parse_args()
+
+    if args.repeats < 2:
+        parser.error("Use at least two repeats.")
+
+    return args
+
+
+def main() -> None:
+    args = _parse_args()
+
+    os.environ.pop("CLEW_LLM_URL", None)
+    latency.configure_qt()
+    results = _run_trials(args)
+
+    _print_stats(results)
 
 
 if __name__ == "__main__":

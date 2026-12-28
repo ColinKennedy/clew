@@ -82,20 +82,7 @@ class Catalog:
         if not isinstance(widgets, Mapping):
             raise ValueError("catalog 'widgets' must be a mapping or a list")
 
-        parsed: dict[str, frozenset[str]] = {}
-
-        for widget, body in widgets.items():
-            body = body or {}
-
-            if not isinstance(body, Mapping):
-                raise ValueError(f"catalog widget {widget!r} must map to {{elements: [...]}}")
-
-            elements = body.get("elements") or []
-
-            if not isinstance(elements, list):
-                raise ValueError(f"catalog widget {widget!r}: 'elements' must be a list")
-
-            parsed[str(widget)] = frozenset(str(element) for element in elements)
+        parsed = _parse_widgets(widgets)
 
         return cls(parsed)
 
@@ -128,6 +115,26 @@ class LintReport:
     @property
     def ok(self) -> bool:
         return not self.diagnostics
+
+
+def _parse_widgets(widgets: Mapping[object, object]) -> dict[str, frozenset[str]]:
+    """Read each catalog widget's element names."""
+    parsed: dict[str, frozenset[str]] = {}
+
+    for widget, body in widgets.items():
+        body = body or {}
+
+        if not isinstance(body, Mapping):
+            raise ValueError(f"catalog widget {widget!r} must map to {{elements: [...]}}")
+
+        elements = body.get("elements") or []
+
+        if not isinstance(elements, list):
+            raise ValueError(f"catalog widget {widget!r}: 'elements' must be a list")
+
+        parsed[str(widget)] = frozenset(str(element) for element in elements)
+
+    return parsed
 
 
 def lint(

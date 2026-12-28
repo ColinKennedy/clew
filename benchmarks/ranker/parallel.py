@@ -38,17 +38,25 @@ def inputs(root: Path, artifact: Path) -> tuple[list[Case], dict[str, Scenario],
     return cases, library, index
 
 
-def main() -> None:
+def _parse_args() -> argparse.Namespace:
+    """Read the command line."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     parser.add_argument("artifact", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--jobs", type=int, default=4)
-    args = parser.parse_args()
-    os.environ["HF_HUB_OFFLINE"] = "1"
+
+    return parser.parse_args()
+
+
+def _time_reports(args: argparse.Namespace) -> tuple[object, dict[int, list[float]]]:
+    """Time the report with one worker and with `args.jobs`, alternating which goes first.
+
+    Returns the report every run agreed on and the seconds taken per worker count.
+    """
     cases, library, index = inputs(args.root, args.artifact)
     times: dict[int, list[float]] = {1: [], args.jobs: []}
-    reference = None
+    reference: object = None
 
     for repeat in range(3):
         for jobs in (1, args.jobs) if repeat % 2 == 0 else (args.jobs, 1):
@@ -62,6 +70,15 @@ def main() -> None:
                 reference = rows
             elif rows != reference:
                 raise AssertionError("Ordered reports differ")
+
+    return reference, times
+
+
+def main() -> None:
+    args = _parse_args()
+
+    os.environ["HF_HUB_OFFLINE"] = "1"
+    reference, times = _time_reports(args)
 
     speedup = median(times[1]) / median(times[args.jobs])
     print(f"Median speedup {speedup:.2f}x")

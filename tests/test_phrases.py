@@ -28,7 +28,7 @@ from clew import (
 )
 from clew.loader import ScenarioError, parse_library
 from clew.planning import RevisionNeedsGuidance
-from clew.session import Session
+from clew.session import Proposal, Session
 from clew.tracking import TrackerState
 from clew.writer import render_feature, write_scenario
 from fakes import FakeDriver, FakeGapFiller
@@ -90,6 +90,7 @@ def test_examples_load_from_saved_files_and_indexes(tmp_path: Path) -> None:
 
     for p in (first, second):
         plan = p.plan_request("Could you navigate to song Ab3 please?", SCREEN)
+        # wanna-split: ignore[WS204]  # the assertions are the test
         assert plan.path == ["music/pick"] and plan.bindings == {"song": "Ab3"}
         assert plan.steps[0].step and str(plan.steps[0].step.action_target) == "music/song[Ab3]"
         assert ["GAP"] == p.plan_request("open song ZZ", SCREEN).path
@@ -129,6 +130,7 @@ def test_writing_cannot_inject_another_step() -> None:
 def test_three_examples_transfer_only_within_the_same_step() -> None:
     """Restrict three-example inference to one authored step."""
     p = planner(PLAY)
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert ["music/play"] == p.plan_request("WATCH the preview, thanks!", SCREEN).path
     assert ["music/play"] == p.plan_request("roll the selected song", SCREEN).path
     assert ["GAP"] == p.plan_request("roll back the selected song", SCREEN).path
@@ -254,6 +256,14 @@ def test_duplicate_id_and_pins_stop_the_entire_request() -> None:
     assert ["GAP"] == p.plan_request("Open song Ab3 then open song Ab3", SCREEN).path
 
 
+def _propose_on_screen(p: Planner, request: str) -> Proposal:
+    """Propose ``request`` in a new session that starts on the default screen."""
+    driver = FakeDriver(SCREEN)
+    session = Session(p, PlanTracker(driver, library=p.lib), FakeGapFiller(driver))
+
+    return session.propose(request)
+
+
 def test_explicit_reselections_bind_each_step_to_its_own_record() -> None:
     """Bind each explicit reselection to its own record."""
 
@@ -267,10 +277,8 @@ def test_explicit_reselections_bind_each_step_to_its_own_record() -> None:
         return PhraseResolution(match.values, selections=match.values)
 
     p = planner(PICK, check=resolve_song)
-    driver = FakeDriver(SCREEN)
-    session = Session(p, PlanTracker(driver, library=p.lib), FakeGapFiller(driver))
-    request = "open song Ab3 then open song Cd4 then open song Ab3"
-    proposed = session.propose(request)
+    proposed = _propose_on_screen(p, "open song Ab3 then open song Cd4 then open song Ab3")
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert proposed.plan.path == ["music/pick"] * 3
     assert "song" not in proposed.bindings
     assert [
@@ -308,8 +316,8 @@ def test_keep_quoted_text_exactly_and_require_explicit_free_text_slots() -> None
         assert ["GAP"] == free.plan_request(unsafe, SCREEN).path
 
 
-def test_specific_prerequisite_and_owner_guard_survive_detour_and_restore() -> None:
-    """Retain the precise prerequisite and owner guard after a detour and reload."""
+def _newest_song_planner() -> Planner:
+    """Plan "play the newest song", whose lookup resolves to the song ``Ab3``."""
     latest = replace(
         PICK,
         action_target=Target("music", "newest"),
@@ -322,7 +330,12 @@ def test_specific_prerequisite_and_owner_guard_survive_detour_and_restore() -> N
     def lookup(match: PhraseMatch, state: ObservedState) -> PhraseResolution:
         return PhraseResolution(before=("music/pick",), selections={"song": "Ab3"})
 
-    p = planner(latest, play, check=lookup)
+    return planner(latest, play, check=lookup)
+
+
+def test_specific_prerequisite_and_owner_guard_survive_detour_and_restore() -> None:
+    """Retain the precise prerequisite and owner guard after a detour and reload."""
+    p = _newest_song_planner()
     result = p.plan_request(
         "play the newest song",
         replace(SCREEN, selection={"album": "collection-A", "song": "OTHER"}),
@@ -378,6 +391,7 @@ def test_review_cannot_change_a_verified_id_or_replay_a_rejected_step() -> None:
         session.bind({"song": "OTHER"})
 
     revised = session.revise([1])
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert ["music/pick", "GAP"] == revised.plan.path
     assert revised.plan.steps[0] == proposal.plan.steps[0]
     assert "music/read" == revised.plan.rejections[0].ref

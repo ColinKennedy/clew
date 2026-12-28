@@ -241,7 +241,8 @@ def rejected(original: str, damaged: str) -> bool:
     return any(p in MEANINGFUL for p in parts)
 
 
-def _build_qwerty() -> dict[str, frozenset[str]]:
+def _adjacent_keys() -> dict[str, set[str]]:
+    """Collect the keys touching each key on the staggered QWERTY rows."""
     near: dict[str, set[str]] = {c: set() for row in _ROWS for c in row}
 
     for r, row in enumerate(_ROWS):
@@ -258,6 +259,12 @@ def _build_qwerty() -> dict[str, frozenset[str]]:
                     if 0 <= j < len(below):
                         near[c].add(below[j])
                         near[below[j]].add(c)
+
+    return near
+
+
+def _build_qwerty() -> dict[str, frozenset[str]]:
+    near = _adjacent_keys()
 
     return {k: frozenset(v) for k, v in near.items()}
 
@@ -344,10 +351,8 @@ def d_extra_key(word: str, rng: random.Random) -> str | None:
     return word[: i + 1] + (nb.upper() if ch.isupper() else nb) + word[i + 1 :]
 
 
-def d_case(word: str, rng: random.Random) -> str | None:
-    if len(word) < 2 or not _plain(word):
-        return None
-
+def _case_options(word: str, rng: random.Random) -> list[str]:
+    """List the ways to damage the capitalization of `word`."""
     options = []
 
     if not word.isupper():
@@ -360,6 +365,15 @@ def d_case(word: str, rng: random.Random) -> str | None:
 
     if word[0].isupper() and not word.isupper():
         options.append(word[0].lower() + word[1:])
+
+    return options
+
+
+def d_case(word: str, rng: random.Random) -> str | None:
+    if len(word) < 2 or not _plain(word):
+        return None
+
+    options = _case_options(word, rng)
 
     return rng.choice(options) if options else None
 
@@ -596,6 +610,24 @@ def _bounded(text: str, a: int, b: int) -> bool:
     return not (b < len(text) and isw(text[b]) and isw(text[b - 1]))
 
 
+def _bounded_spans(text: str, e: str) -> list[tuple[int, int]]:
+    """Find every place `e` appears in `text` on its own boundaries."""
+    found, start = [], 0
+
+    while True:
+        i = text.find(e, start)
+
+        if i < 0:
+            break
+
+        if _bounded(text, i, i + len(e)):
+            found.append((i, i + len(e)))
+
+        start = i + 1
+
+    return found
+
+
 def align(text: str, expected: list[str] | None) -> list[tuple[int, int]] | None:
     """Char span of each expected intent inside text, or None if it cannot be placed reliably."""
     if expected is None:  # colint: ignore[API-006] - empty is not None
@@ -607,18 +639,7 @@ def align(text: str, expected: list[str] | None) -> list[tuple[int, int]] | None
         if not e:
             return None
 
-        found, start = [], 0
-
-        while True:
-            i = text.find(e, start)
-
-            if i < 0:
-                break
-
-            if _bounded(text, i, i + len(e)):
-                found.append((i, i + len(e)))
-
-            start = i + 1
+        found = _bounded_spans(text, e)
 
         if not found:
             return None
@@ -1080,6 +1101,36 @@ def _strip_punct(gap: str) -> str:
     return re.sub(r" {2,}", " ", re.sub(r"[,;.!?]+", " ", gap))
 
 
+def _scramble(doc: Doc, level: str) -> tuple[str, list[str] | None]:
+    """Damage one parsed case at `level` and reassemble its text and intents."""
+    # wanna-split: ignore[WS201] # the helper is already just this rewrite
+    out = []
+
+    for k, p in enumerate(doc.pieces):
+        t = p.text
+
+        if p.word and p.alpha:
+            if level == "flat":
+                t = t.lower()
+            elif not (level == "scramble_keep_joiners" and _norm(t) in JOINER_KEEP):
+                t = pig_latin(t)
+        elif (
+            not p.word and level != "scramble_keep_joiners" and _punct_gap_ok(doc.pieces, k)
+        ):
+            t = _strip_punct(t)
+
+        out.append(t)
+
+    if level != "scramble_keep_joiners":
+        # a trailing/leading stripped separator must not leave dangling spaces on the
+        # text edges
+        out[0], out[-1] = out[0].lstrip(), out[-1].rstrip()
+
+    text, expected = _assemble(doc, out)
+
+    return text, expected
+
+
 def make_scrambles(cases: list[Case], levels: tuple[str, ...] = SCRAMBLE_LEVELS) -> list[Case]:
     """Stress variants, one per case and level (no randomness).
 
@@ -1096,29 +1147,7 @@ def make_scrambles(cases: list[Case], levels: tuple[str, ...] = SCRAMBLE_LEVELS)
             continue
 
         for level in levels:
-            out = []
-
-            for k, p in enumerate(doc.pieces):
-                t = p.text
-
-                if p.word and p.alpha:
-                    if level == "flat":
-                        t = t.lower()
-                    elif not (level == "scramble_keep_joiners" and _norm(t) in JOINER_KEEP):
-                        t = pig_latin(t)
-                elif (
-                    not p.word and level != "scramble_keep_joiners" and _punct_gap_ok(doc.pieces, k)
-                ):
-                    t = _strip_punct(t)
-
-                out.append(t)
-
-            if level != "scramble_keep_joiners":
-                # a trailing/leading stripped separator must not leave dangling spaces on the
-                # text edges
-                out[0], out[-1] = out[0].lstrip(), out[-1].rstrip()
-
-            text, expected = _assemble(doc, out)
+            text, expected = _scramble(doc, level)
 
             if text == case.text or not _in_order(text, expected):
                 continue

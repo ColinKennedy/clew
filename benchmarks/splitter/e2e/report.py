@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-    from .matchers._core import Matcher
+    from .matchers._core import Core, Matcher
 
 from . import pipeline
 from .matchers import ORDER, _params, registry
@@ -192,6 +192,17 @@ def print_failures(
 # ------------------------------------------------------------------------------ tuning
 
 
+def _unique_intents(name: str) -> dict[tuple[str, tuple[str, ...]], int]:
+    """Collect the distinct (intent, accept set) pairs of one set, in order."""
+    seen = {}
+
+    for c in pipeline.load_set(name):
+        for text, acc in zip(c.intents, c.accept, strict=False):
+            seen[(text, acc)] = 1
+
+    return seen
+
+
 def tuning_pool() -> list[tuple[str, tuple[str, ...], float]]:
     """Unique (intent, accept set, weight) over dev, near-miss and typo-dev.
 
@@ -200,11 +211,7 @@ def tuning_pool() -> list[tuple[str, tuple[str, ...], float]]:
     pool = []
 
     for name in pipeline.SET_NAMES:
-        seen = {}
-
-        for c in pipeline.load_set(name):
-            for text, acc in zip(c.intents, c.accept, strict=False):
-                seen[(text, acc)] = 1
+        seen = _unique_intents(name)
 
         w = 1.0 / len(seen)
         pool += [(t, a, w) for (t, a) in seen]
@@ -384,13 +391,8 @@ def tune(write: bool, floor_share: float = 0.85) -> None:
 # ------------------------------------------------------------------------------ verb separation
 
 
-def verb_study(show: int = 6) -> None:
-    """Do embeddings of verbs separate compatible from incompatible intent/step verb pairs?
-
-    Compatible pairs: (intent verb, verb of each gold-accepted step), from dev gold.
-    Incompatible pairs: intents whose verb never appears in any gold-accepted intent (delete,
-    archive, print, ...) against the verb of every step the unfiltered retrieval would take.
-    """
+def _compare_templates() -> Core:
+    """Print how well each template separates the verb pairs, and return the loaded core."""
     # NOTE: `numpy` is slow to load; only this code path needs it.
     import numpy as np
 
@@ -438,6 +440,11 @@ def verb_study(show: int = 6) -> None:
             f"{best[1]:.2f} -> {100 * best[0]:.0f}% of pairs right"
         )
 
+    return core
+
+
+def _print_examples(core: Core) -> None:
+    """Print the similarity of hand-picked compatible and incompatible verbs."""
     tpl = "to {}"
     print(f"\nexamples with template {tpl!r}")
 
@@ -466,7 +473,31 @@ def verb_study(show: int = 6) -> None:
         )
 
 
+def verb_study(show: int = 6) -> None:
+    """Do embeddings of verbs separate compatible from incompatible intent/step verb pairs?
+
+    Compatible pairs: (intent verb, verb of each gold-accepted step), from dev gold.
+    Incompatible pairs: intents whose verb never appears in any gold-accepted intent (delete,
+    archive, print, ...) against the verb of every step the unfiltered retrieval would take.
+    """
+    core = _compare_templates()
+    _print_examples(core)
+
+
 # ------------------------------------------------------------------------------ main
+
+
+def _selected_rows(args: argparse.Namespace) -> list[tuple[str, str, str]]:
+    """List the table rows the command line asks for."""
+    # wanna-split: ignore[WS201] # the helper is already just this selection
+    matchers = args.matchers or ORDER
+    spellers = args.spelling or pipeline.available_spellers()
+    rows = default_rows(spellers, args.splitters, matchers)
+
+    if args.spelling and "none" not in args.spelling:
+        rows = [r for r in rows if r[1] != "none" or r == BEFORE]
+
+    return rows
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -519,12 +550,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
 
     sets = args.sets or list(pipeline.HOLDOUT_SET_NAMES if args.holdout else pipeline.SET_NAMES)
-    matchers = args.matchers or ORDER
-    spellers = args.spelling or pipeline.available_spellers()
-    rows = default_rows(spellers, args.splitters, matchers)
-
-    if args.spelling and "none" not in args.spelling:
-        rows = [r for r in rows if r[1] != "none" or r == BEFORE]
+    rows = _selected_rows(args)
 
     run_rows(rows, sets, failures=args.failures)
 

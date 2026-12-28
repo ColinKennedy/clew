@@ -71,11 +71,13 @@ def test_bench_measures_both_plugins(
     assert 2 == len(report["rows"])
     assert 1 == report["reference"]["cases"]
     item = report["itemizer"]
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert 2 == item["latency_ms"]["n"]
     assert item["count_ok_rate"] == 1.0 and item["ids_kept_rate"] == 1.0
     assert (
         item["plan_ok_rate"] == report["reference"]["gold_intents_plan_ok_rate"]
     )  # same intents as the gold ones
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert 0.0 == report["reference"]["whole_request_plan_ok_rate"]  # "go" alone matches nothing
     assert 2 == [call[0] for call in fake.calls].count("itemize")
     assert report["judge"]["plan_ok_rate"] is not None

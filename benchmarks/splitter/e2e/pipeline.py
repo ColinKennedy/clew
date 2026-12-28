@@ -33,7 +33,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol, cast
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable, Mapping, Sequence
 
     from ..step_gold_builders import (
         StepGold,
@@ -254,6 +254,16 @@ def _splitter(name: str) -> Callable[[str], list[str] | None]:
     )
 
 
+def _speller_module(name: str) -> str:
+    """Look up the module that implements the named fixer."""
+    module = SPELLERS[name]
+
+    if module is None:
+        raise ValueError(f"Spelling fixer {name!r} has no module.")
+
+    return module
+
+
 def _speller(name: str) -> Callable[[str], _Correction] | None:
     if name == "none":
         return None
@@ -261,10 +271,7 @@ def _speller(name: str) -> Callable[[str], _Correction] | None:
     if name not in SPELLERS:
         raise ValueError(f"unknown spelling fixer {name!r}; choose from {sorted(SPELLERS)}")
 
-    module = SPELLERS[name]
-
-    if module is None:
-        raise ValueError(f"Spelling fixer {name!r} has no module.")
+    module = _speller_module(name)
 
     return cast("Callable[[str], _Correction]", importlib.import_module(module).fix)
 
@@ -325,8 +332,10 @@ def align(gold: tuple[str, ...], outs: list[IntentOut]) -> tuple[list[int | None
     return matched, [i for i in range(len(outs)) if i not in used]
 
 
-def score_case(case: EvalCase, out: Out) -> CaseScore:
-    matched, unmatched = align(case.intents, out.intents)
+def _grade_intents(
+    case: EvalCase, matched: Sequence[int | None], out: Out
+) -> tuple[list[str | None], list[str]]:
+    """Give each expected intent the step that answered it and the grade of that answer."""
     outcomes, answers = [], []
 
     for k, m in enumerate(matched):
@@ -345,6 +354,13 @@ def score_case(case: EvalCase, out: Out) -> CaseScore:
             )
         else:
             outcomes.append("refuse_ok" if ans is None else "wrongly_ran")
+
+    return answers, outcomes
+
+
+def score_case(case: EvalCase, out: Out) -> CaseScore:
+    matched, unmatched = align(case.intents, out.intents)
+    answers, outcomes = _grade_intents(case, matched, out)
 
     extras = [
         out.intents[i]

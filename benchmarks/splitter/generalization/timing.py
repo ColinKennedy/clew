@@ -14,6 +14,10 @@ from time import perf_counter_ns
 from typing import TYPE_CHECKING, TypeVar, overload
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+    from clew.ranking import Library
+
     from .report import Record
 
 from benchmarks.host_fixture import host_module
@@ -57,17 +61,10 @@ def rotated(group: tuple[_T, ...] | list[_T], i: int) -> tuple[_T, ...] | list[_
     return group[i:] + group[:i]
 
 
-def time_local() -> object:
-    # NOTE: `fast_path_fixtures` needs the optional host checkout, so it is imported only when this
-    # runs.
-    from fast_path_fixtures import study_library
-
-    DataService = host_module("data.service").DataService
-
-    lib = study_library()
-    data = DataService()
-    build = defaultdict(list)
-    models = {}
+def _time_index_builds(lib: Library) -> tuple[dict[str, list[float]], dict[str, Matcher]]:
+    """Time building each method's matcher, dropping the first two rounds as warm-up."""
+    build: defaultdict[str, list[float]] = defaultdict(list)
+    models: dict[str, Matcher] = {}
 
     for i in range(32):
         for method in rotated(TRIALS, i):
@@ -82,6 +79,20 @@ def time_local() -> object:
                 build[method].append((end - start) / 1e6)
 
             models[method] = engine
+
+    return build, models
+
+
+def time_local() -> object:
+    # NOTE: `fast_path_fixtures` needs the optional host checkout, so it is imported only when this
+    # runs.
+    from fast_path_fixtures import study_library
+
+    DataService = host_module("data.service").DataService
+
+    lib = study_library()
+    data = DataService()
+    build, models = _time_index_builds(lib)
 
     requests = [c.text for c in load_set("paraphrase-holdout")]
 
@@ -107,7 +118,10 @@ def time_local() -> object:
     }
 
 
-def paired_timing(rows: list[Record], baseline: str = "without_questions") -> Record:
+def _group_samples(
+    baseline: str, rows: list[Record]
+) -> dict[str, dict[str, dict[tuple[str, str, str], list[float]]]]:
+    """Collect each request's times by outcome category, then by method and metric."""
     groups: dict[str, dict[str, dict[tuple[str, str, str], list[float]]]] = defaultdict(
         lambda: defaultdict(lambda: defaultdict(list))
     )
@@ -133,6 +147,13 @@ def paired_timing(rows: list[Record], baseline: str = "without_questions") -> Re
                 for metric in ("ms", "match_ms"):
                     groups[group][name + "_" + metric][key].append(result[metric])
 
+    return groups
+
+
+def _summarize_groups(
+    baseline: str, groups: Mapping[str, Mapping[str, Mapping[tuple[str, str, str], list[float]]]]
+) -> Record:
+    """Summarize per-request medians, plus the paired change for requests both sides finished."""
     output: Record = {}
 
     for group, metrics in groups.items():
@@ -157,6 +178,12 @@ def paired_timing(rows: list[Record], baseline: str = "without_questions") -> Re
         )
 
     return output
+
+
+def paired_timing(rows: list[Record], baseline: str = "without_questions") -> Record:
+    groups = _group_samples(baseline, rows)
+
+    return _summarize_groups(baseline, groups)
 
 
 def slowdowns(local: Record, wall: Record, baseline: str = "without_questions") -> list[str]:

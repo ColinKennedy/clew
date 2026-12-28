@@ -147,6 +147,40 @@ def path_distance(actual: Sequence[str], expected: Sequence[str]) -> int:
     return previous[-1]
 
 
+def _off_route_events(
+    record: RunRecord | None,
+    expected_path: Sequence[str],
+    allowed_widgets: Collection[str],
+) -> list[int]:
+    """Return the indexes of events that touched or opened something off the route."""
+    off_route: list[int] = []
+
+    if not record:
+        return off_route
+
+    before = record["start"]
+
+    for index, event in enumerate(record["events"]):
+        before = event.get("before", before)
+        after = event["after"]
+        opened = set(after["visible"]).difference(before["visible"], allowed_widgets)
+        new_surfaces = set(after["surfaces"]).difference(before["surfaces"])
+        widget = event["target"].partition("/")[0] if event["target"] is not None else None
+        unrelated_action = (
+            bool(allowed_widgets)
+            and event["ok"]
+            and event["action"] in {"select", "show", "move", "expand", "collapse", "hide"}
+            and widget not in allowed_widgets
+        )
+
+        if opened or unrelated_action or (new_surfaces and "GAP" not in expected_path):
+            off_route.append(index)
+
+        before = after
+
+    return off_route
+
+
 def grade_run(
     expected_path: Sequence[str],
     actual_path: Sequence[str],
@@ -160,28 +194,7 @@ def grade_run(
     if not 0 <= threshold <= 1:
         raise ValueError("route threshold must be between 0 and 1")
 
-    off_route: list[int] = []
-
-    if record:
-        before = record["start"]
-
-        for index, event in enumerate(record["events"]):
-            before = event.get("before", before)
-            after = event["after"]
-            opened = set(after["visible"]).difference(before["visible"], allowed_widgets)
-            new_surfaces = set(after["surfaces"]).difference(before["surfaces"])
-            widget = event["target"].partition("/")[0] if event["target"] is not None else None
-            unrelated_action = (
-                bool(allowed_widgets)
-                and event["ok"]
-                and event["action"] in {"select", "show", "move", "expand", "collapse", "hide"}
-                and widget not in allowed_widgets
-            )
-
-            if opened or unrelated_action or (new_surfaces and "GAP" not in expected_path):
-                off_route.append(index)
-
-            before = after
+    off_route = _off_route_events(record, expected_path, allowed_widgets)
 
     distance = path_distance(actual_path, expected_path)
     score = 1 - (distance + len(off_route)) / (

@@ -27,7 +27,7 @@ from clew import (
 )
 from clew.authoring import ToolFailure
 from clew.model import PinScope
-from clew.planning import StepRole
+from clew.planning import Plan, StepRole
 from clew.plugins import GapFillResult
 from clew.session import Session
 from fakes import FakeDriver
@@ -66,6 +66,7 @@ def _save(
 ) -> Path:
     folder.mkdir(parents=True)
 
+    # wanna-split: ignore[WS208]  # this loop is the whole helper
     for name, change in (("open_shot.feature", feature), ("open_shot.layout.yaml", layout)):
         text = (SHIPPED / name).read_text(encoding="utf-8")
         (folder / name).write_text(change(text), encoding="utf-8")
@@ -115,6 +116,7 @@ def test_a_copied_phrase_still_matches_and_the_host_sees_the_shipped_name(tmp_pa
     feature.write_text(_with_phrase(feature.read_text(encoding="utf-8")), encoding="utf-8")
     planner = _planner(shipped, _save(tmp_path / "mine", feature=_with_phrase))
     plan = planner.plan_request(PHRASE, START)
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert plan.path == [OPEN] and plan.bindings == {"shot": "sh0040"}
     assert plan.steps[0].step is not None
     assert "notes_panel" in {change.widget for change in plan.steps[0].step.changes}
@@ -174,13 +176,21 @@ def test_a_pin_brings_back_the_shipped_layout(tmp_path: Path) -> None:
     assert {"shot_detail", "notes_panel"} == _shown(planner)
 
 
-@pytest.mark.parametrize("name", ["aaa", "zzz"])
-def test_rejecting_a_step_also_rejects_its_copies(tmp_path: Path, name: str) -> None:
-    """Extend a rejection to equivalent copies of the step."""
-    planner = _planner(SHIPPED, _save(tmp_path / name))
+def _replan_without_open(folder: Path) -> Plan:
+    """Reject the open step while a copy of it is saved in the user ``folder``."""
+    planner = _planner(SHIPPED, _save(folder))
+    # wanna-split: ignore[WS201]  # plan, reject and replan read as one step
     plan = planner.plan(ACTION, START)
     (rejected,) = [i for i, ref in enumerate(plan.path) if ref.endswith(OPEN)]
     revised = planner.replan(plan, [rejected], START)
+
+    return revised
+
+
+@pytest.mark.parametrize("name", ["aaa", "zzz"])
+def test_rejecting_a_step_also_rejects_its_copies(tmp_path: Path, name: str) -> None:
+    """Extend a rejection to equivalent copies of the step."""
+    revised = _replan_without_open(tmp_path / name)
     assert not {OPEN, f"{name}/{OPEN}"} & set(revised.path)
     assert {OPEN, f"{name}/{OPEN}"} == {r.ref for r in revised.rejections}
 

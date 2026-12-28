@@ -8,7 +8,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Iterator, Mapping, Sequence
+
+    from clew.model import Scenario, Step
 
 
 import argparse
@@ -35,33 +37,56 @@ class DisplayRow(TypedDict):
     review: NotRequired[bool]
 
 
-def display(
-    *, judge: Itemizer | Judge | BatchJudge | None=None
-) -> tuple[Planner, set[str]]:
+def _display_layout(group: str, name: str) -> list[str]:
+    """Write layout lines that point each step at a dummy display target."""
+    readings = dict(transfer.read_only(group))
+    # wanna-split: ignore[WS201] # the helper is already just this work
+    keys = dict(examples(group))
+    layout = ["version: 1", f"scenario: {name}", "start: [display]", "steps:"]
+
+    for key in keys:
+        role = "explanation" if key in readings else "action"
+        layout.extend((f"  {key}:", f"    {role}: display/{key}"))
+
+    return layout
+
+
+def _load_display_library() -> dict[str, Scenario]:
+    """Parse the transfer scenarios with a dummy display target on every step."""
     source = Path(transfer.__file__).with_name("transfer.feature").read_text(encoding="utf-8")
     # The original language experiment had no widgets. Give each step a dummy
     # target on the same display, keeping its name, action, look and examples.
+    # wanna-split: ignore[WS201] # the helper is already just this work
     heading, *groups = source.split("  Scenario: ")
     library = {}
 
     for group in groups:
         name = group.splitlines()[0]
-        readings = dict(transfer.read_only(group))
-        keys = dict(examples(group))
-        layout = ["version: 1", f"scenario: {name}", "start: [display]", "steps:"]
-
-        for key in keys:
-            role = "explanation" if key in readings else "action"
-            layout.extend((f"  {key}:", f"    {role}: display/{key}"))
+        layout = _display_layout(group, name)
 
         library[name] = parse_scenario(
             heading + "  Scenario: " + group, "\n".join(layout), name=name
         )
 
+    return library
+
+
+def _checked_steps(library: Mapping[str, Scenario]) -> list[Step]:
+    """List every step, checking the size of the display experiment."""
     steps = [step for scenario in library.values() for step in scenario.steps]
 
     if not (len(steps) == 11 and sum(len(s.phrases) for s in steps) == 51):
         raise ValueError("The display scenarios must have 11 steps and 51 phrases.")
+
+    return steps
+
+
+def display(
+    *, judge: Itemizer | Judge | BatchJudge | None=None
+) -> tuple[Planner, set[str]]:
+    library = _load_display_library()
+
+    steps = _checked_steps(library)
 
     planner = Planner(
         library, SearchIndex.build(library), RankingConfig(use_meaning=False),
@@ -121,7 +146,28 @@ def rows(
         yield row
 
 
-def main() -> None:
+def _report_calls(
+    judge: LocalLLM, results: Sequence[DisplayRow], variant: str | None
+) -> None:
+    """Check and print how often the local model was called."""
+    calls = len(judge.latency_ms["judge"])
+    splits = len(judge.latency_ms["itemize"])
+
+    if not variant:
+        if calls != sum(r["batch_called"] for r in results):
+            raise RuntimeError(
+                f"The judge was called {calls} times, which does not match the results."
+            )
+
+        if splits:
+            raise RuntimeError(f"Expected no itemize calls, got {splits}.")
+
+    print("Calls", calls + splits, "splits", splits, "failures", judge.stats)
+    print("Held for review", Counter(r["grade"] for r in results if r["review"]))
+
+
+def _parse_args() -> argparse.Namespace:
+    """Read the command line and require a complete model configuration."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     parser.add_argument("output", type=Path)
@@ -132,6 +178,12 @@ def main() -> None:
 
     if bool(args.model) != bool(args.url) or (args.variant and not args.model):
         parser.error("Supply both --model and --url to test a model")
+
+    return args
+
+
+def main() -> None:
+    args = _parse_args()
 
     judge = (
         LocalLLM(OpenAICompatBackend(base_url=args.url, model=args.model)) if args.model else None
@@ -145,20 +197,7 @@ def main() -> None:
     print(Counter(r["grade"] for r in results))
 
     if judge is not None:
-        calls = len(judge.latency_ms["judge"])
-        splits = len(judge.latency_ms["itemize"])
-
-        if not args.variant:
-            if calls != sum(r["batch_called"] for r in results):
-                raise RuntimeError(
-                    f"The judge was called {calls} times, which does not match the results."
-                )
-
-            if splits:
-                raise RuntimeError(f"Expected no itemize calls, got {splits}.")
-
-        print("Calls", calls + splits, "splits", splits, "failures", judge.stats)
-        print("Held for review", Counter(r["grade"] for r in results if r["review"]))
+        _report_calls(judge, results, args.variant)
 
 
 if __name__ == "__main__":

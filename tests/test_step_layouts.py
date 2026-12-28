@@ -270,6 +270,7 @@ def test_saved_changes_need_no_question_and_survive_a_screen_change(tmp_path: Pa
     again = Run(tmp_path).advance()
     again.driver.user(show=["reports"])
     again.advance()
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert again.state.question is None
     assert {"a", "b", "c", "d", "shot", "reports"} == again.open
     assert "chat" in again.driver.state.collapsed and "projects" not in again.driver.state.visible
@@ -517,6 +518,7 @@ def test_a_step_the_host_ranked_first_keeps_its_own_layout(tmp_path: Path, ref: 
     assert "notes" not in run.open
     run.driver.user(show=["reports"])
     review = run.session.layouts.open_review()
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert review.changes == {} and 2 not in review.steps
     assert ("reports is not saved: the app sets the layout of step 3.",) == review.notes
     assert "notes" in Run(tmp_path, priorities={"review/s1": USER_PRIORITY + 1}).advance(3).open
@@ -534,12 +536,18 @@ def test_a_changed_step_ignores_its_old_layout_and_says_so(tmp_path: Path) -> No
     assert {} == StepLayoutFile(tmp_path).load()
 
 
+def _planner_with_user_copy() -> Planner:
+    """Plan over the shipped ``review`` scenario and a user copy of it."""
+    library = _library()
+    both = {"mine/review": library["review"], "review": library["review"]}
+
+    return Planner(both, SearchIndex.build(both), user_scenarios=["mine/review"])
+
+
 def test_a_user_copy_and_the_shipped_step_share_a_layout(tmp_path: Path) -> None:
     """Share placement between a shipped step and its user copy."""
     _save_notes_from_step_3(tmp_path)
-    library = _library()
-    both = {"mine/review": library["review"], "review": library["review"]}
-    planner = Planner(both, SearchIndex.build(both), user_scenarios=["mine/review"])
+    planner = _planner_with_user_copy()
     planner.use_layouts(StepLayoutFile(tmp_path).load())
     assert {("review", "s3"), ("mine/review", "s3")} == planner.lib.step_layouts.keys()
 
@@ -579,6 +587,7 @@ def test_the_file_accepts_only_layout_changes(tmp_path: Path, text: str) -> None
 
 def test_tools_review_save_and_undo(tmp_path: Path) -> None:
     """Review, persist and undo layout changes through host tools."""
+    # wanna-split: ignore[WS201]  # the review being asserted is under test
     run = Run(tmp_path).advance(3)
     run.driver.user(show=["notes"], collapse=["shot"])
     assert run.tools.show_plan()["layout_review"] is None
@@ -599,6 +608,7 @@ def test_tools_review_save_and_undo(tmp_path: Path) -> None:
     saved = run.tools.call("prefer_layout", {"changes": [{"widget": "notes", "step": 2}]})
     assert {"saved": 1} == saved
     shown = run.tools.show_plan()
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert shown["layout_review"] is None
     assert [s["preferred_panels"] for s in records(shown["steps"])] == [[]] + [["notes"]] * 4
     assert {"removed": 1} == run.tools.call("use_original_layout", {"step": 4})

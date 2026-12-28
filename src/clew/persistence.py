@@ -525,14 +525,7 @@ class SQLitePlanStore:
         if len(selections) > 100:
             raise ValueError("Choose up to 100 cards.")
 
-        params: list[object] = []
-
-        for index, (slot, position) in enumerate(selections):
-            if not slot or (position is not None and position < 0):
-                raise ValueError("Select a plan and an optional nonnegative history position.")
-
-            name = "current" if position is None else f"revision:{position:012}"
-            params.extend((index, slot, name))
+        params = _card_parameters(selections)
 
         values = ",".join("(?,?,?)" for _ in selections)
         query = (
@@ -546,20 +539,7 @@ class SQLitePlanStore:
 
         with self.connection() as db:
             for pid, name, token, payload in db.execute(query, (*params, key.owner, key.chat)):
-                if payload is None:
-                    result.append({"id": pid, "status": "unavailable"})
-
-                    continue
-
-                try:
-                    row = json.loads(_decode("summaries", name, payload))
-
-                    if not isinstance(row, dict) or row.get("id") != pid:
-                        raise DamagedRecord("summaries", name)
-
-                    result.append(dict(row, state_version=token))
-                except DamagedRecord as error:
-                    result.append({"id": pid, "status": "unavailable", "guidance": str(error)})
+                result.append(_card(pid, name, token, payload))
 
         return result
 
@@ -658,10 +638,7 @@ class SQLitePlanStore:
     def recover(self, key: Conversation, backup: Path, destination: Path) -> int:
         """Repair a copy using a trusted backup of the same record at the same version."""
         trusted = SQLitePlanStore(backup, readonly=True)
-        saved = trusted.load(key)
-
-        if not saved:
-            raise ValueError("The backup does not contain this plan.")
+        saved = _require_saved(trusted, key, "The backup does not contain this plan.")
 
         data = saved.read()
 
@@ -764,39 +741,9 @@ class SQLitePlanStore:
                 new = SQLitePlanStore(destination)
 
                 if not version.stores_rows():
-                    for owner, chat, payload in old.execute(
-                        "SELECT owner,chat,document FROM clew_chats"
-                    ):
-                        data = json.loads(zlib.decompress(payload))
+                    _copy_legacy_chats(old, new)
 
-                        if (
-                            not _records.supports_schema(data.get("schema"))
-                            or data["owner"] != owner
-                            or data["chat"] != chat
-                        ):
-                            raise ValueError("Unsupported legacy conversation.")
-
-                        new.save(Conversation(owner, chat), json.dumps(data), None)
-
-                with new.connection() as db:
-                    keys = [
-                        Conversation(*r)
-                        for r in db.execute("SELECT owner,chat,slot FROM conversations")
-                    ]
-
-                for key in keys:
-                    record = new.load(key)
-
-                    if not record:
-                        raise ValueError("Missing saved record.")
-
-                    if not new.read_rows(key, "summaries", "current"):
-                        new.commit(key, record.token, _records.split(record.document))
-
-                    check = new.load(key)
-
-                    if not check or record.read() != check.read():
-                        raise ValueError("Migration verification failed.")
+                keys = _verify_migrated(new)
 
                 state_change("migration.records", None, len(keys))
 
@@ -818,6 +765,83 @@ class SQLitePlanStore:
                 raise StaleConversation("Reopen before deleting.")
 
         state_change("conversation.token", expected, None)
+
+
+def _card_parameters(selections: tuple[tuple[str, int | None], ...]) -> list[object]:
+    """Flatten the selections into ``(order, slot, record name)`` query parameters."""
+    params: list[object] = []
+
+    for index, (slot, position) in enumerate(selections):
+        if not slot or (position is not None and position < 0):
+            raise ValueError("Select a plan and an optional nonnegative history position.")
+
+        name = "current" if position is None else f"revision:{position:012}"
+        params.extend((index, slot, name))
+
+    return params
+
+
+def _card(pid: str, name: str, token: str, payload: bytes | None) -> dict[str, object]:
+    """Decode one stored summary, or describe why it can't be shown."""
+    if payload is None:  # colint: ignore[API-006] - empty bytes are a damaged record
+        return {"id": pid, "status": "unavailable"}
+
+    try:
+        row = json.loads(_decode("summaries", name, payload))
+
+        if not isinstance(row, dict) or row.get("id") != pid:
+            raise DamagedRecord("summaries", name)
+
+        return dict(row, state_version=token)
+    except DamagedRecord as error:
+        return {"id": pid, "status": "unavailable", "guidance": str(error)}
+
+
+def _require_saved(store: SQLitePlanStore, key: Conversation, missing: str) -> SavedConversation:
+    """Load one conversation, raising ``missing`` as a ValueError if there is none."""
+    saved = store.load(key)
+
+    if not saved:
+        raise ValueError(missing)
+
+    return saved
+
+
+def _copy_legacy_chats(old: sqlite3.Connection, new: SQLitePlanStore) -> None:
+    """Save each whole-document legacy conversation into the new database."""
+    for owner, chat, payload in old.execute("SELECT owner,chat,document FROM clew_chats"):
+        data = json.loads(zlib.decompress(payload))
+
+        if (
+            not _records.supports_schema(data.get("schema"))
+            or data["owner"] != owner
+            or data["chat"] != chat
+        ):
+            raise ValueError("Unsupported legacy conversation.")
+
+        new.save(Conversation(owner, chat), json.dumps(data), None)
+
+
+def _verify_migrated(new: SQLitePlanStore) -> list[Conversation]:
+    """Add any missing summary rows and check that each record still reads the same."""
+    with new.connection() as db:
+        keys = [
+            Conversation(*r)
+            for r in db.execute("SELECT owner,chat,slot FROM conversations")
+        ]
+
+    for key in keys:
+        record = _require_saved(new, key, "Missing saved record.")
+
+        if not new.read_rows(key, "summaries", "current"):
+            new.commit(key, record.token, _records.split(record.document))
+
+        check = new.load(key)
+
+        if not check or record.read() != check.read():
+            raise ValueError("Migration verification failed.")
+
+    return keys
 
 
 def _row_dictionary() -> bytes:

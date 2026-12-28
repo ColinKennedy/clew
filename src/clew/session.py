@@ -469,6 +469,7 @@ class Session:  # colint: ignore[STY-004]
             with self.lock:
                 self._journal.save(self, operation)
 
+    # wanna-split: ignore[WS201] # the claim digest is three lines of this reservation
     def _reserve(self, state: TrackerState, i: int, step: Step, inputs: dict[str, str]) -> bool:
         """Commit the uncertain state before calling a driver, including on auto-run."""
         if not self._journal:
@@ -888,10 +889,8 @@ class Session:  # colint: ignore[STY-004]
         self._review_feedback(None)
         self.views._prune()
 
-    @traced("clew.session.approve")
-    @_serialized
-    def approve(self, *, auto_run: bool = False) -> list[TrackerEvent]:
-        """The user likes the proposed plan: start it."""
+    def _approvable_proposal(self) -> Proposal:
+        """Return the proposal under review, or say why it cannot be approved."""
         proposal = self.proposal
 
         if proposal is None:
@@ -902,6 +901,14 @@ class Session:  # colint: ignore[STY-004]
 
         if self.revision_feedback and self.revision_feedback.reason:
             raise ValueError("Resolve the pending correction before approving this plan.")
+
+        return proposal
+
+    @traced("clew.session.approve")
+    @_serialized
+    def approve(self, *, auto_run: bool = False) -> list[TrackerEvent]:
+        """The user likes the proposed plan: start it."""
+        proposal = self._approvable_proposal()
 
         self._review_feedback(None)
         state_change("session.proposal", proposal.revision, "approved")
@@ -1064,6 +1071,33 @@ class Session:  # colint: ignore[STY-004]
 
         return proposal
 
+    def _starting_bindings(
+        self, plan: Plan, bindings: Mapping[str, object] | None
+    ) -> Mapping[str, object] | None:
+        """Choose the slot values a plan starts with, adding example defaults if enabled."""
+        if any(s.pending for s in plan.steps):
+            bindings = {**plan.pending_values, **plan.bindings}
+        elif self._use_example_defaults:
+            values = {**plan.typed_values, **(bindings or {})}
+
+            for planned in plan.steps:
+                if planned.step is None or planned.scenario is None:
+                    continue
+
+                scenario = self.planner.lib.scenarios.get(planned.scenario)
+
+                if scenario and scenario.examples:
+                    defaultable = (
+                        slots_of(planned.step) - plan.deferred_slots - plan.unsafe_samples
+                    )
+
+                    for slot in defaultable & scenario.examples[0].keys():
+                        values.setdefault(slot, scenario.examples[0][slot])
+
+            bindings = values
+
+        return bindings
+
     @traced("clew.session.start_plan")
     @_serialized
     def start_plan(
@@ -1094,26 +1128,7 @@ class Session:  # colint: ignore[STY-004]
 
             return []
 
-        if any(s.pending for s in plan.steps):
-            bindings = {**plan.pending_values, **plan.bindings}
-        elif self._use_example_defaults:
-            values = {**plan.typed_values, **(bindings or {})}
-
-            for planned in plan.steps:
-                if planned.step is None or planned.scenario is None:
-                    continue
-
-                scenario = self.planner.lib.scenarios.get(planned.scenario)
-
-                if scenario and scenario.examples:
-                    defaultable = (
-                        slots_of(planned.step) - plan.deferred_slots - plan.unsafe_samples
-                    )
-
-                    for slot in defaultable & scenario.examples[0].keys():
-                        values.setdefault(slot, scenario.examples[0][slot])
-
-            bindings = values
+        bindings = self._starting_bindings(plan, bindings)
 
         if (
             not plan.plan_id or not self.proposal or self.proposal.plan.plan_id != plan.plan_id
@@ -1673,8 +1688,8 @@ def _carry_over(
     return moved
 
 
-def _identified(plan: Plan, previous: Plan | None = None, rejected: set[int] | None = None) -> Plan:
-    """Use the same one-to-one matching as progress carried through revision."""
+def _retained_ids(plan: Plan, previous: Plan | None, rejected: set[int] | None) -> dict[int, str]:
+    """Map each new step index to the occurrence ID it keeps from ``previous``."""
     retained: dict[int, str] = {}
 
     if previous:
@@ -1686,6 +1701,13 @@ def _identified(plan: Plan, previous: Plan | None = None, rejected: set[int] | N
 
         for new, (_, old) in _carry_over(eligible, previous, plan).items():
             retained[new] = previous.steps[old].occurrence_id
+
+    return retained
+
+
+def _identified(plan: Plan, previous: Plan | None = None, rejected: set[int] | None = None) -> Plan:
+    """Use the same one-to-one matching as progress carried through revision."""
+    retained = _retained_ids(plan, previous, rejected)
 
     steps = tuple(
         replace(step, occurrence_id=retained.get(i) or uuid4().hex)

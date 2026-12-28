@@ -171,30 +171,7 @@ class JudgeBatch:
 
     def prompt(self) -> str:
         """Provider-independent instructions and the minimum text needed for each choice."""
-        questions: list[dict[str, object]] = []
-
-        for question in self.questions:
-            choices: list[dict[str, object]] = []
-
-            for i, run in enumerate(question.candidates):
-                option: dict[str, object] = {
-                    "index": i,
-                    "steps": [step.action or step.look or step.id for step in run],
-                }
-
-                if not question.phrases or len(set(question.phrases)) < len(question.phrases):
-                    # Two actions can have identical wording on different widgets.
-                    option["targets"] = [
-                        str(step.action_target or step.explanation_target or step.id)
-                        for step in run
-                    ]
-
-                if question.phrases:
-                    option["wording"] = question.phrases[i]
-
-                choices.append(option)
-
-            questions.append({"intent": question.intent, "choices": choices})
+        questions = [_question_data(question) for question in self.questions]
 
         data: dict[str, object] = {"request": self.request, "questions": questions}
 
@@ -306,3 +283,28 @@ class SlotGapFiller(Protocol):
     """Optional GapFiller capability. Query data here without changing the UI."""
 
     def resolve_slots(self, request: SlotFillRequest) -> SlotFillResult: ...
+
+
+def _question_data(question: JudgeQuestion) -> dict[str, object]:
+    """Describe one decision with only the text a judge needs to choose."""
+    choices: list[dict[str, object]] = []
+
+    for i, run in enumerate(question.candidates):
+        option: dict[str, object] = {
+            "index": i,
+            "steps": [step.action or step.look or step.id for step in run],
+        }
+
+        if not question.phrases or len(set(question.phrases)) < len(question.phrases):
+            # Two actions can have identical wording on different widgets.
+            option["targets"] = [
+                str(step.action_target or step.explanation_target or step.id)
+                for step in run
+            ]
+
+        if question.phrases:
+            option["wording"] = question.phrases[i]
+
+        choices.append(option)
+
+    return {"intent": question.intent, "choices": choices}

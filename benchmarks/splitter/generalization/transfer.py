@@ -77,6 +77,21 @@ class Display:
 
         self.entries = unique(pairs)
 
+    def _vocabulary_steps(self, key: str) -> set[str]:
+        """Find the steps reached by rewording `key` with a verb that fits the step."""
+        found = set()
+
+        for phrase, allowed in alternatives(key):
+            step = self.entries.get(phrase)
+
+            if step and (
+                (step in self.reads and allowed == READ)
+                or (step not in self.reads and PLAY in allowed)
+            ):
+                found.add(step)
+
+        return found
+
     def match(self, request: str) -> str | None:
         key = words(request)
 
@@ -90,16 +105,7 @@ class Display:
                 return self.entries[key]
 
         if VOCAB in self.flags:
-            found = set()
-
-            for phrase, allowed in alternatives(key):
-                step = self.entries.get(phrase)
-
-                if step and (
-                    (step in self.reads and allowed == READ)
-                    or (step not in self.reads and PLAY in allowed)
-                ):
-                    found.add(step)
+            found = self._vocabulary_steps(key)
 
             if len(found) == 1:
                 return next(iter(found))
@@ -217,19 +223,33 @@ def results(rows: Sequence[TransferRow]) -> TransferResults:
     return dict(supported=len(supported), unsupported=len(rows) - len(supported), methods=report)
 
 
-def run(archive: Path, output: Path) -> None:
-    feature = Path(__file__).with_name("transfer.feature").read_text(encoding="utf8")
-    models = {k: Display(feature, opts) for k, opts in VARIANTS.items()}
+def _checked_steps(models: Mapping[str, Display]) -> set[str]:
+    """List the steps, checking that the feature file has all of them."""
     steps = models["literal"].steps
 
     if len(steps) != 11:
         raise ValueError(f"Expected 11 steps, got {len(steps)}.")
 
-    rows: list[TransferRow] = []
+    return steps
+
+
+def _checked_partition(archive: Path) -> list[MassiveCase]:
+    """Read the test partition, checking its size."""
     test = test_partition(archive)
 
     if len(test) != 2974:
         raise ValueError(f"Expected 2974 test cases, got {len(test)}.")
+
+    return test
+
+
+def run(archive: Path, output: Path) -> None:
+    feature = Path(__file__).with_name("transfer.feature").read_text(encoding="utf8")
+    models = {k: Display(feature, opts) for k, opts in VARIANTS.items()}
+    steps = _checked_steps(models)
+
+    rows: list[TransferRow] = []
+    test = _checked_partition(archive)
 
     for case in test:
         predicted = {k: m.match(case["utt"]) for k, m in models.items()}

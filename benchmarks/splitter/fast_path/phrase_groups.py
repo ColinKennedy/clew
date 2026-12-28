@@ -7,8 +7,26 @@ Do not read the evaluation cases, case IDs, or expected routes here.
 from __future__ import annotations
 
 from itertools import product
+from typing import Protocol
 
 from .routes import FRAMES, NOTES, OPEN, SHOT_STEP, TASK, normalize
+
+
+class _Add(Protocol):
+    """Record every combination of the word groups as a wording of one step."""
+
+    def __call__(self, step: str, *groups: tuple[str, ...]) -> None: ...
+
+
+def _add_status_edits(add: _Add) -> None:
+    """Add the wordings that change a task's status."""
+    for name, state in (
+        ("start-task", "in progress"),
+        ("send-task-for-review", "pending review"),
+    ):
+        # wanna-split: ignore[WS208] # two lines that fill the table through `add`
+        for verb, prep in (("mark", "as"), ("move", "to"), ("put", "into"), ("set", "to")):
+            add(name, (verb,), (TASK, "task " + TASK), (prep,), (state,))
 
 
 def expand(entries: dict[str, dict[str, int]], *, edits: bool = False) -> dict[str, dict[str, int]]:
@@ -64,12 +82,7 @@ def expand(entries: dict[str, dict[str, int]], *, edits: bool = False) -> dict[s
 
     if edits:
         # Keep the task ID and destination explicit. Do not share verbs across write actions.
-        for name, state in (
-            ("start-task", "in progress"),
-            ("send-task-for-review", "pending review"),
-        ):
-            for verb, prep in (("mark", "as"), ("move", "to"), ("put", "into"), ("set", "to")):
-                add(name, (verb,), (TASK, "task " + TASK), (prep,), (state,))
+        _add_status_edits(add)
 
         add(
             "submit-review",

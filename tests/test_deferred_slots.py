@@ -103,6 +103,7 @@ def test_authored_choice_uses_the_live_shot_once(
     tools, driver, filler, reasoner = workflow
     filler.resolve_slots.return_value = SlotFillResult({"shot": "live-shot"})
     proposal = tools.propose_plan(wording)
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert {"shot": 2} == proposal["unbound"]
     assert [] == proposal["example_defaults"]
     assert not driver.executed
@@ -111,6 +112,7 @@ def test_authored_choice_uses_the_live_shot_once(
     filler.resolve_slots.assert_not_called()
     tools.advance_plan()
     assert "done" == tools.advance_plan()["status"]
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert ["project", "pick", "latest"] == [step.id for step in driver.executed]
     assert driver.executed[1].action_target == Target.parse("shots/row[live-shot]")
     assert {Fact.of("latest_open", shot="live-shot")} == driver.executed[2].results_in
@@ -205,11 +207,13 @@ def test_failed_lookups_can_be_recovered_with_a_manual_binding(
     tools.approve_plan()
     tools.advance_plan()
     blocked = tools.advance_plan()
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert blocked["status"] == "asking" and blocked["bindings"] == {}
     assert ["shot"] == records(blocked["issues"])[0]["slots"]
     assert "missing_requirement" == records(blocked["issues"])[0]["code"]
     [gap] = records(tools.show_plan()["gaps"])
     assert gap["step"] == 2 and gap["slots"] == ["shot"] and gap["awaiting_reply"]
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert ["project"] == [s.id for s in driver.executed]
     assert {"shot": "manual-shot"} == tools.set_slots({"shot": "manual-shot"})["bindings"]
     assert "done" == tools.advance_plan()["status"]
@@ -229,6 +233,7 @@ def test_the_resolved_target_is_checked_against_live_pins(
     pin = Pin(Target.parse("shots/row[locked]"))
     driver.user(pins=[pin])
     blocked = tools.advance_plan()
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert "asking" == blocked["status"]
     assert {"shot": "locked"} == blocked["bindings"]
     assert ["project"] == [s.id for s in driver.executed]
@@ -247,9 +252,11 @@ def test_auto_run_stops_at_the_first_unresolved_slot(
     tools.configure_auto_run(3)
     filler.resolve_slots.return_value = SlotFillResult()
     result = tools.propose_plan(REQUEST)
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert result["auto_started"] is True
     assert "asking" == result["status"]
     assert 2 == result["current_step"]
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert ["project"] == [step.id for step in driver.executed]
     assert "shot" in str(result["question"])
     assert "shot" not in record(result["bindings"])

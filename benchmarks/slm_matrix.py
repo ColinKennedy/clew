@@ -32,7 +32,8 @@ def free_port() -> int:
         return int(s.getsockname()[1])
 
 
-def main() -> int:
+def _parse_args() -> argparse.Namespace:
+    """Read the command line."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--models-dir", type=Path, required=True)
     ap.add_argument("--cpu-server", type=Path, required=True)
@@ -44,7 +45,12 @@ def main() -> int:
     ap.add_argument("--threads", type=int, default=8)
     ap.add_argument("--only", nargs="*")
     ap.add_argument("-o", "--output", type=Path, required=True)
-    args = ap.parse_args()
+
+    return ap.parse_args()
+
+
+def main() -> int:
+    args = _parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     models = sorted(args.models_dir.glob("*.gguf"))
     devices = [("cpu", args.cpu_server, ["-ngl", "0", "-t", str(args.threads)])]

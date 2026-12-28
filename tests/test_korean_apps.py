@@ -109,6 +109,7 @@ def _ask_all(vectors: ExampleVectors | None = None) -> tuple[Counter[str], str]:
 def test_similar_wording_asks_before_doing_the_wrong_thing() -> None:
     """Ask before acting on similar but uncertain wording."""
     outcomes, summary = _ask_all()
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert 0 == outcomes["ran wrong"], summary
     assert outcomes["ran right"] >= 60, summary
     assert outcomes["ran right"] + outcomes["asked right"] >= 84, summary
@@ -128,6 +129,7 @@ def test_the_optional_model_finds_more() -> None:
                 pytest.skip(f"{EXAMPLE_MODEL} is not on this computer")
 
     outcomes, summary = _ask_all(ExampleVectors(embedder))
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert outcomes["ran right"] + outcomes["asked right"] >= 87, summary
     assert outcomes["ran right"] >= 66, summary
     assert outcomes["ran wrong"] <= 3, summary

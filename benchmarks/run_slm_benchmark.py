@@ -86,7 +86,8 @@ def fetch_server(work: Path, flavor: str) -> Path:
     return next(target.rglob("llama-server.exe"))
 
 
-def main() -> int:
+def _parse_args() -> argparse.Namespace:
+    """Read the command line."""
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
@@ -98,26 +99,36 @@ def main() -> int:
     )
     ap.add_argument("-o", "--output", type=Path, required=True)
     ap.add_argument("--scenarios", type=Path, default=HOST_ROOT / "scenarios")
-    ap.add_argument(
-        "--cases", type=Path, default=HOST_ROOT / "checks" / "bench.feature"
-    )
+    ap.add_argument("--cases", type=Path, default=HOST_ROOT / "checks" / "bench.feature")
     ap.add_argument("--repeats", type=int, default=3)
     ap.add_argument("--threads", type=int, default=8, help="CPU threads for the CPU runs")
     ap.add_argument("--cpu-server", type=Path)
     ap.add_argument("--cuda-server", type=Path, help="omit to skip GPU runs")
     ap.add_argument("--no-gpu", action="store_true")
     ap.add_argument("--skip-grading", action="store_true")
-    args = ap.parse_args()
+
+    return ap.parse_args()
+
+
+def _download_models(models: Path) -> None:
+    """Fetch every benchmark model that is not already in `models`."""
+    # NOTE: `huggingface_hub` is not a project dependency; only this code path needs it.
+    from huggingface_hub import hf_hub_download
+
+    # wanna-split: ignore[WS208]  # the helper is already just this loop
+    for repo, filename, _ in MODELS:
+        if not (models / filename).exists():
+            hf_hub_download(repo, filename, local_dir=models)
+
+
+def main() -> int:
+    args = _parse_args()
+
     work = args.work_dir
     models = work / "models"
     models.mkdir(parents=True, exist_ok=True)
 
-    # NOTE: `huggingface_hub` is not a project dependency; only this code path needs it.
-    from huggingface_hub import hf_hub_download
-
-    for repo, filename, _ in MODELS:
-        if not (models / filename).exists():
-            hf_hub_download(repo, filename, local_dir=models)
+    _download_models(models)
 
     cpu = args.cpu_server or fetch_server(work, "cpu")
     cuda = None if args.no_gpu else (args.cuda_server or fetch_server(work, "cuda"))

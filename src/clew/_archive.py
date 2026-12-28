@@ -71,15 +71,8 @@ class Journal:
         self._plan: Plan | None = None
         self._encoded: object = None
 
-    @traced("clew.history.open")
-    def reopen(self, session: Session) -> None:
-        with outside("clew.history.load"):
-            record = self.store.load(self.key)
-
-        if record is None:
-            return
-
-        data = record.read()
+    def _check_saved_format(self, data: Mapping[str, object]) -> None:
+        """Reject a record from another conversation or an unreadable format."""
         formats = data.get("formats", {})
 
         if (
@@ -94,6 +87,17 @@ class Journal:
         ):
             raise ValueError("Unsupported schema or wrong conversation.")
 
+    @traced("clew.history.open")
+    def reopen(self, session: Session) -> None:
+        with outside("clew.history.load"):
+            record = self.store.load(self.key)
+
+        if record is None:
+            return
+
+        data = record.read()
+        self._check_saved_format(data)
+
         self.token = record.token
         self.created = str(data["created"])
         self.origin = data.get("origin")
@@ -101,40 +105,7 @@ class Journal:
         self.archive = cast(list[dict[str, object]], data["archive"])
         self.events = cast(list[dict[str, object]], data["events"])
         self.current = current = cast(dict[str, object], data["current"])
-        session.state = cast(TrackerState | None, _unpack(current["state"]))
-        session._plan = cast(Plan | None, _unpack(current["running"]))
-        session.proposal = cast(Proposal | None, _unpack(current["proposal"]))
-        session._resume = session.state if current["resuming"] else None
-        session._carry = cast(dict[int, tuple[StepProgress, int]], _unpack(current["carry"]))
-        session._typed = cast(dict[str, str], current["typed"])
-        session._pending_gap = cast(GapRequest | None, _unpack(current["gap"]))
-        session._fill_detail = str(current["detail"])
-        session.revision_feedback = cast(RevisionFeedback | None, _unpack(current["feedback"]))
-        session._denied = cast(dict[int, tuple[Plan, TrackerState]], _unpack(current["denied"]))
-        session._next_denial = int(str(current["next_denial"]))
-        reapproved = current["reapproved"]
-
-        if isinstance(reapproved, int) and session.state:
-            session._reapproved = (reapproved, session.state)
-
-        session._settings = cast(dict[str, int | bool], current["settings"])
-        session.tracker.stepwise = bool(current["stepwise"])
-        session.tracker.config = TrackingConfig.from_mapping(
-            cast(dict[str, object], current["tracking"])
-        )
-        session._use_example_defaults = bool(current["defaults"])
-        session._explanation_mode = bool(current["explain"])
-        session._default_matching = cast(Matching, current["matching"])
-        session._previous_step_action = cast(PreviousStepAction, current["navigation"])
-
-        if session.state and not isinstance(session.state, TrackerState):
-            raise ValueError("Invalid tracker state.")
-
-        if session.proposal and not isinstance(session.proposal, Proposal):
-            raise ValueError("Invalid proposal.")
-
-        if session._plan and not isinstance(session._plan, Plan):
-            raise ValueError("Invalid running plan.")
+        _restore_session(session, current)
 
         if current["host"] and self.host is None:
             raise ValueError("Reopen this conversation with its host state adapter.")
@@ -164,14 +135,7 @@ class Journal:
         self.blocked = True
         state = pending or session.state
         proposal = session.proposal
-        plan = proposal.plan if proposal else session._plan if state else None
-        revision = proposal.revision if proposal else state.revision if state else None
-
-        if plan is None and (denial := session.latest_denied_plan) is not None:
-            plan, denied_state = session._denied_plan(denial)
-            revision = denied_state.revision
-
-        plan_id = plan.plan_id if plan else None
+        plan_id, revision = _checkpoint_plan(session, proposal, state)
         host: dict[str, object] = {}
 
         if self.host:
@@ -259,6 +223,68 @@ class Journal:
         self.current = current
         self.uncertain = pending is not None
         self.blocked = False
+
+
+def _restore_session(session: Session, current: Mapping[str, object]) -> None:
+    """Unpack a saved checkpoint into the session, then check what it unpacked to."""
+    session.state = cast(TrackerState | None, _unpack(current["state"]))
+    session._plan = cast(Plan | None, _unpack(current["running"]))
+    session.proposal = cast(Proposal | None, _unpack(current["proposal"]))
+    session._resume = session.state if current["resuming"] else None
+    session._carry = cast(dict[int, tuple[StepProgress, int]], _unpack(current["carry"]))
+    session._typed = cast(dict[str, str], current["typed"])
+    session._pending_gap = cast(GapRequest | None, _unpack(current["gap"]))
+    session._fill_detail = str(current["detail"])
+    session.revision_feedback = cast(RevisionFeedback | None, _unpack(current["feedback"]))
+    session._denied = cast(dict[int, tuple[Plan, TrackerState]], _unpack(current["denied"]))
+    session._next_denial = int(str(current["next_denial"]))
+    reapproved = current["reapproved"]
+
+    if isinstance(reapproved, int) and session.state:
+        session._reapproved = (reapproved, session.state)
+
+    session._settings = cast(dict[str, int | bool], current["settings"])
+    session.tracker.stepwise = bool(current["stepwise"])
+    session.tracker.config = TrackingConfig.from_mapping(
+        cast(dict[str, object], current["tracking"])
+    )
+    session._use_example_defaults = bool(current["defaults"])
+    session._explanation_mode = bool(current["explain"])
+    session._default_matching = cast(Matching, current["matching"])
+    session._previous_step_action = cast(PreviousStepAction, current["navigation"])
+
+    _check_restored_types(session)
+
+
+def _check_restored_types(session: Session) -> None:
+    """Reject saved data that unpacked into the wrong kind of object."""
+    if session.state and not isinstance(session.state, TrackerState):
+        raise ValueError("Invalid tracker state.")
+
+    if session.proposal and not isinstance(session.proposal, Proposal):
+        raise ValueError("Invalid proposal.")
+
+    if session._plan and not isinstance(session._plan, Plan):
+        raise ValueError("Invalid running plan.")
+
+
+def _checkpoint_plan(
+    session: Session, proposal: Proposal | None, state: TrackerState | None
+) -> tuple[str | None, int | None]:
+    """Name the plan and revision a checkpoint belongs to.
+
+    A proposal wins over the running plan, which wins over the latest denied plan.
+    """
+    plan = proposal.plan if proposal else session._plan if state else None
+
+    if plan is None and (denial := session.latest_denied_plan) is not None:
+        denied_plan, denied_state = session._denied_plan(denial)
+
+        return denied_plan.plan_id, denied_state.revision
+
+    revision = proposal.revision if proposal else state.revision if state else None
+
+    return plan.plan_id if plan else None, revision
 
 
 def _pack(value: object) -> object:

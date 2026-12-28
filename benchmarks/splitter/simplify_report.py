@@ -238,7 +238,8 @@ def _pct(v: float) -> str:
     return f"{v * 100:5.1f}"
 
 
-def main(argv: list[str] | None = None) -> int:
+def _print_scores(argv: list[str] | None) -> None:
+    """Parse the command line, then score and print each simplifier on each set."""
     ap = argparse.ArgumentParser(prog="benchmarks.splitter.simplify_report")
     ap.add_argument("--simplifier", help="only this simplifier module name")
     ap.add_argument(
@@ -272,9 +273,9 @@ def main(argv: list[str] | None = None) -> int:
             for text, gold, got in r["bad"][: args.failures]:
                 print(f"    {text!r}\n      want {gold}\n      got  {got}")
 
-    for name, why in sorted(SKIPPED.items()):
-        print(f"skipped {name}: {why}")
 
+def _print_gemma_verbs() -> None:
+    """Print how often the saved Gemma baseline kept the gold verb."""
     print(
         "\nGemma baseline verbs (clean cases where its split count matches; "
         "first word(s) vs gold verb)"
@@ -296,8 +297,19 @@ def main(argv: list[str] | None = None) -> int:
         )
         by_count = sorted(g["renamed"].items(), key=lambda kv: (-kv[1], kv[0]))
 
+        # wanna-split: ignore[WS208] # a two-line print loop
         for (want, got), n in by_count:
             print(f"    {n:3d}x  {want} -> {got or '(none)'}")
+
+
+def main(argv: list[str] | None = None) -> int:
+    _print_scores(argv)
+
+    # wanna-split: ignore[WS208] # a two-line print loop
+    for name, why in sorted(SKIPPED.items()):
+        print(f"skipped {name}: {why}")
+
+    _print_gemma_verbs()
 
     return 0
 

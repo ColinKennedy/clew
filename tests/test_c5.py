@@ -115,15 +115,14 @@ def test_gap_verifies_the_bound_fact_even_when_the_agent_reports_failure() -> No
     assert any(event.kind is EventKind.GAP_FILLED and event.facts == {wanted} for event in events)
 
 
-@pytest.mark.parametrize(
-    ("bindings", "expected"),
-    [({}, "test0010"), ({"shot": "sh0040"}, "sh0040")],
-    ids=["first-example", "host-value"],
-)
-def test_slot_value_stays_consistent_across_scenarios(
-    bindings: dict[str, str], expected: str
-) -> None:
-    """Keep one binding consistent across stitched scenarios."""
+def _stitched_shot_plan() -> tuple[Plan, dict[str, Scenario]]:
+    """Build a plan across two scenarios that share the ``shot`` slot.
+
+    Returns:
+        The stitched plan and the scenarios it was taken from, whose example
+        shots differ.
+
+    """
     first = Step("open", action_target=Target("shots", "row[<shot>]"))
     second = Step("review", action_target=Target("versions", "row[<shot>]"))
     scenarios = {
@@ -138,6 +137,20 @@ def test_slot_value_stays_consistent_across_scenarios(
         ),
         0,
     )
+
+    return plan, scenarios
+
+
+@pytest.mark.parametrize(
+    ("bindings", "expected"),
+    [({}, "test0010"), ({"shot": "sh0040"}, "sh0040")],
+    ids=["first-example", "host-value"],
+)
+def test_slot_value_stays_consistent_across_scenarios(
+    bindings: dict[str, str], expected: str
+) -> None:
+    """Keep one binding consistent across stitched scenarios."""
+    plan, scenarios = _stitched_shot_plan()
     driver = FakeDriver(ObservedState(visible=frozenset({"shots", "versions"})))
     planner = Planner(scenarios, SearchIndex.build(scenarios))
     session = Session(planner, PlanTracker(driver), SimpleNamespace(), use_example_defaults=True)
@@ -223,6 +236,7 @@ def test_deferred_gap_runs_its_producer_before_retry(explicit_gap: bool, stepwis
         for _ in range(5):
             events += session.advance()
 
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert present(session.state).status is PlanStatus.DONE
     assert present(session.state).path == plan.path
     assert not present(session.state).deferred
@@ -311,6 +325,7 @@ def test_deferred_gap_waits_for_exact_external_data_across_pause(
         assert session.state.status is PlanStatus.DONE
         assert executed == ([] if explicit_gap else ["approve"])
     else:
+        # wanna-split: ignore[WS204]  # the assertions are the test
         assert session.state.status is PlanStatus.ASKING
         assert present(present(session.state).question).kind is QuestionKind.GAP_UNVERIFIED
         assert not session.state.steps[1].done

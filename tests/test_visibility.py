@@ -142,9 +142,8 @@ def test_agent_and_unit_collectors_keep_original_row_ids(visibility_fixtures: Pa
     assert 12 == len(discover_scenario_tests(visibility_fixtures, visible_to=None))
 
 
-def test_embeddings_and_phrases_use_search_visibility(visibility_fixtures: Path) -> None:
-    """Apply search visibility to phrase and embedding matches."""
-    library = load_library(visibility_fixtures)
+def _assert_only_search_scenarios_embedded(library: dict[str, Scenario]) -> None:
+    """Build an embedded index and require that it holds only searchable text."""
     embedded = []
 
     def embed_documents(texts: list[str]) -> NDArray[float32]:
@@ -163,6 +162,10 @@ def test_embeddings_and_phrases_use_search_visibility(visibility_fixtures: Path)
     assert embedded and any("open search" in text for text in embedded)
     assert all("open picker" not in text for text in embedded)
     assert [] == index.verify(library)
+
+
+def _assert_planning_skips_hidden_scenarios(library: dict[str, Scenario]) -> None:
+    """Require planning, its guide and evaluation to respect search visibility."""
     planner = Planner(library, SearchIndex.build(library))
     assert ["search/open"] == planner.plan_request("inspect the search panel", ObservedState()).path
     assert (
@@ -179,6 +182,13 @@ def test_embeddings_and_phrases_use_search_visibility(visibility_fixtures: Path)
 
     with pytest.raises(ValueError, match=r"picker/open.*hidden from search and fill"):
         evaluate([case], planner)
+
+
+def test_embeddings_and_phrases_use_search_visibility(visibility_fixtures: Path) -> None:
+    """Apply search visibility to phrase and embedding matches."""
+    library = load_library(visibility_fixtures)
+    _assert_only_search_scenarios_embedded(library)
+    _assert_planning_skips_hidden_scenarios(library)
 
 
 def test_stale_artifact_cannot_reintroduce_hidden_scenario(tmp_path: Path) -> None:
@@ -223,16 +233,24 @@ def test_picker_only_folder_needs_no_search_artifact(tmp_path: Path) -> None:
         Planner.from_paths(tmp_path)
 
 
-@pytest.mark.parametrize("repair_visible", [True, False])
-def test_repair_visibility_during_planning_and_after_a_detour(repair_visible: bool) -> None:
-    """Respect repair visibility during planning and detour recovery."""
-    ready = Fact.of("ready")
+def _repair_library(ready: Fact, *, repair_visible: bool) -> dict[str, Scenario]:
+    """Pair work needing a fact with its repair, hidden from filling on request."""
     work = parse_scenario(feature("work"), LAYOUT)
+    # wanna-split: ignore[WS201]  # already one named step
     work = replace(work, steps=(replace(work.steps[0], requires=frozenset({ready})),))
     tag = "@only:fill" if repair_visible else "@only:picker"
     repair = parse_scenario(feature("repair", tag), LAYOUT)
     repair = replace(repair, steps=(replace(repair.steps[0], results_in=frozenset({ready})),))
     library = {"work": work, "repair": repair}
+
+    return library
+
+
+@pytest.mark.parametrize("repair_visible", [True, False])
+def test_repair_visibility_during_planning_and_after_a_detour(repair_visible: bool) -> None:
+    """Respect repair visibility during planning and detour recovery."""
+    ready = Fact.of("ready")
+    library = _repair_library(ready, repair_visible=repair_visible)
     planner = Planner(library, SearchIndex.build(library), RankingConfig(min_keyword=0))
     request = "inspect the work panel"
     planned = planner.plan(["open work"], ObservedState())

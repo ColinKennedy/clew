@@ -139,6 +139,7 @@ def driver_of(tools: PlanTools) -> FakeDriver:
 def test_isolation_and_stale_delete(store: SQLitePlanStore | Backend) -> None:
     """Isolate owners and reject stale writes or deletes after a chat is recreated."""
     token = store.save(CHAT, "{}", None)
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert ("review",) == store.list_chats("alice")
     assert not store.list_chats("bob")
     assert store.load(Conversation("bob", "review")) is None
@@ -218,10 +219,10 @@ def test_stale_manual_progress_cannot_replace_a_newer_step(
     assert "done" == record(fresh(store).plan_status()["plan"])["status"]
 
 
-def test_auto_run_quiet_reopen_repeat_and_stale_answer(store: SQLitePlanStore | Backend) -> None:
-    """Reopen a quiet completion and reject stale consent to repeat it."""
-    driver = FakeDriver()
-    tools = fresh(store, driver)
+def _auto_run_then_reopen(
+    store: SQLitePlanStore | Backend, driver: FakeDriver, tools: PlanTools
+) -> None:
+    """Auto-run a one-step plan and check that reopening it is quiet."""
     response = tools.propose_plan("open project")
     assert "auto_started" == records(response["events"])[0]["kind"]
     original = record(response["plan"])
@@ -230,6 +231,14 @@ def test_auto_run_quiet_reopen_repeat_and_stale_answer(store: SQLitePlanStore | 
     reopened = fresh(store, driver)
     assert reopened.show_plan()["plan"] == original
     assert record(reopened.plan_status()["plan"])["id"] == original["id"]
+
+
+def test_auto_run_quiet_reopen_repeat_and_stale_answer(store: SQLitePlanStore | Backend) -> None:
+    """Reopen a quiet completion and reject stale consent to repeat it."""
+    driver = FakeDriver()
+    tools = fresh(store, driver)
+    _auto_run_then_reopen(store, driver, tools)
+    reopened = fresh(store, driver)
     question = record(reopened.continue_at_step(1)["plan"])["question"]
     assert "confirm_repeat" == question["kind"]
     first = fresh(store, driver)
@@ -338,6 +347,7 @@ def test_retained_occurrence_survives_revision(store: SQLitePlanStore | Backend)
     revised = record(
         tools.revise_plan([2], note="only open", revised_intents=["open project"])["plan"]
     )
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert revised["id"] == original["id"]
     assert 1 == len(revised["steps"])
     assert revised["steps"][0]["id"] == original["steps"][0]["id"]
@@ -518,6 +528,7 @@ def test_read_cards_without_hydrating_a_plan(
     cold = durable_book(store, FakeDriver())
     slots = tuple(record(p)["id"] for p in plans[:5])
     assert tuple(p["id"] for p in cold.summaries(slots=slots)) == slots
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert record(cold.history(slots[0], "steps")[0])["id"] == record(plans[0])["steps"][0]["id"]
     assert 1 == record(cold.history(slots[0], "revisions")[0])["completed_count"]
     assert 1 == len(cold.history(slots[0], "events", limit=1))
@@ -656,20 +667,28 @@ def test_one_corrupt_step_is_local(tmp_path: Path) -> None:
 
     cold = durable_book(store, driver)
     result = cold.command(record(one)["id"], 0, "show_plan")
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert "damaged_step" == records(result["issues"])[0]["code"]
     assert 1 == record(result["plan"])["damaged_step"]
     assert cold.open(record(two)["id"]).show_plan()["plan"] == two
     assert 2 == len(driver.executed)
 
 
-def test_migration_and_cleanup(tmp_path: Path) -> None:
-    """Verify a migrated copy and keep cleanup previews read-only."""
-    source, target = tmp_path / "source.db", tmp_path / "copy.db"
-    store = SQLitePlanStore(source)
+def _saved_plan_key(store: SQLitePlanStore) -> tuple[Conversation, str]:
+    """Save one plan and return its storage key and current token."""
     book = durable_book(store, FakeDriver())
     plan = record(book.propose("open project")["plan"])
     key = replace(CHAT, slot=plan["id"])
     token = present(store.load(key)).token
+
+    return key, token
+
+
+def test_migration_and_cleanup(tmp_path: Path) -> None:
+    """Verify a migrated copy and keep cleanup previews read-only."""
+    source, target = tmp_path / "source.db", tmp_path / "copy.db"
+    store = SQLitePlanStore(source)
+    key, token = _saved_plan_key(store)
     assert not store.cleanup(key, token)["previews"]
     assert present(store.load(key)).token == token
     assert 1 == SQLitePlanStore.migrate(source, target)
@@ -754,12 +773,8 @@ def test_python_mcp_race(tmp_path: Path) -> None:
     assert 2 == len(driver.executed)
 
 
-def test_message_fork_and_revoked_access(tmp_path: Path) -> None:
-    """Fork at the linked message and enforce revoked access on cached plans."""
-    driver = FakeDriver()
-    store = SQLitePlanStore(tmp_path / "message.db")
-    book = durable_book(store, driver)
-    pid = record(book.propose("open project")["plan"])["id"]
+def _fork_at_message(book: PlanBook, driver: FakeDriver, pid: str) -> str:
+    """Check forks taken at and after a linked message, returning the earlier one."""
     linked = book.link(pid, "message-1")
     assert book.link(pid, "message-1") == linked
     question = record(book.open(pid).continue_at_step(1)["plan"])["question"]
@@ -769,6 +784,17 @@ def test_message_fork_and_revoked_access(tmp_path: Path) -> None:
     assert "done" == book.summaries(slots=(latest,), positions=(0,))[0]["status"]
     assert record(book.open(pid).show_plan()["plan"])["question"] == question
     assert 1 == len(driver.executed)
+
+    return fork
+
+
+def test_message_fork_and_revoked_access(tmp_path: Path) -> None:
+    """Fork at the linked message and enforce revoked access on cached plans."""
+    driver = FakeDriver()
+    store = SQLitePlanStore(tmp_path / "message.db")
+    book = durable_book(store, driver)
+    pid = record(book.propose("open project")["plan"])["id"]
+    fork = _fork_at_message(book, driver, pid)
     authorized = True
     other = PlanBook(book.factory, store=store, conversation=CHAT, authorize=lambda: authorized)
     other.open(fork)
@@ -861,6 +887,7 @@ def test_sparse_history_matches_document_store(store: SQLitePlanStore | Backend)
     book = durable_book(store, FakeDriver())
     plan = record(book.propose("open project")["plan"])
     pid = plan["id"]
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert record(book.history(pid, "steps")[0])["id"] == plan["steps"][0]["id"]
     assert book.history(pid, "attempts")
     assert book.summaries(slots=(pid,))[0]["has_question"] is False
@@ -1090,6 +1117,7 @@ def test_mixed_card_page(store: SQLitePlanStore | Backend, monkeypatch: pytest.M
     selections = (other, pid, pid, "missing", other)
     cards = cold.summaries(slots=selections, positions=(None, 0, None, None, 10))
     assert tuple(c["id"] for c in cards) == selections
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert not cards[1]["has_question"] and cards[2]["has_question"]
     assert ["unavailable", "unavailable"] == [c["status"] for c in cards[3:]]
     assert 2 == len(driver.executed)

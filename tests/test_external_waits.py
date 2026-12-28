@@ -87,8 +87,8 @@ class ExternalWaitRoutingTest(TestCase):
         self.publish_save()
         self.assertEqual(self.executed, ["replacement"])
 
-    def test_session_review_and_approval_reroute_the_wait(self) -> None:
-        """Route external readiness to the correct plan through review and approval."""
+    def _session_waiting_to_register(self) -> Session:
+        """Start a registration plan that waits for the texture to be saved."""
         step = Step("register", requires=frozenset({SAVED}), action="register the texture")
         planned = PlannedStep(
             StepKind.GUIDED,
@@ -101,6 +101,12 @@ class ExternalWaitRoutingTest(TestCase):
         session = Session(planner, PlanTracker(self.driver), SimpleNamespace())
         session.start_plan(Plan(("register the texture",), (planned,), 0))
         self.assertEqual(present(session.state).status, PlanStatus.WAITING)
+
+        return session
+
+    def test_session_review_and_approval_reroute_the_wait(self) -> None:
+        """Route external readiness to the correct plan through review and approval."""
+        session = self._session_waiting_to_register()
         self.routing.register("first", 2, session)
         self.routing.set_auto_continue("first", True)
         proposal = session.revise([])

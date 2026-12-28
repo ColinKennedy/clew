@@ -54,6 +54,18 @@ def _name(row: Result | SweepResult) -> str:
     return cast(SweepResult, row)["model"] if "model" in row else label_name(label)
 
 
+def _saved_rows(source: Path | Sequence[Result]) -> Sequence[Result | SweepResult]:
+    """Read a saved report, or use the given attempts as they are."""
+    if isinstance(source, Path):
+        with span("clew.load.results", clew_path=source.as_posix()):
+            data = json.loads(source.read_text(encoding="utf-8-sig"))
+            rows = cast(Sequence[Result | SweepResult], data)
+    else:
+        rows = source
+
+    return rows
+
+
 def plot(source: Path | Sequence[Result], output: Path, *, case: str | None = None) -> None:
     """Plot a saved report or a collection of evaluation attempts."""
     try:
@@ -64,12 +76,7 @@ def plot(source: Path | Sequence[Result], output: Path, *, case: str | None = No
     except ImportError as exc:
         raise PlottingUnavailable(PLOT_HINT) from exc
 
-    if isinstance(source, Path):
-        with span("clew.load.results", clew_path=source.as_posix()):
-            data = json.loads(source.read_text(encoding="utf-8-sig"))
-            rows = cast(Sequence[Result | SweepResult], data)
-    else:
-        rows = source
+    rows = _saved_rows(source)
 
     if not rows:
         raise ValueError("the evaluation report has no rows")
@@ -324,7 +331,8 @@ def _ranker_lines(figure: "Figure", rows: list[RankerWeightPoint], case: str | N
     figure.suptitle(f"Ranking weight effects · {title}")
 
 
-def _permutation_chart(figure: "Figure", rows: list[Result]) -> None:
+def _permutation_groups(rows: list[Result]) -> dict[str, list[Result]]:
+    """Group attempts by tag, case, guidance and settings, in tag order."""
     groups: dict[str, list[Result]] = {}
     tags = ordered_tags(row.get("label", {}).get("tag") for row in rows)
     tag_order = {tag: index for index, tag in enumerate(tags)}
@@ -336,6 +344,41 @@ def _permutation_chart(figure: "Figure", rows: list[Result]) -> None:
         tag = labels.get("tag", "Untagged") if tags != [None] else ""
         name = " · ".join(filter(None, (tag, row["case"], guidance, settings)))
         groups.setdefault(name, []).append(row)
+
+    return groups
+
+
+# wanna-split: ignore[WS201] # this is already the helper for one value
+def _metric_value(row: Result, section: str, key: str) -> object:
+    """Read one metric of an attempt, falling back to its assessment for grades."""
+    data = row.get(section)
+    value = data.get(key) if isinstance(data, dict) else None
+
+    if value is None and section == "grade":
+        assessment = row.get("assessment", {})
+        value = assessment.get("exact_route_and_outcome" if key == "passed" else key)
+
+    if key == "passed" and "error" in row:
+        value = False
+
+    return value
+
+
+def _metric_samples(runs: list[Result], section: str, key: str) -> list[float]:
+    """Collect the metric from each attempt that has it. A failed attempt does not pass."""
+    samples = []
+
+    for row in runs:
+        value = _metric_value(row, section, key)
+
+        if isinstance(value, (int, float)):
+            samples.append(float(value))
+
+    return samples
+
+
+def _permutation_chart(figure: "Figure", rows: list[Result]) -> None:
+    groups = _permutation_groups(rows)
 
     figure.clear()
     axes = figure.subplots(1, 6, sharey=True)
@@ -349,21 +392,7 @@ def _permutation_chart(figure: "Figure", rows: list[Result]) -> None:
 
     for axis, (title, section, key) in zip(axes, metrics, strict=True):
         for index, runs in enumerate(groups.values()):
-            samples = []
-
-            for row in runs:
-                data = row.get(section)
-                value = data.get(key) if isinstance(data, dict) else None
-
-                if value is None and section == "grade":
-                    assessment = row.get("assessment", {})
-                    value = assessment.get("exact_route_and_outcome" if key == "passed" else key)
-
-                if key == "passed" and "error" in row:
-                    value = False
-
-                if isinstance(value, (int, float)):
-                    samples.append(float(value))
+            samples = _metric_samples(runs, section, key)
 
             if samples:
                 axis.scatter(samples, [index] * len(samples), s=12, alpha=0.45)
@@ -384,6 +413,22 @@ def _permutation_chart(figure: "Figure", rows: list[Result]) -> None:
     axes[0].invert_yaxis()
 
 
+def _panel_groups(rows: "list[ThresholdRow]") -> "dict[str, list[ThresholdRow]]":
+    """Give each swept setting its rows. Without sweeps, group the named setups."""
+    groups: dict[str, list[ThresholdRow]] = defaultdict(list)
+
+    for row in rows:
+        if "setting" in row:
+            groups[row["setting"]].append(row)
+
+    named = [row for row in rows if "setting" not in row]
+
+    if not groups:
+        groups["Setups"] = named
+
+    return groups
+
+
 def _threshold_panels(figure: "Figure", rows: "list[ThresholdRow]") -> None:
     """One small panel per swept setting. Without sweeps, one panel of named setups."""
     colors = {"right": "#257de0", "wrong": "#f47230"}
@@ -398,16 +443,7 @@ def _threshold_panels(figure: "Figure", rows: "list[ThresholdRow]") -> None:
 
         return found / sum(c["requests"] for c in counts)
 
-    groups: dict[str, list[ThresholdRow]] = defaultdict(list)
-
-    for row in rows:
-        if "setting" in row:
-            groups[row["setting"]].append(row)
-
-    named = [row for row in rows if "setting" not in row]
-
-    if not groups:
-        groups["Setups"] = named
+    groups = _panel_groups(rows)
 
     columns = min(4, len(groups))
     lines = -(-len(groups) // columns)

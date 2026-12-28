@@ -85,7 +85,8 @@ def errors(s: Summary, method: str = "complete") -> int:
     return sum(s["methods"][method][k] for k in ("unsafe", "wrong"))
 
 
-def audit(row: StudyRow) -> AuditRow:
+def _graded_result(row: StudyRow) -> AuditRow:
+    """Copy the row's identity and grade every method on it."""
     result: AuditRow = dict(
         group=row["group"],
         case=row["case"],
@@ -104,6 +105,12 @@ def audit(row: StudyRow) -> AuditRow:
 
     for method in METHODS:
         cast("dict[str, object]", result)[method] = grade(grade_row, method)
+
+    return result
+
+
+def audit(row: StudyRow) -> AuditRow:
+    result = _graded_result(row)
 
     d = row["decisions"]["complete"]
 
@@ -200,12 +207,19 @@ def replay(output: Path, jobs: list[tuple[str, Case]], workers: int) -> Iterator
             yield audit(row)
 
 
-def main() -> None:
+def _parse_args() -> argparse.Namespace:
+    """Read the command line."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--workers", type=int, default=3)
     parser.add_argument("--holdout", action="store_true")
-    args = parser.parse_args()
+
+    return parser.parse_args()
+
+
+def main() -> None:
+    args = _parse_args()
+
     output = args.output
     output.mkdir(parents=True, exist_ok=True)
     jobs = list(cases(phrases=True))

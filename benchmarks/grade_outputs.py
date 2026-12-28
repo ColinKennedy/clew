@@ -45,7 +45,28 @@ PROMPT = (
 )
 
 
-def main() -> int:
+def _read_outputs(matrix_dir: Path) -> dict[str, dict[str, list[str]]]:
+    """Collect each case's intents by model from the matrix files."""
+    outputs: dict[str, dict[str, list[str]]] = defaultdict(
+        dict
+    )  # case -> model -> intents (first repeat, gpu else cpu)
+
+    for path in sorted(matrix_dir.glob("*.json")):
+        model, device = path.stem.rsplit(".", 1)
+
+        for row in json.loads(path.read_text(encoding="utf-8"))["rows"]:
+            if (
+                row.get("repeat") == 1
+                and "itemize" in row
+                and (device == "gpu" or model not in outputs[row["case"]])
+            ):
+                outputs[row["case"]][model] = row["itemize"]["intents"]
+
+    return outputs
+
+
+def _parse_args() -> argparse.Namespace:
+    """Read the command line."""
     ap = argparse.ArgumentParser()
     ap.add_argument("matrix_dir", type=Path)
     ap.add_argument("-o", "--output", type=Path, required=True)
@@ -56,20 +77,13 @@ def main() -> int:
         default=HOST_ROOT / "checks" / "bench.feature",
     )
     args = ap.parse_args()
-    outputs: dict[str, dict[str, list[str]]] = defaultdict(
-        dict
-    )  # case -> model -> intents (first repeat, gpu else cpu)
 
-    for path in sorted(args.matrix_dir.glob("*.json")):
-        model, device = path.stem.rsplit(".", 1)
+    return args
 
-        for row in json.loads(path.read_text(encoding="utf-8"))["rows"]:
-            if (
-                row.get("repeat") == 1
-                and "itemize" in row
-                and (device == "gpu" or model not in outputs[row["case"]])
-            ):
-                outputs[row["case"]][model] = row["itemize"]["intents"]
+
+def main() -> int:
+    args = _parse_args()
+    outputs = _read_outputs(args.matrix_dir)
 
     requests = {}
 

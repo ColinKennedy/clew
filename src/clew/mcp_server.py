@@ -18,7 +18,7 @@ import argparse
 import asyncio
 import json
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from pathlib import Path
 from threading import Lock
 from types import MappingProxyType
@@ -66,6 +66,7 @@ from clew.workflows import PlanBook, SessionHooks
 __all__ = ["build_server", "main", "register", "register_book", "register_planning"]
 
 _Result = dict[str, object]
+_Runner = Callable[[str, "Context", Callable[[], _Result]], Awaitable[_Result]]
 _READ = ToolAnnotations(read_only_hint=True)
 _WRITE = ToolAnnotations(read_only_hint=False, destructive_hint=True, idempotent_hint=False)
 
@@ -665,6 +666,111 @@ def register_book(
         ))
 
 
+def _register_previews(mcp: MCPServer[None], run: _Runner, tools: PlanTools) -> None:
+    """Add the step preview tools when the host can preview."""
+    if tools.session.views.previews_supported:
+
+        @mcp.tool(annotations=_WRITE,
+            description=(
+                "Show a numbered step from the live screen without executing the step."
+            )
+        )
+        async def view_plan_step(
+            step: Annotated[StrictInt, Field(description="One-based step number to preview without executing it.")],
+            *,
+            ctx: Context,
+        ) -> _Result:
+            """Show a numbered step from the live screen without executing the step.
+
+            Args:
+                step: One-based step number to preview without executing it.
+                ctx: Request context supplied by the MCP server.
+            """
+            return await run("view_plan_step", ctx, lambda: tools.view_plan_step(step))
+
+        if tools.session.views.supported:
+
+            @mcp.tool(annotations=_WRITE,
+                description=(
+                    "Restore the first preview of a numbered step. Leave progress unchanged."
+                )
+            )
+            async def restore_step_view(
+                step: Annotated[StrictInt, Field(description="One-based step number whose original preview should be restored.")],
+                *,
+                ctx: Context,
+            ) -> _Result:
+                """Restore the first preview of a numbered step.
+
+                Args:
+                    step: One-based step number whose original preview should be restored.
+                    ctx: Request context supplied by the MCP server.
+                """
+                return await run("restore_step_view", ctx, lambda: tools.restore_step_view(step))
+
+
+def _register_layout_tools(mcp: MCPServer[None], run: _Runner, tools: PlanTools) -> None:
+    """Add the saved layout tools when the host can save layouts."""
+    if tools.session.layouts.supported:
+
+        @mcp.tool(annotations=_WRITE,
+            description=(
+                "List the panels the user opened, closed or moved during this plan, and the "
+                "step where each change starts. Saves nothing."
+            )
+        )
+        async def review_layout(*, ctx: Context) -> _Result:
+            """List the panels the user opened, closed or moved during this plan, and the step
+            where each change starts.
+
+            Args:
+                ctx: Request context supplied by the MCP server.
+            """
+            return await run("review_layout", ctx, tools.review_layout)
+
+        @mcp.tool(annotations=_WRITE,
+            description=(
+                "On user request, save panels from review_layout for every later run. Omit "
+                "`changes` to save all of them, or pass [] to close the review without "
+                "saving."
+            )
+        )
+        async def prefer_layout(
+            changes: Annotated[list[_LayoutChoice] | None, Field(description="Panel choices from review_layout. Omit to save all or send [] to save none.")] = None,
+            *,
+            ctx: Context,
+        ) -> _Result:
+            """On user request, save panels from review_layout for every later run.
+
+            Args:
+                changes: Panel choices from review_layout. Omit to save all or send [] to save
+                    none.
+                ctx: Request context supplied by the MCP server.
+            """
+            chosen = None if changes is None else [c.model_dump() for c in changes]
+
+            return await run("prefer_layout", ctx, lambda: tools.prefer_layout(chosen))
+
+        @mcp.tool(annotations=_WRITE,
+            description=(
+                "On user request, remove the saved layout from a step. The screen stays as it"
+                " is."
+            )
+        )
+        async def use_original_layout(
+            step: Annotated[int, Field(description="One-based step number whose saved layout should be removed.")],
+            *,
+            ctx: Context,
+        ) -> _Result:
+            """On user request, remove the saved layout from a step.
+
+            Args:
+                step: One-based step number whose saved layout should be removed.
+                ctx: Request context supplied by the MCP server.
+            """
+            return await run("use_original_layout", ctx, lambda: tools.use_original_layout(step))
+
+
 def register_planning(
     mcp: MCPServer[None], tools: PlanTools, on_change: Callable[[], None] | None = None,
     *, forms: PlanForms | None = None,
@@ -1145,104 +1251,9 @@ def register_planning(
             """
             return await run("restore_plan_view", ctx, lambda: tools.restore_plan_view(step))
 
-    if tools.session.views.previews_supported:
+    _register_previews(mcp, run, tools)
 
-        @mcp.tool(annotations=_WRITE,
-            description=(
-                "Show a numbered step from the live screen without executing the step."
-            )
-        )
-        async def view_plan_step(
-            step: Annotated[StrictInt, Field(description="One-based step number to preview without executing it.")],
-            *,
-            ctx: Context,
-        ) -> _Result:
-            """Show a numbered step from the live screen without executing the step.
-
-            Args:
-                step: One-based step number to preview without executing it.
-                ctx: Request context supplied by the MCP server.
-            """
-            return await run("view_plan_step", ctx, lambda: tools.view_plan_step(step))
-
-        if tools.session.views.supported:
-
-            @mcp.tool(annotations=_WRITE,
-                description=(
-                    "Restore the first preview of a numbered step. Leave progress unchanged."
-                )
-            )
-            async def restore_step_view(
-                step: Annotated[StrictInt, Field(description="One-based step number whose original preview should be restored.")],
-                *,
-                ctx: Context,
-            ) -> _Result:
-                """Restore the first preview of a numbered step.
-
-                Args:
-                    step: One-based step number whose original preview should be restored.
-                    ctx: Request context supplied by the MCP server.
-                """
-                return await run("restore_step_view", ctx, lambda: tools.restore_step_view(step))
-
-    if tools.session.layouts.supported:
-
-        @mcp.tool(annotations=_WRITE,
-            description=(
-                "List the panels the user opened, closed or moved during this plan, and the "
-                "step where each change starts. Saves nothing."
-            )
-        )
-        async def review_layout(*, ctx: Context) -> _Result:
-            """List the panels the user opened, closed or moved during this plan, and the step
-            where each change starts.
-
-            Args:
-                ctx: Request context supplied by the MCP server.
-            """
-            return await run("review_layout", ctx, tools.review_layout)
-
-        @mcp.tool(annotations=_WRITE,
-            description=(
-                "On user request, save panels from review_layout for every later run. Omit "
-                "`changes` to save all of them, or pass [] to close the review without "
-                "saving."
-            )
-        )
-        async def prefer_layout(
-            changes: Annotated[list[_LayoutChoice] | None, Field(description="Panel choices from review_layout. Omit to save all or send [] to save none.")] = None,
-            *,
-            ctx: Context,
-        ) -> _Result:
-            """On user request, save panels from review_layout for every later run.
-
-            Args:
-                changes: Panel choices from review_layout. Omit to save all or send [] to save
-                    none.
-                ctx: Request context supplied by the MCP server.
-            """
-            chosen = None if changes is None else [c.model_dump() for c in changes]
-
-            return await run("prefer_layout", ctx, lambda: tools.prefer_layout(chosen))
-
-        @mcp.tool(annotations=_WRITE,
-            description=(
-                "On user request, remove the saved layout from a step. The screen stays as it"
-                " is."
-            )
-        )
-        async def use_original_layout(
-            step: Annotated[int, Field(description="One-based step number whose saved layout should be removed.")],
-            *,
-            ctx: Context,
-        ) -> _Result:
-            """On user request, remove the saved layout from a step.
-
-            Args:
-                step: One-based step number whose saved layout should be removed.
-                ctx: Request context supplied by the MCP server.
-            """
-            return await run("use_original_layout", ctx, lambda: tools.use_original_layout(step))
+    _register_layout_tools(mcp, run, tools)
 
     if tools.session.explanation_mode is not None:
 
@@ -1634,7 +1645,8 @@ def build_server(
     return mcp
 
 
-def main(argv: list[str] | None = None) -> None:
+def _parse_arguments(argv: list[str] | None) -> argparse.Namespace:
+    """Read the server's command-line options."""
     parser = argparse.ArgumentParser(description="ClewKit scenario-authoring MCP server (stdio)")
     parser.add_argument("--save-to", help="folder where saved scenarios are written")
     parser.add_argument(
@@ -1644,6 +1656,12 @@ def main(argv: list[str] | None = None) -> None:
         "--no-inline-refinement", action="store_true", help="disable inline refinement configuration",
     )
     args = parser.parse_args(argv)
+
+    return args
+
+
+def main(argv: list[str] | None = None) -> None:
+    args = _parse_arguments(argv)
     configure_from_env("clewkit-mcp")
     sink = folder_sink(args.save_to) if args.save_to else None
     refinement = Refinement.from_config(args.refinement_config) if args.refinement_config else None

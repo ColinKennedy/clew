@@ -131,30 +131,45 @@ def test_index_artifact_round_trip(library: dict[str, Scenario], tmp_path: Path)
     assert not loaded.keyword_scores("zebra crossing").any()
 
 
-def test_index_verify_and_format_errors(
-    library: dict[str, Scenario], index: SearchIndex, tmp_path: Path
-) -> None:
-    """Detect stale or malformed search artifacts."""
+def _drifted_library(library: dict[str, Scenario]) -> dict[str, Scenario]:
+    """Copy ``library`` with one scenario removed, one shortened and one added."""
     changed = dict(library)
     del changed["quick_play"]
     scenario = changed["add_note"]
     changed["add_note"] = replace(scenario, steps=scenario.steps[:-1])
     changed["new_one"] = library["quick_play"]
+
+    return changed
+
+
+def _save_future_format_index(library: dict[str, Scenario], directory: Path) -> Path:
+    """Save an index of ``library`` whose manifest claims an unknown format version."""
+    path = SearchIndex.build(library).save(directory)
+    manifest = json.loads((path / "manifest.json").read_text(encoding="utf-8"))
+    manifest["format_version"] = 999
+    (path / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    return path
+
+
+def test_index_verify_and_format_errors(
+    library: dict[str, Scenario], index: SearchIndex, tmp_path: Path
+) -> None:
+    """Detect stale or malformed search artifacts."""
+    changed = _drifted_library(library)
     problems = index.verify(changed)
     assert any("'quick_play' is indexed but not in the library" in p for p in problems)
     assert any("'add_note' changed" in p for p in problems)
     assert any("'new_one' is not indexed" in p for p in problems)
 
+    # wanna-split: ignore[WS201]  # the expected warning is part of the test
     with pytest.warns(RuntimeWarning, match="out of sync"):
         out_of_sync = Planner(changed, index, KEYWORD_ONLY)
 
     # Docs pointing at missing steps are skipped instead of crashing.
     assert out_of_sync.plan(["send the note"], SHOT_OPEN).path != []
 
-    path = SearchIndex.build(library).save(tmp_path / "idx")
-    manifest = json.loads((path / "manifest.json").read_text(encoding="utf-8"))
-    manifest["format_version"] = 999
-    (path / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    path = _save_future_format_index(library, tmp_path / "idx")
 
     with pytest.raises(IndexFormatError, match="format version 999"):
         SearchIndex.load(path)
@@ -172,6 +187,7 @@ def test_index_verify_and_format_errors(
 def test_cli_index(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """Build and check the search index through the CLI."""
     out = tmp_path / "artifact"
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert 0 == main(["index", str(SCENARIOS), "--output", str(out), "--no-embeddings"])
     assert "7 scenario(s)" in capsys.readouterr().err
     assert SearchIndex.load(out).manifest["doc_count"] == len(SearchIndex.load(out).docs)
@@ -184,6 +200,7 @@ def test_cli_index(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
 
 def test_fact_satisfied_handles_wildcards_and_slots() -> None:
     """Resolve slots and wildcard requirements against observed facts."""
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert fact_satisfied(Fact.of("selected", version="*"), Fact.of("selected", version="v3"))
     assert fact_satisfied(Fact.of("selected", shot="<shot>"), Fact.of("selected", shot="sh1"))
     assert fact_satisfied(Fact.of("selected", shot="sh1"), Fact.of("selected", shot="<shot>"))
@@ -193,6 +210,7 @@ def test_fact_satisfied_handles_wildcards_and_slots() -> None:
 
 def test_screen_changes_never_force_the_users_layout() -> None:
     """Respect the live layout when computing screen changes."""
+    # wanna-split: ignore[WS201]  # inputs belong beside the expected changes
     step = Step(
         "s",
         action_target=Target("version_list", "row[<v>]"),
@@ -297,6 +315,7 @@ def test_longest_match_wins(planner: Planner) -> None:
     )
     assert result.trace is not None
     (segment,) = result.trace["chosen"]["segments"]
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert "chunk:review_version#watch-version" == segment["unit"]
     assert 3 == segment["span"]
     assert [s.role for s in result.steps] == [StepRole.MATCH] * 3
@@ -317,9 +336,11 @@ def test_beam_search_beats_greedy(library: dict[str, Scenario], index: SearchInd
     beam = Planner(library, index, KEYWORD_ONLY).plan(intents, SHOT_OPEN, trace=True)
 
     note_run = ["add_note/open-notes", "add_note/write-note", "add_note/send-note"]
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert ["quick_play/play-latest", "review_version/pick-version", *note_run] == greedy.path
     assert greedy.steps[1].role is StepRole.FILL
     assert ["review_version/pick-version", *note_run] == beam.path
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert beam.steps[0].role is StepRole.MATCH
     assert beam.score > greedy.score
 
@@ -345,6 +366,7 @@ def test_curated_step_fills_missing_requirement(planner: Planner) -> None:
         "add_note/send-note",
     ] == result.path
     fill = result.steps[0]
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert fill.kind is StepKind.GUIDED and fill.role is StepRole.FILL
     assert Fact.of("selected", version="<version>") in fill.facts
     assert not result.gaps
@@ -361,6 +383,7 @@ def test_requirement_gap_when_no_curated_step_supplies_it(planner: Planner) -> N
         "update_task/set-status",
     ] == result.path
     (gap,) = result.gaps
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert gap.role is StepRole.REQUIREMENT
     assert {Fact.of("assigned_to_me", task="<task>")} == gap.facts
     assert "set my task status to WIP" == gap.intent
@@ -373,6 +396,7 @@ def test_no_usable_match_is_one_gap(planner: Planner) -> None:
     single = planner.plan(["order a pizza", "bake a cake"], SHOT_OPEN)
     assert ["GAP"] == single.path
     (gap,) = single.steps
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert gap.role is StepRole.INTENT and gap.facts == frozenset()
     assert "order a pizza then bake a cake" == gap.intent
     assert (0, 1) == gap.intent_indices
@@ -380,6 +404,7 @@ def test_no_usable_match_is_one_gap(planner: Planner) -> None:
     mixed = planner.plan(
         ["pick version v003", "order a pizza", "write a note", "send it"], SHOT_OPEN
     )
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert [
         "review_version/pick-version",
         "GAP",
@@ -412,6 +437,7 @@ def test_weak_matches_rejected_on_raw_scores(
 def test_pins_filter_steps(planner: Planner) -> None:
     """Exclude actions that would violate a pin."""
     # Scope "all" on the version list: picking a version acts inside it.
+    # wanna-split: ignore[WS201]  # each pin setup belongs beside its assertions
     pinned = replace(
         SHOT_OPEN,
         visible=SHOT_OPEN.visible | {"version_list"},
@@ -452,6 +478,7 @@ def test_pins_filter_steps(planner: Planner) -> None:
     assert "quick_play/play-latest" not in planner.plan(["play the latest version"], layout).path
 
 
+# wanna-split: ignore[WS201]  # the assertions are the test
 def test_trace_is_json_serializable(planner: Planner) -> None:
     """Keep ranking traces serializable for host inspection."""
     result = planner.plan(["pick the project", "open shot sh0040"], START, trace=True)
@@ -496,6 +523,7 @@ def test_ai_judge_only_when_close(library: dict[str, Scenario], index: SearchInd
     judged = Planner(library, index, KEYWORD_ONLY, itemizer=reasoner, judge=reasoner)
     result = judged.plan(["open the versions tab"], SHOT_OPEN, trace=True)
     assert [("judge", "open the versions tab")] == reasoner.calls
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert "review_version/open-versions" == result.path[0]
     assert 4 == len(result.path)  # the judge preferred the whole scenario
     assert result.trace is not None and result.trace["judge_calls"] == 1
@@ -560,6 +588,7 @@ def test_config_files(tmp_path: Path) -> None:
     assert yaml_config.fusion is Fusion.RRF and yaml_config.beam_width == 2
     assert yaml_config.weights == FactorWeights(keyword=2.0, ui=0.0)
     toml_config = RankingConfig.load(tmp_path / "r.toml")
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert 1.0 == toml_config.min_keyword
     assert ("selected", "status") == toml_config.pin_content_facts
     assert 0.5 == toml_config.weights.meaning
@@ -648,6 +677,7 @@ def test_ai_jobs_are_replaceable_separately(
     tiebreaker = FakeReasoner(ranker=longest)
     planner = Planner(library, index, KEYWORD_ONLY, itemizer=splitter, judge=tiebreaker)
     result = planner.plan_request("go", SHOT_OPEN)
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert ["itemize"] == [c[0] for c in splitter.calls]  # the splitter is never asked to judge
     assert ["judge"] == [c[0] for c in tiebreaker.calls]  # and the judge never splits
     assert 4 == len(result.path)

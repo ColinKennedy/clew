@@ -11,8 +11,8 @@ from clew.run_scoring import path_distance
 SCENARIOS = Path(__file__).parent / "fixtures" / "ranking" / "scenarios"
 
 
-def test_evaluation_repeats_information_levels_and_judges_only_gaps(tmp_path: Path) -> None:
-    """Repeat each guidance level and reserve model grading for generated gaps."""
+def _ranking_request(tmp_path: Path) -> tuple[list[Case], Planner]:
+    """Write one held-out case and plan it against the ranking scenarios."""
     cases_file = tmp_path / "requests.feature"
     cases_file.write_text(
         """Feature: Test ranking
@@ -28,6 +28,13 @@ def test_evaluation_repeats_information_levels_and_judges_only_gaps(tmp_path: Pa
     cases = load_cases(cases_file)
     library = load_library(SCENARIOS)
     planner = Planner(library, SearchIndex.build(library))
+
+    return cases, planner
+
+
+def test_evaluation_repeats_information_levels_and_judges_only_gaps(tmp_path: Path) -> None:
+    """Repeat each guidance level and reserve model grading for generated gaps."""
+    cases, planner = _ranking_request(tmp_path)
     received: list[tuple[object, ...]] = []
     judged: list[str] = []
 

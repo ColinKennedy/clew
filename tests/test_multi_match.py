@@ -72,6 +72,7 @@ def match(planner: Planner) -> Iterator[Matcher]:
         yield run
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 @pytest.mark.parametrize("screen", ["screen-31", "screen-30"])
 @pytest.mark.parametrize("article", ["any", "a"])
 def test_delegated_follow_up_requires_review_and_defers_the_choice(
@@ -148,6 +149,7 @@ def test_two_looks_keep_the_job_and_host_field(match: Matcher) -> None:
     assert match(explicit, state) is None
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_task_follow_up_needs_the_exact_named_task(match: Matcher) -> None:
     """Require an exact task identity for a dependent action."""
     case = CASES["archive-ph0_080"]
@@ -159,15 +161,21 @@ def test_task_follow_up_needs_the_exact_named_task(match: Matcher) -> None:
     assert match(case["request"].replace("_anim", "_layout"), state) is None
 
 
+def _match_archive_case(match: Matcher, number: int) -> tuple[FakeDriver, Plan]:
+    """Match one archived request and give a driver showing its starting screen."""
+    case = CASES[f"archive-ph0_{number:03}"]
+    state = initial(case)
+    plan = present(match(case["request"], state))
+
+    return FakeDriver(state), plan
+
+
 @pytest.mark.parametrize("number", [74, 78])
 def test_review_prevents_executing_even_a_recognized_prefix(
     planner: Planner, match: Matcher, number: int
 ) -> None:
     """Hold even a recognized prefix while the rest of the request needs review."""
-    case = CASES[f"archive-ph0_{number:03}"]
-    state = initial(case)
-    plan = present(match(case["request"], state))
-    driver = FakeDriver(state)
+    driver, plan = _match_archive_case(match, number)
     tracker = PlanTracker(driver, library=planner.lib)
 
     with pytest.raises(ValueError, match="Review"):

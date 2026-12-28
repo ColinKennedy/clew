@@ -102,6 +102,16 @@ def split_scheme(text: str) -> tuple[str | None, str]:
     return match.group(1), text[match.end() :]
 
 
+def _python_reference(rest: str, text: str) -> Reference:
+    """Read a ``Class.path/element`` target. ``text`` is quoted in errors."""
+    head, _sep, element = rest.partition("/")
+
+    if not head:
+        raise ValueError(f"target has no class: {text!r}")
+
+    return Reference("python", head.rsplit(".", 1)[-1], element or None, f"python:{head}")
+
+
 def parse_reference(text: str) -> Reference:
     """Split a written target into widget id, element and source. Raises ``ValueError``."""
     scheme, rest = split_scheme(text)
@@ -117,12 +127,7 @@ def parse_reference(text: str) -> Reference:
         rest = text
 
     if scheme == "python":
-        head, sep, element = rest.partition("/")
-
-        if not head:
-            raise ValueError(f"target has no class: {text!r}")
-
-        return Reference("python", head.rsplit(".", 1)[-1], element or None, f"python:{head}")
+        return _python_reference(rest, text)
 
     location, hash_, fragment = rest.partition("#")
     widget, sep, element = fragment.partition("/")

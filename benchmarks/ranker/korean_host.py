@@ -23,6 +23,8 @@ from unittest.mock import patch
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
+    from clew.thresholds import ThresholdReport
+
 from clew import _korean
 from clew.index import Embedder
 from clew.thresholds import ThresholdTest, run_thresholds
@@ -41,10 +43,8 @@ WRITTEN = "written_by_model"
 """Requests by a language model that never saw an example line. Only ``korean_model`` uses them."""
 
 
-def scenarios(source: Path, target: Path, *, examples: bool) -> Path:
-    """Copy the library, with or without its example lines."""
-    target.mkdir()
-
+def _copy_library(source: Path, target: Path, *, examples: bool) -> None:
+    """Write each scenario file into `target`, dropping example lines unless wanted."""
     for path in source.iterdir():
         if path.suffix not in {".feature", ".yaml"}:
             continue
@@ -52,6 +52,13 @@ def scenarios(source: Path, target: Path, *, examples: bool) -> Path:
         lines = path.read_text(encoding="utf-8").splitlines()
         kept = [line for line in lines if examples or not line.lstrip().startswith("# example")]
         (target / path.name).write_text("\n".join(kept) + "\n", encoding="utf-8")
+
+
+def scenarios(source: Path, target: Path, *, examples: bool) -> Path:
+    """Copy the library, with or without its example lines."""
+    target.mkdir()
+
+    _copy_library(source, target, examples=examples)
 
     return target
 
@@ -72,22 +79,17 @@ def grade(case: Mapping[str, object], same: Mapping[str, str]) -> str:
     return "missed" if set(actual) <= set(wanted) else "wrong"
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("host")
-    parser.add_argument("--scenarios", type=Path, default=Path("scenarios"))
-    parser.add_argument("--requests", type=Path, default=Path("checks/korean"))
-    parser.add_argument("--same", action="append", default=[], metavar="STEP=STEP")
-    args = parser.parse_args()
-    same = dict(pair.split("=") for pair in args.same)
-    files = sorted(f for f in args.requests.resolve().glob("*.feature") if f.stem != WRITTEN)
-    work = Path(tempfile.mkdtemp())
+def _run_reports(
+    args: argparse.Namespace, files: Sequence[Path], work: Path
+) -> dict[str, ThresholdReport]:
+    """Run the threshold tests with example lines, the model, and the model without endings."""
     common = {
         "host": args.host,
         "cases": tuple(f for f in files if f.stem in TUNING),
         "holdout": tuple(f for f in files if f.stem not in TUNING),
     }
     authored = scenarios(args.scenarios, work / "examples", examples=True)
+    # wanna-split: ignore[WS201] # a helper could not type the shared keyword arguments
     plain = scenarios(args.scenarios, work / "plain", examples=False)
     cutoffs = {f"cutoff {c}": {"min_meaning": c, "meaning_floor": c - 0.1} for c in CUTOFFS}
     model = ThresholdTest(plain, embeddings=MULTILINGUAL, candidates=cutoffs, **common)
@@ -103,11 +105,37 @@ def main() -> None:
     with patch.object(Embedder, "embed_queries", without_ending):
         reports["model, ending removed"] = run_thresholds(model, work / "c", jobs=1)
 
+    return reports
+
+
+def _print_reports(reports: Mapping[str, ThresholdReport], same: Mapping[str, str]) -> None:
+    """Print the grade counts for the tuning and holdout cases of every row."""
     for name, report in reports.items():
         for row in report.rows:
             for part, held in (("tuning", False), ("holdout", True)):
                 counts = Counter(grade(c, same) for c in row["cases"] if c["holdout"] == held)
                 print(f"{name} / {row['name']} / {part}: {dict(sorted(counts.items()))}")
+
+
+def _parse_args() -> argparse.Namespace:
+    """Read the command line."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("host")
+    parser.add_argument("--scenarios", type=Path, default=Path("scenarios"))
+    parser.add_argument("--requests", type=Path, default=Path("checks/korean"))
+    parser.add_argument("--same", action="append", default=[], metavar="STEP=STEP")
+
+    return parser.parse_args()
+
+
+def main() -> None:
+    args = _parse_args()
+    same = dict(pair.split("=") for pair in args.same)
+    files = sorted(f for f in args.requests.resolve().glob("*.feature") if f.stem != WRITTEN)
+    work = Path(tempfile.mkdtemp())
+    reports = _run_reports(args, files, work)
+
+    _print_reports(reports, same)
 
     shutil.rmtree(work)
 

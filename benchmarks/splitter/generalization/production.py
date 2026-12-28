@@ -77,14 +77,21 @@ class ProductionResult(TypedDict, total=False):
     added: list[tuple[str | None, str]] | list[list[str]]
 
 
-@cache
-def setup() -> tuple[QApplication, dict[str, Scenario], SearchIndex]:
+def _start_app() -> QApplication:
+    """Start a Qt application that stays open when windows close."""
     # NOTE: `latency` needs the optional host checkout, so it is imported only when this runs.
     import latency
 
     latency.configure_qt()
     app = latency.QApplication([])
     app.setQuitOnLastWindowClosed(False)
+
+    return app
+
+
+@cache
+def setup() -> tuple[QApplication, dict[str, Scenario], SearchIndex]:
+    app = _start_app()
     scenarios = load_library(SCENARIOS)
 
     return app, scenarios, SearchIndex.build(scenarios)
@@ -339,7 +346,8 @@ def compare(
     return losses
 
 
-def main() -> None:
+def _parse_args() -> argparse.Namespace:
+    """Read the command line."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--groups", nargs="+")
@@ -348,7 +356,12 @@ def main() -> None:
         action="store_true",
         help="Save the initial observation for paired planning comparisons.",
     )
-    args = parser.parse_args()
+
+    return parser.parse_args()
+
+
+def main() -> None:
+    args = _parse_args()
     jobs = [*reference_cases(), *archive_cases(), *paired_cases()]
     counts: Counter[tuple[str, str]] = Counter()
     rows: list[ProductionResult] = []

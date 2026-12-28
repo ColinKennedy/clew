@@ -36,6 +36,14 @@ def _matches_target(target: str | None, expected: str | None) -> bool:
     return re.fullmatch(pattern, target) is not None
 
 
+def _cues_by_ref(row: Result) -> dict[str, ReferenceStep]:
+    """Pair each expected ref with its authored step, or nothing if the counts differ."""
+    expected = [ref for ref in row["expected"] if ref != "GAP"]
+    authored = row["reference"]["steps"] if "reference" in row else []
+
+    return dict(zip(expected, authored, strict=True)) if len(expected) == len(authored) else {}
+
+
 def _route_evidence(row: Result) -> list[_Link]:
     """Relate recorded actions to the authored cues without changing a grade."""
     path = row.get("actual", [])
@@ -45,9 +53,7 @@ def _route_evidence(row: Result) -> list[_Link]:
     if not path or record is None:
         return links
 
-    expected = [ref for ref in row["expected"] if ref != "GAP"]
-    authored = row["reference"]["steps"] if "reference" in row else []
-    cues = dict(zip(expected, authored, strict=True)) if len(expected) == len(authored) else {}
+    cues = _cues_by_ref(row)
     steps: list[ReferenceStep | None] = [cues.get(ref) for ref in path]
     anchors: list[list[float]] = [[] for _ in path]
 
@@ -171,15 +177,11 @@ def _summary(rows: Sequence[Result], tags: list[str | None]) -> list[dict[str, o
     return summaries
 
 
-def write_agentic_html(
-    output: Path, rows: Sequence[Result], plan: Mapping[str, object] | None = None,
-) -> None:
-    """Write a self-contained dashboard with linked repeat scores and recorded actions."""
-    if not rows:
-        raise ValueError("the evaluation report has no attempts")
-
+def _dashboard_payload(rows: Sequence[Result], plan: Mapping[str, object] | None) -> str:
+    """Encode the dashboard data as JSON that is safe inside an HTML script element."""
     tags = ordered_tags(row.get("label", {}).get("tag") for row in rows)
-    payload = json.dumps({
+
+    return json.dumps({
         "rows": [
             {
                 **row, "guidance": row.get("guidance", str(row.get("level", "Unspecified"))),
@@ -192,6 +194,16 @@ def write_agentic_html(
         "tags": tags,
         "evidence": [_route_evidence(row) for row in rows],
     }).replace("<", "\\u003c")
+
+
+def write_agentic_html(
+    output: Path, rows: Sequence[Result], plan: Mapping[str, object] | None = None,
+) -> None:
+    """Write a self-contained dashboard with linked repeat scores and recorded actions."""
+    if not rows:
+        raise ValueError("the evaluation report has no attempts")
+
+    payload = _dashboard_payload(rows, plan)
 
     with span("clew.write.agentic_html", clew_path=output.as_posix()):
         template = Path(__file__).with_name("agentic_views.html").read_text(encoding="utf-8")

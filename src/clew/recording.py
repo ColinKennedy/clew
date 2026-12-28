@@ -139,10 +139,7 @@ class Recorder:
 
             after = self._observe()
 
-        start = before if before is not None else self._last
-
-        if start is None:
-            raise ValueError("the first record needs the state before the action (before=...)")
+        start = self._state_before(before)
 
         noise: list[str] = []
 
@@ -177,6 +174,15 @@ class Recorder:
         self._last = after
 
         return entry
+
+    def _state_before(self, before: ObservedState | None) -> ObservedState:
+        """Return the given starting state, or else the last recorded one."""
+        start = before if before is not None else self._last
+
+        if start is None:
+            raise ValueError("the first record needs the state before the action (before=...)")
+
+        return start
 
     def records(self) -> tuple[Record, ...]:
         return tuple(self._records)
@@ -487,29 +493,8 @@ def _step_id(target: Target, taken: set[str]) -> str:
     return candidate
 
 
-def _build_draft(records: Sequence[Record], name: str, chosen: bool = False) -> Draft:
-    dropped: list[tuple[int, str]] = []
-    kept: list[Record] = []
-
-    for record in records:
-        if "duplicate" in record.noise:
-            dropped.append((record.id, "reported twice"))
-
-            continue
-
-        if "no_change" in record.noise and not chosen:  # a record the user picked is kept
-            dropped.append((record.id, "changed nothing"))
-
-            continue
-
-        if kept and kept[-1].target == record.target and kept[-1].after is record.before:
-            dropped.append((kept[-1].id, f"superseded by record {record.id} (same target)"))
-            kept[-1] = replace(record, before=kept[-1].before)
-
-            continue
-
-        kept.append(record)
-
+def _draft_steps(kept: Sequence[Record]) -> list[DraftStep]:
+    """Turn the kept records into steps, each requiring what the previous one produced."""
     vocab = default_vocabulary()
     steps: list[DraftStep] = []
     taken: set[str] = set()
@@ -541,6 +526,34 @@ def _build_draft(records: Sequence[Record], name: str, chosen: bool = False) -> 
         )
         previous_results = expressible
         baseline = record.after
+
+    return steps
+
+
+def _build_draft(records: Sequence[Record], name: str, chosen: bool = False) -> Draft:
+    dropped: list[tuple[int, str]] = []
+    kept: list[Record] = []
+
+    for record in records:
+        if "duplicate" in record.noise:
+            dropped.append((record.id, "reported twice"))
+
+            continue
+
+        if "no_change" in record.noise and not chosen:  # a record the user picked is kept
+            dropped.append((record.id, "changed nothing"))
+
+            continue
+
+        if kept and kept[-1].target == record.target and kept[-1].after is record.before:
+            dropped.append((kept[-1].id, f"superseded by record {record.id} (same target)"))
+            kept[-1] = replace(record, before=kept[-1].before)
+
+            continue
+
+        kept.append(record)
+
+    steps = _draft_steps(kept)
 
     start = kept[0].before.visible if kept else frozenset()
 

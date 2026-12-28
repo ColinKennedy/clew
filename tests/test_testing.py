@@ -9,6 +9,7 @@ from types import ModuleType
 import pytest
 
 from clew.model import Fact, ObservedState
+from clew.replay import ReplayReport
 from clew.testing import ScenarioTest, discover_scenario_tests, unittest_suite
 from fakes import FakeDriver
 
@@ -26,13 +27,8 @@ def test_discover_scenarios_and_each_outline_example() -> None:
     assert discover_scenario_tests(FIXTURES, pattern="review_*") == cases[1:]
 
 
-@pytest.mark.parametrize(
-    "case",
-    discover_scenario_tests(FIXTURES, pattern="review_*"),
-    ids=lambda case: case.id,
-)
-def test_outline_example(case: ScenarioTest) -> None:
-    """Replay each outline row with its own bindings."""
+def _replay_selected_row(case: ScenarioTest) -> ReplayReport:
+    """Replay ``case`` from a screen that has its project and shot selected."""
     bindings = case.example_bindings
     state = ObservedState(
         visible=case.scenario.start,
@@ -45,6 +41,18 @@ def test_outline_example(case: ScenarioTest) -> None:
         ),
     )
     report = case.replay(FakeDriver(state))
+
+    return report
+
+
+@pytest.mark.parametrize(
+    "case",
+    discover_scenario_tests(FIXTURES, pattern="review_*"),
+    ids=lambda case: case.id,
+)
+def test_outline_example(case: ScenarioTest) -> None:
+    """Replay each outline row with its own bindings."""
+    report = _replay_selected_row(case)
     assert report.ok, str(report)
     assert (
         report.bindings

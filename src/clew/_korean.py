@@ -137,13 +137,7 @@ class KoreanIndex:
         self, examples: Iterable[tuple[str, str, bool, bool]], free: Collection[str]
     ) -> None:
         rows = tuple(examples)
-        verbs: dict[str, set[str]] = defaultdict(set)
-
-        for ref, phrase, _, _ in rows:
-            last = unicodedata.normalize("NFC", phrase).rstrip(".!").rsplit(maxsplit=1)[-1]
-
-            if stem := _ENDING.sub("", last):
-                verbs[ref].update({stem} - {last})
+        verbs = _verb_stems(rows)
 
         self._free = frozenset(free)
         self._patterns = tuple(
@@ -195,6 +189,21 @@ class KoreanIndex:
                 return False
 
         return True
+
+
+def _verb_stems(
+    rows: Iterable[tuple[str, str, bool, bool]],
+) -> defaultdict[str, set[str]]:
+    """Collect, per scenario ref, the verb stems that its example phrases end with."""
+    verbs: defaultdict[str, set[str]] = defaultdict(set)
+
+    for ref, phrase, _, _ in rows:
+        last = unicodedata.normalize("NFC", phrase).rstrip(".!").rsplit(maxsplit=1)[-1]
+
+        if stem := _ENDING.sub("", last):
+            verbs[ref].update({stem} - {last})
+
+    return verbs
 
 
 def is_korean(text: str) -> bool:
@@ -282,6 +291,43 @@ def _question(word: str) -> str:
     return re.escape(word) + "요?"
 
 
+def _literals_and_slots(word: str, free: Collection[str]) -> tuple[list[str], int]:
+    """Return patterns up to the last slot in ``word``, and where the rest of the word starts."""
+    out, pos = [], 0
+
+    for slot in _SLOT.finditer(word):
+        out.append(re.escape(word[pos : slot.start()]))
+        name = slot.group(1)
+
+        if name in free:
+            out.append(rf"{_OPEN_QUOTE}(?P<{name}>{_UNQUOTED}){_CLOSE_QUOTE}")
+        else:
+            out.append(
+                rf"{_OPEN_QUOTE}(?P<{name}>[A-Za-z0-9][A-Za-z0-9_.-]*){_CLOSE_QUOTE}"
+            )
+
+        pos = slot.end()
+
+    return out, pos
+
+
+def _word_pattern(word: str, free: Collection[str]) -> str:
+    """Return the pattern for one example word, with its slots and particle."""
+    out, pos = _literals_and_slots(word, free)
+    rest = word[pos:]
+
+    if not pos:
+        out.append(_word(rest))
+    elif rest == "라고":
+        out.append(r"\s*(?:이?라고|(?<=[다라])고)")
+    elif rest and re.fullmatch(_PARTICLE, rest) is None:
+        out.append(r"\s*" + (_word(rest) if rest not in {"로", "으로"} else "(?:으?로)?"))
+    else:
+        out.append(rf"(?:{_PARTICLE})?")
+
+    return "".join(out)
+
+
 def _compile(
     ref: str, phrase: str, free: Collection[str], read_only: bool, selects: bool,
     verbs: Collection[str],
@@ -297,33 +343,7 @@ def _compile(
         if i == len(words) - 1 and (verb or asks):
             continue
 
-        out, pos = [], 0
-
-        for slot in _SLOT.finditer(word):
-            out.append(re.escape(word[pos : slot.start()]))
-            name = slot.group(1)
-
-            if name in free:
-                out.append(rf"{_OPEN_QUOTE}(?P<{name}>{_UNQUOTED}){_CLOSE_QUOTE}")
-            else:
-                out.append(
-                    rf"{_OPEN_QUOTE}(?P<{name}>[A-Za-z0-9][A-Za-z0-9_.-]*){_CLOSE_QUOTE}"
-                )
-
-            pos = slot.end()
-
-        rest = word[pos:]
-
-        if not pos:
-            out.append(_word(rest))
-        elif rest == "라고":
-            out.append(r"\s*(?:이?라고|(?<=[다라])고)")
-        elif rest and re.fullmatch(_PARTICLE, rest) is None:
-            out.append(r"\s*" + (_word(rest) if rest not in {"로", "으로"} else "(?:으?로)?"))
-        else:
-            out.append(rf"(?:{_PARTICLE})?")
-
-        pieces.append("".join(out))
+        pieces.append(_word_pattern(word, free))
 
     body = _GAP.join(pieces)
     lead = body + _GAP if pieces else ""
@@ -359,7 +379,8 @@ def commands(request: str) -> list[str]:
     return [part for part in (_JOINER.sub("", part.strip()).strip() for part in parts) if part]
 
 
-def _joined(text: str, masked: str) -> list[str]:
+def _split_at_commands(text: str, masked: str) -> tuple[list[str], int]:
+    """Cut off each command that another follows. Also return where the last one starts."""
     parts, start = [], 0
 
     for cut in _CUT.finditer(masked):
@@ -375,6 +396,12 @@ def _joined(text: str, masked: str) -> list[str]:
 
         parts.append(_alone(text[start : cut.end()].strip().rstrip(",")))
         start = cut.end()
+
+    return parts, start
+
+
+def _joined(text: str, masked: str) -> list[str]:
+    parts, start = _split_at_commands(text, masked)
 
     return [*parts, text[start:]]
 

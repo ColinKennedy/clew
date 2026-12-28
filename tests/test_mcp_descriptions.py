@@ -7,6 +7,10 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
+    from mcp.server.mcpserver import MCPServer
+
+    MCPServerNone = MCPServer[None]
+
 
 import ast
 import asyncio
@@ -191,6 +195,11 @@ def show(plan: Annotated[str, Field(description="Plan ID")]):
 def test_published_mcp_descriptions(version: int) -> None:
     """Verify clients receive descriptions for tools and nested schema fields."""
     pytest.importorskip("mcp")
+    _assert_tools_described(_build_full_server(version))
+
+
+def _build_full_server(version: int) -> MCPServerNone:
+    """Build a server with every tool set registered, using planning response `version`."""
     # NOTE: needs the optional `mcp` extra, so only the code that uses it imports it.
     from clew.mcp_server import build_server, register_book, register_planning
 
@@ -207,6 +216,13 @@ def test_published_mcp_descriptions(version: int) -> None:
 
     planning = PlanTools(session, response_version=version)
     register_planning(server, planning, forms=PlanForms(planning, lambda _: None))
+
+    return server
+
+
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
+def _assert_tools_described(server: MCPServerNone) -> None:
+    """Check that clients see every declared tool and field with a description."""
     tools = asyncio.run(server.list_tools())
     expected = {fn.name for _, tree in _sources() for fn, _ in _declarations(tree)}
     assert expected and {tool.name for tool in tools} == expected

@@ -275,52 +275,73 @@ def meaning(index: SearchIndex, column: int, strip_ending: bool) -> dict[str, in
     return {"same_words": len(same), "different_words": len(different), "clear": clear}
 
 
-def main() -> None:
+def _parse_args() -> argparse.Namespace:
+    """Read the command line."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", choices=MODELS, action="append", help="default: all")
     parser.add_argument("--bigrams", action="store_true")
     parser.add_argument("--meaning", action="store_true")
     parser.add_argument("--output", type=Path)
-    args = parser.parse_args()
+
+    return parser.parse_args()
+
+
+def _measure_model(
+    name: str, args: argparse.Namespace, cache: str, english: dict[str, Scenario]
+) -> list[dict[str, object]]:
+    """Run one model on both libraries, printing and returning each row."""
+    rows: list[dict[str, object]] = []
+    model = MODELS[name]
+    embedder = Embedder(model, cache_dir=cache) if model else None
+
+    if embedder and not embedder.available:
+        raise SystemExit(f"{name}: {embedder.failure}")
+
+    for language, library in (("en", english), ("ko", translated(english))):
+        index = SearchIndex.build(library, embedder=embedder)
+
+        if args.meaning:
+            for column, asked, strip in ((0, "en", False), (1, "ko", False), (1, "ko", True)):
+                if embedder:
+                    row: dict[str, object] = {
+                        "model": name,
+                        "library": language,
+                        "request": asked,
+                    }
+                    row |= {"ending_removed": strip, **meaning(index, column, strip)}
+                    print(row, flush=True)
+                    rows.append(row)
+
+            continue
+
+        planner = Planner(library, index, RankingConfig(use_meaning=embedder is not None))
+
+        for column, asked in enumerate(("en", "ko")):
+            counts, paths = measure(planner, column)
+            row = {"model": name, "library": language, "request": asked, **counts}
+            print(row, flush=True)
+            rows.append({**row, "paths": paths})
+
+    return rows
+
+
+def _measure_models(args: argparse.Namespace) -> list[dict[str, object]]:
+    """Run each requested model on the English and Korean libraries, printing each row."""
+    cache = os.environ.get("CLEW_TEST_MODEL_CACHE") or f"{tempfile.gettempdir()}/fastembed_cache"
+    english = load_library(SCENARIOS)
+
+    return [
+        row for name in args.model or MODELS for row in _measure_model(name, args, cache, english)
+    ]
+
+
+def main() -> None:
+    args = _parse_args()
 
     if args.bigrams:
         clew.index.tokenize = bigrams
 
-    cache = os.environ.get("CLEW_TEST_MODEL_CACHE") or f"{tempfile.gettempdir()}/fastembed_cache"
-    english = load_library(SCENARIOS)
-    rows: list[dict[str, object]] = []
-
-    for name in args.model or MODELS:
-        model = MODELS[name]
-        embedder = Embedder(model, cache_dir=cache) if model else None
-
-        if embedder and not embedder.available:
-            raise SystemExit(f"{name}: {embedder.failure}")
-
-        for language, library in (("en", english), ("ko", translated(english))):
-            index = SearchIndex.build(library, embedder=embedder)
-
-            if args.meaning:
-                for column, asked, strip in ((0, "en", False), (1, "ko", False), (1, "ko", True)):
-                    if embedder:
-                        row: dict[str, object] = {
-                            "model": name,
-                            "library": language,
-                            "request": asked,
-                        }
-                        row |= {"ending_removed": strip, **meaning(index, column, strip)}
-                        print(row, flush=True)
-                        rows.append(row)
-
-                continue
-
-            planner = Planner(library, index, RankingConfig(use_meaning=embedder is not None))
-
-            for column, asked in enumerate(("en", "ko")):
-                counts, paths = measure(planner, column)
-                row = {"model": name, "library": language, "request": asked, **counts}
-                print(row, flush=True)
-                rows.append({**row, "paths": paths})
+    rows = _measure_models(args)
 
     if args.output:
         write_json(args.output, {"bigrams": args.bigrams, "rows": rows})

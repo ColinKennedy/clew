@@ -53,12 +53,14 @@ def test_strict_lint_is_per_invocation(
     assert 0 == main(args)
     assert 1 == main([*args, "--strict"])
     diagnostic = capsys.readouterr().out
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert "render.feature:5: step 'submit'" in diagnostic
     assert "# repeat-message:" in diagnostic
     assert "# repeat-confirm: and # repeat-confirm-tip: with --strict" in diagnostic
     assert 0 == main(args)
     pair = FEATURE.replace("    # repeat-confirm-tip: Start another job for <shot>.\n", "")
     feature.write_text(pair, encoding="utf-8")
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert 0 == main(args)
     assert 1 == main([*args, "--strict"])
     assert "requires # repeat-confirm-tip: with --strict" in capsys.readouterr().out
@@ -121,6 +123,7 @@ def test_roundtrip_keeps_policy_out_of_action_and_request_phrases() -> None:
     """Keep repeat instructions out of searchable phrases when rewriting a scenario."""
     scenario = parse_scenario(FEATURE, LAYOUT)
     submit = scenario.steps[0]
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert not submit.repeatable and submit.repeat_confirm == "Submit again"
     assert "Another render for <shot> could duplicate the job." == submit.repeat_message
     assert "Start another job for <shot>." == submit.repeat_confirm_tip
@@ -142,6 +145,7 @@ def test_generated_output_roundtrip() -> None:
     """Preserve generated output declarations through a load and save cycle."""
     vocab = job_vocabulary()
     scenario = parse_scenario(OUTPUT, JOB_LAYOUT, vocabulary=vocab)
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert {"job"} == scenario.steps[0].output_slots
     assert not scenario.steps[1].output_slots
     assert {"job"} == scenario.steps[1].slots

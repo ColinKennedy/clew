@@ -50,18 +50,22 @@ def test_slot_names_can_differ_in_both_gherkin_and_layout_fields() -> None:
     assert library.template("tasks", ("go",)) is library.template("tasks", ("other",))
 
 
-def test_loaded_steps_share_a_template_before_binding(tmp_path: Path) -> None:
-    """Identify shared templates before binding example values."""
-    source = Path(__file__).parent / "fixtures/ranking/scenarios/compare_versions"
-    first = load_scenario(source.with_suffix(".feature"))
-
+def _write_renamed_copy(source: Path, directory: Path) -> None:
+    """Write ``source`` to ``directory`` as ``copy`` with a renamed slot and step."""
     for suffix in (".feature", ".layout.yaml"):
         text = source.with_suffix(suffix).read_text(encoding="utf-8")
         text = text.replace("compare_versions.feature", "copy.feature")
         text = text.replace("<shot>", "<task-2>").replace("| shot ", "| task-2 ")
         text = text.replace("open-versions", "another-id")
-        (tmp_path / f"copy{suffix}").write_text(text, encoding="utf-8")
+        (directory / f"copy{suffix}").write_text(text, encoding="utf-8")
 
+
+def test_loaded_steps_share_a_template_before_binding(tmp_path: Path) -> None:
+    """Identify shared templates before binding example values."""
+    source = Path(__file__).parent / "fixtures/ranking/scenarios/compare_versions"
+    first = load_scenario(source.with_suffix(".feature"))
+
+    _write_renamed_copy(source, tmp_path)
     second = load_scenario(tmp_path / "copy.feature")
     library = Library({"original": first, "copy": second})
     assert library.template("original", ("open-versions",)) is library.template(
@@ -210,6 +214,24 @@ def test_widget_change_order_is_preserved() -> None:
     assert library.template("tasks", ("go",)) is not library.template("tasks", ("other",))
 
 
+def _linked_steps(slot: str, suffix: str) -> tuple[Step, ...]:
+    """Build a select-then-go pair, altered in the way that ``suffix`` names."""
+    select = Step(id="select", results_in=frozenset({Fact.of("selected", task=slot)}))
+    go = Step(id="go", requires=frozenset({Fact.of("selected", task=slot)}), action="Click Go")
+    steps: tuple[Step, ...] = (select, go)
+
+    if suffix == "different-slot":
+        steps = (select, replace(go, requires=frozenset({Fact.of("selected", task="<third>")})))
+    elif suffix == "reordered":
+        steps = (go, select)
+    elif suffix == "longer":
+        steps = (*steps, Step(id="wait", action="Wait"))
+    elif suffix == "different-step":
+        steps = (select, replace(go, action="Click Queue"))
+
+    return steps
+
+
 @pytest.mark.parametrize(
     ("variant", "duplicates"),
     [
@@ -224,18 +246,7 @@ def test_chunk_templates_preserve_order_and_slot_links(variant: str, duplicates:
     """Keep step order and cross-step slot relationships in chunks."""
 
     def scenario(slot: str, suffix: str) -> Scenario:
-        select = Step(id="select", results_in=frozenset({Fact.of("selected", task=slot)}))
-        go = Step(id="go", requires=frozenset({Fact.of("selected", task=slot)}), action="Click Go")
-        steps: tuple[Step, ...] = (select, go)
-
-        if suffix == "different-slot":
-            steps = (select, replace(go, requires=frozenset({Fact.of("selected", task="<third>")})))
-        elif suffix == "reordered":
-            steps = (go, select)
-        elif suffix == "longer":
-            steps = (*steps, Step(id="wait", action="Wait"))
-        elif suffix == "different-step":
-            steps = (select, replace(go, action="Click Queue"))
+        steps = _linked_steps(slot, suffix)
 
         return Scenario(suffix, steps, (Chunk(suffix, tuple(step.id for step in steps)),))
 
@@ -363,6 +374,7 @@ def test_duplicates_do_not_displace_competing_factor_ranks() -> None:
 
 def test_retrieval_keeps_the_occurrence_that_continues_the_current_route() -> None:
     """Prefer the matching occurrence that continues the current route."""
+    # wanna-split: ignore[WS201]  # the duplicates and retrieval limit set up the assertion
     prep = Step(id="prepare", action="Prepare task")
     go = Step(id="go", action="Click Go")
     scenarios = {f"copy-{i}": Scenario("Launch", (prep, go)) for i in reversed(range(5))}

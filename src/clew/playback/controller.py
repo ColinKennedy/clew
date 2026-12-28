@@ -205,7 +205,8 @@ def _primary_label(status: str) -> str:
     return "Start" if status in _PRE_START else "Next"
 
 
-def _row(index: int, entry: StepData, current: int) -> StepRow:
+def _cues(entry: StepData) -> list[Cue]:
+    """Build the step's action and explanation cues, skipping absent ones."""
     cues: list[Cue] = []
 
     for kind in ("action", "explanation"):
@@ -221,6 +222,12 @@ def _row(index: int, entry: StepData, current: int) -> StepRow:
                     color=CUE_COLORS[kind],
                 )
             )
+
+    return cues
+
+
+def _row(index: int, entry: StepData, current: int) -> StepRow:
+    cues = _cues(entry)
 
     return StepRow(
         index=index,

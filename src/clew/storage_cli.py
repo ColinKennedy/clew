@@ -4,12 +4,12 @@ import argparse
 import json
 import sqlite3
 import zlib
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from importlib.metadata import entry_points
 from pathlib import Path
 from typing import cast
 
-from clew.persistence import TABLES, Conversation, SQLitePlanStore
+from clew.persistence import TABLES, Conversation, SavedConversation, SQLitePlanStore
 from clew.telemetry import span, traced
 
 _BUILTINS = ("inspect", "stats", "validate", "export", "cleanup", "migrate", "recover")
@@ -34,6 +34,108 @@ def _redact(value: object) -> object:
     return value
 
 
+def _required_record(store: SQLitePlanStore, key: Conversation) -> SavedConversation:
+    """Load a saved plan that must exist."""
+    record = store.load(key)
+
+    if not record:
+        raise ValueError("Missing plan.")
+
+    return record
+
+
+def _inspect_conversation(args: argparse.Namespace, store: SQLitePlanStore) -> int:
+    """Print one page of a conversation's plan summaries, the current plan first."""
+    key = Conversation(args.owner, args.chat)
+
+    if not 1 <= args.limit <= 100 or args.offset < 0:
+        raise ValueError("Invalid inspection page.")
+
+    desktop = store.read_rows(key, "summaries", "current").get("current")
+    remaining = args.limit
+
+    if desktop and not args.offset:
+        print(json.dumps(dict(json.loads(desktop), state_version=store.version(key))))
+        remaining -= 1
+
+    if remaining:
+        offset = max(0, args.offset - int(desktop is not None))
+
+        for item in store.summaries(key, offset, remaining):
+            print(json.dumps(item))
+
+    return 0
+
+
+def _print_inspection(
+    conversation: tuple[str, str], record: SavedConversation, data: Mapping[str, object],
+    receipts: tuple[set[str], set[str]],
+) -> None:
+    """Print one line describing a saved plan and its attempts."""
+    owner, chat = conversation
+    sent, verified = receipts
+    current = cast(dict[str, object], data.get("current", {}))
+    print(
+        json.dumps(
+            {
+                "owner": owner,
+                "chat": chat,
+                "plan_id": current.get("plan_id"),
+                "revision": current.get("revision"),
+                "state_version": record.token,
+                "origin": data.get("origin"),
+                "attempts": len(sent), "unverified": sorted(sent - verified),
+                "waiting": bool(cast(dict[str, object],
+                    current.get("state") or {}).get("tracker", {})) and
+                    bool(current["state"]["tracker"]["waiting_for"]),  # type: ignore[index]
+            }
+        )
+    )
+
+
+def _receipts(data: Mapping[str, object]) -> tuple[set[str], set[str]]:
+    """Return the attempt IDs that were dispatched, and those that were verified."""
+    events = cast(list[dict[str, str]], data.get("events", []))
+    sent = {e["attempt_id"] for e in events if e["operation"] == "dispatch"}
+    verified = {e["attempt_id"] for e in events if e["operation"] == "verified"}
+
+    return sent, verified
+
+
+# wanna-split: ignore[WS201] # one pass over the matching plans; the receipts are already split out
+def _select_plans(
+    args: argparse.Namespace, db: sqlite3.Connection, store: SQLitePlanStore
+) -> list[dict[str, object]]:
+    """Check each selected plan's receipts. Collect it to export, or print a line about it."""
+    rows = db.execute(
+        "SELECT owner,chat,slot FROM conversations WHERE (? IS NULL OR owner=?) "
+        "AND (? IS NULL OR chat=?) ORDER BY owner,chat,slot",
+        (args.owner, args.owner, args.chat, args.chat),
+    )
+    matches = []
+
+    for owner, chat, slot in rows:
+        record = _required_record(store, Conversation(owner, chat, slot))
+
+        data = record.read()
+        current = cast(dict[str, object], data.get("current", {}))
+
+        if args.plan and current.get("plan_id") != args.plan:
+            continue
+
+        sent, verified = _receipts(data)
+
+        if args.provider == "validate" and verified - sent:
+            raise ValueError("Receipt without a corresponding dispatch.")
+
+        if args.provider == "export":
+            matches.append(data)
+        elif args.provider == "inspect":
+            _print_inspection((owner, chat), record, data, (sent, verified))
+
+    return matches
+
+
 def _local(args: argparse.Namespace) -> int:
     if args.provider == "migrate":
         print(json.dumps({"records": SQLitePlanStore.migrate(Path(args.database), args.to)}))
@@ -56,10 +158,7 @@ def _local(args: argparse.Namespace) -> int:
 
         key = Conversation(args.owner, args.chat, args.plan)
         store = SQLitePlanStore(args.database, readonly=not args.apply)
-        record = store.load(key)
-
-        if not record:
-            raise ValueError("Missing plan.")
+        record = _required_record(store, key)
 
         print(json.dumps(store.cleanup(key, record.token, apply=args.apply)))
 
@@ -98,71 +197,9 @@ def _local(args: argparse.Namespace) -> int:
             raise ValueError("Invalid database structure.")
 
         if args.provider == "inspect" and args.owner and args.chat and not args.plan:
-            key = Conversation(args.owner, args.chat)
+            return _inspect_conversation(args, store)
 
-            if not 1 <= args.limit <= 100 or args.offset < 0:
-                raise ValueError("Invalid inspection page.")
-
-            desktop = store.read_rows(key, "summaries", "current").get("current")
-            remaining = args.limit
-
-            if desktop and not args.offset:
-                print(json.dumps(dict(json.loads(desktop), state_version=store.version(key))))
-                remaining -= 1
-
-            if remaining:
-                offset = max(0, args.offset - int(desktop is not None))
-
-                for item in store.summaries(key, offset, remaining):
-                    print(json.dumps(item))
-
-            return 0
-
-        rows = db.execute(
-            "SELECT owner,chat,slot FROM conversations WHERE (? IS NULL OR owner=?) "
-            "AND (? IS NULL OR chat=?) ORDER BY owner,chat,slot",
-            (args.owner, args.owner, args.chat, args.chat),
-        )
-        matches = []
-
-        for owner, chat, slot in rows:
-            record = store.load(Conversation(owner, chat, slot))
-
-            if record is None:
-                raise ValueError("Missing plan.")
-
-            data = record.read()
-            current = cast(dict[str, object], data.get("current", {}))
-
-            if args.plan and current.get("plan_id") != args.plan:
-                continue
-
-            events = cast(list[dict[str, object]], data.get("events", []))
-            sent = {e["attempt_id"] for e in events if e["operation"] == "dispatch"}
-            verified = {e["attempt_id"] for e in events if e["operation"] == "verified"}
-
-            if args.provider == "validate" and verified - sent:
-                raise ValueError("Receipt without a corresponding dispatch.")
-
-            if args.provider == "export":
-                matches.append(data)
-            elif args.provider == "inspect":
-                print(
-                    json.dumps(
-                        {
-                            "owner": owner,
-                            "chat": chat,
-                            "plan_id": current.get("plan_id"),
-                            "revision": current.get("revision"),
-                            "state_version": record.token,
-                            "origin": data.get("origin"),
-                            "attempts": len(sent), "unverified": sorted(sent - verified),
-                            "waiting": bool(cast(dict[str, object],
-                                current.get("state") or {}).get("tracker", {})) and
-                                bool(current["state"]["tracker"]["waiting_for"]),  # type: ignore[index]
-                        }
-                    )
-                )
+        matches = _select_plans(args, db, store)
 
         if args.provider == "export":
             if len(matches) != 1:
@@ -173,12 +210,10 @@ def _local(args: argparse.Namespace) -> int:
     return 0
 
 
-@traced("clew.storage.command")
-def storage_main(argv: Sequence[str], providers: dict[str, Provider] | None = None) -> int:
-    """Providers register nested parsers and set handler=callable on their selected parser."""
-    parser = argparse.ArgumentParser(prog="clew storage")
-    commands = parser.add_subparsers(dest="provider", required=True)
-
+def _add_builtin_commands(
+    commands: "argparse._SubParsersAction[argparse.ArgumentParser]",
+) -> None:
+    """Add the local database commands."""
     for command in _BUILTINS:
         child = commands.add_parser(command)
         child.add_argument("database")
@@ -198,6 +233,15 @@ def storage_main(argv: Sequence[str], providers: dict[str, Provider] | None = No
         child.add_argument("--chat")
         child.add_argument("--plan", required=command == "export")
         child.set_defaults(handler=_local)
+
+
+def _storage_parser(
+    argv: Sequence[str], providers: dict[str, Provider] | None
+) -> argparse.ArgumentParser:
+    """Build the parser, letting only the chosen provider add its own arguments."""
+    parser = argparse.ArgumentParser(prog="clew storage")
+    commands = parser.add_subparsers(dest="provider", required=True)
+    _add_builtin_commands(commands)
 
     with span("clew.storage.providers"):
         installed = tuple(entry_points(group="clew.storage"))
@@ -220,6 +264,14 @@ def storage_main(argv: Sequence[str], providers: dict[str, Provider] | None = No
 
         if argv and argv[0] in (providers or {}) and argv[0] in _BUILTINS:
             parser.error("Reserved storage command.")
+
+    return parser
+
+
+@traced("clew.storage.command")
+def storage_main(argv: Sequence[str], providers: dict[str, Provider] | None = None) -> int:
+    """Providers register nested parsers and set handler=callable on their selected parser."""
+    parser = _storage_parser(argv, providers)
 
     args = parser.parse_args(argv)
 

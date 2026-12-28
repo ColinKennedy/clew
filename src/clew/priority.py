@@ -43,6 +43,21 @@ class Priorities:
     """Steps the host ranked above the user, with their copies. They ignore saved step layouts."""
 
 
+# wanna-split: ignore[WS201] # this is already the helper that names and checks the keys
+def _priority_keys(ref: str, values: Mapping[_Key, int], user: Collection[str]) -> list[_Key]:
+    """Find the steps a ref names: a whole scenario, else one ``scenario/step``."""
+    name, _, step_id = ref.rpartition("/")
+    keys = [k for k in values if k[0] == ref] or [k for k in values if k == (name, step_id)]
+
+    if not keys:
+        raise ValueError(f"cannot set a priority for {ref!r}: no such scenario or step")
+
+    if keys[0][0] in user:
+        raise ValueError(f"cannot set a priority for {ref!r}: it is in the user's folder")
+
+    return keys
+
+
 def _step_priorities(
     library: Mapping[str, Scenario], user: Collection[str], shipped: Mapping[str, int]
 ) -> dict[_Key, int]:
@@ -56,14 +71,7 @@ def _step_priorities(
         if type(priority) is not int:
             raise ValueError(f"the priority of {ref!r} must be a whole number")
 
-        name, _, step_id = ref.rpartition("/")
-        keys = [k for k in values if k[0] == ref] or [k for k in values if k == (name, step_id)]
-
-        if not keys:
-            raise ValueError(f"cannot set a priority for {ref!r}: no such scenario or step")
-
-        if keys[0][0] in user:
-            raise ValueError(f"cannot set a priority for {ref!r}: it is in the user's folder")
+        keys = _priority_keys(ref, values, user)
 
         values.update(dict.fromkeys(keys, priority))
 

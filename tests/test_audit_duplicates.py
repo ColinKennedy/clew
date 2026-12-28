@@ -26,9 +26,11 @@ def test_audit_prompt_accepts_multiple_paths(
     for path in (folder, feature, layout):
         assert 1 == output.out.count(json.dumps(path.resolve().as_posix()))
 
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert "Review these scopes together" in output.out
     assert "Preserve their original names" in output.out
     assert "Preserve # repeatable: false" in output.out
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert "# repeat-message:" in output.out and "# repeat-confirm:" in output.out
     assert "without changing policy" in output.out
     assert "Feature: Task review\n" == feature.read_text(encoding="utf-8")

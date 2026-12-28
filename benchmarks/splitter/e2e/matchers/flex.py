@@ -127,6 +127,25 @@ def _shapes_agree(a: str, b: str) -> bool:
     return a == b or (min(len(a), len(b)) >= 3 and osa(a, b) <= 1)
 
 
+def _collect_step_ids(core: Core, step: StepInfo) -> set[str]:
+    """Gather the literal ids of the step's sentences and its slots' example values."""
+    scenario, sid = step.ref.split("/", 1)
+    # wanna-split: ignore[WS201]  # the helper is already this collection
+    scen = core.library[scenario]
+    st = scen.step(sid)
+    vals = {
+        t
+        for text in (st.action, st.look)
+        for t in _TOKEN.findall(text or "")
+        if _ID_LIKE.fullmatch(t)
+    }
+
+    for slot in st.slots:
+        vals |= {str(row[slot]) for row in scen.examples if row.get(slot)}
+
+    return vals
+
+
 def step_ids(core: Core, step: StepInfo) -> frozenset[str]:
     """Identifiers the step takes: literals in its sentences and the example values of its slots
     (lowercase)."""
@@ -134,18 +153,7 @@ def step_ids(core: Core, step: StepInfo) -> frozenset[str]:
     got = cache.get(step.ref)
 
     if got is None:
-        scenario, sid = step.ref.split("/", 1)
-        scen = core.library[scenario]
-        st = scen.step(sid)
-        vals = {
-            t
-            for text in (st.action, st.look)
-            for t in _TOKEN.findall(text or "")
-            if _ID_LIKE.fullmatch(t)
-        }
-
-        for slot in st.slots:
-            vals |= {str(row[slot]) for row in scen.examples if row.get(slot)}
+        vals = _collect_step_ids(core, step)
 
         got = cache[step.ref] = frozenset(vals)
 

@@ -102,6 +102,7 @@ def review_plan(planner: Planner) -> Plan:
 # --------------------------------------------------------------------------- following along
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_following_the_plan_runs_steps_as_written(
     library: dict[str, Scenario], planner: Planner
 ) -> None:
@@ -130,6 +131,7 @@ def test_following_the_plan_runs_steps_as_written(
     assert [] == tracker.tick(state)
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_detour_mid_plan_adapts_and_keeps_the_users_layout(
     library: dict[str, Scenario], planner: Planner
 ) -> None:
@@ -160,6 +162,7 @@ def test_detour_mid_plan_adapts_and_keeps_the_users_layout(
     assert [EventKind.DONE] == kinds(tracker.tick(state))
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_restore_the_view_without_repeating_an_already_done_action(
     library: dict[str, Scenario], planner: Planner
 ) -> None:
@@ -220,6 +223,7 @@ def test_retry_restores_the_missing_view_after_a_partial_step(
     assert "version_preview" in driver.state.visible
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_navigation_step_skipped_when_a_later_result_already_holds(
     library: dict[str, Scenario], planner: Planner
 ) -> None:
@@ -264,6 +268,7 @@ def render_and_review_plan(planner: Planner) -> Plan:
     return Plan((*render.intents, "review the render"), (*render.steps, extra), render.score)
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_async_wait_with_a_detour_then_resume_offer(
     library: dict[str, Scenario], planner: Planner
 ) -> None:
@@ -307,6 +312,7 @@ def test_async_wait_with_a_detour_then_resume_offer(
     assert [EventKind.DONE] == kinds(tracker.tick(state))
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_plan_ending_on_an_async_result_waits_then_finishes(
     library: dict[str, Scenario], planner: Planner
 ) -> None:
@@ -325,6 +331,7 @@ def test_plan_ending_on_an_async_result_waits_then_finishes(
 # --------------------------------------------------------------------------- re-satisfy
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_detour_breaking_a_requirement_is_resatisfied_with_a_curated_step(
     library: dict[str, Scenario], planner: Planner
 ) -> None:
@@ -360,6 +367,7 @@ def test_detour_breaking_a_requirement_is_resatisfied_with_a_curated_step(
     ] == state.path
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_broken_requirement_without_curated_step_needs_gap_fill(
     library: dict[str, Scenario], planner: Planner
 ) -> None:
@@ -395,9 +403,8 @@ def test_broken_requirement_without_curated_step_needs_gap_fill(
     assert state.to_dict()["status"] == PlanStatus.ACTIVE.value
 
 
-def test_gap_hook_fills_and_verifies(planner: Planner) -> None:
-    """Verify the observed state after the host fills a gap."""
-    driver = FakeDriver(SHOT_OPEN)
+def _recording_hook_tracker(driver: FakeDriver) -> tuple[PlanTracker, list[GapRequest]]:
+    """Build a tracker whose gap hook fills gaps and records every request."""
     filler = FakeGapFiller(driver)
     requests: list[GapRequest] = []
 
@@ -406,7 +413,14 @@ def test_gap_hook_fills_and_verifies(planner: Planner) -> None:
 
         return filler.fill(request.facts, request.intent, request.pins).ok
 
-    tracker = PlanTracker(driver, gap_hook=hook)  # no library: no curated fills
+    return PlanTracker(driver, gap_hook=hook), requests  # no library: no curated fills
+
+
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
+def test_gap_hook_fills_and_verifies(planner: Planner) -> None:
+    """Verify the observed state after the host fills a gap."""
+    driver = FakeDriver(SHOT_OPEN)
+    tracker, requests = _recording_hook_tracker(driver)
     state = tracker.start(review_plan(planner), BINDINGS)
     tracker.tick(state)
     driver.user(remove=[ANY_VERSION])
@@ -423,6 +437,7 @@ def test_gap_hook_fills_and_verifies(planner: Planner) -> None:
     assert [EventKind.NEEDS_GAP_FILL] == kinds(failing.tick(other))
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_plan_gap_steps(library: dict[str, Scenario], planner: Planner) -> None:
     """Handle uncovered actions as explicit gaps in the plan."""
     result = planner.plan(["pick version v003", "order a pizza", "write a note"], SHOT_OPEN)
@@ -449,6 +464,7 @@ def test_plan_gap_steps(library: dict[str, Scenario], planner: Planner) -> None:
 # --------------------------------------------------------------------------- pins
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_pinned_widget_blocking_a_step_asks_and_never_forces(
     library: dict[str, Scenario], planner: Planner
 ) -> None:
@@ -506,6 +522,7 @@ def test_layout_pin_is_adapted_around(library: dict[str, Scenario], planner: Pla
         assert all(c.next_to is None for c in step.changes)
 
 
+# wanna-split: ignore[WS213]  # the pin setup explains the expected question.
 def test_collapsed_pinned_target_asks(library: dict[str, Scenario], planner: Planner) -> None:
     """Ask for help when a pin prevents expanding a target."""
     pin = Pin(Target("shot_list"), PinScope.LAYOUT)
@@ -548,6 +565,7 @@ def _run_detour(
     return driver, state, events
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_hint_only_changes_nothing_the_tracker_decides(
     library: dict[str, Scenario], planner: Planner
 ) -> None:
@@ -600,6 +618,7 @@ def test_a_hint_next_to_a_pinned_widget_never_blocks(
         assert (Placement("shot_detail", "shot_list"),) == driver2.executed[-1].placements
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_no_room_asks_then_a_yes_retries_with_moves_allowed(
     library: dict[str, Scenario], planner: Planner
 ) -> None:
@@ -650,13 +669,36 @@ def test_no_room_declined_pauses_without_moving(
 # --------------------------------------------------------------------------- row addresses (F3)
 
 
+def _run_open_shot(
+    library: dict[str, Scenario], planner: Planner
+) -> tuple[FakeDriver, TrackerState]:
+    """Run the open-shot plan from the start screen."""
+    driver = FakeDriver(START)
+    tracker = PlanTracker(driver, library=library)
+    tracker.run(state := tracker.start(open_shot_plan(planner), BINDINGS))
+
+    return driver, state
+
+
+def _run_look_only_step(library: dict[str, Scenario], planner: Planner) -> Step:
+    """Run a review plan and give back its step that only shows where to look."""
+    result = planner.plan(["pick version v003", "read the status"], SHOT_OPEN)
+    driver = FakeDriver(SHOT_OPEN)
+    tracker = PlanTracker(driver, library=library)
+    tracker.run(tracker.start(result, BINDINGS))
+
+    return next(
+        st
+        for st in driver.executed
+        if st.action_target is None and st.explanation_target is not None
+    )
+
+
 def test_driver_gets_exact_row_addresses_for_every_kind_of_step(
     library: dict[str, Scenario], planner: Planner
 ) -> None:
     """Send the exact row address for each kind of driver operation."""
-    driver = FakeDriver(START)
-    tracker = PlanTracker(driver, library=library)
-    tracker.run(state := tracker.start(open_shot_plan(planner), BINDINGS))
+    driver, state = _run_open_shot(library, planner)
     by_id = {step.id: step for step in driver.executed}
     # action only: the action row, slots filled in, no pixel or index information anywhere
     assert by_id["pick-project"].action_target == Target.parse("project_picker/item[ORBIT]")
@@ -671,15 +713,7 @@ def test_driver_gets_exact_row_addresses_for_every_kind_of_step(
         if t
     )
     # look only: no action target; the explanation row is where to scroll without selecting
-    result = planner.plan(["pick version v003", "read the status"], SHOT_OPEN)
-    look_driver = FakeDriver(SHOT_OPEN)
-    look_tracker = PlanTracker(look_driver, library=library)
-    look_tracker.run(look_tracker.start(result, BINDINGS))
-    look_only = next(
-        st
-        for st in look_driver.executed
-        if st.action_target is None and st.explanation_target is not None
-    )
+    look_only = _run_look_only_step(library, planner)
     assert look_only.look_target == look_only.explanation_target
     assert state.to_dict()  # observations stay free of any scroll position
     assert not hasattr(ObservedState(), "scroll")
@@ -701,6 +735,7 @@ def _before_open_shot(
     return driver, tracker, state
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_authored_collapse_runs_unless_the_user_keeps_the_widget_open(
     library: dict[str, Scenario], planner: Planner
 ) -> None:
@@ -791,6 +826,7 @@ def test_adapt_versus_ask_threshold(library: dict[str, Scenario], planner: Plann
 # --------------------------------------------------------------------------- state and API
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_state_round_trip_mid_plan_continues_in_a_new_tracker(
     library: dict[str, Scenario], planner: Planner
 ) -> None:
@@ -865,6 +901,7 @@ def test_answer_without_question_and_driver_errors(planner: Planner) -> None:
 # --------------------------------------------------------------------------- shared helpers (F1/F4)
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_with_placements_moves_hints_out_of_the_changes() -> None:
     """Separate placement advice from executable widget changes."""
     step = Step(

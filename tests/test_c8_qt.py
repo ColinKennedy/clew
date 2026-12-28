@@ -99,6 +99,7 @@ def test_no_match_reports_on_hover(setup: tuple[FakeHost, Player, PlayerOverlay]
     _host, player, overlay = setup
     present(overlay.combo.lineEdit()).setText("zzz")
     present(overlay.combo.lineEdit()).returnPressed.emit()
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert player.state()["scenario"] is None
     assert "zzz" in overlay.title.toolTip()  # hover text only: there is no message bar
     assert not hasattr(overlay, "message")
@@ -192,6 +193,7 @@ def test_leave_event_starts_collapse_timer_and_enter_cancels(
     setup: tuple[FakeHost, Player, PlayerOverlay], qtbot: QtBot
 ) -> None:
     """Cancel a pending collapse when the pointer returns."""
+    # wanna-split: ignore[WS201]  # short arrange step, a helper would only wrap it
     _host, _player, overlay = setup
     overlay.leaveEvent(QEvent(QEvent.Type.Leave))
     assert overlay._collapse_timer.isActive()
@@ -236,6 +238,7 @@ def test_playback_buttons_sit_below_the_step_list(
     setup: tuple[FakeHost, Player, PlayerOverlay],
 ) -> None:
     """Keep playback controls below the step list as it grows."""
+    # wanna-split: ignore[WS201]  # short arrange step, a helper would only wrap it
     _host, _player, overlay = setup
     overlay.show()
     assert overlay.start_button.geometry().top() > 0
@@ -249,6 +252,7 @@ def test_dragging_the_kebab_moves_the_overlay(
     setup: tuple[FakeHost, Player, PlayerOverlay], qtbot: QtBot
 ) -> None:
     """Move the overlay by dragging its menu handle."""
+    # wanna-split: ignore[WS213]  # short arrange step, a helper would only wrap it
     _host, _player, overlay = setup
     overlay.move(50, 50)
     start = overlay.pos()
@@ -274,6 +278,7 @@ def test_dragging_the_grip_resizes_and_respects_minimum(
     setup: tuple[FakeHost, Player, PlayerOverlay], qtbot: QtBot
 ) -> None:
     """Enforce the minimum size during a resize drag."""
+    # wanna-split: ignore[WS213]  # short arrange step, a helper would only wrap it
     _host, _player, overlay = setup
     overlay.show()
     overlay.resize(320, 420)
@@ -357,6 +362,7 @@ def test_close_button_hides_the_overlay_and_reports_it(
     setup: tuple[FakeHost, Player, PlayerOverlay], qtbot: QtBot
 ) -> None:
     """Hide the overlay and notify the host when the user closes it."""
+    # wanna-split: ignore[WS201]  # short arrange step, a helper would only wrap it
     _host, _player, overlay = setup
     overlay.show()
 
@@ -391,6 +397,7 @@ def test_every_edge_resizes_and_the_opposite_side_stays_put(
     setup: tuple[FakeHost, Player, PlayerOverlay],
 ) -> None:
     """Resize from each edge without shifting the opposite edge."""
+    # wanna-split: ignore[WS213]  # short arrange step, a helper would only wrap it
     _host, _player, overlay = setup
     overlay.show()
     overlay.move(300, 200)
@@ -424,6 +431,7 @@ def test_dragging_the_background_or_title_moves_the_window(
     setup: tuple[FakeHost, Player, PlayerOverlay],
 ) -> None:
     """Move the overlay from either its title or background."""
+    # wanna-split: ignore[WS213]  # short arrange step, a helper would only wrap it
     _host, _player, overlay = setup
     overlay.show()
     overlay.move(300, 200)
@@ -526,6 +534,7 @@ def test_typing_a_full_name_and_pressing_enter_loads_it(
     setup: tuple[FakeHost, Player, PlayerOverlay], qtbot: QtBot
 ) -> None:
     """Load an exact scenario name from the keyboard."""
+    # wanna-split: ignore[WS213]  # short arrange step, a helper would only wrap it
     _host, player, overlay = setup
     line = overlay.combo.lineEdit()
     present(line).clear()

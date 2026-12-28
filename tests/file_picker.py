@@ -10,13 +10,18 @@ SCENARIOS = Path(__file__).parent / "fixtures" / "file_picker"
 REQUEST = "open file in the file list"
 
 
-def file_tools() -> PlanTools:
-    """Start a file picker that waits for approval before selecting a file."""
-    library = load_library(SCENARIOS)
-    planner = Planner(library, SearchIndex.build(library))
+def _manual_run_tools(planner: Planner) -> PlanTools:
+    """Wrap `planner` in stepwise tools that never run a step on their own."""
     driver = FakeDriver(ObservedState(visible=frozenset({"file_list"})))
     tracker = PlanTracker(driver, library=planner.lib, stepwise=True)
     tools = PlanTools(Session(planner, tracker, FakeGapFiller(driver)))
     tools.configure_auto_run(0)
 
     return tools
+
+
+def file_tools() -> PlanTools:
+    """Start a file picker that waits for approval before selecting a file."""
+    library = load_library(SCENARIOS)
+
+    return _manual_run_tools(Planner(library, SearchIndex.build(library)))

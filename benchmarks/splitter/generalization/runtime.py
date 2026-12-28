@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from latency import UI, DataService
 
     from clew.model import ObservedState
@@ -124,6 +126,27 @@ def route(
     return Route(plans[0], tuple(sorted(bindings.items())), d.question or frame)
 
 
+def _selected_rows(ui: UI, *, version: bool, job: bool) -> list[dict[str, str]]:
+    """List the rows that match what is selected in the widget that answers."""
+    widget = "version_preview" if version else "job_monitor" if job else "shot_detail"
+    key = ui.selection.get("version" if version else "job" if job else "shot")
+    rows = [r for r in ui.rows(widget) if r["key"] == key]
+
+    return rows
+
+
+def _job_value(field: str, row: Mapping[str, str]) -> str | bool:
+    """Read a job field from its monitor row."""
+    status = row["detail"].partition(" · ")[0]
+    job_values: dict[str, str | bool] = {
+        "job": status,
+        "done": status in ("passed", "failed"),
+        "passed": status == "passed",
+    }
+
+    return job_values[field]
+
+
 def reply(ui: UI, field: str) -> str | bool | list[str] | list[int] | int | None:
     """No case, expected answer or data service is available to this reader."""
     if not field:
@@ -135,9 +158,7 @@ def reply(ui: UI, field: str) -> str | bool | list[str] | list[int] | int | None
     if field == "shots":
         return [row["key"] for row in ui.rows("shot_list")]
 
-    widget = "version_preview" if version else "job_monitor" if job else "shot_detail"
-    key = ui.selection.get("version" if version else "job" if job else "shot")
-    rows = [r for r in ui.rows(widget) if r["key"] == key]
+    rows = _selected_rows(ui, version=version, job=job)
 
     if len(rows) != 1:
         return None
@@ -154,14 +175,7 @@ def reply(ui: UI, field: str) -> str | bool | list[str] | list[int] | int | None
         return version_values[field]
 
     if job:
-        status = row["detail"].partition(" · ")[0]
-        job_values: dict[str, str | bool] = {
-            "job": status,
-            "done": status in ("passed", "failed"),
-            "passed": status == "passed",
-        }
-
-        return job_values[field]
+        return _job_value(field, row)
 
     span = row["detail"].rpartition(" · ")[2].split("\u2013")
 

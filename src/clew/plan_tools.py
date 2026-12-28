@@ -31,6 +31,7 @@ from clew.model import Fact, Step
 from clew.phrases import has_named_owner
 from clew.planning import Plan, PlannedStep, Planner, RevisionNeedsGuidance
 from clew.session import PreviousStepAction, Proposal, RevisionFeedback, Session
+from clew.session_layouts import LayoutReview
 from clew.telemetry import span, state_change, traced
 from clew.tracking import (
     EventKind,
@@ -70,12 +71,9 @@ class PlanIssue(TypedDict):
     yes_effect: NotRequired[str]  # noqa: DC06 - read by hosts displaying the decision
 
 
-def _running_issues(state: TrackerState) -> list[dict[str, object]]:
-    """Attach the relevant action to the failure without exposing the full scenario."""
-    if not state.issue:
-        return []
-
-    issue = dict(state.issue)
+def _located_issue(state: TrackerState, failure: Mapping[str, object]) -> dict[str, object]:
+    """Copy the state's issue and add the failing step's ref and target."""
+    issue = dict(failure)
     number = issue.get("step")
 
     if isinstance(number, int) and 1 <= number <= len(state.steps):
@@ -85,7 +83,15 @@ def _running_issues(state: TrackerState) -> list[dict[str, object]]:
         if planned.step and (target := planned.step.action_target or planned.step.look_target):
             issue.setdefault("target", target_details(target, state.bindings))
 
-    return [issue]
+    return issue
+
+
+def _running_issues(state: TrackerState) -> list[dict[str, object]]:
+    """Attach the relevant action to the failure without exposing the full scenario."""
+    if not state.issue:
+        return []
+
+    return [_located_issue(state, state.issue)]
 
 
 def _decision(session: Session, state: TrackerState) -> dict[str, object]:
@@ -161,13 +167,9 @@ def _decision(session: Session, state: TrackerState) -> dict[str, object]:
     }
 
 
-@traced("clew.planning.guide")
-def planning_guide(planner: Planner) -> str:
-    """Prompt text for a host's AI: when to call ``propose_plan``, and what the scenarios cover.
-
-    Add it to the prompt of an agent that has the planning tools. Build it again after the
-    scenarios change. The list is capped so a large library cannot flood the prompt.
-    """
+# wanna-split: ignore[WS201] # the loop is the whole helper
+def _guide_tasks(planner: Planner) -> list[str]:
+    """List the visible scenarios with example wording, up to the guide's cap."""
     scenarios = list(visible_to(planner.lib.scenarios, Feature.GUIDE).values())
     lines = []
 
@@ -178,6 +180,18 @@ def planning_guide(planner: Planner) -> str:
 
     if len(scenarios) > _GUIDE_TASKS:
         lines.append(f"- and {len(scenarios) - _GUIDE_TASKS} more")
+
+    return lines
+
+
+@traced("clew.planning.guide")
+def planning_guide(planner: Planner) -> str:
+    """Prompt text for a host's AI: when to call ``propose_plan``, and what the scenarios cover.
+
+    Add it to the prompt of an agent that has the planning tools. Build it again after the
+    scenarios change. The list is capped so a large library cannot flood the prompt.
+    """
+    lines = _guide_tasks(planner)
 
     return (
         "When to use guided plans: call propose_plan before any other tool when the user asks to"
@@ -302,6 +316,16 @@ def _stopped(denied: int | None) -> dict[str, object]:
     }
 
 
+def _issue_list(result: Mapping[str, object]) -> list[object]:
+    """Return the result's issues, rejecting a result whose issues are not a list."""
+    issues = result["issues"]
+
+    if not isinstance(issues, list):
+        raise TypeError(f"The result's issues must be a list, not {type(issues).__name__}.")
+
+    return issues
+
+
 def _revision_result(
     result: dict[str, object], feedback: RevisionFeedback | None,
 ) -> dict[str, object]:
@@ -328,10 +352,7 @@ def _revision_result(
     else:
         return result
 
-    issues = result["issues"]
-
-    if not isinstance(issues, list):
-        raise TypeError(f"The result's issues must be a list, not {type(issues).__name__}.")
+    issues = _issue_list(result)
 
     issues.insert(0, issue)
     result.update(revision_status="needs_guidance", revision_applied=feedback.reason is None)
@@ -941,6 +962,30 @@ class PlanTools:  # colint: ignore[STY-004]
 
             return {"phase": phase, **_proposal_json(proposal), "auto_started": False}
 
+    def _rejected_indexes(
+        self, rejected_steps: Sequence[int], denied_plan: int | None
+    ) -> tuple[int, ...]:
+        """Check the rejected step numbers and make them 0-based."""
+        count = None
+
+        if denied_plan is None:  # colint: ignore[API-006] - zero differs from None
+            if self.session.proposal is not None:
+                count = len(self.session.proposal.plan.steps)
+            elif self.session.state is not None:
+                count = len(self.session.state.steps)
+
+        if isinstance(rejected_steps, str | bytes) or not isinstance(rejected_steps, Sequence):
+            raise _invalid_input(
+                "revise_plan", "Send a list of step numbers.", argument="rejected_steps"
+            )
+
+        indexes = tuple(
+            _step_number("revise_plan", n, argument="rejected_steps", count=count) - 1
+            for n in rejected_steps
+        )
+
+        return indexes
+
     @_plan_call
     def revise_plan(
         self,
@@ -955,23 +1000,7 @@ class PlanTools:  # colint: ignore[STY-004]
         """Re-plan using rejected steps, a correction or a UI preference. For a route-only
         correction, send rejected_steps=[] and replacement ui_preferences. Send [] to clear them."""
         with self.session.lock:
-            count = None
-
-            if denied_plan is None:  # colint: ignore[API-006] - zero differs from None
-                if self.session.proposal is not None:
-                    count = len(self.session.proposal.plan.steps)
-                elif self.session.state is not None:
-                    count = len(self.session.state.steps)
-
-            if isinstance(rejected_steps, str | bytes) or not isinstance(rejected_steps, Sequence):
-                raise _invalid_input(
-                    "revise_plan", "Send a list of step numbers.", argument="rejected_steps"
-                )
-
-            indexes = tuple(
-                _step_number("revise_plan", n, argument="rejected_steps", count=count) - 1
-                for n in rejected_steps
-            )
+            indexes = self._rejected_indexes(rejected_steps, denied_plan)
 
             try:
                 proposal = self.session.revise(
@@ -1216,33 +1245,26 @@ class PlanTools:  # colint: ignore[STY-004]
 
         return self._layout_review() or {}
 
-    @_view_change
-    def prefer_layout(
-        self, changes: Sequence[Mapping[str, object]] | None = None
-    ) -> dict[str, object]:
-        """Save the reviewed panels for the next time. Pass [] to close the review unsaved."""
+    def _reviewed_layout(self) -> LayoutReview:
+        """Return the open layout review, or ask the caller to start one."""
         review = self.session.layouts.review
 
         if review is None:
             raise ToolFailure("Call review_layout first.")
 
+        return review
+
+    @_view_change
+    def prefer_layout(
+        self, changes: Sequence[Mapping[str, object]] | None = None
+    ) -> dict[str, object]:
+        """Save the reviewed panels for the next time. Pass [] to close the review unsaved."""
+        review = self._reviewed_layout()
+
         starts = {c.widget: i for i, found in review.changes.items() for c in found}
 
         if changes is not None:  # colint: ignore[API-006] - empty is not None
-            chosen: dict[str, int] = {}
-
-            for item in changes:
-                if not isinstance(item, Mapping) or item.get("widget") not in starts:
-                    raise ToolFailure(f"Not in the reviewed layout: {item!r}")
-
-                widget, step = str(item["widget"]), item.get("step")
-
-                if step is not None and type(step) is not int:
-                    raise ToolFailure("step must be a step number")
-
-                chosen[widget] = starts[widget] if step is None else step - 1
-
-            starts = chosen
+            starts = _chosen_starts(changes, starts)
 
         try:
             return {"saved": self.session.layouts.prefer(starts)}
@@ -1483,3 +1505,23 @@ class PlanTools:  # colint: ignore[STY-004]
             return ToolDef(name, doc, schema, traced_handler)
 
         return [tool(*spec) for spec in action_specs(self.session)]
+
+
+def _chosen_starts(
+    changes: Sequence[Mapping[str, object]], starts: Mapping[str, int]
+) -> dict[str, int]:
+    """Read the panels to save and the step where each one starts."""
+    chosen: dict[str, int] = {}
+
+    for item in changes:
+        if not isinstance(item, Mapping) or item.get("widget") not in starts:
+            raise ToolFailure(f"Not in the reviewed layout: {item!r}")
+
+        widget, step = str(item["widget"]), item.get("step")
+
+        if step is not None and type(step) is not int:
+            raise ToolFailure("step must be a step number")
+
+        chosen[widget] = starts[widget] if step is None else step - 1
+
+    return chosen

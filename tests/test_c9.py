@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from clew.evaluation import Case
+    from clew.run_scoring import RunState
 
 
 import json
@@ -88,6 +89,7 @@ def test_weight_grid_rejects_bad_input(factors: list[str], step: float) -> None:
         weight_grid(RankingConfig(), factors, step)
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_labels_are_recorded_on_results_and_cached_traces(
     planner: Planner, cases_file: Path
 ) -> None:
@@ -104,6 +106,7 @@ def test_labels_are_recorded_on_results_and_cached_traces(
     assert "unlabeled" == label_name(None)
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 @pytest.mark.parametrize("mode", list(Guidance), ids=str)
 def test_guidance_permutations_keep_grading_the_same(
     mode: Guidance,
@@ -147,10 +150,8 @@ def test_guidance_permutations_keep_grading_the_same(
     assert ("explanation instruction" in encoded) == (mode in (Guidance.EXPLANATION, Guidance.BOTH))
 
 
-def test_outcome_is_optional_and_route_is_checked_independently() -> None:
-    """Grade the route independently when no end state is specified."""
-    route = ("open/notes",)
-    start = record_state(ObservedState())
+def _off_route_record(start: RunState) -> RunRecord:
+    """Record a run that opens an unrelated widget before reaching its end state."""
     extra = record_state(ObservedState(visible=frozenset({"job_monitor"})))
     end = record_state(
         ObservedState(
@@ -158,11 +159,19 @@ def test_outcome_is_optional_and_route_is_checked_independently() -> None:
             facts=frozenset({Fact.of("selected", version="v003")}),
         )
     )
-    record: RunRecord = {
+
+    return {
         "start": start,
         "end": end,
         "events": [{"action": "show", "target": "job_monitor", "ok": True, "after": extra}],
     }
+
+
+def test_outcome_is_optional_and_route_is_checked_independently() -> None:
+    """Grade the route independently when no end state is specified."""
+    route = ("open/notes",)
+    start = record_state(ObservedState())
+    record = _off_route_record(start)
     expected_end = ExpectedEnd(
         open=frozenset({"notes"}),
         facts=frozenset({Fact.of("selected", version="*")}),
@@ -237,6 +246,7 @@ def test_sweep_groups_by_model(planner: Planner, cases_file: Path) -> None:
     assert len(plain) == 3 and "model" not in plain[0]
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_cli_evaluate_label_and_grid_sweep(
     tmp_path: Path, cases_file: Path, planner: Planner, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -303,6 +313,7 @@ def no_matplotlib(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(sys.modules, "matplotlib", None)
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 @pytest.mark.usefixtures("no_matplotlib")
 def test_without_matplotlib_json_is_written_and_a_hint_is_printed(
     tmp_path: Path, cases_file: Path, planner: Planner, capsys: pytest.CaptureFixture[str]

@@ -7,11 +7,14 @@ import json
 from pathlib import Path
 from statistics import median
 from time import perf_counter
-from typing import TypedDict
+from typing import TYPE_CHECKING, TypedDict
 
 from clew import ObservedState, Planner, RankingConfig, Scenario, SearchIndex, Step, Target
 from clew.config import Matching
 from clew.local_llm import LocalLLM, OpenAICompatBackend
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 ITEMS = ("album", "folder", "calendar", "mailbox", "journal", "document")
 MODES: tuple[Matching, ...] = ("classic", "batched")
@@ -31,7 +34,8 @@ class Row(TrialResult):
     repeat: int
 
 
-def build(judge: LocalLLM) -> Planner:
+def _tied_library() -> dict[str, Scenario]:
+    """Give every item two identically worded steps so that only a judge can choose."""
     library = {}
 
     for item in ITEMS:
@@ -39,6 +43,12 @@ def build(judge: LocalLLM) -> Planner:
             name = f"{kind}-{item}"
             step = Step(name, action=f"open the {item}", action_target=Target(name))
             library[name] = Scenario(name, (step,))
+
+    return library
+
+
+def build(judge: LocalLLM) -> Planner:
+    library = _tied_library()
 
     return Planner(
         library, SearchIndex.build(library), RankingConfig(use_meaning=False), judge=judge
@@ -69,13 +79,36 @@ def trial(planner: Planner, judge: LocalLLM, count: int, mode: Matching) -> Tria
     )
 
 
-def main() -> None:
+def _print_totals(rows: Sequence[Row]) -> None:
+    """Print correctness, call counts and median time for each count and mode."""
+    for count in COUNTS:
+        for mode in MODES:
+            group = [r for r in rows if r["n"] == count and r["mode"] == mode]
+            print(
+                count,
+                mode,
+                "correct",
+                sum(r["correct"] for r in group),
+                "calls",
+                sorted({r["calls"] for r in group}),
+                "median ms",
+                round(median(r["ms"] for r in group), 1),
+            )
+
+
+def _parse_args() -> argparse.Namespace:
+    """Read the command line."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--url", required=True)
     parser.add_argument("--model", required=True)
     parser.add_argument("--repeat", type=int, default=7)
-    args = parser.parse_args()
+
+    return parser.parse_args()
+
+
+def main() -> None:
+    args = _parse_args()
     judge = LocalLLM(OpenAICompatBackend(base_url=args.url, model=args.model))
     planner = build(judge)
     judge.itemize("wake up the local backend")
@@ -93,19 +126,7 @@ def main() -> None:
                     rows.append(row)
                     print(json.dumps(row), file=out, flush=True)
 
-    for count in COUNTS:
-        for mode in MODES:
-            group = [r for r in rows if r["n"] == count and r["mode"] == mode]
-            print(
-                count,
-                mode,
-                "correct",
-                sum(r["correct"] for r in group),
-                "calls",
-                sorted({r["calls"] for r in group}),
-                "median ms",
-                round(median(r["ms"] for r in group), 1),
-            )
+    _print_totals(rows)
 
     print("Backend failures", judge.stats)
 

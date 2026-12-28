@@ -158,6 +158,7 @@ def test_measure_finished_actions_separately_from_new_successes_and_refusals() -
         trial("A", "exact", "exact", 20, 25),
     ]
     times = paired_timing(rows)
+    # wanna-split: ignore[WS204]  # the assertions are the point of the test
     assert times["common"]["without_questions_ms"] == dict(n=2, median=27.5, p90=40)
     assert times["common"]["all_ms"] == dict(n=2, median=35, p90=50)
     assert times["paired_changes"] == dict(

@@ -11,7 +11,7 @@ from clew.config import RankingConfig
 from clew.index import SearchIndex
 from clew.model import Scenario, Step, Target
 from clew.planning import Planner
-from clew.session import Session
+from clew.session import Proposal, Session
 from clew.tracking import PlanTracker
 from clew.typed import contradicts, typed_names
 
@@ -62,9 +62,8 @@ def make_session(*, defaults: bool = True) -> Session:
     )
 
 
-def songs(session: Session, request: str) -> list[str]:
-    """The song each step of the proposal would open."""
-    proposal = session.propose(request)
+def _proposed_songs(proposal: Proposal) -> list[str]:
+    """List the song that each proposed step selects, after slot bindings."""
     found = []
 
     for planned in proposal.plan.steps:
@@ -74,6 +73,11 @@ def songs(session: Session, request: str) -> list[str]:
                     found.append(proposal.bindings.get("song", value) if "<" in value else value)
 
     return found
+
+
+def songs(session: Session, request: str) -> list[str]:
+    """The song each step of the proposal would open."""
+    return _proposed_songs(session.propose(request))
 
 
 @pytest.mark.parametrize("request_text", [
@@ -135,6 +139,7 @@ def test_automatic_start_asks_before_choosing_between_records() -> None:
     """Ask about ambiguous records before starting automatically."""
     session = make_session()
     plan = session.planner.plan(["open song tr0040 or tr0070"], STATE)
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert [] == session.start_plan(plan, auto_run=True)
     assert session.state is None
     assert session.proposal is not None and "song" in session.proposal.unbound
@@ -203,9 +208,11 @@ def test_backtick_alternatives_and_code() -> None:
     """Recognize backtick choices without interpreting code as a record."""
     proposal = make_session().propose("open song `tr0040` or `tr0060`")
     assert "song" in proposal.unbound
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert ("ROCK", "JAZZ") == typed_names(["album `ROCK` or `JAZZ`"], "ROCK", "album")
     assert ("JAZZ",) == typed_names(["open the `JAZZ` album"], "ROCK", "album")
     assert ("tr0060",) == typed_names(["open `tr0060`"], "tr0040", "song")
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert () == typed_names(["save ``print(`tr0060`)``"], "tr0040", "song")
     assert ("tr0060",) == typed_names(["read the lyrics for `tr0060`"], "tr0040", "song")
     assert () == typed_names(["write a comment `tr0060`"], "tr0040", "song")
