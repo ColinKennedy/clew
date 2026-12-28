@@ -890,4 +890,4 @@ _ROWS: list[CaseRow] = [
     (4, "Whatever you think is best", None),
 ]
 
-CASES: list[Case] = build("d", _ROWS)
+CASES = build("d", _ROWS)

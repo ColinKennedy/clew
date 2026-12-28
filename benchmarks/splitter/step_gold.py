@@ -814,4 +814,4 @@ _NEAR_ROWS: list[NearRow] = [
         ", then ",
     ),
 ]
-NEAR_MISS: list[Case] = build_near("n", GOLD, _NEAR_ROWS)
+NEAR_MISS = build_near("n", GOLD, _NEAR_ROWS)
