@@ -42,12 +42,12 @@ def test_evaluation_repeats_information_levels_and_judges_only_gaps(tmp_path: Pa
         return 1
 
     results = evaluate(cases, planner, repeats=2, levels=(1, 5), agent=agent, gap_judge=judge)
-    assert len(results) == 4
+    assert 4 == len(results)
     assert all(row["distance"] == 0 and row["gap_scores"] == [1] for row in results)
     assert received[0] == received[1] == ()
     assert received[2] == received[3] and received[2]
     assert judged == ["Rendered an extra summary"] * 4
     scores = sweep(results, [RankingConfig(), RankingConfig().with_weights(ui=1.5)])
     assert len(scores) == 2 and all(row["tune"] is None for row in scores)
-    assert len(judged) == 4
-    assert path_distance(["a", "c"], ["b", "c", "d"]) == 2
+    assert 4 == len(judged)
+    assert 2 == path_distance(["a", "c"], ["b", "c", "d"])

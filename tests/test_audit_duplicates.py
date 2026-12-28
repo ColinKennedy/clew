@@ -19,26 +19,24 @@ def test_audit_prompt_accepts_multiple_paths(
     layout = tmp_path / "third.layout.yaml"
     layout.touch()
 
-    assert main(["audit-duplicates", str(folder), str(feature), str(layout), str(folder)]) == 0
+    assert 0 == main(["audit-duplicates", str(folder), str(feature), str(layout), str(folder)])
     output = capsys.readouterr()
-    assert output.err == ""
-
+    assert "" == output.err
     for path in (folder, feature, layout):
-        assert output.out.count(json.dumps(path.resolve().as_posix())) == 1
-
+        assert 1 == output.out.count(json.dumps(path.resolve().as_posix()))
     assert "Review these scopes together" in output.out
     assert "Preserve their original names" in output.out
     assert "Preserve # repeatable: false" in output.out
     assert "# repeat-message:" in output.out and "# repeat-confirm:" in output.out
     assert "without changing policy" in output.out
-    assert feature.read_text(encoding="utf-8") == "Feature: Task review\n"
+    assert "Feature: Task review\n" == feature.read_text(encoding="utf-8")
 
 
 def test_audit_prompt_rejects_invalid_paths(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Reject invalid audit inputs before building the prompt."""
-    assert main(["audit-duplicates", str(tmp_path), str(tmp_path / "missing.feature")]) == 2
+    assert 2 == main(["audit-duplicates", str(tmp_path), str(tmp_path / "missing.feature")])
     output = capsys.readouterr()
     assert "missing.feature" in output.err
-    assert output.out == ""
+    assert "" == output.out

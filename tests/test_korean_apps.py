@@ -58,7 +58,7 @@ def _outcome(planner: Planner, case: Case) -> str:
 
 def test_every_request_is_translated() -> None:
     """Keep translated examples aligned with every source request."""
-    assert set(REQUESTS) == {"case", *(case.case for case in CASES)}
+    assert {"case", *(case.case for case in CASES)} == set(REQUESTS)
     assert set(REFUSED) == {project.name for project in PROJECTS}
     assert not {r for rows in REFUSED.values() for r in rows}.intersection(REQUESTS.values())
 
@@ -66,7 +66,7 @@ def test_every_request_is_translated() -> None:
 def test_example_lines_alone_never_do_the_wrong_thing() -> None:
     """Prevent example-only matching from selecting a different action."""
     outcomes = Counter(_outcome(case.project.planner, case) for case in CASES)
-    assert outcomes.keys() == {"ran right", "refused"}
+    assert {"ran right", "refused"} == outcomes.keys()
     assert outcomes["ran right"] >= 21
 
 
@@ -106,7 +106,7 @@ def _ask_all(vectors: ExampleVectors | None = None) -> tuple[Counter[str], str]:
 def test_similar_wording_asks_before_doing_the_wrong_thing() -> None:
     """Ask before acting on similar but uncertain wording."""
     outcomes, summary = _ask_all()
-    assert outcomes["ran wrong"] == 0, summary
+    assert 0 == outcomes["ran wrong"], summary
     assert outcomes["ran right"] >= 60, summary
     assert outcomes["ran right"] + outcomes["asked right"] >= 84, summary
     assert outcomes["asked wrong"] <= 13, summary

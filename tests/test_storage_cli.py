@@ -31,20 +31,17 @@ def test_plugin() -> None:
 
         def handle(args: Namespace) -> int:
             calls.append((args.profile, args.job, args.json))
-
             return 9
 
         inspect.set_defaults(handler=handle)
 
     providers: dict[str, Callable[[ArgumentParser], None]] = {"studio": studio}
-
     with pytest.raises(SystemExit):
         storage_main(["studio", "--help"], providers)
-
     assert not calls
     args = ["studio", "--profile", "local", "jobs", "inspect", "--job", "R-1234", "--json"]
-    assert storage_main(args, providers) == 9
-    assert calls == [("local", "R-1234", True)]
+    assert 9 == storage_main(args, providers)
+    assert [("local", "R-1234", True)] == calls
 
 
 def test_storage(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -54,19 +51,14 @@ def test_storage(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     key = Conversation("user", "chat", "P")
     raw = json.dumps({"current": {"plan_id": "P"}, "password": "secret"})
     token = store.save(key, raw, None)
-
     with pytest.raises(ValueError):
         store.commit(key, token, {("steps?", "a"): b"abc"})
-
     with pytest.raises(StaleConversation):
         store.delete(key, "other")
-
     assert present(store.load(key)).token == token
-
     for action in ("inspect", "stats", "validate", "export"):
         extra = [] if action == "stats" else ["--plan", "P"]
-        assert main(["storage", action, path, *extra]) == 0
-
+        assert 0 == main(["storage", action, path, *extra])
     output = capsys.readouterr().out
     assert "secret" not in output and "redacted" in output
     assert present(store.load(key)).token == token
@@ -92,15 +84,12 @@ def test_plugin_boundaries(monkeypatch: pytest.MonkeyPatch) -> None:
             SimpleNamespace(name="first", load=lambda: register),
         ],
     )
-    assert storage_main(["second", "--profile", "local"], {"second": register}) == 0
-    assert storage_main(["first", "--profile", "local"]) == 0
-
+    assert 0 == storage_main(["second", "--profile", "local"], {"second": register})
+    assert 0 == storage_main(["first", "--profile", "local"])
     with pytest.raises(SystemExit):
         storage_main(["first"], {"first": register})
-
     with pytest.raises(SystemExit):
         storage_main(["second"], {"second": register})
-
     with pytest.raises(SystemExit):
         storage_main(["missing"])
 
@@ -114,10 +103,9 @@ def test_scoped_desktop_inspection(tmp_path: Path, capsys: pytest.CaptureFixture
     store = SQLitePlanStore(path)
     desktop = record(fresh(store).propose_plan("open project")["plan"])["id"]
     other = record(durable_book(store, FakeDriver()).propose("open project")["plan"])["id"]
-
     for offset, expected in enumerate((desktop, other)):
         assert (
-            storage_main(
+            0 == storage_main(
                 [
                     "inspect",
                     str(path),
@@ -131,7 +119,6 @@ def test_scoped_desktop_inspection(tmp_path: Path, capsys: pytest.CaptureFixture
                     str(offset),
                 ]
             )
-            == 0
         )
         assert json.loads(capsys.readouterr().out)["id"] == expected
 
@@ -144,6 +131,5 @@ def test_provider_failure_does_not_print_credentials(capsys: pytest.CaptureFixtu
 
     with pytest.raises(SystemExit):
         storage_main(["test"], {"test": lambda parser: parser.set_defaults(handler=fail)})
-
     error = capsys.readouterr().err
     assert "RuntimeError" in error and "secret-token" not in error

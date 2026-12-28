@@ -142,7 +142,7 @@ def test_scenario_replays_on_native_qt_controls_without_moving_them(qtbot: QtBot
     area = Qt.DockWidgetArea
     assert window.dockWidgetArea(driver.docks["shot_list"]) == area.RightDockWidgetArea
     assert window.dockWidgetArea(driver.docks["version_list"]) == area.BottomDockWidgetArea
-    assert driver.shots.currentItem().text() == "sh0040"
-    assert driver.versions.currentItem().text() == "v002"
+    assert "sh0040" == driver.shots.currentItem().text()
+    assert "v002" == driver.versions.currentItem().text()
     assert driver.status.isVisible() and driver.status.text() == "pending_review"
     assert "pending review" in driver.docks["version_preview"].toolTip()

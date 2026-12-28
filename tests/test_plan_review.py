@@ -86,7 +86,6 @@ class Splitter:
         self, request: str, previous: Sequence[str], feedback: Feedback
     ) -> list[str]:
         self.calls.append((request, tuple(previous), feedback))
-
         return list(previous[:2])
 
 
@@ -138,14 +137,13 @@ def test_rejecting_a_step_only_bans_it_for_the_intents_it_served(
     assert ban.intents == tuple(dict.fromkeys(first.intents[k] for k in bad.intent_indices))
     # The same step can still serve an intent that was not rejected.
     other = planner.plan(["open the versions tab of a different thing"], START)
-    assert other.rejections == ()
+    assert () == other.rejections
 
 
 def test_bad_index_is_an_error(library: dict[str, Scenario], index: SearchIndex) -> None:
     """Reject out-of-range step numbers before replanning."""
     planner = make_planner(library, index)
     plan = planner.plan(INTENTS, START)
-
     with pytest.raises(IndexError):
         planner.replan(plan, [len(plan.steps)], START)
 
@@ -157,14 +155,14 @@ def test_guided_itemizer_gets_the_feedback_and_may_change_the_intents(
     splitter = Splitter()
     planner = make_planner(library, index, itemizer=splitter)
     first = planner.plan_request("open a shot, versions, then play", START)
-    assert first.request == "open a shot, versions, then play"
+    assert "open a shot, versions, then play" == first.request
 
     rejected = [i for i, step in enumerate(first.steps) if 2 in step.intent_indices]
     second = planner.replan(first, rejected, START, note="I only want to open the versions tab")
 
     request, previous, feedback = splitter.calls[0]
     assert request == first.request and previous == first.intents
-    assert feedback.note == "I only want to open the versions tab"
+    assert "I only want to open the versions tab" == feedback.note
     assert feedback.rejected[-1].startswith(first.steps[-1].ref)
     assert feedback.accepted[0].startswith(first.steps[0].ref)
     assert second.intents == tuple(INTENTS[:2])
@@ -176,11 +174,11 @@ def test_revising_one_intent_keeps_accepted_context_from_the_same_scenario(
     """Retain accepted context when another intent in the scenario changes."""
     planner = make_planner(library, index)
     first = planner.plan(INTENTS, START)
-    assert first.path[-3:] == [
+    assert [
         "review_version/pick-version",
         "review_version/read-status",
         "review_version/play-version",
-    ]
+    ] == first.path[-3:]
 
     updated = planner.replan(
         first,
@@ -190,7 +188,7 @@ def test_revising_one_intent_keeps_accepted_context_from_the_same_scenario(
         require_guidance=True,
     )
 
-    assert updated.path == [*first.path[:-1], "update_task/open-tasks"]
+    assert [*first.path[:-1], "update_task/open-tasks"] == updated.path
 
 
 def test_itemizer_without_guided_support_keeps_the_intents(
@@ -217,7 +215,6 @@ def test_guided_judge_is_used_for_ties_when_feedback_exists(
             self, intent: str, candidates: Sequence[Sequence[Step]], feedback: Feedback
         ) -> list[int]:
             seen.append(feedback)
-
             return list(range(len(candidates)))
 
     planner = make_planner(library, index, judge=Judge())
@@ -241,7 +238,6 @@ def make_session(
     planner = make_planner(library, index, itemizer=SimpleNamespace(itemize=lambda r: INTENTS))
     driver = driver or FakeDriver(START)
     filler = SimpleNamespace(fill=lambda facts, intent, pins: GapFillResult(True))
-
     return Session(
         planner, PlanTracker(driver, library=planner.lib), filler, use_example_defaults=defaults
     )
@@ -274,8 +270,8 @@ def test_revise_keeps_typed_values_and_example_defaults_are_marked(
     assert "project" in first.defaults  # only an example value, so the UI can ask for a real one
 
     second = session.revise([len(first.plan.steps) - 1], note="no")
-    assert second.revision == 1
-    assert second.bindings["shot"] == "sh0099"
+    assert 1 == second.revision
+    assert "sh0099" == second.bindings["shot"]
     assert second.plan.rejections
 
 
@@ -284,10 +280,8 @@ def test_approve_or_revise_without_a_proposal_fails(
 ) -> None:
     """Reject approval or revision without a pending proposal."""
     session = make_session(library, index)
-
     with pytest.raises(ValueError):
         session.approve()
-
     with pytest.raises(ValueError):
         session.revise([0])
 
@@ -303,19 +297,16 @@ def facts_driver(facts: set[Fact]) -> tuple[SimpleNamespace, list[str]]:
         facts.update(step.results_in)
 
     observe = lambda: ObservedState(facts=frozenset(facts))  # noqa: E731
-
     return SimpleNamespace(execute=execute, observe=observe), ran
 
 
 def chain_plan() -> Plan:
     names = ["a", "b", "c", "d"]
     steps = []
-
     for i, name in enumerate(names):
         requires = frozenset({Fact.of(names[i - 1])}) if i else frozenset()
         step = Step(f"s{name}", requires=requires, results_in=frozenset({Fact.of(name)}))
         steps.append(PlannedStep(StepKind.GUIDED, StepRole.MATCH, name, (i,), "chain", step))
-
     return Plan(tuple(names), tuple(steps), 0.0)
 
 
@@ -333,27 +324,25 @@ def test_stepwise_user_action_survives_pause_and_round_trip() -> None:
     session.start_plan(replace(plan, steps=(first, personal, *later)))
     assert not ran
     session.advance()
-    assert ran == ["sa"]
+    assert ["sa"] == ran
     state = session.state
     assert state is not None
     session.state = state.from_dict(state.to_dict())
     session.tracker.pause(session.state, "pause")
     facts.add(Fact.of("unrelated"))
     session.turn(Turn.RESUME)
-    assert session.state.current == 1
-
+    assert 1 == session.state.current
     with pytest.raises(ValueError, match="required user action"):
         session.jump_to(2)
-
     session.advance()
-    assert ran == ["sa"]
+    assert ["sa"] == ran
     facts.add(Fact.of("b"))
     session.advance()
     assert ran == ["sa"] and session.state.current == 2
     session.advance()
-    assert ran == ["sa", "sc"]
+    assert ["sa", "sc"] == ran
     session.advance()
-    assert ran == ["sa", "sc", "sd"]
+    assert ["sa", "sc", "sd"] == ran
     assert session.state.status is PlanStatus.DONE
 
 
@@ -371,7 +360,7 @@ def test_stepwise_rechecking_a_form_does_not_execute_the_dependent_action() -> N
     assert session.recheck_gap()
     assert session.state.current == 0 and not ran
     session.advance()
-    assert ran == ["sb"]
+    assert ["sb"] == ran
 
 
 def test_stepwise_explicit_job_gap_waits_and_offers_resume_after_pause() -> None:
@@ -396,7 +385,7 @@ def test_stepwise_explicit_job_gap_waits_and_offers_resume_after_pause() -> None
     session.answer(True)
     assert state.current == 1 and not ran
     session.advance()
-    assert ran == ["sa"]
+    assert ["sa"] == ran
 
 
 def test_stepwise_repair_stops_before_the_requested_action() -> None:
@@ -411,12 +400,12 @@ def test_stepwise_repair_stops_before_the_requested_action() -> None:
     session.advance()
     facts.clear()
     session.turn(Turn.RESUME)
-    assert ran == ["sa"]
+    assert ["sa"] == ran
     assert session.state and session.state.path[:2] == ["chain/sa", "chain/sa"]
     session.advance()
-    assert ran == ["sa", "sa"]
+    assert ["sa", "sa"] == ran
     session.advance()
-    assert ran == ["sa", "sa", "sb"]
+    assert ["sa", "sa", "sb"] == ran
 
 
 def test_continue_at_step_after_a_pause_repairs_only_what_the_step_needs() -> None:
@@ -428,7 +417,6 @@ def test_continue_at_step_after_a_pause_repairs_only_what_the_step_needs() -> No
     def fill(wanted: frozenset[Fact], intent: str, pins: object) -> GapFillResult:
         asked.append(frozenset(wanted))
         facts.update(wanted)
-
         return GapFillResult(True)
 
     session = Session(
@@ -445,8 +433,8 @@ def test_continue_at_step_after_a_pause_repairs_only_what_the_step_needs() -> No
     events = session.jump_to(3)
 
     assert cast(PlanStatus, session.state.status) is PlanStatus.DONE, events
-    assert ran[-1] == "sd"
-    assert asked == [frozenset({Fact.of("c")})]  # only what step 4 needed, not a replay of 1-3
+    assert "sd" == ran[-1]
+    assert [frozenset({Fact.of("c")})] == asked  # only what step 4 needed, not a replay of 1-3
     progress = [s.progress.value for s in session.state.steps]
     assert progress[:2] == ["ran", "ran"] and progress[2] == "skipped"
 
@@ -455,12 +443,9 @@ def test_continue_at_step_rejects_a_bad_number() -> None:
     """Reject invalid continuation positions."""
     driver, _ = facts_driver(set())
     session = Session(cast(Planner, SimpleNamespace()), PlanTracker(driver), SimpleNamespace())
-
     with pytest.raises(ValueError):
         session.jump_to(0)  # no plan yet
-
     session.start_plan(chain_plan())
-
     with pytest.raises(IndexError):
         session.jump_to(9)
 
@@ -505,17 +490,14 @@ def test_pending_rejection_uses_original_numbers_until_corrected(
     note = "Open the task list instead of playing the version."
     result = tools.revise_plan(rejected, note)
     assert session.proposal is original
-
     for reply in [result, tools.show_plan(), tools.plan_status(), tools.set_slots({"shot": "sh1"})]:
         assert reply["revision_applied"] is False
         issue = records(reply["issues"])[0]
         assert issue["code"] == "step_rejected" and issue["next"] == "revise"
         assert issue["rejected_steps"] == rejected
         assert "revised_intents" in issue["guidance"]
-
     with pytest.raises(ValueError, match="pending correction"):
         session.approve()
-
     revised = tools.revise_plan(rejected, note, [*INTENTS[:2], "open the task list"])
     assert revised["revision_applied"] is True
     assert not any(i["code"] == "step_rejected" for i in records(tools.show_plan()["issues"]))
@@ -535,8 +517,8 @@ def test_failed_revision_of_denied_plan_stays_with_its_id(
     tools.session.planner.itemizer = SimpleNamespace(itemize=lambda text: [text])
     failed = tools.revise_plan([3], "Synchronize the quantum toaster.", denied_plan=denied)
     assert failed["revision_applied"] is False and failed["denied_plan"] == denied
-    assert records(failed["issues"])[0]["code"] == "step_rejected"
-    assert failed["steps"] == []
+    assert "step_rejected" == records(failed["issues"])[0]["code"]
+    assert [] == failed["steps"]
     assert tools.show_plan() == before
 
 
@@ -554,19 +536,17 @@ def test_revision_reports_the_corrected_intent_when_no_scenario_covers_it(
 
     replacement = "synchronize the quantum toaster"
     result = tools.revise_plan(rejected, replacement, [*INTENTS[:2], replacement])
-    assert result["revision_status"] == "needs_guidance"
+    assert "needs_guidance" == result["revision_status"]
     assert result["revision_applied"] is True
-    assert result["revision"] == 1
-    assert result["uncovered_intents"] == [replacement]
+    assert 1 == result["revision"]
+    assert [replacement] == result["uncovered_intents"]
     assert isinstance(result["guidance"], str) and replacement in str(result["guidance"])
-
     for reply in (result, tools.show_plan(), tools.plan_status()):
         assert reply["revision_applied"] is True
         issue = records(reply["issues"])[0]
         assert issue["code"] == "step_rejected" and "rejected_steps" not in issue
         assert issue["previous_rejected_steps"] == rejected
-        assert issue["uncovered_intents"] == [replacement]
-
+        assert [replacement] == issue["uncovered_intents"]
     tools.approve_plan()
     assert not any(i["code"] == "step_rejected" for i in records(tools.show_plan()["issues"]))
 
@@ -576,13 +556,10 @@ def test_tool_errors_are_tool_failures(library: dict[str, Scenario], index: Sear
     from clew import ToolFailure
 
     tools = PlanTools(make_session(library, index), response_version=1)
-
     with pytest.raises(ToolFailure):
         tools.approve_plan()
-
     with pytest.raises(ToolFailure):
         tools.revise_plan([1])
-
     assert {d.name for d in tools.definitions()} >= {"propose_plan", "continue_at_step"}
 
 
@@ -604,7 +581,6 @@ def test_planning_guide_says_when_to_plan_and_lists_what_scenarios_cover() -> No
             )
             for i in range(count)
         }
-
         return planning_guide(make_planner(scenarios, SearchIndex.build(scenarios)))
 
     text = guide(2)
@@ -614,8 +590,8 @@ def test_planning_guide_says_when_to_plan_and_lists_what_scenarios_cover() -> No
     assert "more" not in text.splitlines()[-1]
     # A large library cannot flood the prompt.
     capped = guide(43).splitlines()
-    assert sum(line.startswith("- Task") for line in capped) == 40
-    assert capped[-1] == "- and 3 more"
+    assert 40 == sum(line.startswith("- Task") for line in capped)
+    assert "- and 3 more" == capped[-1]
 
 
 def test_mcp_server_serves_the_plan_tools(library: dict[str, Scenario], index: SearchIndex) -> None:
@@ -635,7 +611,6 @@ def test_mcp_server_serves_the_plan_tools(library: dict[str, Scenario], index: S
         listed = {tool.name for tool in await server.list_tools()}
         await server.call_tool("propose_plan", {"request": "open a shot"})
         revised = await server.call_tool("revise_plan", {"rejected_steps": [1], "note": "no"})
-
         return listed, revised
 
     listed, revised = asyncio.run(run())
@@ -676,20 +651,20 @@ def test_mcp_ui_preference_changes_route_without_rejecting_steps() -> None:
             "propose_plan", {"request": "open the shot", "ui_preferences": ["standalone", "chat"]}
         )
         assert session.proposal is not None
-        assert session.proposal.plan.path == ["shot_list/open"]
-        assert session.proposal.plan.steps[0].scores["ui_preference"] == 1.0
+        assert ["shot_list/open"] == session.proposal.plan.path
+        assert 1.0 == session.proposal.plan.steps[0].scores["ui_preference"]
         await server.call_tool(
             "revise_plan", {"rejected_steps": [], "ui_preferences": ["chat", "standalone"]}
         )
-        assert session.proposal.plan.path == ["chat/open"]
-        assert session.proposal.plan.rejections == ()
+        assert ["chat/open"] == session.proposal.plan.path
+        assert () == session.proposal.plan.rejections
         await server.call_tool("revise_plan", {"rejected_steps": []})
-        assert session.proposal.plan.ui_preferences == ("chat", "standalone")
+        assert ("chat", "standalone") == session.proposal.plan.ui_preferences
         await server.call_tool(
             "revise_plan", {"rejected_steps": [], "ui_preferences": ["other", "standalone"]}
         )
-        assert session.proposal.plan.path == ["shot_list/open"]
-        assert session.proposal.plan.steps[0].scores["ui_preference"] == 0.5
+        assert ["shot_list/open"] == session.proposal.plan.path
+        assert 0.5 == session.proposal.plan.steps[0].scores["ui_preference"]
         await server.call_tool("revise_plan", {"rejected_steps": [], "ui_preferences": []})
         assert not session.proposal.plan.ui_preferences
         assert "ui_preference" not in session.proposal.plan.steps[0].scores
@@ -712,7 +687,6 @@ class Flaky(FakeDriver):
             from clew import DriverError
 
             raise DriverError("not ready")
-
         super().execute(step)
 
 
@@ -731,7 +705,6 @@ def running_session(library: dict[str, Scenario], index: SearchIndex) -> tuple[S
     driver = Flaky(START, bad="read-status")
     filler = SimpleNamespace(fill=lambda facts, intent, pins: GapFillResult(True))
     session = Session(planner, PlanTracker(driver, library=planner.lib), filler)
-
     return session, driver
 
 
@@ -741,7 +714,7 @@ def test_a_running_plan_can_be_revised_and_continues_from_where_it_is(
     """Continue a revised running plan from its retained progress."""
     session, driver = running_session(library, index)
     first = session.propose("x")
-    assert first.plan.path[-1] == "review_version/play-version"
+    assert "review_version/play-version" == first.plan.path[-1]
     session.approve()
     assert session.state is not None
     assert session.state.steps[0].done and not session.state.steps[1].done  # stuck mid-plan
@@ -756,7 +729,7 @@ def test_a_running_plan_can_be_revised_and_continues_from_where_it_is(
     session.approve()
     assert cast(PlanStatus, session.state.status) is PlanStatus.DONE
     assert session.state.steps[0].progress.value in {"ran", "adapted"}
-    assert [s.id for s in driver.executed].count("pick-version") == 1  # not run twice
+    assert 1 == [s.id for s in driver.executed].count("pick-version")  # not run twice
     assert "play-version" not in [s.id for s in driver.executed]
 
 
@@ -786,8 +759,8 @@ def test_rejecting_a_finished_step_can_run_a_correction_from_another_screen(
     session.approve()
     assert session.state is not None and session.state.status is PlanStatus.DONE
     ran = [step.id for step in driver.executed]
-    assert ran == ["pick-version", "read-status", "play-version"]
-    assert session.turn(Turn.PAUSE) == []
+    assert ["pick-version", "read-status", "play-version"] == ran
+    assert [] == session.turn(Turn.PAUSE)
     driver.state = replace(driver.state, visible=frozenset({"chat"}))
     tools = PlanTools(session, response_version=1)
 
@@ -803,11 +776,11 @@ def test_rejecting_a_finished_step_can_run_a_correction_from_another_screen(
     tools.approve_plan()
     assert session.state.status is PlanStatus.DONE
     assert [step.id for step in driver.executed[: len(ran)]] == ran
-    assert [step.id for step in driver.executed[len(ran) :]] == [
+    assert [
         "pick-project",
         "filter-shots",
         "open-shot",
-    ]
+    ] == [step.id for step in driver.executed[len(ran) :]]
 
 
 def test_revising_a_running_plan_works_after_a_pause(
@@ -824,7 +797,7 @@ def test_revising_a_running_plan_works_after_a_pause(
     session.approve()
     assert session.state is not None and session.state.status is PlanStatus.DONE
     assert "review_version/play-version" not in session.state.path
-    assert proposal.revision == 1
+    assert 1 == proposal.revision
 
 
 def test_revising_ui_preference_after_pause_keeps_completed_work(
@@ -851,7 +824,7 @@ def test_revising_ui_preference_after_pause_keeps_completed_work(
     assert session.state is not None and session.state.status is PlanStatus.DONE
     first_id = first.plan.steps[0].step_id
     assert first_id is not None
-    assert [step.id for step in driver.executed].count(first_id) == 1
+    assert 1 == [step.id for step in driver.executed].count(first_id)
 
 
 # ----------------------------------------------------------------------------- repair-step bans
@@ -869,7 +842,6 @@ def _mini_library() -> tuple[dict[str, Scenario], Library]:
         "a_helper": Scenario(name="a_helper", steps=(Step("prep-a", results_in=ready),)),
         "b_helper": Scenario(name="b_helper", steps=(Step("prep-b", results_in=ready),)),
     }
-
     return scenarios, Library(scenarios)
 
 
@@ -887,12 +859,11 @@ def test_rejected_steps_are_not_used_as_automatic_repair_steps() -> None:
         state = tracker.start(Plan(("do it",), (planned,), 0.0, rejections=rejections))
         tracker.run(state)
         assert state.status is PlanStatus.DONE
-
         return [s.id for s in driver.executed]
 
-    assert run(())[0] == "prep-a"  # the cheapest repair, by default
-    assert run((Rejection("a_helper/prep-a"),))[0] == "prep-b"
-    assert run((Rejection("a_helper/prep-a", ("some other intent",)),))[0] == "prep-a"
+    assert "prep-a" == run(())[0]  # the cheapest repair, by default
+    assert "prep-b" == run((Rejection("a_helper/prep-a"),))[0]
+    assert "prep-a" == run((Rejection("a_helper/prep-a", ("some other intent",)),))[0]
 
 
 def test_rejections_survive_saving_the_tracker_state() -> None:
@@ -906,7 +877,7 @@ def test_rejections_survive_saving_the_tracker_state() -> None:
     assert TrackerState.from_dict(state.to_dict()).rejections == plan.rejections
     legacy = state.to_dict()
     del legacy["rejections"]  # saved by an older version
-    assert TrackerState.from_dict(legacy).rejections == ()
+    assert () == TrackerState.from_dict(legacy).rejections
 
 
 def test_the_planner_picks_another_repair_step_when_one_is_rejected() -> None:
@@ -918,9 +889,9 @@ def test_the_planner_picks_another_repair_step_when_one_is_rejected() -> None:
     _, lib = _mini_library()
     need = frozenset({Fact.of("ready")})
     args = (lib, need, frozenset[Fact](), Screen(frozenset(), frozenset()), ())
-    assert curated_fill(*args, depth=2, content_facts=()) == [("a_helper", "prep-a")]
+    assert [("a_helper", "prep-a")] == curated_fill(*args, depth=2, content_facts=())
     gone = banned_keys((Rejection("a_helper/prep-a"),), "anything")
-    assert curated_fill(*args, depth=2, content_facts=(), exclude=gone) == [("b_helper", "prep-b")]
+    assert [("b_helper", "prep-b")] == curated_fill(*args, depth=2, content_facts=(), exclude=gone)
 
 
 # ----------------------------------------------------------------------------- uncovered requests
@@ -944,10 +915,9 @@ def test_an_uncovered_request_is_rejected_with_guidance_not_a_dead_end(
     proposed = tools.propose_plan("reticulate the splines")
 
     assert proposed["covered"] is False
-    assert proposed["uncovered_intents"] == ["reticulate the splines"]
+    assert ["reticulate the splines"] == proposed["uncovered_intents"]
     guidance = str(proposed["guidance"])
     assert "not a dead end" in guidance and "ask the user" in guidance
-
     with pytest.raises(ToolFailure, match="not a dead end"):
         tools.approve_plan()
 
@@ -970,14 +940,14 @@ def test_a_partly_covered_request_names_only_the_uncovered_part(
     )
     proposed = tools.propose_plan("x")
     assert proposed["covered"] is True
-    assert proposed["uncovered_intents"] == ["reticulate the splines"]
+    assert ["reticulate the splines"] == proposed["uncovered_intents"]
     assert "only the other steps" in str(proposed["guidance"])
     steps = proposed["steps"]
     assert isinstance(steps, list)
     assert any(step["needs_host_help"] is False for step in steps)
-    assert [step["intent"] for step in steps if step["needs_host_help"]] == [
+    assert [
         "reticulate the splines"
-    ]
+    ] == [step["intent"] for step in steps if step["needs_host_help"]]
 
 
 def test_show_plan_reads_the_proposal_and_then_the_running_plan(
@@ -986,16 +956,16 @@ def test_show_plan_reads_the_proposal_and_then_the_running_plan(
     """Show the pending proposal before approval and live progress afterward."""
     session, _ = running_session(library, index)
     tools = PlanTools(session, response_version=1)
-    assert tools.show_plan()["phase"] == "none"
+    assert "none" == tools.show_plan()["phase"]
     tools.propose_plan("x")
     shown = tools.show_plan()
     assert shown["phase"] == "proposal" and records(shown["steps"])[0]["progress"] == "pending"
     assert session.state is None  # reading changes nothing
     tools.approve_plan()
     running = tools.show_plan()
-    assert running["phase"] == "running"
+    assert "running" == running["phase"]
     assert records(running["steps"])[0]["progress"] in {"ran", "adapted"}
-    assert records(running["steps"])[1]["progress"] == "pending"
+    assert "pending" == records(running["steps"])[1]["progress"]
 
 
 def test_rejecting_one_step_of_a_matched_scenario_keeps_the_others(
@@ -1037,7 +1007,7 @@ def test_a_step_that_already_ran_is_never_planned_to_run_again(
     """Prevent retained completed actions from being scheduled twice."""
     planner = make_planner(library, index)
     first = planner.plan(["open the shot in the shot list"], START)
-    assert len(first.path) == 3
+    assert 3 == len(first.path)
     ran = [first.steps[0].ref]
 
     now = replace(START, facts=START.facts | {Fact.of("selected", project="ORBIT")})  # what it did
@@ -1075,7 +1045,7 @@ def test_mcp_plan_tools_run_off_the_event_loop_and_tell_the_host(
         await server.call_tool("propose_plan", {"request": "open a shot"})
 
     asyncio.run(run())
-    assert seen == [(False, "proposal")]  # a worker thread, after the plan exists
+    assert [(False, "proposal")] == seen  # a worker thread, after the plan exists
 
 
 @pytest.mark.parametrize("guided", [True, False])
@@ -1100,7 +1070,6 @@ def test_mcp_rejection_and_correction_replace_the_selected_steps(
             assert feedback.note == note
             assert any("play-version" in step for step in feedback.rejected)
             assert any("open-shot" in step for step in feedback.accepted)
-
             return replacement
 
     driver = FakeDriver(START)
@@ -1126,36 +1095,33 @@ def test_mcp_rejection_and_correction_replace_the_selected_steps(
             assert not response.is_error
             assert hasattr(response, "structured_content")
             assert response.structured_content is not None
-
             return cast("dict[str, object]", response.structured_content)
 
         result = await revise(args)
-
         if not guided:
-            assert result["revision_status"] == "needs_guidance"
+            assert "needs_guidance" == result["revision_status"]
             assert result["revision_applied"] is False
             assert "revised_intents" in str(result["guidance"])
             assert session.proposal is first
-            assert len(published) == 1  # Only the original proposal was published.
+            assert 1 == len(published)  # Only the original proposal was published.
             assert result["revision"] == published[0]["revision"]
             assert result["intents"] == published[0]["intents"] == INTENTS
             assert result["steps"] == published[0]["steps"]
             result = await revise({**args, "revised_intents": replacement[-1:]})
-            assert result["revision_status"] == "needs_guidance"
+            assert "needs_guidance" == result["revision_status"]
             assert "accepted step" in str(result["guidance"])
             assert session.proposal is first
-            assert len(published) == 1
+            assert 1 == len(published)
             result = await revise({**args, "revised_intents": replacement})
-
-        assert result["revision_status"] == "revised"
+        assert "revised" == result["revision_status"]
         assert result["revision_applied"] is True
         assert result["intents"] == replacement
         assert len(published) == 2 and published[-1]["revision"] == 1
         assert published[-1]["intents"] == replacement
-        assert [step["ref"] for step in records(result["steps"])] == [
+        assert [
             *accepted,
             "update_task/open-tasks",
-        ]
+        ] == [step["ref"] for step in records(result["steps"])]
         assert all(
             replacement[-1] in ban.intents for ban in present(session.proposal).plan.rejections
         )
@@ -1218,7 +1184,7 @@ def test_revising_an_uncovered_request_preserves_each_explicit_record(rejected: 
     intents = [part for area in areas for part in (f"open area {area}", "read the summary")]
     result = tools.revise_plan(rejected, "I want one report per area, in this order", intents)
     assert result["revision_applied"] is True
-    assert result["example_defaults"] == []
+    assert [] == result["example_defaults"]
     steps = records(result["steps"])
     assert [s["ref"] for s in steps] == ["reports/pick", "reports/latest", "reports/read"] * 3
     assert [s["text"] for s in steps[::3]] == [f"open the {area} area" for area in areas]

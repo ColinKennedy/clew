@@ -71,7 +71,7 @@ def test_prebuilt_index_plus_user_folder_search_finds_both(tmp_path: Path) -> No
     assert libraries.index is not None
     scores = libraries.index.keyword_scores("archive the old notes")
     best = libraries.index.docs[max(range(len(scores)), key=lambda i: scores[i])]
-    assert best.scenario == "archive_notes"
+    assert "archive_notes" == best.scenario
     other = libraries.index.keyword_scores("render the shot")
     assert libraries.index.docs[
         max(range(len(other)), key=lambda i: other[i])
@@ -111,7 +111,7 @@ def test_a_stale_index_says_how_to_fix_it(
     cases.write_text("Feature: Cases\n", encoding="utf-8")
     output = str(tmp_path / "out.json")
     args = ["evaluate", str(cases), str(folder), "--index", str(index_dir), "--output", output]
-    assert main(args) == 2
+    assert 2 == main(args)
     assert "rebuild it with 'clew index'" in capsys.readouterr().err
 
 

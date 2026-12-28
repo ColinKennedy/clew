@@ -74,8 +74,8 @@ def test_discovery_and_form_round_trip(tmp_path: Path) -> None:
 
             result = await client.call_tool("ask_plan_input", {"field": "file"})
             assert not result.is_error, result
-            assert len(calls) == 1
-            assert present(forms.tools.session.proposal).bindings["file"] == "doc040"
+            assert 1 == len(calls)
+            assert "doc040" == present(forms.tools.session.proposal).bindings["file"]
             assert forms.tools.session.state is None
 
     asyncio.run(exercise())
@@ -121,7 +121,7 @@ def test_refinement_request_progress(tmp_path: Path) -> None:
                 "run_refinement", {"iterations": 3}, progress_callback=report
             )
             assert not reply.is_error, reply
-            assert events == [1]
+            assert [1] == events
 
     asyncio.run(exercise())
 
@@ -133,7 +133,7 @@ def test_discovery_preserves_default_inventory() -> None:
     async def exercise() -> None:
         async with Client(build_server(AuthoringTools(), plan=tools_for(Host()))) as client:
             tools = (await client.list_tools()).tools
-            assert len(tools) == 31
+            assert 31 == len(tools)
             assert all(tool.annotations is not None for tool in tools)
             assert "ask_plan_input" not in {tool.name for tool in tools}
 
@@ -227,7 +227,7 @@ def test_reply_lifecycle_and_request_progress(version: int) -> None:
                 Draft202012Validator(schemas[name]).validate(result.structured_content)
 
             await other.call_tool("propose_plan", {"request": REQUEST})
-            assert events == [0]
+            assert [0] == events
 
     asyncio.run(exercise())
 
@@ -247,7 +247,7 @@ def test_form_choice_keeps_host_verification() -> None:
     forms = PlanForms(PlanTools(session), lambda _: ["C"], allow_running=True)
     request = forms.begin(field, "mcp")
     forms.finish(field, "mcp", request.token, {"value": "C"})
-    assert str(driver.executed[0].action_target) == "songs/row[C]"
+    assert "songs/row[C]" == str(driver.executed[0].action_target)
 
 
 def test_declined_form_and_concurrent_answers() -> None:
@@ -256,7 +256,7 @@ def test_declined_form_and_concurrent_answers() -> None:
 
     forms = proposal_forms()
     first = forms.begin("file", "acp")
-    assert forms.finish("file", "acp", first.token, None) == {"outcome": "cancelled"}
+    assert {"outcome": "cancelled"} == forms.finish("file", "acp", first.token, None)
     pending = forms.begin("file", "mcp")
 
     def submit() -> str:
@@ -269,7 +269,7 @@ def test_declined_form_and_concurrent_answers() -> None:
 
     with ThreadPoolExecutor(2) as pool:
         futures = [pool.submit(submit) for _ in range(2)]
-        assert sorted(f.result() for f in futures) == ["bound", "refused"]
+        assert ["bound", "refused"] == sorted(f.result() for f in futures)
 
 
 def test_cancelled_request_does_not_publish_late_progress() -> None:
@@ -316,6 +316,6 @@ def test_cancelled_request_does_not_publish_late_progress() -> None:
             finish.set()
 
         assert await asyncio.to_thread(completed.wait, 5)
-        assert events == [1]
+        assert [1] == events
 
     asyncio.run(exercise())

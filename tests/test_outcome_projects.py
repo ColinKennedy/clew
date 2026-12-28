@@ -55,7 +55,6 @@ class Project:
             'the {field} of {kind} "{ref}" is "{value}"',
             "{field}({kind}={ref}, {field}={value})",
         )
-
         return Planner.from_paths(
             ROOT / self.name,
             vocabulary=vocabulary,
@@ -66,12 +65,9 @@ class Project:
     def resolve(self, match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:
         selected = state.selection.get(self.kind)
         record = match.values.get(self.kind, selected)
-
         if record not in self.records:
             return None
-
         select = f"{self.name}/select"
-
         return PhraseResolution(
             bindings={self.kind: record},
             before=(select,) if record != selected and match.ref != select else (),
@@ -98,7 +94,6 @@ class Driver:
 
     def observe(self) -> ObservedState:
         kind, field = self.project.kind, self.project.field
-
         return ObservedState(
             visible=frozenset({"list", "details"}),
             selection={kind: self.selected} if self.selected != "-" else {},
@@ -112,7 +107,6 @@ class Driver:
         if step.action_target:
             target, value = step.action_target.element_address
             assert value is not None
-
             if target == "row":
                 assert step.action_target.widget == "list" and value in self.data
                 self.selected = value
@@ -124,7 +118,7 @@ class Driver:
                 self.actions.append((self.selected, value))
         else:
             assert step.explanation_target and step.explanation_target.widget == "details"
-            assert step.explanation_target.element_address == (self.project.display, None)
+            assert (self.project.display, None) == step.explanation_target.element_address
             assert self.selected in self.data
             self.actions.append((self.selected, "read"))
 
@@ -146,11 +140,9 @@ class Case:
         """Return whether an automatic plan worked. An incorrect proposal always fails."""
         driver = Driver(self.project, self.start)
         planner = self.project.planner
-
         if splitter:
             planner = copy(planner)
             planner.itemizer = planner.judge = splitter
-
         session = Session(
             planner, PlanTracker(driver, library=planner.lib), filler=Mock(spec=GapFiller)
         )
@@ -158,17 +150,12 @@ class Case:
         proposal = session.propose(self.request)
         plan = proposal.plan
         assert not driver.actions and driver.data == expected
-
         if self.result == "-":
             self.check_refusal(plan)
-
             return False
-
         if plan.gaps:
             assert plan.path == ["GAP"] and not plan.cancelled
-
             return False
-
         assert not proposal.defaults and not proposal.unbound and not plan.pending_values
         assert not plan.requires_review
         answers = [s.answer for s in plan.steps if s.answer]
@@ -176,22 +163,17 @@ class Case:
         session.approve()
         assert present(session.state).status is PlanStatus.DONE, session.state
         self.check_result(driver)
-
         return True
 
     def check_result(self, driver: Driver) -> None:
         expected = dict.fromkeys(self.project.records, "initial")
         actions = []
-
         if self.start != self.target:
             actions.append((self.target, "select"))
-
         if self.result != "select":
             actions.append((self.target, self.result))
-
         if self.result not in {"select", "read"}:
             expected[self.target] = self.result
-
         assert driver.actions == actions
         assert driver.selected == self.target and driver.data == expected
 
@@ -218,12 +200,10 @@ def test_case_inventory() -> None:
     assert len({c.case for c in CASES}) == len({c.request for c in CASES}) == 192
     assert len(AUTOMATIC) >= 80
     assert AUTOMATIC.issubset(c.case for c in CASES if c.result != "-")
-
     for project in PROJECTS:
         rows = [c for c in CASES if c.project == project]
-        assert len(rows) == 48
-        assert sum(c.result == "-" for c in rows) == 24
-
+        assert 48 == len(rows)
+        assert 24 == sum(c.result == "-" for c in rows)
         for c in rows:
             assert c.start in (*project.records, "-")
             assert c.target in (*project.records, "-")
@@ -234,7 +214,6 @@ def test_case_inventory() -> None:
 def test_outcome_project(case: Case) -> None:
     """Keep the previously automated project requests working."""
     success = case.run()
-
     if case.case in AUTOMATIC:
         assert success, case.request
 
@@ -277,7 +256,6 @@ def test_reject_conflicting_changes_before_judging(case: Case) -> None:
     planner.batch_judge = AcceptEverything()
     state = Driver(case.project, case.start).observe()
     modes: tuple[Literal["batched", "ai"], ...] = ("batched", "ai")
-
     for mode in modes:
         plan = planner.plan_request(case.request, state, matching=mode)
         case.check_refusal(plan)

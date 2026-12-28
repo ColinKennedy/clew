@@ -60,7 +60,7 @@ def test_artifact_stores_embeddings(artifact: Path) -> None:
     index = SearchIndex.load(artifact, model_cache_dir=CACHE)
     assert (artifact / "embeddings.npy").exists()
     assert index.model_name == DEFAULT_MODEL
-    assert record(index.manifest["model"])["dim"] == 384
+    assert 384 == record(index.manifest["model"])["dim"]
     assert index.embeddings is not None and index.embeddings.shape == (len(index.docs), 384)
     keyword_only = SearchIndex.load(artifact, use_meaning=False)
     assert keyword_only.embeddings is None
@@ -70,11 +70,11 @@ def test_meaning_catches_other_words(planner: Planner, artifact: Path) -> None:
     """Match paraphrases that share little vocabulary with the authored step."""
     # No shared keywords strong enough; the meaning factor finds the status badge step.
     result = planner.plan(["see if it was approved"], SHOT_OPEN, trace=True)
-    assert result.path == ["review_version/pick-version", "review_version/read-status"]
+    assert ["review_version/pick-version", "review_version/read-status"] == result.path
     assert result.trace is not None and result.trace["meaning"]["enabled"] is True
     off = Planner.from_paths(SCENARIOS, artifact, config=RankingConfig(use_meaning=False))
-    assert off.plan(["see if it was approved"], SHOT_OPEN).path == ["GAP"]
-    assert planner.plan(["order a pizza"], SHOT_OPEN).path == ["GAP"]
+    assert ["GAP"] == off.plan(["see if it was approved"], SHOT_OPEN).path
+    assert ["GAP"] == planner.plan(["order a pizza"], SHOT_OPEN).path
 
 
 @pytest.mark.parametrize(

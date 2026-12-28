@@ -56,7 +56,7 @@ def test_classifier_answer_is_used_with_the_active_plan() -> None:
     classifier = Recorder(Turn.RESUME)
     session = make(classifier)
     assert session.classify("back to it") is Turn.RESUME
-    assert classifier.calls == [("back to it", "open it → read it")]
+    assert [("back to it", "open it → read it")] == classifier.calls
 
 
 def test_failing_or_invalid_classifier_falls_back_to_pause() -> None:

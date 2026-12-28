@@ -45,22 +45,22 @@ def test_strict_lint_is_per_invocation(
     feature.write_text(GENERIC, encoding="utf-8")
     (tmp_path / "render.layout.yaml").write_text(LAYOUT, encoding="utf-8")
     args = ["lint", str(tmp_path / path)]
-    assert main(args) == 0
-    assert main([*args, "--strict"]) == 1
+    assert 0 == main(args)
+    assert 1 == main([*args, "--strict"])
     diagnostic = capsys.readouterr().out
     assert "render.feature:5: step 'submit'" in diagnostic
     assert "# repeat-message:" in diagnostic
     assert "# repeat-confirm: and # repeat-confirm-tip: with --strict" in diagnostic
-    assert main(args) == 0
+    assert 0 == main(args)
     pair = FEATURE.replace("    # repeat-confirm-tip: Start another job for <shot>.\n", "")
     feature.write_text(pair, encoding="utf-8")
-    assert main(args) == 0
-    assert main([*args, "--strict"]) == 1
+    assert 0 == main(args)
+    assert 1 == main([*args, "--strict"])
     assert "requires # repeat-confirm-tip: with --strict" in capsys.readouterr().out
 
     for valid in (PLAIN, GENERIC.replace("false", "true"), FEATURE):
         feature.write_text(valid, encoding="utf-8")
-        assert main([*args, "--strict"]) == 0
+        assert 0 == main([*args, "--strict"])
 
 
 def test_legacy_and_protected_versions(tmp_path: Path) -> None:
@@ -72,9 +72,9 @@ def test_legacy_and_protected_versions(tmp_path: Path) -> None:
         (tmp_path / "render.feature").write_text(convert(PLAIN), encoding="utf-8")
         (tmp_path / "render.layout.yaml").write_text(convert(LAYOUT), encoding="utf-8")
         args = ["lint", str(tmp_path), "--strict", "--allow-legacy"]
-        assert main(args) == 0
+        assert 0 == main(args)
         (tmp_path / "render.feature").write_text(convert(FEATURE), encoding="utf-8")
-        assert main(args) == 1
+        assert 1 == main(args)
 
 
 @pytest.mark.parametrize(
@@ -117,10 +117,10 @@ def test_roundtrip_keeps_policy_out_of_action_and_request_phrases() -> None:
     scenario = parse_scenario(FEATURE, LAYOUT)
     submit = scenario.steps[0]
     assert not submit.repeatable and submit.repeat_confirm == "Submit again"
-    assert submit.repeat_message == "Another render for <shot> could duplicate the job."
-    assert submit.repeat_confirm_tip == "Start another job for <shot>."
+    assert "Another render for <shot> could duplicate the job." == submit.repeat_message
+    assert "Start another job for <shot>." == submit.repeat_confirm_tip
     assert not submit.phrases and not submit.action_tip
-    assert submit.action == "the user clicks Submit"
+    assert "the user clicks Submit" == submit.action
     layout = render_layout(scenario, "scenario.feature")
     assert "repeat" not in layout
     assert parse_scenario(render_feature(scenario), layout) == scenario
@@ -143,10 +143,10 @@ def test_generated_output_roundtrip() -> None:
     """Preserve generated output declarations through a load and save cycle."""
     vocab = job_vocabulary()
     scenario = parse_scenario(OUTPUT, JOB_LAYOUT, vocabulary=vocab)
-    assert scenario.steps[0].output_slots == {"job"}
+    assert {"job"} == scenario.steps[0].output_slots
     assert not scenario.steps[1].output_slots
-    assert scenario.steps[1].slots == {"job"}
-    assert scenario.examples == ({"shot": "demo"},)
+    assert {"job"} == scenario.steps[1].slots
+    assert ({"shot": "demo"},) == scenario.examples
     assert parse_scenario(
         render_feature(scenario, vocab), render_layout(scenario, "scenario.feature"),
         vocabulary=vocab.copy(),

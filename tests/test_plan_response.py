@@ -31,34 +31,26 @@ REQUEST = "open a shot, show versions, then play"
 def tools() -> PlanTools:
     library = load_library(SCENARIOS)
     session = make_session(library, SearchIndex.build(library))
-
     return PlanTools(session)
 
 
 def check_reads(tools: PlanTools, result: dict[str, object]) -> None:
     assert set(result) == KEYS
     assert json.loads(json.dumps(result)) == result
-
     for issue in records(result["issues"]):
-        assert set(issue) == {"code", "next", "guidance", "details"}
-
+        assert {"code", "next", "guidance", "details"} == set(issue)
     read = {**result, "outcome": "read", "events": [], "result": {}}
     assert tools.show_plan() == read
     status = tools.plan_status()
     assert {**status, "plan": read["plan"]} == read
-
     if read["plan"] is None:
         assert status["plan"] is None
-
         return
-
     summary = record(status["plan"])
     assert "steps" not in summary
     assert summary["step_count"] == len(record(read["plan"])["steps"])
-
     for key in ("question", "status", "coverage", "revision", "phase", "denied_plan"):
         assert summary[key] == record(read["plan"])[key]
-
     number = summary["current_step"]
     assert summary["step"] == (record(read["plan"])["steps"][number - 1] if number else None)
 
@@ -76,9 +68,9 @@ def test_status_size_and_notifications_do_not_grow_with_completed_steps(
     tools.approve_plan()
     full = tools.show_plan()
     assert len(record(full["plan"])["steps"]) == len(host.calls) == 50
-    assert [record(u["plan"])["phase"] for u in updates] == ["proposal", "running"]
-    assert record(updates[-1]["plan"])["status"] == "done"
-    assert record(updates[-1]["plan"])["step_count"] == 50
+    assert ["proposal", "running"] == [record(u["plan"])["phase"] for u in updates]
+    assert "done" == record(updates[-1]["plan"])["status"]
+    assert 50 == record(updates[-1]["plan"])["step_count"]
     assert record(updates[-1]["plan"])["step"] is None
     assert len(json.dumps(updates[-1])) < len(json.dumps(full)) / 10
 
@@ -86,12 +78,10 @@ def test_status_size_and_notifications_do_not_grow_with_completed_steps(
         pytest.fail("status formatted a completed step")
 
     monkeypatch.setattr("clew.plan_tools._step_json", unexpected)
-
     for _ in range(10):
         assert tools.plan_status() == updates[-1]
         tools.external_update()
-
-    assert len(updates) == 2
+    assert 2 == len(updates)
 
 
 def test_listener_failure_never_invites_a_second_dispatch(caplog: pytest.LogCaptureFixture) -> None:
@@ -104,10 +94,9 @@ def test_listener_failure_never_invites_a_second_dispatch(caplog: pytest.LogCapt
         raise RuntimeError("private message")
 
     tools = PlanTools(original.session, on_status=broken)
-    assert record(tools.approve_plan()["plan"])["status"] == "done"
-    assert len(host.calls) == 1
+    assert "done" == record(tools.approve_plan()["plan"])["status"]
+    assert 1 == len(host.calls)
     assert "status listener failed" in caplog.text and "private message" not in caplog.text
-
     with pytest.raises(ValueError, match="on_status"):
         PlanTools(original.session, response_version=1, on_status=broken)
 
@@ -127,7 +116,6 @@ def test_mcp_status_listener_can_read_but_cannot_approve_for_the_user() -> None:
 
     def notify(status: dict[str, object]) -> None:
         received.append((status, tools.plan_status()))
-
         try:
             tools.approve_plan()
         except PlanningBusy as error:
@@ -144,27 +132,25 @@ def test_mcp_status_listener_can_read_but_cannot_approve_for_the_user() -> None:
         await server.call_tool("plan_status", {})
 
     asyncio.run(exercise())
-    assert received == [(tools.plan_status(), tools.plan_status())]
-    assert refused == ["planning_busy"]
+    assert [(tools.plan_status(), tools.plan_status())] == received
+    assert ["planning_busy"] == refused
     assert not host.calls
 
 
 def test_default_and_version_validation(tools: PlanTools) -> None:
     """Default to response version two and reject unsupported version selectors."""
-    assert tools.response_version == 2
-    assert PlanTools(tools.session, response_version=1).show_plan()["phase"] == "none"
-
+    assert 2 == tools.response_version
+    assert "none" == PlanTools(tools.session, response_version=1).show_plan()["phase"]
     for version in (True, 0, 3, "2"):
         with pytest.raises(ValueError):
             PlanTools(tools.session, response_version=cast(int, version))
-
-    assert tools.call("show_plan") == {
+    assert {
         "outcome": "read",
         "plan": None,
         "issues": [],
         "events": [],
         "result": {},
-    }
+    } == tools.call("show_plan")
 
 
 def test_revision_numbers_and_mixed_coverage(tools: PlanTools) -> None:
@@ -174,19 +160,19 @@ def test_revision_numbers_and_mixed_coverage(tools: PlanTools) -> None:
     plan = present(tools.session.proposal).plan
     numbers = [i for i, step in enumerate(plan.steps, 1) if 2 in step.intent_indices]
     refused = tools.revise_plan(numbers, "Open the task list instead of playing the version.")
-    assert refused["outcome"] == "rejected"
+    assert "rejected" == refused["outcome"]
     assert refused["plan"] == original["plan"]
     assert records(refused["issues"])[0]["details"]["rejected_steps"] == numbers
     check_reads(tools, refused)
     replacement = "synchronize the quantum toaster"
     changed = tools.revise_plan(numbers, replacement, [*INTENTS[:2], replacement])
-    assert changed["outcome"] == "applied"
-    assert record(changed["plan"])["coverage"] == "partial"
-    assert record(changed["plan"])["revision"] == 1
-    assert [item["code"] for item in records(changed["issues"])] == ["partial_coverage"]
+    assert "applied" == changed["outcome"]
+    assert "partial" == record(changed["plan"])["coverage"]
+    assert 1 == record(changed["plan"])["revision"]
+    assert ["partial_coverage"] == [item["code"] for item in records(changed["issues"])]
     check_reads(tools, changed)
     running = tools.approve_plan()
-    assert record(running["plan"])["revision"] == 1
+    assert 1 == record(running["plan"])["revision"]
     assert record(running["plan"])["steps"][0]["text"]
     check_reads(tools, running)
 
@@ -198,18 +184,18 @@ def test_cancellation_is_a_decision_and_auto_start_is_an_event() -> None:
     tools.configure_auto_run(0)
     tools.propose_plan("Mute the channel")
     cancelled = tools.propose_plan("Actually, never mind.")
-    assert cancelled == {
+    assert {
         "outcome": "cancelled",
         "plan": None,
         "issues": [],
         "events": [],
         "result": {},
-    }
+    } == cancelled
     assert not driver.actions
     check_reads(tools, cancelled)
     tools.configure_auto_run(5)
     started = tools.propose_plan("Mute the channel")
-    assert records(started["events"])[0]["kind"] == "auto_started"
+    assert "auto_started" == records(started["events"])[0]["kind"]
     check_reads(tools, started)
 
 
@@ -219,14 +205,14 @@ def test_denied_revision_is_isolated(tools: PlanTools) -> None:
     tools.approve_plan()
     denied = tools.deny_plan()
     number = record(denied["result"])["denied_plan"]
-    assert record(denied["plan"])["phase"] == "denied"
+    assert "denied" == record(denied["plan"])["phase"]
     assert denied["outcome"] == "denied" and not denied["issues"]
     check_reads(tools, denied)
     tools.propose_plan("another request")
     current = tools.show_plan()
     tools.session.planner.itemizer = SimpleNamespace(itemize=lambda text: [text])
     rejected = tools.revise_plan([3], "Synchronize the quantum toaster.", denied_plan=number)
-    assert rejected["outcome"] == "rejected"
+    assert "rejected" == rejected["outcome"]
     assert rejected["plan"] == denied["plan"]
     assert tools.show_plan() == current
 
@@ -242,11 +228,9 @@ def test_same_snapshot_keys_across_lifecycle_and_archive_restore(tools: PlanTool
     denied = tools.deny_plan()
     number = record(denied["result"])["denied_plan"]
     restored = tools.reapprove_plan(number)
-    assert restored["result"] == {"reapproved_plan": number}
-
+    assert {"reapproved_plan": number} == restored["result"]
     for reply in (bound, approved, denied, restored):
         assert set(record(reply["plan"])) == expected
-
     check_reads(tools, restored)
 
 
@@ -258,7 +242,7 @@ def test_restore_view_has_a_result_without_dispatch() -> None:
     tools.approve_plan()
     actions = list(ran)
     result = tools.call("restore_plan_view", {"step": 2})
-    assert result["result"] == {"restored": 2}
+    assert {"restored": 2} == result["result"]
     assert ran == actions
     check_reads(tools, result)
 
@@ -267,9 +251,9 @@ def test_no_match_is_distinct_from_cancellation(tools: PlanTools) -> None:
     """Distinguish an unsupported request from an explicit cancellation."""
     tools.session.planner.itemizer = SimpleNamespace(itemize=lambda text: [text])
     proposal = tools.propose_plan("synchronize the quantum toaster")
-    assert record(proposal["plan"])["coverage"] == "none"
-    assert records(proposal["issues"])[0]["code"] == "no_match"
-    assert tools.discard_plan()["outcome"] == "discarded"
+    assert "none" == record(proposal["plan"])["coverage"]
+    assert "no_match" == records(proposal["issues"])[0]["code"]
+    assert "discarded" == tools.discard_plan()["outcome"]
     assert tools.show_plan()["plan"] is None
 
 
@@ -289,7 +273,7 @@ def test_repeat_tooltip_reaches_host(version: int) -> None:
     tools.approve_plan()
     result = tools.continue_at_step(1)
     question = result if version == 1 else record(result["plan"])["question"]
-    assert question["confirm_tip"] == "Send a second copy."
+    assert "Send a second copy." == question["confirm_tip"]
 
 
 def test_repeat_question_and_rechecks_never_replay() -> None:
@@ -302,14 +286,14 @@ def test_repeat_question_and_rechecks_never_replay() -> None:
     repeat = tools.continue_at_step(1)
     check_reads(tools, repeat)
     question = record(repeat["plan"])["question"]
-    assert question["kind"] == "confirm_repeat"
+    assert "confirm_repeat" == question["kind"]
     assert record(updates[-1]["plan"])["question"] == question
     count = len(updates)
-    assert records(repeat["issues"])[0]["details"]["target"]["source"] == "app.Render"
-    assert tools.recheck_plan()["outcome"] == "unchanged"
+    assert "app.Render" == records(repeat["issues"])[0]["details"]["target"]["source"]
+    assert "unchanged" == tools.recheck_plan()["outcome"]
     assert len(updates) == count
-    assert record(tools.answer_plan(False, question["id"])["plan"])["status"] == "paused"
-    assert len(host.calls) == 1
+    assert "paused" == record(tools.answer_plan(False, question["id"])["plan"])["status"]
+    assert 1 == len(host.calls)
 
 
 def test_unknown_write_survives_reads() -> None:
@@ -320,11 +304,11 @@ def test_unknown_write_survives_reads() -> None:
     tools.propose_plan("send")
     host.fault = "during"
     failed = tools.approve_plan()
-    assert failed["outcome"] == "failed"
-    assert records(failed["issues"])[0]["code"] == "outcome_unknown"
+    assert "failed" == failed["outcome"]
+    assert "outcome_unknown" == records(failed["issues"])[0]["code"]
     assert updates[-1]["issues"] == failed["issues"]
     check_reads(tools, failed)
-    assert len(host.calls) == 1
+    assert 1 == len(host.calls)
 
 
 def test_invalid_python_call_preserves_snapshot(tools: PlanTools) -> None:
@@ -335,14 +319,12 @@ def test_invalid_python_call_preserves_snapshot(tools: PlanTools) -> None:
         lambda: tools.call("continue_at_step", {}),
         lambda: tools.continue_at_step(0),
     )
-
     for action in actions:
         with pytest.raises(ToolFailure) as caught:
             action()
-
         response = present(caught.value.response)
         assert set(response) == KEYS and record(response)["outcome"] == "rejected"
-        assert records(response["issues"])[0]["code"] == "invalid_input"
+        assert "invalid_input" == records(response["issues"])[0]["code"]
         assert tools.show_plan() == before
 
 
@@ -356,15 +338,14 @@ def test_busy_error_has_no_snapshot_and_does_not_replace_the_outer_call() -> Non
     def recurse() -> None:
         with pytest.raises(ToolFailure) as caught:
             tools.call("propose_plan", {"request": "open the shot"})
-
         blocked.append(present(caught.value.response))
 
     host.during = recurse
     drive(session, "fill")
     (refusal,) = blocked
     assert set(refusal) == KEYS and record(refusal)["plan"] is None
-    assert records(refusal["issues"])[0]["details"]["operation"] == "gap_filler"
-    assert tools.show_plan()["outcome"] == "read"
+    assert "gap_filler" == records(refusal["issues"])[0]["details"]["operation"]
+    assert "read" == tools.show_plan()["outcome"]
 
 
 def test_mcp_uses_same_contract_for_reads_and_errors(tools: PlanTools) -> None:
@@ -386,14 +367,12 @@ def test_mcp_uses_same_contract_for_reads_and_errors(tools: PlanTools) -> None:
         assert hasattr(status, "structured_content")
         assert status.structured_content == tools.plan_status()
         assert "steps" not in record(record(status.structured_content)["plan"])
-
         for args in ({"step": 0}, {"step": "private-content"}):
             with pytest.raises(ToolError) as caught:
                 await server.call_tool("continue_at_step", args)
-
             assert "private-content" not in str(caught.value)
             reply = json.loads(str(caught.value))
             assert set(reply) == KEYS and reply["outcome"] == "rejected"
-            assert reply["issues"][0]["code"] == "invalid_input"
+            assert "invalid_input" == reply["issues"][0]["code"]
 
     asyncio.run(exercise())

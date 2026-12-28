@@ -64,10 +64,8 @@ def test_skip_needs_a_real_task_in_the_expected_state() -> None:
         dict(skipped=["submit_task/choose-animation-task"]),
         dict(actual=[]),
     )
-
     for changes in changes_list:
         assert not verified_skip(request, None, before, {**run, **changes}, task)
-
     assert not verified_skip(
         SimpleNamespace(group="archive", accepted=(("other",),)), None, before, run, task
     )
@@ -130,11 +128,9 @@ def test_production_comparison_does_not_trade_a_lost_case_for_a_gain() -> None:
         dict(rows[0], grades={"satisfied": ["all"]}),
         dict(rows[1], grades={"deferred": ["all"]}),
     ]
-    assert compare(rows, previous) == ["A"]
-
+    assert ["A"] == compare(rows, previous)
     with pytest.raises(ValueError, match="Different request"):
         compare(rows[::-1], previous)
-
     with pytest.raises(ValueError):
         compare(rows[:1], previous)
 
@@ -144,7 +140,6 @@ def trial(case: str | int, old: str, new: str, before: int = 10, after: int = 15
         "without_questions": dict(grade=old, ms=before, match_ms=0.5),
         "all": dict(grade=new, ms=after, match_ms=1),
     }
-
     return dict(group="archive", suite="", case=case, methods=methods)
 
 
@@ -163,9 +158,8 @@ def test_measure_finished_actions_separately_from_new_successes_and_refusals() -
     assert times["paired_changes"] == dict(
         n=2, median_change_ms=7.5, slower_over_10_ms=0, faster_over_10_ms=0
     )
-    assert times["new"]["all_ms"]["median"] == 100
-    assert times["supported"]["all_ms"]["n"] == 4
-
+    assert 100 == times["new"]["all_ms"]["median"]
+    assert 4 == times["supported"]["all_ms"]["n"]
     with pytest.raises(ValueError):
         paired_timing([trial("A", "exact", "deferred")])
 
@@ -184,14 +178,13 @@ def test_both_relative_and_absolute_time_limits_apply() -> None:
             "all_ms": dict(median=31, p90=520),
         }
     }
-    assert slowdowns(local, wall) == ["match-p90", "end_to_end-median"]
+    assert ["match-p90", "end_to_end-median"] == slowdowns(local, wall)
 
 
 def test_second_comparison_requires_both_orders_and_the_same_outcome() -> None:
     """Compare both execution orders and require identical outcomes."""
     cases: list[Record] = []
     wall: list[Record] = []
-
     for i in range(159):
         row = trial(i, "exact", "exact")
         row.update(supported=True, request=str(i))
@@ -200,19 +193,14 @@ def test_second_comparison_requires_both_orders_and_the_same_outcome() -> None:
         cases.append(row)
         wall.append(dict(row, repeat=0))
         wall.append(dict(row, repeat=1, methods=dict(reversed(list(pair.items())))))
-
     check_wall(cases, wall, "previous")
-    assert paired_timing(wall, "previous")["common"]["previous_ms"]["n"] == 159
-
+    assert 159 == paired_timing(wall, "previous")["common"]["previous_ms"]["n"]
     with pytest.raises(ValueError, match="Incomplete"):
         check_wall(cases, wall[:-1], "previous")
-
     with pytest.raises(ValueError, match="reversed"):
         check_wall(cases, [*wall[:-1], dict(wall[-2], repeat=1)], "previous")
-
     altered = deepcopy(wall[-1])
     altered["methods"]["all"]["grade"] = "deferred"
-
     with pytest.raises(ValueError, match="Changed"):
         check_wall(cases, [*wall[:-1], altered], "previous")
 
@@ -224,7 +212,6 @@ def test_repeated_play_may_change_time_but_not_a_reply() -> None:
     second[0]["methods"]["all"]["ms"] = 123
     compare_replay(rows, second)
     second[0]["methods"]["all"]["reply"] = False
-
     with pytest.raises(ValueError):
         compare_replay(rows, second)
 
@@ -256,5 +243,5 @@ def test_different_shots_can_exercise_the_same_command() -> None:
             for i in (10, 20, 30)
         ]
     )
-    assert len(results["gains"]) == 3
-    assert results["grouped_supported"]["methods"]["all"]["gained"] == 1
+    assert 3 == len(results["gains"])
+    assert 1 == results["grouped_supported"]["methods"]["all"]["gained"]

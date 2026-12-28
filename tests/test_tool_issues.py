@@ -37,35 +37,31 @@ def test_pending_wait_clears_on_arrival(detour: bool) -> None:
     assert state.status == PlanStatus.WAITING
     updates: list[dict[str, object]] = []
     tools = PlanTools(session, on_status=updates.append)
-
     for _ in range(100):
         tools.external_update()
-
     assert not updates
-    assert record(tools.plan_status()["plan"])["step"]["ref"] == "jobs/wait"
+    assert "jobs/wait" == record(tools.plan_status()["plan"])["step"]["ref"]
     (issue,) = records(tools.plan_status()["issues"])
-    assert tools.show_plan()["issues"] == [issue]
+    assert [issue] == tools.show_plan()["issues"]
     assert issue["code"] == "waiting" and issue["next"] == "wait"
     details = issue["details"]
-    assert details["target"] == {
+    assert {
         "widget": "jobs",
         "element": "status",
         "source": "qml:Jobs.qml#jobs",
-    }
+    } == details["target"]
     assert details["step"] == 1 and details["waiting_for"] == ["finished(job=42)"]
-
     if detour:
         session.tracker.pause(state)
-
     [waiting] = _waiting_issues(state)
-    assert waiting == {**details, **{k: issue[k] for k in ("code", "next", "guidance")}}
+    assert {**details, **{k: issue[k] for k in ("code", "next", "guidance")}} == waiting
     host.facts.add(ready)
     tools.external_update()
     assert present(state).status == PlanStatus.OFFERED
     assert not tools.plan_status()["issues"]
     tools.external_update()
-    assert updates == [tools.plan_status()]
-    assert record(record(updates[0]["plan"])["question"])["kind"] == "resume_offer"
+    assert [tools.plan_status()] == updates
+    assert "resume_offer" == record(record(updates[0]["plan"])["question"])["kind"]
     assert "execute" not in host.calls
 
 
@@ -79,7 +75,7 @@ def test_async_last_step_reports_position_instead_of_its_internal_key() -> None:
     session.tracker.run(state)
     state.waiting_for = frozenset({Fact.of("finished", job="42")})
     state.status = PlanStatus.WAITING
-    assert _waiting_issues(state)[0]["step"] == 1
+    assert 1 == _waiting_issues(state)[0]["step"]
 
 
 @pytest.mark.parametrize(
@@ -101,20 +97,16 @@ def test_invalid_calls_never_dispatch_or_change_progress(arguments: dict[str, ob
     drive(session, "execute")
     tools = PlanTools(session)
     before = present(session.state).to_dict()
-
     with pytest.raises(ToolFailure) as caught:
         tools.call("continue_at_step", arguments)
-
     (issue,) = caught.value.issues
-    assert issue["code"] == "invalid_input"
-    assert issue["next"] == "correct_input"
-    assert issue["tool"] == "continue_at_step"
-
+    assert "invalid_input" == issue["code"]
+    assert "correct_input" == issue["next"]
+    assert "continue_at_step" == issue["tool"]
     if arguments.get("step") == 8:
         assert issue["received"] == 8 and issue["allowed_range"] == [1, 1]
-
     assert present(session.state).to_dict() == before
-    assert host.calls.count("execute") == 1
+    assert 1 == host.calls.count("execute")
 
 
 @pytest.mark.parametrize(("step", "shown"), [(8, "8"), ("private input", "<invalid>")])
@@ -124,11 +116,9 @@ def test_continue_logs_the_refusal_without_echoing_invalid_text(
     """Log continuation failures without repeating invalid input."""
     session = make_session(Host())
     drive(session, "execute")
-
     with pytest.raises(ToolFailure) as caught:
         PlanTools(session).continue_at_step(cast(int, step))
-
-    assert caught.value.issues[0]["code"] == "invalid_input"
+    assert "invalid_input" == caught.value.issues[0]["code"]
     assert f'continue_at_step rejected step "{shown}" ("invalid_input")' in caplog.messages
     assert "private input" not in caplog.text
 
@@ -142,10 +132,9 @@ def test_busy_is_a_call_failure_and_the_same_tool_works_after_the_plugin_finishe
     def recurse() -> None:
         with pytest.raises(ToolFailure) as refused:
             tools.call("propose_plan", {"request": "open the shot"})
-
         (issue,) = refused.value.issues
         assert issue["code"] == "planning_busy" and issue["operation"] == "gap_filler"
-        assert issue["next"] == "finish_plugin"
+        assert "finish_plugin" == issue["next"]
 
     host.during = recurse
     drive(session, "fill")
@@ -170,10 +159,8 @@ def test_mcp_errors_are_json_text_without_rejected_strings(monkeypatch: pytest.M
     async def error(name: str, args: dict[str, object]) -> dict[str, object]:
         with pytest.raises(ToolError) as rejected:
             await server.call_tool(name, args)
-
         assert "private-content" not in str(rejected.value)
         (issue,) = json.loads(str(rejected.value))["issues"]
-
         return cast(dict[str, object], issue)
 
     invalid: tuple[dict[str, object], ...] = (
@@ -182,16 +169,13 @@ def test_mcp_errors_are_json_text_without_rejected_strings(monkeypatch: pytest.M
         {"step": "private-content"},
         {"step": 8},
     )
-
     for args in invalid:
         issue = asyncio.run(error("continue_at_step", args))
-        assert issue["code"] == "invalid_input"
-        assert record(issue["details"])["argument"] == "step"
-
+        assert "invalid_input" == issue["code"]
+        assert "step" == record(issue["details"])["argument"]
     with session.lock, handoff.outside("clew.plugin.gap_filler"):
         issue = asyncio.run(error("show_plan", {}))
-        assert issue["code"] == "planning_busy"
-
+        assert "planning_busy" == issue["code"]
     result = asyncio.run(server.call_tool("show_plan", {}))
     assert isinstance(result, CallToolResult) and not result.is_error
-    assert host.calls.count("execute") == 1
+    assert 1 == host.calls.count("execute")

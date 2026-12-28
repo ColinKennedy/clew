@@ -76,7 +76,7 @@ def test_refusals_and_scope_changes_never_produce_a_partial_plan(
 
     for case in SUPPORTED:
         for text in modifiers(case["request"]):
-            assert planner.plan_request(text, initial(case)).path == ["GAP"], text
+            assert ["GAP"] == planner.plan_request(text, initial(case)).path, text
 
 
 @pytest.mark.parametrize(
@@ -106,9 +106,9 @@ def test_abbreviated_playback_checks_the_actual_version(local: Combined) -> None
     """Resolve abbreviated playback against the actual version."""
     state = initial({"screen": "screen-35"})
     plan = local.plan_request("play version latest", state)
-    assert plan.path == ["review_version/open-latest", "play_version/play-preview"]
-    assert state.selection["version"] == "ORBIT_sh0040_anim_v002"
-    assert plan.steps[-1].guard["version"] == "ORBIT_sh0040_anim_v003"
+    assert ["review_version/open-latest", "play_version/play-preview"] == plan.path
+    assert "ORBIT_sh0040_anim_v002" == state.selection["version"]
+    assert "ORBIT_sh0040_anim_v003" == plan.steps[-1].guard["version"]
 
 
 @pytest.mark.parametrize(
@@ -124,8 +124,8 @@ def test_ranked_look_returns_the_requested_answer(local: Combined, text: str) ->
     """Return the requested value when ranking an inspection step."""
     state = initial({"screen": "screen-35"})
     plan = local.plan_request(text, state)
-    assert plan.path == ["inspect_shot/read-shot-frames"]
-    assert plan.steps[0].answer == "range"
+    assert ["inspect_shot/read-shot-frames"] == plan.path
+    assert "range" == plan.steps[0].answer
     assert plan.steps[0].guard["shot"] == state.selection["shot"]
 
 

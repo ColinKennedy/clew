@@ -39,7 +39,6 @@ def experiment(
     ResolvePhrase = host_module("integration.phrases").ResolvePhrase
 
     dataset, _ = app
-
     with pytest.MonkeyPatch.context() as patch:
         patch.syspath_prepend(str(BENCHMARKS))
         from benchmarks.splitter.generalization.matching_trials import Combined
@@ -50,10 +49,8 @@ def experiment(
 
         def build(case: MeasuredCase) -> Planner:
             model = UnexpectedAI()
-
             if case["case"] in REPLIES:
                 model = Recorded(case["request"], *REPLIES[case["case"]])
-
             return Combined(
                 library,
                 index,
@@ -68,16 +65,16 @@ def experiment(
 
 def test_outcome_coverage() -> None:
     """Preserve the measured mix of rewrite, selection and review cases."""
-    assert len({r["case"] for r in CASES}) == 72
-    assert Counter(
-        (r["case"].startswith("rewrite-"), "selection" in r, r["review"]) for r in CASES
-    ) == {
+    assert 72 == len({r["case"] for r in CASES})
+    assert {
         (True, True, False): 37,
         (True, True, True): 2,
         (True, False, False): 17,
         (False, True, False): 13,
         (False, True, True): 3,
-    }
+    } == Counter(
+        (r["case"].startswith("rewrite-"), "selection" in r, r["review"]) for r in CASES
+    )
 
 
 def replay(
@@ -113,12 +110,9 @@ def replay(
     assert proposal.plan.requires_review is case["review"]
     assert driver.observe() == observed and not actions
     assert ui.data.snapshot() == before and ui.jobs.jobs() == jobs
-
     if "selection" not in case:
-        assert proposal.plan.path == ["GAP"]
-
+        assert ["GAP"] == proposal.plan.path
         return
-
     assert not proposal.plan.gaps and not proposal.unbound
     session.approve()
     assert session.state and session.state.status == PlanStatus.DONE
@@ -127,10 +121,8 @@ def replay(
     field = session.state.steps[-1].planned.answer
     assert (read_answer(ui, field) if field else None) == case.get("reply")
     check_effects(ui, before, jobs, case, actions)
-
     if "read-version-notes" in actions:
         assert "notes" in driver.observe().visible
-
     if {"inspect-failed-review", "check-review"} & set(actions):
         assert "job_monitor" in driver.observe().visible
 

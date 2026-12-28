@@ -90,7 +90,6 @@ def workflow() -> tuple[PlanTools, FakeDriver, SimpleNamespace, FakeReasoner]:
         filler,
         use_example_defaults=True,
     )
-
     return PlanTools(session, response_version=1), driver, filler, reasoner
 
 
@@ -102,17 +101,17 @@ def test_authored_choice_uses_the_live_shot_once(
     tools, driver, filler, reasoner = workflow
     filler.resolve_slots.return_value = SlotFillResult({"shot": "live-shot"})
     proposal = tools.propose_plan(wording)
-    assert proposal["unbound"] == {"shot": 2}
-    assert proposal["example_defaults"] == []
+    assert {"shot": 2} == proposal["unbound"]
+    assert [] == proposal["example_defaults"]
     assert not driver.executed
     tools.approve_plan()
     tools.advance_plan()
     filler.resolve_slots.assert_not_called()
     tools.advance_plan()
-    assert tools.advance_plan()["status"] == "done"
-    assert [step.id for step in driver.executed] == ["project", "pick", "latest"]
+    assert "done" == tools.advance_plan()["status"]
+    assert ["project", "pick", "latest"] == [step.id for step in driver.executed]
     assert driver.executed[1].action_target == Target.parse("shots/row[live-shot]")
-    assert driver.executed[2].results_in == {Fact.of("latest_open", shot="live-shot")}
+    assert {Fact.of("latest_open", shot="live-shot")} == driver.executed[2].results_in
     filler.resolve_slots.assert_called_once()
     assert PROJECT in filler.resolve_slots.call_args.args[0].observed.facts
     filler.fill.assert_not_called()
@@ -128,13 +127,11 @@ def test_eager_binding_skips_the_runtime_lookup(
     assert proposed["unbound"] == {} and proposed["deferred_slots"] == []
     assert not driver.executed
     tools.approve_plan()
-
     for _ in range(3):
         status = tools.advance_plan()
-
-    assert status["status"] == "done"
+    assert "done" == status["status"]
     assert driver.executed[1].action_target == Target.parse("shots/row[chosen-in-advance]")
-    assert driver.executed[2].results_in == {Fact.of("latest_open", shot="chosen-in-advance")}
+    assert {Fact.of("latest_open", shot="chosen-in-advance")} == driver.executed[2].results_in
     filler.resolve_slots.assert_not_called()
     filler.fill.assert_not_called()
     assert not reasoner.calls
@@ -150,28 +147,28 @@ def test_delayed_lookup_after_detour_recovers_scope_and_keeps_the_chosen_shot(
         SlotFillResult({"shot": "live-shot"}),
     ]
     proposal = tools.propose_plan(REQUEST)
-    assert proposal["unbound"] == {"shot": 2}
-    assert proposal["deferred_slots"] == ["shot"]
-    assert proposal["example_defaults"] == []
+    assert {"shot": 2} == proposal["unbound"]
+    assert ["shot"] == proposal["deferred_slots"]
+    assert [] == proposal["example_defaults"]
     [gap] = records(proposal["gaps"])
     assert gap["step"] == 2 and gap["deferred_slots"] == ["shot"] and gap["slots"] == []
     assert not driver.executed
     tools.approve_plan()
     tools.advance_plan()
     filler.resolve_slots.assert_not_called()
-    assert records(tools.advance_plan()["events"])[0]["kind"] == "gap_deferred"
+    assert "gap_deferred" == records(tools.advance_plan()["events"])[0]["kind"]
     [gap] = records(tools.show_plan()["gaps"])
     assert gap["step"] == 2 and gap["waiting_for"] == [str(LIST_READY)]
 
     driver.user(remove=[PROJECT])
-    assert records(tools.advance_plan()["events"])[0]["kind"] == "resatisfy"
+    assert "resatisfy" == records(tools.advance_plan()["events"])[0]["kind"]
     tools.advance_plan()
-    assert [step.id for step in driver.executed] == ["project", "project"]
-    assert tools.advance_plan()["status"] == "waiting"
-    assert filler.resolve_slots.call_count == 1
+    assert ["project", "project"] == [step.id for step in driver.executed]
+    assert "waiting" == tools.advance_plan()["status"]
+    assert 1 == filler.resolve_slots.call_count
     driver.user(add=[LIST_READY])
-    assert tools.advance_plan()["bindings"] == {"shot": "live-shot"}
-    assert tools.show_plan()["gaps"] == []
+    assert {"shot": "live-shot"} == tools.advance_plan()["bindings"]
+    assert [] == tools.show_plan()["gaps"]
     assert driver.executed[-1].action_target == Target.parse("shots/row[live-shot]")
     assert LIST_READY in filler.resolve_slots.call_args.args[0].observed.facts
 
@@ -182,13 +179,12 @@ def test_delayed_lookup_after_detour_recovers_scope_and_keeps_the_chosen_shot(
     last_step = max(s["number"] for s in records(tools.show_plan()["steps"]))
     tools.continue_at_step(last_step)
     tools.advance_plan()
-    assert tools.advance_plan()["status"] == "done"
+    assert "done" == tools.advance_plan()["status"]
     assert driver.executed[-2].action_target == Target.parse("shots/row[live-shot]")
-    assert driver.executed[-1].results_in == {Fact.of("latest_open", shot="live-shot")}
-    assert filler.resolve_slots.call_count == 2
+    assert {Fact.of("latest_open", shot="live-shot")} == driver.executed[-1].results_in
+    assert 2 == filler.resolve_slots.call_count
     filler.fill.assert_not_called()
     assert not reasoner.calls
-
     with pytest.raises(ToolFailure, match="change a resolved slot"):
         tools.set_slots({"shot": "new-shot"})
 
@@ -205,14 +201,14 @@ def test_failed_lookups_can_be_recovered_with_a_manual_binding(
     tools.advance_plan()
     blocked = tools.advance_plan()
     assert blocked["status"] == "asking" and blocked["bindings"] == {}
-    assert records(blocked["issues"])[0]["slots"] == ["shot"]
-    assert records(blocked["issues"])[0]["code"] == "missing_requirement"
+    assert ["shot"] == records(blocked["issues"])[0]["slots"]
+    assert "missing_requirement" == records(blocked["issues"])[0]["code"]
     [gap] = records(tools.show_plan()["gaps"])
     assert gap["step"] == 2 and gap["slots"] == ["shot"] and gap["awaiting_reply"]
-    assert [s.id for s in driver.executed] == ["project"]
-    assert tools.set_slots({"shot": "manual-shot"})["bindings"] == {"shot": "manual-shot"}
-    assert tools.advance_plan()["status"] == "done"
-    assert driver.executed[-1].results_in == {Fact.of("latest_open", shot="manual-shot")}
+    assert ["project"] == [s.id for s in driver.executed]
+    assert {"shot": "manual-shot"} == tools.set_slots({"shot": "manual-shot"})["bindings"]
+    assert "done" == tools.advance_plan()["status"]
+    assert {Fact.of("latest_open", shot="manual-shot")} == driver.executed[-1].results_in
     filler.fill.assert_not_called()
 
 
@@ -228,13 +224,13 @@ def test_the_resolved_target_is_checked_against_live_pins(
     pin = Pin(Target.parse("shots/row[locked]"))
     driver.user(pins=[pin])
     blocked = tools.advance_plan()
-    assert blocked["status"] == "asking"
-    assert blocked["bindings"] == {"shot": "locked"}
-    assert [s.id for s in driver.executed] == ["project"]
-    assert filler.resolve_slots.call_args.args[0].observed.pins == {pin}
+    assert "asking" == blocked["status"]
+    assert {"shot": "locked"} == blocked["bindings"]
+    assert ["project"] == [s.id for s in driver.executed]
+    assert {pin} == filler.resolve_slots.call_args.args[0].observed.pins
     driver.user(pins=[])
     tools.continue_at_step(2)
-    assert tools.advance_plan()["status"] == "done"
+    assert "done" == tools.advance_plan()["status"]
     filler.resolve_slots.assert_called_once()
 
 
@@ -247,9 +243,9 @@ def test_auto_run_stops_at_the_first_unresolved_slot(
     filler.resolve_slots.return_value = SlotFillResult()
     result = tools.propose_plan(REQUEST)
     assert result["auto_started"] is True
-    assert result["status"] == "asking"
-    assert result["current_step"] == 2
-    assert [step.id for step in driver.executed] == ["project"]
+    assert "asking" == result["status"]
+    assert 2 == result["current_step"]
+    assert ["project"] == [step.id for step in driver.executed]
     assert "shot" in str(result["question"])
     assert "shot" not in record(result["bindings"])
     filler.resolve_slots.assert_called_once()
@@ -268,14 +264,12 @@ def test_gap_input_form(
     tools.approve_plan()
     tools.advance_plan()
     tools.advance_plan()
-
     with pytest.raises(ToolFailure):
         PlanForms(tools, lambda _: []).begin("gap", "mcp")
-
     forms = PlanForms(tools, lambda _: ["manual-id"], allow_running=True)
     pending = forms.begin("gap", "mcp")
     forms.finish("gap", "mcp", pending.token, {"value": "manual-id"})
-    assert tools.advance_plan()["status"] == "done"
+    assert "done" == tools.advance_plan()["status"]
     (result,) = driver.executed[-1].results_in
     assert result.name == LATEST.name
-    assert result.args == ((LATEST.args[0][0], "manual-id"),)
+    assert ((LATEST.args[0][0], "manual-id"),) == result.args

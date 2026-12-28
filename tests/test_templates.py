@@ -54,14 +54,12 @@ def test_loaded_steps_share_a_template_before_binding(tmp_path: Path) -> None:
     """Identify shared templates before binding example values."""
     source = Path(__file__).parent / "fixtures/ranking/scenarios/compare_versions"
     first = load_scenario(source.with_suffix(".feature"))
-
     for suffix in (".feature", ".layout.yaml"):
         text = source.with_suffix(suffix).read_text(encoding="utf-8")
         text = text.replace("compare_versions.feature", "copy.feature")
         text = text.replace("<shot>", "<task-2>").replace("| shot ", "| task-2 ")
         text = text.replace("open-versions", "another-id")
         (tmp_path / f"copy{suffix}").write_text(text, encoding="utf-8")
-
     second = load_scenario(tmp_path / "copy.feature")
     library = Library({"original": first, "copy": second})
     assert library.template("original", ("open-versions",)) is library.template(
@@ -158,7 +156,6 @@ def test_each_step_field_can_make_a_template_unique(field: str, value: object) -
             user_input=value if field == "user_input" else GO.user_input,
             allow_moves=value if field == "allow_moves" else GO.allow_moves,
         )
-
     scenario = Scenario("Start tasks", (GO, variant))
     library = Library({"tasks": scenario})
     assert library.template("tasks", ("go",)) is not library.template("tasks", ("variant",))
@@ -176,7 +173,7 @@ def test_tips_and_tip_only_slots_do_not_change_template(field: str) -> None:
     )
     library = Library({"tasks": Scenario("Start tasks", (GO, variant))})
     assert library.template("tasks", ("go",)) is library.template("tasks", ("variant",))
-    assert getattr(library.steps["tasks", "variant"], field) == "Hint <hint>"
+    assert "Hint <hint>" == getattr(library.steps["tasks", "variant"], field)
 
 
 def test_repeated_slot_and_distinct_slots_are_different_steps() -> None:
@@ -227,7 +224,6 @@ def test_chunk_templates_preserve_order_and_slot_links(variant: str, duplicates:
         select = Step(id="select", results_in=frozenset({Fact.of("selected", task=slot)}))
         go = Step(id="go", requires=frozenset({Fact.of("selected", task=slot)}), action="Click Go")
         steps: tuple[Step, ...] = (select, go)
-
         if suffix == "different-slot":
             steps = (select, replace(go, requires=frozenset({Fact.of("selected", task="<third>")})))
         elif suffix == "reordered":
@@ -236,7 +232,6 @@ def test_chunk_templates_preserve_order_and_slot_links(variant: str, duplicates:
             steps = (*steps, Step(id="wait", action="Wait"))
         elif suffix == "different-step":
             steps = (select, replace(go, action="Click Queue"))
-
         return Scenario(suffix, steps, (Chunk(suffix, tuple(step.id for step in steps)),))
 
     first = scenario("<task-1>", "original")
@@ -308,15 +303,13 @@ def test_judge_sees_each_template_once(distinct_choice: bool) -> None:
         for i in range(5)
     }
     library["other"] = Scenario("Open report", (Step(id="report", action="Open report"),))
-
     if distinct_choice:
         variant = Step(id="go", action="Click Go", results_in=frozenset({Fact.of("queued")}))
         library["variant"] = Scenario("Click Go", (variant,))
 
     def ranker(intent: str, candidates: Sequence[Sequence[Step]]) -> list[int]:
-        assert len(candidates) == 2
-        assert {run[0].results_in for run in candidates} == {frozenset(), variant.results_in}
-
+        assert 2 == len(candidates)
+        assert {frozenset(), variant.results_in} == {run[0].results_in for run in candidates}
         return list(range(len(candidates)))
 
     reasoner = FakeReasoner(ranker=ranker)
@@ -344,7 +337,7 @@ def test_duplicate_templates_share_retrieval_slots() -> None:
     rows = result.trace["expansions"][0]["candidates"]
     assert {row["scenario"] for row in rows if "scenario" in row} == set(scenarios)
     copies = {row["template_group"] for row in rows if row.get("scenario", "").startswith("copy-")}
-    assert len(copies) == 1
+    assert 1 == len(copies)
     variant = next(row["template_group"] for row in rows if row.get("scenario") == "variant")
     assert variant not in copies
 
@@ -369,6 +362,6 @@ def test_retrieval_keeps_the_occurrence_that_continues_the_current_route() -> No
     config = RankingConfig(use_meaning=False, min_keyword=0.01, retrieve_top_k=1)
     planner = Planner(scenarios, SearchIndex.build(scenarios), config)
 
-    assert planner.plan(["click go"], ObservedState()).path == ["copy-0/go"]
+    assert ["copy-0/go"] == planner.plan(["click go"], ObservedState()).path
     continued = planner.plan(["click go"], ObservedState(), previous=("copy-4", "prepare"))
-    assert continued.path == ["copy-4/go"]
+    assert ["copy-4/go"] == continued.path

@@ -178,7 +178,7 @@ def show(plan: Annotated[str, Field(description="Plan ID")]):
         plan:
     """
 ''')
-    assert [error.split()[1] for error in _problems(tree)] == ["read", "version", "show.plan"]
+    assert ["read", "version", "show.plan"] == [error.split()[1] for error in _problems(tree)]
 
 
 @pytest.mark.parametrize("version", [1, 2])
