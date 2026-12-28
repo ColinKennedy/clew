@@ -45,7 +45,8 @@ def display(
             heading + "  Scenario: " + group, "\n".join(layout), name=name
         )
     steps = [step for scenario in library.values() for step in scenario.steps]
-    assert len(steps) == 11 and sum(len(s.phrases) for s in steps) == 51
+    if not (len(steps) == 11 and sum(len(s.phrases) for s in steps) == 51):
+        raise AssertionError
     planner = Planner(
         library, SearchIndex.build(library), RankingConfig(use_meaning=False),
         judge=judge if isinstance(judge, Judge) else None,
@@ -81,7 +82,8 @@ def rows(
         )
     screen = ObservedState(visible=frozenset({"display"}))
     test = transfer.test_partition(archive)
-    assert len(test) == 2974
+    if len(test) != 2974:
+        raise AssertionError
     for case in test:
         expected = case["intent"]
         if not judge or variant:
@@ -125,8 +127,10 @@ def main() -> None:
         calls = len(judge.latency_ms["judge"])
         splits = len(judge.latency_ms["itemize"])
         if not args.variant:
-            assert calls == sum(r["batch_called"] for r in results)
-            assert not splits
+            if calls != sum(r["batch_called"] for r in results):
+                raise AssertionError
+            if splits:
+                raise AssertionError
         print("Calls", calls + splits, "splits", splits, "failures", judge.stats)
         print("Held for review", Counter(r["grade"] for r in results if r["review"]))
 

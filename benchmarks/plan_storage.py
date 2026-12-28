@@ -56,20 +56,24 @@ def measure(folder: Path, count: int, distinct: bool, mode: str="sqlite") -> dic
     session = open_session()
     start = perf_counter()
     session.start_plan(plan, auto_run=True)
-    assert session.state is not None
+    if session.state is None:
+        raise AssertionError
     while session.state.status == "active":
         session.advance()
     elapsed = perf_counter() - start
     if store is None:
         return {"steps": count, "mode": mode, "run_ms": round(elapsed * 1000, 1)}
     saved = store.load(key)
-    assert saved is not None
+    if saved is None:
+        raise AssertionError
     start = perf_counter()
     tools = PlanTools(open_session())
-    assert record(tools.show_plan()["plan"])["status"] == "done"
+    if record(tools.show_plan()["plan"])["status"] != "done":
+        raise AssertionError
     reopened = perf_counter() - start
     reloaded = store.load(key)
-    assert reloaded is not None and reloaded.token == saved.token
+    if not (reloaded is not None and reloaded.token == saved.token):
+        raise AssertionError
     if mode == "host":
         return {
             "steps": count,
@@ -84,7 +88,8 @@ def measure(folder: Path, count: int, distinct: bool, mode: str="sqlite") -> dic
             for t in TABLES
         )
     events = saved.read()["events"]
-    assert isinstance(events, list)
+    if not isinstance(events, list):
+        raise AssertionError
     return {
         "steps": count,
         "distinct": distinct,
@@ -110,14 +115,17 @@ def revisions(folder: Path) -> None:
             start = perf_counter()
             result = tools.revise_plan([])
             elapsed = (perf_counter() - start) * 1000
-            assert record(result["plan"])["revision"] == revision
+            if record(result["plan"])["revision"] != revision:
+                raise AssertionError
             if revision in (1, 10, 100):
                 saved = store.load(CHAT) if store else None
                 for _ in range(10):
-                    assert tools.show_plan()["plan"] == result["plan"]
+                    if tools.show_plan()["plan"] != result["plan"]:
+                        raise AssertionError
                 if store:
                     loaded = store.load(CHAT)
-                    assert loaded is not None and saved is not None and loaded.token == saved.token
+                    if loaded is None or saved is None or loaded.token != saved.token:
+                        raise AssertionError
                 print(
                     json.dumps(
                         {

@@ -174,7 +174,8 @@ def verified_skip(
             or "inspect-shot-list" not in run["executed"]
         ):
             return False
-        assert ui is not None
+        if ui is None:
+            raise AssertionError
         shots = [shot.id for shot in ui.data.shots(project_id=project)]
         return bool(shots) and [row["key"] for row in ui.rows("shot_list")] == shots
     if selected.get("task") != TASK:

@@ -183,7 +183,8 @@ def _speller(name: str) -> Callable[[str], _Correction] | None:
     if name not in SPELLERS:
         raise ValueError(f"unknown spelling fixer {name!r}; choose from {sorted(SPELLERS)}")
     module = SPELLERS[name]
-    assert module is not None
+    if module is None:
+        raise AssertionError
     return cast("Callable[[str], _Correction]", importlib.import_module(module).fix)
 
 
@@ -195,7 +196,8 @@ def available_spellers() -> list[str]:
             continue
         try:
             fix = _speller(name)
-            assert fix is not None
+            if fix is None:
+                raise AssertionError
             fix("open shot sh0040")
         except Exception:
             continue

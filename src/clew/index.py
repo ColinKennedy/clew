@@ -704,5 +704,6 @@ class SearchIndex:
 
     def meaning_scores(self, query_vectors: NDArray[np.float32]) -> NDArray[np.float32]:
         """Cosine similarity, ``[queries x docs]``."""
-        assert self.embeddings is not None
+        if self.embeddings is None:
+            raise AssertionError
         return np.asarray(query_vectors @ self.embeddings.T, dtype=np.float32)

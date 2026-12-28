@@ -186,10 +186,12 @@ def run(archive: Path, output: Path) -> None:
     feature = Path(__file__).with_name("transfer.feature").read_text(encoding="utf8")
     models = {k: Display(feature, opts) for k, opts in VARIANTS.items()}
     steps = models["literal"].steps
-    assert len(steps) == 11
+    if len(steps) != 11:
+        raise AssertionError
     rows: list[TransferRow] = []
     test = test_partition(archive)
-    assert len(test) == 2974
+    if len(test) != 2974:
+        raise AssertionError
     for case in test:
         predicted = {k: m.match(case["utt"]) for k, m in models.items()}
         expected = case["intent"]

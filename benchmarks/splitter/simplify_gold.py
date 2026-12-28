@@ -42,7 +42,8 @@ def _g(
     value: str = "",
     ids: tuple[str, ...] = (),
 ) -> None:
-    assert key not in table, key
+    if key in table:
+        raise AssertionError(key)
     table[key] = Simple(verb, obj, value, ids)
 
 

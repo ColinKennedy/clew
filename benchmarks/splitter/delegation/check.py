@@ -148,7 +148,8 @@ def real(
         plan, result = proposed(planner, driver.observe(), row, 1)
         result["plan_ms"] = round((perf_counter() - t) * 1000, 4)
         if result["grade"] != "planned":
-            assert before == snapshot(ui, driver)
+            if before != snapshot(ui, driver):
+                raise AssertionError
             return result
         actions: list[str] = []
         execute = driver.execute

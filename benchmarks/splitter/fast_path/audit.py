@@ -25,7 +25,8 @@ def main() -> None:
             result = {k: r[k] for k in ("group", "case", "request", "supported", "expected")}
             if r["group"] == "original":
                 row = controls[name]
-                assert row["request"] == r["request"]
+                if row["request"] != r["request"]:
+                    raise AssertionError
                 result["baseline"] = row["baseline"]
                 if r["supported"]:
                     changes[result["baseline"], r["decisions"][method]["stage"]] += 1

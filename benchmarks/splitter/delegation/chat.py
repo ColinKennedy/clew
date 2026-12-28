@@ -56,7 +56,8 @@ def trial(app: QApplication, index: Path, kind: str) -> ChatRow:
     shell, _, runtime = latency._make(app, case, agent, None)
     try:
         runtime.enable_clew(agent, SCENARIOS, index, kind)
-        assert not runtime.ui.selection
+        if runtime.ui.selection:
+            raise AssertionError
         session = runtime.hybrid.session
         calls: list[str] = []
         choices: list[tuple[str, str]] = []
@@ -87,19 +88,23 @@ def trial(app: QApplication, index: Path, kind: str) -> ChatRow:
         reason, end = done[0]
         selected = dict(runtime.ui.selection)
         state = cast("TrackerState", session.state)
-        assert reason == "end_turn" and state.status is PlanStatus.DONE
-        assert choices == [("shot", "pick a shot")] and not calls
-        assert len(plans) == 1 and len(actions) == 3
-        assert state.path == [
+        if not (reason == "end_turn" and state.status is PlanStatus.DONE):
+            raise AssertionError
+        if not (choices == [("shot", "pick a shot")] and not calls):
+            raise AssertionError
+        if not (len(plans) == 1 and len(actions) == 3):
+            raise AssertionError
+        if state.path != ([
             "open_shot/pick-project",
             "open_shot/pick-shot",
             "review_version/open-latest",
-        ]
-        assert runtime.ui.data.shot(selected["shot"]).project_id == selected["project"]
-        assert (
-            cast("Version", runtime.ui.data.latest_shot_version(selected["shot"])).id
-            == selected["version"]
-        )
+        ]):
+            raise AssertionError
+        if runtime.ui.data.shot(selected["shot"]).project_id != selected["project"]:
+            raise AssertionError
+        latest = cast("Version", runtime.ui.data.latest_shot_version(selected["shot"]))
+        if latest.id != selected["version"]:
+            raise AssertionError
         return dict(
             driver=kind,
             selection=selected,

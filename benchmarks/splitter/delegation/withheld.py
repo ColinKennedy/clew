@@ -86,7 +86,8 @@ def run() -> Iterator[WithheldRow]:
                     yield dict(request=text, grade="unknown", example=phrase)
                     continue
                 reduced = without(library, phrase)
-                assert not index.verify(reduced)
+                if index.verify(reduced):
+                    raise AssertionError
                 p = make_planner(reduced, index, data)
                 found = p.plan_request(text, initial)
                 correct = label(found) == label(known)

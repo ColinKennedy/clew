@@ -247,7 +247,8 @@ def meaning(index: SearchIndex, column: int, strip_ending: bool) -> dict[str, in
     def best(rows: Sequence[tuple[str, ...]]) -> list[tuple[tuple[str, ...], str, float]]:
         texts = [ENDING.sub("", row[column]) if strip_ending else row[column] for row in rows]
         vectors = index.embed_queries(texts)
-        assert vectors is not None
+        if vectors is None:
+            raise AssertionError
         scores = index.meaning_scores(vectors)[:, steps]
         found = [index.docs[steps[i]].step_ids[0] for i in scores.argmax(axis=1)]
         return [
