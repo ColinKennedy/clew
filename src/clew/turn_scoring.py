@@ -7,7 +7,14 @@ from collections.abc import Sequence
 from typing import TypedDict
 
 from clew.model import Fact, Step
-from clew.run_scoring import ExpectedEnd, RecordedFact, RunRecord, grade_run, path_distance
+from clew.run_scoring import (
+    ExpectedEnd,
+    RecordedFact,
+    RunEvent,
+    RunRecord,
+    grade_run,
+    path_distance,
+)
 from clew.telemetry import traced
 
 
@@ -89,16 +96,8 @@ def _matches(target: str | None, cue: str | None) -> bool:
     )
 
 
-@traced("clew.evaluate.assess")
-def assess(
-    record: RunRecord,
-    steps: Sequence[ReferenceStep],
-    expected: Sequence[str],
-    actual: Sequence[str],
-    end: ExpectedEnd | None,
-    allowed: Sequence[str],
-) -> dict[str, object]:
-    """Credit each observed goal transition once. Keep per-event explanations."""
+def _unique_events(record: RunRecord) -> list[tuple[int, RunEvent]]:
+    """Return each event with its index, keeping only the first report of an id."""
     unique = []
     ids: set[str] = set()
 
@@ -112,6 +111,21 @@ def assess(
             ids.add(identity)
 
         unique.append((index, event))
+
+    return unique
+
+
+@traced("clew.evaluate.assess")
+def assess(
+    record: RunRecord,
+    steps: Sequence[ReferenceStep],
+    expected: Sequence[str],
+    actual: Sequence[str],
+    end: ExpectedEnd | None,
+    allowed: Sequence[str],
+) -> dict[str, object]:
+    """Credit each observed goal transition once. Keep per-event explanations."""
+    unique = _unique_events(record)
 
     grade = grade_run(
         expected,

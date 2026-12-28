@@ -211,7 +211,8 @@ def summary(outcomes: Iterable[str]) -> str:
     return f"{count['right']}/{supported} right, {bad}/{count.total()} wrong actions"
 
 
-def main() -> None:
+def _parse_args() -> argparse.Namespace:
+    """Read the command line."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("host")
     parser.add_argument("--scenarios", type=Path, default=Path("scenarios"))
@@ -236,7 +237,12 @@ def main() -> None:
         default=[0, 2, 5],
         help="wrong actions allowed on tuning requests when choosing the cutoff",
     )
-    args = parser.parse_args()
+
+    return parser.parse_args()
+
+
+def main() -> None:
+    args = _parse_args()
     same = dict(pair.split("=") for pair in args.same)
     host = _load_host(args.host)
 

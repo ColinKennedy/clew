@@ -173,9 +173,8 @@ steps:
     ).steps
 
 
-def test_generated_id_is_verified_then_bound_without_redispatch() -> None:
-    """Bind a verified generated ID without submitting the operation again."""
-    driver = Host()
+def _approve_until_unverified(driver: Host) -> PlanTools:
+    """Propose and approve a generated-ID plan, stopping at its unverified result."""
     tools = tools_for(driver, generated_steps())
     proposal = tools.propose_plan("send", {"shot": "sh0030"})
     assert proposal["unbound"] == {} and proposal["gaps"] == []
@@ -184,6 +183,7 @@ def test_generated_id_is_verified_then_bound_without_redispatch() -> None:
         tools.set_slots({"job": "42"})
 
     error = tools.approve_plan()
+    # wanna-split: ignore[WS204]  # this is the assertion helper
     assert "result_unverified" == records(error["issues"])[0]["code"]
     assert {
         "widget": "render",
@@ -191,6 +191,14 @@ def test_generated_id_is_verified_then_bound_without_redispatch() -> None:
         "source": "qml:src/Render.qml#render",
     } == records(error["issues"])[0]["target"]
     assert 1 == len(driver.calls)
+
+    return tools
+
+
+def test_generated_id_is_verified_then_bound_without_redispatch() -> None:
+    """Bind a verified generated ID without submitting the operation again."""
+    driver = Host()
+    tools = _approve_until_unverified(driver)
     receipt = StepReceipt(
         present(driver.calls[0].attempt_id),
         {"shot": "sh0030"},

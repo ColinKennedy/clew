@@ -39,6 +39,7 @@ def test_one_folder_is_indexed_in_memory_and_writes_nothing(tmp_path: Path) -> N
     shutil.copytree(FIXTURES, folder)
     before = sorted(p.name for p in folder.rglob("*"))
     libraries = load_libraries(folder)
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert set(libraries.scenarios) == set(load_library(FIXTURES))
     assert libraries.index is not None
     assert not libraries.index.verify(libraries.scenarios)
@@ -58,11 +59,13 @@ def test_two_sources_merge_and_a_clash_keeps_both(tmp_path: Path) -> None:
     mine = _user_folder(tmp_path)
     libraries = load_libraries(FIXTURES, mine)
     clash = next(iter(load_library(FIXTURES)))
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert clash in libraries.scenarios
     assert f"mine/{clash}" in libraries.scenarios
     assert "archive_notes" in libraries.scenarios
     assert libraries.sources[clash] == str(FIXTURES.resolve())
     assert libraries.sources["archive_notes"] == str(mine.resolve())
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert libraries.notes and clash in libraries.notes[0]
     assert libraries.index is not None
     assert not libraries.index.verify(libraries.scenarios)
@@ -103,16 +106,22 @@ def test_bad_paths_are_reported(tmp_path: Path) -> None:
         load_libraries(mine, index_dir)
 
 
-def test_a_stale_index_says_how_to_fix_it(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """Explain how to rebuild an outdated search index."""
+def _stale_index_arguments(tmp_path: Path) -> list[str]:
+    """Build ``clew evaluate`` arguments pairing a user folder with an older index."""
     folder = _user_folder(tmp_path)
     index_dir = SearchIndex.build(load_library(FIXTURES)).save(tmp_path / "db")
     cases = tmp_path / "cases.feature"
     cases.write_text("Feature: Cases\n", encoding="utf-8")
     output = str(tmp_path / "out.json")
-    args = ["evaluate", str(cases), str(folder), "--index", str(index_dir), "--output", output]
+
+    return ["evaluate", str(cases), str(folder), "--index", str(index_dir), "--output", output]
+
+
+def test_a_stale_index_says_how_to_fix_it(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Explain how to rebuild an outdated search index."""
+    args = _stale_index_arguments(tmp_path)
     assert 2 == main(args)
     assert "rebuild it with 'clew index'" in capsys.readouterr().err
 

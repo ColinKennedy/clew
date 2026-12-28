@@ -306,12 +306,8 @@ def test_proposal_navigation_is_disabled_and_below_approve(qtbot: QtBot, card: C
     qtbot.waitUntil(lambda: top(approve) < top(previous) < top(explanation))
 
 
-@pytest.mark.parametrize("retry", ["previousStep", "continue_1"])
-def test_retry_reopens_a_skipped_step_for_inline_input(
-    qtbot: QtBot, card: Card, retry: str
-) -> None:
-    """Let the user retry a skipped step by supplying an inline value."""
-    view, root, calls = card
+def _deferred_shot_plan() -> Plan:
+    """Build two independent steps that share one deferred shot value."""
     original = chain_plan()
     first, second, *_ = original.steps
     assert first.step is not None and second.step is not None
@@ -320,13 +316,23 @@ def test_retry_reopens_a_skipped_step_for_inline_input(
         second,
         step=replace(second.step, action='Show "<shot>"', requires=frozenset()),
     )
-    plan = replace(
+
+    return replace(
         original,
         steps=(first, second),
         intents=original.intents[:2],
         deferred_slots=frozenset({"shot"}),
     )
-    tools, _, ran, _ = setup_plan(None, plan=plan)
+
+
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
+@pytest.mark.parametrize("retry", ["previousStep", "continue_1"])
+def test_retry_reopens_a_skipped_step_for_inline_input(
+    qtbot: QtBot, card: Card, retry: str
+) -> None:
+    """Let the user retry a skipped step by supplying an inline value."""
+    view, root, calls = card
+    tools, _, ran, _ = setup_plan(None, plan=_deferred_shot_plan())
     tools.propose_plan("walk")
     tools.approve_plan()
     tools.advance_plan()
@@ -369,19 +375,26 @@ def test_retry_reopens_a_skipped_step_for_inline_input(
     assert ["sa"] == ran
 
 
-def test_manual_progress_updates_a_later_badge_without_advancing_the_card(card: Card) -> None:
-    """Update a later completion badge without moving the current step."""
-    _, root, calls = card
+def _independent_second_step_plan() -> tuple[Plan, Step]:
+    """Build the chain plan with a second step that needs no earlier result."""
     plan = chain_plan()
     first, second, *later = plan.steps
     assert second.step
     independent = replace(second, step=replace(second.step, requires=frozenset()))
-    plan = replace(plan, steps=(first, independent, *later))
+
+    return replace(plan, steps=(first, independent, *later)), second.step
+
+
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
+def test_manual_progress_updates_a_later_badge_without_advancing_the_card(card: Card) -> None:
+    """Update a later completion badge without moving the current step."""
+    _, root, calls = card
+    plan, second = _independent_second_step_plan()
     tools, facts, ran, _ = setup_plan(Views(), plan=plan)
     tools.propose_plan("walk")
     tools.approve_plan()
     root.setProperty("plan", tools.show_plan())
-    facts.update(second.step.results_in)
+    facts.update(second.results_in)
     tools.external_update()
     shown = tools.show_plan()
     assert [0, 2] == shown["saved_views"]
@@ -440,6 +453,7 @@ def test_step_menu_dismisses_on_first_open(qtbot: QtBot, card: Card, dismiss_wit
     qtbot.waitUntil(lambda: find(window, "view_1") is None)
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_collapsed_plan_hides_explanation_controls_and_step_text(qtbot: QtBot, card: Card) -> None:
     """Hide explanatory details when the user collapses the plan."""
     view, root, calls = card
@@ -462,6 +476,7 @@ def test_collapsed_plan_hides_explanation_controls_and_step_text(qtbot: QtBot, c
     assert [("view_plan_step", {"step": 1})] == calls
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 @pytest.mark.parametrize("run_view", [False, True])
 def test_view_and_restore_select_the_step_in_the_bar(
     qtbot: QtBot, card: Card, run_view: bool
@@ -601,6 +616,7 @@ def test_step_titles_and_badges_share_a_line_when_resized(qtbot: QtBot, card: Ca
     assert "✓  Ran" == rejected_ran.property("text")
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_collapsed_proposal_shows_the_request_until_expanded(qtbot: QtBot, card: Card) -> None:
     """Identify a collapsed proposal by the original request."""
     view, root, calls = card
@@ -691,6 +707,7 @@ def test_correction_is_kept_until_a_revision_is_applied(qtbot: QtBot, card: Card
     assert required(root, "approveButton").isEnabled()
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_version_arrows_switch_the_whole_card(qtbot: QtBot, card: Card) -> None:
     """Switch all displayed plan fields together when browsing revisions."""
     view, root, calls = card
@@ -793,12 +810,18 @@ def test_only_the_first_step_that_needs_a_value_has_a_field(qtbot: QtBot, card: 
     assert [("set_slots", {"values": {"shot": "sh0050"}})] == calls
 
 
-def test_a_deferred_value_is_announced_without_asking_for_it(qtbot: QtBot, card: Card) -> None:
-    """Explain a deferred choice without requesting premature input."""
-    _, root, _ = card
+def _propose_deferred_shot(root: QQuickItem) -> None:
+    """Show `root` a proposal whose shot value is chosen later."""
     tools, *_ = setup_plan(None, plan=chosen_plan(frozenset({"shot"})))
     tools.propose_plan("walk")
     root.setProperty("plan", tools.show_plan())
+
+
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
+def test_a_deferred_value_is_announced_without_asking_for_it(qtbot: QtBot, card: Card) -> None:
+    """Explain a deferred choice without requesting premature input."""
+    _, root, _ = card
+    _propose_deferred_shot(root)
     assert "later" in required(root, "planGapStatus").property("text")
     assert "shot" in required(root, "deferredGap_2").property("text")
     assert find(root, "gap_3") is None and find(root, "slot_shot") is None
@@ -929,6 +952,7 @@ def test_layout_changes_are_reviewed_before_saving(qtbot: QtBot, card: Card) -> 
     assert find(root, "layoutReview") is None
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_steps_show_which_ones_use_a_saved_layout(qtbot: QtBot, card: Card) -> None:
     """Identify steps that use saved layout preferences."""
     view, root, calls = card
@@ -949,7 +973,7 @@ def test_steps_show_which_ones_use_a_saved_layout(qtbot: QtBot, card: Card) -> N
 
 def test_a_host_without_saved_layouts_shows_no_button(qtbot: QtBot, card: Card) -> None:
     """Hide layout controls when the host lacks layout storage."""
-    _view, root, _calls = card
+    root = card[1]
     root.setProperty("plan", shown_plan("ran", "pending", current=2))
     qtbot.wait(35)
     assert find(root, "denyApprovedButton") is not None
@@ -970,6 +994,26 @@ def repeat_question(number: int = 2) -> dict[str, object]:
     }
 
 
+def _repeat_payload(plan: dict[str, object], version: int) -> dict[str, object]:
+    """Express the repeat question `plan` in the given response version."""
+    if version != 2:
+        return plan
+
+    body = dict(plan)
+    body["question"] = {
+        "kind": body.pop("question_kind"),
+        "step": body.pop("question_step"),
+        "id": body.pop("question_id"),
+        "text": body["question"],
+        "confirm_label": body.pop("confirm_label"),
+        "confirm_tip": body.pop("confirm_tip"),
+        "yes_effect": "repeat_once",
+    }
+
+    return {"outcome": "read", "plan": body, "issues": [], "events": [], "result": {}}
+
+
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 @pytest.mark.parametrize("version", [1, 2])
 def test_collapsed_repeat_blocks_next_and_sends_one_answer(
     qtbot: QtBot, card: Card, version: int
@@ -979,22 +1023,7 @@ def test_collapsed_repeat_blocks_next_and_sends_one_answer(
     view.resize(250, 620)
     root.setProperty("expanded", False)
     plan = repeat_question()
-    payload = plan
-
-    if version == 2:
-        body = dict(plan)
-        body["question"] = {
-            "kind": body.pop("question_kind"),
-            "step": body.pop("question_step"),
-            "id": body.pop("question_id"),
-            "text": body["question"],
-            "confirm_label": body.pop("confirm_label"),
-            "confirm_tip": body.pop("confirm_tip"),
-            "yes_effect": "repeat_once",
-        }
-        payload = {"outcome": "read", "plan": body, "issues": [], "events": [], "result": {}}
-
-    root.setProperty("plan", payload)
+    root.setProperty("plan", _repeat_payload(plan, version))
     qtbot.wait(35)
     assert 2 == root.property("pendingDecisionStep")
     heading = required(root, "repeatHeading").property("text")
@@ -1044,6 +1073,7 @@ def test_repeat_tooltips(qtbot: QtBot, card: Card, name: str, expected: str) -> 
     assert not calls
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_uncertain_result_rechecks_without_answer_and_late_success_clears_it(
     qtbot: QtBot, card: Card
 ) -> None:

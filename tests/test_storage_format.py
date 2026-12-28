@@ -39,6 +39,7 @@ def payload_size(store: SQLitePlanStore) -> int:
         )
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_migration_preserves_old_source_and_reduces_identical_payload(tmp_path: Path) -> None:
     """Keep the old database intact and shrink repeated payloads during migration."""
     old = legacy_store(tmp_path / "old.db")

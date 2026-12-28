@@ -262,22 +262,8 @@ def summary(rows: Sequence[Measurement]) -> None:
         )
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("output", type=Path)
-    parser.add_argument("--screens", type=Path, help="Production JSONL built with --include-start")
-    parser.add_argument("--repeats", type=int, default=11)
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--modified", action="store_true", help="Run the generated refusals.")
-    mode.add_argument("--splitting", action="store_true", help="Detect itemizer calls.")
-    args = parser.parse_args()
-
-    if (args.modified or args.splitting) and not args.screens:
-        parser.error("--modified and --splitting require --screens")
-
-    if args.repeats <= 0:
-        parser.error("--repeats must be positive")
-
+def _measure_rows(args: argparse.Namespace) -> list[Mapping[str, object]]:
+    """Run the chosen experiment, print its summary, and return its rows."""
     library = load_library(SCENARIOS)
     index, data = SearchIndex.build(library), DataService()
     planner = make_planner(library, index, data)
@@ -301,6 +287,34 @@ def main() -> None:
         rewrite_rows = list(grade_rewrites(planner))
         print(Counter(r["grade"] for r in rewrite_rows))
         output_rows = list(rewrite_rows)
+
+    return output_rows
+
+
+def _parse_args() -> argparse.Namespace:
+    """Read the command line and check that the options fit together."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--screens", type=Path, help="Production JSONL built with --include-start")
+    parser.add_argument("--repeats", type=int, default=11)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--modified", action="store_true", help="Run the generated refusals.")
+    mode.add_argument("--splitting", action="store_true", help="Detect itemizer calls.")
+    args = parser.parse_args()
+
+    if (args.modified or args.splitting) and not args.screens:
+        parser.error("--modified and --splitting require --screens")
+
+    if args.repeats <= 0:
+        parser.error("--repeats must be positive")
+
+    return args
+
+
+def main() -> None:
+    args = _parse_args()
+
+    output_rows = _measure_rows(args)
 
     with args.output.open("w", encoding="utf-8") as output:
         for row in output_rows:

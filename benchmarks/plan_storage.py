@@ -23,6 +23,26 @@ class Driver:
         pass
 
 
+def _build_plan(count: int, distinct: bool) -> Plan:
+    """Make a plan of `count` steps, repeating one target unless `distinct`."""
+    def pick(index: int) -> PlannedStep:
+        code = f"sh{index if distinct else 30:04d}"
+        step = Step(
+            "open",
+            action=f"Open {code}",
+            action_target=Target("shots", f"row[{code}]"),
+            action_tip="Choose the requested shot.",
+            explanation_tip="Review the shot.",
+        )
+
+        return PlannedStep(StepKind.GUIDED, StepRole.MATCH, f"Open {code}", (index,), "demo", step)
+
+    steps = tuple(pick(i) for i in range(count))
+    plan = Plan(tuple(s.intent for s in steps), steps, 1.0, request="Open these shots")
+
+    return plan
+
+
 def measure(folder: Path, count: int, distinct: bool, mode: str="sqlite") -> dict[str, object]:
     # NOTE: `tests/` helpers are importable only once `tests/` is on the import path.
     from checks import record
@@ -41,20 +61,7 @@ def measure(folder: Path, count: int, distinct: bool, mode: str="sqlite") -> dic
             store=store, conversation=key if store else None
         )
 
-    def pick(index: int) -> PlannedStep:
-        code = f"sh{index if distinct else 30:04d}"
-        step = Step(
-            "open",
-            action=f"Open {code}",
-            action_target=Target("shots", f"row[{code}]"),
-            action_tip="Choose the requested shot.",
-            explanation_tip="Review the shot.",
-        )
-
-        return PlannedStep(StepKind.GUIDED, StepRole.MATCH, f"Open {code}", (index,), "demo", step)
-
-    steps = tuple(pick(i) for i in range(count))
-    plan = Plan(tuple(s.intent for s in steps), steps, 1.0, request="Open these shots")
+    plan = _build_plan(count, distinct)
     session = open_session()
     start = perf_counter()
     session.start_plan(plan, auto_run=True)

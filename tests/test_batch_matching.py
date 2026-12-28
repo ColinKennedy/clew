@@ -87,17 +87,9 @@ class SampleOptions(TypedDict, total=False):
     weights: FactorWeights
 
 
-def sample(
-    judge: Reasoner,
-    *,
-    phrases: bool = True,
-    items: tuple[str, str] | tuple[str, str, str, str, str, str] | tuple[str, str, str, str] = (
-        "album",
-        "folder",
-    ),
-    **options: Unpack[SampleOptions],
-) -> Planner:
-    library = {}
+def _item_scenarios(items: Sequence[str], phrases: bool) -> dict[str, Scenario]:
+    """Build a local and a remote one-step scenario for each item."""
+    library: dict[str, Scenario] = {}
 
     for item in items:
         for kind in ("local", "remote"):
@@ -109,6 +101,21 @@ def sample(
                 phrases=(f"open the {item}", f"open the {kind} {item}") if phrases else (),
             )
             library[name] = Scenario(name, (step,))
+
+    return library
+
+
+def sample(
+    judge: Reasoner,
+    *,
+    phrases: bool = True,
+    items: tuple[str, str] | tuple[str, str, str, str, str, str] | tuple[str, str, str, str] = (
+        "album",
+        "folder",
+    ),
+    **options: Unpack[SampleOptions],
+) -> Planner:
+    library = _item_scenarios(items, phrases)
 
     cfg = RankingConfig(use_meaning=False, min_keyword=0, judge_margin=0.2, **options)
 
@@ -142,6 +149,7 @@ def test_multiple_ties_make_one_call_in_order(
     assert ["remote-album/remote-album", "local-folder/local-folder"] == plan.path
     assert plan.batch_called and present(plan.trace)["judge_calls"] == 1
     (batch,) = judge.batches
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert batch.request == REQUEST
     assert ["open the album", "open the folder"] == [q.intent for q in batch.questions]
     assert [2, 2] == [len(q.candidates) for q in batch.questions]
@@ -222,6 +230,7 @@ def test_batch_never_approves_a_prefix_or_retries(phrases: bool, reply: object) 
     judge = Recorder(reply)
     tools = tools_for(sample(judge, phrases=phrases))
     result = tools.propose_plan(REQUEST, matching="batched")
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert not result["covered"] and result["batch_called"]
     assert ["GAP"] == [s["ref"] for s in records(result["steps"])]
     assert not result["bindings"]
@@ -239,19 +248,23 @@ def test_default_is_local_to_one_session_and_overrides_last_one_call() -> None:
     first, other = tools_for(p), tools_for(p)
     first.configure_auto_run(0)
     args = {"request": REQUEST}
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert not first.call("propose_plan", args)["covered"]
     assert {
         "default_matching": "batched"
     } == first.call("configure_matching", {"default_matching": "batched"})
     assert first.call("propose_plan", args)["covered"]
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert not other.call("propose_plan", args)["covered"]
     assert not first.call("propose_plan", {**args, "matching": "classic"})["covered"]
     assert first.call("propose_plan", args)["covered"]
     assert 2 == len(judge.batches)
     exact = {"request": "open the local album"}
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert not first.call("propose_plan", exact)["batch_called"]
     assert first.call("propose_plan", {**exact, "matching": "ai"})["batch_called"]
     assert "batched" == first.call("propose_plan", exact)["matching"]
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert 3 == len(judge.batches)
     assert "classic" == other.session.default_matching
     assert not driver(first).executed
@@ -309,12 +322,14 @@ def test_revision_keeps_accepted_steps_and_cannot_restore_rejected_steps_after_a
     tools.propose_plan(REQUEST, matching="batched")
     driver(tools).state = ObservedState(visible=frozenset({"elsewhere"}))
     result = tools.revise_plan([2], "Use the other folder", matching="ai")
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert result["revision_applied"] and result["batch_called"]
     assert [
         "local-album/local-album",
         "remote-folder/remote-folder",
     ] == [s["ref"] for s in records(result["steps"])]
     assert 2 == len(judge.batches)
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert "Use the other folder" == present(judge.batches[1].feedback).note
     assert "classic" == tools.session.default_matching
     assert not driver(tools).executed
@@ -340,6 +355,7 @@ def test_reconfigure_ranking_keeps_resolver_slots_and_batch_judge() -> None:
     tools = tools_for(p)
     tools.configure_matching("batched")
     tools.configure_ranking(["keyword"])
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert tools.session.planner.resolve_phrase is resolve
     assert tools.session.planner.batch_judge is judge
     assert {"body"} == tools.session.planner.text_slots
@@ -360,6 +376,7 @@ def test_preferred_surface_can_resolve_ties_and_change_after_a_detour(phrases: b
     assert ["remote"] == first["ui_preferences"]
     driver(tools).state = ObservedState(visible=frozenset({"elsewhere"}))
     revised = tools.revise_plan([], ui_preferences=["local"])
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert revised["revision_applied"] and revised["ui_preferences"] == ["local"]
     assert "local-album/local-album" == records(revised["steps"])[0]["ref"]
     assert [] == revised["rejected"]
@@ -397,6 +414,7 @@ def test_surface_preferences_do_not_bypass_record_checks_or_review(
     assert not revision["revision_applied"]
     assert not judge.batches
     good = tools.propose_plan(GET, matching=matching, ui_preferences=["standalone"])
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert good["requires_review"] and good["ui_preferences"] == ["standalone"]
     assert "review_version/open-latest" == records(good["steps"])[-1]["ref"]
     assert "shot" not in record(good["bindings"]) and len(judge.batches) == 1
@@ -486,6 +504,7 @@ def test_delegated_reference_uses_original_record_rules(
     chooser = Choice()
     session = Session(planner, PlanTracker(driver, library=planner.lib, stepwise=True), chooser)
     proposal = session.propose(text, matching="batched")
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert not proposal.plan.gaps
     assert ["open_shot/pick-shot", "review_version/open-latest"] == proposal.plan.path[-2:]
     assert not chooser.calls and not driver.executed
@@ -519,6 +538,7 @@ def test_selected_child_cannot_switch_to_a_literal_parent(
     verb: str,
 ) -> None:
     """Prevent a selected child record from silently changing its parent."""
+    # wanna-split: ignore[WS201]  # the act of the test, read beside its assert
     planner = frozen_planner(frozen, Recorder())
     state = initial({"screen": "screen-30"})
     text = f"Open any shot and {verb} its latest version of sh0040"
@@ -614,6 +634,7 @@ def test_reviewing_a_gap_can_ask_once_without_changing_default(
     driver(tools).state = initial({"screen": "screen-31"})
     assert not tools.propose_plan(GET)["covered"]
     revised = tools.revise_plan([1], matching="ai")
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert revised["revision_applied"] and revised["covered"]
     assert 1 == len(judge.batches)
     assert not tools.propose_plan(GET)["covered"]
@@ -629,6 +650,7 @@ def test_forced_review_preserves_quoted_text_and_refuses_a_bad_id(
     text = 'write a review note about "Light and shade, then framing"'
     plan = p.plan_request(text, state, matching="ai")
     assert "Light and shade, then framing" == plan.bindings["body"]
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert 1 == len(judge.batches[0].questions)
 
     for request in (

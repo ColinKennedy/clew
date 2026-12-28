@@ -4,6 +4,10 @@ from __future__ import annotations
 
 from collections.abc import Collection
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from clew.recording import Preview
 
 import pytest
 
@@ -76,6 +80,7 @@ def test_render_is_the_inverse_of_parse() -> None:
     assert vocab.render(Fact.of("weird", a="b")) is None
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_records_are_kept_raw_and_flag_noise() -> None:
     """Retain original recordings while flagging likely noise."""
     rows = _recorded().describe()
@@ -103,6 +108,7 @@ def test_window_is_rolling() -> None:
     assert ["b/y", "c/z"] == [r.target for r in recorder.records()]
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_draft_drops_noise_and_says_so() -> None:
     """Explain which noisy actions were omitted from the draft."""
     draft = _recorded().draft(name="Open a shot")
@@ -111,18 +117,26 @@ def test_draft_drops_noise_and_says_so() -> None:
     assert draft.start == S0.visible
 
 
-def test_repeated_target_collapses_to_one_step() -> None:
-    """Combine repeated actions on one target into one draft step."""
+def _record_repeated_filter() -> Recorder:
+    """Record two entries typed into the same filter."""
     recorder = Recorder()
     typed = [_state({"shot_list"}, {Fact.of("selected", shot=c)}) for c in "ab"]
     recorder.record("shot_list/filter", typed[0], value="a", before=_state({"shot_list"}))
     recorder.record("shot_list/filter", typed[1], value="ab")
-    draft = recorder.draft()
+
+    return recorder
+
+
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
+def test_repeated_target_collapses_to_one_step() -> None:
+    """Combine repeated actions on one target into one draft step."""
+    draft = _record_repeated_filter().draft()
     assert 1 == len(draft.steps)
     assert "ab" == draft.steps[0].value
     assert 1 == draft.dropped[0][0]
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_preview_is_loadable_and_writes_nothing(tmp_path: Path) -> None:
     """Produce a loadable preview without writing scenario files."""
     preview = _recorded().draft(name="Open a shot").preview()
@@ -132,6 +146,7 @@ def test_preview_is_loadable_and_writes_nothing(tmp_path: Path) -> None:
     assert [] == list(tmp_path.iterdir())
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_edit_and_drop_return_new_drafts() -> None:
     """Keep earlier drafts intact when editing or dropping a step."""
     draft = _recorded().draft(name="Open a shot")
@@ -157,12 +172,18 @@ def test_generalize_makes_slots_and_examples(tmp_path: Path) -> None:
     assert "<shot>" in feature.read_text(encoding="utf-8")
 
 
-def test_inexpressible_fact_is_reported_not_written() -> None:
-    """Report unrenderable facts before writing an incomplete scenario."""
+def _preview_unrenderable_fact() -> Preview:
+    """Preview a recording whose resulting fact has no Gherkin wording."""
     odd = _state({"a"}, {Fact.of("weird", a="b")})
     recorder = Recorder()
     recorder.record("a/x", odd, before=_state({"a"}))
-    preview = recorder.draft().preview()
+
+    return recorder.draft().preview()
+
+
+def test_inexpressible_fact_is_reported_not_written() -> None:
+    """Report unrenderable facts before writing an incomplete scenario."""
+    preview = _preview_unrenderable_fact()
     assert preview.ok
     assert ("weird(a=b)",) == preview.skipped_facts
 
@@ -178,6 +199,7 @@ def test_write_refuses_a_draft_with_problems(tmp_path: Path) -> None:
     assert [] == list(tmp_path.iterdir())
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_chatbot_report_after_host_forward_is_a_duplicate() -> None:
     """Deduplicate chatbot reports of actions already recorded by the host."""
     recorder = Recorder(observe=lambda: S1)
@@ -227,13 +249,20 @@ def test_scenarios_load_from_text_without_files() -> None:
         parse_scenario(feature.replace("is selected", "is glowing"), layout, name="open_shot")
 
 
-def test_typing_collapses_and_a_chosen_no_change_record_is_kept() -> None:
-    """Combine typing events while retaining explicitly selected unchanged records."""
+def _record_typed_filter() -> Recorder:
+    """Record a filter being typed without the screen changing."""
     recorder = Recorder()
     recorder.start(S0)
 
     for text in ("s", "sh", "sh00"):
         recorder.record(f"shot_list/filter[{text}]", S0, typing=True)
+
+    return recorder
+
+
+def test_typing_collapses_and_a_chosen_no_change_record_is_kept() -> None:
+    """Combine typing events while retaining explicitly selected unchanged records."""
+    recorder = _record_typed_filter()
 
     assert ["shot_list/filter[sh00]"] == [r["target"] for r in recorder.describe()]
     assert () == recorder.draft().steps  # automatic: changed nothing

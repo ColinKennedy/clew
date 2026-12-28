@@ -81,6 +81,19 @@ WRITE = r"(?:post|add|leave|write|make|put(?: in)?|record|enter|create|jot down)
 MESSAGE = r"(?:a |an |some |the )?(?:review )?(?:note|comment|feedback)"
 DEST = rf"(?:(?:on|for|to|in) {VERSION_REF})"
 
+_SPEAKERS = r"(?:people|others|(?:the )?reviewers|the team|they|folks)"
+_SPEECH = (
+    rf"(?:what (?:are {_SPEAKERS} saying|did {_SPEAKERS} (?:write|say|comment)|"
+    rf"have {_SPEAKERS} (?:written|said)|do {_SPEAKERS} think)|"
+    rf"{LOOK} what {_SPEAKERS} (?:wrote|said|think|are saying))"
+)
+_FRAME_KINDS = (
+    ("count", r"(?:frame count|number of frames)"),
+    ("range", rf"(?:{FRAME_NOUN}|{ENDPOINTS})"),
+    ("first", r"(?:first|start|starting) frame(?: number)?"),
+    ("last", r"(?:last|end|ending|final) frame(?: number)?"),
+)
+
 
 def _goal(step: str, text: str, *, body: str = "", answer: str = "") -> Goal:
     return Goal(step, 3, bool(re.search(rf"\b{RECENT}\b", text)), SHOT_CODE in text, body, answer)
@@ -104,14 +117,7 @@ def _read(text: str) -> Goal | None:
 
             return _goal(name, text)
 
-    speakers = r"(?:people|others|(?:the )?reviewers|the team|they|folks)"
-    speech = (
-        rf"(?:what (?:are {speakers} saying|did {speakers} (?:write|say|comment)|"
-        rf"have {speakers} (?:written|said)|do {speakers} think)|"
-        rf"{LOOK} what {speakers} (?:wrote|said|think|are saying))"
-    )
-
-    if re.fullmatch(rf"{speech} {QUALIFIER} {VERSION_REF}", text):
+    if re.fullmatch(rf"{_SPEECH} {QUALIFIER} {VERSION_REF}", text):
         return _goal(NOTES, text)
 
     if re.fullmatch(
@@ -215,18 +221,10 @@ def _frame(text: str) -> Goal | None:
     """Recognize a whole frame question before splitting an endpoint pair on 'and'."""
     owner = rf"(?:(?:for|on) {SHOT_REF},? )?"
     suffix = rf"(?: (?:of|on|for|in) {SHOT_REF})?"
-    first = r"(?:first|start|starting) frame(?: number)?"
-    last = r"(?:last|end|ending|final) frame(?: number)?"
-    kinds = (
-        ("count", r"(?:frame count|number of frames)"),
-        ("range", rf"(?:{FRAME_NOUN}|{ENDPOINTS})"),
-        ("first", first),
-        ("last", last),
-    )
     # A trailing "show it" is a presentation instruction, never a second arbitrary action.
     text = re.sub(rf"[?.!,] (?:{SHOW}|show (?:it|that)(?: to me)?)$", "", text)
 
-    for kind, noun in kinds:
+    for kind, noun in _FRAME_KINDS:
         if (
             re.fullmatch(rf"{owner}{READ} {ARTICLE}{noun}{suffix}", text)
             or re.fullmatch(rf"{owner}{READ} {SHOT_REF}'s {noun}", text)

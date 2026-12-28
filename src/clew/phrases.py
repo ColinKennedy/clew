@@ -279,17 +279,8 @@ class PhraseIndex:
 
         return candidates[0] if len(candidates) == 1 else None
 
-    def _find(self, tokens: list[str]) -> tuple[PhraseMatch, ...]:
-        if not tokens or not all(tokens):
-            return ()
-
-        text = " ".join(tokens)
-
-        if choices := self._choices.get(text.casefold()):
-            return tuple(
-                PhraseMatch(ref, text, phrase, {}, noun) for ref, (phrase, noun) in choices.items()
-            )
-
+    def _pattern_hits(self, tokens: list[str]) -> tuple[PhraseMatch, ...]:
+        """Return the matches of the patterns with the most literal words, then top priority."""
         best = (-1, -1)
         hits: dict[tuple[str, tuple[tuple[str, str], ...]], PhraseMatch] = {}
         literal = tuple(word.casefold() for word in tokens)
@@ -316,6 +307,19 @@ class PhraseIndex:
                 )
 
         return tuple(hits.values())
+
+    def _find(self, tokens: list[str]) -> tuple[PhraseMatch, ...]:
+        if not tokens or not all(tokens):
+            return ()
+
+        text = " ".join(tokens)
+
+        if choices := self._choices.get(text.casefold()):
+            return tuple(
+                PhraseMatch(ref, text, phrase, {}, noun) for ref, (phrase, noun) in choices.items()
+            )
+
+        return self._pattern_hits(tokens)
 
     def _one(self, tokens: list[str]) -> tuple[PhraseMatch, ...]:
         # Preserve a literal match, especially a user's free text, before stripping padding.
@@ -561,6 +565,25 @@ class PhraseIndex:
 
         return (choices[0],) if len(choices) == 1 else ()
 
+    # wanna-split: ignore[WS201] # the loop is the whole helper
+    def _selection_hits(self, subject: str, tokens: list[str]) -> tuple[PhraseMatch, ...]:
+        """Find selections of ``subject`` that the tokens refer to without naming a value."""
+        hits: dict[str, PhraseMatch] = {}
+
+        for variant in _references(tokens, subject):
+            for hit in self._one(variant):
+                target = self._steps[hit.ref]
+
+                if (
+                    not hit.values
+                    and not hit.choice
+                    and selection_only(target)
+                    and selection_kind(target.requires) == subject
+                ):
+                    hits.setdefault(hit.ref, replace(hit, text=" ".join(tokens)))
+
+        return tuple(hits.values())
+
     def _reference(self, previous: PhraseMatch, tokens: list[str]) -> tuple[PhraseMatch, ...]:
         if (
             isinstance(previous, Inspection) and previous.record
@@ -609,21 +632,7 @@ class PhraseIndex:
                     {**previous.values, subject: prefix + short}, literal=literal,
                 ),)
 
-        hits: dict[str, PhraseMatch] = {}
-
-        for variant in _references(tokens, subject):
-            for hit in self._one(variant):
-                target = self._steps[hit.ref]
-
-                if (
-                    not hit.values
-                    and not hit.choice
-                    and selection_only(target)
-                    and selection_kind(target.requires) == subject
-                ):
-                    hits.setdefault(hit.ref, replace(hit, text=" ".join(tokens)))
-
-        return tuple(hits.values())
+        return self._selection_hits(subject, tokens)
 
     def _second(self, tokens: list[str], rank: _RankSteps) -> tuple[PhraseMatch, ...]:
         """A high rank alone cannot authorize a step. Require one entire verified clause."""
@@ -920,21 +929,8 @@ def selected_ids(state: ObservedState, kind: str) -> set[str]:
     return {v for f in state.facts if f.name == "selected" for k, v in f.args if k == kind}
 
 
-def _record_names(step: Step, phrases: Sequence[str]) -> Iterator[tuple[str, str]]:
-    """Reuse a record name only after two independent pairs in this same step.
-
-    If the examples use both 'song' and 'track' after 'open the newest'
-    and 'open the latest', they can also do so after 'show the newest'.
-    Preserve the full prefix, including which record the user asked for.
-    """
-    if not selection_only(step):
-        return
-
-    noun = selection_kind(step.results_in or step.requires)
-
-    if not noun:
-        return
-
+def _record_frames(phrases: Sequence[str]) -> dict[str, set[str]]:
+    """Group the final words of record phrases by the wording that precedes them."""
     frames: dict[str, set[str]] = defaultdict(set)
 
     for phrase in phrases:
@@ -957,6 +953,26 @@ def _record_names(step: Step, phrases: Sequence[str]) -> Iterator[tuple[str, str
         ):
             frames[head].add(tail)
 
+    return frames
+
+
+def _record_names(step: Step, phrases: Sequence[str]) -> Iterator[tuple[str, str]]:
+    """Reuse a record name only after two independent pairs in this same step.
+
+    If the examples use both 'song' and 'track' after 'open the newest'
+    and 'open the latest', they can also do so after 'show the newest'.
+    Preserve the full prefix, including which record the user asked for.
+    """
+    if not selection_only(step):
+        return
+
+    noun = selection_kind(step.results_in or step.requires)
+
+    if not noun:
+        return
+
+    frames = _record_frames(phrases)
+
     for alias in {other for names in frames.values() for other in names if other != noun}:
         if sum({noun, alias} <= names for names in frames.values()) < 2:
             continue
@@ -967,16 +983,10 @@ def _record_names(step: Step, phrases: Sequence[str]) -> Iterator[tuple[str, str
                     yield f"{head} {target}", f"{head} {source}"
 
 
-def _fragments(
+def _record_contexts(
     steps: Mapping[StepKey, Step], owners: Mapping[str, set[StepKey]]
-) -> dict[StepKey, set[tuple[str, str]]]:
-    """Swap one way of naming a record, supported by two matching authored contexts.
-
-    "Read the notes on this version" and "... on the selected version" license
-    the same change in "any feedback on this version". Never exchange a current
-    selection for the most recent record. Do not derive further rules from guesses.
-    """
-    variants: dict[StepKey, set[tuple[str, str]]] = defaultdict(set)
+) -> dict[tuple[StepKey, str, str, str], set[str]]:
+    """Collect the ways each step names a record between the same surrounding words."""
     # The key includes the step, so evidence must come from one operation.
     contexts: dict[tuple[StepKey, str, str, str], set[str]] = defaultdict(set)
 
@@ -1015,6 +1025,13 @@ def _fragments(
                     before, after = " ".join(words[:start]), " ".join(words[i + 1 :])
                     contexts[key, group, before, after].add(f"{form} {noun}")
 
+    return contexts
+
+
+def _alternative_forms(
+    contexts: Mapping[tuple[StepKey, str, str, str], set[str]],
+) -> tuple[dict[tuple[StepKey, str], set[str]], dict[tuple[str, str], set[str]]]:
+    """Pair forms seen in one context, per step and per group across steps."""
     same: dict[tuple[StepKey, str], set[str]] = defaultdict(set)
     shared: dict[tuple[str, str], set[str]] = defaultdict(set)
 
@@ -1022,6 +1039,22 @@ def _fragments(
         for source in forms_seen:
             same[key, source].update(forms_seen - {source})
             shared[group, source].update(forms_seen - {source})
+
+    return same, shared
+
+
+def _fragments(
+    steps: Mapping[StepKey, Step], owners: Mapping[str, set[StepKey]]
+) -> dict[StepKey, set[tuple[str, str]]]:
+    """Swap one way of naming a record, supported by two matching authored contexts.
+
+    "Read the notes on this version" and "... on the selected version" license
+    the same change in "any feedback on this version". Never exchange a current
+    selection for the most recent record. Do not derive further rules from guesses.
+    """
+    variants: dict[StepKey, set[tuple[str, str]]] = defaultdict(set)
+    contexts = _record_contexts(steps, owners)
+    same, shared = _alternative_forms(contexts)
 
     for (key, group, before, after), originals in contexts.items():
         for source in originals:

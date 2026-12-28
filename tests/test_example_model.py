@@ -75,6 +75,7 @@ def outcome(request: str, model: Embedder | None, **settings: object) -> tuple[l
     return [ref.removeprefix("shots/") for ref in plan.path], plan.requires_review
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_a_model_suggests_a_step_that_letters_miss() -> None:
     """Let semantic matching suggest an action missed by character similarity."""
     assert ["GAP"] == outcome("통과시켜줘", None)[0]
@@ -83,6 +84,7 @@ def test_a_model_suggests_a_step_that_letters_miss() -> None:
     assert ["GAP"] == outcome("통과시켜줘", StandIn(), example_model_ask_lead=0.95)[0]
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_a_request_runs_when_both_agree_and_one_is_sure() -> None:
     """Run a shared candidate when at least one matcher is confident."""
     request = "이 샷 바로 승인해줘"
@@ -161,6 +163,7 @@ def scenarios(tmp_path: Path) -> Path:
     return folder
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_index_command_saves_the_vectors(
     scenarios: Path,
     tmp_path: Path,

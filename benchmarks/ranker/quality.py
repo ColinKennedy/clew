@@ -34,12 +34,18 @@ class Result(TypedDict):
     inputs: int
 
 
-def main() -> None:
+def _parse_args() -> argparse.Namespace:
+    """Read the command line."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("host", type=Path)
     parser.add_argument("artifact", type=Path)
     parser.add_argument("output", type=Path)
-    args = parser.parse_args()
+
+    return parser.parse_args()
+
+
+def main() -> None:
+    args = _parse_args()
     os.environ["HF_HUB_OFFLINE"] = "1"
     cases, library, index = inputs(args.host / "scenarios", args.artifact)
     requests = load_cases(args.host / "checks/requests.feature")

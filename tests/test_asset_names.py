@@ -92,6 +92,7 @@ def make_session(phrases: bool, defaults: bool = True, verify: bool = True) -> S
     )
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 @pytest.mark.parametrize("phrases", [False, True])
 @pytest.mark.parametrize(("text", "value"), [*NAMES.items(), *ORDINARY.items()])
 def test_selected_asset(phrases: bool, text: str, value: str) -> None:
@@ -111,6 +112,7 @@ def test_no_automatic_asset(phrases: bool, text: str) -> None:
     assert proposal.plan.gaps or "asset" in proposal.unbound
 
 
+# wanna-split: ignore[WS201, WS204]  # short setup and the checks it feeds.
 @pytest.mark.parametrize(
     ("text", "name"),
     [
@@ -131,6 +133,7 @@ def test_ranked_target_reaches_driver(text: str, name: str) -> None:
     assert Fact.of("selected", asset=name) in driver.observe().facts
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 @pytest.mark.parametrize(
     "text",
     [

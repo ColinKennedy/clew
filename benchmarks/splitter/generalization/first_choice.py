@@ -140,7 +140,37 @@ def coverage(archive: Path) -> None:
         print("Cutoff", cutoff, counts)
 
 
-def main() -> None:
+def _write_comparisons(args: argparse.Namespace) -> list[Comparison]:
+    """Write each paired comparison as it finishes and return them all."""
+    with args.output.open("x", encoding="utf-8") as out:
+        rows = []
+
+        for row in compare(read(args.pairs)):
+            print(json.dumps(row), file=out, flush=True)
+            rows.append(row)
+
+    return rows
+
+
+def _check_display_choices(args: argparse.Namespace) -> None:
+    """Rerun the display rows with the first choice and count the changed results."""
+    judge = First()
+    # wanna-split: ignore[WS201] # the helper is already just this comparison
+    changes = 0
+
+    for actual, original in zip(
+        display_rows(args.massive, judge=judge), read(args.display), strict=True
+    ):
+        if actual["case"] != original["case"]:
+            raise ValueError(f"Display rows are out of order at case {actual['case']!r}.")
+
+        changes += actual != original
+
+    print("Display choices", Counter(judge.sizes), "changed results", changes)
+
+
+def _parse_args() -> argparse.Namespace:
+    """Read the command line and check that the options fit together."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pairs", type=Path, help="One complete paired run, without repeats")
     parser.add_argument("output", type=Path)
@@ -155,12 +185,13 @@ def main() -> None:
     if args.coverage and not args.massive:
         parser.error("--coverage requires --massive and --display")
 
-    with args.output.open("x", encoding="utf-8") as out:
-        rows = []
+    return args
 
-        for row in compare(read(args.pairs)):
-            print(json.dumps(row), file=out, flush=True)
-            rows.append(row)
+
+def main() -> None:
+    args = _parse_args()
+
+    rows = _write_comparisons(args)
 
     print("Number of choices per question", Counter(r["choices"] for r in rows))
     print("Changed results", [r["case"] for r in rows if r["differences"]])
@@ -168,18 +199,7 @@ def main() -> None:
     print("First choice", timing(rows))
 
     if args.massive:
-        judge = First()
-        changes = 0
-
-        for actual, original in zip(
-            display_rows(args.massive, judge=judge), read(args.display), strict=True
-        ):
-            if actual["case"] != original["case"]:
-                raise ValueError(f"Display rows are out of order at case {actual['case']!r}.")
-
-            changes += actual != original
-
-        print("Display choices", Counter(judge.sizes), "changed results", changes)
+        _check_display_choices(args)
 
         if args.coverage:
             coverage(args.massive)

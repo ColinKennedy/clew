@@ -696,35 +696,31 @@ def _parse_layout(path: Path, out: _Collector, text: str | None = None) -> _Layo
     return layout
 
 
-def _canonicalize(layout: _Layout, path: Path, out: _Collector) -> None:
-    """Check ``widgets:`` aliases, then turn every widget written in the sidecar into its short id.
+def _alias_problem(alias: str, written: str) -> str | None:
+    """Say why a ``widgets:`` alias cannot be used, or ``None`` if it can."""
+    problem = None
 
-    A scheme-qualified widget (``qml:...``, ``foo.Fizz``) or an alias for one becomes its short
-    id, and the source it names is kept in ``layout.refs`` for ``clew lint`` to verify.
-    """
-    for alias, (written, line) in list(layout.widgets.items()):
-        problem = None
-
-        if not re.fullmatch(r"\w+", alias):
-            problem = f"widget alias {alias!r} must be letters, digits and underscores"
+    if not re.fullmatch(r"\w+", alias):
+        problem = f"widget alias {alias!r} must be letters, digits and underscores"
+    else:
+        try:
+            ref = parse_reference(written)
+        except ValueError as exc:
+            problem = str(exc)
         else:
-            try:
-                ref = parse_reference(written)
-            except ValueError as exc:
-                problem = str(exc)
-            else:
-                if ref.source is None:
-                    problem = (
-                        f"widget alias {alias!r}: {written!r} is neither a 'scheme:location' "
-                        f"nor a dotted Python class path"
-                    )
-                elif ref.element is not None:
-                    problem = f"widget alias {alias!r} must name a widget, not an element"
+            if ref.source is None:
+                problem = (
+                    f"widget alias {alias!r}: {written!r} is neither a 'scheme:location' "
+                    f"nor a dotted Python class path"
+                )
+            elif ref.element is not None:
+                problem = f"widget alias {alias!r} must name a widget, not an element"
 
-        if problem:
-            out.error(path, line, problem)
-            del layout.widgets[alias]
+    return problem
 
+
+def _shorten_widgets(layout: _Layout) -> None:
+    """Swap every widget in the sidecar for its short id and record the sources."""
     aliases = layout.widgets
 
     def resolve(text: str, line: int) -> str:
@@ -749,6 +745,22 @@ def _canonicalize(layout: _Layout, path: Path, out: _Collector) -> None:
             )
             for change, line in step.changes
         ]
+
+
+def _canonicalize(layout: _Layout, path: Path, out: _Collector) -> None:
+    """Check ``widgets:`` aliases, then turn every widget written in the sidecar into its short id.
+
+    A scheme-qualified widget (``qml:...``, ``foo.Fizz``) or an alias for one becomes its short
+    id, and the source it names is kept in ``layout.refs`` for ``clew lint`` to verify.
+    """
+    for alias, (written, line) in list(layout.widgets.items()):
+        problem = _alias_problem(alias, written)
+
+        if problem:
+            out.error(path, line, problem)
+            del layout.widgets[alias]
+
+    _shorten_widgets(layout)
 
 
 def _widget_id(text: str, aliases: dict[str, tuple[str, int]]) -> tuple[str, str | None]:
@@ -888,13 +900,10 @@ def parse_scenario(
     return result.scenario
 
 
-def parse_library(
-    texts: Mapping[str, tuple[str, str]], *, vocabulary: Vocabulary | None = None
-) -> dict[str, Scenario]:
-    """Load many scenarios from ``{key: (feature_text, layout_text)}`` (a backend, a database...).
-
-    Keys are used as the scenario keys. Raises ``ScenarioError`` listing every problem.
-    """
+def _check_library(
+    texts: Mapping[str, tuple[str, str]], vocabulary: Vocabulary | None
+) -> tuple[list[Diagnostic], dict[str, Scenario]]:
+    """Check every scenario, keeping all problems and each scenario that loaded."""
     library: dict[str, Scenario] = {}
     diagnostics: list[Diagnostic] = []
 
@@ -906,6 +915,18 @@ def parse_library(
 
         if result.scenario is not None:
             library[key] = result.scenario
+
+    return diagnostics, library
+
+
+def parse_library(
+    texts: Mapping[str, tuple[str, str]], *, vocabulary: Vocabulary | None = None
+) -> dict[str, Scenario]:
+    """Load many scenarios from ``{key: (feature_text, layout_text)}`` (a backend, a database...).
+
+    Keys are used as the scenario keys. Raises ``ScenarioError`` listing every problem.
+    """
+    diagnostics, library = _check_library(texts, vocabulary)
 
     if diagnostics:
         raise ScenarioError(diagnostics)
@@ -1222,6 +1243,7 @@ def load_scenario(
     vocabulary: Vocabulary | None = None,
 ) -> Scenario:
     """Load one scenario (feature + sidecar). Raises ``ScenarioError`` listing all problems."""
+    # wanna-split: ignore[WS201] # the whole body; a helper would only rename it
     result = check_scenario(feature_path, layout_path, vocabulary=vocabulary)
 
     if result.scenario is None:

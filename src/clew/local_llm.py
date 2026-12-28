@@ -251,16 +251,19 @@ class LocalLLM:
 
     def judge_batch(self, batch: JudgeBatch) -> list[int]:
         """One response for every decision. Never retry or fill in a missing answer."""
+        return cast(list[int], self._ask_batch_indexes(batch) or [])
+
+    def _ask_batch_indexes(self, batch: JudgeBatch) -> list[object] | None:
+        """Ask once for exactly one integer per question."""
         count = len(batch.questions)
         schema = {
             "type": "array", "items": {"type": "integer", "minimum": -1},
             "minItems": count, "maxItems": count,
         }
-        values = self._ask(
+
+        return self._ask(
             "judge", "Judge UI choices. Answer in JSON.", batch.prompt(), schema, int, once=True
         )
-
-        return cast(list[int], values or [])
 
     def judge_guided(
         self, intent: str, candidates: Sequence[Sequence[Step]], feedback: Feedback

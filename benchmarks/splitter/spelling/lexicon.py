@@ -129,8 +129,8 @@ def _base(word: str) -> str:
     return _third_person(word)
 
 
-def library_roles(directory: Path | str) -> tuple[set[str], set[str]]:
-    """(action verbs, other words) used by the steps of the scenario library."""
+def _step_words(directory: Path | str) -> tuple[set[str], set[str]]:
+    """Collect the leading verbs and all other words of every step."""
     verbs: set[str] = set()
     nouns: set[str] = set()
 
@@ -154,6 +154,13 @@ def library_roles(directory: Path | str) -> tuple[set[str], set[str]]:
                     nouns.update(words[3:])
                 else:
                     nouns.update(words)
+
+    return verbs, nouns
+
+
+def library_roles(directory: Path | str) -> tuple[set[str], set[str]]:
+    """(action verbs, other words) used by the steps of the scenario library."""
+    verbs, nouns = _step_words(directory)
 
     return verbs, nouns - verbs
 

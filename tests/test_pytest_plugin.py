@@ -19,6 +19,7 @@ def test_discovery_expands_each_row_and_matrix() -> None:
     assert 18 == len(attempts)
     assert [a.guidance for a in attempts[:6]] == list(Guidance)
     assert "review_version-example-1-action-explanation-run-1" == attempts[-1].id
+    # wanna-split: ignore[WS201]  # the matrix and its asserts are the test
     cells = conditions(
         {"prompts": {"first": "Hello", "second": "Start"}},
         RankingConfig(),

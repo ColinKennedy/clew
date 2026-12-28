@@ -104,6 +104,7 @@ def test_repeat_after_detour_restoration_and_rejection(stepwise: bool) -> None:
     state = restore(state)
     assert present(present(state.steps[0].planned.step).action_target).source == TARGET.source
     tracker.jump(state, 0)
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert present(state.question).kind == QuestionKind.CONFIRM_REPEAT
     assert "Already submitted sh10." == present(state.question).text
     assert "Submit another" == state.confirm_label
@@ -127,6 +128,7 @@ def test_repeat_after_detour_restoration_and_rejection(stepwise: bool) -> None:
     assert 1 == len(driver.executed)
     current = state.question_id
     tracker.answer(state, True, question_id=current)
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert 2 == len(driver.executed)
     assert driver.executed[0].attempt_id != driver.executed[1].attempt_id
     assert state.issue is None
@@ -191,6 +193,7 @@ def test_failed_attempt_survives_status_rechecks_without_redispatch(fault: str) 
         assert "outcome_unknown" == present(state.issue)["code"]
 
     tracker.recheck(state)
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert present(state.question).kind == QuestionKind.CONFIRM_RETRY
     assert state.confirm_label is None
     assert present(state.question).confirm_tip is None
@@ -293,6 +296,7 @@ def test_revision_preserves_uncertainty_without_copying_question() -> None:
     revised = tracker.start(plan(SUBMIT))
     revised.carry_attempts(original, {})
     tracker.tick(revised)
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert revised.question_id and revised.question_id != original.question_id
     assert "outcome_unknown" == record(revised.issue)["code"]
     assert 1 == len(driver.executed)

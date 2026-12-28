@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import math
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, replace
 from itertools import product
@@ -77,6 +77,16 @@ def _numbers(value: object, allowed: set[str]) -> dict[str, float]:
     return result
 
 
+def _prompt_text(prompts: Mapping[str, object], name: str) -> str:
+    """Return the named prompt, refusing anything but text."""
+    text = prompts[name]
+
+    if not isinstance(text, str):
+        raise ValueError(f"prompt {name} must be text")
+
+    return text
+
+
 def conditions(
     spec: Mapping[str, object],
     base: RankingConfig,
@@ -99,10 +109,7 @@ def conditions(
     result: list[Condition] = []
 
     for (agent, model), p, w, t, mode in product(models, prompts, weights, thresholds, modes):
-        text = prompts[p]
-
-        if not isinstance(text, str):
-            raise ValueError(f"prompt {p} must be text")
+        text = _prompt_text(prompts, p)
 
         params = base.to_dict()
         changes = _numbers(weights[w], {*base.categories, "judge"})
@@ -167,12 +174,7 @@ def run_matrix(
     )
     started = perf_counter()
 
-    if jobs == 1:
-        rows = [_run_attempt(*args) for args in attempts]
-    else:
-        with ProcessPoolExecutor(max_workers=jobs) as pool:
-            futures = [pool.submit(_run_attempt, *args) for args in attempts]
-            rows = [future.result() for future in futures]
+    rows = _run_attempts(attempts, jobs)
 
     manifest["batch_wall_s"] = perf_counter() - started
     write_json(output / "matrix-plan.json", manifest)
@@ -200,6 +202,19 @@ def write_matrix_html(
         template = Path(__file__).with_name("matrix.html").read_text(encoding="utf-8")
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(template.replace("__MATRIX_DATA__", payload), encoding="utf-8")
+
+
+def _run_attempts(
+    attempts: Iterable[tuple[Case, Planner, Condition, Agent, int, float]], jobs: int
+) -> list[Result]:
+    """Run the attempts in order, or in worker processes when ``jobs`` is above one."""
+    if jobs == 1:
+        return [_run_attempt(*args) for args in attempts]
+
+    with ProcessPoolExecutor(max_workers=jobs) as pool:
+        futures = [pool.submit(_run_attempt, *args) for args in attempts]
+
+        return [future.result() for future in futures]
 
 
 def _run_attempt(

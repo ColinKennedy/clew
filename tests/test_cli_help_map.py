@@ -33,9 +33,10 @@ def test_root_help_map_lists_all_commands(capsys: pytest.CaptureFixture[str]) ->
     ] == [line.split()[1] for line in children if line.startswith("        ")]
 
 
-def test_help_map_shows_only_the_selected_subtree(capsys: pytest.CaptureFixture[str]) -> None:
-    """Restrict nested help to the selected command tree."""
+def _nested_command_parser() -> argparse.ArgumentParser:
+    """Build a parser with a grouped child command beside an unrelated sibling."""
     parser = argparse.ArgumentParser(prog="clew", add_help=False)
+    # wanna-split: ignore[WS201]  # this helper is already one setup step
     commands = parser.add_subparsers()
     group = commands.add_parser("group", help="group commands", add_help=False)
     commands.add_parser("sibling", add_help=False)
@@ -43,6 +44,13 @@ def test_help_map_shows_only_the_selected_subtree(capsys: pytest.CaptureFixture[
     child = children.add_parser("child", help="a child command", add_help=False)
     child.add_argument("path")
     _add_help_options(parser)
+
+    return parser
+
+
+def test_help_map_shows_only_the_selected_subtree(capsys: pytest.CaptureFixture[str]) -> None:
+    """Restrict nested help to the selected command tree."""
+    parser = _nested_command_parser()
 
     with pytest.raises(SystemExit) as exc:
         parser.parse_args(["group", "--help-map"])

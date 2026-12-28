@@ -244,21 +244,7 @@ class CommandIndex(PhraseIndex):
     ) -> dict[tuple[str, str], dict[str, PhraseMatch]]:
         """Cache only authored data across planners. Hosts receive fresh matches."""
         index: dict[tuple[str, str], dict[str, PhraseMatch]] = defaultdict(dict)
-        qualifiers: Counter[tuple[str, str]] = Counter()
-
-        for _, step in catalog:
-            if not _read_only(step) or not (owner := _single_owner(step)):
-                continue
-
-            for source in set(step.phrases):
-                words = _normal(source).split()
-
-                for i, word in enumerate(words[:-1]):
-                    if (
-                        words[i + 1] == owner and word.isalpha()
-                        and word not in _PROTECTED and word not in _READ
-                    ):
-                        qualifiers[owner, word] += 1
+        qualifiers = _qualifiers(catalog)
 
         for ref, step in catalog:
             read = _read_only(step) and not step.results_in
@@ -355,26 +341,44 @@ class CommandIndex(PhraseIndex):
 
         return tuple(replace(hit, text=text, values={}) for hit in candidates.values())
 
+    def _selects_named_record(self, hit: PhraseMatch) -> bool:
+        """Whether the hit only selects one record that the command itself names."""
+        step = self._steps[hit.ref]
+        kind = selection_kind(step.results_in)
+
+        return bool(
+            kind and step.action_target and not step.user_input and kind not in self._free
+            and step.results_in == {Fact.of("selected", **{kind: f"<{kind}>"})}
+            and kind in hit.values and kind in hit.phrase.split()
+        )
+
+    # wanna-split: ignore[WS201] # the loop is the whole method; a helper would only rename it
     def _navigate(self, text: str, tail: list[str]) -> tuple[PhraseMatch, ...]:
         """Preserve the whole object of a named navigation command."""
         hits: dict[tuple[str, tuple[tuple[str, str], ...]], PhraseMatch] = {}
 
         for head in ("open", "select"):
             for hit in self._find([head, *tail]):
-                step = self._steps[hit.ref]
-                kind = selection_kind(step.results_in)
-
-                if (
-                    not kind or not step.action_target or step.user_input or kind in self._free
-                    or step.results_in != {Fact.of("selected", **{kind: f"<{kind}>"})}
-                    or kind not in hit.values or kind not in hit.phrase.split()
-                ):
+                if not self._selects_named_record(hit):
                     continue
 
                 key = hit.ref, tuple(sorted(hit.values.items()))
                 hits.setdefault(key, replace(hit, text=text))
 
         return tuple(hits.values())
+
+    def _repeated_id_choices(self, tokens: list[str]) -> list[PhraseMatch]:
+        """Select by the final ID token, reading the command without its repeated noun."""
+        owner = tokens[1].casefold()
+        choices = [
+            hit for hit in self._find([*tokens[:2], tokens[-1]])
+            if hit.values == {owner: tokens[-1]}
+            and self._steps[hit.ref].results_in == {
+                Fact.of("selected", **{owner: f"<{owner}>"})
+            }
+        ]
+
+        return choices
 
     def _second(self, tokens: list[str], rank: _RankSteps) -> tuple[PhraseMatch, ...]:
         if hits := super()._second(tokens, rank):
@@ -393,14 +397,7 @@ class CommandIndex(PhraseIndex):
         ):
             # Require the complete selection command, a repeated noun and
             # the original final ID. The host checks that exact ID as usual.
-            owner = tokens[1].casefold()
-            choices = [
-                hit for hit in self._find([*tokens[:2], tokens[-1]])
-                if hit.values == {owner: tokens[-1]}
-                and self._steps[hit.ref].results_in == {
-                    Fact.of("selected", **{owner: f"<{owner}>"})
-                }
-            ]
+            choices = self._repeated_id_choices(tokens)
 
             if choices and (len(choices) > 1 or choices[0].ref in rank(query)):
                 return tuple(replace(hit, text=text) for hit in choices)
@@ -616,6 +613,27 @@ class CommandIndex(PhraseIndex):
         )
 
 
+def _qualifiers(catalog: tuple[tuple[str, Step], ...]) -> Counter[tuple[str, str]]:
+    """Count the words that authored read phrases put before their record kind."""
+    qualifiers: Counter[tuple[str, str]] = Counter()
+
+    for _, step in catalog:
+        if not _read_only(step) or not (owner := _single_owner(step)):
+            continue
+
+        for source in set(step.phrases):
+            words = _normal(source).split()
+
+            for i, word in enumerate(words[:-1]):
+                if (
+                    words[i + 1] == owner and word.isalpha()
+                    and word not in _PROTECTED and word not in _READ
+                ):
+                    qualifiers[owner, word] += 1
+
+    return qualifiers
+
+
 def _echo(word: str, known: str) -> bool:
     """Check a repeated descriptor or the article next to a complete owner.
 
@@ -704,8 +722,10 @@ def _sets_value(phrase: str, label: str, kind: str, record: str, field: str) -> 
     }
 
 
-def _names(steps: Iterator[Step]) -> dict[tuple[str, str], frozenset[str]]:
-    """A label belongs to a fixed record only when two selection examples agree."""
+def _selection_examples(
+    steps: Iterator[Step],
+) -> tuple[dict[tuple[str, str], set[str]], dict[tuple[str, str], set[str]]]:
+    """Collect the records and verbs that selection examples give each (kind, label)."""
     labels: dict[tuple[str, str], set[str]] = defaultdict(set)
     verbs: dict[tuple[str, str], set[str]] = defaultdict(set)
 
@@ -729,11 +749,27 @@ def _names(steps: Iterator[Step]) -> dict[tuple[str, str], frozenset[str]]:
                 labels[kind, words[2]].add(record)
                 verbs[kind, words[2]].add(words[0])
 
+    return labels, verbs
+
+
+def _agreed_names(
+    labels: dict[tuple[str, str], set[str]], verbs: dict[tuple[str, str], set[str]]
+) -> dict[tuple[str, str], set[str]]:
+    """Keep the labels that name one record and appear with two or more verbs."""
     by_record: dict[tuple[str, str], set[str]] = defaultdict(set)
 
     for (kind, name), records in labels.items():
         if len(records) == 1 and len(verbs[kind, name]) >= 2:
             by_record[kind, next(iter(records))].add(name)
+
+    return by_record
+
+
+def _names(steps: Iterator[Step]) -> dict[tuple[str, str], frozenset[str]]:
+    """A label belongs to a fixed record only when two selection examples agree."""
+    labels, verbs = _selection_examples(steps)
+
+    by_record = _agreed_names(labels, verbs)
 
     return {k: frozenset(v) for k, v in by_record.items()}
 

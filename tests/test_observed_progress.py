@@ -93,6 +93,7 @@ def test_manual_progress_in_every_order(
 
         for read in (tools.plan_status, tools.show_plan):
             status = read()
+            # wanna-split: ignore[WS204]  # the assertions are the test
             assert status["current_step"] == (min(remaining) + 1 if remaining else None)
             assert status["status"] == ("active" if remaining else "done")
             assert [s["progress"] for s in records(status["steps"])] == [
@@ -256,6 +257,7 @@ def test_layout_requires_all_changes_and_no_inference_from_later_steps(
     driver.user(show=["notes", "tasks"], collapse=["tasks"], add=[NOTES])
     assert [2] == [e.step for e in tools.external_update()]
     driver.user(expand=["tasks"])
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert [1] == [e.step for e in tools.external_update()]
     assert 1 == tools.plan_status()["current_step"]
     assert not driver.executed
@@ -304,6 +306,7 @@ def test_no_receipt_no_completion_even_when_all_results_match(
     assert [] == tools.external_update()
     tools.session.state = TrackerState.from_dict(present(tools.session.state).to_dict())
     driver.user(add=[SHOT])
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert [0] == [event.step for event in tools.external_update()]
     assert [] == tools.external_update()
     assert 2 == tools.plan_status()["current_step"]
@@ -325,6 +328,7 @@ def test_protected_submission_blocks_only_its_dependency_chain(
         )
     )
     driver.user(add=[submitted, READY, NOTES, SHOT])
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert [3] == [e.step for e in tools.external_update()]
     assert [] == tools.external_update()
     assert not driver.executed
@@ -341,6 +345,7 @@ def test_review_and_delegated_choice_protect_the_route(host: tuple[PlanTools, Fa
     choice = PhraseMatch("review/select", "any shot", "any shot", {}, choice="shot")
     first, later = plan.steps
     tools.session.start_plan(replace(plan, steps=(replace(first, pending=choice), later)))
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert [] == tools.external_update()
     assert 1 == tools.plan_status()["current_step"]
     assert not driver.executed
@@ -369,6 +374,7 @@ def test_failed_observation_does_not_verify_or_retry(
         raise DriverError("offline")
 
     monkeypatch.setattr(driver, "observe", unavailable)
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert [EventKind.ERROR] == [e.kind for e in tools.external_update()]
     assert [] == tools.external_update()
     assert 1 == tools.plan_status()["current_step"]
@@ -421,6 +427,7 @@ def test_wait_offers_resume_and_does_not_answer_itself(host: tuple[PlanTools, Fa
     assert [1] == [e.step for e in tools.external_update()]
     assert present(tools.session.state).status is PlanStatus.WAITING
     driver.user(add=[READY])
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert [EventKind.RESUME_OFFERED] == [e.kind for e in tools.external_update()]
     assert [] == tools.external_update()
     assert present(tools.session.state).status is PlanStatus.OFFERED
@@ -439,6 +446,7 @@ def test_result_arriving_before_a_wait_starts_can_be_verified(
         )
     )
     driver.user(add=[READY])
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert [1] == [e.step for e in tools.external_update()]
     assert 1 == tools.plan_status()["current_step"]
     assert not driver.executed
@@ -464,6 +472,7 @@ def test_automatic_continuation_only_runs_after_an_active_wait(
 
     driver.user(add=[READY])
     tools.external_update()
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert tools.plan_status()["status"] == ("offered" if pause else "done")
     assert [s.id for s in driver.executed] == ([] if pause else ["save"])
     assert [] == tools.external_update()

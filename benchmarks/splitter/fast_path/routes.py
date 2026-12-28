@@ -82,7 +82,11 @@ def index(lib: Library, count: int, outcomes: int) -> dict[str, dict[str, int]]:
     def add(phrase: str, step: str, weight: int) -> None:
         entries.setdefault(normalize(phrase), {})[step] = weight
 
-    for step_name, phrase in BASE.items():
+    # wanna-split: ignore[WS208]  # two lines that fill the table through the local `add`
+    for (
+        step_name,
+        phrase,
+    ) in BASE.items():
         add(phrase, step_name, 3)
 
     if outcomes:
@@ -140,32 +144,10 @@ def split(request: str) -> list[tuple[str, str]]:
     return [(p, quotes[0] if quotes else "") for p in parts]
 
 
-def match(
-    part: str, quote: str, entries: dict[str, dict[str, int]], *, strict_notes: bool = False
-) -> list[Goal]:
-    body = ""
-
-    if re.search(r"\b(?:actually|instead|cancel|never mind|except|but|every|all)\b", part, re.I):
-        return []
-
-    if part.endswith("<body>"):
-        body = quote
-    elif (
-        m := re.search(r" (?:about|on) ((?:the )?[\w-]+(?: [\w-]+){0,3})$", part, re.I)
-    ) and re.search(r"\b(note|comment|feedback)\b", part, re.I):
-        if strict_notes and m[0].lower().startswith(" on "):
-            # "On this version" can specify a destination without providing a body.
-            return []
-
-        body = m[1]
-        part = part[: m.start()] + " <body>"
-
-    if "<body>" in part and (
-        not body.strip() or any(c in body for c in "[]<>") or body.strip() != body
-    ):
-        return []
-
+def _goals_for(body: str, entries: dict[str, dict[str, int]], part: str) -> list[Goal]:
+    """Look the clause up in `entries`, ignoring the demo shot where it adds nothing."""
     phrase = normalize(part)
+    # wanna-split: ignore[WS201]  # the helper is already this lookup
     specific = "sh0040" in phrase
     latest = "latest" in phrase
 
@@ -201,6 +183,34 @@ def match(
         goals.append(Goal(name, weight, latest, specific, body))
 
     return goals
+
+
+def match(
+    part: str, quote: str, entries: dict[str, dict[str, int]], *, strict_notes: bool = False
+) -> list[Goal]:
+    body = ""
+
+    if re.search(r"\b(?:actually|instead|cancel|never mind|except|but|every|all)\b", part, re.I):
+        return []
+
+    if part.endswith("<body>"):
+        body = quote
+    elif (
+        m := re.search(r" (?:about|on) ((?:the )?[\w-]+(?: [\w-]+){0,3})$", part, re.I)
+    ) and re.search(r"\b(note|comment|feedback)\b", part, re.I):
+        if strict_notes and m[0].lower().startswith(" on "):
+            # "On this version" can specify a destination without providing a body.
+            return []
+
+        body = m[1]
+        part = part[: m.start()] + " <body>"
+
+    if "<body>" in part and (
+        not body.strip() or any(c in body for c in "[]<>") or body.strip() != body
+    ):
+        return []
+
+    return _goals_for(body, entries, part)
 
 
 def latest_id(data: LatestSource, shot: str | None) -> str | None:

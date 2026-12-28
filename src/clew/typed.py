@@ -86,6 +86,22 @@ def _outside_messages(text: str, kind: str) -> str:
     return _QUOTED.sub(replacement, text)
 
 
+# wanna-split: ignore[WS201] # this is already the helper for one text
+def _names_in(text: str, form: str | None, kind: str) -> list[str]:
+    """Find the names shaped like ``form``, or else capital codes written next to ``kind``."""
+    text = _outside_messages(text, kind)
+
+    if form is not None:  # colint: ignore[API-006] - "" is not None
+        found = [n for n in _NAME.findall(text) if _form(n) == form]
+    else:
+        word = re.escape(kind)
+        code = r"([A-Z]{2,})\b"
+        near = rf"\b{word}\s+{code}|\b{code}\s+{word}\b|\bfrom\s+{code}"
+        found = [a or b or c for a, b, c in re.findall(near, text)]
+
+    return found
+
+
 def typed_names(intents: Sequence[str], sample: str, kind: str) -> tuple[str, ...]:
     """The names like ``sample`` in the latest of ``intents`` that has one.
 
@@ -98,15 +114,7 @@ def typed_names(intents: Sequence[str], sample: str, kind: str) -> tuple[str, ..
         return ()
 
     for text in reversed(intents):
-        text = _outside_messages(text, kind)
-
-        if form is not None:
-            found = [n for n in _NAME.findall(text) if _form(n) == form]
-        else:
-            word = re.escape(kind)
-            code = r"([A-Z]{2,})\b"
-            near = rf"\b{word}\s+{code}|\b{code}\s+{word}\b|\bfrom\s+{code}"
-            found = [a or b or c for a, b, c in re.findall(near, text)]
+        found = _names_in(text, form, kind)
 
         if found:
             return tuple(dict.fromkeys(found))

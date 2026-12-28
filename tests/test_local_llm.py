@@ -26,6 +26,7 @@ class ScriptedBackend:
         self, system: str, user: str, schema: Mapping[str, object], max_tokens: int
     ) -> str:
         self.calls.append((system, user, schema))
+        # wanna-split: ignore[WS201,WS202]  # a helper would only wrap the fake reply
         reply = self.replies.pop(0)
 
         if isinstance(reply, Exception):
@@ -71,6 +72,7 @@ def test_itemize_happy_path() -> None:
     """Convert a valid model reply into ordered intents."""
     backend = ScriptedBackend('["open shot sh0040", " read its frames ", ""]')
     llm = LocalLLM(backend)
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert ["open shot sh0040", "read its frames"] == llm.itemize("open sh0040 then read frames")
     assert len(backend.calls) == 1 and "sh0040" in backend.calls[0][1]
     assert len(llm.latency_ms["itemize"]) == 1 and llm.stats["itemize_failed"] == 0
@@ -135,12 +137,14 @@ def test_openai_compat_request_and_usage(server: str) -> None:
     assert '["one"]' == backend.complete("sys", "usr", schema, 99)
     backend.complete("sys", "usr", schema, 99)
     [body, _] = _Handler.seen
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert "/v1/chat/completions" == body["path"]
     assert body["model"] == "tiny" and body["temperature"] == 0 and body["max_tokens"] == 99
     assert {
         "type": "json_schema",
         "json_schema": {"name": "answer", "schema": schema},
     } == body["response_format"]
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert [
         {"role": "system", "content": "sys"},
         {"role": "user", "content": "usr"},

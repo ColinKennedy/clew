@@ -370,17 +370,7 @@ class RankingConfig:
         values = dict(data)
 
         if "weights" in values:
-            weights = values["weights"]
-
-            if not isinstance(weights, Mapping):
-                raise ValueError("'weights' must be a mapping")
-
-            weight_names = {f.name for f in fields(FactorWeights)}
-
-            if unknown := set(weights) - weight_names:
-                raise ValueError(f"unknown weight(s): {sorted(unknown)}")
-
-            values["weights"] = FactorWeights(**weights)
+            values["weights"] = _factor_weights(values["weights"])
 
         if "fusion" in values:
             values["fusion"] = Fusion(str(values["fusion"]))
@@ -447,8 +437,10 @@ class RankingConfig:
 
         return found
 
-    def with_settings(self, changes: Mapping[str, object]) -> RankingConfig:
-        """Override settings by name, checking names, number types and signs."""
+    def _overridden(
+        self, changes: Mapping[str, object]
+    ) -> tuple[dict[str, object], dict[str, object]]:
+        """Check each change and apply it to copies of the settings and the weights."""
         data: dict[str, object] = dict(self.to_dict())
         weights: dict[str, object] = dict(self.to_dict()["weights"])
         numeric = self.numeric_settings()
@@ -467,10 +459,29 @@ class RankingConfig:
             else:
                 data[name] = value
 
+        return data, weights
+
+    def with_settings(self, changes: Mapping[str, object]) -> RankingConfig:
+        """Override settings by name, checking names, number types and signs."""
+        data, weights = self._overridden(changes)
+
         return self.from_mapping({**data, "weights": weights})
 
     def with_weights(self, **weights: float) -> RankingConfig:  # noqa: DC04 - called by the host
         return replace(self, weights=replace(self.weights, **weights))
+
+
+def _factor_weights(weights: object) -> FactorWeights:
+    """Build factor weights from a config mapping, rejecting unknown names."""
+    if not isinstance(weights, Mapping):
+        raise ValueError("'weights' must be a mapping")
+
+    weight_names = {f.name for f in fields(FactorWeights)}
+
+    if unknown := set(weights) - weight_names:
+        raise ValueError(f"unknown weight(s): {sorted(unknown)}")
+
+    return FactorWeights(**weights)
 
 
 def _compositions(total: int, parts: int) -> Iterator[tuple[int, ...]]:

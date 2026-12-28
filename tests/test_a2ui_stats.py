@@ -26,8 +26,8 @@ def _run(model: str, mode: str, list_seconds: float, *, passed: bool = True) -> 
     }
 
 
-def test_tables_have_a_column_per_model_and_skip_failed_attempts() -> None:
-    """Keep slow or incomplete failures out of the medians while still counting them."""
+def _attempt_tables() -> dict[str, list[str]]:
+    """Render a report with passed, failed and timed-out attempts, keyed by table title."""
     failed_early: Run = {"model": "opus", "mode": "a2ui", "passed": False, "error": "timed out"}
     text = markdown(
         {
@@ -41,6 +41,14 @@ def test_tables_have_a_column_per_model_and_skip_failed_attempts() -> None:
     )
     tables = {part.splitlines()[0]: part.splitlines() for part in text.split("### ")[1:]}
 
+    return tables
+
+
+def test_tables_have_a_column_per_model_and_skip_failed_attempts() -> None:
+    """Keep slow or incomplete failures out of the medians while still counting them."""
+    tables = _attempt_tables()
+
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert "| Route | haiku | opus |" == tables["Attempts passed"][2]
     assert "| Full session, A2UI JSON | 2 / 3 | 0 / 1 |" == tables["Attempts passed"][4]
     assert "| Full session, A2UI JSON | 6.0 s | - |" == tables["Total wait, all four turns"][4]

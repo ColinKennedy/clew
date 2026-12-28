@@ -174,6 +174,7 @@ def _specific(
     if len(candidates) != 1:
         return None
 
+    # wanna-split: ignore[WS201]  # the None check must stay here to narrow `target.step`
     target = candidates[0]
 
     if target.step is None:

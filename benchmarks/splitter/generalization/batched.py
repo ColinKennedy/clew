@@ -152,11 +152,13 @@ def save_table(
             first = pair[modes[0]]
             case = "-".join(v for v in (first["group"], first["suite"], first["case"]) if v)
 
-            if not (all(
-                cast("Mapping[str, object]", row)[k] == cast("Mapping[str, object]", first)[k]
-                for row in pair.values()
-                for k in ("group", "suite", "case", "request", "supported")
-            )):
+            if not (
+                all(
+                    cast("Mapping[str, object]", row)[k] == cast("Mapping[str, object]", first)[k]
+                    for row in pair.values()
+                    for k in ("group", "suite", "case", "request", "supported")
+                )
+            ):
                 raise ValueError(f"The modes disagree about the inputs of case {case!r}.")
 
             values = [cast("Mapping[str, object]", pair[m])[key] for m in modes for key in metrics]
@@ -169,7 +171,8 @@ def save_table(
             )
 
 
-def main() -> None:
+def _parse_args() -> argparse.Namespace:
+    """Read the command line."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--url", required=True)
@@ -178,7 +181,13 @@ def main() -> None:
     parser.add_argument("--repeat", default=1, type=int)
     parser.add_argument("--supported-only", action="store_true")
     parser.add_argument("--delegated", action="store_true", help="Only the separate wording probes")
-    args = parser.parse_args()
+
+    return parser.parse_args()
+
+
+def main() -> None:
+    args = _parse_args()
+
     judge = LocalLLM(OpenAICompatBackend(base_url=args.url, model=args.model))
     fixtures = (
         list(delegated_cases())

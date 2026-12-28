@@ -50,10 +50,11 @@ def s(intent: str, steps: tuple[str, ...], note: str = "") -> Part:
     return (intent, steps, note)
 
 
-def build_near(prefix: str, table: dict[str, StepGold], rows: Sequence[NearRow]) -> list[Case]:
-    """rows: (tier, parts[, sep[, pre[, post]]]). Text = pre + intents joined by sep + post;
-    the expected split is the intents as typed. Labels are registered in `table`."""
-    built = []
+def _joined_rows(
+    rows: Sequence[NearRow], table: dict[str, StepGold]
+) -> list[tuple[int, str, list[str]]]:
+    """Label each row's parts in `table` and join their intents into one text."""
+    built: list[tuple[int, str, list[str]]] = []
 
     for row in rows:
         tier, parts = row[0], row[1]
@@ -62,9 +63,18 @@ def build_near(prefix: str, table: dict[str, StepGold], rows: Sequence[NearRow])
         post = row[4] if len(row) > 4 else ""
         intents = [p[0] for p in parts]
 
+        # wanna-split: ignore[WS208]  # two lines that register the row's labels
         for intent, steps, note in parts:
             label(table, intent, steps, note)
 
         built.append((tier, pre + sep.join(intents) + post, intents))
+
+    return built
+
+
+def build_near(prefix: str, table: dict[str, StepGold], rows: Sequence[NearRow]) -> list[Case]:
+    """rows: (tier, parts[, sep[, pre[, post]]]). Text = pre + intents joined by sep + post;
+    the expected split is the intents as typed. Labels are registered in `table`."""
+    built = _joined_rows(rows, table)
 
     return build(prefix, built)

@@ -80,6 +80,7 @@ def display() -> Iterator[DisplayModule]:
         yield display
 
 
+# wanna-split: ignore[WS201]  # the per-phrase check is the point of the test.
 def test_display_vocabulary(display: DisplayModule) -> None:
     """Recognize the supported vocabulary for requests to display information."""
     planner, supported = display.display()

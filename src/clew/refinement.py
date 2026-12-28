@@ -88,29 +88,9 @@ class Refinement:
             settings["project_root"] = str(directory / str(project_root))
 
         catalog = settings.get("catalog")
-        vocabulary = settings.get("vocabulary_adapter")
+        vocab = _configured_vocabulary(settings)
 
-        if vocabulary:
-            module, _, attr = str(vocabulary).partition(":")
-            vocab = getattr(import_module(module), attr)
-            vocab = vocab() if callable(vocab) else vocab
-
-            if not isinstance(vocab, Vocabulary):
-                raise ValueError("vocabulary_adapter must resolve to a Vocabulary")
-        else:
-            vocab = None
-
-        scenarios = settings["scenarios"]
-        source: Path | list[Path]
-
-        if isinstance(scenarios, str) and scenarios.strip():
-            source = directory / scenarios
-        elif isinstance(scenarios, list) and scenarios and all(
-            isinstance(root, str) and root.strip() for root in scenarios
-        ):
-            source = [directory / root for root in scenarios]
-        else:
-            raise ValueError("scenarios must be a path or a nonempty list of paths")
+        source = _scenario_source(directory, settings)
 
         return cls(
             source, directory / str(settings["output"]),
@@ -243,10 +223,7 @@ class Refinement:
         self, key: str, payload: Mapping[str, object], substitutions: Mapping[str, str],
         *, result_file: Path | None = None,
     ) -> str:
-        command = _command(self.settings, key)
-
-        if not command:
-            raise ValueError(f"configure {key} before running refinement")
+        command = self._required_command(key)
 
         argv = [substitutions.get(arg, arg) for arg in command]
 
@@ -265,6 +242,15 @@ class Refinement:
                 raise ValueError(f"{key} exited {result.returncode}: {result.stderr.strip()}")
 
         return result.stdout
+
+    def _required_command(self, key: str) -> list[str]:
+        """Return the argv list configured under ``key``, which must not be empty."""
+        command = _command(self.settings, key)
+
+        if not command:
+            raise ValueError(f"configure {key} before running refinement")
+
+        return command
 
     def _evaluate(
         self, run_id: str, files: _Files, parent: str | None, changed: Sequence[str],
@@ -620,6 +606,39 @@ class Refinement:
             return {"run_id": run_id, "applied": changed}
 
 
+# wanna-split: ignore[WS201]  # importing is part of loading the adapter
+def _configured_vocabulary(settings: Mapping[str, object]) -> Vocabulary | None:
+    """Import the ``vocabulary_adapter`` named as ``module:attribute``, if there is one."""
+    adapter = settings.get("vocabulary_adapter")
+
+    if not adapter:
+        return None
+
+    module, _, attr = str(adapter).partition(":")
+    vocab = getattr(import_module(module), attr)
+    vocab = vocab() if callable(vocab) else vocab
+
+    if not isinstance(vocab, Vocabulary):
+        raise ValueError("vocabulary_adapter must resolve to a Vocabulary")
+
+    return vocab
+
+
+def _scenario_source(directory: Path, settings: Mapping[str, object]) -> Path | list[Path]:
+    """Resolve the ``scenarios`` setting, one path or several, against ``directory``."""
+    scenarios = settings["scenarios"]
+
+    if isinstance(scenarios, str) and scenarios.strip():
+        return directory / scenarios
+
+    if isinstance(scenarios, list) and scenarios and all(
+        isinstance(root, str) and root.strip() for root in scenarios
+    ):
+        return [directory / root for root in scenarios]
+
+    raise ValueError("scenarios must be a path or a nonempty list of paths")
+
+
 def _object(value: object) -> dict[str, object]:
     if not isinstance(value, dict):
         raise ValueError("expected a JSON object")
@@ -636,13 +655,20 @@ def _command(settings: Mapping[str, object], key: str) -> list[str]:
     return list(value)
 
 
-def _path(root: Path, relative: str) -> Path:
+def _relative_name(relative: str) -> PurePosixPath:
+    """Parse ``relative``, refusing anything but a plain relative POSIX path."""
     name = PurePosixPath(relative)
 
     if not name.parts or name.is_absolute() or ".." in name.parts or ":" in relative or (
         "\\" in relative or name.as_posix() != relative
     ):
         raise ValueError(f"expected a relative POSIX path, got {relative!r}")
+
+    return name
+
+
+def _path(root: Path, relative: str) -> Path:
+    name = _relative_name(relative)
 
     path = root / name
 
@@ -656,16 +682,18 @@ def _paths(root: Path, key: str) -> tuple[Path, Path]:
     return _path(root, key + ".feature"), _path(root, key + LAYOUT_SUFFIX)
 
 
-@traced("clew.refinement.read_inventory")
-def _inventory(root: Path) -> _Files:
-    if not root.is_dir():
-        raise ValueError(f"scenario directory does not exist: {root}")
-
+def _paired_features(root: Path) -> list[Path]:
+    """Find the feature files under ``root``, refusing any unpaired scenario file."""
     features, orphans = find_scenarios(root)
 
     if orphans:
         raise ValueError("\n".join(map(str, orphans)))
 
+    return features
+
+
+def _read_scenario_files(root: Path, features: Sequence[Path]) -> _Files:
+    """Read each feature and its layout, keyed by the path without a suffix."""
     files: _Files = {}
 
     for feature in features:
@@ -674,6 +702,14 @@ def _inventory(root: Path) -> _Files:
         files[key] = feature_path.read_bytes(), layout_path.read_bytes()
 
     return files
+
+
+@traced("clew.refinement.read_inventory")
+def _inventory(root: Path) -> _Files:
+    if not root.is_dir():
+        raise ValueError(f"scenario directory does not exist: {root}")
+
+    return _read_scenario_files(root, _paired_features(root))
 
 
 @traced("clew.refinement.write_pair")

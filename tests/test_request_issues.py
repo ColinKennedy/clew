@@ -38,6 +38,7 @@ def test_failed_child_keeps_only_the_relevant_context(song: str, album: str) -> 
     screen = replace(SCREEN, selection={"album": album, "irrelevant": "private"})
     refused = p.plan_request(f"open song {song} then play the preview", screen)
     [issue] = request_issues(refused)
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert not refused.bindings and refused.path == ["GAP"]
     assert issue["code"] == "unverified_target" and issue["next"] == "verify_target"
     assert {"album": album} == issue["parent"]
@@ -61,11 +62,13 @@ def test_host_approved_duplicate_names_never_auto_select() -> None:
     tools = PlanTools(Session(p, PlanTracker(driver, library=p.lib), FakeGapFiller(driver)))
     tools.configure_auto_run(10)
     refusal = tools.propose_plan("open song Echo then play the preview")
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert refusal["issues"] == tools.plan_status()["issues"] == tools.show_plan()["issues"]
     assert ["Ab3", "Ab4"] == records(refusal["issues"])[0]["details"]["choices"]
     assert not refusal["events"] and not record(refusal["plan"])["bindings"] and not driver.executed
     assert tools.session.proposal
     [issue] = request_issues(tools.session.proposal.plan)
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert issue["code"] == "ambiguous_target" and issue["next"] == "supply_choice"
     assert issue["choices"] == ["Ab3", "Ab4"] and issue["value"] == "Echo"
     assert not request_issues(p.plan_request("open song Ab3 then play the preview", SCREEN))
@@ -80,6 +83,7 @@ def test_only_the_next_choice_is_actionable() -> None:
     partial = session.bind({"album": "A"})
     assert partial
     [second] = request_issues(partial.plan)
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert (second["step"], second["slot"]) == (2, "song")
     assert "choices" not in first and "choices" not in second
     assert "EXAMPLE" not in str(first) and "NEVER" not in str(second)

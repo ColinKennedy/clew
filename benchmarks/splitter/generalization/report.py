@@ -9,6 +9,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from .text import Measurement, MeasurementRow
     from .transfer import TransferRow
 
@@ -84,7 +86,8 @@ def compare_replay(rows: list[Record], second: list[Record]) -> None:
             raise ValueError(f"Replay changed for {k}")
 
 
-def check_wall(rows: list[Record], wall: list[Record], baseline: str) -> None:
+def _timed_cases(rows: list[Record]) -> dict[tuple[str, str, str], Record]:
+    """Select the supported cases that the timing run must cover."""
     expected = {
         key(r): r
         for r in rows
@@ -94,7 +97,14 @@ def check_wall(rows: list[Record], wall: list[Record], baseline: str) -> None:
     if len(expected) != 159:
         raise ValueError(f"Expected 159 timed cases, got {len(expected)}.")
 
-    seen = set()
+    return expected
+
+
+def _checked_timings(
+    baseline: str, expected: Mapping[tuple[str, str, str], Record], wall: list[Record]
+) -> set[object]:
+    """Check each timing row against its case and return the (case, repeat) names seen."""
+    seen: set[object] = set()
     orders: dict[tuple[str, str, str], tuple[str, ...]] = {}
 
     for row in wall:
@@ -122,6 +132,14 @@ def check_wall(rows: list[Record], wall: list[Record], baseline: str) -> None:
         for method, observed in row["methods"].items():
             if outcome(observed) != outcome(expected[k]["methods"][method]):
                 raise ValueError(f"Changed timing outcome {name} {method}")
+
+    return seen
+
+
+def check_wall(rows: list[Record], wall: list[Record], baseline: str) -> None:
+    expected = _timed_cases(rows)
+
+    seen = _checked_timings(baseline, expected, wall)
 
     if len(seen) != 2 * len(expected):
         raise ValueError("Incomplete timing run")
@@ -187,12 +205,31 @@ def rewrite_evidence(rows: list[Record]) -> Record:
     )
 
 
-def audit(row: Record, text: dict[str, Record]) -> Record:
-    result = {k: v for k, v in row.items() if k != "methods"}
+def _methods_by_grade(row: Record) -> dict[str, list[str]]:
+    """Group the method names by the grade each one got."""
     by_grade: dict[str, list[str]] = {}
 
+    # wanna-split: ignore[WS208]  # the helper is already this grouping
     for method, detail in row["methods"].items():
         by_grade.setdefault(detail["grade"], []).append(method)
+
+    return by_grade
+
+
+def _matching_source(row: Record, text: dict[str, Record]) -> Record:
+    """Find the text result for an audit row, rejecting one for a different input."""
+    source = text[row["case"]]
+
+    if not (source["request"] == row["request"] and source["supported"] == row["supported"]):
+        raise ValueError(f"The text result does not match the audit row {row['case']!r}.")
+
+    return source
+
+
+def audit(row: Record, text: dict[str, Record]) -> Record:
+    # wanna-split: ignore[WS201]  # one audit record, assembled in output order
+    result = {k: v for k, v in row.items() if k != "methods"}
+    by_grade = _methods_by_grade(row)
 
     result["grades"] = by_grade
     run = row["methods"]["all"]
@@ -202,10 +239,7 @@ def audit(row: Record, text: dict[str, Record]) -> Record:
             result[field] = run[field]
 
     if row["group"] == "archive":
-        source = text[row["case"]]
-
-        if not (source["request"] == row["request"] and source["supported"] == row["supported"]):
-            raise ValueError(f"The text result does not match the audit row {row['case']!r}.")
+        source = _matching_source(row, text)
 
         result["text_steps"] = source["paths"]["all"]
 
@@ -289,11 +323,13 @@ def run(directory: Path, transfer: bool, repeat: Path | None) -> None:
     if len(set(map(key, generated))) != len(generated):
         raise ValueError("generated.jsonl has repeated cases.")
 
-    if Counter((r["group"], r["supported"]) for r in generated) != ({
-        (group, ok): count
-        for group, count in (("combine", text["inferred"]), ("suggestions", text["accepted"]))
-        for ok in (True, False)
-    }):
+    if Counter((r["group"], r["supported"]) for r in generated) != (
+        {
+            (group, ok): count
+            for group, count in (("combine", text["inferred"]), ("suggestions", text["accepted"]))
+            for ok in (True, False)
+        }
+    ):
         raise ValueError("generated.jsonl has the wrong number of cases per group.")
 
     diagnostics = {}
@@ -312,15 +348,16 @@ def run(directory: Path, transfer: bool, repeat: Path | None) -> None:
     rewrites = read_rows(directory / "rewrites.jsonl")
 
     if not (
-        len(rewrites) == 201
-        and measure(cast("list[MeasurementRow]", rewrites)) == text["rewrites"]
+        len(rewrites) == 201 and measure(cast("list[MeasurementRow]", rewrites)) == text["rewrites"]
     ):
         raise ValueError("rewrites.jsonl does not match the rewrites in text.json.")
 
     corpus = read_rows(directory / "paraphrase-holdout.jsonl")
 
-    if not (len(corpus) == 125
-        and measure(cast("list[MeasurementRow]", corpus)) == text["paraphrase-holdout"]):
+    if not (
+        len(corpus) == 125
+        and measure(cast("list[MeasurementRow]", corpus)) == text["paraphrase-holdout"]
+    ):
         raise ValueError("paraphrase-holdout.jsonl does not match text.json.")
 
     archive_text = {r["case"]: r for r in corpus}

@@ -8,6 +8,7 @@ Embeddings (fastembed, BAAI/bge-small-en-v1.5, the model clewkit's index uses) d
 Output is always slices of the user's text (or the previous slice with one identifier swapped).
 See embed_notes.md for results and the ablation.
 """
+
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -17,7 +18,6 @@ if TYPE_CHECKING:
 
     from numpy import float64
     from numpy.typing import NDArray
-
 
 
 import os
@@ -280,6 +280,38 @@ def _lines(text: str) -> Iterator[tuple[str, int]]:
         pos += len(raw) + 1
 
 
+def _without_list_markers(toks: list[_Tok]) -> list[_Tok | None]:
+    """Replace a leading bullet or item number with None, which acts as a boundary."""
+    # drop list markers
+    keep: list[_Tok | None] = []
+    i = 0
+    first = True
+
+    while i < len(toks):
+        t = toks[i]
+        nxt = toks[i + 1] if i + 1 < len(toks) else None
+
+        if first and t.t in "-*•" and len(t.t) == 1:
+            keep.append(None)
+            i += 1
+            first = False
+
+            continue
+
+        if t.t.isdigit() and nxt is not None and ((nxt.t == ")") or (first and nxt.t == ".")):
+            keep.append(None)
+            i += 2
+            first = False
+
+            continue
+
+        keep.append(t)
+        i += 1
+        first = False
+
+    return keep
+
+
 def _chunks(text: str) -> Iterator[tuple[list[_Tok], str]]:
     """Yield (tokens, kinds): token chunks between hard boundaries and soft joiners.
 
@@ -287,32 +319,7 @@ def _chunks(text: str) -> Iterator[tuple[list[_Tok], str]]:
     """
     for raw, base in _lines(text):
         toks = _tokens(raw, base)
-        # drop list markers
-        keep: list[_Tok | None] = []
-        i = 0
-        first = True
-
-        while i < len(toks):
-            t = toks[i]
-            nxt = toks[i + 1] if i + 1 < len(toks) else None
-
-            if first and t.t in "-*•" and len(t.t) == 1:
-                keep.append(None)
-                i += 1
-                first = False
-
-                continue
-
-            if t.t.isdigit() and nxt is not None and ((nxt.t == ")") or (first and nxt.t == ".")):
-                keep.append(None)
-                i += 2
-                first = False
-
-                continue
-
-            keep.append(t)
-            i += 1
-            first = False
+        keep = _without_list_markers(toks)
 
         cur: list[_Tok] = []
         words = [t.w if t is not None else "\0" for t in keep]
@@ -528,14 +535,9 @@ def _decide_and(left: list[_Tok], right: list[_Tok], text: str, use_embed: bool)
     return max(action_margin(full), action_margin(head)) > _ACT_MARGIN
 
 
-def _split(text: str, use_embed: bool) -> list[str] | None:
-    if not text or not text.strip():
-        return None
-
-    if _HEDGE.search(text):
-        return None
-
-    # Pass 1: chunks with boundary kinds; resolve each "and" candidate.
+def _pieces(text: str, use_embed: bool) -> list[tuple[list[_Tok], str]]:
+    """Join token chunks into pieces, deciding at each "and" whether to cut."""
+    # wanna-split: ignore[WS213]  # the helper is already this first pass
     raw = list(_chunks(text))
     pieces: list[tuple[list[_Tok], str]] = []  # (tokens, boundary after)
     acc: list[_Tok] = []
@@ -567,6 +569,19 @@ def _split(text: str, use_embed: bool) -> list[str] | None:
 
     if acc:
         pieces.append((acc, "hard"))
+
+    return pieces
+
+
+def _split(text: str, use_embed: bool) -> list[str] | None:
+    if not text or not text.strip():
+        return None
+
+    if _HEDGE.search(text):
+        return None
+
+    # Pass 1: chunks with boundary kinds; resolve each "and" candidate.
+    pieces = _pieces(text, use_embed)
 
     # Merged pieces contain placeholder "and" tokens: rebuild exact spans from the original text.
     def span_text(toks: list[_Tok]) -> str:

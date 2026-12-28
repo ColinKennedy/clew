@@ -59,6 +59,7 @@ class _Index:
         self.words = frozenset(words)
         self._map: dict[str, list[str]] = {}
 
+        # wanna-split: ignore[WS208] # the helper is already just this indexing loop
         for w in sorted(self.words):
             for d in _deletes(w, depth):
                 self._map.setdefault(d, []).append(w)
@@ -174,12 +175,10 @@ class Fixer:
 
         return d[la][lb]
 
-    def _rank(self, low: str) -> list[tuple[float, float, str]]:
-        """(score, raw cost, word) from the library/grammar pool and common English, best first.
-
-        score = keyboard-aware edit cost minus a frequency prior (lower is better).
-        """
+    def _score_near(self, low: str) -> dict[str, tuple[float, float]]:
+        """Give each pool word near `low` its (score, raw cost)."""
         k = self.lang.max_edits(len(low))
+        # wanna-split: ignore[WS201] # the helper already holds the whole scoring pass
         ranked: dict[str, tuple[float, float]] = {}
 
         for pool in (self._pool_b, self._pool_a):
@@ -187,6 +186,16 @@ class Fixer:
                 if len(c) >= 3 and c not in ranked:
                     raw = self._cost(low, c)
                     ranked[c] = (raw - self.lang.freq_weight * self._strength(c), raw)
+
+        return ranked
+
+
+    def _rank(self, low: str) -> list[tuple[float, float, str]]:
+        """(score, raw cost, word) from the library/grammar pool and common English, best first.
+
+        score = keyboard-aware edit cost minus a frequency prior (lower is better).
+        """
+        ranked = self._score_near(low)
 
         return sorted((score, raw, c) for c, (score, raw) in ranked.items())
 
@@ -207,6 +216,17 @@ class Fixer:
             and typed[diff[0]] == word[diff[1]]
             and typed[diff[1]] == word[diff[0]]
         )
+
+    def _close_candidates(self, low: str, ranked: list[tuple[float, float, str]]) -> list[str]:
+        """List the words scoring within the margin of the best one."""
+        best = ranked[0][0]
+        margin = (
+            self.lang.short_margin if len(low) <= self.lang.swap_only_length else self.lang.margin
+        )
+        close = [c for score, _, c in ranked if score < best + margin]
+
+        return close
+
 
     def _decide(
         self, low: str, ranked: list[tuple[float, float, str]]
@@ -235,11 +255,7 @@ class Fixer:
                 if top[0] - top[1] < self.lang.tie_zipf_gap:
                     return None, tied
 
-        best = ranked[0][0]
-        margin = (
-            self.lang.short_margin if len(low) <= self.lang.swap_only_length else self.lang.margin
-        )
-        close = [c for score, _, c in ranked if score < best + margin]
+        close = self._close_candidates(low, ranked)
 
         if len(close) == 1:
             c = close[0]
@@ -273,10 +289,36 @@ class Fixer:
 
         return z + self.lang.library_boost if word in self.library else z
 
-    def _split(self, low: str) -> tuple[float, str] | None:
-        """(strength, 'open shot') for 'openshot' when both halves are known words and one split
-        is clearly best."""
+    def _pair_strength(self, a: str, b: str) -> float | None:
+        """Give the weaker half's strength, or None if either half is not a usable word."""
         lang = self.lang
+        strength = 9.0
+
+        for h in (a, b):
+            other = b if h is a else a
+
+            if len(h) <= 2 and (h not in lang.grammar or (len(h) == 1 and len(other) < 4)):
+                return None
+
+            if not (
+                h in self.known_words
+                or (
+                    len(h) >= 3
+                    and h not in self.ids
+                    and self._zipf(h) >= lang.real_word_zipf + 0.5
+                )
+            ):
+                return None
+
+            strength = min(strength, self._strength(h))
+
+            if len(h) >= 3 and self._strength(h) < lang.split_half_zipf:
+                return None
+
+        return strength
+
+    def _two_word_splits(self, low: str) -> list[tuple[float, str]]:
+        """Score every way to cut `low` into two known words."""
         scored: list[tuple[float, str]] = []
 
         for i in range(1, len(low)):
@@ -285,32 +327,16 @@ class Fixer:
             if not (a.isalpha() and b.isalpha()):
                 continue
 
-            ok, strength = True, 9.0
-
-            for h in (a, b):
-                other = b if h is a else a
-
-                if len(h) <= 2 and (h not in lang.grammar or (len(h) == 1 and len(other) < 4)):
-                    ok = False
-
-                    break
-
-                if h in self.known_words or (
-                    len(h) >= 3 and h not in self.ids and self._zipf(h) >= lang.real_word_zipf + 0.5
-                ):
-                    strength = min(strength, self._strength(h))
-
-                    if len(h) >= 3 and self._strength(h) < lang.split_half_zipf:
-                        ok = False
-
-                        break
-                else:
-                    ok = False
-
-                    break
-
-            if ok:
+            if (strength := self._pair_strength(a, b)) is not None:
                 scored.append((strength, f"{a} {b}"))
+
+        return scored
+
+
+    def _split(self, low: str) -> tuple[float, str] | None:
+        """(strength, 'open shot') for 'openshot' when both halves are known words and one split
+        is clearly best."""
+        scored = self._two_word_splits(low)
 
         if not scored:
             return None
@@ -467,6 +493,14 @@ class Fixer:
 
         return Fixed("".join(out), tuple(changes), tuple(sorted(flags)))
 
+    def _joined_word(self, t1: str, t2: str) -> tuple[str, bool]:
+        """Join two fragments, and say whether either one is weak on its own."""
+        a, b, low = t1.lower(), t2.lower(), (t1 + t2).lower()
+        weak = min(self._strength(a), self._strength(b)) < self.lang.fragment_zipf
+
+        return low, weak
+
+
     def _join_fragments(
         self, text: str, tokens: list[tuple[int, int, str]]
     ) -> list[tuple[int, int, str, str]]:
@@ -479,8 +513,7 @@ class Fixer:
             (s1, e1, t1), (s2, e2, t2) = tokens[k], tokens[k + 1]
 
             if text[e1:s2] == " " and t1.isalpha() and t2.isalpha():
-                a, b, low = t1.lower(), t2.lower(), (t1 + t2).lower()
-                weak = min(self._strength(a), self._strength(b)) < self.lang.fragment_zipf
+                low, weak = self._joined_word(t1, t2)
 
                 if (
                     weak
@@ -502,7 +535,8 @@ class Fixer:
 # --------------------------------------------------------------------------- edit distance
 
 
-def _neighbors(rows: tuple[str, ...]) -> dict[str, frozenset[str]]:
+def _adjacent_keys(rows: tuple[str, ...]) -> dict[str, set[str]]:
+    """Collect the keys touching each key."""
     near: dict[str, set[str]] = {c: set() for row in rows for c in row}
 
     for r, row in enumerate(rows):
@@ -518,6 +552,12 @@ def _neighbors(rows: tuple[str, ...]) -> dict[str, frozenset[str]]:
                     if 0 <= j < len(below):
                         near[c].add(below[j])
                         near[below[j]].add(c)
+
+    return near
+
+
+def _neighbors(rows: tuple[str, ...]) -> dict[str, frozenset[str]]:
+    near = _adjacent_keys(rows)
 
     return {k: frozenset(v) for k, v in near.items()}
 
@@ -560,10 +600,8 @@ def _deletes(word: str, depth: int) -> set[str]:
 # --------------------------------------------------------------------------- vocabulary sources
 
 
-def library_vocabulary(
-    directory: Path | str = DEFAULT_SCENARIOS,
-) -> tuple[set[str], dict[str, str]]:
-    """(words lowercased, identifiers) of every scenario in the library."""
+def _scenario_words(directory: Path | str) -> tuple[list[str], list[str | None]]:
+    """Collect the names and the texts of every scenario in the library."""
     texts: list[str | None] = []
     names: list[str] = []
 
@@ -584,6 +622,15 @@ def library_vocabulary(
                     for pair in fact.args
                     for a in (pair if isinstance(pair, tuple) else (pair,))
                 ]
+
+    return names, texts
+
+
+def library_vocabulary(
+    directory: Path | str = DEFAULT_SCENARIOS,
+) -> tuple[set[str], dict[str, str]]:
+    """(words lowercased, identifiers) of every scenario in the library."""
+    names, texts = _scenario_words(directory)
 
     return _split_tokens(texts, names)
 
@@ -617,6 +664,17 @@ def _split_tokens(
     return words, ids
 
 
+def _name_vocabulary(ids: list[str], names: list[str]) -> tuple[set[str], dict[str, str]]:
+    """Split the names and identifiers into words, keeping identifiers whole."""
+    words, _ = _split_tokens([], names)
+    id_words, id_ids = _split_tokens(ids)
+
+    for i in ids:  # plain names such as ORBIT or akim are identifiers too
+        id_ids.setdefault(i.lower(), i)
+
+    return words | id_words, id_ids
+
+
 def app_names(app_src: Path | str = DEFAULT_APP_SRC) -> tuple[set[str], dict[str, str]]:
     """(name words, ids) from host's fake data. Empty if the app is not importable."""
     src = str(app_src)
@@ -635,6 +693,7 @@ def app_names(app_src: Path | str = DEFAULT_APP_SRC) -> tuple[set[str], dict[str
         if added:
             sys.path.remove(src)
 
+    # wanna-split: ignore[WS213] # the helper would only collect the two lists
     ids: list[str] = []
     names: list[str] = []
 
@@ -660,13 +719,7 @@ def app_names(app_src: Path | str = DEFAULT_APP_SRC) -> tuple[set[str], dict[str
     for v in data.versions:
         ids.append(v.id)
 
-    words, _ = _split_tokens([], names)
-    id_words, id_ids = _split_tokens(ids)
-
-    for i in ids:  # plain names such as ORBIT or akim are identifiers too
-        id_ids.setdefault(i.lower(), i)
-
-    return words | id_words, id_ids
+    return _name_vocabulary(ids, names)
 
 
 # --------------------------------------------------------------------------- the fixer

@@ -47,6 +47,7 @@ def setup(steps: Sequence[Step], *, stepwise: bool = True) -> tuple[PlanTools, F
 def test_auto_run_default_and_session_override() -> None:
     """Distinguish the default automatic limit from a session override."""
     tools, driver = setup([OPEN, CONFIRM])
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert "done" == tools.propose_plan("open project")["status"]
     assert ["open"] == [step.id for step in driver.executed]
     assert "proposal" == tools.propose_plan("open project then confirm project")["phase"]
@@ -65,6 +66,7 @@ def test_auto_run_stops_for_personal_action_and_resumes_after_pause(stepwise: bo
     tools, driver = setup([OPEN, CONFIRM], stepwise=stepwise)
     tools.configure_auto_run(2)
     result = tools.propose_plan("open project then confirm project")
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert result["auto_started"] is True
     assert "active" == result["status"]
     assert "waiting" == [event["kind"] for event in records(result["events"])][-1]
@@ -91,6 +93,7 @@ def test_auto_run_completes_multiple_steps_when_no_input_is_needed() -> None:
     )
     tools.configure_auto_run(2)
     result = tools.propose_plan("open project then inspect project")
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert result["auto_started"] is True
     assert "done" == result["status"]
     assert ["open", "inspect"] == [step.id for step in driver.executed]
@@ -101,6 +104,7 @@ def test_run_through_on_approval_stops_at_input(configured: bool) -> None:
     """Stop approved continuous execution at the first required input."""
     tools, driver = setup([OPEN, CONFIRM])
     request = "open project then confirm project"
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert "proposal" == tools.propose_plan(request)["phase"]
     assert [] == tools.approve_plan()["events"]
     assert not driver.executed
@@ -108,6 +112,7 @@ def test_run_through_on_approval_stops_at_input(configured: bool) -> None:
     tools.configure_run_on_approve(configured)
     assert "proposal" == tools.propose_plan(request)["phase"]
     result = tools.approve_plan(run_through=None if configured else True)
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert result["requires_user_input"]
     assert 2 == result["current_step"]
     assert ["open"] == [step.id for step in driver.executed]
@@ -131,6 +136,7 @@ def test_run_through_approval_preserves_revised_progress() -> None:
 
 def test_denied_plan_revision_is_new_and_reapproval_restores_progress_after_a_pause() -> None:
     """Restore prior progress when reapproving a denied plan after a pause."""
+    # wanna-split: ignore[WS201]  # one scripted session, read in order
     inspect = Step("inspect", look="Inspect project", phrases=("inspect project",))
     tools, driver = setup([OPEN, inspect])
     request = "open project then inspect project"

@@ -34,6 +34,7 @@ def mixed_tools() -> tuple[PlanTools, FakeDriver]:
     return PlanTools(Session(planner, PlanTracker(driver), filler)), driver
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_uncovered_occurrences_survive_approval_and_clear_individually() -> None:
     """Retain separate uncovered actions until each is resolved."""
     tools, driver = mixed_tools()
@@ -54,10 +55,8 @@ def test_uncovered_occurrences_survive_approval_and_clear_individually() -> None
     assert 1 == len(driver.executed)
 
 
-def test_missing_fact_after_detour_identifies_the_action_and_can_recover() -> None:
-    """Identify the blocked action and recover its lost prerequisite after a detour."""
-    driver = FakeDriver()
-    required = Fact.of("selected", version="42")
+def _start_blocked_plan(driver: FakeDriver, required: Fact) -> PlanTools:
+    """Start a one-step plan whose step needs `required`, with a filler that fails."""
     step = Step(
         "play",
         action="play",
@@ -71,7 +70,16 @@ def test_missing_fact_after_detour_identifies_the_action_and_can_recover() -> No
     filler = SimpleNamespace(fill=lambda *a: GapFillResult(False))
     session = Session(Mock(spec=Planner), PlanTracker(driver, stepwise=True), filler)
     session.start_plan(plan)
-    tools = PlanTools(session)
+
+    return PlanTools(session)
+
+
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
+def test_missing_fact_after_detour_identifies_the_action_and_can_recover() -> None:
+    """Identify the blocked action and recover its lost prerequisite after a detour."""
+    driver = FakeDriver()
+    required = Fact.of("selected", version="42")
+    tools = _start_blocked_plan(driver, required)
     result = tools.advance_plan()
     (issue,) = records(result["issues"])
     assert "missing_requirement" == issue["code"]

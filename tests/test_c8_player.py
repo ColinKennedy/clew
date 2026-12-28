@@ -18,6 +18,16 @@ def statuses(player: Player) -> list[str]:
     return [step["status"] for step in player.state()["steps"]]
 
 
+def _started_demo() -> tuple[FakeHost, Player]:
+    """Load and start the demo scenario, which runs its first step."""
+    host = FakeHost()
+    player = Player(host)
+    player.load("demo")
+    player.start()
+
+    return host, player
+
+
 def test_play_forward_to_done() -> None:
     """Advance through all steps and stop at completion."""
     host = FakeHost()
@@ -32,6 +42,7 @@ def test_play_forward_to_done() -> None:
         player.next()
 
     state = player.state()
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert state["status"] == "done" and state["index"] == 4
     assert ["pick", "filter", "open", "review"] == host.executed
     assert statuses(player) == ["done"] * 4
@@ -47,6 +58,7 @@ def test_previous_restores_checkpoint_and_plays_forward_again() -> None:
     player.next()
     assert "shot_detail" in host.driver.state.visible
     player.previous()
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert 2 == player.state()["index"]
     assert "shot_detail" not in host.driver.state.visible
     assert ["pick", "filter"] == host.executed
@@ -75,23 +87,18 @@ def test_forward_jump_runs_every_intervening_step_in_order() -> None:
 
 def test_detour_skips_what_user_did_and_repairs_what_they_broke() -> None:
     """Respect completed user work while repairing requirements lost on a detour."""
-    host = FakeHost()
-    player = Player(host)
-    player.load("demo")
-    player.start()
+    host, player = _started_demo()
     # User opens the shot themselves.
     host.driver.user(show=["shot_detail"], add=[SHOT])
     player.next()  # filter
     player.next()  # open is already done: skipped, review runs
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert ["done", "done", "skipped", "done"] == statuses(player)
     assert ["pick", "filter", "review"] == host.executed
     assert "done" == player.state()["status"]
 
     # Detour that breaks a requirement: the player re-satisfies it from actual state.
-    host = FakeHost()
-    player = Player(host)
-    player.load("demo")
-    player.start()
+    host, player = _started_demo()
     player.next()
     host.driver.user(remove=[PROJECT])
     player.next()  # re-satisfies the broken requirement with the curated step
@@ -146,10 +153,12 @@ def test_next_mid_animation_completes_once_then_advances() -> None:
     player.load("demo")
     player.start()
     state = player.state()
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert state["status"] == "animating" and state["index"] == 0
     assert "animating" == statuses(player)[0]
     assert [] == host.executed  # effect not applied during animation
     player.next()
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert ["pick"] == animator.completed
     assert ["pick"] == host.executed  # exactly once
     assert ["pick", "filter"] == animator.began
@@ -198,6 +207,7 @@ def test_previous_cancels_animation_without_effect() -> None:
     player.start()
     player.next()  # completes pick, animates filter
     player.previous()
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert ["filter"] == animator.cancelled
     assert [] == host.executed
     assert player.state()["status"] == "ready" and player.state()["index"] == 0
@@ -271,6 +281,7 @@ def test_command_state_round_trip_is_json() -> None:
         state = player.command(cmd)
         assert json.loads(json.dumps(state)) == state
 
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert state["scenario"] == "b" and state["status"] == "ready" and state["index"] == 0
     assert 1.5 == state["speed"]
     assert {
@@ -304,16 +315,23 @@ def test_bad_commands_set_message_instead_of_raising(cmd: dict[str, object]) -> 
     assert player.command(cmd)["message"]
 
 
-def test_reload_uses_library_key_not_scenario_title() -> None:
-    """Reload by stable library key even when the displayed title differs."""
-    host = FakeHost()
-    host.library = {"file_stem": demo_scenario("Nice Title")}
+def _finished_player(host: FakeHost, name: str) -> Player:
+    """Load a scenario by library key and play all of it."""
     player = Player(host)
     player.load("file_stem")
     player.start()
 
     for _ in range(3):
         player.next()
+
+    return player
+
+
+def test_reload_uses_library_key_not_scenario_title() -> None:
+    """Reload by stable library key even when the displayed title differs."""
+    host = FakeHost()
+    host.library = {"file_stem": demo_scenario("Nice Title")}
+    player = _finished_player(host, "file_stem")
 
     assert "done" == player.state()["status"]
     player.start()  # restart after done
@@ -359,20 +377,28 @@ def test_restart_after_done_restores_the_start_and_replays_every_step() -> None:
     for _ in range(4):
         state = player.command({"op": "next"})
 
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert "done" == state["status"]
     # The restore puts the host back at its start, then every step runs again in order.
     assert host.executed == first_run
     assert [s["status"] for s in state["steps"]] == ["done"] * 4
 
 
-def test_autoplay_is_a_setting_that_survives_done_restart_and_load() -> None:
-    """Retain autoplay preferences across completion, restart and scenario changes."""
+def _autoplayed_demo() -> Player:
+    """Autoplay the demo scenario for long enough to finish it."""
     player = Player(FakeHost())
     player.command({"op": "load", "name": "demo"})
     player.command({"op": "autoplay", "on": True, "speed": 4.0})
 
     for _ in range(60):
         player.tick(1.0)
+
+    return player
+
+
+def test_autoplay_is_a_setting_that_survives_done_restart_and_load() -> None:
+    """Retain autoplay preferences across completion, restart and scenario changes."""
+    player = _autoplayed_demo()
 
     assert "done" == player.state()["status"]
     assert player.state()["autoplay"] is True
@@ -451,6 +477,7 @@ def test_a_forward_jump_during_an_animation_runs_each_step_once_in_order() -> No
     """Preserve execution order during a jump that interrupts animation."""
     host, animator, player = _playing()
     player.jump(3)
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert ["pick", "filter", "open"] == host.executed[:3]
     assert len(set(host.executed)) == len(host.executed)  # no step ran twice
     assert 1 == animator.completed.count("pick")
@@ -461,6 +488,7 @@ def test_a_pin_set_during_the_animation_blocks_the_delayed_action() -> None:
     host, animator, player = _playing()
     host.driver.user(pins=[Pin(Target("project_picker"), PinScope.ALL)])
     player.next()
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert [] == host.executed  # the delayed action was rechecked and refused
     assert animator.cancelled == ["pick"] and animator.completed == []
     assert "asking" == player.state()["status"]  # the tracker now asks about the pin

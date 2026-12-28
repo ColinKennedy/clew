@@ -47,6 +47,7 @@ class Views:
         return handle
 
     def restore_view(self, handle: str) -> None:
+        # wanna-split: ignore[WS204]  # these failure modes are the fake
         if self.pinned:
             raise ValueError("View is pinned")
 
@@ -228,17 +229,25 @@ def test_capture_failure_and_expired_handle_do_not_block_execution() -> None:
     assert not views.saved
 
 
-def test_backwards_jump_invalidates_later_views() -> None:
-    """Discard stale future snapshots after navigating back."""
-    views = Views()
+def _walked_chain(views: Views) -> tuple[PlanTools, set[Fact]]:
+    """Start the chain plan and advance through three of its steps."""
     tools, facts, _, _ = setup_plan(views)
     tools.session.start_plan(chain_plan())
 
     for _ in range(3):
         tools.advance_plan()
 
+    return tools, facts
+
+
+def test_backwards_jump_invalidates_later_views() -> None:
+    """Discard stale future snapshots after navigating back."""
+    views = Views()
+    tools, facts = _walked_chain(views)
+
     facts.clear()
     tools.continue_at_step(1)
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert [0, 1] == tools.show_plan()["saved_views"]
     assert ["start", "sa"] == list(views.saved.values())
     assert "private-2" not in views.saved
@@ -261,10 +270,8 @@ def test_sessions_with_identical_handle_names_are_independent() -> None:
     assert (left.current, right.current) == ("left", "right")
 
 
-def test_step_preview_adapts_after_a_detour_and_restores_the_first_view() -> None:
-    """Adapt a new preview to the live UI while retaining the original view."""
-    views = Views()
-    previews = []
+def _chain_plan_with_detour_step() -> Plan:
+    """Make the first chain step show details and hide the detour widget."""
     plan = chain_plan()
     first, *rest = plan.steps
     assert first.step
@@ -274,6 +281,15 @@ def test_step_preview_adapts_after_a_detour_and_restores_the_first_view() -> Non
         changes=(WidgetChange(WidgetChangeKind.HIDE, "detour"),),
     )
     plan = replace(plan, steps=(replace(first, step=step), *rest))
+
+    return plan
+
+
+def test_step_preview_adapts_after_a_detour_and_restores_the_first_view() -> None:
+    """Adapt a new preview to the live UI while retaining the original view."""
+    views = Views()
+    previews = []
+    plan = _chain_plan_with_detour_step()
 
     def preview(step: Step) -> None:
         previews.append(step)

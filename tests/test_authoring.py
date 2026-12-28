@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -49,14 +50,21 @@ def test_record_draft_edit_preview_save(tmp_path: Path) -> None:
     assert "Open a shot" == load_scenario(Path(str(saved["location"]))).name
 
 
-def test_host_and_chatbot_reports_share_one_recorder(tmp_path: Path) -> None:
-    """Keep host and chatbot action reports in one recording."""
-    recorder = Recorder()
-    tools = AuthoringTools(recorder, sink=folder_sink(tmp_path))
+def _record_from_both_sources(tools: AuthoringTools) -> list[dict[str, Any]]:  # type: ignore[explicit-any]
+    """Report one action from the host and from the chatbot, then list the records."""
     tools.start_recording(START)
     tools.record_action("project_picker/item[ORBIT]", state=AFTER_1, source="host")
     tools.record_action("project_picker/item[ORBIT]", state=AFTER_1, source="chatbot")
     rows = records(tools.list_records()["records"])
+
+    return rows
+
+
+def test_host_and_chatbot_reports_share_one_recorder(tmp_path: Path) -> None:
+    """Keep host and chatbot action reports in one recording."""
+    recorder = Recorder()
+    tools = AuthoringTools(recorder, sink=folder_sink(tmp_path))
+    rows = _record_from_both_sources(tools)
     assert ["host", "chatbot"] == [r["source"] for r in rows]
     assert 1 == len(recorder.draft().steps)
 
@@ -106,6 +114,7 @@ def test_definitions_cover_every_tool_and_dispatch(tmp_path: Path) -> None:
     ] == names  # fmt: skip
 
     for definition in tools.definitions():
+        # wanna-split: ignore[WS204]  # these assertions are the test
         assert "object" == definition.schema["type"]
         assert definition.description
 

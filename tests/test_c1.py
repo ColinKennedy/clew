@@ -23,7 +23,7 @@ from clew import (
     load_scenario,
 )
 from clew.cli import main
-from clew.lint import lint
+from clew.lint import LintReport, lint
 from clew.loader import parse_scenario
 from clew.writer import render_layout
 
@@ -91,12 +91,14 @@ def test_wildcard_matching_is_one_way() -> None:
     """Allow wildcards in requirements without treating unknown results as proof."""
     any_version = Fact.of("selected", version="*")
     v3 = Fact.of("selected", version="v003")
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert any_version.matches(v3) and any_version.matches(any_version)
     assert not v3.matches(any_version)
     assert not any_version.matches(Fact.of("selected", shot="sh1"))
     assert not any_version.matches(Fact.of("selected", version="v1", shot="sh1"))
 
     state = ObservedState(facts=frozenset({v3}))
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert state.has(any_version) and state.has(v3)
     assert state.missing([any_version, v3]) == frozenset()
     assert {v3} == ObservedState(facts=frozenset({any_version})).missing([v3])
@@ -105,9 +107,11 @@ def test_wildcard_matching_is_one_way() -> None:
 def test_default_vocabulary() -> None:
     """Recognize the built-in vocabulary used by authored scenarios."""
     vocab = default_vocabulary()
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert vocab.parse("the user is logged in") == Fact.of("logged_in")
     assert vocab.parse('shot "<shot>" is selected') == Fact.of("selected", shot="<shot>")
     assert vocab.parse('project  "ORBIT"   is selected') == Fact.of("selected", project="ORBIT")
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert vocab.parse("a version is selected") == Fact.of("selected", version="*")
     assert vocab.parse("an asset is selected") == Fact.of("selected", asset="*")
     assert vocab.parse('the status of task "t1" is "WIP"') == Fact.of(
@@ -127,6 +131,7 @@ def test_app_vocabulary_extends_and_overrides() -> None:
     vocab.define('the node "{node}" is cooked', "cooked(node={node})")
     vocab.define("the user is logged in", "session(state=active)")  # later wins
     vocab.define("the {thing} is open", lambda c: Fact.of("open", widget=c["thing"]))
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert vocab.parse('the node "<node>" is cooked') == Fact.of("cooked", node="<node>")
     assert vocab.parse("the user is logged in") == Fact.of("session", state="active")
     assert vocab.parse("the chat is open") == Fact.of("open", widget="chat")
@@ -160,6 +165,7 @@ def test_personal_action_needs_a_result_and_round_trips() -> None:
 def test_load_good_scenario() -> None:
     """Load a valid Gherkin scenario together with its layout."""
     scenario = load_scenario(GOOD / "review_version.feature")
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert "Play a version of a shot" == scenario.name
     assert "review_version.feature" == scenario.feature
     assert ["filter-shots", "pick-version", "read-status", "play"] == [s.id for s in scenario.steps]
@@ -169,14 +175,17 @@ def test_load_good_scenario() -> None:
     ) == scenario.examples
 
     action_only = scenario.step("filter-shots")
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert {Fact.of("logged_in"), Fact.of("selected", project="<project>")} == action_only.requires
     assert 'the user types "<shot>" in the shot list filter' == action_only.action
     assert "Narrow the list down to one shot." == action_only.action_tip
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert action_only.explanation_target is None and action_only.look is None
     assert action_only.look_target == Target("shot_list", "filter")
     assert {"project", "shot"} == action_only.slots
 
     pick = scenario.step("pick-version")
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert {Fact.of("selected", version="<version>")} == pick.results_in
     assert "the user looks at the version preview" == pick.look
     assert "The preview opens next to the list." == pick.explanation_tip
@@ -188,6 +197,7 @@ def test_load_good_scenario() -> None:
     ) == pick.changes
 
     look_only = scenario.step("read-status")
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert look_only.action is None and look_only.action_target is None
     assert {Fact.of("selected", version="*")} == look_only.requires
     assert look_only.explanation_target == Target("version_preview", "status_badge")
@@ -200,9 +210,11 @@ def test_visible_set_replay() -> None:
     """Reconstruct widget visibility by replaying layout changes."""
     scenario = load_scenario(GOOD / "review_version.feature")
     screens = scenario.screens()
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert len(screens) == len(scenario.steps) + 1
     assert {"shot_list", "project_picker", "chat"} == screens[0].visible
     assert {"project_picker"} == screens[1].collapsed
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert {"shot_list", "project_picker", "version_preview", "shot_detail"} == screens[2].visible
     assert screens[3] == screens[2]
     assert screens[4].collapsed == frozenset()
@@ -281,10 +293,12 @@ def test_catalog_formats(tmp_path: Path) -> None:
 
 def test_cli_lint(capsys: pytest.CaptureFixture[str]) -> None:
     """Surface scenario lint results through the command line."""
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert 0 == main(["lint", str(GOOD), "--catalog", str(CATALOG)])
     assert "2 scenario(s), 0 error(s)" in capsys.readouterr().err
     assert 1 == main(["lint", str(BROKEN), "--catalog", str(CATALOG)])
     out = capsys.readouterr().out
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert f"{BROKEN / 'facts.feature'}:5: unknown fact phrasing" in out
     assert 2 == main(["lint", str(GOOD), "--catalog", str(FIXTURES / "nope.yaml")])
     assert 1 == main(["lint", str(FIXTURES / "nope")])
@@ -300,17 +314,25 @@ def test_cli_lint_custom_vocabulary(capsys: pytest.CaptureFixture[str]) -> None:
 # --------------------------------------------------------------------------- host
 
 
-@pytest.mark.skipif(not HOST_SCENARIOS.is_dir(), reason="host/scenarios not checked out")
-def test_host_scenarios_load_and_lint_clean() -> None:
-    """Validate the sibling host's authored scenarios against the shared loader."""
+def _lint_host_scenarios() -> LintReport:
+    """Lint the host's scenarios, against its widget catalog when it has one."""
     app_catalog = HOST_ROOT / "src" / package_name() / "widgets/catalog.json"
     # Current host sidecars point directly at the QML widget definitions.
     catalog = Catalog.load(app_catalog) if app_catalog.is_file() else None
     report = lint(HOST_SCENARIOS, catalog)
+
+    return report
+
+
+@pytest.mark.skipif(not HOST_SCENARIOS.is_dir(), reason="host/scenarios not checked out")
+def test_host_scenarios_load_and_lint_clean() -> None:
+    """Validate the sibling host's authored scenarios against the shared loader."""
+    report = _lint_host_scenarios()
     assert report.ok, "\n".join(map(str, report.diagnostics))
 
     library = load_library(HOST_SCENARIOS)
     open_shot = library["open_shot"]
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert [
         "pick-project",
         "pick-shot",

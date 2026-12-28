@@ -26,13 +26,19 @@ class ModelRow(TypedDict):
     claude_quality: NotRequired[float]
 
 
-def main() -> int:
+def _parse_args() -> argparse.Namespace:
+    """Read the command line."""
     ap = argparse.ArgumentParser()
     ap.add_argument("matrix_dir", type=Path)
     ap.add_argument("--quality", type=Path, help="grade_outputs.py JSON (optional)")
     ap.add_argument("--sizes", type=Path, help="JSON {model_stem: size_mb} (optional)")
     ap.add_argument("-o", "--output", type=Path, required=True)
-    args = ap.parse_args()
+
+    return ap.parse_args()
+
+
+def _collect_table(args: argparse.Namespace) -> dict[str, ModelRow]:
+    """Merge the per-device result files into one row per model."""
     quality = json.loads(args.quality.read_text())["summary"] if args.quality else {}
     sizes = json.loads(args.sizes.read_text()) if args.sizes else {}
     table: dict[str, ModelRow] = {}
@@ -65,7 +71,12 @@ def main() -> int:
         if model in quality:
             e["claude_quality"] = quality[model]["mean"]
 
-    args.output.write_text(json.dumps(table, indent=2), encoding="utf-8")
+    return table
+
+
+def _print_table(table: dict[str, ModelRow]) -> None:
+    """Print the Markdown comparison table for models that have a CPU run."""
+
     def pct(value: float) -> str:
         return f"{100 * value:.0f}%"
 
@@ -100,6 +111,15 @@ def main() -> int:
             f"{pct(c['ids_kept'])} | {pct(c['judge_route_ok'])} | "
             f"{quality} |"
         )
+
+
+def main() -> int:
+    args = _parse_args()
+
+    table = _collect_table(args)
+
+    args.output.write_text(json.dumps(table, indent=2), encoding="utf-8")
+    _print_table(table)
 
     return 0
 

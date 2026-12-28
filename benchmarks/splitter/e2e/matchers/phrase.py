@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import ClassVar
 
 import numpy as np
+from numpy.typing import NDArray
 
 from ._core import Core, Matcher, Pick, StepInfo, parse_intent, run_gates
 from ._params import PHRASE
@@ -20,9 +21,7 @@ class Phrase(Matcher):
 
     def _cands(self, intent: str) -> list[tuple[StepInfo, float]]:
         core = self.core
-        phrase = parse_intent(intent).phrase or intent
-        q = core.embed([phrase])[0]
-        sims = core.embed([s.phrase for s in core.steps]) @ q
+        sims = _phrase_similarities(core, intent)
         order = [i for i in np.argsort(-sims, kind="stable") if sims[i] >= self.p["min_phrase"]]
 
         return [(core.steps[i], float(sims[i])) for i in order]
@@ -36,6 +35,15 @@ class Phrase(Matcher):
 
 # Stays here because it needs Phrase at import.
 Matcher_ = Phrase  # colint: ignore[STY-004]
+
+
+def _phrase_similarities(core: Core, intent: str) -> NDArray[np.float32]:
+    """Compare the intent's "verb object" phrase with that of every step."""
+    phrase = parse_intent(intent).phrase or intent
+    q = core.embed([phrase])[0]
+    sims: NDArray[np.float32] = core.embed([s.phrase for s in core.steps]) @ q
+
+    return sims
 
 
 def core_ms(core: Core, intent: str) -> float:

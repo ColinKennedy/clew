@@ -4,9 +4,8 @@ import ast
 from pathlib import Path
 
 
-def test_each_test_explains_its_purpose() -> None:
-    """Identify tests missing a summary, including benchmark and parametrized cases."""
-    root = Path(__file__).resolve().parents[1]
+def _undocumented_tests(root: Path) -> list[str]:
+    """List each test function below ``root`` that has no docstring."""
     missing = []
 
     for folder in ("tests", "benchmarks"):
@@ -20,5 +19,13 @@ def test_each_test_explains_its_purpose() -> None:
                     and not (ast.get_docstring(node) or "").strip()
                 ):
                     missing.append(f"{path.relative_to(root)}:{node.lineno} {node.name}")
+
+    return missing
+
+
+def test_each_test_explains_its_purpose() -> None:
+    """Identify tests missing a summary, including benchmark and parametrized cases."""
+    root = Path(__file__).resolve().parents[1]
+    missing = _undocumented_tests(root)
 
     assert not missing, "Explain what each test protects:\n" + "\n".join(missing)

@@ -105,6 +105,29 @@ def failed_check(
     )
 
 
+def _unverified_target_issues(plan: Plan) -> list[dict[str, object]]:
+    """Ask which record was meant, or ask to check a target the app couldn't confirm."""
+    check = plan.target_check
+    evidence = check.evidence() if check else {}
+
+    if check and check.choices:
+        return [{
+            **evidence, "code": "ambiguous_target", "next": "supply_choice",
+            "guidance": (
+                f"Which {check.slot} did you mean? Verify the chosen ID in the original "
+                "request before proposing it again."
+            ),
+        }]
+
+    return [{
+        **evidence, "code": "unverified_target", "next": "verify_target",
+        "guidance": (
+            "Check the requested ID, owner and restrictions with the app. Do not "
+            "substitute another record or an example. Ask if the intended record is unclear."
+        ),
+    }]
+
+
 def request_issues(plan: Plan) -> list[dict[str, object]]:
     """Return the first unresolved choice, or the whole-request verification failure."""
     if plan.cancelled:
@@ -124,25 +147,7 @@ def request_issues(plan: Plan) -> list[dict[str, object]]:
         }]
 
     if packet and packet["reason"] == "unverified_target":
-        check = plan.target_check
-        evidence = check.evidence() if check else {}
-
-        if check and check.choices:
-            return [{
-                **evidence, "code": "ambiguous_target", "next": "supply_choice",
-                "guidance": (
-                    f"Which {check.slot} did you mean? Verify the chosen ID in the original "
-                    "request before proposing it again."
-                ),
-            }]
-
-        return [{
-            **evidence, "code": "unverified_target", "next": "verify_target",
-            "guidance": (
-                "Check the requested ID, owner and restrictions with the app. Do not "
-                "substitute another record or an example. Ask if the intended record is unclear."
-            ),
-        }]
+        return _unverified_target_issues(plan)
 
     for number, planned in enumerate(plan.steps, start=1):
         if not planned.pending:

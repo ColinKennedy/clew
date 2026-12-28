@@ -95,6 +95,7 @@ def test_cli_version() -> None:
 def test_fakes_satisfy_protocols() -> None:
     """Ensure the test doubles satisfy their plugin contracts."""
     driver = FakeDriver()
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert isinstance(driver, Driver)
     assert isinstance(FakeReasoner(), Itemizer) and isinstance(FakeReasoner(), Judge)
     assert isinstance(FakeGapFiller(driver), GapFiller)
@@ -104,6 +105,7 @@ def test_fact_and_target_basics() -> None:
     """Normalize fact arguments and parse widget and element references."""
     fact = Fact.of("selected", shot="<shot>")
     assert "selected(shot=<shot>)" == str(fact)
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert Fact("x", (("b", "2"), ("a", "1"))) == Fact.of("x", a="1", b="2")
     assert Target.parse("shot_list/row[<shot>]") == Target("shot_list", "row[<shot>]")
     assert Target.parse("shot_list") == Target("shot_list")
@@ -139,6 +141,7 @@ def test_fake_driver_smoke() -> None:
         assert not driver.observe().missing(step.results_in)
 
     state = driver.observe()
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert {"project_picker", "shot_list", "shot_detail", "version_list"} == state.visible
     assert {"project_picker"} == state.collapsed
     assert ["pick-project", "pick-shot"] == [s.id for s in driver.executed]
@@ -155,6 +158,7 @@ def test_fake_driver_smoke() -> None:
 def test_fake_reasoner_and_gap_filler() -> None:
     """Exercise request splitting and gap filling without a live model."""
     reasoner = FakeReasoner(itemized={"open sh0040": ["pick project", "pick shot"]})
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert ["pick project", "pick shot"] == reasoner.itemize("open sh0040")
     assert ["open a shot", "check status"] == reasoner.itemize("open a shot then check status")
     assert [0, 1, 2] == reasoner.judge("x", [[], [], []])

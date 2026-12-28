@@ -29,6 +29,10 @@ which checks Python conventions that Ruff does not. `[tool.colint.lint]` in `pyp
 the enabled rules. Fix a finding when you can. To keep the code as it is, use the comment described
 on that rule's page and give the reason.
 
+Run `uv run --locked wanna-split .` for [wanna-split](https://github.com/ColinKennedy/wanna-split),
+which finds statements that could become private helpers. It should print nothing. To keep a
+function as it is, add `# wanna-split: ignore[WSxxx]` and give the reason.
+
 Give every test, including benchmark tests and parametrized cases, a descriptive
 name and a one-line docstring explaining what behavior it protects and why.
 Describe the expected outcome in terms a reader can understand without reading

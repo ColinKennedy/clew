@@ -1,4 +1,5 @@
 """Ask Sol once per distinct close choice, after local runs have been saved."""
+
 from __future__ import annotations
 
 import asyncio
@@ -6,14 +7,36 @@ import json
 import sys
 from pathlib import Path
 from time import perf_counter
+from typing import TYPE_CHECKING
 
 from benchmarks.host_fixture import host_module
 from fast_path_fixtures import study_library
 
 from .study import close_pair, report, signature
 
+if TYPE_CHECKING:
+    from typing import Any
+
 AcpClient = host_module("acp.client").AcpClient
 agent_command = host_module("acp.config").agent_command
+
+
+def _codex_client(parts: list[str]) -> Any:  # type: ignore[explicit-any]
+    """Build a tool-free Codex client that appends its reply text to `parts`."""
+
+    def update(event: dict[str, str]) -> None:
+        if event["kind"] == "text":
+            parts.append(event["text"])
+
+    client = AcpClient(
+        agent_command(agent="codex"),
+        update,
+        system_prompt="Return the requested JSON only. Do not use tools.",
+        allow_tool=lambda _: False,
+        model="gpt-6.2-sol",
+    )
+
+    return client
 
 
 async def main() -> None:
@@ -37,17 +60,7 @@ async def main() -> None:
 
     parts: list[str] = []
 
-    def update(event: dict[str, str]) -> None:
-        if event["kind"] == "text":
-            parts.append(event["text"])
-
-    client = AcpClient(
-        agent_command(agent="codex"),
-        update,
-        system_prompt="Return the requested JSON only. Do not use tools.",
-        allow_tool=lambda _: False,
-        model="gpt-6.2-sol",
-    )
+    client = _codex_client(parts)
 
     try:
         for row in rows:

@@ -41,6 +41,7 @@ def test_view_before_loading_a_scenario() -> None:
     """Render a usable idle view before a scenario is selected."""
     _host, controller = make()
     view = controller.view()
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert ("demo",) == view.scenarios
     assert view.scenario is None
     assert (view.primary_label, view.primary_enabled, view.previous_enabled) == (
@@ -103,6 +104,7 @@ def test_search_ranks_exact_then_prefix_then_contains() -> None:
         ]
     )
     controller = OverlayController(Player(host))
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert ["review", "Review a version", "Add a review note"] == controller.search("review")
     assert ["Add a review note"] == controller.search("note review")
     assert [] == controller.search("zzz")
@@ -111,6 +113,7 @@ def test_search_ranks_exact_then_prefix_then_contains() -> None:
 def test_no_match_reports_through_the_player_message() -> None:
     """Explain an unsuccessful search through the player message."""
     _host, controller = make()
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert controller.load_match("nothing like this") is False
     assert controller.view().message
     assert controller.load_match("") is False

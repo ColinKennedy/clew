@@ -360,6 +360,10 @@ class Player:
         if self._animation is not None:
             self._finish_animation(complete=True)
 
+        self._step_forward_to(index)
+
+    def _step_forward_to(self, index: int) -> None:
+        """Run steps until ``index`` are completed, or until only the user can move on."""
         stalls = 0
 
         while self._position() < index and self._status in (
@@ -686,12 +690,11 @@ class Player:
 
     def _rewind(self, index: int) -> None:
         self._discard_animation()
-        keys = [k for k in self._checkpoints if k <= index]
+        key = max((k for k in self._checkpoints if k <= index), default=None)
 
-        if not keys:
+        if key is None:
             raise ValueError("no checkpoint to go back to")
 
-        key = max(keys)
         checkpoint = self._checkpoints[key]
         self.host.restore(checkpoint.token)
         self._tstate = self._copy(checkpoint.tracker)

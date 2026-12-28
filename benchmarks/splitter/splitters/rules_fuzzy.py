@@ -175,10 +175,10 @@ def _idish(low: str) -> bool:
     return any(c.isdigit() or c == "_" for c in low)
 
 
-def _grammar_fix(low: str) -> tuple[float, str] | None:
-    """Nearest grammar word (joiner, filler, take-back, negation) for a word that is not real
-    English."""
+def _near_grammar_words(low: str) -> list[tuple[float, str]]:
+    """List the grammar words close enough to `low`, with their edit costs."""
     env = _env()
+    # wanna-split: ignore[WS201] # the helper is already just this search
     fx = env.fixer
     n = len(low)
     k = env.lang.max_edits(n)
@@ -193,6 +193,14 @@ def _grammar_fix(low: str) -> tuple[float, str] | None:
 
         if c <= (0.7 if n <= 3 else 1.0 if n <= 5 else 1.6):
             best.append((c, t))
+
+    return best
+
+
+def _grammar_fix(low: str) -> tuple[float, str] | None:
+    """Nearest grammar word (joiner, filler, take-back, negation) for a word that is not real
+    English."""
+    best = _near_grammar_words(low)
 
     if not best:
         return None
@@ -212,6 +220,7 @@ def _verb_split(low: str) -> tuple[str, str] | None:
     fx, lex = env.fixer, env.lex
     best = None
 
+    # wanna-split: ignore[WS201] # the helper is already just this search
     for k in range(3, len(low) - 0):
         a, b = low[:k], low[k:]
 
@@ -458,18 +467,25 @@ def _phrases(toks: list[_Tok]) -> None:
                         t.low, t.res = w, 1
 
 
-def _merge_spaced(toks: list[_Tok], text: str) -> list[_Tok]:
-    """'Wou ld' / 'proj ect': two fragments that together make a known word become one token."""
+def _joined_fragments(
+    toks: list[_Tok], text: str
+) -> list[tuple[int, int, str, str]]:
+    """Find the neighbouring fragments that join into a known word."""
     env = _env()
     fx = env.fixer
     found = fx._join_fragments(
         text, [(t.start, t.end, t.text) for t in toks if t.text.isalnum() or "'" in t.text]
     )
 
-    if not found:
-        return toks
+    return found
 
+
+def _replace_fragments(
+    found: list[tuple[int, int, str, str]], text: str, toks: list[_Tok]
+) -> list[_Tok]:
+    """Put one token in place of each pair of joined fragments."""
     spans = {s: (e, new) for s, e, _, new in found}
+    # wanna-split: ignore[WS201] # the helper is already just this rebuild
     out = []
     skip_until = -1
 
@@ -485,6 +501,16 @@ def _merge_spaced(toks: list[_Tok], text: str) -> list[_Tok]:
             out.append(t)
 
     return out
+
+
+def _merge_spaced(toks: list[_Tok], text: str) -> list[_Tok]:
+    """'Wou ld' / 'proj ect': two fragments that together make a known word become one token."""
+    found = _joined_fragments(toks, text)
+
+    if not found:
+        return toks
+
+    return _replace_fragments(found, text, toks)
 
 
 def _is_alpha_tok(t: _Tok) -> bool:
@@ -550,6 +576,32 @@ def _pick_verb(t: _Tok, cands: Sequence[str]) -> bool:
     return True
 
 
+def _is_suspect_verb(env: _Env, toks: list[_Tok], i: int) -> bool:
+    """Say whether token `i` opens a clause with a weak word that may be a misspelled verb."""
+    fx = env.fixer
+    t = toks[i]
+
+    if (
+        not _is_alpha_tok(t)
+        or _idish(t.low)
+        or len(t.raw) < 3
+        or t.low in fx.ids
+        or not _at_clause_start(toks, i)
+    ):
+        return False
+
+    if (
+        t.low in env.function
+        or t.low in env.edge_any
+        or env.lex.strong(t.low)
+        or t.text.isupper()
+        or t.low in fx.library
+    ):
+        return False
+
+    return _weak(t) and not (t.res == 1 and t.low != t.raw and env.lex.strong(t.low))
+
+
 def _expect_verb(toks: list[_Tok]) -> None:
     """A clause must start with a verb: a rare real word there ("rad the notes") is a slip of
     the nearest verb."""
@@ -557,26 +609,9 @@ def _expect_verb(toks: list[_Tok]) -> None:
     fx = env.fixer
     len(toks)
 
+    # wanna-split: ignore[WS208] # the loop is the whole function
     for i, t in enumerate(toks):
-        if (
-            not _is_alpha_tok(t)
-            or _idish(t.low)
-            or len(t.raw) < 3
-            or t.low in fx.ids
-            or not _at_clause_start(toks, i)
-        ):
-            continue
-
-        if (
-            t.low in env.function
-            or t.low in env.edge_any
-            or env.lex.strong(t.low)
-            or t.text.isupper()
-            or t.low in fx.library
-        ):
-            continue
-
-        if not _weak(t) or (t.res == 1 and t.low != t.raw and env.lex.strong(t.low)):
+        if not _is_suspect_verb(env, toks, i):
             continue
 
         if t.cands and _pick_verb(t, t.cands):

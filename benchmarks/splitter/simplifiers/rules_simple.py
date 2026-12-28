@@ -577,6 +577,22 @@ def _limit(n: int) -> float:
     return 2.0
 
 
+def _closest(word: str, candidates: Collection[str], lim: float) -> str | None:
+    """Find the cheapest candidate of similar length within `lim`."""
+    best, best_cost = None, lim + 0.001
+
+    for c in candidates:
+        if abs(len(c) - len(word)) > 1 or (len(word) == 3 and len(c) != 3):
+            continue
+
+        cost = distance(word, c)
+
+        if cost < best_cost - 1e-9:
+            best, best_cost = c, cost
+
+    return best
+
+
 def best_match(
     word: str, candidates: Collection[str], protect: Collection[str] = frozenset()
 ) -> str | None:
@@ -592,29 +608,25 @@ def best_match(
     if lim == 0:
         return None
 
-    best, best_cost = None, lim + 0.001
-
-    for c in candidates:
-        if abs(len(c) - len(word)) > 1 or (len(word) == 3 and len(c) != 3):
-            continue
-
-        cost = distance(word, c)
-
-        if cost < best_cost - 1e-9:
-            best, best_cost = c, cost
-
-    return best
+    return _closest(word, candidates, lim)
 
 
-def _variants(word: str) -> set[str]:
-    """Typo variants of a tiny word: neighbor substitutions, transposition, doubled letter."""
-    out = set()
+def _keyboard_variants(word: str) -> set[str]:
+    """Generate neighbor substitutions, doubled letters and the two-letter swap."""
+    out: set[str] = set()
 
     for i, ch in enumerate(word):
         for n in _NEIGHBORS.get(ch, ()):
             out.add(word[:i] + n + word[i + 1 :])
 
         out.add(word[: i + 1] + ch + word[i + 1 :])
+
+    return out
+
+
+def _variants(word: str) -> set[str]:
+    """Typo variants of a tiny word: neighbor substitutions, transposition, doubled letter."""
+    out = _keyboard_variants(word)
 
     if len(word) == 2:
         out.add(word[::-1])
@@ -670,10 +682,9 @@ def _near_vocab(low: str) -> bool:
     return False
 
 
-def _find_ids(cores: list[str], low: list[str]) -> list[bool]:
-    letters = [c for c in cores if c.isalpha() and len(c) >= 2]
-    caps_sentence = bool(letters) and all(c.isupper() for c in letters)
-    flags = []
+def _flag_ids(caps_sentence: bool, cores: list[str], low: list[str]) -> list[bool]:
+    """Decide for each token whether it is an identifier."""
+    flags: list[bool] = []
 
     for i, c in enumerate(cores):
         if _is_quoted(c) or _CODE.match(c) or _NAME.match(c):
@@ -699,6 +710,13 @@ def _find_ids(cores: list[str], low: list[str]) -> list[bool]:
         flags.append(is_id)
 
     return flags
+
+
+def _find_ids(cores: list[str], low: list[str]) -> list[bool]:
+    letters = [c for c in cores if c.isalpha() and len(c) >= 2]
+    caps_sentence = bool(letters) and all(c.isupper() for c in letters)
+
+    return _flag_ids(caps_sentence, cores, low)
 
 
 def _stems(w: str) -> list[str]:
@@ -864,23 +882,13 @@ def _clean_object(words: list[str]) -> list[str]:
     return words
 
 
-def simplify(intent: str) -> Simplified:
-    toks = _TOKEN.findall(intent)
+def _read_verb(idflag: list[bool], low: list[str], i: int) -> tuple[str, int]:
+    """Read the verb at `i`, joining split words and particles.
 
-    if not toks:
-        return {"verb": "", "object": "", "value": "", "ids": []}
-
-    cores = [_core(t) for t in toks]
-    low = [c.lower() for c in cores]
-    idflag = _find_ids(cores, low)
-    ids = [c for c, f in zip(cores, idflag, strict=False) if f]
-
-    i = _skip_filler(low)
-
-    if i >= len(low):
-        i = 0
-
+    Returns the verb and the index of the first token after it.
+    """
     # verb (with optional split-word join: "op en")
+    # wanna-split: ignore[WS213]  # the helper is already this verb reading
     first = low[i]
     verb = None if idflag[i] else base_verb(first.strip("'"))
     used = 1
@@ -902,10 +910,15 @@ def simplify(intent: str) -> Simplified:
 
     j = i + used
 
-    # object / value
-    rest = list(range(j, len(toks)))
+    return verb, j
+
+
+def _object_tokens(idflag: list[bool], low: list[str], start: int) -> list[int]:
+    """Index the tokens from `start` without "again", "for me" and an indirect "me"."""
+    # wanna-split: ignore[WS201]  # the helper is already this filter
+    rest = list(range(start, len(low)))
     # drop "again" and "for me" anywhere
-    keep = []
+    keep: list[int] = []
     k = 0
 
     while k < len(rest):
@@ -944,6 +957,30 @@ def simplify(intent: str) -> Simplified:
         and _is_article(low[rest[0]][2:])
     ):
         rest = rest[1:]  # "methe" / "meits": "me" merged with the next article
+
+    return rest
+
+
+def simplify(intent: str) -> Simplified:
+    toks = _TOKEN.findall(intent)
+
+    if not toks:
+        return {"verb": "", "object": "", "value": "", "ids": []}
+
+    cores = [_core(t) for t in toks]
+    low = [c.lower() for c in cores]
+    idflag = _find_ids(cores, low)
+    ids = [c for c, f in zip(cores, idflag, strict=False) if f]
+
+    i = _skip_filler(low)
+
+    if i >= len(low):
+        i = 0
+
+    verb, j = _read_verb(idflag, low, i)
+
+    # object / value
+    rest = _object_tokens(idflag, low, j)
 
     value_idx: list[int] = []
 

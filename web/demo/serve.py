@@ -115,11 +115,18 @@ def demo_scenarios() -> list[Scenario]:
     ]
 
 
-def main() -> None:
+def _make_bridge() -> BridgeServer:
+    """Build the demo's bridge server from the command line."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=0)
     args = ap.parse_args()
     bridge = BridgeServer(Player(DemoHost()), port=args.port, static_dir=WEB, tick_interval=0.2)
+
+    return bridge
+
+
+def main() -> None:
+    bridge = _make_bridge()
     bridge.start()
     print(f"Open {bridge.url}/demo/index.html?token={bridge.token}", flush=True)
 

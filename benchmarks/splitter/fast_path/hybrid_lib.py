@@ -118,6 +118,7 @@ class ConfFlex(FlexGateMatcher):
 
 
 def make_router(scenarios: Path | None = None, index: Path | None = None) -> ConfFlex:
+    # wanna-split: ignore[WS201] # the helper would be the whole router setup
     planner = cast(StudyPlannerFactory, Planner).from_paths(
         scenarios or HERE / "scenarios",
         index or HERE / "index",

@@ -103,6 +103,7 @@ def test_bad_commands(bridge: BridgeServer) -> None:
     assert status == 500 and json.loads(body)["error"] == "bad"
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_events_stream(bridge: BridgeServer) -> None:
     """Stream player events to connected observers."""
     conn = http.client.HTTPConnection("127.0.0.1", bridge.port, timeout=5)

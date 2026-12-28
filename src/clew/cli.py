@@ -55,9 +55,8 @@ def _subcommands(
     return children
 
 
-def _help_map_lines(
-    parser: argparse.ArgumentParser, name: str, depth: int = 0, summary: str | None = None
-) -> list[str]:
+def _usage(parser: argparse.ArgumentParser) -> str:
+    """Put a parser's own arguments on one line, without help flags or subcommands."""
     arguments = [
         action
         for action in parser._actions
@@ -68,6 +67,14 @@ def _help_map_lines(
     formatter = argparse.HelpFormatter("")
     formatter.add_usage(None, arguments, parser._mutually_exclusive_groups, prefix="")
     usage = " ".join(formatter.format_help().split())
+
+    return usage
+
+
+def _help_map_lines(
+    parser: argparse.ArgumentParser, name: str, depth: int = 0, summary: str | None = None
+) -> list[str]:
+    usage = _usage(parser)
     description = " ".join((parser.description or summary or "").split())
     line = f"{'    ' * depth}- {name}"
 
@@ -101,14 +108,8 @@ def _add_help_options(parser: argparse.ArgumentParser, summary: str | None = Non
             _add_help_options(child, child_summary)
 
 
-def _build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        prog="clew", description="clewkit command line tools.", add_help=False
-    )
-    parser.add_argument("--version", action="version", version=f"clew {__version__}")
-    sub = parser.add_subparsers(dest="command")
-    sub.add_parser("storage", add_help=False, help="inspect plans or use a storage provider")
-
+def _add_compare_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    """Add the ``compare`` subcommand."""
     compare = sub.add_parser(
         "compare", add_help=False, help="show changes in loaded scenarios and search text"
     )
@@ -116,6 +117,9 @@ def _build_parser() -> argparse.ArgumentParser:
     compare.add_argument("after", type=Path, help="edited scenario directory")
     compare.add_argument("--vocabulary", help="fact vocabulary for both directories (MODULE:ATTR)")
 
+
+def _add_lint_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    """Add the ``lint`` subcommand."""
     lint_parser = sub.add_parser("lint", add_help=False, help="check scenario directories or files")
     lint_parser.add_argument(
         "paths", nargs="+", metavar="PATH", help="scenario directories or files"
@@ -147,6 +151,9 @@ def _build_parser() -> argparse.ArgumentParser:
         "(or a function returning one)",
     )
 
+
+def _add_refine_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    """Add the ``refine`` subcommand."""
     refine = sub.add_parser(
         "refine", add_help=False, help="evaluate isolated edits to a scenario library"
     )
@@ -178,6 +185,9 @@ def _build_parser() -> argparse.ArgumentParser:
         elif name == "start":
             operation.add_argument("--tag", help="tag for the baseline's evaluation attempts")
 
+
+def _add_audit_duplicates_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    """Add the ``audit-duplicates`` subcommand."""
     audit_parser = sub.add_parser(
         "audit-duplicates",
         add_help=False,
@@ -187,6 +197,9 @@ def _build_parser() -> argparse.ArgumentParser:
         "paths", nargs="+", type=Path, metavar="PATH", help="scenario files or directories"
     )
 
+
+def _add_index_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    """Add the ``index`` subcommand."""
     index_parser = sub.add_parser(
         "index",
         add_help=False,
@@ -221,6 +234,28 @@ def _build_parser() -> argparse.ArgumentParser:
         help="ranking settings. If they set example_model, its data for the example lines is "
         "saved in the index",
     )
+
+
+def _add_hook_options(evaluate_parser: argparse.ArgumentParser) -> None:
+    """Add the options that plug in an agent or judges, and that label their results."""
+    evaluate_parser.add_argument("--agent", metavar="MODULE:ATTR")
+    evaluate_parser.add_argument("--gap-judge", metavar="MODULE:ATTR")
+    evaluate_parser.add_argument("--route-judge", metavar="MODULE:ATTR")
+    evaluate_parser.add_argument(
+        "--label",
+        action="append",
+        default=[],
+        metavar="KEY=VALUE",
+        help="opaque label recorded on the results and cached traces, e.g. agent=claude "
+        "(repeatable). Also exported to the --agent hook as CLEW_LABEL_<KEY>",
+    )
+    evaluate_parser.add_argument(
+        "--model", help="shorthand for --label model=NAME (the AI model that produced the results)"
+    )
+
+
+def _add_evaluate_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    """Add the ``evaluate`` subcommand."""
     evaluate_parser = sub.add_parser(
         "evaluate", add_help=False, help="score local Gherkin request fixtures"
     )
@@ -238,23 +273,13 @@ def _build_parser() -> argparse.ArgumentParser:
     variants.add_argument("--guidance", nargs="+", choices=[mode.value for mode in Guidance])
     evaluate_parser.add_argument("--case", action="append", help="exact case name (repeatable)")
     evaluate_parser.add_argument("--min-route-score", type=float)
-    evaluate_parser.add_argument("--agent", metavar="MODULE:ATTR")
-    evaluate_parser.add_argument("--gap-judge", metavar="MODULE:ATTR")
-    evaluate_parser.add_argument("--route-judge", metavar="MODULE:ATTR")
-    evaluate_parser.add_argument(
-        "--label",
-        action="append",
-        default=[],
-        metavar="KEY=VALUE",
-        help="opaque label recorded on the results and cached traces, e.g. agent=claude "
-        "(repeatable). Also exported to the --agent hook as CLEW_LABEL_<KEY>",
-    )
-    evaluate_parser.add_argument(
-        "--model", help="shorthand for --label model=NAME (the AI model that produced the results)"
-    )
+    _add_hook_options(evaluate_parser)
     evaluate_parser.add_argument("--output", type=Path, required=True)
     evaluate_parser.add_argument("--chart", type=Path, help="chart file (needs the 'ci' extra)")
 
+
+def _add_bench_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    """Add the ``bench`` subcommand."""
     bench_parser = sub.add_parser(
         "bench",
         add_help=False,
@@ -273,6 +298,9 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     bench_parser.add_argument("--output", type=Path, required=True)
 
+
+def _add_grade_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    """Add the ``grade`` subcommand."""
     grade_parser = sub.add_parser(
         "grade", add_help=False, help="grade saved evaluation runs without an agent"
     )
@@ -282,6 +310,9 @@ def _build_parser() -> argparse.ArgumentParser:
     grade_parser.add_argument("--route-judge", metavar="MODULE:ATTR")
     grade_parser.add_argument("--output", type=Path, required=True)
 
+
+def _add_sweep_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    """Add the ``sweep`` subcommand."""
     sweep_parser = sub.add_parser(
         "sweep", add_help=False, help="recombine previously cached ranking traces"
     )
@@ -306,6 +337,9 @@ def _build_parser() -> argparse.ArgumentParser:
     sweep_parser.add_argument("--output", type=Path, required=True)
     sweep_parser.add_argument("--chart", type=Path, help="chart file (needs the 'ci' extra)")
 
+
+def _add_plot_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    """Add the ``plot`` subcommand."""
     plot_parser = sub.add_parser(
         "plot", add_help=False, help="plot evaluation results or a weight sweep"
     )
@@ -320,6 +354,9 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     plot_parser.add_argument("--output", type=Path, required=True)
 
+
+def _add_thresholds_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    """Add the ``thresholds`` subcommand."""
     thresholds_parser = sub.add_parser(
         "thresholds",
         add_help=False,
@@ -345,21 +382,43 @@ def _build_parser() -> argparse.ArgumentParser:
         "--sessions", type=int, default=8, help="AI sessions open at once with --live"
     )
     thresholds_parser.add_argument("--jobs", type=int, help="scoring processes")
+
+
+# wanna-split: ignore[WS201]  # already a short linear list of sub-parser builders
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="clew", description="clewkit command line tools.", add_help=False
+    )
+    parser.add_argument("--version", action="version", version=f"clew {__version__}")
+    sub = parser.add_subparsers(dest="command")
+    sub.add_parser("storage", add_help=False, help="inspect plans or use a storage provider")
+
+    _add_compare_parser(sub)
+    _add_lint_parser(sub)
+    _add_refine_parser(sub)
+    _add_audit_duplicates_parser(sub)
+    _add_index_parser(sub)
+    _add_evaluate_parser(sub)
+    _add_bench_parser(sub)
+    _add_grade_parser(sub)
+    _add_sweep_parser(sub)
+    _add_plot_parser(sub)
+    _add_thresholds_parser(sub)
+
     _add_help_options(parser)
 
     return parser
 
 
-def _evaluate(args: argparse.Namespace) -> int:
+def _run_evaluation(args: argparse.Namespace) -> list[Result]:
+    """Run the requested cases and save their results."""
     # NOTE: each subcommand imports only what it runs, which keeps `clew` startup fast.
     from clew.config import RankingConfig
     from clew.evaluation import (
         Agent,
         GapJudge,
-        RouteJudge,
         evaluate,
         load_cases,
-        review_routes,
         write_json,
     )
     from clew.planning import Planner
@@ -395,15 +454,29 @@ def _evaluate(args: argparse.Namespace) -> int:
     )
     write_json(args.output, report)
 
+    return report
+
+
+def _plot_chart(results: Path, chart: Path) -> None:
+    """Draw saved results, if the plotting extra is installed."""
+    # NOTE: each subcommand imports only what it runs, which keeps `clew` startup fast.
+    from clew.plotting import try_plot
+
+    try_plot(results, chart)
+
+
+def _evaluate(args: argparse.Namespace) -> int:
+    # NOTE: each subcommand imports only what it runs, which keeps `clew` startup fast.
+    from clew.evaluation import RouteJudge, review_routes, write_json
+
+    report = _run_evaluation(args)
+
     if args.route_judge:
         review_routes(report, cast(RouteJudge, _load_hook(args.route_judge)))
         write_json(args.output, report)
 
     if args.chart:
-        # NOTE: each subcommand imports only what it runs, which keeps `clew` startup fast.
-        from clew.plotting import try_plot
-
-        try_plot(args.output, args.chart)
+        _plot_chart(args.output, args.chart)
 
     return int(any(
         "error" in row or ("grade" in row and not row["grade"]["passed"]) for row in report
@@ -455,7 +528,8 @@ def _grade(args: argparse.Namespace) -> int:
     return int(any("error" in row or not row["grade"]["passed"] for row in rows))
 
 
-def _parse_labels(pairs: Sequence[str], model: str | None) -> dict[str, str]:
+def _label_pairs(pairs: Sequence[str]) -> dict[str, str]:
+    """Split each ``--label KEY=VALUE`` at its first ``=``."""
     label: dict[str, str] = {}
 
     for pair in pairs:
@@ -465,6 +539,12 @@ def _parse_labels(pairs: Sequence[str], model: str | None) -> dict[str, str]:
             raise ValueError(f"--label must be KEY=VALUE, got {pair!r}")
 
         label[key] = value
+
+    return label
+
+
+def _parse_labels(pairs: Sequence[str], model: str | None) -> dict[str, str]:
+    label = _label_pairs(pairs)
 
     if model:
         label["model"] = model
@@ -524,12 +604,8 @@ def _load_hook(spec: str) -> object:
     return getattr(importlib.import_module(module), member)
 
 
-def _sweep(args: argparse.Namespace) -> int:
-
-    # NOTE: each subcommand imports only what it runs, which keeps `clew` startup fast.
-    from clew.config import RankingConfig, weight_grid
-    from clew.evaluation import factor_effects, sweep, write_json
-
+def _check_sweep_options(args: argparse.Namespace) -> None:
+    """Reject sweep options that need each other or that select nothing."""
     if not args.configs and args.grid is None:
         raise ValueError("give ranking config files, --grid STEP, or both")
 
@@ -538,6 +614,15 @@ def _sweep(args: argparse.Namespace) -> int:
 
     if args.grid is None and (args.factors or args.base):
         raise ValueError("--factors and --base only apply with --grid")
+
+
+def _write_sweep(args: argparse.Namespace) -> None:
+    """Check the sweep options, then save the sweep and any requested factor effects."""
+    # NOTE: each subcommand imports only what it runs, which keeps `clew` startup fast.
+    from clew.config import RankingConfig, weight_grid
+    from clew.evaluation import factor_effects, sweep, write_json
+
+    _check_sweep_options(args)
 
     report = _read_results(args.results)
     configs = [RankingConfig.load(path) for path in args.configs]
@@ -551,11 +636,13 @@ def _sweep(args: argparse.Namespace) -> int:
 
     write_json(args.output, sweep(report, configs))
 
-    if args.chart:
-        # NOTE: each subcommand imports only what it runs, which keeps `clew` startup fast.
-        from clew.plotting import try_plot
 
-        try_plot(args.output, args.chart)
+def _sweep(args: argparse.Namespace) -> int:
+
+    _write_sweep(args)
+
+    if args.chart:
+        _plot_chart(args.output, args.chart)
 
     return 0
 
@@ -745,15 +832,10 @@ def _load_vocabulary(spec: str) -> Vocabulary:
     return vocab
 
 
-def _lint(args: argparse.Namespace) -> int:
-    try:
-        catalog = Catalog.load(args.catalog) if args.catalog else None
-        vocabulary = _load_vocabulary(args.vocabulary) if args.vocabulary else None
-    except (OSError, ValueError, ImportError, AttributeError) as exc:
-        print(f"clew lint: {exc}", file=sys.stderr)
-
-        return 2
-
+def _lint_paths(
+    args: argparse.Namespace, catalog: Catalog | None, vocabulary: Vocabulary | None
+) -> tuple[int, int]:
+    """Lint every path, print its findings and return the scenario and error counts."""
     checked = errors = 0
 
     for path in args.paths:
@@ -770,6 +852,20 @@ def _lint(args: argparse.Namespace) -> int:
 
         for diagnostic in report.warnings:
             print(diagnostic, file=sys.stderr)
+
+    return checked, errors
+
+
+def _lint(args: argparse.Namespace) -> int:
+    try:
+        catalog = Catalog.load(args.catalog) if args.catalog else None
+        vocabulary = _load_vocabulary(args.vocabulary) if args.vocabulary else None
+    except (OSError, ValueError, ImportError, AttributeError) as exc:
+        print(f"clew lint: {exc}", file=sys.stderr)
+
+        return 2
+
+    checked, errors = _lint_paths(args, catalog, vocabulary)
 
     summary = f"{checked} scenario(s), {errors} error(s)"
 
@@ -804,8 +900,8 @@ def _compare(args: argparse.Namespace) -> int:
     return int(bool(report))
 
 
-def _audit_duplicates(args: argparse.Namespace) -> int:
-    paths: list[Path] = args.paths
+def _audit_scopes(paths: list[Path]) -> dict[Path, str]:
+    """Resolve each path and say what an audit of it covers."""
     scopes: dict[Path, str] = {}
 
     for raw in paths:
@@ -818,6 +914,12 @@ def _audit_duplicates(args: argparse.Namespace) -> int:
         else:
             raise ValueError(f"expected a directory, .feature or .layout.yaml file: {raw}")
 
+    return scopes
+
+
+# wanna-split: ignore[WS208] # one line per scope is part of the prompt
+def _print_audit_prompt(scopes: dict[Path, str]) -> None:
+    """Print the review instructions, naming each scope to audit."""
     print("Audit ClewKit scenarios for equivalent steps or chunks with different wording.")
     print("\nReview these scopes together. Paths are JSON strings:")
 
@@ -849,6 +951,12 @@ cases unchanged and report why.
 
 Review the diff, run the project's scenario validation for the affected files,
 and report the edited locations and any unresolved cases.""")
+
+
+def _audit_duplicates(args: argparse.Namespace) -> int:
+    scopes = _audit_scopes(args.paths)
+
+    _print_audit_prompt(scopes)
 
     return 0
 

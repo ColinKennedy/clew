@@ -194,6 +194,7 @@ def test_guided_itemizer_gets_the_feedback_and_may_change_the_intents(
 
     request, previous, feedback = splitter.calls[0]
     assert request == first.request and previous == first.intents
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert "I only want to open the versions tab" == feedback.note
     assert feedback.rejected[-1].startswith(first.steps[-1].ref)
     assert feedback.accepted[0].startswith(first.steps[0].ref)
@@ -284,6 +285,7 @@ def test_propose_runs_nothing_until_approved(
     driver = FakeDriver(START)
     session = make_session(library, index, driver)
     proposal = session.propose("open shot sh0040, then play it")
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert proposal.plan.steps and not driver.executed
     assert session.state is None
     assert "shot" in proposal.unbound  # nobody has said which shot yet
@@ -304,6 +306,7 @@ def test_revise_keeps_typed_values_and_example_defaults_are_marked(
     assert "project" in first.defaults  # only an example value, so the UI can ask for a real one
 
     second = session.revise([len(first.plan.steps) - 1], note="no")
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert 1 == second.revision
     assert "sh0099" == second.bindings["shot"]
     assert second.plan.rejections
@@ -337,14 +340,21 @@ def facts_driver(facts: set[Fact]) -> tuple[SimpleNamespace, list[str]]:
     return SimpleNamespace(execute=execute, observe=observe), ran
 
 
-def chain_plan() -> Plan:
-    names = ["a", "b", "c", "d"]
+def _chained_steps(names: Sequence[str]) -> list[PlannedStep]:
+    """Plan one step per name, each requiring the result of the one before."""
     steps = []
 
     for i, name in enumerate(names):
         requires = frozenset({Fact.of(names[i - 1])}) if i else frozenset()
         step = Step(f"s{name}", requires=requires, results_in=frozenset({Fact.of(name)}))
         steps.append(PlannedStep(StepKind.GUIDED, StepRole.MATCH, name, (i,), "chain", step))
+
+    return steps
+
+
+def chain_plan() -> Plan:
+    names = ["a", "b", "c", "d"]
+    steps = _chained_steps(names)
 
     return Plan(tuple(names), tuple(steps), 0.0)
 
@@ -404,11 +414,11 @@ def test_stepwise_rechecking_a_form_does_not_execute_the_dependent_action() -> N
     assert ["sb"] == ran
 
 
-def test_stepwise_explicit_job_gap_waits_and_offers_resume_after_pause() -> None:
-    """Offer to resume after an external job completes during a pause."""
-    facts: set[Fact] = set()
-    driver, ran = facts_driver(facts)
-    finished = Fact.of("finished", job="current")
+def _waiting_on_job(
+    driver: SimpleNamespace, finished: Fact
+) -> tuple[Session, TrackerState]:
+    """Start a stepwise plan that is waiting for an external job."""
+    # wanna-split: ignore[WS213]  # already one named step
     gap = PlannedStep(StepKind.GAP, StepRole.REQUIREMENT, "wait", (), facts=frozenset({finished}))
     plan = chain_plan()
     session = Session(
@@ -418,10 +428,20 @@ def test_stepwise_explicit_job_gap_waits_and_offers_resume_after_pause() -> None
     session.advance()
     state = session.state
     assert state and state.status is PlanStatus.WAITING
+
+    return session, state
+
+
+def test_stepwise_explicit_job_gap_waits_and_offers_resume_after_pause() -> None:
+    """Offer to resume after an external job completes during a pause."""
+    facts: set[Fact] = set()
+    driver, ran = facts_driver(facts)
+    finished = Fact.of("finished", job="current")
+    session, state = _waiting_on_job(driver, finished)
     session.tracker.pause(state, "pause")
     facts.add(finished)
     session.tracker.tick(state)
-    assert cast(PlanStatus, state.status) is PlanStatus.OFFERED
+    assert state.status is PlanStatus.OFFERED
     assert not session.advance() and not ran
     session.answer(True)
     assert state.current == 1 and not ran
@@ -539,6 +559,7 @@ def test_pending_rejection_uses_original_numbers_until_corrected(
     for reply in [result, tools.show_plan(), tools.plan_status(), tools.set_slots({"shot": "sh1"})]:
         assert reply["revision_applied"] is False
         issue = records(reply["issues"])[0]
+        # wanna-split: ignore[WS204]  # the assertions are the test
         assert issue["code"] == "step_rejected" and issue["next"] == "revise"
         assert issue["rejected_steps"] == rejected
         assert "revised_intents" in issue["guidance"]
@@ -564,6 +585,7 @@ def test_failed_revision_of_denied_plan_stays_with_its_id(
     before = tools.show_plan()
     tools.session.planner.itemizer = SimpleNamespace(itemize=lambda text: [text])
     failed = tools.revise_plan([3], "Synchronize the quantum toaster.", denied_plan=denied)
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert failed["revision_applied"] is False and failed["denied_plan"] == denied
     assert "step_rejected" == records(failed["issues"])[0]["code"]
     assert [] == failed["steps"]
@@ -584,6 +606,7 @@ def test_revision_reports_the_corrected_intent_when_no_scenario_covers_it(
 
     replacement = "synchronize the quantum toaster"
     result = tools.revise_plan(rejected, replacement, [*INTENTS[:2], replacement])
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert "needs_guidance" == result["revision_status"]
     assert result["revision_applied"] is True
     assert 1 == result["revision"]
@@ -593,6 +616,7 @@ def test_revision_reports_the_corrected_intent_when_no_scenario_covers_it(
     for reply in (result, tools.show_plan(), tools.plan_status()):
         assert reply["revision_applied"] is True
         issue = records(reply["issues"])[0]
+        # wanna-split: ignore[WS204]  # the assertions are the test
         assert issue["code"] == "step_rejected" and "rejected_steps" not in issue
         assert issue["previous_rejected_steps"] == rejected
         assert [replacement] == issue["uncovered_intents"]
@@ -752,12 +776,14 @@ def test_a_running_plan_can_be_revised_and_continues_from_where_it_is(
 
     proposal = session.revise([2], "I don't want to play it")  # reject the last step
 
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert session.state.status is PlanStatus.PAUSED  # under review
     assert proposal.done == frozenset({0}) and proposal.revision == 1
     assert "review_version/play-version" not in proposal.plan.path
     assert proposal.plan.steps[0].ref == first.plan.steps[0].ref  # finished step is still there
     driver.bad = ""
     session.approve()
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert cast(PlanStatus, session.state.status) is PlanStatus.DONE
     assert session.state.steps[0].progress.value in {"ran", "adapted"}
     assert 1 == [s.id for s in driver.executed].count("pick-version")  # not run twice
@@ -800,11 +826,13 @@ def test_rejecting_a_finished_step_can_run_a_correction_from_another_screen(
     )
 
     assert result["revision_applied"] is True
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert session.state.status is PlanStatus.DONE
     assert session.proposal is not None and session.proposal.done == frozenset({0, 1})
     assert "review_version/play-version" not in session.proposal.plan.path
     assert [step.id for step in driver.executed] == ran
     tools.approve_plan()
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert session.state.status is PlanStatus.DONE
     assert [step.id for step in driver.executed[: len(ran)]] == ran
     assert [
@@ -826,6 +854,7 @@ def test_revising_a_running_plan_works_after_a_pause(
     proposal = session.revise([2], "wrong step")
     driver.bad = ""
     session.approve()
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert session.state is not None and session.state.status is PlanStatus.DONE
     assert "review_version/play-version" not in session.state.path
     assert 1 == proposal.revision
@@ -847,6 +876,7 @@ def test_revising_ui_preference_after_pause_keeps_completed_work(
 
     proposal = session.revise([], ui_preferences=["details"])
 
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert proposal.done == frozenset({0})
     assert proposal.plan.path[0] == first.plan.path[0]
     assert "quick_play/play-latest" in proposal.plan.path
@@ -908,6 +938,7 @@ def test_rejections_survive_saving_the_tracker_state() -> None:
 
 def test_the_planner_picks_another_repair_step_when_one_is_rejected() -> None:
     """Find a different prerequisite repair when the first option was rejected."""
+    # wanna-split: ignore[WS201]  # short arrange step, verbose return type
     _, lib = _mini_library()
     need = frozenset({Fact.of("ready")})
     args = (lib, need, frozenset[Fact](), Screen(frozenset(), frozenset()), ())
@@ -984,6 +1015,7 @@ def test_show_plan_reads_the_proposal_and_then_the_running_plan(
     assert session.state is None  # reading changes nothing
     tools.approve_plan()
     running = tools.show_plan()
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert "running" == running["phase"]
     assert records(running["steps"])[0]["progress"] in {"ran", "adapted"}
     assert "pending" == records(running["steps"])[1]["progress"]
@@ -1035,6 +1067,7 @@ def test_a_step_that_already_ran_is_never_planned_to_run_again(
 
     second = planner.replan(first, [2], now, ran=ran)
 
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert ran[0] not in second.path  # it is done; the new plan does not do it again
     assert first.steps[1].ref in second.path  # the other accepted step is still there
     assert first.steps[2].ref not in second.path  # the rejected one is gone
@@ -1152,10 +1185,10 @@ def test_mcp_rejection_and_correction_replace_the_selected_steps(
     asyncio.run(run())
 
 
-@pytest.mark.parametrize("rejected", [[], [1]], ids=["correction only", "reject and correct"])
-def test_revising_an_uncovered_request_preserves_each_explicit_record(rejected: list[int]) -> None:
-    """Preserve every named record when revising unsupported work."""
+def _report_library() -> dict[str, Scenario]:
+    """Build a scenario that opens an area, then its latest report, then reads it."""
     selected_area = Fact.of("selected", area="<area>")
+    # wanna-split: ignore[WS201]  # already one named step
     selected_report = Fact.of("selected", report="*")
     scenario = Scenario(
         "reports",
@@ -1185,6 +1218,14 @@ def test_revising_an_uncovered_request_preserves_each_explicit_record(rejected: 
         examples=({"area": "sample"},),
     )
     library = {scenario.name: scenario}
+
+    return library
+
+
+@pytest.mark.parametrize("rejected", [[], [1]], ids=["correction only", "reject and correct"])
+def test_revising_an_uncovered_request_preserves_each_explicit_record(rejected: list[int]) -> None:
+    """Preserve every named record when revising unsupported work."""
+    library = _report_library()
     planner = make_planner(library, SearchIndex.build(library))
     # The user left a previously opened report visible. Each new area changes which
     # report the user will see, so the new route must open it before reading the summary.
@@ -1208,6 +1249,7 @@ def test_revising_an_uncovered_request_preserves_each_explicit_record(rejected: 
     assert result["revision_applied"] is True
     assert [] == result["example_defaults"]
     steps = records(result["steps"])
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert [s["ref"] for s in steps] == ["reports/pick", "reports/latest", "reports/read"] * 3
     assert [s["text"] for s in steps[::3]] == [f"open the {area} area" for area in areas]
     assert not driver.executed

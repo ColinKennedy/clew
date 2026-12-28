@@ -131,6 +131,7 @@ def test_missing_values_can_be_bound_after_restart(review: Review) -> None:
     assert present(worker.proposal).unbound == initial.unbound
     worker.bind({"shot": "sh0099", "project": "ORBIT"})
     restored = review()
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert "sh0099" == present(restored.proposal).bindings["shot"]
     assert "shot" not in present(restored.proposal).unbound
     assert not fake_driver(restored).executed
@@ -144,9 +145,11 @@ def test_example_and_explicit_values_stay_distinct_after_revision(review: Review
     assert "project" in first.defaults
     changed = review().revise([len(first.plan.steps) - 1], note="no")
     restored = review().proposal
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert present(restored).revision == changed.revision == 1
     assert "sh0099" == present(restored).bindings["shot"]
     assert "shot" not in present(restored).defaults
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert "project" in present(restored).defaults
     assert present(restored).plan.rejections == changed.plan.rejections
     assert present(restored).plan.rejections
@@ -186,6 +189,7 @@ def test_discard_revision_recovers_parent_progress(store: SQLitePlanStore | Back
     assert reopen().session.proposal
     reopen().discard_plan()
     resumed = record(reopen().show_plan()["plan"])
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert "paused" == resumed["status"]
     assert resumed["revision"] == parent["revision"]
     assert resumed["steps"][0]["id"] == parent["steps"][0]["id"]
@@ -257,6 +261,7 @@ def test_jump_after_pause_fills_only_missing_prerequisite(
     before.turn(Turn.PAUSE)
     worker = fresh(store).session
     worker.jump_to(3)
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert [frozenset({Fact.of("c")})] == [call[0] for call in fake_filler(worker).calls]
     assert ["sd"] == [s.id for s in fake_driver(worker).executed]
     assert "done" == present(fresh(store).session.state).status

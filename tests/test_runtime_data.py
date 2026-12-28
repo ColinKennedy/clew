@@ -76,7 +76,8 @@ class AssetStore:
 
         return identifier, parent, inspected, approved
 
-    def observe(self) -> ObservedState:
+    def _asset_facts(self) -> frozenset[Fact]:
+        """Read what the asset rows currently say is true."""
         facts = set()
 
         for ref, parent, inspected, approved in self.db.execute("""
@@ -94,7 +95,10 @@ class AssetStore:
             if approved:
                 facts.add(Fact.of("approved", ref=ref))
 
-        return ObservedState(visible=self.visible, facts=frozenset(facts))
+        return frozenset(facts)
+
+    def observe(self) -> ObservedState:
+        return ObservedState(visible=self.visible, facts=self._asset_facts())
 
     def resolve(self, match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:
         values = dict(match.values)
@@ -115,6 +119,23 @@ class AssetStore:
 
         return PhraseResolution(values)
 
+    def _create_version(self, parent_ref: str) -> int:
+        """Insert the next version of `parent_ref`, or a wrong one when faulty."""
+        parent = self.row(parent_ref)
+        assert parent is not None
+        new_ref = "unexpected-version" if self.fault else self.future_version
+
+        return self.insert(new_ref, parent[0])
+
+    def _existing_row(self, ref: str) -> tuple[int, int | None, int, int]:
+        """Find the row for `ref`, which must already exist."""
+        row = self.row(ref)
+
+        if row is None:
+            raise DriverError(f"No row for {ref}")
+
+        return row
+
     def execute(self, step: Step) -> None:
         assert step.action_target is not None
         operation, ref = step.action_target.element_address
@@ -123,17 +144,9 @@ class AssetStore:
         if operation == "create":
             row_id = self.insert(ref)
         elif operation == "create_version":
-            parent = self.row(ref)
-            assert parent is not None
-            new_ref = "unexpected-version" if self.fault else self.future_version
-            row_id = self.insert(new_ref, parent[0])
+            row_id = self._create_version(ref)
         else:
-            row = self.row(ref)
-
-            if row is None:
-                raise DriverError(f"No row for {ref}")
-
-            row_id = row[0]
+            row_id = self._existing_row(ref)[0]
 
             if operation == "inspect":
                 self.db.execute("UPDATE assets SET inspected = 1 WHERE id = ?", (row_id,))
@@ -151,7 +164,8 @@ class AssetStore:
         self.visible |= {"dashboard"}
 
 
-def make_session(store: AssetStore) -> Session:
+def _asset_planner(store: AssetStore) -> Planner:
+    """Build a planner that words asset facts and resolves names through `store`."""
     vocab = default_vocabulary()
     vocab.define('asset "{ref}" exists', "exists(ref={ref})")
     vocab.define('asset "{ref}" was inspected', "inspected(ref={ref})")
@@ -159,13 +173,18 @@ def make_session(store: AssetStore) -> Session:
     vocab.define(
         'version "{ref}" belongs to asset "{parent}"', "version_of(ref={ref}, parent={parent})"
     )
-    planner = Planner.from_paths(
+
+    return Planner.from_paths(
         FIXTURES,
         vocabulary=vocab,
         config=RankingConfig(use_meaning=False),
         resolve_phrase=store.resolve,
         text_slots=("ref", "parent"),
     )
+
+
+def make_session(store: AssetStore) -> Session:
+    planner = _asset_planner(store)
 
     return Session(
         planner,

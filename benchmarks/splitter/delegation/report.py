@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, TypedDict, cast
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Sequence
+    from collections.abc import Iterable, Iterator, Mapping, Sequence
 
 
 import argparse
@@ -146,6 +146,20 @@ def stats(values: Sequence[float]) -> Stats:
     }
 
 
+def _flag_increases(groups: Iterable[str], reports: Mapping[str, TimingInfo]) -> list[str]:
+    """Name the groups whose median planning time grew by over 10% and over 2 ms."""
+    flagged: list[str] = []
+
+    for key in groups:
+        old = reports["before"]["planning"][key]["median_ms"]
+        new = reports["now"]["planning"][key]["median_ms"]
+
+        if new > old * 1.1 and new > old + 2:
+            flagged.append(key)
+
+    return flagged
+
+
 def timings(directory: Path, before: list[Row], after: list[Row]) -> object:
     # Each row has the median of eleven warm calls. Give each request equal weight.
     groups = {
@@ -177,14 +191,7 @@ def timings(directory: Path, before: list[Row], after: list[Row]) -> object:
         if "planner_setup_ms" in replay[0]:
             reports[name]["planner_setup"] = stats([r["planner_setup_ms"] for r in replay])
 
-    flagged: list[str] = []
-
-    for key in groups:
-        old = reports["before"]["planning"][key]["median_ms"]
-        new = reports["now"]["planning"][key]["median_ms"]
-
-        if new > old * 1.1 and new > old + 2:
-            flagged.append(key)
+    flagged = _flag_increases(groups, reports)
 
     return {**reports, "flagged_increases": flagged}
 
@@ -208,6 +215,17 @@ def chat_results(directory: Path) -> object:
     return results
 
 
+def _group_counts(
+    row: Row, summary: dict[str, dict[str, dict[str, Counter[str]]]]
+) -> dict[str, Counter[str]]:
+    """Find or create the counts for this row's suite and support group."""
+    suite = row["test"]
+    group = "supported" if row["supported"] else "unsupported"
+    counts = summary.setdefault(suite, {}).setdefault(group, {})
+
+    return counts
+
+
 def split_decisions(
     audit: list[Row], before: list[Row], after: list[Row]
 ) -> dict[str, dict[str, dict[str, Counter[str]]]]:
@@ -215,9 +233,7 @@ def split_decisions(
     summary: dict[str, dict[str, dict[str, Counter[str]]]] = {}
 
     for row, old, new in zip(audit, before, after, strict=True):
-        suite = row["test"]
-        group = "supported" if row["supported"] else "unsupported"
-        counts = summary.setdefault(suite, {}).setdefault(group, {})
+        counts = _group_counts(row, summary)
 
         for version, probe in (("before", old), ("after", new)):
             if any(probe[key] != row[key] for key in ("test", "request", "supported")):

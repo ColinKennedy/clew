@@ -40,7 +40,8 @@ def source() -> list[tuple[str, str]]:
     )
 
 
-def suggestions(authored: list[tuple[str, str]]) -> list[tuple[str, str]]:
+def _proposals(authored: list[tuple[str, str]]) -> set[tuple[str, str]]:
+    """Vary each authored phrase's opening and noun, skipping phrases that already exist."""
     proposed = set()
     existing = {p for _, p in authored}
 
@@ -59,6 +60,12 @@ def suggestions(authored: list[tuple[str, str]]) -> list[tuple[str, str]]:
 
                     if alternate not in existing:
                         proposed.add((step, alternate))
+
+    return proposed
+
+
+def suggestions(authored: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    proposed = _proposals(authored)
 
     return sorted((step, p) for p, step in unique(proposed).items())
 

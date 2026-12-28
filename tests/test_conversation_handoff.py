@@ -77,6 +77,7 @@ def assert_handoff(
 ) -> dict[str, object]:
     before = driver.observe()
     result = tools.call("propose_plan", {"request": text, "matching": mode})
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert not result["auto_started"] and not result["covered"]
     assert not result["cancelled"] and not result["batch_called"]
     assert result["request"] == text and result["uncovered_intents"] == [text]
@@ -262,6 +263,7 @@ def test_explicit_withdrawal_has_no_work_for_anyone(
     """Stop all work after the user withdraws the request."""
     tools, driver = host_for(BY_ID["mixer-01"])
     out = tools.propose_plan(request_text, matching=mode)
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert out["cancelled"] and not out["covered"] and not out["handoff"]
     assert not out["steps"] and not out["gaps"] and not out["uncovered_intents"]
     assert not out["auto_started"] and not out["batch_called"]
@@ -384,6 +386,7 @@ def test_host_retry_still_has_to_resolve_the_exact_record_and_respect_a_pin() ->
     assert not missing["auto_started"] and not missing["bindings"]
     driver.state = replace(SCREEN, pins=frozenset({Pin(Target("music", "play"))}))
     blocked = tools.propose_plan("open song Ab3 then play the preview")
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert "blocked_by_pin" == record(blocked["handoff"])["reason"]
     assert [{"target": "music/play", "scope": "all"}] == record(blocked["handoff"])["pins"]
     assert not blocked["auto_started"] and not driver.executed

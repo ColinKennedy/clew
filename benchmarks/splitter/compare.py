@@ -39,7 +39,8 @@ def intent_kept(r: harness.Result) -> bool:
     return harness.ids_kept(r) is not False
 
 
-def main() -> None:
+def _parse_args() -> argparse.Namespace:
+    """Read the command line."""
     p = argparse.ArgumentParser()
     p.add_argument(
         "--set",
@@ -58,7 +59,36 @@ def main() -> None:
         ),
     )
     p.add_argument("--list", type=int, default=8, help="cases to list per win/loss group")
-    args = p.parse_args()
+
+    return p.parse_args()
+
+
+def _tier_cells(rs: list[harness.Result]) -> list[str]:
+    """Format the kept rate of each tier 0-4, or a dash for a tier without cases."""
+    tiers = []
+
+    for t in range(5):
+        sub = [r for r in rs if r.case.tier == t]
+        tiers.append(f"{100 * sum(map(intent_kept, sub)) / len(sub):5.1f}" if sub else "  -  ")
+
+    return tiers
+
+
+def _print_summary(results: dict[str, list[harness.Result]]) -> None:
+    """Print each splitter's exact and kept rates, overall and by tier."""
+    print(f"{'splitter':16} {'exact':>6} {'kept':>6}  kept by tier 0-4")
+
+    # wanna-split: ignore[WS208]  # the helper is already just this table
+    for name, rs in results.items():
+        tiers = _tier_cells(rs)
+        exact = 100 * sum(map(harness.is_exact, rs)) / len(rs)
+        kept = 100 * sum(map(intent_kept, rs)) / len(rs)
+        print(f"{name:16} {exact:6.1f} {kept:6.1f}  {' '.join(tiers)}")
+
+
+def main() -> None:
+    args = _parse_args()
+
     set_name = args.set_name or ("holdout" if args.holdout else "dev")
     cases = harness.load_cases(set_name)
     levels = harness.level_order(cases)
@@ -100,18 +130,7 @@ def main() -> None:
         print(f"{set_name}: {len(cases)} cases")
 
     base = results.get(BASELINE)
-    print(f"{'splitter':16} {'exact':>6} {'kept':>6}  kept by tier 0-4")
-
-    for name, rs in results.items():
-        tiers = []
-
-        for t in range(5):
-            sub = [r for r in rs if r.case.tier == t]
-            tiers.append(f"{100 * sum(map(intent_kept, sub)) / len(sub):5.1f}" if sub else "  -  ")
-
-        exact = 100 * sum(map(harness.is_exact, rs)) / len(rs)
-        kept = 100 * sum(map(intent_kept, rs)) / len(rs)
-        print(f"{name:16} {exact:6.1f} {kept:6.1f}  {' '.join(tiers)}")
+    _print_summary(results)
 
     if levels:
         print(

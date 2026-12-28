@@ -81,6 +81,7 @@ def test_return_to_setup_after_submission_and_a_detour(collapsed: frozenset[str]
     tools = PlanTools(Session(planner, PlanTracker(host), FakeGapFiller(host), views=host))
     tools.propose_plan("Render sh0030 and open sh0090")
     completed = record(tools.approve_plan()["plan"])
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert "done" == completed["status"]
     assert {"shot": "sh0090"} == host.state.selection
     assert ["queued"] == host.jobs
@@ -89,6 +90,7 @@ def test_return_to_setup_after_submission_and_a_detour(collapsed: frozenset[str]
 
     for _ in range(2):
         restored = tools.call("restore_plan_view", {"step": 3})
+        # wanna-split: ignore[WS204]  # these assertions are the test
         assert {"restored": 3} == restored["result"]
         assert restored["plan"] == completed
         assert {
@@ -97,6 +99,7 @@ def test_return_to_setup_after_submission_and_a_detour(collapsed: frozenset[str]
             "preset": "final",
             "frames": "1001-1050",
         } == host.state.selection
+        # wanna-split: ignore[WS204]  # these assertions are the test
         assert {"render": "versions"} == host.state.placed
         assert host.state.collapsed == collapsed - {"render"}
         assert ["finished"] == host.jobs

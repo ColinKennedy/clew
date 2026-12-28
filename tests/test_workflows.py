@@ -20,6 +20,7 @@ def make_book(host: Host) -> PlanBook:
     return PlanBook(factory)
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_independent_selection() -> None:
     """Address each plan independently and reject stale versions."""
     host = Host()

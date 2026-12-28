@@ -116,6 +116,7 @@ def test_retry_after_host_write_failure_in_another_process(tmp_path: Path) -> No
     restored = Chats(path)
     restored.copied = host.copied
     [saved] = restored.book("child").versions()
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert {pid: saved} == restored.hooks.on_fork("parent", "child")
     assert {pid: saved} == restored.cards
     assert not restored.driver.executed and restored.opens == 0

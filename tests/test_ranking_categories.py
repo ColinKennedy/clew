@@ -108,6 +108,26 @@ def test_opt_in_changes_the_winner_and_cache_matches_live() -> None:
     assert "selection_continuity" == point["factor"]
 
 
+def _invalid_ranking_arguments() -> list[dict[str, object]]:
+    """List `configure_ranking` arguments that the server must reject."""
+    invalid: list[dict[str, object]] = [
+        {},
+        {"categories": []},
+        {"categories": ["ui", "ui"]},
+        {"categories": ["fake"]},
+        {"categories": ["keyword"], "weights": {"ui": 1}},
+        {"categories": ["keyword"], "weights": {"ui_preference": -1}},
+        {"categories": ["meaning"]},
+        {"categories": ["ui"], "ui_costs": {"hide": 2}},
+        {"categories": ["ui_disruption"], "ui_costs": {"move": 1}},
+    ]
+
+    for value in (-1, 0, True, "1"):
+        invalid.append({"categories": ["ui"], "weights": {"ui": value}})
+
+    return invalid
+
+
 def test_mcp_ranking_schema_validation_and_session_isolation() -> None:
     """Validate MCP ranking settings and keep them local to one session."""
     pytest.importorskip("mcp")
@@ -135,20 +155,7 @@ def test_mcp_ranking_schema_validation_and_session_isolation() -> None:
         names = schema["properties"]["categories"]
         assert names["minItems"] == 1 and names["uniqueItems"]
         assert [*DEFAULT_CATEGORIES, *EXPERIMENTAL_CATEGORIES] == names["items"]["enum"]
-        invalid: list[dict[str, object]] = [
-            {},
-            {"categories": []},
-            {"categories": ["ui", "ui"]},
-            {"categories": ["fake"]},
-            {"categories": ["keyword"], "weights": {"ui": 1}},
-            {"categories": ["keyword"], "weights": {"ui_preference": -1}},
-            {"categories": ["meaning"]},
-            {"categories": ["ui"], "ui_costs": {"hide": 2}},
-            {"categories": ["ui_disruption"], "ui_costs": {"move": 1}},
-        ]
-
-        for value in (-1, 0, True, "1"):
-            invalid.append({"categories": ["ui"], "weights": {"ui": value}})
+        invalid = _invalid_ranking_arguments()
 
         for args in invalid:
             with pytest.raises(ToolError):

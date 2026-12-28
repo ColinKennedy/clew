@@ -130,13 +130,9 @@ class Feat:
 class Core:
     """The scenario library, the index, and caches. One per process (see `get_core`)."""
 
-    def __init__(self, scenarios: Path = SCENARIOS, model: str | None = None) -> None:
-        self.library = load_library(str(scenarios))
-        model = model or os.environ.get("CLEW_BENCH_MODEL")  # experiments: another fastembed model
-        self.embedder = Embedder(model) if model else Embedder()
-        self.index = SearchIndex.build(self.library, embedder=self.embedder)
-        self.defaults = RankingConfig()
-        self.steps: list[StepInfo] = []
+    def _index_steps(self) -> list[StepInfo]:
+        """Describe every step of the index in the terms the gates compare."""
+        steps: list[StepInfo] = []
 
         for doc_i, doc in enumerate(self.index.docs):
             if doc.level != "step":
@@ -153,7 +149,7 @@ class Core:
             words = content_words(
                 _strip_slots(re.sub(r"\bthe user (looks at )?", " ", doc.text)), cut=False
             )
-            self.steps.append(
+            steps.append(
                 StepInfo(
                     f"{doc.scenario}/{step.id}",
                     doc_i,
@@ -168,6 +164,32 @@ class Core:
                 )
             )
 
+        return steps
+
+    def _with_class_verbs(self) -> list[StepInfo]:
+        """Give each step the verbs of every other step with the same shape."""
+        classes: dict[str, list[str]] = {}
+
+        for s in self.steps:
+            classes.setdefault(self._shape(s), []).extend(s.verbs)
+
+        steps = [
+            dataclasses.replace(s, verbs=tuple(dict.fromkeys(classes[self._shape(s)])))
+            if self._shape(s) != "other"
+            else s
+            for s in self.steps
+        ]
+
+        return steps
+
+    def __init__(self, scenarios: Path = SCENARIOS, model: str | None = None) -> None:
+        self.library = load_library(str(scenarios))
+        model = model or os.environ.get("CLEW_BENCH_MODEL")  # experiments: another fastembed model
+        self.embedder = Embedder(model) if model else Embedder()
+        self.index = SearchIndex.build(self.library, embedder=self.embedder)
+        self.defaults = RankingConfig()
+        self.steps = self._index_steps()
+
         # a look step is satisfied by any verb the library's authors used for looking: "look
         # at", and the first
         # word of each look step's id ("check-review", "read-shot-frames", "inspect-shot-list")
@@ -175,17 +197,7 @@ class Core:
         # verb the library uses
         # for such steps ("sets", "changes")
         if os.environ.get("CLEW_STEP_VERB_CLASSES", "1") == "1":
-            classes: dict[str, list[str]] = {}
-
-            for s in self.steps:
-                classes.setdefault(self._shape(s), []).extend(s.verbs)
-
-            self.steps = [
-                dataclasses.replace(s, verbs=tuple(dict.fromkeys(classes[self._shape(s)])))
-                if self._shape(s) != "other"
-                else s
-                for s in self.steps
-            ]
+            self.steps = self._with_class_verbs()
 
         self.step_docs = np.array([s.doc for s in self.steps])
         self._feat: dict[str, Feat] = {}
@@ -286,6 +298,24 @@ class Core:
 
     # -------------------------------------------------------------- shared retrieval
 
+    def _score_steps(self, text: str, p: Params) -> tuple[NDArray[np.bool_], NDArray[np.float32]]:
+        """Mark which steps `text` accepts and how strongly it matches each one."""
+        f = self.feat(text)
+        # wanna-split: ignore[WS213]  # the helper is already this scoring step
+        d = self.step_docs
+        kw, cov = f.kw[d], f.cov[d]
+        accepted = (kw >= p["min_keyword"]) & (cov >= p["min_coverage"])
+        w_kw, w_sem = p["w_keyword"], p["w_meaning"]
+        strength = f.kw_norm[d]
+
+        if f.sem is not None:
+            sem = f.sem[d]
+            accepted = accepted | (sem >= p["min_meaning"])
+            sem_norm = np.clip((sem - p["meaning_floor"]) / (1 - p["meaning_floor"]), 0.0, 1.0)
+            strength = (w_kw * f.kw_norm[d] + w_sem * sem_norm) / ((w_kw + w_sem) or 1.0)
+
+        return accepted, strength
+
     def candidates(self, text: str, p: Params) -> list[tuple[StepInfo, float]]:
         """Accepted steps, best first, as clewkit's `_retrieve` scores them.
 
@@ -306,18 +336,7 @@ class Core:
         if hit is not None:
             return hit
 
-        f = self.feat(text)
-        d = self.step_docs
-        kw, cov = f.kw[d], f.cov[d]
-        accepted = (kw >= p["min_keyword"]) & (cov >= p["min_coverage"])
-        w_kw, w_sem = p["w_keyword"], p["w_meaning"]
-        strength = f.kw_norm[d]
-
-        if f.sem is not None:
-            sem = f.sem[d]
-            accepted = accepted | (sem >= p["min_meaning"])
-            sem_norm = np.clip((sem - p["meaning_floor"]) / (1 - p["meaning_floor"]), 0.0, 1.0)
-            strength = (w_kw * f.kw_norm[d] + w_sem * sem_norm) / ((w_kw + w_sem) or 1.0)
+        accepted, strength = self._score_steps(text, p)
 
         order = [i for i in np.argsort(-strength, kind="stable") if accepted[i]]
         out = self._cand_cache[ckey] = [(self.steps[i], float(strength[i])) for i in order]
@@ -520,6 +539,15 @@ def _clean_tail(words: list[str], lang: LanguagePack) -> list[str]:
     return out
 
 
+def _object_text(text: str, start: int, lang: LanguagePack) -> str:
+    """Cut the object phrase out of `text`, keeping the original casing."""
+    raw_rest = text[start:]
+    obj_tokens = _clean_tail(re.findall(r"[A-Za-z0-9_]+", raw_rest), lang)
+    obj = _strip_slots(" ".join(obj_tokens))
+
+    return obj
+
+
 @cache
 def parse_intent(text: str) -> Parsed:
     lang = _lang()
@@ -601,9 +629,7 @@ def parse_intent(text: str) -> Parsed:
     start = (
         toks[i][1] if i < len(toks) else len(text)
     )  # the original casing matters for id detection
-    raw_rest = text[start:]
-    obj_tokens = _clean_tail(re.findall(r"[A-Za-z0-9_]+", raw_rest), lang)
-    obj = _strip_slots(" ".join(obj_tokens))
+    obj = _object_text(text, start, lang)
     ow = content_words(obj)
 
     if question and do_support and len(ow) > 1:

@@ -158,6 +158,7 @@ def test_numbered_shots_have_distinct_targets_and_execute_in_order() -> None:
     ] == [str(s.action_target) for s in driver.executed]
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_mcp_plan_preserves_raw_request_and_displays_the_full_ids() -> None:
     """Keep the user's original wording alongside resolved IDs in MCP output."""
     p = planner()
@@ -174,6 +175,7 @@ def test_mcp_plan_preserves_raw_request_and_displays_the_full_ids() -> None:
     assert not driver.executed
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 @pytest.mark.parametrize("apostrophe", ["'", "\u2019"])
 def test_numbered_inspection_keeps_the_property_and_resolves_each_version(apostrophe: str) -> None:
     """Carry the property through a numbered list and resolve each version."""

@@ -35,8 +35,8 @@ def remaining(
     ]
 
 
-def gap_issue(state: TrackerState, gap: GapRequest, *, stepwise: bool) -> dict[str, object]:
-    """Explain what answering yes can do before the host asks the user."""
+def _question_issue(state: TrackerState, gap: GapRequest, *, stepwise: bool) -> dict[str, object]:
+    """Describe the question itself, before the details that decide the next action."""
     step = state.steps[gap.step].planned.step
     personal = bool(step and step.user_input and (state.require_user_input or stepwise))
     issue: dict[str, object] = {
@@ -45,6 +45,13 @@ def gap_issue(state: TrackerState, gap: GapRequest, *, stepwise: bool) -> dict[s
         "yes_effect": "recheck_only" if personal or gap.choice else "skip_if_still_unverified",
         "guidance": state.question.text if state.question else "Check the outstanding step.",
     }
+
+    return issue
+
+
+def gap_issue(state: TrackerState, gap: GapRequest, *, stepwise: bool) -> dict[str, object]:
+    """Explain what answering yes can do before the host asks the user."""
+    issue = _question_issue(state, gap, stepwise=stepwise)
 
     if gap.detail:
         issue["detail"] = gap.detail

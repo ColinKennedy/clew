@@ -120,6 +120,7 @@ def test_element_key_in_brackets_is_ignored_by_the_check(app: Path) -> None:
 def test_another_widgets_element_does_not_leak(app: Path) -> None:
     """Keep one widget's elements out of another widget's namespace."""
     found = _scheme(app).check("qml:qml/Panels.qml#notes/filter")
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert 1 == len(_errors(found))
     assert "filter" in found[0].message and "notes" in found[0].message
     assert 1 == len(_errors(_scheme(app).check("qml:qml/Panels.qml#shot_list/input")))
@@ -218,6 +219,7 @@ def test_missing_file(app: Path) -> None:
 def test_unknown_widget_suggests_the_closest_name(app: Path) -> None:
     """Suggest a close widget name when the requested one is misspelled."""
     found = _scheme(app).check("qml:qml/Panels.qml#shot_lst")
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert len(found) == 1 and found[0].severity == "error"
     assert 'no widget "shot_lst" in qml/Panels.qml' in found[0].message
     assert 'did you mean "shot_list"' in found[0].message
@@ -321,6 +323,7 @@ Item {
         },
     )
     found = _scheme(tmp_path).lint_file("qml/Panels.qml")
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert [3, 5] == [d.line for d in found]
     assert "also at line 5" in found[0].message
     assert "also at line 3" in found[1].message
@@ -449,6 +452,7 @@ def test_unresolved_type_is_a_warning_not_an_error(tmp_path: Path) -> None:
         {"qml/P.qml": 'import QtQuick\nItem { Mystery { objectName: "m" } }\n'},
     )
     found = _scheme(tmp_path).check("qml:qml/P.qml#m/anything")
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert ["warning"] == [d.severity for d in found]
     assert "Mystery" in found[0].message and "cannot verify" in found[0].message
     # The widget itself is still verified.
@@ -552,6 +556,7 @@ def test_plain_widget_ids_are_not_treated_as_schemes() -> None:
 def test_widget_elements_lists_declared_and_inherited_names(app: Path) -> None:
     """Expose both local and inherited elements for widget discovery."""
     scheme = _scheme(app)
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert scheme.widget_elements("qml/Panels.qml", "shot_list") == frozenset({"row", "filter"})
     assert scheme.widget_elements("qml/Panels.qml", "shot_list", inherited=False) == frozenset()
     assert scheme.widget_elements("qml/Panels.qml", "nope") is None

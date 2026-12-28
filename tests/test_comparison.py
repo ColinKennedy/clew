@@ -44,6 +44,7 @@ def test_compare_edits(
 
 def test_compare_directories(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """Compare corresponding files across directories."""
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert 1 == main(["compare", str(tmp_path), str(GOOD)])
     assert "added" == json.loads(capsys.readouterr().out)["plain"]
     assert 1 == main(["compare", str(GOOD), str(tmp_path)])

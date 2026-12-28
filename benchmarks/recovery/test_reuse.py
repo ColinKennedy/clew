@@ -331,6 +331,22 @@ def test_indistinguishable_jobs() -> None:
     assert Fact.of("submitted", job=original_id) != Fact.of("submitted", job=other_id)
 
 
+def _verified_driver() -> RenderDriver:
+    """Make a driver whose submit records evidence of its own success."""
+    driver = RenderDriver(dict(VALUES))
+    original = driver.execute
+
+    def execute(
+        step: Step, driver: RenderDriver = driver, original: Callable[[Step], None] = original
+    ) -> None:
+        original(step)
+        driver.evidence.update(step.results_in)
+
+    cast(MutableExecutor, driver).execute = execute
+
+    return driver
+
+
 def test_completed_revisit() -> None:
     """Unlike the delayed write experiment, the first submit has verified success."""
     counts: Counter[tuple[str, str, str]] = Counter()
@@ -342,16 +358,7 @@ def test_completed_revisit() -> None:
         (False, True),
         (False, True),
     ):
-        driver = RenderDriver(dict(VALUES))
-        original = driver.execute
-
-        def execute(
-            step: Step, driver: RenderDriver = driver, original: Callable[[Step], None] = original
-        ) -> None:
-            original(step)
-            driver.evidence.update(step.results_in)
-
-        cast(MutableExecutor, driver).execute = execute
+        driver = _verified_driver()
         tracker, state = start(scenario_for("exact", result), driver, stepwise)
         tracker.jump(state, 1)
         finish(tracker, state)
@@ -454,14 +461,44 @@ def test_real_submit_retry_after_error() -> None:
 def test_result_then_is_not_always_a_new_output() -> None:
     """A result can describe an input. Do not promote every Then slot to generated."""
     configure = scenario_for("exact", "none").steps[0]
+    # wanna-split: ignore[WS204] # these asserts are what the test checks
     assert {"preset"} == slots_of(configure)
     assert {"preset": "<preset>"} == next(iter(configure.results_in)).kwargs
     assert configure.action is not None
     assert "<preset>" in configure.action
 
 
+def _check_sequence(
+    flags: tuple[bool, ...], arrival: int | None, actions: tuple[str, ...]
+) -> str:
+    """Run one action sequence, assert it writes at most once, and return the end status."""
+    known, protected, wording, bound, blocked = flags
+    model = RepeatDecision(known, protected, wording, bound)
+
+    if not known:
+        assert "unknown" == model.question
+    elif protected:
+        assert model.question == ("custom" if wording and bound else "generic")
+    else:
+        assert model.question is None
+
+    for index, action in enumerate(actions):
+        linked = arrival is not None and index >= arrival
+        before = model.writes
+        model.handle(action, linked, blocked)
+
+        if model.writes > before:
+            assert not blocked and not linked and "no" not in actions[:index]
+            assert action == ("yes" if protected or not known else "next")
+
+        assert model.writes <= 1
+
+    return model.status
+
+
 def test_confirmation_sequences() -> None:
     """Exhaust short sequences including double clicks and late updates on the second call."""
+    # wanna-split: ignore[WS201] # the loop over cases is the test itself
     events = ("review", "check", "yes", "no", "stale", "next")
     counts: Counter[str] = Counter()
 
@@ -470,30 +507,27 @@ def test_confirmation_sequences() -> None:
         (0, 1, 2, None),
         product(events, repeat=3),
     ):
-        known, protected, wording, bound, blocked = flags
-        model = RepeatDecision(known, protected, wording, bound)
-
-        if not known:
-            assert "unknown" == model.question
-        elif protected:
-            assert model.question == ("custom" if wording and bound else "generic")
-        else:
-            assert model.question is None
-
-        for index, action in enumerate(actions):
-            linked = arrival is not None and index >= arrival
-            before = model.writes
-            model.handle(action, linked, blocked)
-
-            if model.writes > before:
-                assert not blocked and not linked and "no" not in actions[:index]
-                assert action == ("yes" if protected or not known else "next")
-
-            assert model.writes <= 1
-
-        counts[model.status] += 1
+        counts[_check_sequence(flags, arrival, actions)] += 1
 
     print("Decision model only", counts)
+
+
+def _observed_updates(delay: bool, records: str) -> list[list[tuple[str, str]]]:
+    """List the (attempt, job) records the host sees at each observation."""
+    jobs = []
+
+    if records in {"unique", "two", "unrelated"}:
+        jobs.append(("a17", "42"))
+
+    if records == "two":
+        jobs.append(("a17", "43"))
+
+    if records in {"foreign", "unrelated"}:
+        jobs.append(("a99", "99"))
+
+    updates = [[], jobs] if delay else [jobs]
+
+    return updates
 
 
 def test_bind_verified_output_without_yaml() -> None:
@@ -522,18 +556,7 @@ def test_bind_verified_output_without_yaml() -> None:
         if setting == "unknown":
             del actual["preset"]
 
-        jobs = []
-
-        if records in {"unique", "two", "unrelated"}:
-            jobs.append(("a17", "42"))
-
-        if records == "two":
-            jobs.append(("a17", "43"))
-
-        if records in {"foreign", "unrelated"}:
-            jobs.append(("a99", "99"))
-
-        updates = [[], jobs] if delay else [jobs]
+        updates = _observed_updates(delay, records)
 
         for observed in updates:
             # Only the host can attest which operation produced an observed record.

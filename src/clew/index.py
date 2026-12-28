@@ -466,6 +466,19 @@ class SearchIndex:
         if len(indexes) == 1:
             return indexes[0]
 
+        combined = cls._merge_documents(indexes)
+        examples = [i.examples for i in indexes if i.examples is not None]
+
+        if len({e.embedder.model_name for e in examples}) == 1:
+            combined.examples = ExampleVectors(
+                examples[0].embedder, {t: v for e in examples for t, v in e.saved.items()}
+            )
+
+        return combined
+
+    @classmethod
+    def _merge_documents(cls, indexes: Sequence[SearchIndex]) -> SearchIndex:
+        """Join the documents, keyword search and manifests, plus embeddings if compatible."""
         docs = [doc for index in indexes for doc in index.docs]
         bm25: _BM25 = bm25s.BM25()
         bm25.index([tokenize(doc.text) or ["_"] for doc in docs], show_progress=False)
@@ -480,17 +493,12 @@ class SearchIndex:
 
         manifest = indexes[0].manifest.copy()
         manifest["doc_count"] = len(docs)
-        manifest["scenarios"] = {k: v for i in indexes for k, v in i.manifest["scenarios"].items()}
+        manifest["scenarios"] = {
+            k: v for i in indexes for k, v in i.manifest["scenarios"].items()
+        }
         manifest["model"] = indexes[0].manifest["model"] if embeddings is not None else None
-        combined = cls(docs, bm25, embeddings, manifest, embedder)
-        examples = [i.examples for i in indexes if i.examples is not None]
 
-        if len({e.embedder.model_name for e in examples}) == 1:
-            combined.examples = ExampleVectors(
-                examples[0].embedder, {t: v for e in examples for t, v in e.saved.items()}
-            )
-
-        return combined
+        return cls(docs, bm25, embeddings, manifest, embedder)
 
     @staticmethod
     def is_artifact(path: Path | str) -> bool:
@@ -520,19 +528,25 @@ class SearchIndex:
         if self.embeddings is not None:
             np.save(path / "embeddings.npy", self.embeddings)
 
-        if self.examples is not None and (saved := self.examples.saved):
-            vectors = np.stack(list(saved.values()))
-            np.save(path / "examples.npy", vectors)
-            (path / "examples.json").write_text(
-                json.dumps(list(saved), ensure_ascii=False, indent=1), encoding="utf-8"
-            )
-            self.manifest["examples"] = {
-                "name": self.examples.embedder.model_name, "dim": int(vectors.shape[1]),
-            }
+        self._save_examples(path)
 
         (path / "manifest.json").write_text(json.dumps(self.manifest, indent=2), encoding="utf-8")
 
         return path
+
+    def _save_examples(self, path: Path) -> None:
+        """Write any computed example vectors and record their model in the manifest."""
+        if self.examples is None or not (saved := self.examples.saved):
+            return
+
+        vectors = np.stack(list(saved.values()))
+        np.save(path / "examples.npy", vectors)
+        (path / "examples.json").write_text(
+            json.dumps(list(saved), ensure_ascii=False, indent=1), encoding="utf-8"
+        )
+        self.manifest["examples"] = {
+            "name": self.examples.embedder.model_name, "dim": int(vectors.shape[1]),
+        }
 
     # ------------------------------------------------------------------ load
 
@@ -553,24 +567,7 @@ class SearchIndex:
         path = Path(path)
         annotate(clew_path=path.as_posix(), clew_use_meaning=use_meaning)
 
-        try:
-            manifest = cast(
-                _Manifest, json.loads((path / "manifest.json").read_text(encoding="utf-8"))
-            )
-        except (OSError, json.JSONDecodeError) as exc:
-            raise IndexFormatError(f"{path}: not a clew index ({exc})") from exc
-
-        if manifest.get("format") != FORMAT_NAME:
-            raise IndexFormatError(f"{path}: not a clew index (format {manifest.get('format')!r})")
-
-        if manifest.get("format_version") != FORMAT_VERSION:
-            raise IndexFormatError(
-                f"{path}: index format version {manifest.get('format_version')} is not "
-                f"supported (expected {FORMAT_VERSION}); rebuild it with 'clew index'"
-            )
-
-        if manifest.get("tokenizer") != _TOKENIZER:
-            raise IndexFormatError(f"{path}: index tokenizer {manifest.get('tokenizer')!r} differs")
+        manifest = _read_manifest(path)
 
         docs = [
             Doc.from_json(d) for d in json.loads((path / "docs.json").read_text(encoding="utf-8"))
@@ -598,20 +595,8 @@ class SearchIndex:
     def verify(self, library: Mapping[str, Scenario]) -> list[str]:
         """Problems between this index and the runtime library (empty list = in sync)."""
         searchable = visible_to(library, Feature.SEARCH)
-        problems = []
-        indexed: Mapping[str, str] = self.manifest.get("scenarios", {})
 
-        for key in sorted(set(indexed) | set(searchable)):
-            if key in library and key not in searchable:
-                problems.append(f"scenario {key!r} is indexed but hidden from search")
-            elif key not in library:
-                problems.append(f"scenario {key!r} is indexed but not in the library")
-            elif key not in indexed:
-                problems.append(f"scenario {key!r} is not indexed")
-            elif indexed[key] != scenario_fingerprint(library[key]):
-                problems.append(f"scenario {key!r} changed since the index was built")
-
-        return problems
+        return _sync_problems(self.manifest.get("scenarios", {}), library, searchable)
 
     # ------------------------------------------------------------------ queries
 
@@ -657,6 +642,52 @@ class SearchIndex:
             raise RuntimeError("The index was built without embeddings.")
 
         return np.asarray(query_vectors @ self.embeddings.T, dtype=np.float32)
+
+
+# wanna-split: ignore[WS201, WS202]  # reading and checking the manifest belong together
+def _read_manifest(path: Path) -> _Manifest:
+    """Read an artifact's manifest and refuse one this version can't load."""
+    try:
+        manifest = cast(
+            _Manifest, json.loads((path / "manifest.json").read_text(encoding="utf-8"))
+        )
+    except (OSError, json.JSONDecodeError) as exc:
+        raise IndexFormatError(f"{path}: not a clew index ({exc})") from exc
+
+    if manifest.get("format") != FORMAT_NAME:
+        raise IndexFormatError(f"{path}: not a clew index (format {manifest.get('format')!r})")
+
+    if manifest.get("format_version") != FORMAT_VERSION:
+        raise IndexFormatError(
+            f"{path}: index format version {manifest.get('format_version')} is not "
+            f"supported (expected {FORMAT_VERSION}); rebuild it with 'clew index'"
+        )
+
+    if manifest.get("tokenizer") != _TOKENIZER:
+        raise IndexFormatError(f"{path}: index tokenizer {manifest.get('tokenizer')!r} differs")
+
+    return manifest
+
+
+def _sync_problems(
+    indexed: Mapping[str, str],
+    library: Mapping[str, Scenario],
+    searchable: Mapping[str, Scenario],
+) -> list[str]:
+    """Compare indexed scenario fingerprints with the library, one problem per mismatch."""
+    problems = []
+
+    for key in sorted(set(indexed) | set(searchable)):
+        if key in library and key not in searchable:
+            problems.append(f"scenario {key!r} is indexed but hidden from search")
+        elif key not in library:
+            problems.append(f"scenario {key!r} is indexed but not in the library")
+        elif key not in indexed:
+            problems.append(f"scenario {key!r} is not indexed")
+        elif indexed[key] != scenario_fingerprint(library[key]):
+            problems.append(f"scenario {key!r} changed since the index was built")
+
+    return problems
 
 
 def tokenize(text: str) -> list[str]:

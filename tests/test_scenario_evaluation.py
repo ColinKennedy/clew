@@ -56,6 +56,7 @@ def replayed() -> tuple[ScenarioTest, ReplayReport]:
     return test, report
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_bound_replay_keeps_observations_and_hides_cues() -> None:
     """Retain observations while hiding guidance in a bound replay."""
     test, report = replayed()
@@ -152,8 +153,8 @@ def test_plot_from_invented_values(tmp_path: Path) -> None:
     assert (tmp_path / "lines.png").read_bytes().startswith(b"\x89PNG")
 
 
-def test_ranker_weight_sweep_replans_and_counts_unfilled_gaps(tmp_path: Path) -> None:
-    """Replan for each weight combination and count unresolved gaps."""
+def _sweep_with_uncovered_case() -> list[RankerWeightPoint]:
+    """Sweep ranker weights over one covered request and one no scenario covers."""
     action = "Open the shot list"
     library = {"shot": Scenario("Open shot browser", (Step(id="open", action=action),))}
     cases = [
@@ -161,7 +162,28 @@ def test_ranker_weight_sweep_replans_and_counts_unfilled_gaps(tmp_path: Path) ->
         Case("uncovered", "", ("Calibrate a karaoke microphone",), ("GAP",)),
     ]
     base = RankingConfig(min_keyword=0)
-    points = ranker_weight_effects(cases, library, SearchIndex.build(library), base, step=0.5)
+
+    return ranker_weight_effects(cases, library, SearchIndex.build(library), base, step=0.5)
+
+
+def _assert_plots_each_case(points: list[RankerWeightPoint], directory: Path) -> None:
+    """Check that saved points plot every case and reject an unknown one."""
+    source = directory / "ranker.json"
+    write_json(source, points)
+
+    for case in (None, "covered"):
+        output = directory / f"{case}.png"
+        plot(source, output, case=case)
+        assert output.read_bytes().startswith(b"\x89PNG")
+
+    with pytest.raises(ValueError, match="unknown ranker case"):
+        plot(source, directory / "missing.png", case="missing")
+
+
+# wanna-split: ignore[WS201]  # keep the sweep and plot checks in view.
+def test_ranker_weight_sweep_replans_and_counts_unfilled_gaps(tmp_path: Path) -> None:
+    """Replan for each weight combination and count unresolved gaps."""
+    points = _sweep_with_uncovered_case()
     assert {"keyword", "ui", "followed"} == {point["factor"] for point in points}
     assert all(point["weights"]["judge"] == 0 for point in points)
     assert all(point["cases"][1]["remaining_gaps"] == 1 for point in points)
@@ -184,18 +206,10 @@ def test_ranker_weight_sweep_replans_and_counts_unfilled_gaps(tmp_path: Path) ->
     assert ideal_x > worse_x and ideal_y > worse_y
     assert "Better ↗ · 100% route match, 0 gaps" == axis.get_title(loc="right")
 
-    source = tmp_path / "ranker.json"
-    write_json(source, points)
-
-    for case in (None, "covered"):
-        output = tmp_path / f"{case}.png"
-        plot(source, output, case=case)
-        assert output.read_bytes().startswith(b"\x89PNG")
-
-    with pytest.raises(ValueError, match="unknown ranker case"):
-        plot(source, tmp_path / "missing.png", case="missing")
+    _assert_plots_each_case(points, tmp_path)
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_ranker_counts_wait_stops_and_required_input_without_changing_grades() -> None:
     """Count waits and required input independently of route grades."""
     action = "Review completed jobs"
@@ -220,16 +234,14 @@ def test_ranker_counts_wait_stops_and_required_input_without_changing_grades() -
     assert mixed["mean_route_score"] == only_wait["mean_route_score"]
 
 
-@pytest.mark.parametrize("meaning", [False, True])
-def test_parallel_ranker_preserves_order_and_keeps_model_in_parent(meaning: bool) -> None:
-    """Keep parallel results ordered and model calls in the parent process."""
+def _make_local_model(calls: list[tuple[str, ...]]) -> Embedder:
+    """Build an in-memory embedder that appends each batch of queries to `calls`."""
     # NOTE: `numpy` is slow to load; only this code path needs it.
     import numpy as np
 
     class LocalModel(Embedder):
         def __init__(self) -> None:
             super().__init__(model_name="local")
-            self.calls: list[tuple[str, ...]] = []
 
         @property
         def available(self) -> bool:
@@ -239,14 +251,21 @@ def test_parallel_ranker_preserves_order_and_keeps_model_in_parent(meaning: bool
             return np.ones((len(docs), 1), dtype=np.float32)
 
         def embed_queries(self, queries: Sequence[str]) -> NDArray[float32]:
-            self.calls.append(tuple(queries))
+            calls.append(tuple(queries))
 
             return self.embed_documents(queries)
 
+    return LocalModel()
+
+
+@pytest.mark.parametrize("meaning", [False, True])
+def test_parallel_ranker_preserves_order_and_keeps_model_in_parent(meaning: bool) -> None:
+    """Keep parallel results ordered and model calls in the parent process."""
     action = "Inspect the shot"
     step = Step("inspect", action=action, requires=frozenset({Fact.of("ready")}))
     library = {"shot": Scenario("Inspect shot", (step,))}
-    model = LocalModel() if meaning else None
+    calls: list[tuple[str, ...]] = []
+    model = _make_local_model(calls) if meaning else None
     index = SearchIndex.build(library, embedder=model)
     cases = [Case(name, action, (action,), ("shot/inspect",)) for name in ("b", "a")]
     config = RankingConfig(min_keyword=0, requirement_gap_penalty=0)
@@ -260,7 +279,7 @@ def test_parallel_ranker_preserves_order_and_keeps_model_in_parent(meaning: bool
     assert index.embedder is model
 
     if model:
-        assert [(action,), (action,)] == model.calls
+        assert [(action,), (action,)] == calls
 
     with pytest.raises(ValueError, match="jobs"):
         ranker_weight_effects(cases, library, index, jobs=0)

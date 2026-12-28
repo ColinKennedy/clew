@@ -25,6 +25,17 @@ DEVELOPMENT_SETS = ("dev", "near-miss", "paraphrase")
 
 
 class Router:
+    def _development_labels(self) -> defaultdict[str, set[str]]:
+        """Map each masked development intent to the capabilities it accepts."""
+        labels: defaultdict[str, set[str]] = defaultdict(set)
+
+        for name in DEVELOPMENT_SETS:
+            for case in pipeline.load_set(name):
+                for text, accepted in zip(case.intents, case.accept, strict=True):
+                    labels[mask(text)].update(self.labels(accepted))
+
+        return labels
+
     def __init__(self, scenarios: Path | str) -> None:
         library = load_library(scenarios)
         self.ref = {
@@ -33,12 +44,7 @@ class Router:
             for step in spec.steps
             if (cap := cast(CapabilityStep, step).capability)
         }
-        labels: defaultdict[str, set[str]] = defaultdict(set)
-
-        for name in DEVELOPMENT_SETS:
-            for case in pipeline.load_set(name):
-                for text, accepted in zip(case.intents, case.accept, strict=True):
-                    labels[mask(text)].update(self.labels(accepted))
+        labels = self._development_labels()
 
         self.dev = {t: frozenset(ls) for t, ls in labels.items() if t and ls}
 

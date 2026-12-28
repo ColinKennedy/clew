@@ -90,30 +90,41 @@ class PlanForms:
         else:
             raise ToolFailure("Refresh the plan and choose an unresolved field.")
 
+        allowed = self._authorized_choices(field)
+
+        snapshot = self.tools.show_plan()
+        version = self._state_version(snapshot)
+
+        return _Input(field, message, allowed, source, snapshot, kind, version)
+
+    def _authorized_choices(self, field: str) -> tuple[str, ...]:
+        """Ask the host which values ``field`` may take."""
         with span("clew.forms.choices"):
             choices = self.choices(field)
 
             if choices is None or isinstance(choices, str):
                 raise ToolFailure("The host did not authorize this field.")
 
-            allowed = tuple(choices)
+            return tuple(choices)
 
-        snapshot = self.tools.show_plan()
-        version = None
+    # wanna-split: ignore[WS201, WS202]  # one lookup and its refusals
+    def _state_version(self, snapshot: Mapping[str, object]) -> str | None:
+        """Return the state token of the shown plan, or None without a plan book."""
+        if not self.book:
+            return None
 
-        if self.book:
-            plan = snapshot.get("plan")
-            plan_id = plan.get("id") if isinstance(plan, dict) else None
+        plan = snapshot.get("plan")
+        plan_id = plan.get("id") if isinstance(plan, dict) else None
 
-            if not isinstance(plan_id, str) or self.book.open(plan_id) is not self.tools:
-                raise ToolFailure("Reopen the current plan before answering.")
+        if not isinstance(plan_id, str) or self.book.open(plan_id) is not self.tools:
+            raise ToolFailure("Reopen the current plan before answering.")
 
-            version = self.book.versions().get(plan_id)
+        version = self.book.versions().get(plan_id)
 
-            if not version:
-                raise ToolFailure("No current state token for this plan.")
+        if not version:
+            raise ToolFailure("No current state token for this plan.")
 
-        return _Input(field, message, allowed, source, snapshot, kind, version)
+        return version
 
     def begin(self, field: str, presenter: str) -> _Pending:
         """Capture the pending decision, releasing the session lock before display."""

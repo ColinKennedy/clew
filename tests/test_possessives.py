@@ -98,6 +98,7 @@ def proposal_for(
     return tools, driver, result
 
 
+# wanna-split: ignore[WS204]  # these assertions are the handoff contract.
 def assert_handoff(
     p: Planner, request: str = BOB, start: ObservedState = EMPTY, **kwargs: Unpack[ProposalOptions]
 ) -> None:
@@ -162,6 +163,7 @@ def test_different_kind_of_owner_and_a_read_only_step() -> None:
     assert ["directory/Dover"] == [str(present(s.step).explanation_target) for s in plan.steps]
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 @pytest.mark.parametrize("mode", ["classic", "batched", "ai"])
 def test_verified_owners_preserve_the_full_request_in_each_matching_mode(
     mode: Literal["classic", "batched", "ai"],
@@ -187,17 +189,8 @@ def test_verified_owners_preserve_the_full_request_in_each_matching_mode(
         assert batches[0].questions[0].intent == text[:-1]
 
 
-@pytest.mark.parametrize(
-    "comment",
-    [
-        "",
-        "# example: open the latest shot version by <artist>",
-        "# example: open <artist>'s latest shot version",
-        "# example: open <artist>\u2019s latest shot version",
-    ],
-)
-def test_gherkin_one_step_never_substitutes_the_example_owner(comment: str) -> None:
-    """Prevent an example owner from replacing the requested Gherkin value."""
+def _latest_work_library(comment: str) -> dict[str, Scenario]:
+    """Parse a one-step outline carrying `comment` above its action."""
     feature = f"""Feature: Work
   Scenario Outline: Work
     # step: latest
@@ -210,7 +203,22 @@ def test_gherkin_one_step_never_substitutes_the_example_owner(comment: str) -> N
       | Jo     |
 """
     layout = "version: 1\nscenario: Work\nsteps:\n  latest:\n    action: work/<artist>\n"
-    library = parse_library({"work": (feature, layout)})
+
+    return parse_library({"work": (feature, layout)})
+
+
+@pytest.mark.parametrize(
+    "comment",
+    [
+        "",
+        "# example: open the latest shot version by <artist>",
+        "# example: open <artist>'s latest shot version",
+        "# example: open <artist>\u2019s latest shot version",
+    ],
+)
+def test_gherkin_one_step_never_substitutes_the_example_owner(comment: str) -> None:
+    """Prevent an example owner from replacing the requested Gherkin value."""
+    library = _latest_work_library(comment)
     p = Planner(library, SearchIndex.build(library), resolve_phrase=verify, itemizer=UnexpectedAI())
     tools, driver, result = proposal_for(p, BOB)
     assert result["bindings"] == {"artist": "Bob"} and not result["example_defaults"]
@@ -382,6 +390,7 @@ def test_one_possessive_can_also_select_a_record_and_then_its_child() -> None:
     assert_handoff(p, "Open POD11's transcript")
 
 
+# wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_correction_uses_the_marked_record_and_preserves_the_other_record() -> None:
     """Correct only the marked record and preserve its neighbor."""
     planner = podcast("open the transcript")
@@ -438,7 +447,6 @@ def test_compact_latest_version_keeps_the_record_and_rejects_an_unknown_id() -> 
 def test_backtick_owner(apostrophe: str) -> None:
     """Preserve a backtick-delimited owner during possessive resolution."""
     p = make_planner(VERSION, resolve=verify)
-    text = f"Open `O'Neil`{apostrophe}s latest shot version"
-    _, _, result = proposal_for(p, text)
+    _, _, result = proposal_for(p, f"Open `O'Neil`{apostrophe}s latest shot version")
     assert {"artist": "O'Neil"} == result["bindings"]
     assert_handoff(p, f"Open `unknown`{apostrophe}s latest shot version")

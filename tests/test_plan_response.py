@@ -36,13 +36,31 @@ def tools() -> PlanTools:
     return PlanTools(session)
 
 
+def _assert_issue_shapes(result: dict[str, object]) -> None:
+    """Require every reported issue to carry exactly the public keys."""
+    for issue in records(result["issues"]):
+        assert {"code", "next", "guidance", "details"} == set(issue)
+
+
+def _assert_summary_matches(summary: dict[str, object], plan: dict[str, object]) -> None:
+    """Require a status summary to agree with the full plan it shortens."""
+    # wanna-split: ignore[WS204]  # already one named step
+    assert "steps" not in summary
+    steps = records(plan["steps"])
+    assert summary["step_count"] == len(steps)
+
+    for key in ("question", "status", "coverage", "revision", "phase", "denied_plan"):
+        assert summary[key] == plan[key]
+
+    number = cast("int | None", summary["current_step"])
+    assert summary["step"] == (steps[number - 1] if number else None)
+
+
 def check_reads(tools: PlanTools, result: dict[str, object]) -> None:
     assert set(result) == KEYS
     assert json.loads(json.dumps(result)) == result
 
-    for issue in records(result["issues"]):
-        assert {"code", "next", "guidance", "details"} == set(issue)
-
+    _assert_issue_shapes(result)
     read = {**result, "outcome": "read", "events": [], "result": {}}
     assert tools.show_plan() == read
     status = tools.plan_status()
@@ -53,15 +71,7 @@ def check_reads(tools: PlanTools, result: dict[str, object]) -> None:
 
         return
 
-    summary = record(status["plan"])
-    assert "steps" not in summary
-    assert summary["step_count"] == len(record(read["plan"])["steps"])
-
-    for key in ("question", "status", "coverage", "revision", "phase", "denied_plan"):
-        assert summary[key] == record(read["plan"])[key]
-
-    number = summary["current_step"]
-    assert summary["step"] == (record(read["plan"])["steps"][number - 1] if number else None)
+    _assert_summary_matches(record(status["plan"]), record(read["plan"]))
 
 
 def test_status_size_and_notifications_do_not_grow_with_completed_steps(
@@ -76,9 +86,11 @@ def test_status_size_and_notifications_do_not_grow_with_completed_steps(
     tools.propose_plan("send")
     tools.approve_plan()
     full = tools.show_plan()
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert len(record(full["plan"])["steps"]) == len(host.calls) == 50
     assert ["proposal", "running"] == [record(u["plan"])["phase"] for u in updates]
     assert "done" == record(updates[-1]["plan"])["status"]
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert 50 == record(updates[-1]["plan"])["step_count"]
     assert record(updates[-1]["plan"])["step"] is None
     assert len(json.dumps(updates[-1])) < len(json.dumps(full)) / 10
@@ -105,6 +117,7 @@ def test_listener_failure_never_invites_a_second_dispatch(caplog: pytest.LogCapt
         raise RuntimeError("private message")
 
     tools = PlanTools(original.session, on_status=broken)
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert "done" == record(tools.approve_plan()["plan"])["status"]
     assert 1 == len(host.calls)
     assert "status listener failed" in caplog.text and "private message" not in caplog.text
@@ -168,19 +181,29 @@ def test_default_and_version_validation(tools: PlanTools) -> None:
     } == tools.call("show_plan")
 
 
-def test_revision_numbers_and_mixed_coverage(tools: PlanTools) -> None:
-    """Report revision identity and partial coverage consistently."""
-    original = tools.propose_plan(REQUEST)
-    check_reads(tools, original)
+def _refuse_vague_revision(tools: PlanTools, original: dict[str, object]) -> list[int]:
+    """Reject the playback steps without new intents and return their numbers."""
     plan = present(tools.session.proposal).plan
     numbers = [i for i, step in enumerate(plan.steps, 1) if 2 in step.intent_indices]
     refused = tools.revise_plan(numbers, "Open the task list instead of playing the version.")
+    # wanna-split: ignore[WS204]  # already one named step
     assert "rejected" == refused["outcome"]
     assert refused["plan"] == original["plan"]
     assert records(refused["issues"])[0]["details"]["rejected_steps"] == numbers
     check_reads(tools, refused)
+
+    return numbers
+
+
+def test_revision_numbers_and_mixed_coverage(tools: PlanTools) -> None:
+    """Report revision identity and partial coverage consistently."""
+    original = tools.propose_plan(REQUEST)
+    check_reads(tools, original)
+    # wanna-split: ignore[WS201]  # the revision under test
+    numbers = _refuse_vague_revision(tools, original)
     replacement = "synchronize the quantum toaster"
     changed = tools.revise_plan(numbers, replacement, [*INTENTS[:2], replacement])
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert "applied" == changed["outcome"]
     assert "partial" == record(changed["plan"])["coverage"]
     assert 1 == record(changed["plan"])["revision"]
@@ -268,15 +291,16 @@ def test_no_match_is_distinct_from_cancellation(tools: PlanTools) -> None:
     """Distinguish an unsupported request from an explicit cancellation."""
     tools.session.planner.itemizer = SimpleNamespace(itemize=lambda text: [text])
     proposal = tools.propose_plan("synchronize the quantum toaster")
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert "none" == record(proposal["plan"])["coverage"]
     assert "no_match" == records(proposal["issues"])[0]["code"]
     assert "discarded" == tools.discard_plan()["outcome"]
     assert tools.show_plan()["plan"] is None
 
 
-@pytest.mark.parametrize("version", [1, 2])
-def test_repeat_tooltip_reaches_host(version: int) -> None:
-    """Expose the authored repeat tooltip in the host response."""
+def _repeat_question(version: int) -> dict[str, object]:
+    """Run a one-shot step, ask to run it again and return the question."""
+    # wanna-split: ignore[WS201]  # already one named step
     step = Step(
         "submit",
         action="send",
@@ -290,6 +314,14 @@ def test_repeat_tooltip_reaches_host(version: int) -> None:
     tools.approve_plan()
     result = tools.continue_at_step(1)
     question = result if version == 1 else record(result["plan"])["question"]
+
+    return record(question)
+
+
+@pytest.mark.parametrize("version", [1, 2])
+def test_repeat_tooltip_reaches_host(version: int) -> None:
+    """Expose the authored repeat tooltip in the host response."""
+    question = _repeat_question(version)
     assert "Send a second copy." == question["confirm_tip"]
 
 
@@ -321,6 +353,7 @@ def test_unknown_write_survives_reads() -> None:
     tools.propose_plan("send")
     host.fault = "during"
     failed = tools.approve_plan()
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert "failed" == failed["outcome"]
     assert "outcome_unknown" == records(failed["issues"])[0]["code"]
     assert updates[-1]["issues"] == failed["issues"]

@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
+    from pathlib import Path
 
     from benchmarks.splitter.generalization.matching_trials import Combined
 
@@ -129,6 +130,7 @@ def test_abbreviated_playback_checks_the_actual_version(local: Combined) -> None
     """Resolve abbreviated playback against the actual version."""
     state = initial({"screen": "screen-35"})
     plan = local.plan_request("play version latest", state)
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert ["review_version/open-latest", "play_version/play-preview"] == plan.path
     assert "ORBIT_sh0040_anim_v002" == state.selection["version"]
     assert "ORBIT_sh0040_anim_v003" == plan.steps[-1].guard["version"]
@@ -147,9 +149,21 @@ def test_ranked_look_returns_the_requested_answer(local: Combined, text: str) ->
     """Return the requested value when ranking an inspection step."""
     state = initial({"screen": "screen-35"})
     plan = local.plan_request(text, state)
+    # wanna-split: ignore[WS204]  # these assertions are the test
     assert ["inspect_shot/read-shot-frames"] == plan.path
     assert "range" == plan.steps[0].answer
     assert plan.steps[0].guard["shot"] == state.selection["shot"]
+
+
+def _measured_cases(root: Path) -> dict[str, dict[str, str]]:
+    """Add the reserved rewrites under ``root`` to the replay cases, keyed by case name."""
+    cases = dict(REPLAY)
+
+    for line in (root / "reserved.tsv").read_text(encoding="utf-8").splitlines():
+        number, _, text = line.split("\t", 2)
+        cases[f"rewrite-{int(number):03}"] = {"request": text, "screen": "screen-35"}
+
+    return cases
 
 
 def test_replay_every_measured_plan_and_target(
@@ -157,11 +171,7 @@ def test_replay_every_measured_plan_and_target(
 ) -> None:
     """Reproduce each measured route and its exact UI targets."""
     root = BENCHMARKS / "splitter" / "generalization"
-    cases = dict(REPLAY)
-
-    for line in (root / "reserved.tsv").read_text(encoding="utf-8").splitlines():
-        number, _, text = line.split("\t", 2)
-        cases[f"rewrite-{int(number):03}"] = {"request": text, "screen": "screen-35"}
+    cases = _measured_cases(root)
 
     assert len(cases) == 433 + 201
 

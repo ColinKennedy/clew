@@ -167,8 +167,8 @@ def test_all_refusals_and_modified_commands_still_stop(
                 assert ["GAP"] == proposal(recognize, planner, initial(case), text).path, text
 
 
-def card_library(*, duplicate: bool = False) -> tuple[Planner, ObservedState]:
-    selected = Fact.of("selected", card="C091")
+def _card_steps(selected: Fact) -> tuple[Step, Step, Step]:
+    """Build the freeze, balance and replace steps for the selected card."""
     freeze = Step(
         "freeze",
         requires=frozenset({selected}),
@@ -191,6 +191,14 @@ def card_library(*, duplicate: bool = False) -> tuple[Planner, ObservedState]:
         action="the user requests a replacement",
         action_target=Target("replace"),
     )
+
+    return freeze, balance, replace
+
+
+def card_library(*, duplicate: bool = False) -> tuple[Planner, ObservedState]:
+    selected = Fact.of("selected", card="C091")
+    # wanna-split: ignore[WS201]  # one planner construction and its state
+    freeze, balance, replace = _card_steps(selected)
     library = {"cards": Scenario("cards", (freeze, balance, replace))}
 
     if duplicate:
@@ -249,6 +257,7 @@ def test_review_required_for_ambiguous_writing_with_a_literal_topic(
     matching: MeaningMatcher, planner: Planner
 ) -> None:
     """Require review when literal subject text makes a write ambiguous."""
+    # wanna-split: ignore[WS201]  # the call under test belongs here
     state = initial(CASES["archive-ph0_040"])
     text = 'Drop a review note about "Light IT, then turn it OFF"'
     plan = proposal(matching.recognize, planner, state, text)

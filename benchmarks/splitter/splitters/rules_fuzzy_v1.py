@@ -1337,22 +1337,12 @@ def _within(cost: tuple[float, int], lim: int) -> bool:
     return cost[1] <= lim and cost[0] <= lim
 
 
-@cache
-def _fuzzy(w: str) -> tuple[str, str, float] | None:
-    """Map an unknown word onto a meaningful word (kind 'T', canonical) or recognise it as a
-    typo of an
-    ordinary word (kind 'G', None). Returns None when the word is simply unknown."""
-    key = w.replace("'", "")
-    n = len(key)
-
-    if n < 4:
-        return None
-
-    lim = _limit(n)
-    best = None
+def _closest_target(key: str, lim: int) -> tuple[tuple[tuple[float, int], int], str] | None:
+    """Find the meaningful word nearest to `key`, with its rank."""
+    best: tuple[tuple[tuple[float, int], int], str] | None = None
 
     for t, canon in sorted(_TARGETS.items()):
-        if abs(len(t) - n) > lim:
+        if abs(len(t) - len(key)) > lim:
             continue
 
         c = _dist(key, t)
@@ -1365,19 +1355,43 @@ def _fuzzy(w: str) -> tuple[str, str, float] | None:
             0 if canon in VERBS else 1,
         )  # on a tie a verb beats filler ("pkay" is play, not okay)
 
-        if best is None or rank < best[0]:
+        if not best or rank < best[0]:
             best = (rank, canon)
 
-    gbest = None
+    return best
+
+
+def _closest_guard(key: str, lim: int) -> tuple[tuple[float, int], str] | None:
+    """Find the ordinary word nearest to `key`, with its cost."""
+    gbest: tuple[tuple[float, int], str] | None = None
 
     for g in sorted(_GUARD):
-        if abs(len(g) - n) > lim:
+        if abs(len(g) - len(key)) > lim:
             continue
 
         c = _dist(key, g)
 
-        if _within(c, lim) and (gbest is None or c < gbest[0]):
+        if _within(c, lim) and (not gbest or c < gbest[0]):
             gbest = (c, g)
+
+    return gbest
+
+
+@cache
+def _fuzzy(w: str) -> tuple[str, str, float] | None:
+    """Map an unknown word onto a meaningful word (kind 'T', canonical) or recognise it as a
+    typo of an
+    ordinary word (kind 'G', None). Returns None when the word is simply unknown."""
+    key = w.replace("'", "")
+    n = len(key)
+
+    if n < 4:
+        return None
+
+    lim = _limit(n)
+    best = _closest_target(key, lim)
+
+    gbest = _closest_guard(key, lim)
 
     if gbest and (
         best is None or gbest[0][0] + 0.3 < best[0][0][0]
@@ -1393,6 +1407,7 @@ def _fuzzy(w: str) -> tuple[str, str, float] | None:
 @cache
 def _fuzzy_short(w: str, targets: tuple[str, ...]) -> str | None:
     """Short (3 letter) word that is one slip away from one of `targets`; used only with context."""
+    # wanna-split: ignore[WS201]  # the lines are the whole function
     best = None
 
     for t in targets:
@@ -1709,6 +1724,7 @@ def _context(toks: list[_Tok]) -> None:
 
 
 def _verb3(t: _Tok) -> None:
+    # wanna-split: ignore[WS201]  # the lines are nearly the whole function
     cands = []
 
     for v in _VERBS_SHORT:
@@ -1731,8 +1747,9 @@ def _check_then(toks: list[_Tok]) -> None:
             t.low = "the"
 
 
-def _tokenize(text: str) -> list[_Tok]:
-    toks = []
+def _resolved_tokens(text: str) -> list[_Tok]:
+    """Split `text` into word tokens with canonical forms, keeping punctuation."""
+    toks: list[_Tok] = []
 
     for m in _TOKEN.finditer(text):
         w = m.group()
@@ -1741,6 +1758,12 @@ def _tokenize(text: str) -> list[_Tok]:
             toks.extend(_resolve(w, m.start()))
         else:
             toks.append(_Tok(w, m.start()))
+
+    return toks
+
+
+def _tokenize(text: str) -> list[_Tok]:
+    toks = _resolved_tokens(text)
 
     toks = _merge_spaced(toks, text)
     _context(toks)

@@ -96,6 +96,14 @@ class ExternalWaits:
 
         return self._ticket
 
+    def _continue_owner(self) -> None:
+        """Continue the owner's plan if it opted in and is still waiting."""
+        if self._owner in self._automatic and self._owner in self._readiness:
+            _, session = self._plans[self._owner]
+
+            if session.state is not None and session.state.status is PlanStatus.WAITING:
+                self.continue_plan(self._readiness[self._owner])
+
     @traced("clew.external_waits.refresh")
     def refresh(self, ticket: int, observed: ObservedState) -> tuple[WaitReadiness, ...]:
         """Publish readiness and run any opted-in continuation for the owner."""
@@ -134,11 +142,7 @@ class ExternalWaits:
 
         readiness = tuple(self._readiness.values())
 
-        if self._owner in self._automatic and self._owner in self._readiness:
-            _, session = self._plans[self._owner]
-
-            if session.state is not None and session.state.status is PlanStatus.WAITING:
-                self.continue_plan(self._readiness[self._owner])
+        self._continue_owner()
 
         return readiness
 

@@ -95,6 +95,18 @@ def cases(*, phrases: bool = False) -> Iterator[tuple[str, Case]]:
             yield "pairs", case
 
 
+def _start_app() -> QApplication:
+    """Start a Qt application that stays open when windows close."""
+    # NOTE: `latency` needs the optional host checkout, so it is imported only when this runs.
+    import latency
+
+    latency.configure_qt()
+    app = latency.QApplication([])
+    app.setQuitOnLastWindowClosed(False)
+
+    return app
+
+
 @cache
 def setup(
     phrases: bool = False,
@@ -106,12 +118,7 @@ def setup(
     dict[str, tuple[int, int, float]],
 ]:
     start = perf_counter()
-    # NOTE: `latency` needs the optional host checkout, so it is imported only when this runs.
-    import latency
-
-    latency.configure_qt()
-    app = latency.QApplication([])
-    app.setQuitOnLastWindowClosed(False)
+    app = _start_app()
     lib = study_library()
     startup = (perf_counter() - start) * 1000
     indexes: dict[str, dict[str, dict[str, int]]] = {}
@@ -447,19 +454,8 @@ def signature(row: StudyRow, d: StudyDecision) -> str:
     return json.dumps([row["request"], [p[1] for p in d["plans"]]])
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("output", type=Path)
-    parser.add_argument("groups", nargs="*")
-    parser.add_argument(
-        "--phrases",
-        action="store_true",
-        help="compare shared wording with the saved fallback method",
-    )
-    parser.add_argument(
-        "--instant-scroll", action="store_true", help="move to rows without waiting for animation"
-    )
-    args = parser.parse_args()
+def _run_cases(parser: argparse.ArgumentParser, args: argparse.Namespace) -> list[StudyRow]:
+    """Run the selected cases in parallel and write each row as it finishes."""
     rows = []
     print(setup(args.phrases)[3:], flush=True)
     run = partial(attempt, phrases=args.phrases, instant_scroll=args.instant_scroll)
@@ -478,6 +474,24 @@ def main() -> None:
 
             if len(rows) % 25 == 0:
                 print(len(rows), flush=True)
+
+    return rows
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("groups", nargs="*")
+    parser.add_argument(
+        "--phrases",
+        action="store_true",
+        help="compare shared wording with the saved fallback method",
+    )
+    parser.add_argument(
+        "--instant-scroll", action="store_true", help="move to rows without waiting for animation"
+    )
+    args = parser.parse_args()
+    rows = _run_cases(parser, args)
 
     report(rows)
 

@@ -255,15 +255,19 @@ class BridgeServer:
                 self.end_headers()
                 self.wfile.write(data)
 
-            def _authorized(self) -> bool:
-                supplied = ""
+            def _supplied_token(self) -> str:
+                """Read the token from the bearer header, else from the query string."""
                 auth = self.headers.get("Authorization", "")
 
                 if auth.startswith("Bearer "):
-                    supplied = auth[7:]
-                else:
-                    query = parse_qs(urlparse(self.path).query)
-                    supplied = query.get("token", [""])[0]
+                    return auth[7:]
+
+                query = parse_qs(urlparse(self.path).query)
+
+                return query.get("token", [""])[0]
+
+            def _authorized(self) -> bool:
+                supplied = self._supplied_token()
 
                 return hmac.compare_digest(supplied.encode(), bridge.token.encode())
 

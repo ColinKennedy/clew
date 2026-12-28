@@ -24,6 +24,8 @@ from typing import TYPE_CHECKING, Protocol, TypedDict, cast
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
+    from importlib.abc import Loader
+    from importlib.machinery import ModuleSpec
 
     from clew.model import Scenario
 
@@ -84,23 +86,31 @@ class Cache(TypedDict):
     rows: dict[str, CacheRow]
 
 
+def _case_spec(name: str) -> tuple[ModuleSpec, Loader]:
+    """Describe one case file as a member of the private `_splitcases` package."""
+    spec = importlib.util.spec_from_file_location(f"_splitcases.{name}", HERE / f"{name}.py")
+
+    # wanna-split: ignore[WS202]  # the check belongs with the lookup it narrows
+    if not (spec is not None and spec.loader is not None):
+        raise RuntimeError("Could not load the module from its file.")
+
+    return spec, spec.loader
+
+
 def load_cases(extra: tuple[str, ...] = ()) -> list[str]:
     """Import the stdlib-only case files by path, as a private package (they use a relative
     import)."""
     pkg = types.ModuleType("_splitcases")
     pkg.__path__ = [str(HERE)]
     sys.modules["_splitcases"] = pkg
+    # wanna-split: ignore[WS201]  # the lines are nearly the whole function
     mods = {}
 
     for name in ("cases", "cases_holdout", "typos", "cases_typos", *extra):
-        spec = importlib.util.spec_from_file_location(f"_splitcases.{name}", HERE / f"{name}.py")
-
-        if not (spec is not None and spec.loader is not None):
-            raise RuntimeError("Could not load the module from its file.")
-
+        spec, loader = _case_spec(name)
         mod = importlib.util.module_from_spec(spec)
         sys.modules[spec.name] = mod
-        spec.loader.exec_module(mod)
+        loader.exec_module(mod)
         mods[name] = mod
 
     texts = [c.text for c in mods["cases"].CASES] + [c.text for c in mods["cases_holdout"].HOLDOUT]
@@ -136,7 +146,8 @@ def sample_texts(set_name: str, n: int, seed: int) -> list[str]:
     return texts
 
 
-def main() -> None:
+def _parse_args() -> argparse.Namespace:
+    """Read the command line."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--resume", action="store_true", help="only record texts missing from the cache"
@@ -151,10 +162,31 @@ def main() -> None:
     )
     parser.add_argument("--sample", type=int, help="total cases to sample, split equally per level")
     parser.add_argument("--seed", type=int, default=0)
+
     args = parser.parse_args()
 
     if args.set and args.set != "near-miss" and not args.sample:
         parser.error("--set needs --sample N")
+
+    return args
+
+
+def _report_prompt_match(prompt: str) -> None:
+    """Print whether the prompt still equals the study's, with the start of any difference."""
+    study = json.loads(STUDY_SPLITS.read_text(encoding="utf-8"))["prompt"]
+    print("prompt matches study:", prompt == study)
+
+    if prompt != study:
+        for line in list(
+            difflib.unified_diff(
+                study.splitlines(), prompt.splitlines(), "study", "now", lineterm=""
+            )
+        )[:40]:
+            print(line)
+
+
+def main() -> None:
+    args = _parse_args()
 
     library = load_library(SCENARIOS)
 
@@ -169,16 +201,7 @@ def main() -> None:
         return llm
 
     prompt = model().itemize_prompt
-    study = json.loads(STUDY_SPLITS.read_text(encoding="utf-8"))["prompt"]
-    print("prompt matches study:", prompt == study)
-
-    if prompt != study:
-        for line in list(
-            difflib.unified_diff(
-                study.splitlines(), prompt.splitlines(), "study", "now", lineterm=""
-            )
-        )[:40]:
-            print(line)
+    _report_prompt_match(prompt)
 
     if args.check_prompt:
         return

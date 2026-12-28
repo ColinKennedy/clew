@@ -18,7 +18,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Sequence
+    from collections.abc import Iterator, Mapping, Sequence
 
     from ..cases import Case
     from ..typos import Doc
@@ -273,20 +273,11 @@ def _pct(a: int, b: int) -> str:
     return f"{100 * a / b:5.1f}%" if b else "   -  "
 
 
-def show(
-    name: str, tallies: dict[str, Tally], elapsed: float, calls: int, skipped: int, verbose: bool
-) -> None:
-    print(
-        f"\n== {name}: {calls} texts ({skipped} not replayable),"
-        f" {1000 * elapsed / max(calls, 1):.2f} ms/text"
-    )
-    head = (
-        f"{'level':8}{'damaged':>8}{'fixed':>16}{'benign':>8}{'ambig.':>8}{'realwd':>8}"
-        f"{'missed':>8}{'wrong':>7}{'undam.':>8}{'undam.chg':>10}{'wrong/dmg':>10}{'punct ok':>12}"
-    )
-    print(head)
+def _print_levels(tallies: Mapping[str, Tally]) -> None:
+    """Print one table row for each damage level that was measured."""
     order = [lv for lv in (*typos.LEVELS, "id", "all") if lv in tallies]
 
+    # wanna-split: ignore[WS208] # the helper is already just this table
     for lv in order:
         n = tallies[lv].n
         wrong = n["wrong"] + n["undamaged_changed"]
@@ -297,6 +288,9 @@ def show(
             f"{_pct(wrong, n['damaged']):>10}{n['punct_restored']:6}/{n['punct']:<5}"
         )
 
+
+def _print_words(tallies: Mapping[str, Tally], *, verbose: bool) -> None:
+    """List the wrong changes, and with `verbose` the other unfixed words."""
     t = tallies["all"]
     print(f"WRONG changes ({len(t.wrong)}):")
 
@@ -320,13 +314,36 @@ def show(
             print("  ", line)
 
 
-def main() -> None:
+def show(
+    name: str, tallies: dict[str, Tally], elapsed: float, calls: int, skipped: int, verbose: bool
+) -> None:
+    print(
+        f"\n== {name}: {calls} texts ({skipped} not replayable),"
+        f" {1000 * elapsed / max(calls, 1):.2f} ms/text"
+    )
+    head = (
+        f"{'level':8}{'damaged':>8}{'fixed':>16}{'benign':>8}{'ambig.':>8}{'realwd':>8}"
+        f"{'missed':>8}{'wrong':>7}{'undam.':>8}{'undam.chg':>10}{'wrong/dmg':>10}{'punct ok':>12}"
+    )
+    print(head)
+    _print_levels(tallies)
+
+    _print_words(tallies, verbose=verbose)
+
+
+def _parse_args() -> argparse.Namespace:
+    """Read the command line."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--failures", action="store_true", help="also list missed and flagged words")
     ap.add_argument(
         "--holdout", action="store_true", help="score TYPO_HOLDOUT as well (do not tune on it)"
     )
-    args = ap.parse_args()
+
+    return ap.parse_args()
+
+
+def main() -> None:
+    args = _parse_args()
 
     t0 = time.perf_counter()
     global _FIXER

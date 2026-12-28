@@ -120,11 +120,18 @@ def rows(directory: Path, *, rewrites: bool) -> Iterator[dict[str, str | float |
         raise ValueError(f"Incomplete or unmatched {source} data")
 
 
-def main() -> None:
+def _parse_args() -> argparse.Namespace:
+    """Read the command line."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("output", type=Path)
-    args = parser.parse_args()
+
+    return parser.parse_args()
+
+
+def main() -> None:
+    args = _parse_args()
+
     report = [*rows(args.directory, rewrites=False), *rows(args.directory, rewrites=True)]
 
     with args.output.open("x", encoding="utf-8", newline="") as out:

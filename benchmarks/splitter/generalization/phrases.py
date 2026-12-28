@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Iterable, Iterator
 
 
 from collections import defaultdict
@@ -129,18 +129,29 @@ def _pairs(left: str, right: str) -> Iterator[tuple[str, str]]:
         yield " ".join(q), " ".join(p)
 
 
-def unique(entries: list[tuple[str, str]] | set[tuple[str, str]]) -> dict[str, str]:
-    buckets = defaultdict(set)
+def _steps_by_phrase(
+    entries: Iterable[tuple[str, str]],
+) -> defaultdict[str, set[str]]:
+    """Group the steps that share each phrase."""
+    buckets: defaultdict[str, set[str]] = defaultdict(set)
 
     for step, phrase in entries:
         buckets[phrase].add(step)
 
+    return buckets
+
+
+def unique(entries: list[tuple[str, str]] | set[tuple[str, str]]) -> dict[str, str]:
+    buckets = _steps_by_phrase(entries)
+
     return {p: next(iter(steps)) for p, steps in buckets.items() if len(steps) == 1}
 
 
-def infer(entries: list[tuple[str, str]], permitted: set[str] | frozenset[str]) -> list[Evidence]:
-    """Retain the original two lines and the third line used to make a new one."""
-    groups = defaultdict(set)
+def _derived_phrases(
+    entries: list[tuple[str, str]], permitted: set[str] | frozenset[str]
+) -> dict[str, dict[str, Evidence]]:
+    """Swap beginnings between a step's phrases, keyed by the new phrase and then the step."""
+    groups: defaultdict[str, set[str]] = defaultdict(set)
     authored = {text for _, text in entries}
     distinct = unique(entries)
 
@@ -148,6 +159,7 @@ def infer(entries: list[tuple[str, str]], permitted: set[str] | frozenset[str]) 
         if step in permitted:
             groups[step].add(phrase)
 
+    # wanna-split: ignore[WS201]  # the helper is already this derivation
     found: dict[str, dict[str, Evidence]] = defaultdict(dict)
 
     for step, phrases in sorted(groups.items()):
@@ -167,6 +179,13 @@ def infer(entries: list[tuple[str, str]], permitted: set[str] | frozenset[str]) 
                     if result not in authored:
                         evidence = Evidence(step, left, right, source, result)
                         found[result].setdefault(step, evidence)
+
+    return found
+
+
+def infer(entries: list[tuple[str, str]], permitted: set[str] | frozenset[str]) -> list[Evidence]:
+    """Retain the original two lines and the third line used to make a new one."""
+    found = _derived_phrases(entries, permitted)
 
     return [next(iter(items.values())) for items in found.values() if len(items) == 1]
 

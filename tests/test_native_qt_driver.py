@@ -47,22 +47,7 @@ class NativeQtDriver:
         self.status = QLabel()
         self.status.setToolTip("The review status of the selected version")
         self.docks: dict[str, QDockWidget] = {}
-        area = Qt.DockWidgetArea
-        controls: dict[str, tuple[QWidget, Qt.DockWidgetArea]] = {
-            "project_picker": (self.projects, area.LeftDockWidgetArea),
-            "shot_list": (self.shots, area.RightDockWidgetArea),
-            "shot_detail": (self.detail, area.LeftDockWidgetArea),
-            "version_list": (self.versions, area.BottomDockWidgetArea),
-            "version_preview": (self.status, area.TopDockWidgetArea),
-        }
-
-        for name, (control, side) in controls.items():
-            # NOTE: `execute` sets the tooltip from the tip of the step being replayed.
-            dock = QDockWidget(name, window)
-            dock.setWidget(control)
-            window.addDockWidget(side, dock)
-            dock.setVisible(name == "project_picker")
-            self.docks[name] = dock
+        self._add_docks(window)
 
         self.projects.addItems(list(RECORDS))
         self.projects.setCurrentIndex(-1)
@@ -110,7 +95,30 @@ class NativeQtDriver:
             dock.raise_()
             dock.setToolTip(step.explanation_tip or step.action_tip or target.widget)
 
-    def observe(self) -> ObservedState:
+    def _add_docks(self, window: QMainWindow) -> None:
+        """Dock every control in ``window``, showing only the project picker."""
+        for name, (control, side) in self._dock_layout().items():
+            # NOTE: `execute` sets the tooltip from the tip of the step being replayed.
+            dock = QDockWidget(name, window)
+            dock.setWidget(control)
+            window.addDockWidget(side, dock)
+            dock.setVisible(name == "project_picker")
+            self.docks[name] = dock
+
+    def _dock_layout(self) -> dict[str, tuple[QWidget, Qt.DockWidgetArea]]:
+        """Map each dock name to its control and the window side that holds it."""
+        area = Qt.DockWidgetArea
+
+        return {
+            "project_picker": (self.projects, area.LeftDockWidgetArea),
+            "shot_list": (self.shots, area.RightDockWidgetArea),
+            "shot_detail": (self.detail, area.LeftDockWidgetArea),
+            "version_list": (self.versions, area.BottomDockWidgetArea),
+            "version_preview": (self.status, area.TopDockWidgetArea),
+        }
+
+    def _selection_facts(self) -> set[Fact]:
+        """Report the login and whatever the controls currently have selected."""
         facts = {Fact.of("logged_in")}
 
         if project := self.projects.currentText():
@@ -122,6 +130,10 @@ class NativeQtDriver:
         if version := self.versions.currentItem():
             facts.add(Fact.of("selected", version=version.text()))
 
+        return facts
+
+    def observe(self) -> ObservedState:
+        facts = self._selection_facts()
         visible = {name for name, dock in self.docks.items() if not dock.isHidden()}
         collapsed = {
             name for name in visible
@@ -140,9 +152,11 @@ def test_scenario_replays_on_native_qt_controls_without_moving_them(qtbot: QtBot
     report = replay(load_library(SCENARIOS)["open_shot"], driver, example=0)
     assert report.ok, str(report)
     area = Qt.DockWidgetArea
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert window.dockWidgetArea(driver.docks["shot_list"]) == area.RightDockWidgetArea
     assert window.dockWidgetArea(driver.docks["version_list"]) == area.BottomDockWidgetArea
     assert "sh0040" == driver.shots.currentItem().text()
+    # wanna-split: ignore[WS204]  # the assertions are the test
     assert "v002" == driver.versions.currentItem().text()
     assert driver.status.isVisible() and driver.status.text() == "pending_review"
     assert "pending review" in driver.docks["version_preview"].toolTip()

@@ -74,6 +74,7 @@ def test_frame_kind(request_text: str, kind: str) -> None:
     assert goal.name == FRAMES and goal.answer == kind
 
 
+# wanna-split: ignore[WS204] # these asserts are what the test checks
 def test_frame_numbering() -> None:
     """Count both endpoint frames and reject inverted ranges."""
     assert 1001 == frame_answer("first", 1001, 1008)

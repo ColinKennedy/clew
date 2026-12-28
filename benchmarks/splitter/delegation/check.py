@@ -225,20 +225,33 @@ def make_planner(
     )
 
 
-def main() -> None:
+def _parse_args() -> argparse.Namespace:
+    """Read the command line."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--execute", action="store_true")
     parser.add_argument("--groups", nargs="+")
-    args = parser.parse_args()
+
+    return parser.parse_args()
+
+
+def _start_app() -> QApplication:
+    """Create the Qt application that real runs need."""
+    # NOTE: `latency` needs the optional host checkout, so it is imported only when this runs.
+    import latency
+
+    latency.configure_qt()
+    app = latency.QApplication([])
+    app.setQuitOnLastWindowClosed(False)
+
+    return app
+
+
+def main() -> None:
+    args = _parse_args()
 
     if args.execute:
-        # NOTE: `latency` needs the optional host checkout, so it is imported only when this runs.
-        import latency
-
-        latency.configure_qt()
-        app = latency.QApplication([])
-        app.setQuitOnLastWindowClosed(False)
+        app = _start_app()
 
     library = load_library(SCENARIOS)
     index = SearchIndex.build(library)
@@ -246,6 +259,7 @@ def main() -> None:
     counts: Counter[tuple[str, str]] = Counter()
 
     with args.output.open("w", encoding="utf-8") as out:
+        # wanna-split: ignore[WS201]  # a helper would need args, app, planner, library and index
         for row in cases():
             if args.groups and row["group"] not in args.groups:
                 continue

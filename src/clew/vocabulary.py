@@ -158,7 +158,8 @@ class Vocabulary:
         return None
 
 
-def _compile(pattern: str) -> tuple[re.Pattern[str], set[str]]:
+def _regex_parts(pattern: str) -> tuple[list[str], set[str]]:
+    """Turn a step pattern into regex pieces and the names that they capture."""
     parts: list[str] = []
     names: set[str] = set()
     pos = 0
@@ -176,6 +177,12 @@ def _compile(pattern: str) -> tuple[re.Pattern[str], set[str]]:
         pos = match.end()
 
     parts.append(_literal(pattern[pos:]))
+
+    return parts, names
+
+
+def _compile(pattern: str) -> tuple[re.Pattern[str], set[str]]:
+    parts, names = _regex_parts(pattern)
 
     return re.compile("".join(parts)), names
 

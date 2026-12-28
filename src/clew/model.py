@@ -75,21 +75,7 @@ class Fact:
         if not name or (sep and not rest.endswith(")")) or "=" in name or ")" in name:
             raise ValueError(f"Not a fact: {text!r} (expected name(key=value, ...))")
 
-        inner = rest[:-1].strip() if sep else ""
-        args: list[tuple[str, str]] = []
-
-        if inner:
-            for part in inner.split(","):
-                key, eq, value = part.partition("=")
-                key, value = key.strip(), value.strip()
-
-                if not eq or not key or not value or "(" in part or ")" in part:
-                    raise ValueError(f"Not a fact: {text!r} (bad argument {part.strip()!r})")
-
-                args.append((key, value))
-
-        if len({key for key, _ in args}) != len(args):
-            raise ValueError(f"Not a fact: {text!r} (repeated argument)")
+        args = _fact_arguments(rest, sep, text)
 
         return cls(name, tuple(args))
 
@@ -134,6 +120,7 @@ class Target:
         if not text or text.startswith(("/", "#")):
             raise ValueError(f"Target has no widget id: {text!r}")
 
+        # wanna-split: ignore[WS201]  # a two-line check; a helper would only rename it
         ref = parse_reference(text)
 
         if not ref.widget:
@@ -417,3 +404,25 @@ class ObservedState:
 
     def is_pinned(self, widget: str) -> bool:  # noqa: DC04 - used by the host tests
         return any(pin.target.widget == widget for pin in self.pins)
+
+
+# wanna-split: ignore[WS201]  # parsing and checking one argument list
+def _fact_arguments(rest: str, sep: str, text: str) -> list[tuple[str, str]]:
+    """Parse ``key=value, ...`` from what follows the ``(`` of the fact ``text``, if any."""
+    inner = rest[:-1].strip() if sep else ""
+    args: list[tuple[str, str]] = []
+
+    if inner:
+        for part in inner.split(","):
+            key, eq, value = part.partition("=")
+            key, value = key.strip(), value.strip()
+
+            if not eq or not key or not value or "(" in part or ")" in part:
+                raise ValueError(f"Not a fact: {text!r} (bad argument {part.strip()!r})")
+
+            args.append((key, value))
+
+    if len({key for key, _ in args}) != len(args):
+        raise ValueError(f"Not a fact: {text!r} (repeated argument)")
+
+    return args

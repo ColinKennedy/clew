@@ -48,33 +48,37 @@ class PlanBook:
                 if not self._authorize():
                     raise PermissionError("Conversation access is unavailable.")
 
+    def _stored_versions(self, store: PlanStore, conversation: Conversation) -> dict[str, str]:
+        """Read every saved plan's version, a page at a time unless the store can look them up."""
+        with span("clew.book.page"):
+            lookup = getattr(store, "versions", None)
+
+            if lookup:
+                return cast(dict[str, str], lookup(conversation))
+
+            result: dict[str, str] = {}
+            offset = 0
+
+            while True:
+                ids = store.list_slots(conversation, offset, 100)
+                offset += len(ids)
+
+                for pid in ids:
+                    saved = store.load(replace(conversation, slot=pid))
+
+                    if saved:
+                        result[pid] = saved.token
+
+                if len(ids) < 100:
+                    return result
+
     @traced("clew.book.versions")
     def versions(self) -> dict[str, str]:
         """Clients compare opaque versions for equality, never by sorting them."""
         self._check_access()
 
         if self.store and self.conversation:
-            with span("clew.book.page"):
-                lookup = getattr(self.store, "versions", None)
-
-                if lookup:
-                    return cast(dict[str, str], lookup(self.conversation))
-
-                result: dict[str, str] = {}
-                offset = 0
-
-                while True:
-                    ids = self.store.list_slots(self.conversation, offset, 100)
-                    offset += len(ids)
-
-                    for pid in ids:
-                        saved = self.store.load(replace(self.conversation, slot=pid))
-
-                        if saved:
-                            result[pid] = saved.token
-
-                    if len(ids) < 100:
-                        return result
+            return self._stored_versions(self.store, self.conversation)
 
         with self._lock:
             return self._local_versions.copy()
@@ -118,33 +122,40 @@ class PlanBook:
 
         self._plans[plan_id] = tools
 
+    def _drop_stale(self, plan_id: str) -> None:
+        """Forget a cached plan whose saved copy changed or whose journal failed."""
+        existing = self._plans.get(plan_id)
+
+        if existing and self.store and self.conversation:
+            journal = existing.session._journal
+
+            if journal and (journal.blocked or journal.token != self._version(plan_id)):
+                self._plans.pop(plan_id, None)
+
+    def _load_missing(self, plan_id: str) -> None:
+        """Rebuild a saved plan that is not cached. Raises ``KeyError`` for an unknown ID."""
+        if self.store and self.conversation and plan_id not in self._plans:
+            if not plan_id or self._version(plan_id) is None:
+                raise KeyError(plan_id)
+
+            with span("clew.book.factory"):
+                tools = self.factory(plan_id)
+
+            plan = cast(dict[str, object] | None, tools.plan_status()["plan"])
+
+            if not plan or plan.get("id") != plan_id:
+                raise KeyError(plan_id)
+
+            self._cache(plan_id, tools)
+
     @traced("clew.book.open")
     def open(self, plan_id: str) -> PlanTools:
         """Select by stable identity without changing any other client's selection."""
         self._check_access()
 
         with self._lock:
-            existing = self._plans.get(plan_id)
-
-            if existing and self.store and self.conversation:
-                journal = existing.session._journal
-
-                if journal and (journal.blocked or journal.token != self._version(plan_id)):
-                    self._plans.pop(plan_id, None)
-
-            if self.store and self.conversation and plan_id not in self._plans:
-                if not plan_id or self._version(plan_id) is None:
-                    raise KeyError(plan_id)
-
-                with span("clew.book.factory"):
-                    tools = self.factory(plan_id)
-
-                plan = cast(dict[str, object] | None, tools.plan_status()["plan"])
-
-                if not plan or plan.get("id") != plan_id:
-                    raise KeyError(plan_id)
-
-                self._cache(plan_id, tools)
+            self._drop_stale(plan_id)
+            self._load_missing(plan_id)
 
             return self._plans[plan_id]
 
@@ -211,25 +222,7 @@ class PlanBook:
 
             selections = tuple(zip(slots, positions, strict=True))[offset : offset + limit]
 
-            with span("clew.book.page"):
-                cards = getattr(self.store, "cards", None)
-
-                if cards:
-                    return cast(list[dict[str, object]], cards(self.conversation, selections))
-
-                selected: list[dict[str, object]] = []
-
-                for pid, position in selections:
-                    saved = self.store.load(replace(self.conversation, slot=pid))
-                    name = "current" if position is None else f"revision:{position:012}"
-                    raw = _records.split(saved.document).get(("summaries", name)) if saved else None
-
-                    if raw and saved:
-                        selected.append(dict(json.loads(raw), state_version=saved.token))
-                    else:
-                        selected.append({"id": pid, "status": "unavailable"})
-
-                return selected
+            return _history_cards(self.store, self.conversation, selections)
 
         if self.store and self.conversation:
             sparse = getattr(self.store, "summaries", None)
@@ -653,6 +646,19 @@ class SessionHooks:
 
         return book.summaries(limit=100, slots=slots) if slots else []
 
+    def _fork_checkpoints(self, origin: Conversation, child: str) -> dict[str, str]:
+        """Map each plan that the child chat copied to its source message."""
+        checkpoints: dict[str, str] = {}
+
+        with span("clew.hooks.references"):
+            for plan, message in self._references(origin.chat, child):
+                if not plan or not message:
+                    raise ValueError("Every copied plan needs a retained source message.")
+
+                checkpoints[plan] = message
+
+        return checkpoints
+
     @traced("clew.hooks.fork")
     def on_fork(  # noqa: DC04 - host callback
         self, source: str | PlanBook, child: str
@@ -674,14 +680,7 @@ class SessionHooks:
         ):
             raise PermissionError("Both conversations must use the same owner and store.")
 
-        checkpoints: dict[str, str] = {}
-
-        with span("clew.hooks.references"):
-            for plan, message in self._references(origin.chat, child):
-                if not plan or not message:
-                    raise ValueError("Every copied plan needs a retained source message.")
-
-                checkpoints[plan] = message
+        checkpoints = self._fork_checkpoints(origin, child)
 
         copies = (
             parent.fork(
@@ -698,6 +697,32 @@ class SessionHooks:
             state_change("chat.fork_published", False, True, clew_plans=len(copies))
 
         return copies
+
+
+def _history_cards(
+    store: PlanStore, conversation: Conversation,
+    selections: tuple[tuple[str, int | None], ...],
+) -> list[dict[str, object]]:
+    """Read one summary card for each chosen plan and revision."""
+    with span("clew.book.page"):
+        cards = getattr(store, "cards", None)
+
+        if cards:
+            return cast(list[dict[str, object]], cards(conversation, selections))
+
+        selected: list[dict[str, object]] = []
+
+        for pid, position in selections:
+            saved = store.load(replace(conversation, slot=pid))
+            name = "current" if position is None else f"revision:{position:012}"
+            raw = _records.split(saved.document).get(("summaries", name)) if saved else None
+
+            if raw and saved:
+                selected.append(dict(json.loads(raw), state_version=saved.token))
+            else:
+                selected.append({"id": pid, "status": "unavailable"})
+
+        return selected
 
 
 def _refusal(code: str, guidance: str) -> dict[str, object]:

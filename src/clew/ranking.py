@@ -223,6 +223,37 @@ def observed_facts(state: ObservedState) -> frozenset[Fact]:
 # --------------------------------------------------------------------------- screens and pins
 
 
+# wanna-split: ignore[WS213] # this is already the helper for the pair
+def _needed_widgets(step: Step, target: Screen, keep: Iterable[str]) -> tuple[set[str], set[str]]:
+    """Name the widgets that must be visible, and those that must also be expanded."""
+    own = {t.widget for t in (step.action_target, step.explanation_target) if t is not None}
+    own |= {change.widget for change in step.changes}
+    skip = set(keep) - own
+    needed = set(target.visible) - skip
+    must_expand = set(target.visible - target.collapsed) - skip
+
+    for t in (step.action_target, step.explanation_target):
+        if t is not None:
+            needed.add(t.widget)
+            must_expand.add(t.widget)
+
+    return needed, must_expand
+
+
+def _reveal_changes(current: Screen, needed: set[str], must_expand: set[str]) -> list[WidgetChange]:
+    """Show the missing widgets and expand the collapsed ones, each in name order."""
+    changes: list[WidgetChange] = []
+
+    for widget in sorted(needed - current.visible):
+        kind = WidgetChangeKind.COLLAPSE if widget not in must_expand else WidgetChangeKind.SHOW
+        changes.append(WidgetChange(kind, widget))
+
+    for widget in sorted(must_expand & current.collapsed):
+        changes.append(WidgetChange(WidgetChangeKind.EXPAND, widget))
+
+    return changes
+
+
 def screen_changes(
     current: Screen,
     step: Step,
@@ -240,25 +271,8 @@ def screen_changes(
     Widgets in ``keep`` (pinned ones) are left alone unless the step itself needs them (its
     targets or its own changes); those are the changes a pin check must reject.
     """
-    own = {t.widget for t in (step.action_target, step.explanation_target) if t is not None}
-    own |= {change.widget for change in step.changes}
-    skip = set(keep) - own
-    needed = set(target.visible) - skip
-    must_expand = set(target.visible - target.collapsed) - skip
-
-    for t in (step.action_target, step.explanation_target):
-        if t is not None:
-            needed.add(t.widget)
-            must_expand.add(t.widget)
-
-    changes: list[WidgetChange] = []
-
-    for widget in sorted(needed - current.visible):
-        kind = WidgetChangeKind.COLLAPSE if widget not in must_expand else WidgetChangeKind.SHOW
-        changes.append(WidgetChange(kind, widget))
-
-    for widget in sorted(must_expand & current.collapsed):
-        changes.append(WidgetChange(WidgetChangeKind.EXPAND, widget))
+    needed, must_expand = _needed_widgets(step, target, keep)
+    changes = _reveal_changes(current, needed, must_expand)
 
     for change in step.changes:
         if (change.kind is WidgetChangeKind.HIDE and change.widget in current.visible) or (
@@ -401,6 +415,7 @@ def curated_fill(
 # --------------------------------------------------------------------------- fusion
 
 
+# wanna-split: ignore[WS201] # three lines of ranking; a helper would only rename them
 def _ranks(values: Sequence[float]) -> list[int]:
     """1-based competition ranks, highest value first (ties share the best rank)."""
     order = sorted(values, reverse=True)
@@ -412,6 +427,7 @@ def _ranks(values: Sequence[float]) -> list[int]:
     return [first[v] for v in values]
 
 
+# wanna-split: ignore[WS201] # short enough to read whole
 def _template_ranks(values: Sequence[float], templates: Sequence[Hashable]) -> list[int]:
     """Rank occurrences against one best value per template."""
     best: dict[Hashable, float] = {}
