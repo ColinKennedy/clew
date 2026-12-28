@@ -601,7 +601,7 @@ class SQLitePlanStore:
                 if not record or record.token != expected:
                     raise StaleConversation("Refresh the plan before saving.")
                 previous = _records.split(record.document)
-        if previous is None:
+        if previous is None:  # colint: ignore[API-006] - narrows the type
             raise AssertionError
         changes: dict[Row, bytes | None] = {
             row: data for row, data in rows.items() if previous.get(row) != data

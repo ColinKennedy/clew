@@ -131,7 +131,7 @@ class Matcher:
         self.features = features
         if features is None:  # colint: ignore[API-006] - empty is not None
             return
-        if sources is None:
+        if sources is None:  # colint: ignore[API-006] - narrows the type
             raise AssertionError
         authored, approved = sources
         self.evidence = infer(authored, INFERABLE) if COMBINE in features else []
