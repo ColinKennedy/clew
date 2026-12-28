@@ -146,6 +146,7 @@ def configure_from_env(service_name: str = "clewkit") -> bool:
         return False
 
     try:
+        # NOTE: needs the optional `otel` extra, so only OTLP export imports it.
         from opentelemetry.exporter.otlp.proto.http.trace_exporter import (  # type: ignore[import-not-found,unused-ignore]
             OTLPSpanExporter,
         )

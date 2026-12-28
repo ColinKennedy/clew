@@ -18,6 +18,10 @@ if TYPE_CHECKING:
 
 from benchmarks.host_fixture import host_module
 
+from ..e2e.pipeline import load_set
+from .engine import METHODS, Matcher, sources
+from .text import SELECTION, make_entries
+
 TRIALS = ("previous", "without_questions", "all", "lean")
 
 
@@ -55,13 +59,11 @@ def rotated(group: tuple[_T, ...] | list[_T], i: int) -> tuple[_T, ...] | list[_
 
 
 def time_local() -> object:
+    # NOTE: `fast_path_fixtures` needs the optional host checkout, so it is imported only when this
+    # runs.
     from fast_path_fixtures import study_library
 
     DataService = host_module("data.service").DataService
-
-    from ..e2e.pipeline import load_set
-    from .engine import METHODS, Matcher, sources
-    from .text import SELECTION, make_entries
 
     lib = study_library()
     data = DataService()

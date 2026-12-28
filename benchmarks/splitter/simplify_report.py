@@ -27,6 +27,7 @@ from collections import Counter
 from pathlib import Path
 
 from . import simplifiers as _pkg
+from . import typos
 from .cases import CASES
 from .cases_holdout import HOLDOUT
 from .simplify_gold import GOLD, Simple
@@ -55,8 +56,6 @@ def _clean(cases: list[Case]) -> list[tuple[str, Simple]]:
 
 
 def load_sets() -> dict[str, list[tuple[str, Simple]]]:
-    from . import typos
-
     return {
         "clean-dev": _clean(CASES),
         "clean-holdout": _clean(HOLDOUT),

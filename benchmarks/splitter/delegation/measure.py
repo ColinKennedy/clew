@@ -17,6 +17,7 @@ if TYPE_CHECKING:
 import argparse
 import json
 from collections import Counter
+from dataclasses import replace
 from pathlib import Path
 from statistics import median, quantiles
 from time import perf_counter_ns
@@ -24,7 +25,7 @@ from time import perf_counter_ns
 from benchmarks.host_fixture import host_module
 from fast_path_fixtures import SCENARIOS
 
-from clew import Planner, RankingConfig, SearchIndex, load_library
+from clew import Fact, Planner, RankingConfig, SearchIndex, load_library
 
 from ..fast_path.accuracy import text_grade
 from ..generalization import reserved
@@ -84,10 +85,6 @@ class ModifiedRow(TypedDict):
 
 def grade_rewrites(planner: Planner) -> Iterator[RewriteRow]:
     """Count final requested steps on one fixed screen, ignoring prerequisites."""
-    from dataclasses import replace
-
-    from clew import Fact
-
     base = screen("version")
     state = replace(
         base,

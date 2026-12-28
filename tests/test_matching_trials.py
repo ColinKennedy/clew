@@ -35,6 +35,7 @@ from test_selective_matching import BENCHMARKS, REPLAY, Recorded, SplitRecorder
 def planners() -> Iterator[Callable[[UnexpectedAI | SplitRecorder | Recorded], Combined]]:
     with pytest.MonkeyPatch.context() as patch:
         patch.syspath_prepend(str(BENCHMARKS))
+        # NOTE: benchmark code is loaded only by the tests that exercise it.
         from benchmarks.splitter.generalization.matching_trials import Combined
 
         library = load_library(FIXTURES / "scenarios")

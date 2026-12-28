@@ -6,13 +6,14 @@ English?" comes from the spelling fixer's word-frequency check (``None`` when wo
 
 from __future__ import annotations
 
+from ..e2e.matchers._core import _is_modifier_word, _lemma, _strong_verb, parse_intent
 from ..simplifiers import rules_simple
+from ..spelling.fixer import get_fixer
+from ..spelling.lang_en import ENGLISH
 
 
 def _real_word() -> object:
     try:
-        from ..spelling.fixer import get_fixer
-
         return get_fixer().is_real
     except Exception:
         return None
@@ -31,8 +32,6 @@ class RulesParser:
     # ---- the extra English knowledge the flex gates ask for (clew.gates.FlexParser)
 
     def parse(self, text: str) -> object:
-        from ..e2e.matchers._core import parse_intent
-
         got = parse_intent(text)
 
         return dict(
@@ -43,21 +42,13 @@ class RulesParser:
         )
 
     def lemma(self, word: str) -> str:
-        from ..e2e.matchers._core import _lemma
-
         return _lemma(word)
 
     def is_modifier(self, word: str) -> bool:
-        from ..e2e.matchers._core import _is_modifier_word
-
         return _is_modifier_word(word)
 
     def is_strong_verb(self, word: str) -> bool:
-        from ..e2e.matchers._core import _strong_verb
-
         return _strong_verb(word)
 
     def is_determiner(self, word: str) -> bool:
-        from ..spelling.lang_en import ENGLISH
-
         return word in ENGLISH.determiners

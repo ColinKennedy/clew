@@ -9,6 +9,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
 
+from clew import Step
 from clew.persistence import Conversation, Row, SQLitePlanStore
 from clew.plan_tools import PlanTools
 
@@ -26,7 +27,7 @@ class CountingStore(SQLitePlanStore):
 
 
 def measure(folder: Path, index: int) -> None:
-    from clew import Step
+    # NOTE: `tests/` helpers are importable only once `tests/` is on the import path.
     from fakes import FakeDriver
     from test_durable_plans import CHAT, fresh
     from test_repeat_guard import plan

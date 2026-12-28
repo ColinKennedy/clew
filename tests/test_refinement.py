@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import sys
 from pathlib import Path
@@ -9,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from checks import records
+from clew.authoring import AuthoringTools
 from clew.cli import main
 from clew.loader import check_scenario_text
 from clew.refinement import Refinement
@@ -313,11 +315,10 @@ def test_native_tags_preserve_prompt_conditions_in_multi_run_export(
 def test_mcp_refinement_is_opt_in(tmp_path: Path) -> None:
     """Expose refinement tools only when the host opts in."""
     pytest.importorskip("mcp")
-    import asyncio
 
+    # NOTE: needs the optional `mcp` extra, so only the code that uses it imports it.
     from mcp.types import CallToolResult
 
-    from clew.authoring import AuthoringTools
     from clew.mcp_server import build_server
 
     _, _, config = make_study(tmp_path)

@@ -156,6 +156,7 @@ def test_an_index_with_a_model_still_plans_without_its_files(
     manifest = json.loads((index / "manifest.json").read_text(encoding="utf-8"))
     manifest["model"] = {"name": DEFAULT_MODEL, "dim": 2}
     (index / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    # NOTE: `numpy` is slow to load; only this code path needs it.
     import numpy as np
 
     np.save(index / "embeddings.npy", np.ones((manifest["doc_count"], 2), dtype=np.float32))

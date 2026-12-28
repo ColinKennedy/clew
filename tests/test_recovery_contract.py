@@ -35,6 +35,7 @@ from clew.loader import parse_scenario
 from clew.planning import Plan, PlannedStep, Planner, StepKind, StepRole
 from clew.session import Session
 from clew.vocabulary import default_vocabulary
+from fakes import FakeDriver
 
 
 class Host:
@@ -212,6 +213,7 @@ def test_generated_id_is_verified_then_bound_without_redispatch() -> None:
 def test_mcp_repeat_roundtrip() -> None:
     """Carry the protected repeat decision through an MCP exchange."""
     pytest.importorskip("mcp")
+    # NOTE: needs the optional `mcp` extra, so only the code that uses it imports it.
     from clew.mcp_server import build_server
 
     driver = Host()
@@ -257,8 +259,6 @@ def test_manual_submission_waits_for_the_right_receipt_without_a_second_click() 
 
 def test_manual_repeat_requires_a_new_result_transition_or_receipt() -> None:
     """Require fresh evidence before crediting a repeated manual action."""
-    from fakes import FakeDriver
-
     ready = Fact.of("saved", item="note")
     step = Step(
         "save",

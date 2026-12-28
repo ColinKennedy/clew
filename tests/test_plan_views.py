@@ -102,6 +102,7 @@ def setup_plan(
 def test_mcp_only_adapts_after_wandering_without_a_detour_command(enabled: bool) -> None:
     """Adapt to observed UI changes even without an explicit detour command."""
     pytest.importorskip("mcp")
+    # NOTE: needs the optional `mcp` extra, so only the code that uses it imports it.
     from clew.mcp_server import build_server
 
     views = Views() if enabled else None

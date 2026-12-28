@@ -43,6 +43,7 @@ class MeaningMatcher(Protocol):
 def matching() -> Iterator[MeaningMatcher]:
     with pytest.MonkeyPatch.context() as patch:
         patch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "benchmarks"))
+        # NOTE: benchmark code is loaded only by the tests that exercise it.
         from benchmarks.splitter.generalization import meaning_match
 
         yield meaning_match

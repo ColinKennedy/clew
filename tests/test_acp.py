@@ -5,11 +5,14 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from threading import get_ident
+from unittest.mock import Mock, patch
 
 import pytest
 
-from clew.acp import ForkPending, wrap_fork, wrap_resume
+from clew.acp import ForkPending, ask_plan_input, wrap_fork, wrap_resume
+from clew.forms import PlanForms
 from clew.workflows import SessionHooks
+from file_picker import REQUEST, file_tools
 from test_session_hooks import Chats
 
 
@@ -142,8 +145,6 @@ def test_load_binds_sdk_cwd_first(tmp_path: Path) -> None:
 
 def test_load_with_optional_python_sdk(tmp_path: Path) -> None:
     """Compare the real SDK load request to the chat selected by the adapter."""
-    from unittest.mock import Mock, patch
-
     connection = pytest.importorskip("acp.client.connection")
     client = object.__new__(connection.ClientSideConnection)
     setattr(client, "_conn", Mock())  # noqa: B010 - isolate only transport
@@ -166,10 +167,6 @@ def test_load_with_optional_python_sdk(tmp_path: Path) -> None:
 
 def test_acp_forms_require_explicit_support_and_keep_review_open() -> None:
     """An empty ACP capability cannot ask a question or approve a proposal."""
-
-    from clew.acp import ask_plan_input
-    from clew.forms import PlanForms
-    from file_picker import REQUEST, file_tools
 
     tools = file_tools()
     tools.propose_plan(REQUEST)

@@ -6,7 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from clew.lint import lint
+from clew import Catalog, load_scenario
+from clew.lint import _project_root, lint
 from clew.pyscheme import PythonScheme
 from clew.schemes import check_target, parse_reference
 
@@ -226,8 +227,6 @@ steps:
     action: shots/row
     explanation: shots
 """
-    from clew import load_scenario
-
     scenarios = _scenario_dir(project, layout)
     assert lint(scenarios, root=project).ok
     scenario = load_scenario(scenarios / "open.feature")
@@ -299,8 +298,6 @@ steps:
     action: shot_list/row
     explanation: shot_list
 """
-    from clew import Catalog
-
     catalog = Catalog.from_data({"widgets": {"shot_list": {"elements": ["row"]}}})
     assert lint(_scenario_dir(project, layout), catalog, root=project).ok
     empty = Catalog.from_data({"widgets": ["other"]})
@@ -340,8 +337,6 @@ steps:
 
 def test_root_defaults_to_the_nearest_pyproject_not_git(tmp_path: Path) -> None:
     """Use the nearest Python project boundary when resolving references."""
-    from clew.lint import _project_root
-
     (tmp_path / ".git").mkdir()
     inner = tmp_path / "inner" / "scenarios"
     inner.mkdir(parents=True)

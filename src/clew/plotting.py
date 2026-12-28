@@ -14,7 +14,7 @@ from pathlib import Path
 from statistics import mean
 from typing import TYPE_CHECKING, cast
 
-from clew.evaluation import FactorPoint, RankerWeightPoint, Result, SweepResult
+from clew.evaluation import FactorPoint, RankerWeightPoint, Result, SweepResult, label_name
 from clew.run_tags import ordered_tags
 from clew.telemetry import span
 
@@ -47,8 +47,6 @@ def try_plot(source: Path, output: Path, *, case: str | None = None) -> bool:
 
 def _name(row: Result | SweepResult) -> str:
     """The model a sweep row or an evaluation result belongs to."""
-    from clew.evaluation import label_name
-
     label = row.get("label")
     return cast(SweepResult, row)["model"] if "model" in row else label_name(label)
 
@@ -57,6 +55,7 @@ def plot(source: Path | Sequence[Result], output: Path, *, case: str | None = No
     """Plot a saved report or a collection of evaluation attempts."""
     try:
         importlib.import_module("matplotlib")
+        # NOTE: needs the optional `ci` extra, so only the code that uses it imports it.
         from matplotlib.backends.backend_agg import FigureCanvasAgg
         from matplotlib.figure import Figure
     except ImportError as exc:
@@ -216,6 +215,7 @@ def _factor_lines(axis: "Axes", rows: list[FactorPoint]) -> None:
 
 
 def _ranker_lines(figure: "Figure", rows: list[RankerWeightPoint], case: str | None) -> None:
+    # NOTE: needs the optional `ci` extra, so only the code that uses it imports it.
     from matplotlib.ticker import MaxNLocator, PercentFormatter
 
     labels = {

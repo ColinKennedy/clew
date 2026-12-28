@@ -8,10 +8,23 @@ from types import SimpleNamespace
 import pytest
 
 from checks import present, record, records
-from clew import Fact, Pin, Planner, RankingConfig, Scenario, SearchIndex, Step, Target
+from clew import (
+    Fact,
+    Pin,
+    Planner,
+    PlanTools,
+    PlanTracker,
+    RankingConfig,
+    Scenario,
+    SearchIndex,
+    Step,
+    Target,
+)
 from clew._route_issues import route_issues
 from clew.loader import load_library
 from clew.planning import Rejection
+from clew.session import Session
+from fakes import FakeDriver
 from test_phrases import PICK, PLAY, SCREEN, planner, resolve
 from test_plan_review import INTENTS, SCENARIOS, START, make_planner
 
@@ -145,10 +158,6 @@ def test_unrelated_pin_is_not_the_reason_for_a_miss_or_unverified_route() -> Non
 
 def test_host_sees_why_the_route_stopped_without_parsing_a_trace() -> None:
     """Expose the reason for stopping directly in the host response."""
-    from clew import PlanTools, PlanTracker
-    from clew.session import Session
-    from fakes import FakeDriver
-
     driver = FakeDriver(replace(START, pins=frozenset({Pin(Target("shot_list"))})))
     search = ranked(load_library(SCENARIOS))
     tools = PlanTools(Session(search, PlanTracker(driver), SimpleNamespace()))

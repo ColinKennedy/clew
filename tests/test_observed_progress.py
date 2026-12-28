@@ -16,6 +16,7 @@ from itertools import permutations, product
 import pytest
 
 from clew import Fact, PlanTools, Scenario, Step, ranking, tracking
+from clew.forms import PlanForms
 from clew.index import SearchIndex
 from clew.model import WidgetChange, WidgetChangeKind
 from clew.phrases import PhraseMatch
@@ -504,8 +505,6 @@ def test_manual_progress_preserves_fact_matching(
 
 def test_resume_form_after_wait(host: tuple[PlanTools, FakeDriver]) -> None:
     """A declined resume form leaves the waiting plan under user control."""
-    from clew.forms import PlanForms
-
     tools, driver = host
     tools.session.start_plan(plan_for(
         Step("wait", wait_for_result=True, results_in=frozenset({READY})), action("save", NOTES),

@@ -23,6 +23,8 @@ from collections.abc import Callable
 from functools import lru_cache
 from pathlib import Path
 
+from clew.loader import load_library
+
 from .lang_en import ENGLISH, LanguagePack
 
 getAllInflections: Callable[[str, str], dict[str, tuple[str, ...]]] | None
@@ -65,8 +67,6 @@ def _base(word: str) -> str:
 
 def library_roles(directory: Path | str) -> tuple[set[str], set[str]]:
     """(action verbs, other words) used by the steps of the scenario library."""
-    from clew.loader import load_library
-
     verbs: set[str] = set()
     nouns: set[str] = set()
 

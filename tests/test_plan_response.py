@@ -13,6 +13,7 @@ import pytest
 from checks import present, record, records
 from clew import AuthoringTools, PlanTools, load_library
 from clew.authoring import ToolFailure
+from clew.handoff import PlanningBusy
 from clew.index import SearchIndex
 from clew.model import Step
 from test_conversation_handoff import BY_ID, host_for
@@ -104,9 +105,9 @@ def test_listener_failure_never_invites_a_second_dispatch(caplog: pytest.LogCapt
 def test_mcp_status_listener_can_read_but_cannot_approve_for_the_user() -> None:
     """Allow status observers to read progress without granting approval."""
     pytest.importorskip("mcp")
+    # NOTE: needs the optional `mcp` extra, so only the code that uses it imports it.
     from mcp.server.mcpserver import MCPServer
 
-    from clew.handoff import PlanningBusy
     from clew.mcp_server import register_planning
 
     host = Host()
@@ -351,6 +352,7 @@ def test_busy_error_has_no_snapshot_and_does_not_replace_the_outer_call() -> Non
 def test_mcp_uses_same_contract_for_reads_and_errors(tools: PlanTools) -> None:
     """Use the same response structure for MCP reads and failures."""
     pytest.importorskip("mcp")
+    # NOTE: needs the optional `mcp` extra, so only the code that uses it imports it.
     from mcp.server.mcpserver.exceptions import ToolError
 
     from clew.mcp_server import build_server

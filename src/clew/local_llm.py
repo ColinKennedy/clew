@@ -160,6 +160,7 @@ class LlamaCppBackend:
 
     def __init__(self, model_path: str | Path, *, n_gpu_layers: int = 0, n_ctx: int = 4096) -> None:
         try:
+            # NOTE: needs the optional `local-llm` extra, so only the code that uses it imports it.
             from llama_cpp import Llama  # type: ignore[import-not-found,unused-ignore]
         except ImportError as exc:
             raise ImportError(

@@ -44,6 +44,7 @@ from clew.loader import load_library
 from clew.model import ObservedState, Scenario, Step
 from clew.phrases import PhraseResolver
 from clew.planning import Planner
+from clew.plotting import try_plot
 from clew.plugins import BatchJudge, Itemizer, Judge, JudgeBatch
 from clew.telemetry import annotate, extract_context, span, trace_carrier, traced
 from clew.vocabulary import Vocabulary
@@ -709,8 +710,6 @@ def _markdown(report: ThresholdReport) -> str:
 
 
 def _write(report: ThresholdReport, output: Path) -> None:
-    from clew.plotting import try_plot
-
     source = output / "thresholds.json"
     write_json(source, report.rows)
     summary = _markdown(report)

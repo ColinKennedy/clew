@@ -22,6 +22,7 @@ from clew.index import SearchIndex
 from clew.model import Placement, WidgetChange, WidgetChangeKind
 from clew.planning import Plan, PlannedStep, Planner, StepKind, StepRole
 from clew.plugins import DriverError, NoRoom
+from clew.replay import replay
 from clew.tracking import (
     EventKind,
     GapRequest,
@@ -31,6 +32,7 @@ from clew.tracking import (
     StepProgress,
     TrackerState,
     TrackingConfig,
+    _without_declined,
 )
 from fakes import FakeDriver, FakeGapFiller
 
@@ -723,8 +725,6 @@ def test_declining_leaves_a_targets_own_changes_to_the_normal_rules(
     library: dict[str, Scenario], planner: Planner
 ) -> None:
     """Keep target-specific changes subject to normal safeguards after a refusal."""
-    from clew.tracking import _without_declined
-
     step = Step(
         id="s",
         action_target=Target("project_picker", "item"),
@@ -871,8 +871,6 @@ def test_replay_hands_the_driver_placements_not_hinted_changes(
     library: dict[str, Scenario],
 ) -> None:
     """Deliver placement hints to replay drivers through the placement field."""
-    from clew.replay import replay
-
     driver = FakeDriver(START)
     replay(library["open_shot"], driver, example=0)
     shown = next(s for s in driver.executed if s.id == "open-shot")

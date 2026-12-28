@@ -23,12 +23,18 @@ from test_recovery_contract import Host, tools_for
 from test_reentry import Host as WaitingHost
 
 pytest.importorskip("mcp")
+from dataclasses import replace
+
 from mcp.client import Client
 from mcp.server import MCPServer
 from mcp.shared.subscriptions import ResourceUpdated
 from mcp.types import TextResourceContents
 
 from clew.mcp_server import build_server, register_planning
+from clew.persistence import SQLitePlanStore
+from fakes import FakeDriver
+from test_durable_plans import CHAT, durable_book, fresh
+from test_short_plan_auto_run import CONFIRM, CONFIRMED, OPEN, OPENED
 
 STATUS = "clew://plan/status"
 CURRENT = "clew://plan/current"
@@ -49,13 +55,6 @@ def test_manual_progress_publishes_the_committed_card_before_the_cursor_moves(
     tmp_path: Path,
 ) -> None:
     """Notify readers of committed manual progress even when the cursor stays put."""
-    from dataclasses import replace
-
-    from clew.persistence import SQLitePlanStore
-    from fakes import FakeDriver
-    from test_durable_plans import CHAT, durable_book, fresh
-    from test_short_plan_auto_run import CONFIRM, CONFIRMED, OPEN, OPENED
-
     path = tmp_path / "progress.db"
     driver = FakeDriver()
     key = replace(CHAT, slot="review-1")

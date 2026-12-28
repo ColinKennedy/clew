@@ -11,7 +11,8 @@ from dataclasses import dataclass
 from typing import TypeGuard, cast
 
 from . import splitters as _pkg
-from .cases import Case
+from .cases import CASES, Case
+from .typos import LEVELS, SCRAMBLE_LEVELS, level_of
 
 _WORD = re.compile(r"[A-Za-z0-9_]+")
 _ID_PATTERNS = [
@@ -52,13 +53,13 @@ SET_NAMES = (
 def load_cases(name: str) -> list[Case]:
     """Case list for a --set name. The generated sets are built at import (see typos.py)."""
     if name == "dev":
-        from .cases import CASES
-
         return CASES
     if name == "holdout":
+        # NOTE: held-out data is loaded only on request, so development runs never see it.
         from .cases_holdout import HOLDOUT
 
         return HOLDOUT
+    # NOTE: `cases_typos` imports `typos` and the held-out cases, so it is loaded on demand.
     from . import cases_typos
 
     table = {
@@ -75,16 +76,12 @@ def load_cases(name: str) -> list[Case]:
 
 def level_order(cases: list[Case]) -> list[str]:
     """Levels present in a generated set, in a stable order ([] for the clean sets)."""
-    from .typos import LEVELS, SCRAMBLE_LEVELS, level_of
-
     present = {level_of(c) for c in cases} - {""}
     known = list(LEVELS) + list(SCRAMBLE_LEVELS) + ["id"]
     return [lv for lv in known if lv in present] + sorted(present - set(known))
 
 
 def by_level(results: list[Result]) -> dict[str, list[Result]]:
-    from .typos import level_of
-
     out: dict[str, list[Result]] = {}
     for r in results:
         out.setdefault(level_of(r.case), []).append(r)

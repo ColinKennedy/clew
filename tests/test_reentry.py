@@ -182,6 +182,7 @@ def test_the_guard_clears_after_a_plugin_fails() -> None:
 def test_mcp_refuses_a_nested_call_quickly_as_a_tool_error() -> None:
     """Return a prompt MCP tool error for a nested request."""
     pytest.importorskip("mcp")
+    # NOTE: needs the optional `mcp` extra, so only the code that uses it imports it.
     from clew.mcp_server import build_server
 
     host = Host("fill")

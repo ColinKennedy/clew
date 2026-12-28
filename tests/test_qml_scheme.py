@@ -33,12 +33,14 @@ from pathlib import Path
 
 import pytest
 
+from clew.lint import Catalog, lint
+from clew.qml import QmlDiagnostic, QmlScheme
+from clew.schemes import check_target, handler, split_scheme
+
 pytest.importorskip("tree_sitter_qmljs", reason="needs clewkit[qtpy]")
 
 
 def _scheme(root: Path, *import_paths: str) -> QmlScheme:
-    from clew.qml import QmlScheme
-
     return QmlScheme(root, import_paths=import_paths)
 
 
@@ -501,16 +503,12 @@ def test_inherited_elements_are_cached_not_reparsed(
 
 def test_vimgrep_format_with_line_and_column() -> None:
     """Include line and column in editor-compatible diagnostics."""
-    from clew.qml import QmlDiagnostic
-
     diagnostic = QmlDiagnostic("qml/Panels.qml", 12, 5, "error", "objectName is not a literal")
     assert "qml/Panels.qml:12:5: error: objectName is not a literal" == str(diagnostic)
 
 
 def test_vimgrep_format_drops_unknown_parts() -> None:
     """Omit unavailable coordinates from editor diagnostics."""
-    from clew.qml import QmlDiagnostic
-
     assert "a/B.qml:3: error: m" == str(QmlDiagnostic("a/B.qml", 3, None, "error", "m"))
     assert "a/B.qml: error: m" == str(QmlDiagnostic("a/B.qml", None, None, "error", "m"))
 
@@ -524,8 +522,6 @@ def test_diagnostic_paths_are_relative_to_the_project_root(app: Path) -> None:
 
 def test_scheme_is_registered_for_the_qml_name() -> None:
     """Route QML references to the registered scheme implementation."""
-    from clew.schemes import handler
-
     assert handler("qml") is not None
     assert handler("qmlx") is None
     assert handler("") is None
@@ -533,8 +529,6 @@ def test_scheme_is_registered_for_the_qml_name() -> None:
 
 def test_unknown_scheme_is_a_lint_error_not_a_crash() -> None:
     """Diagnose unknown schemes during lint without crashing."""
-    from clew.schemes import check_target
-
     found = check_target("qmlx:qml/Panels.qml#w", root=Path("."))
     assert len(found) == 1 and found[0].severity == "error"
     assert 'unknown scheme "qmlx"' in found[0].message
@@ -542,8 +536,6 @@ def test_unknown_scheme_is_a_lint_error_not_a_crash() -> None:
 
 def test_plain_widget_ids_are_not_treated_as_schemes() -> None:
     """Keep plain widget names outside scheme dispatch."""
-    from clew.schemes import split_scheme
-
     assert (None, "shot_list/row[<shot>]") == split_scheme("shot_list/row[<shot>]")
     assert ("qml", "qml/P.qml#w") == split_scheme("qml:qml/P.qml#w")
     # A Windows drive letter is a path, not a one-letter scheme.
@@ -564,8 +556,6 @@ def test_lint_checks_a_sidecars_widget_alias_against_the_qml(
     app: Path, element: str, ok: bool
 ) -> None:
     """Validate the sidecar alias against its actual QML declaration."""
-    from clew.lint import Catalog, lint
-
     scenarios = app / "scenarios"
     scenarios.mkdir()
     (scenarios / "read.feature").write_text(

@@ -8,10 +8,10 @@ from pathlib import Path
 import pytest
 
 from clew import Fact, ObservedState
-from clew.loader import load_library, load_scenario
+from clew.loader import ScenarioError, load_library, load_scenario, parse_library, parse_scenario
 from clew.recording import Recorder
 from clew.vocabulary import default_vocabulary
-from clew.writer import WriteError, write_scenario
+from clew.writer import WriteError, render_feature, render_layout, write_scenario
 
 FIXTURES = Path(__file__).parent / "fixtures" / "ranking" / "scenarios"
 
@@ -196,9 +196,6 @@ def test_missing_state_without_observe_fails() -> None:
 
 def test_scenarios_load_from_text_without_files() -> None:
     """Load a scenario pair directly from text without temporary files."""
-    from clew.loader import ScenarioError, parse_library, parse_scenario
-    from clew.writer import render_feature, render_layout
-
     for key, scenario in load_library(FIXTURES).items():
         feature, layout = render_feature(scenario), render_layout(scenario, f"{key}.feature")
         assert parse_scenario(feature, layout, name=key) == scenario

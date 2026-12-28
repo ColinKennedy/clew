@@ -343,6 +343,8 @@ class Embedder:
         if self._model is not None or self._failed is not None:
             return self._model
         try:
+            # NOTE: `fastembed` loads ONNX Runtime, which is slow; only embedding with a model needs
+            # it.
             from fastembed import TextEmbedding
 
             if self.model_name == EXAMPLE_MODEL:
@@ -399,6 +401,7 @@ class Embedder:
 
 
 def _register_example_model() -> None:
+    # NOTE: `fastembed` loads ONNX Runtime, which is slow; only embedding with a model needs it.
     from fastembed import TextEmbedding
     from fastembed.common.model_description import ModelSource, PoolingType
 
@@ -517,6 +520,7 @@ class SearchIndex:
         embeddings = None
         if embedder and embedder.available:
             embeddings = embedder.embed_documents([doc.text for doc in docs])
+        # NOTE: `clew/__init__.py` imports this module, so a top-level import would be circular.
         from clew import __version__
 
         manifest: _Manifest = {

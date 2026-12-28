@@ -41,6 +41,7 @@ BENCHMARKS = Path(__file__).resolve().parents[1] / "benchmarks"
 def check() -> Iterator[Callable[[Planner, str, ObservedState, Plan], Plan]]:
     with pytest.MonkeyPatch.context() as patch:
         patch.syspath_prepend(str(BENCHMARKS))
+        # NOTE: benchmark code is loaded only by the tests that exercise it.
         from benchmarks.splitter.generalization.action_check import check_actions
 
         yield check_actions
@@ -50,6 +51,7 @@ def check() -> Iterator[Callable[[Planner, str, ObservedState, Plan], Plan]]:
 def checked(
     check: Callable[[Planner, str, ObservedState, Plan], Plan],
 ) -> Callable[[dict[str, str], Recorded | SplitRecorder], Plan]:
+    # NOTE: benchmark code is loaded only by the tests that exercise it.
     from benchmarks.splitter.generalization.selective import HybridPlanner
 
     class Checked(HybridPlanner):
@@ -161,6 +163,7 @@ def test_shortened_text_request_still_requires_a_validated_body(
 
 @pytest.fixture(scope="module")
 def original(check: Callable[[Planner, str, ObservedState, Plan], Plan]) -> HybridPlanner:
+    # NOTE: benchmark code is loaded only by the tests that exercise it.
     from benchmarks.splitter.generalization.selective import HybridPlanner
 
     library = load_library(FIXTURES / "scenarios")

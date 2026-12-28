@@ -24,6 +24,7 @@ class Driver:
 
 
 def measure(folder: Path, count: int, distinct: bool, mode: str="sqlite") -> dict[str, object]:
+    # NOTE: `tests/` helpers are importable only once `tests/` is on the import path.
     from checks import record
     from fakes import FakeDriver, FakeGapFiller
     from test_durable_plans import Backend
@@ -104,6 +105,7 @@ def measure(folder: Path, count: int, distinct: bool, mode: str="sqlite") -> dic
 
 
 def revisions(folder: Path) -> None:
+    # NOTE: `tests/` helpers are importable only once `tests/` is on the import path.
     from checks import record
     from test_durable_plans import CHAT, Backend, fresh
     from test_short_plan_auto_run import CONFIRM, OPEN

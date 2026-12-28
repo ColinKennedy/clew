@@ -497,6 +497,7 @@ class QmlScheme:
 
     def _parse(self, path: Path, source: bytes) -> _File:
         try:
+            # NOTE: needs the optional `qtpy` extra, so only the code that uses it imports it.
             import tree_sitter_qmljs
             from tree_sitter import Language, Parser
         except ImportError as exc:

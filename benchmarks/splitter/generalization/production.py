@@ -33,6 +33,7 @@ from clew.index import SearchIndex
 from clew.loader import load_library
 from clew.planning import Plan, Planner
 from clew.plugins import BatchJudge, Itemizer, Judge
+from clew.session import Session
 from clew.tracking import PlanStatus, PlanTracker, StepProgress
 
 from ..fast_path import accuracy
@@ -78,6 +79,7 @@ class ProductionResult(TypedDict, total=False):
 
 @cache
 def setup() -> tuple[QApplication, dict[str, Scenario], SearchIndex]:
+    # NOTE: `latency` needs the optional host checkout, so it is imported only when this runs.
     import latency
 
     latency.configure_qt()
@@ -111,6 +113,7 @@ def trial(
     planner_class: type[Planner] = Planner,
     with_session: bool = False,
 ) -> ProductionResult:
+    # NOTE: `latency` needs the optional host checkout, so it is imported only when this runs.
     import latency
     from PySide6.QtCore import QEvent
 
@@ -163,8 +166,6 @@ def trial(
         session = None
         if reasoner or with_session:
             AcpGapFiller = host_module("integration.chat").AcpGapFiller
-
-            from clew.session import Session
 
             def no_agent(*args: object) -> None:
                 raise AssertionError("Matching must not trigger a general agent call")

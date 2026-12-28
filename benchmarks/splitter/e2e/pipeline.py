@@ -40,6 +40,9 @@ if TYPE_CHECKING:
 
 from .. import harness
 from ..cases import CASES, Case
+from ..step_gold import GOLD, NEAR_MISS
+from ..step_gold_paraphrase import PARA_GOLD, PARAPHRASE
+from ..typos import make_variants
 
 SET_NAMES = ("dev", "near-miss", "typo-dev", "paraphrase")
 HOLDOUT_SET_NAMES = ("holdout", "near-miss-holdout", "typo-holdout", "paraphrase-holdout")
@@ -100,21 +103,12 @@ def _carry(
 def load_set(name: str) -> list[EvalCase]:
     """Dev sets, plus the holdout sets by name (only report.py --holdout asks for those)."""
     if name == "dev":
-        from ..step_gold import GOLD
-
         return [e for c in CASES if (e := _gold_case(c, GOLD))]
     if name == "near-miss":
-        from ..step_gold import GOLD, NEAR_MISS
-
         return [e for c in NEAR_MISS if (e := _gold_case(c, GOLD))]
     if name == "paraphrase":
-        from ..step_gold_paraphrase import PARA_GOLD, PARAPHRASE
-
         return [e for c in PARAPHRASE if (e := _gold_case(c, PARA_GOLD))]
     if name == "typo-dev":
-        from ..step_gold import GOLD
-        from ..typos import make_variants
-
         return _carry(CASES, make_variants(CASES, seed=1, per_case=10), GOLD)
     if name in HOLDOUT_SET_NAMES:
         return _load_holdout(name)
@@ -123,11 +117,12 @@ def load_set(name: str) -> list[EvalCase]:
 
 def _load_holdout(name: str) -> list[EvalCase]:  # only used by `report.py --holdout`
     if name == "paraphrase-holdout":
+        # NOTE: held-out data is loaded only on request, so development runs never see it.
         from ..step_gold_paraphrase_holdout import PARA_HOLDOUT, PARA_HOLDOUT_GOLD
 
         return [e for c in PARA_HOLDOUT if (e := _gold_case(c, PARA_HOLDOUT_GOLD))]
+    # NOTE: held-out data is loaded only on request, so development runs never see it.
     from ..cases_holdout import HOLDOUT
-    from ..step_gold import GOLD
     from ..step_gold_holdout import GOLD as HGOLD
     from ..step_gold_holdout import NEAR_MISS_HOLDOUT
 
@@ -136,7 +131,6 @@ def _load_holdout(name: str) -> list[EvalCase]:  # only used by `report.py --hol
         return [e for c in HOLDOUT if (e := _gold_case(c, gold))]
     if name == "near-miss-holdout":
         return [e for c in NEAR_MISS_HOLDOUT if (e := _gold_case(c, gold))]
-    from ..typos import make_variants
 
     return _carry(HOLDOUT, make_variants(HOLDOUT, seed=2, per_case=10), gold)
 
@@ -211,6 +205,8 @@ class Pipeline:
         self._split, self._fix = _splitter(splitter), _speller(spelling)
         self._recorded_ms: dict[str, float] = {}
         if splitter == "gemma_baseline":
+            # NOTE: `gemma_baseline` reads recorded results on import; only that splitter needs
+            # them.
             from ..splitters import gemma_baseline
 
             self._recorded_ms = {t: r["ms"] for t, r in gemma_baseline._ROWS.items()}

@@ -49,6 +49,7 @@ from clew.binding import bind_step, slots_of
 from clew.config import EXPERIMENTAL_CATEGORIES, Matching, RankingConfig, RankingConfigData
 from clew.handoff import outside
 from clew.index import Embedder, ExampleVectors, SearchIndex
+from clew.libraries import load_libraries
 from clew.model import (
     WILDCARD,
     Fact,
@@ -756,8 +757,6 @@ class Planner:
         ``user_folder`` holds the user's own scenarios and may be missing. They win over shipped
         copies unless ``priorities`` gives the shipped one more than ``clew.USER_PRIORITY``.
         """
-        from clew.libraries import load_libraries
-
         config = config if config is not None else RankingConfig()
         libraries = load_libraries(
             *paths,

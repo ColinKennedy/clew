@@ -59,43 +59,37 @@ _SAMPLE = {"task": "ORBIT_sh0040_anim", "shot": "sh0040", "project": "ORBIT", "b
 def record_ids(text: str) -> dict[str, str]:
     """The IDs in a text by kind. A command and its example must name the same kinds."""
     kinds = {}
-
     for found in _ID.finditer(text):
         kind = "task" if found[0].count("_") > 1 else "shot"
         kinds[kind if "sh" in found[0].casefold() else "project"] = found[0]
-
     return kinds
 
 
 def topic(text: str) -> str | None:
     found = _korean.topic(text)
-
     return found[0] if found else None
 
 
 def _filled(phrase: str) -> str:
     sample = {**_SAMPLE, "body": "조명"} if is_korean(phrase) else _SAMPLE
-
     return re.sub(r"<(\w+)>", lambda m: sample.get(m[1], m[1]), phrase)
 
 
 def encoder(
     name: str, prompt: str | None
 ) -> Callable[[Sequence[str]], Iterable[NDArray[Numeric]]]:
+    # NOTE: `fastembed` loads ONNX Runtime, which is slow; only embedding with a model needs it.
     from fastembed import TextEmbedding
 
     if prompt is None:  # colint: ignore[API-006] - "" is not None
         prompt = PROMPT if name == MODEL else ""
-
     if name in {model["model"] for model in TextEmbedding.list_supported_models()}:
         model = TextEmbedding(name, threads=8)
-
         return lambda texts: model.embed([prompt + text for text in texts])
-
+    # NOTE: `sentence_transformers` is not a project dependency; only this code path needs it.
     from sentence_transformers import SentenceTransformer
 
     other = SentenceTransformer(name)
-
     return lambda texts: other.encode([prompt + text for text in texts])
 
 
@@ -124,7 +118,6 @@ class Matcher:
     def match(self, request: str) -> tuple[tuple[PhraseMatch, ...] | None, tuple[float, float]]:
         """The nearest example of every command, and the least certain command's two scores."""
         matches, scores, others = [], [], self.refusals[self.refused != request]
-
         for text in commands(request):
             ids, body = record_ids(text), topic(text)
             fits = np.array(
@@ -136,16 +129,13 @@ class Matcher:
                     for kinds, phrase in zip(self.kinds, self.phrases, strict=True)
                 ]
             )
-
             if not fits.any():
                 return None, (0.0, 0.0)
-
             vector = self.embed([text])[0]
             near = np.where(fits, self.examples @ vector, -1.0)
             i = int(near.argmax(axis=0))
             scores.append((float(near[i]), float(near[i] - (others @ vector).max())))
             values: dict[str, str] = {}
-
             for name in re.findall(r"<(\w+)>", self.phrases[i]):
                 if name == "body":
                     if body is None:
@@ -155,11 +145,8 @@ class Matcher:
                     values[name] = body
                 else:
                     values[name] = ids[name]
-
             matches.append(PhraseMatch(self.refs[i], text, self.phrases[i], values))
-
         lowest = np.min(scores, axis=0)
-
         return tuple(matches), (float(lowest[0]), float(lowest[1]))
 
 
@@ -170,11 +157,9 @@ def fit(
     mean, spread = x.mean(0), x.std(0) + 1e-9
     z = np.c_[(x - mean) / spread, np.ones(len(x))]
     w, penalty = np.zeros(z.shape[1]), np.diag(np.array([1.0] * x.shape[1] + [0.0]))
-
     for _ in range(60):
         p = 1 / (1 + np.exp(-z @ w))
         w -= np.linalg.solve((z.T * (p * (1 - p))) @ z + penalty, z.T @ (p - y) + penalty @ w)
-
     return lambda a: 1 / (1 + np.exp(-np.c_[(a - mean) / spread, np.ones(len(a))] @ w))
 
 
@@ -188,13 +173,10 @@ def confidence(
     """A tuning request is scored by a fit that did not include it."""
     out, train = np.full(len(x), -1.0), np.flatnonzero(tuning & usable)
     fold = np.random.default_rng(0).permutation(len(train)) % folds
-
     for k in range(folds):
         out[train[fold == k]] = fit(x[train[fold != k]], y[train[fold != k]])(x[train[fold == k]])
-
     held = np.flatnonzero(~tuning & usable)
     out[held] = fit(x[train], y[train])(x[held])
-
     return out
 
 
@@ -205,7 +187,6 @@ def summary(outcomes: Iterable[str]) -> str:
     count = Counter(outcomes)
     bad = sum(count[name] for name in BAD)
     supported = count["right"] + count["missed"] + count["wrong"]
-
     return f"{count['right']}/{supported} right, {bad}/{count.total()} wrong actions"
 
 
@@ -237,13 +218,11 @@ def main() -> None:
     args = parser.parse_args()
     same = dict(pair.split("=") for pair in args.same)
     host = _load_host(args.host)
-
     with tempfile.TemporaryDirectory() as work:
         library = load_library(
             scenarios(args.scenarios, Path(work) / "library", examples=True),
             vocabulary=host.vocabulary,
         )
-
     files = sorted(args.requests.glob("*.feature"))
     cases = [
         (host_case, path.stem in TUNING and not host_case.holdout)
@@ -260,7 +239,6 @@ def main() -> None:
         if fresh := [text for text in dict.fromkeys(texts) if text not in saved]:
             for text, vector in zip(fresh, encode(fresh), strict=True):
                 saved[text] = vector / np.linalg.norm(vector)
-
         return np.array([saved[text] for text in texts])
 
     refused = [r for r, (case, tuned) in zip(requests, cases, strict=True) if tuned and case.reject]
@@ -286,13 +264,10 @@ def main() -> None:
         else:
             with patch.object(index, "match", return_value=matches):
                 plan = planner.plan_request(case.request, state)
-
         row = {"expected": [r for r in case.expected if r != "GAP"], "actual": plan.path}
-
         return grade(row, same)
 
     authored, nearest, nothing, scores, usable = [], [], [], [], []
-
     for (case, _), request in zip(cases, requests, strict=True):
         state = host.observe(case) if host.observe else case.state
         matches, score = matcher.match(request)
@@ -301,7 +276,6 @@ def main() -> None:
         nothing.append(outcome(case, state, None))
         scores.append(score)
         usable.append(matches is not None)
-
     authored_array, nearest_array, nothing_array = map(np.array, (authored, nearest, nothing))
     usable_array = np.array(usable)
     sure = confidence(
@@ -309,14 +283,12 @@ def main() -> None:
     )
     explained = np.isin(authored_array, ["right", *BAD])
     setups = {"example lines": authored_array}
-
     for allowed in args.allow:
         wrong = np.sort(sure[tuning & np.isin(nearest_array, BAD)])[::-1]
         cutoff = wrong[allowed] if len(wrong) > allowed else 0.0
         model = np.where(sure > cutoff, nearest_array, nothing_array)
         setups[f"model, {allowed} wrong allowed in tuning"] = model
         setups[f"example lines, then model, {allowed}"] = np.where(explained, authored_array, model)
-
     for name, outcomes in setups.items():
         print(
             f"{name:36s} tuning {summary(outcomes[tuning]):34s} "

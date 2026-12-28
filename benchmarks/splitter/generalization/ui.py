@@ -58,6 +58,7 @@ def setup() -> tuple[QApplication, Library, dict[str, Matcher]]:
 
 
 def trial(f: Fixture, methods: Sequence[str], *, timed: bool = False) -> TrialResult:
+    # NOTE: `latency` needs the optional host checkout, so it is imported only when this runs.
     import latency
     from PySide6.QtCore import QEvent
 
@@ -207,6 +208,7 @@ def main() -> None:
     args = parser.parse_args()
     run_cases = cases
     if args.generated:
+        # NOTE: the generated cases exist only after they have been written.
         from .generated import cases as run_cases
 
     jobs = [
