@@ -102,6 +102,13 @@ def test_no_match_reports_on_hover(setup: tuple[FakeHost, Player, PlayerOverlay]
     assert not hasattr(overlay, "message")
 
 
+def test_title_can_be_read_in_full_on_hover(setup: tuple[FakeHost, Player, PlayerOverlay]) -> None:
+    """Show a title that a narrow window cuts off when there is no message to report."""
+    _host, _player, overlay = setup
+    assert overlay.controller.view().message is None
+    assert overlay.title.toolTip() == overlay.title.text()
+
+
 def test_start_becomes_next_and_controls_drive_player(
     setup: tuple[FakeHost, Player, PlayerOverlay], qtbot: QtBot
 ) -> None:

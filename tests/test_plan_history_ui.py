@@ -40,6 +40,7 @@ from test_qml_plan_card import click, find
 def history(tmp_path: Path, qtbot: QtBot) -> tuple[QQuickWidget, HistoryRoot]:
     path = tmp_path / "History.qml"
     path.write_text("import QtQuick\nimport ClewKit 1.0\nPlanHistory {}\n", encoding="utf8")
+    # NOTE: This only hosts QML. The controls inside it have their own tooltips.
     widget = QQuickWidget()
     qtbot.addWidget(widget)
     widget.engine().addImportPath(str(QML_IMPORT_DIR))

@@ -54,6 +54,7 @@ def test_view_before_loading_a_scenario() -> None:
 def test_custom_widget_plays_a_scenario_through_the_controller_only() -> None:
     """Drive playback from a custom widget using only the controller API."""
     host, controller = make()
+    # NOTE: `MinimalWidget` is a plain class that draws nothing, so it cannot have a tooltip.
     widget = MinimalWidget(controller)
     assert widget.type_search_and_enter("DEM")  # partial, case-insensitive
     view = controller.view()

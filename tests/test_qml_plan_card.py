@@ -71,6 +71,7 @@ def card(qtbot: QtBot, tmp_path: Path, request: pytest.FixtureRequest) -> Card:
         }"""
 
     source.write_text(f"import QtQuick\nimport ClewKit 1.0\n{body}\n", encoding="utf-8")
+    # NOTE: This only hosts QML. The controls inside it have their own tooltips.
     view = QQuickWidget()
     qtbot.addWidget(view)
     view.engine().addImportPath(str(QML_IMPORT_DIR))
