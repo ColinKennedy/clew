@@ -29,7 +29,8 @@ from clew.index import _stemmer as _snowball
 from clew.loader import load_library
 
 from ...simplifiers.rules_simple import base_verb, simplify
-from ...spelling.lang_en import LanguagePack
+from ...spelling.fixer import get_fixer
+from ...spelling.lang_en import ENGLISH, LanguagePack
 
 SCENARIOS = Path(os.environ.get("CLEW_HOST_SCENARIOS") or HOST_ROOT / "scenarios")
 
@@ -38,84 +39,19 @@ _ID_LIKE = re.compile(r"[A-Za-z]+_[A-Za-z0-9_]+|\w*\d\w*|[A-Z]{3,}")
 _EXTRA_STOP = frozenset(["me", "again", "actually", "just", "now", "up", "out"])
 _CUT = frozenset(["and", "about", "but", "or", "then"])
 
+_WORDPOS = re.compile(r"[A-Za-z0-9_]+(?:'[A-Za-z]+)?")
 
-def stem(word: str) -> str:
-    return _snowball.stem_words([word.lower()])[0]
+DEFAULT_RETRIEVAL = {
+    "min_keyword": RankingConfig().min_keyword,
+    "min_coverage": RankingConfig().min_coverage,
+    "min_meaning": RankingConfig().min_meaning,
+    "meaning_floor": RankingConfig().meaning_floor,
+    "w_keyword": RankingConfig().weights.keyword,
+    "w_meaning": RankingConfig().weights.meaning,
+}
 
-
-def osa(a: str, b: str) -> int:
-    """Optimal string alignment distance (insert, delete, substitute, adjacent swap)."""
-    if a == b:
-        return 0
-
-    prev2, prev = None, list(range(len(b) + 1))
-
-    for i, ca in enumerate(a, 1):
-        cur = [i] + [0] * len(b)
-
-        for j, cb in enumerate(b, 1):
-            cur[j] = min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb))
-
-            if i > 1 and j > 1 and ca == b[j - 2] and a[i - 2] == cb and prev2 is not None:
-                cur[j] = min(cur[j], prev2[j - 2] + 1)
-
-        prev2, prev = prev, cur
-
-    return prev[-1]
-
-
-def typo_close(a: str, b: str) -> bool:
-    """Two words that differ like a typo would: one edit (two for long words), 4+ letters."""
-    if min(len(a), len(b)) < 4:
-        return False
-
-    return osa(a, b) <= (2 if min(len(a), len(b)) >= 8 else 1)
-
-
-def content_words(text: str, *, cut: bool = True) -> list[str]:
-    """Lowercase content words: no stopwords, no identifiers, no slots; cut at 'and' / 'about'."""
-    out = []
-
-    for tok in _TOKEN.findall(text):
-        low = tok.lower()
-
-        if cut and low in _CUT:
-            break
-
-        if _ID_LIKE.fullmatch(tok) or low in _STOPWORDS or low in _EXTRA_STOP or len(low) < 2:
-            continue
-
-        out.append(low)
-
-    return out
-
-
-def _strip_slots(text: str) -> str:
-    return re.sub(r"<[^>]*>|\"[^\"]*\"", " ", text)
-
-
-def _grams(text: str) -> dict[str, int]:
-    out: dict[str, int] = {}
-
-    for tok in _TOKEN.findall(text.lower()):
-        if tok in _STOPWORDS:
-            continue
-
-        padded = f" {tok} "
-
-        for n in (2, 3):
-            for i in range(len(padded) - n + 1):
-                g = padded[i : i + n]
-                out[g] = out.get(g, 0) + 1
-
-    return out
-
-
-def _dot(a: dict[str, float], b: dict[str, float]) -> float:
-    if len(a) > len(b):
-        a, b = b, a
-
-    return sum(x * b.get(g, 0.0) for g, x in a.items())
+VERB_DEFAULTS = {"tau_verb_action": 0.85, "tau_verb_look": 0.75, "verb_template": "to {}"}
+OBJ_DEFAULTS = {"tau_obj": 0.70}
 
 
 class Params(TypedDict, total=False):
@@ -160,270 +96,6 @@ class Parsed:
     phrase: str  # "verb object", ids removed (for phrase embedding)
     question: bool = False  # starts with a wh-word: it only asks to see something
     has_value: bool = False  # "... to pending review", "... as in progress"
-
-
-@lru_cache(maxsize=1)
-def _real_word() -> Callable[[str], bool] | None:
-    """wordfreq-based "is this already a real English word?" (None when wordfreq is not
-    installed)."""
-    try:
-        from ...spelling.fixer import get_fixer
-
-        return get_fixer().is_real
-    except Exception:
-        return None
-
-
-def _lemma(word: str) -> str:
-    try:
-        from lemminflect import getLemma
-
-        got = getLemma(word, "VERB")
-
-        if got:
-            return got[0]
-    except Exception:
-        pass
-
-    return base_verb(word) or word
-
-
-def _lang() -> LanguagePack:
-    from ...spelling.lang_en import ENGLISH
-
-    return ENGLISH
-
-
-_WORDPOS = re.compile(r"[A-Za-z0-9_]+(?:'[A-Za-z]+)?")
-
-
-def _frame(text: str) -> list[tuple[str, int]]:
-    """(words as (lowercase, start) after the polite frame, is it a question).
-
-    Drops leading filler and request frames ("please", "can I", "let me", "I'd like to") using
-    the grammar pack.
-    """
-    lang = _lang()
-    toks = [(m.group().lower().replace("\u2019", "'"), m.start()) for m in _WORDPOS.finditer(text)]
-    prefixes = sorted(
-        {
-            tuple(p.split())
-            for p in (*lang.filler_phrases, *lang.request_prefixes, *lang.joiner_phrases)
-            if p not in ("for me", "then", "and")
-        },
-        key=lambda t: -len(t),
-    )
-    i = 0
-
-    while i < len(toks):
-        for ph in prefixes:
-            if tuple(w for w, _ in toks[i : i + len(ph)]) == ph:
-                i += len(ph)
-
-                break
-        else:
-            break
-
-    toks = toks[i:]
-
-    return toks
-
-
-def _clean_tail(words: list[str], lang: LanguagePack) -> list[str]:
-    """Cut the object at "for me" / "please" and at a trailing scope phrase ("for this shot",
-    "in this project")."""
-    out = []
-    low = [w.lower() for w in words]
-
-    for k, w in enumerate(low):
-        if w == "please" or (w == "for" and k + 1 < len(low) and low[k + 1] in ("me", "us")):
-            break
-
-        if (
-            w in lang.prepositions
-            and w not in ("the", "a", "an")
-            and k + 1 < len(low)
-            and low[k + 1] in lang.demonstratives
-        ):
-            break
-
-        out.append(words[k])
-
-    return out
-
-
-@cache
-def parse_intent(text: str) -> Parsed:
-    lang = _lang()
-    rec = simplify(text)
-    is_real = _real_word()
-    toks = _frame(text)
-
-    if not toks:
-        return Parsed("", (), "")
-
-    words = [w for w, _ in toks]
-    question = words[0] in lang.question_words
-    i = 0
-
-    if question:
-        verb = "look at"
-        i = 1
-        do_support = len(words) > 1 and words[1] in (
-            "do",
-            "does",
-            "did",
-        )  # "what do the notes say": the last word is the verb
-
-        while i < len(words) and words[i] in ("is", "are", "do", "does", "did", "was", "were"):
-            i += 1
-    else:
-        head = words[0]
-        i = 1
-
-        if head in lang.light_verbs and i + 1 < len(words) and words[i] in lang.determiners:
-            # "take a look at": the noun after the article is the verb, when it can be one
-            noun = words[i + 1]
-
-            if (
-                noun.isalpha()
-                and (is_real is None or is_real(noun))
-                and _lemma(noun) == noun
-                and noun not in lang.function_all
-            ):
-                head, i = noun, i + 2
-        elif (
-            i < len(words)
-            and words[i] in ("me", "us")
-            and i + 1 < len(words)
-            and words[i + 1] in lang.particles
-        ):
-            i += 1  # "take me to ..."
-
-        if head.isalpha() and (
-            (is_real is not None and is_real(head)) or _strong_verb(head, any_verb=True)
-        ):
-            verb = _lemma(
-                head
-            )  # a word that is already English is the user's verb: never "corrected"
-        else:
-            verb = (rec["verb"] or head).lower()
-
-            if " " in verb and head != verb.split()[0]:
-                verb = verb.split()[0]
-
-        parts = [verb]
-
-        while (
-            i < len(words)
-            and words[i] in lang.particles
-            and len(parts) < 3
-            and words[i] not in lang.determiners
-        ):
-            parts.append(words[i])
-            i += 1
-
-        verb = " ".join(parts) if len(parts) > 1 else verb
-
-        if (
-            " " in verb
-        ):  # a typo-corrected phrasal verb from the simplifier already holds its particle
-            verb = " ".join(dict.fromkeys(verb.split()))
-
-    start = (
-        toks[i][1] if i < len(toks) else len(text)
-    )  # the original casing matters for id detection
-    raw_rest = text[start:]
-    obj_tokens = _clean_tail(re.findall(r"[A-Za-z0-9_]+", raw_rest), lang)
-    obj = _strip_slots(" ".join(obj_tokens))
-    ow = content_words(obj)
-
-    if question and do_support and len(ow) > 1:
-        ow = ow[:-1]
-
-    value_words = content_words(rec["value"]) if rec["value"] else []
-    words_all = list(dict.fromkeys([*ow, *value_words]))
-    phrase = " ".join(
-        [verb, *content_words(obj, cut=False), *content_words(rec["value"], cut=False)]
-    ).strip()
-
-    return Parsed(verb, tuple(words_all), phrase, question, bool(rec["value"]))
-
-
-def _is_modifier_word(word: str) -> bool:
-    """An adjective or participle that is never a noun ("updated", "selected")."""
-    try:
-        from lemminflect import getAllLemmas
-
-        lem = getAllLemmas(word)
-    except Exception:
-        return False
-
-    return ("ADJ" in lem or ("VERB" in lem and word.endswith(("ed", "ing")))) and "NOUN" not in lem
-
-
-def _strong_verb(word: str, any_verb: bool = False) -> bool:
-    """A word that English knows as a verb (and, unless `any_verb`, never as a noun)."""
-    try:
-        from lemminflect import getAllLemmas
-
-        lem = getAllLemmas(word)
-
-        return "VERB" in lem and (any_verb or "NOUN" not in lem)
-    except Exception:
-        return False
-
-
-def _verb_of(text: str) -> str:
-    """Step verb from its Gherkin sentence: 'the user chooses project ...' -> 'choose'."""
-    body = re.sub(r"^the user\s+", "", text.strip())
-    verb = (simplify(body)["verb"] or body.split()[0]).lower()
-    head, _, particle = verb.partition(" ")
-    base = base_verb(head)
-
-    if base is None:
-        for suffix in ("es", "s"):
-            if head.endswith(suffix) and len(head) > 3:
-                base = head[: -len(suffix)]
-
-                break
-
-    return " ".join(p for p in (base or head, particle) if p)
-
-
-def _step_verbs(primary: str, step_id: str, text: str = "") -> tuple[str, ...]:
-    """The Gherkin verb and, when the step id starts with a verb ("start-task"), that one too.
-    For a look step the text may say what the screen does ("the badge shows ..."): that verb
-    counts as well."""
-    found = [primary]
-    first = re.split(r"[-_ ]", step_id)[0].lower()
-
-    if first.isalpha():
-        real = _real_word()
-        found.append(
-            _lemma(first) if (real and real(first)) else (base_verb(first) or "")
-        )  # "inspect" is not "insert"
-
-    words = re.findall(
-        r"[a-z]+", text.lower().split(". ", 1)[-1]
-    )  # skip the step id the index text starts with
-
-    for prev, w in zip(["the", *words], words, strict=False):
-        # "shows", "displays": a verb the library's author used for looking. Not "notes" in "the
-        # updated notes":
-        # a word after an article or a modifier is a noun.
-        if not w.endswith("s") or not base_verb(w) or base_verb(w) == w:
-            continue
-
-        if prev in _lang().determiners or _is_modifier_word(prev):
-            continue
-
-        base = base_verb(w)
-
-        if base is not None:
-            found.append(base)
-
-    return tuple(dict.fromkeys(v for v in found if v))
 
 
 @dataclass(frozen=True)
@@ -653,21 +325,6 @@ class Core:
         return out
 
 
-@lru_cache(maxsize=1)
-def get_core() -> Core:
-    return Core()
-
-
-DEFAULT_RETRIEVAL = {
-    "min_keyword": RankingConfig().min_keyword,
-    "min_coverage": RankingConfig().min_coverage,
-    "min_meaning": RankingConfig().min_meaning,
-    "meaning_floor": RankingConfig().meaning_floor,
-    "w_keyword": RankingConfig().weights.keyword,
-    "w_meaning": RankingConfig().weights.meaning,
-}
-
-
 @dataclass
 class Pick:
     """A matcher's answer: a step ref ("scenario/step") or None (refuse), plus why and what it
@@ -697,6 +354,351 @@ class Matcher:
 
     def pick(self, intent: str) -> Pick:  # pragma: no cover
         raise NotImplementedError
+
+
+def stem(word: str) -> str:
+    return _snowball.stem_words([word.lower()])[0]
+
+
+def osa(a: str, b: str) -> int:
+    """Optimal string alignment distance (insert, delete, substitute, adjacent swap)."""
+    if a == b:
+        return 0
+
+    prev2, prev = None, list(range(len(b) + 1))
+
+    for i, ca in enumerate(a, 1):
+        cur = [i] + [0] * len(b)
+
+        for j, cb in enumerate(b, 1):
+            cur[j] = min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb))
+
+            if i > 1 and j > 1 and ca == b[j - 2] and a[i - 2] == cb and prev2 is not None:
+                cur[j] = min(cur[j], prev2[j - 2] + 1)
+
+        prev2, prev = prev, cur
+
+    return prev[-1]
+
+
+def typo_close(a: str, b: str) -> bool:
+    """Two words that differ like a typo would: one edit (two for long words), 4+ letters."""
+    if min(len(a), len(b)) < 4:
+        return False
+
+    return osa(a, b) <= (2 if min(len(a), len(b)) >= 8 else 1)
+
+
+def content_words(text: str, *, cut: bool = True) -> list[str]:
+    """Lowercase content words: no stopwords, no identifiers, no slots; cut at 'and' / 'about'."""
+    out = []
+
+    for tok in _TOKEN.findall(text):
+        low = tok.lower()
+
+        if cut and low in _CUT:
+            break
+
+        if _ID_LIKE.fullmatch(tok) or low in _STOPWORDS or low in _EXTRA_STOP or len(low) < 2:
+            continue
+
+        out.append(low)
+
+    return out
+
+
+def _strip_slots(text: str) -> str:
+    return re.sub(r"<[^>]*>|\"[^\"]*\"", " ", text)
+
+
+def _grams(text: str) -> dict[str, int]:
+    out: dict[str, int] = {}
+
+    for tok in _TOKEN.findall(text.lower()):
+        if tok in _STOPWORDS:
+            continue
+
+        padded = f" {tok} "
+
+        for n in (2, 3):
+            for i in range(len(padded) - n + 1):
+                g = padded[i : i + n]
+                out[g] = out.get(g, 0) + 1
+
+    return out
+
+
+def _dot(a: dict[str, float], b: dict[str, float]) -> float:
+    if len(a) > len(b):
+        a, b = b, a
+
+    return sum(x * b.get(g, 0.0) for g, x in a.items())
+
+
+@lru_cache(maxsize=1)
+def _real_word() -> Callable[[str], bool] | None:
+    """wordfreq-based "is this already a real English word?" (None when wordfreq is not
+    installed)."""
+    try:
+        return get_fixer().is_real
+    except Exception:
+        return None
+
+
+def _lemma(word: str) -> str:
+    try:
+        # NOTE: `lemminflect` is not a project dependency; only this code path needs it.
+        from lemminflect import getLemma
+
+        got = getLemma(word, "VERB")
+
+        if got:
+            return got[0]
+    except Exception:
+        # NOTE: lemminflect is not a required dependency, so fall back to the rule-based lemmatizer.
+        pass
+
+    return base_verb(word) or word
+
+
+def _lang() -> LanguagePack:
+    return ENGLISH
+
+
+def _frame(text: str) -> list[tuple[str, int]]:
+    """(words as (lowercase, start) after the polite frame, is it a question).
+
+    Drops leading filler and request frames ("please", "can I", "let me", "I'd like to") using
+    the grammar pack.
+    """
+    lang = _lang()
+    toks = [(m.group().lower().replace("\u2019", "'"), m.start()) for m in _WORDPOS.finditer(text)]
+    prefixes = sorted(
+        {
+            tuple(p.split())
+            for p in (*lang.filler_phrases, *lang.request_prefixes, *lang.joiner_phrases)
+            if p not in ("for me", "then", "and")
+        },
+        key=lambda t: -len(t),
+    )
+    i = 0
+
+    while i < len(toks):
+        for ph in prefixes:
+            if tuple(w for w, _ in toks[i : i + len(ph)]) == ph:
+                i += len(ph)
+
+                break
+        else:
+            break
+
+    toks = toks[i:]
+
+    return toks
+
+
+def _clean_tail(words: list[str], lang: LanguagePack) -> list[str]:
+    """Cut the object at "for me" / "please" and at a trailing scope phrase ("for this shot",
+    "in this project")."""
+    out = []
+    low = [w.lower() for w in words]
+
+    for k, w in enumerate(low):
+        if w == "please" or (w == "for" and k + 1 < len(low) and low[k + 1] in ("me", "us")):
+            break
+
+        if (
+            w in lang.prepositions
+            and w not in ("the", "a", "an")
+            and k + 1 < len(low)
+            and low[k + 1] in lang.demonstratives
+        ):
+            break
+
+        out.append(words[k])
+
+    return out
+
+
+@cache
+def parse_intent(text: str) -> Parsed:
+    lang = _lang()
+    rec = simplify(text)
+    is_real = _real_word()
+    toks = _frame(text)
+
+    if not toks:
+        return Parsed("", (), "")
+
+    words = [w for w, _ in toks]
+    question = words[0] in lang.question_words
+    i = 0
+
+    if question:
+        verb = "look at"
+        i = 1
+        do_support = len(words) > 1 and words[1] in (
+            "do",
+            "does",
+            "did",
+        )  # "what do the notes say": the last word is the verb
+
+        while i < len(words) and words[i] in ("is", "are", "do", "does", "did", "was", "were"):
+            i += 1
+    else:
+        head = words[0]
+        i = 1
+
+        if head in lang.light_verbs and i + 1 < len(words) and words[i] in lang.determiners:
+            # "take a look at": the noun after the article is the verb, when it can be one
+            noun = words[i + 1]
+
+            if (
+                noun.isalpha()
+                and (is_real is None or is_real(noun))
+                and _lemma(noun) == noun
+                and noun not in lang.function_all
+            ):
+                head, i = noun, i + 2
+        elif (
+            i < len(words)
+            and words[i] in ("me", "us")
+            and i + 1 < len(words)
+            and words[i + 1] in lang.particles
+        ):
+            i += 1  # "take me to ..."
+
+        if head.isalpha() and (
+            (is_real is not None and is_real(head)) or _strong_verb(head, any_verb=True)
+        ):
+            verb = _lemma(
+                head
+            )  # a word that is already English is the user's verb: never "corrected"
+        else:
+            verb = (rec["verb"] or head).lower()
+
+            if " " in verb and head != verb.split()[0]:
+                verb = verb.split()[0]
+
+        parts = [verb]
+
+        while (
+            i < len(words)
+            and words[i] in lang.particles
+            and len(parts) < 3
+            and words[i] not in lang.determiners
+        ):
+            parts.append(words[i])
+            i += 1
+
+        verb = " ".join(parts) if len(parts) > 1 else verb
+
+        if (
+            " " in verb
+        ):  # a typo-corrected phrasal verb from the simplifier already holds its particle
+            verb = " ".join(dict.fromkeys(verb.split()))
+
+    start = (
+        toks[i][1] if i < len(toks) else len(text)
+    )  # the original casing matters for id detection
+    raw_rest = text[start:]
+    obj_tokens = _clean_tail(re.findall(r"[A-Za-z0-9_]+", raw_rest), lang)
+    obj = _strip_slots(" ".join(obj_tokens))
+    ow = content_words(obj)
+
+    if question and do_support and len(ow) > 1:
+        ow = ow[:-1]
+
+    value_words = content_words(rec["value"]) if rec["value"] else []
+    words_all = list(dict.fromkeys([*ow, *value_words]))
+    phrase = " ".join(
+        [verb, *content_words(obj, cut=False), *content_words(rec["value"], cut=False)]
+    ).strip()
+
+    return Parsed(verb, tuple(words_all), phrase, question, bool(rec["value"]))
+
+
+def _is_modifier_word(word: str) -> bool:
+    """An adjective or participle that is never a noun ("updated", "selected")."""
+    try:
+        # NOTE: `lemminflect` is not a project dependency; only this code path needs it.
+        from lemminflect import getAllLemmas
+
+        lem = getAllLemmas(word)
+    except Exception:
+        return False
+
+    return ("ADJ" in lem or ("VERB" in lem and word.endswith(("ed", "ing")))) and "NOUN" not in lem
+
+
+def _strong_verb(word: str, any_verb: bool = False) -> bool:
+    """A word that English knows as a verb (and, unless `any_verb`, never as a noun)."""
+    try:
+        # NOTE: `lemminflect` is not a project dependency; only this code path needs it.
+        from lemminflect import getAllLemmas
+
+        lem = getAllLemmas(word)
+
+        return "VERB" in lem and (any_verb or "NOUN" not in lem)
+    except Exception:
+        return False
+
+
+def _verb_of(text: str) -> str:
+    """Step verb from its Gherkin sentence: 'the user chooses project ...' -> 'choose'."""
+    body = re.sub(r"^the user\s+", "", text.strip())
+    verb = (simplify(body)["verb"] or body.split()[0]).lower()
+    head, _, particle = verb.partition(" ")
+    base = base_verb(head)
+
+    if base is None:
+        for suffix in ("es", "s"):
+            if head.endswith(suffix) and len(head) > 3:
+                base = head[: -len(suffix)]
+
+                break
+
+    return " ".join(p for p in (base or head, particle) if p)
+
+
+def _step_verbs(primary: str, step_id: str, text: str = "") -> tuple[str, ...]:
+    """The Gherkin verb and, when the step id starts with a verb ("start-task"), that one too.
+    For a look step the text may say what the screen does ("the badge shows ..."): that verb
+    counts as well."""
+    found = [primary]
+    first = re.split(r"[-_ ]", step_id)[0].lower()
+
+    if first.isalpha():
+        real = _real_word()
+        found.append(
+            _lemma(first) if (real and real(first)) else (base_verb(first) or "")
+        )  # "inspect" is not "insert"
+
+    words = re.findall(
+        r"[a-z]+", text.lower().split(". ", 1)[-1]
+    )  # skip the step id the index text starts with
+
+    for prev, w in zip(["the", *words], words, strict=False):
+        # "shows", "displays": a verb the library's author used for looking. Not "notes" in "the
+        # updated notes":
+        # a word after an article or a modifier is a noun.
+        if not w.endswith("s") or not base_verb(w) or base_verb(w) == w:
+            continue
+
+        if prev in _lang().determiners or _is_modifier_word(prev):
+            continue
+
+        base = base_verb(w)
+
+        if base is not None:
+            found.append(base)
+
+    return tuple(dict.fromkeys(v for v in found if v))
+
+
+@lru_cache(maxsize=1)
+def get_core() -> Core:
+    return Core()
 
 
 # ------------------------------------------------------------------- the two gates
@@ -814,11 +816,7 @@ def run_gates(
 
         key = (round(fit, 2), strength)
 
-        if best is None or key > best[0]:
+        if not best or key > best[0]:
             best = (key, Pick(step.ref, f"strength {strength:.2f}"))
 
     return best[1] if best else Pick(None, why)
-
-
-VERB_DEFAULTS = {"tau_verb_action": 0.85, "tau_verb_look": 0.75, "verb_template": "to {}"}
-OBJ_DEFAULTS = {"tau_obj": 0.70}

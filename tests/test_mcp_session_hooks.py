@@ -14,6 +14,7 @@ from test_session_hooks import Chats
 def test_mcp_fork_tool_is_opt_in(tmp_path: Path) -> None:
     """An ordinary plan server exposes only the existing same-chat fork operation."""
     pytest.importorskip("mcp")
+    # NOTE: needs the optional `mcp` extra, so only the code that uses it imports it.
     from mcp.server import MCPServer
 
     from clew.mcp_server import register_book
@@ -27,6 +28,7 @@ def test_mcp_fork_tool_is_opt_in(tmp_path: Path) -> None:
 def test_mcp_child_is_host_verified_and_retryable(tmp_path: Path) -> None:
     """Complete a real child with stable IDs and reject unrelated conversations."""
     pytest.importorskip("mcp")
+    # NOTE: needs the optional `mcp` extra, so only the code that uses it imports it.
     from mcp.client import Client
     from mcp.server import MCPServer
 
@@ -42,12 +44,12 @@ def test_mcp_child_is_host_verified_and_retryable(tmp_path: Path) -> None:
 
     async def exercise() -> None:
         tool = next(t for t in await server.list_tools() if t.name == name)
-        assert set(tool.input_schema["properties"]) == {"child_session_id"}
+        assert {"child_session_id"} == set(tool.input_schema["properties"])
         rejected = await server.call_tool(name, {"child_session_id": "unrelated"})
         assert hasattr(rejected, "structured_content")
         refusal = rejected.structured_content
         assert refusal and refusal["outcome"] == "rejected"
-        assert refusal["issues"][0]["code"] == "fork_unavailable"
+        assert "fork_unavailable" == refusal["issues"][0]["code"]
         assert host.cards is None
 
         async with Client(server) as client:
@@ -56,17 +58,18 @@ def test_mcp_child_is_host_verified_and_retryable(tmp_path: Path) -> None:
                 assert hasattr(result, "structured_content")
                 body = result.structured_content
                 assert body and body["outcome"] == "applied"
-                assert body["result"] == {"plans": host.cards}
+                assert {"plans": host.cards} == body["result"]
 
     asyncio.run(exercise())
     [child] = host.book("child").versions()
-    assert host.cards == {pid: child}
+    assert {pid: child} == host.cards
     assert not host.driver.executed
 
 
 def test_mcp_storage_failure_keeps_provider_details_private(tmp_path: Path) -> None:
     """Tell the caller to retry the existing child without exposing storage errors."""
     pytest.importorskip("mcp")
+    # NOTE: needs the optional `mcp` extra, so only the code that uses it imports it.
     from mcp.server import MCPServer
 
     from clew.mcp_server import register_book
@@ -83,4 +86,4 @@ def test_mcp_storage_failure_keeps_provider_details_private(tmp_path: Path) -> N
     assert hasattr(result, "structured_content")
     body = result.structured_content
     assert body and "secret" not in json.dumps(body)
-    assert body["issues"][0]["code"] == "fork_pending"
+    assert "fork_pending" == body["issues"][0]["code"]

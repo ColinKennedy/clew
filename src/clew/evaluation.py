@@ -38,6 +38,10 @@ from clew.tracking import TrackingConfig
 from clew.turn_scoring import ReferenceEnd, ReferenceStep, assess, freeze_end, reference_steps
 from clew.visibility import Feature
 
+RouteJudge: TypeAlias = Callable[[dict[str, object]], object]
+
+_Setting: TypeAlias = tuple[str, float, bool, RankingConfig]
+
 
 @dataclass(frozen=True)
 class Case:
@@ -108,6 +112,203 @@ class Case:
             steps=steps,
             observations=states,
         )
+
+
+# Stays here because it needs Case at import.
+GapJudge: TypeAlias = Callable[[Case, str], float]  # colint: ignore[STY-004]
+
+
+class Guidance(StrEnum):
+    INTENT = "intent"
+    OUTCOME = "intent-outcome"
+    STEPS = "intent-steps-outcome"  # noqa: DC06 - Guidance choice, selected by value
+    ACTION = "action"
+    EXPLANATION = "explanation"
+    BOTH = "action-explanation"
+
+
+class _ContextChange(TypedDict):
+    kind: str
+    widget: str
+    next_to: str | None
+
+
+class _ContextStep(TypedDict):
+    action: str | None
+    look: str | None
+    action_tip: NotRequired[str | None]
+    explanation_tip: NotRequired[str | None]
+    requirements: NotRequired[list[str]]  # noqa: DC06 - key of a JSON record, read by name from stored data
+    action_target: NotRequired[str | None]
+    explanation_target: NotRequired[str | None]
+    layout: NotRequired[list[_ContextChange]]
+
+
+@dataclass(frozen=True)
+class AgentRun:
+    path: tuple[str, ...]
+    gap_outputs: tuple[str, ...] = ()
+    record: RunRecord | None = None
+
+
+# Stays here because it needs AgentRun and Case at import.
+Agent: TypeAlias = Callable[  # colint: ignore[STY-004]
+    [Case, Sequence[object]], Sequence[str] | AgentRun
+]
+
+
+class RouteReference(TypedDict):
+    request: str
+    steps: list[ReferenceStep]
+    outcome: list[str]
+    guidance: list[object]
+    end: ReferenceEnd | None
+    reject: bool
+
+
+class CandidateNorm(TypedDict, total=False):
+    ui_disruption: float  # noqa: DC06 - accessed by category name
+    selection_continuity: float  # noqa: DC06 - accessed by category name
+    prerequisite_readiness: float  # noqa: DC06 - accessed by category name
+    chunk_continuity: float  # noqa: DC06 - accessed by category name
+    keyword: float
+    meaning: float
+    ui: float  # noqa: DC06 - key of a JSON record, read by name from stored data
+    followed: float
+    keyword_per_intent: list[float]  # noqa: DC06 - key of a JSON record, read by name from stored data
+    meaning_per_intent: list[float] | None  # noqa: DC06 - key of a JSON record, read by name from stored data
+
+
+class Candidate(TypedDict, total=False):
+    unit: str
+    template_group: int  # noqa: DC06 - read as a key in stored candidate JSON
+    path: list[str]
+    norm: CandidateNorm
+    adjust: dict[str, float]
+    fused: float
+    judge_rank: int | None
+
+
+class CachedStep(TypedDict):
+    expected: str
+    candidates: list[Candidate]
+
+
+class Result(TypedDict):
+    case: str
+    holdout: bool
+    repeat: int  # noqa: DC06 - key of a JSON schema, read by name from stored data
+    level: int
+    actual: list[str]
+    expected: list[str]
+    distance: int  # noqa: DC06 - key of a JSON result record
+    cache: list[CachedStep]
+    gap_scores: list[float]
+    label: NotRequired[dict[str, str]]
+    guidance: NotRequired[str]
+    record: NotRequired[RunRecord]
+    allowed_widgets: NotRequired[list[str]]
+    reference: NotRequired[RouteReference]
+    assessment: NotRequired[dict[str, object]]  # noqa: DC06 - serialized evaluation report
+    review: NotRequired[dict[str, object]]
+    review_error: NotRequired[str]  # noqa: DC06 - serialized evaluation report
+    error: NotRequired[str]  # noqa: DC06 - JSON field
+    duration_seconds: NotRequired[float]  # noqa: DC06 - JSON field
+    grade: NotRequired[RunGrade]  # noqa: DC06 - key of a JSON record, read by name from stored data
+
+
+class SweepResult(TypedDict):
+    weights: FactorWeightsData
+    tune: float | None  # noqa: DC06 - key of a JSON record, read by name from stored data
+    holdout: float | None
+    model: NotRequired[str]
+    label: NotRequired[dict[str, str]]
+
+
+class FactorPoint(TypedDict):
+    model: str
+    factor: str
+    weight: float  # noqa: DC06 - JSON field
+    baseline: float
+    available: bool
+    tune_delta: float | None  # noqa: DC06 - JSON field
+    holdout_delta: float | None  # noqa: DC06 - JSON field
+
+
+class RankerCaseResult(TypedDict):
+    case: str
+    expected: tuple[str, ...]
+    actual: list[str]
+    route_score: float  # noqa: DC06 - read from the serialized report
+    remaining_gaps: int  # noqa: DC06 - read from the serialized report
+    missing_facts: list[str]
+    guidance_gaps: int  # noqa: DC06 - key in the ranker report
+    async_waits: int  # noqa: DC06 - key in the ranker report
+    user_inputs: int  # noqa: DC06 - key in the ranker report
+
+
+class RankerWeightPoint(TypedDict):
+    factor: str
+    share: float
+    baseline: bool
+    weights: FactorWeightsData
+    mean_route_score: float  # noqa: DC06 - read from the serialized report
+    remaining_gaps: int  # noqa: DC06 - read from the serialized report
+    cases: list[RankerCaseResult]
+    guidance_gaps: int  # noqa: DC06 - key in the ranker report
+    async_waits: int  # noqa: DC06 - key in the ranker report
+    user_inputs: int  # noqa: DC06 - key in the ranker report
+
+
+@dataclass
+class _RankerBatch:
+    cases: Sequence[Case]
+    library: Mapping[str, Scenario]
+    index: SearchIndex
+    queries: dict[str, NDArray[np.float32]]
+    async_facts: frozenset[str]
+    carrier: dict[str, str] | None = None
+
+    def score(self, setting: _Setting) -> RankerWeightPoint:
+        factor, share, baseline, config = setting
+        async_facts = self.async_facts
+
+        with extract_context(self.carrier):
+            planner = Planner(self.library, self.index, config)
+            scored: list[RankerCaseResult] = []
+
+            for case in self.cases:
+                plan = planner._plan(
+                    case.intents, case.state, query_vectors=self.queries.get(case.name)
+                )
+                path, gaps = plan.path, plan.gaps
+                scored.append(RankerCaseResult(
+                    case=case.name,
+                    expected=case.expected,
+                    actual=path,
+                    route_score=grade_run(case.expected, path, None, threshold=0)["route_score"],
+                    remaining_gaps=len(gaps),
+                    missing_facts=sorted(str(fact) for gap in gaps for fact in gap.facts),
+                    guidance_gaps=sum(
+                        not gap.facts or any(f.name not in async_facts for f in gap.facts)
+                        for gap in gaps
+                    ),
+                    async_waits=sum(any(f.name in async_facts for f in g.facts) for g in gaps),
+                    user_inputs=sum(bool(s.step and s.step.user_input) for s in plan.steps),
+                ))
+
+            return RankerWeightPoint(
+                factor=factor,
+                share=share,
+                baseline=baseline,
+                weights=config.report_weights(),
+                mean_route_score=mean(row["route_score"] for row in scored),
+                remaining_gaps=sum(row["remaining_gaps"] for row in scored),
+                guidance_gaps=sum(row["guidance_gaps"] for row in scored),
+                async_waits=sum(row["async_waits"] for row in scored),
+                user_inputs=sum(row["user_inputs"] for row in scored),
+                cases=scored,
+            )
 
 
 def _apply_results(facts: frozenset[Fact], step: Step) -> frozenset[Fact]:
@@ -203,32 +404,6 @@ def load_cases(path: Path) -> list[Case]:
     return cases
 
 
-class Guidance(StrEnum):
-    INTENT = "intent"
-    OUTCOME = "intent-outcome"
-    STEPS = "intent-steps-outcome"  # noqa: DC06 - Guidance choice, selected by value
-    ACTION = "action"
-    EXPLANATION = "explanation"
-    BOTH = "action-explanation"
-
-
-class _ContextChange(TypedDict):
-    kind: str
-    widget: str
-    next_to: str | None
-
-
-class _ContextStep(TypedDict):
-    action: str | None
-    look: str | None
-    action_tip: NotRequired[str | None]
-    explanation_tip: NotRequired[str | None]
-    requirements: NotRequired[list[str]]  # noqa: DC06 - key of a JSON record, read by name from stored data
-    action_target: NotRequired[str | None]
-    explanation_target: NotRequired[str | None]
-    layout: NotRequired[list[_ContextChange]]
-
-
 def check_expected_visibility(case: Case, library: Mapping[str, Scenario]) -> None:
     """Check that an explicit benchmark route can be found by search or repair."""
     for ref in case.expected:
@@ -245,7 +420,7 @@ def _expected_steps(case: Case, planner: Planner | None) -> list[Step]:
     if case.steps:
         return list(case.steps)
 
-    if planner is None:
+    if not planner:
         raise ValueError("a request fixture needs a planner to resolve its steps")
 
     check_expected_visibility(case, planner.lib.scenarios)
@@ -333,86 +508,6 @@ def _guided_context(case: Case, planner: Planner | None, guidance: Guidance) -> 
     return details
 
 
-@dataclass(frozen=True)
-class AgentRun:
-    path: tuple[str, ...]
-    gap_outputs: tuple[str, ...] = ()
-    record: RunRecord | None = None
-
-
-Agent: TypeAlias = Callable[[Case, Sequence[object]], Sequence[str] | AgentRun]
-GapJudge: TypeAlias = Callable[[Case, str], float]
-RouteJudge: TypeAlias = Callable[[dict[str, object]], object]
-
-
-class RouteReference(TypedDict):
-    request: str
-    steps: list[ReferenceStep]
-    outcome: list[str]
-    guidance: list[object]
-    end: ReferenceEnd | None
-    reject: bool
-
-
-class CandidateNorm(TypedDict, total=False):
-    ui_disruption: float  # noqa: DC06 - accessed by category name
-    selection_continuity: float  # noqa: DC06 - accessed by category name
-    prerequisite_readiness: float  # noqa: DC06 - accessed by category name
-    chunk_continuity: float  # noqa: DC06 - accessed by category name
-    keyword: float
-    meaning: float
-    ui: float  # noqa: DC06 - key of a JSON record, read by name from stored data
-    followed: float
-    keyword_per_intent: list[float]  # noqa: DC06 - key of a JSON record, read by name from stored data
-    meaning_per_intent: list[float] | None  # noqa: DC06 - key of a JSON record, read by name from stored data
-
-
-class Candidate(TypedDict, total=False):
-    unit: str
-    template_group: int  # noqa: DC06 - read as a key in stored candidate JSON
-    path: list[str]
-    norm: CandidateNorm
-    adjust: dict[str, float]
-    fused: float
-    judge_rank: int | None
-
-
-class CachedStep(TypedDict):
-    expected: str
-    candidates: list[Candidate]
-
-
-class Result(TypedDict):
-    case: str
-    holdout: bool
-    repeat: int  # noqa: DC06 - key of a JSON schema, read by name from stored data
-    level: int
-    actual: list[str]
-    expected: list[str]
-    distance: int  # noqa: DC06 - key of a JSON result record
-    cache: list[CachedStep]
-    gap_scores: list[float]
-    label: NotRequired[dict[str, str]]
-    guidance: NotRequired[str]
-    record: NotRequired[RunRecord]
-    allowed_widgets: NotRequired[list[str]]
-    reference: NotRequired[RouteReference]
-    assessment: NotRequired[dict[str, object]]  # noqa: DC06 - serialized evaluation report
-    review: NotRequired[dict[str, object]]
-    review_error: NotRequired[str]  # noqa: DC06 - serialized evaluation report
-    error: NotRequired[str]  # noqa: DC06 - JSON field
-    duration_seconds: NotRequired[float]  # noqa: DC06 - JSON field
-    grade: NotRequired[RunGrade]  # noqa: DC06 - key of a JSON record, read by name from stored data
-
-
-class SweepResult(TypedDict):
-    weights: FactorWeightsData
-    tune: float | None  # noqa: DC06 - key of a JSON record, read by name from stored data
-    holdout: float | None
-    model: NotRequired[str]
-    label: NotRequired[dict[str, str]]
-
-
 def label_name(label: Mapping[str, str] | None) -> str:
     """A short display name for an opaque host label, e.g. ``claude:sonnet`` (agent, then model)."""
     if not label:
@@ -436,7 +531,10 @@ def _cache_steps(case: Case, planner: Planner) -> list[CachedStep]:
 
         intent = case.intents[min(position, len(case.intents) - 1)]
         plan = planner.plan([intent], state, trace=True, previous=previous)
-        assert plan.trace
+
+        if not plan.trace:
+            raise RuntimeError("The planner returned no trace although one was requested.")
+
         expansion = plan.trace["expansions"][0]
         cache.append(
             {"expected": ref, "candidates": cast(list[Candidate], expansion["candidates"])}
@@ -574,12 +672,13 @@ def evaluate(
     if repeats < 1:
         raise ValueError("repeats must be positive")
 
-    if min_route_score is not None and not 0 <= min_route_score <= 1:
+    # Kept explicit: zero differs from None
+    if min_route_score is not None and not 0 <= min_route_score <= 1:  # colint: ignore[API-006]
         raise ValueError("route threshold must be between 0 and 1")
 
     variants: list[tuple[int, Guidance | None]]
 
-    if guidance is None:
+    if guidance is None:  # colint: ignore[API-006] - empty is not None
         variants = [(level, None) for level in levels]
     else:
         modes = list(Guidance)
@@ -587,7 +686,7 @@ def evaluate(
 
     stored = dict(label or {})
 
-    if tag is not None:
+    if tag is not None:  # colint: ignore[API-006] - "" is not None
         if not tag.strip():
             raise ValueError("run tag cannot be blank")
 
@@ -615,7 +714,7 @@ def evaluate(
                 actual = list(response.path if isinstance(response, AgentRun) else response)
                 gap_scores = []
 
-                if gap_judge is not None and isinstance(response, AgentRun):
+                if gap_judge and isinstance(response, AgentRun):
                     gap_scores = [gap_judge(case, text) for text in response.gap_outputs]
 
                     if any(not 0 <= score <= 1 for score in gap_scores):
@@ -660,7 +759,7 @@ def evaluate(
                         case.graded_path(actual), case.end, sorted(allowed),
                     )
 
-                if min_route_score is not None:
+                if min_route_score is not None:  # colint: ignore[API-006] - zero differs from None
                     row["grade"] = grade_run(
                         case.expected,
                         case.graded_path(actual),
@@ -672,7 +771,7 @@ def evaluate(
 
                 results.append(row)
 
-    if route_judge is not None:
+    if route_judge:
         review_routes(results, route_judge)
 
     return results
@@ -770,16 +869,6 @@ def _sweep_group(results: Sequence[Result], configs: Sequence[RankingConfig]) ->
     return sorted(output, key=lambda row: -(row["tune"] or 0.0))
 
 
-class FactorPoint(TypedDict):
-    model: str
-    factor: str
-    weight: float  # noqa: DC06 - JSON field
-    baseline: float
-    available: bool
-    tune_delta: float | None  # noqa: DC06 - JSON field
-    holdout_delta: float | None  # noqa: DC06 - JSON field
-
-
 def factor_effects(
     results: Sequence[Result],
     base: RankingConfig,
@@ -848,85 +937,6 @@ def factor_effects(
     return points
 
 
-class RankerCaseResult(TypedDict):
-    case: str
-    expected: tuple[str, ...]
-    actual: list[str]
-    route_score: float  # noqa: DC06 - read from the serialized report
-    remaining_gaps: int  # noqa: DC06 - read from the serialized report
-    missing_facts: list[str]
-    guidance_gaps: int  # noqa: DC06 - key in the ranker report
-    async_waits: int  # noqa: DC06 - key in the ranker report
-    user_inputs: int  # noqa: DC06 - key in the ranker report
-
-
-class RankerWeightPoint(TypedDict):
-    factor: str
-    share: float
-    baseline: bool
-    weights: FactorWeightsData
-    mean_route_score: float  # noqa: DC06 - read from the serialized report
-    remaining_gaps: int  # noqa: DC06 - read from the serialized report
-    cases: list[RankerCaseResult]
-    guidance_gaps: int  # noqa: DC06 - key in the ranker report
-    async_waits: int  # noqa: DC06 - key in the ranker report
-    user_inputs: int  # noqa: DC06 - key in the ranker report
-
-
-_Setting: TypeAlias = tuple[str, float, bool, RankingConfig]
-
-
-@dataclass
-class _RankerBatch:
-    cases: Sequence[Case]
-    library: Mapping[str, Scenario]
-    index: SearchIndex
-    queries: dict[str, NDArray[np.float32]]
-    async_facts: frozenset[str]
-    carrier: dict[str, str] | None = None
-
-    def score(self, setting: _Setting) -> RankerWeightPoint:
-        factor, share, baseline, config = setting
-        async_facts = self.async_facts
-
-        with extract_context(self.carrier):
-            planner = Planner(self.library, self.index, config)
-            scored: list[RankerCaseResult] = []
-
-            for case in self.cases:
-                plan = planner._plan(
-                    case.intents, case.state, query_vectors=self.queries.get(case.name)
-                )
-                path, gaps = plan.path, plan.gaps
-                scored.append(RankerCaseResult(
-                    case=case.name,
-                    expected=case.expected,
-                    actual=path,
-                    route_score=grade_run(case.expected, path, None, threshold=0)["route_score"],
-                    remaining_gaps=len(gaps),
-                    missing_facts=sorted(str(fact) for gap in gaps for fact in gap.facts),
-                    guidance_gaps=sum(
-                        not gap.facts or any(f.name not in async_facts for f in gap.facts)
-                        for gap in gaps
-                    ),
-                    async_waits=sum(any(f.name in async_facts for f in g.facts) for g in gaps),
-                    user_inputs=sum(bool(s.step and s.step.user_input) for s in plan.steps),
-                ))
-
-            return RankerWeightPoint(
-                factor=factor,
-                share=share,
-                baseline=baseline,
-                weights=config.report_weights(),
-                mean_route_score=mean(row["route_score"] for row in scored),
-                remaining_gaps=sum(row["remaining_gaps"] for row in scored),
-                guidance_gaps=sum(row["guidance_gaps"] for row in scored),
-                async_waits=sum(row["async_waits"] for row in scored),
-                user_inputs=sum(row["user_inputs"] for row in scored),
-                cases=scored,
-            )
-
-
 @traced("clew.evaluation.ranker_weight_effects")
 def ranker_weight_effects(
     cases: Sequence[Case],
@@ -954,7 +964,7 @@ def ranker_weight_effects(
 
     base = (base or RankingConfig()).with_weights(judge=0)
 
-    if tracking is not None:
+    if tracking:
         base = replace(base, async_facts=tracking.async_facts)
 
     async_facts = frozenset(base.async_facts)

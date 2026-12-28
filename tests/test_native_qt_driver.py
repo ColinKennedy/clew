@@ -37,10 +37,15 @@ RECORDS = {
 class NativeQtDriver:
     def __init__(self, window: QMainWindow) -> None:
         self.projects = QComboBox()
+        self.projects.setToolTip("Choose a project")
         self.shots = QListWidget()
+        self.shots.setToolTip("Choose a shot")
         self.detail = QLabel()
+        self.detail.setToolTip("The selected shot")
         self.versions = QListWidget()
+        self.versions.setToolTip("Choose a version")
         self.status = QLabel()
+        self.status.setToolTip("The review status of the selected version")
         self.docks: dict[str, QDockWidget] = {}
         area = Qt.DockWidgetArea
         controls: dict[str, tuple[QWidget, Qt.DockWidgetArea]] = {
@@ -52,6 +57,7 @@ class NativeQtDriver:
         }
 
         for name, (control, side) in controls.items():
+            # NOTE: `execute` sets the tooltip from the tip of the step being replayed.
             dock = QDockWidget(name, window)
             dock.setWidget(control)
             window.addDockWidget(side, dock)
@@ -102,7 +108,7 @@ class NativeQtDriver:
         if target := step.look_target:
             dock = self.docks[target.widget]
             dock.raise_()
-            dock.setToolTip(step.explanation_tip or step.action_tip or "")
+            dock.setToolTip(step.explanation_tip or step.action_tip or target.widget)
 
     def observe(self) -> ObservedState:
         facts = {Fact.of("logged_in")}
@@ -136,7 +142,7 @@ def test_scenario_replays_on_native_qt_controls_without_moving_them(qtbot: QtBot
     area = Qt.DockWidgetArea
     assert window.dockWidgetArea(driver.docks["shot_list"]) == area.RightDockWidgetArea
     assert window.dockWidgetArea(driver.docks["version_list"]) == area.BottomDockWidgetArea
-    assert driver.shots.currentItem().text() == "sh0040"
-    assert driver.versions.currentItem().text() == "v002"
+    assert "sh0040" == driver.shots.currentItem().text()
+    assert "v002" == driver.versions.currentItem().text()
     assert driver.status.isVisible() and driver.status.text() == "pending_review"
     assert "pending review" in driver.docks["version_preview"].toolTip()

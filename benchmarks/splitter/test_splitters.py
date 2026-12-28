@@ -4,15 +4,22 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from benchmarks.splitter.cases import Case
-    from benchmarks.splitter.simplify_gold import Simple
+    from benchmarks.splitter.simplify_gold_builders import (
+        Simple,
+    )
 
 import random
+import re
 import unittest
 
 from . import harness, typos
+from . import simplify_report as sr
 from .cases import CASES
 from .cases_holdout import HOLDOUT
 from .cases_typos import ID_TYPOS, SCRAMBLE_DEV, SCRAMBLE_HOLDOUT, TYPO_DEV, TYPO_HOLDOUT, level_of
+from .simplify_gold import GOLD
+from .simplify_report import not_renamed
+from .typos import SIMPLE_TYPO_DEV, SIMPLE_TYPO_HOLDOUT, carry_simple_gold
 
 ALL = CASES + HOLDOUT
 GENERATED = TYPO_DEV + TYPO_HOLDOUT + ID_TYPOS + SCRAMBLE_DEV + SCRAMBLE_HOLDOUT
@@ -102,8 +109,6 @@ class TypoSets(unittest.TestCase):
 
     def test_identifiers_never_damaged_in_main_sets(self) -> None:
         """Protect identifiers during ordinary typo generation."""
-        import re
-
         kinds = re.compile(r"[A-Za-z]+_[A-Za-z0-9_]+|\bsh\d+\b|\bv\d+\b|\bORBIT\b|\bNOVA\b|\bPDF\b")
 
         for c in TYPO_DEV + TYPO_HOLDOUT + SCRAMBLE_DEV + SCRAMBLE_HOLDOUT:
@@ -229,7 +234,7 @@ class SimplificationGold(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        from .simplify_gold import GOLD
+        # NOTE: held-out data is loaded only on request, so development runs never see it.
         from .simplify_gold_holdout import HOLDOUT_GOLD
 
         cls.dev_gold, cls.holdout_gold = GOLD, HOLDOUT_GOLD
@@ -289,8 +294,6 @@ class SimplificationGold(unittest.TestCase):
 
     def test_carried_typo_gold_is_deterministic_and_well_formed(self) -> None:
         """Generate reproducible labels for misspelled requests."""
-        from .typos import SIMPLE_TYPO_DEV, SIMPLE_TYPO_HOLDOUT, carry_simple_gold
-
         self.assertGreaterEqual(len(SIMPLE_TYPO_DEV), 500)
         self.assertGreaterEqual(len(SIMPLE_TYPO_HOLDOUT), 250)
         self.assertEqual(carry_simple_gold(CASES, TYPO_DEV, 1, self.dev_gold), SIMPLE_TYPO_DEV)
@@ -312,8 +315,6 @@ class SimplificationGold(unittest.TestCase):
 
     def test_every_carried_intent_is_a_variant_intent(self) -> None:
         """Associate each transferred label with an actual variant intent."""
-        from .typos import SIMPLE_TYPO_DEV, SIMPLE_TYPO_HOLDOUT
-
         dev = {e for c in TYPO_DEV for e in (c.expected or [])}
         hold = {e for c in TYPO_HOLDOUT for e in (c.expected or [])}
         self.assertTrue({t for t, _ in SIMPLE_TYPO_DEV} <= dev)
@@ -323,8 +324,6 @@ class SimplificationGold(unittest.TestCase):
 class SimplifierScorer(unittest.TestCase):
     def test_first_word_runs_and_scores(self) -> None:
         """Exercise the first-word baseline through the scoring pipeline."""
-        from . import simplify_report as sr
-
         fns = sr.discover()
         self.assertIn("first_word", fns)
         r = sr.run_set(fns["first_word"], sr.load_sets()["clean-dev"])
@@ -335,8 +334,6 @@ class SimplifierScorer(unittest.TestCase):
 
     def test_gold_scores_perfectly_against_itself(self) -> None:
         """Calibrate scoring by comparing reference answers with themselves."""
-        from . import simplify_report as sr
-
         sr.all_gold()
 
         for text, g in sr.load_sets()["clean-dev"] + sr.load_sets()["clean-holdout"]:
@@ -344,8 +341,6 @@ class SimplifierScorer(unittest.TestCase):
 
     def test_not_renamed(self) -> None:
         """Allow spelling repairs without crediting a change of action."""
-        from .simplify_report import not_renamed
-
         self.assertTrue(not_renamed("print", "print", "Print the shot list"))
         self.assertTrue(not_renamed("play", "play", "paly it"))
         self.assertFalse(not_renamed("read", "print", "Print the shot list"))

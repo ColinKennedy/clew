@@ -39,7 +39,7 @@ def test_retention_is_an_explicit_provider_decision() -> None:
     store: RetentionStore = HeldStore()
     fresh(store).propose_plan("open project")
     previous = store.load(CHAT)
-    assert store.cleanup(CHAT, present(previous).token) == {"held": 1}
+    assert {"held": 1} == store.cleanup(CHAT, present(previous).token)
 
     with pytest.raises(PermissionError):
         store.cleanup(CHAT, present(previous).token, apply=True)
@@ -86,7 +86,7 @@ def test_recover_only_one_plan(tmp_path: Path, table: str) -> None:
     assert copy.version(key) != present(original).token
     assert copy.version(replace(CHAT, slot=unrelated)) == book.versions()[unrelated]
     assert present(durable_book(copy, driver).open(pid).session.state).attempts
-    assert len(driver.executed) == 2
+    assert 2 == len(driver.executed)
 
 
 def test_stale_backup_cannot_erase_a_later_decision(tmp_path: Path) -> None:
@@ -125,7 +125,7 @@ def test_restore_missing_receipt_via_cli(
         store.load(CHAT)
 
     assert (
-        storage_main(
+        0 == storage_main(
             [
                 "recover",
                 str(store.path),
@@ -139,7 +139,6 @@ def test_restore_missing_receipt_via_cli(
                 CHAT.chat,
             ]
         )
-        == 0
     )
     assert json.loads(capsys.readouterr().out)["repaired"] == count > 0
     assert present(fresh(SQLitePlanStore(target)).session.state).attempts

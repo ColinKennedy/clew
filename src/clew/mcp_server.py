@@ -69,15 +69,152 @@ _Result = dict[str, object]
 _READ = ToolAnnotations(read_only_hint=True)
 _WRITE = ToolAnnotations(read_only_hint=False, destructive_hint=True, idempotent_hint=False)
 
-
-class _IssueError(ToolError):
-    """A deliberate ClewKit refusal with a JSON body for the MCP error channel."""
-
 _Category = Annotated[str, Field(json_schema_extra={
     "enum": [*DEFAULT_CATEGORIES, *EXPERIMENTAL_CATEGORIES]
 })]
 _Categories = Annotated[list[_Category], Field(min_length=1, json_schema_extra={"uniqueItems": True})]
 _Weights = dict[str, Annotated[StrictFloat, Field(ge=0, allow_inf_nan=False)]]
+
+_PLAN_URIS = MappingProxyType({
+    "plan_status": "clew://plan/status",
+    "show_plan": "clew://plan/current",
+})
+
+_VERSIONS = "clew://plans/versions"
+
+
+class _IssueError(ToolError):
+    """A deliberate ClewKit refusal with a JSON body for the MCP error channel."""
+
+
+class _LayoutChoice(BaseModel):
+    widget: Annotated[str, Field(description="Widget ID from review_layout.")]
+    step: Annotated[int | None, Field(description="One-based step where the change starts. Defaults to the step in the review.")] = None
+
+
+class _PlanSubscriptions(MethodMiddleware):
+    """Attach to the SDK's listen stream. It owns acknowledgment and cancellation."""
+
+    def __init__(self, tools: PlanTools) -> None:
+        self.tools = tools
+
+    async def on_subscriptions_listen(  # noqa: DC04 - invoked by MCP MethodMiddleware
+        self, ctx: ServerRequestContext, params: SubscriptionsListenRequestParams,
+        call_next: MethodHandler[SubscriptionsListenRequestParams, SubscriptionsListenResult],
+    ) -> SubscriptionsListenResult:
+        requested = params.notifications.resource_subscriptions or ()
+        reads = frozenset(name for name, uri in _PLAN_URIS.items() if uri in requested)
+
+        if not reads or ctx.request_id is None:
+            return await call_next(ctx, params)
+
+        loop = asyncio.get_running_loop()
+        wake = asyncio.Event()
+        pending: set[str] = set()
+        request_id = ctx.request_id
+
+        def mark(name: str) -> None:
+            pending.add(name)
+            wake.set()
+
+        def changed(name: str) -> None:
+            # A host observation can arrive on another thread during disconnect.
+            try:
+                loop.call_soon_threadsafe(mark, name)
+            except RuntimeError:
+                logging.getLogger(__name__).debug("Plan subscription loop closed")
+
+        async def publish() -> None:
+            while True:
+                await wake.wait()
+                wake.clear()
+
+                while pending:
+                    uri = _PLAN_URIS[pending.pop()]
+
+                    with span("clew.mcp.plan_updated", resource_uri=uri):
+                        notification = event_to_notification(
+                            ResourceUpdated(uri=uri), {SUBSCRIPTION_ID_META_KEY: request_id},
+                        )
+                        await ctx.session.send_notification(notification, related_request_id=request_id)
+
+        with self.tools._listen(reads, changed):
+            async with asyncio.TaskGroup() as group:
+                sender = group.create_task(publish())
+
+                try:
+                    return await call_next(ctx, params)
+                finally:
+                    sender.cancel()
+
+
+class _BookSubscriptions(MethodMiddleware):
+    def __init__(self, book: PlanBook) -> None:
+        self.book = book
+
+    async def on_subscriptions_listen(  # noqa: DC04
+        self, ctx: ServerRequestContext, params: SubscriptionsListenRequestParams,
+        call_next: MethodHandler[SubscriptionsListenRequestParams, SubscriptionsListenResult],
+    ) -> SubscriptionsListenResult:
+        if _VERSIONS not in (params.notifications.resource_subscriptions or ()) or ctx.request_id is None:
+            return await call_next(ctx, params)
+
+        request = ctx.request_id
+        known = await asyncio.to_thread(self.book.versions)
+
+        async def publish() -> None:
+            async for _ in self.book.updates(known):
+                with span("clew.mcp.plan_updated", resource_uri=_VERSIONS):
+                    notification = event_to_notification(
+                        ResourceUpdated(uri=_VERSIONS), {SUBSCRIPTION_ID_META_KEY: request},
+                    )
+                    await ctx.session.send_notification(notification, related_request_id=request)
+
+        async with asyncio.TaskGroup() as group:
+            task = group.create_task(publish())
+
+            try:
+                return await call_next(ctx, params)
+            finally:
+                task.cancel()
+
+
+class _RefinementRun(BaseModel):
+    id: Annotated[str, Field(description="Saved run ID to include in the comparison.")]
+    tag: Annotated[str | None, Field(description="Optional display label for this run in the comparison.")] = None
+
+
+class _ClewServer(MCPServer[None]):
+    """Normalize SDK validation failures that occur before any tool handler runs."""
+
+    versioned_plans = False
+
+    async def call_tool(
+        self, name: str, arguments: dict[str, object], context: Context[None] | None = None,
+    ) -> CallToolResult | InputRequiredResult:
+        try:
+            return await super().call_tool(name, arguments, context)
+        except ToolError as error:
+            # The SDK adds a prose prefix around handler errors. Keep our JSON parseable.
+            if isinstance(error.__cause__, _IssueError):
+                raise ToolError(str(error.__cause__)) from error
+
+            if not isinstance(error.__cause__, ValidationError):
+                raise
+
+            # Only the field path is safe to return. The SDK message can echo rejected values.
+            problem = error.__cause__.errors(include_input=False)[0]
+            argument = ".".join(map(str, problem["loc"]))
+            issue = {
+                "code": "invalid_input", "tool": name, "argument": argument,
+                "next": "correct_input",
+                "guidance": f"Check {argument} against the {name} input schema.",
+            }
+
+            if self.versioned_plans and name in wire.COMMANDS:
+                raise ToolError(json.dumps(wire.refusal([issue]))) from error
+
+            raise ToolError(json.dumps({"issues": [issue]})) from error
 
 
 def _carrier(ctx: Context | None) -> dict[str, str]:
@@ -335,73 +472,6 @@ def register(mcp: MCPServer[None], tools: AuthoringTools) -> None:
         return _run("save_scenario", ctx, lambda: tools.save_scenario(draft_id, name))
 
 
-class _LayoutChoice(BaseModel):
-    widget: Annotated[str, Field(description="Widget ID from review_layout.")]
-    step: Annotated[int | None, Field(description="One-based step where the change starts. Defaults to the step in the review.")] = None
-
-
-_PLAN_URIS = MappingProxyType({
-    "plan_status": "clew://plan/status",
-    "show_plan": "clew://plan/current",
-})
-
-
-class _PlanSubscriptions(MethodMiddleware):
-    """Attach to the SDK's listen stream. It owns acknowledgment and cancellation."""
-
-    def __init__(self, tools: PlanTools) -> None:
-        self.tools = tools
-
-    async def on_subscriptions_listen(  # noqa: DC04 - invoked by MCP MethodMiddleware
-        self, ctx: ServerRequestContext, params: SubscriptionsListenRequestParams,
-        call_next: MethodHandler[SubscriptionsListenRequestParams, SubscriptionsListenResult],
-    ) -> SubscriptionsListenResult:
-        requested = params.notifications.resource_subscriptions or ()
-        reads = frozenset(name for name, uri in _PLAN_URIS.items() if uri in requested)
-
-        if not reads or ctx.request_id is None:
-            return await call_next(ctx, params)
-
-        loop = asyncio.get_running_loop()
-        wake = asyncio.Event()
-        pending: set[str] = set()
-        request_id = ctx.request_id
-
-        def mark(name: str) -> None:
-            pending.add(name)
-            wake.set()
-
-        def changed(name: str) -> None:
-            # A host observation can arrive on another thread during disconnect.
-            try:
-                loop.call_soon_threadsafe(mark, name)
-            except RuntimeError:
-                logging.getLogger(__name__).debug("Plan subscription loop closed")
-
-        async def publish() -> None:
-            while True:
-                await wake.wait()
-                wake.clear()
-
-                while pending:
-                    uri = _PLAN_URIS[pending.pop()]
-
-                    with span("clew.mcp.plan_updated", resource_uri=uri):
-                        notification = event_to_notification(
-                            ResourceUpdated(uri=uri), {SUBSCRIPTION_ID_META_KEY: request_id},
-                        )
-                        await ctx.session.send_notification(notification, related_request_id=request_id)
-
-        with self.tools._listen(reads, changed):
-            async with asyncio.TaskGroup() as group:
-                sender = group.create_task(publish())
-
-                try:
-                    return await call_next(ctx, params)
-                finally:
-                    sender.cancel()
-
-
 def _plan_resources(mcp: MCPServer[None], tools: PlanTools) -> None:
     mcp.middleware.append(_PlanSubscriptions(tools))
 
@@ -422,40 +492,6 @@ def _plan_resources(mcp: MCPServer[None], tools: PlanTools) -> None:
         return await read("show_plan", tools.show_plan)
 
 
-_VERSIONS = "clew://plans/versions"
-
-
-class _BookSubscriptions(MethodMiddleware):
-    def __init__(self, book: PlanBook) -> None:
-        self.book = book
-
-    async def on_subscriptions_listen(  # noqa: DC04
-        self, ctx: ServerRequestContext, params: SubscriptionsListenRequestParams,
-        call_next: MethodHandler[SubscriptionsListenRequestParams, SubscriptionsListenResult],
-    ) -> SubscriptionsListenResult:
-        if _VERSIONS not in (params.notifications.resource_subscriptions or ()) or ctx.request_id is None:
-            return await call_next(ctx, params)
-
-        request = ctx.request_id
-        known = await asyncio.to_thread(self.book.versions)
-
-        async def publish() -> None:
-            async for _ in self.book.updates(known):
-                with span("clew.mcp.plan_updated", resource_uri=_VERSIONS):
-                    notification = event_to_notification(
-                        ResourceUpdated(uri=_VERSIONS), {SUBSCRIPTION_ID_META_KEY: request},
-                    )
-                    await ctx.session.send_notification(notification, related_request_id=request)
-
-        async with asyncio.TaskGroup() as group:
-            task = group.create_task(publish())
-
-            try:
-                return await call_next(ctx, params)
-            finally:
-                task.cancel()
-
-
 def register_book(
     mcp: MCPServer[None], book: PlanBook, *, session_hooks: SessionHooks | None = None
 ) -> None:
@@ -464,7 +500,7 @@ def register_book(
     mcp.middleware.append(Discovery())
     mcp.middleware.append(_BookSubscriptions(book))
 
-    if session_hooks is not None:
+    if session_hooks:
         @mcp.tool(annotations=_WRITE, description="Finish linking plans to a child chat already confirmed by the host.")
         async def complete_session_fork(  # noqa: DC02
             child_session_id: Annotated[str, Field(min_length=1, description="Existing child chat ID confirmed by the host for this conversation. Reuse it to retry.")],
@@ -642,7 +678,7 @@ def register_planning(
     plugin or driver is refused (see ``clew.handoff``). ``on_change`` is called, in that thread,
     after each tool finishes, except when a revision was declined and left the plan unchanged."""
 
-    if forms is not None:
+    if forms:
         if forms.tools is not tools:
             raise ValueError("Forms must belong to this planning session.")
 
@@ -1253,11 +1289,6 @@ def register_planning(
         return await run("show_plan", ctx, tools.show_plan)
 
 
-class _RefinementRun(BaseModel):
-    id: Annotated[str, Field(description="Saved run ID to include in the comparison.")]
-    tag: Annotated[str | None, Field(description="Optional display label for this run in the comparison.")] = None
-
-
 def _register_forms(
     mcp: MCPServer[None], forms: PlanForms, on_change: Callable[[], None] | None,
 ) -> None:
@@ -1554,39 +1585,6 @@ def _register_refinement(
             active = False
 
 
-class _ClewServer(MCPServer[None]):
-    """Normalize SDK validation failures that occur before any tool handler runs."""
-
-    versioned_plans = False
-
-    async def call_tool(
-        self, name: str, arguments: dict[str, object], context: Context[None] | None = None,
-    ) -> CallToolResult | InputRequiredResult:
-        try:
-            return await super().call_tool(name, arguments, context)
-        except ToolError as error:
-            # The SDK adds a prose prefix around handler errors. Keep our JSON parseable.
-            if isinstance(error.__cause__, _IssueError):
-                raise ToolError(str(error.__cause__)) from error
-
-            if not isinstance(error.__cause__, ValidationError):
-                raise
-
-            # Only the field path is safe to return. The SDK message can echo rejected values.
-            problem = error.__cause__.errors(include_input=False)[0]
-            argument = ".".join(map(str, problem["loc"]))
-            issue = {
-                "code": "invalid_input", "tool": name, "argument": argument,
-                "next": "correct_input",
-                "guidance": f"Check {argument} against the {name} input schema.",
-            }
-
-            if self.versioned_plans and name in wire.COMMANDS:
-                raise ToolError(json.dumps(wire.refusal([issue]))) from error
-
-            raise ToolError(json.dumps({"issues": [issue]})) from error
-
-
 def build_server(
     tools: AuthoringTools, *, name: str = "clewkit", plan: PlanTools | None = None,
     refinement: Refinement | None = None, allow_inline_refinement: bool = False,
@@ -1627,10 +1625,10 @@ def build_server(
     )
     register(mcp, tools)
 
-    if plan is not None:
+    if plan:
         register_planning(mcp, plan)
 
-    if refinement is not None or allow_inline_refinement:
+    if refinement or allow_inline_refinement:
         _register_refinement(mcp, refinement, allow_inline=allow_inline_refinement)
 
     return mcp

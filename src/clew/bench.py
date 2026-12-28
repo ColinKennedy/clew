@@ -102,25 +102,6 @@ class BenchReport(TypedDict):
     rows: list[Row]
 
 
-def _stats(values: Sequence[float]) -> Stats:
-    if not values:
-        return {}
-
-    ordered = sorted(values)
-
-    return {
-        "n": len(ordered),
-        "mean": statistics.fmean(ordered),
-        "median": statistics.median(ordered),
-        "p95": ordered[min(len(ordered) - 1, math.ceil(0.95 * len(ordered)) - 1)],
-        "max": ordered[-1],
-    }
-
-
-def _rate(flags: Sequence[bool]) -> float | None:
-    return sum(flags) / len(flags) if flags else None
-
-
 class _TimedItemizer:
     def __init__(self, inner: Itemizer) -> None:
         self.inner = inner
@@ -158,6 +139,25 @@ class _TimedJudge:
             self.ms.append((time.perf_counter() - t0) * 1000)
 
 
+def _stats(values: Sequence[float]) -> Stats:
+    if not values:
+        return {}
+
+    ordered = sorted(values)
+
+    return {
+        "n": len(ordered),
+        "mean": statistics.fmean(ordered),
+        "median": statistics.median(ordered),
+        "p95": ordered[min(len(ordered) - 1, math.ceil(0.95 * len(ordered)) - 1)],
+        "max": ordered[-1],
+    }
+
+
+def _rate(flags: Sequence[bool]) -> float | None:
+    return sum(flags) / len(flags) if flags else None
+
+
 def bench(
     cases: Sequence[Case],
     make_planner: MakePlanner,
@@ -184,7 +184,7 @@ def bench(
         for repeat in range(repeats):
             row: Row = {"case": case.name, "repeat": repeat + 1}
 
-            if itemizer is not None:
+            if itemizer:
                 timed = _TimedItemizer(itemizer)
                 intents = timed.itemize(case.request)
                 path = make_planner(base, None, None).plan(intents, case.state).path
@@ -198,7 +198,7 @@ def bench(
                     "distance": path_distance(path, case.expected),
                 }
 
-            if judge is not None:
+            if judge:
                 timed_judge = _TimedJudge(judge)
                 path = make_planner(forced, None, timed_judge).plan(case.intents, case.state).path
                 row["judge"] = {
@@ -215,7 +215,7 @@ def bench(
     judge_rows = [r["judge"] for r in rows if "judge" in r]
     report: BenchReport = {"itemizer": {}, "judge": {}, "reference": {}, "rows": rows}
 
-    if itemizer is not None:
+    if itemizer:
         report["itemizer"] = {
             "latency_ms": _stats([r["ms"] for r in item_rows]),
             "plan_ok_rate": _rate([r["plan_ok"] for r in item_rows]),
@@ -223,7 +223,7 @@ def bench(
             "ids_kept_rate": _rate([r["ids_kept"] for r in item_rows]),
         }
 
-    if judge is not None:
+    if judge:
         report["judge"] = {
             "latency_ms": _stats([ms for r in judge_rows for ms in r["ms"]]),
             "calls_per_case": _stats([float(r["calls"]) for r in judge_rows]),

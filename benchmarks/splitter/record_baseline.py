@@ -27,6 +27,8 @@ if TYPE_CHECKING:
 
     from clew.model import Scenario
 
+import difflib
+
 from benchmarks.host_fixture import HOST_ROOT
 
 from clew.loader import load_library
@@ -42,6 +44,12 @@ OPTIONS: dict[str, bool | str | float | int] = {
     "reasoning_effort": "none",
     "temperature": 0.0,
     "seed": 0,
+}
+
+SETS = {
+    "typo-holdout": "TYPO_HOLDOUT",
+    "scramble-holdout": "SCRAMBLE_HOLDOUT",
+    "id-typos": "ID_TYPOS",
 }
 
 
@@ -86,7 +94,10 @@ def load_cases(extra: tuple[str, ...] = ()) -> list[str]:
 
     for name in ("cases", "cases_holdout", "typos", "cases_typos", *extra):
         spec = importlib.util.spec_from_file_location(f"_splitcases.{name}", HERE / f"{name}.py")
-        assert spec is not None and spec.loader is not None
+
+        if not (spec is not None and spec.loader is not None):
+            raise RuntimeError("Could not load the module from its file.")
+
         mod = importlib.util.module_from_spec(spec)
         sys.modules[spec.name] = mod
         spec.loader.exec_module(mod)
@@ -95,13 +106,6 @@ def load_cases(extra: tuple[str, ...] = ()) -> list[str]:
     texts = [c.text for c in mods["cases"].CASES] + [c.text for c in mods["cases_holdout"].HOLDOUT]
 
     return list(dict.fromkeys(texts))
-
-
-SETS = {
-    "typo-holdout": "TYPO_HOLDOUT",
-    "scramble-holdout": "SCRAMBLE_HOLDOUT",
-    "id-typos": "ID_TYPOS",
-}
 
 
 def near_miss_texts() -> list[str]:
@@ -169,8 +173,6 @@ def main() -> None:
     print("prompt matches study:", prompt == study)
 
     if prompt != study:
-        import difflib
-
         for line in list(
             difflib.unified_diff(
                 study.splitlines(), prompt.splitlines(), "study", "now", lineterm=""

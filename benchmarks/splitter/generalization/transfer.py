@@ -61,6 +61,52 @@ class TransferReport(TypedDict):
     entries: dict[str, int]
 
 
+class Display:
+    def __init__(self, feature: str, flags: set[str]) -> None:
+        self.flags = flags
+        self.reads = dict(read_only(feature))
+        authored = list(examples(feature))
+        self.steps = {s for s, _ in authored}
+        pairs = list(authored)
+
+        if COMBINE in flags:
+            pairs.extend((e.step, e.result) for e in infer(authored, self.steps))
+
+        if ASK in flags:
+            pairs.extend(questions(self.reads, authored))
+
+        self.entries = unique(pairs)
+
+    def match(self, request: str) -> str | None:
+        key = words(request)
+
+        if key in self.entries:
+            return self.entries[key]
+
+        if TRIM in self.flags:
+            key = words(pad_trim(request))
+
+            if key in self.entries:
+                return self.entries[key]
+
+        if VOCAB in self.flags:
+            found = set()
+
+            for phrase, allowed in alternatives(key):
+                step = self.entries.get(phrase)
+
+                if step and (
+                    (step in self.reads and allowed == READ)
+                    or (step not in self.reads and PLAY in allowed)
+                ):
+                    found.add(step)
+
+            if len(found) == 1:
+                return next(iter(found))
+
+        return None
+
+
 def read_only(feature: str) -> Iterator[tuple[str, str]]:
     step = ""
 
@@ -134,52 +180,6 @@ def questions(
         yield step, "what's " + field + " like"
 
 
-class Display:
-    def __init__(self, feature: str, flags: set[str]) -> None:
-        self.flags = flags
-        self.reads = dict(read_only(feature))
-        authored = list(examples(feature))
-        self.steps = {s for s, _ in authored}
-        pairs = list(authored)
-
-        if COMBINE in flags:
-            pairs.extend((e.step, e.result) for e in infer(authored, self.steps))
-
-        if ASK in flags:
-            pairs.extend(questions(self.reads, authored))
-
-        self.entries = unique(pairs)
-
-    def match(self, request: str) -> str | None:
-        key = words(request)
-
-        if key in self.entries:
-            return self.entries[key]
-
-        if TRIM in self.flags:
-            key = words(pad_trim(request))
-
-            if key in self.entries:
-                return self.entries[key]
-
-        if VOCAB in self.flags:
-            found = set()
-
-            for phrase, allowed in alternatives(key):
-                step = self.entries.get(phrase)
-
-                if step and (
-                    (step in self.reads and allowed == READ)
-                    or (step not in self.reads and PLAY in allowed)
-                ):
-                    found.add(step)
-
-            if len(found) == 1:
-                return next(iter(found))
-
-        return None
-
-
 def test_partition(path: Path) -> list[MassiveCase]:
     """Read only the English test partition for transfer evaluation."""
     if hashlib.sha256(path.read_bytes()).hexdigest() != DIGEST:
@@ -221,10 +221,15 @@ def run(archive: Path, output: Path) -> None:
     feature = Path(__file__).with_name("transfer.feature").read_text(encoding="utf8")
     models = {k: Display(feature, opts) for k, opts in VARIANTS.items()}
     steps = models["literal"].steps
-    assert len(steps) == 11
+
+    if len(steps) != 11:
+        raise ValueError(f"Expected 11 steps, got {len(steps)}.")
+
     rows: list[TransferRow] = []
     test = test_partition(archive)
-    assert len(test) == 2974
+
+    if len(test) != 2974:
+        raise ValueError(f"Expected 2974 test cases, got {len(test)}.")
 
     for case in test:
         predicted = {k: m.match(case["utt"]) for k, m in models.items()}

@@ -27,15 +27,41 @@ from collections import Counter
 from pathlib import Path
 
 from . import simplifiers as _pkg
+from . import typos
 from .cases import CASES
 from .cases_holdout import HOLDOUT
-from .simplify_gold import GOLD, Simple
+from .simplify_gold import (
+    GOLD,
+)
+from .simplify_gold_builders import (
+    Simple,
+)
 from .simplify_gold_holdout import HOLDOUT_GOLD
 
 _WORD = re.compile(r"[A-Za-z0-9_]+(?:'[A-Za-z]+)*")
 SET_ORDER = ("clean-dev", "clean-holdout", "typo-dev", "typo-holdout")
 SKIPPED: dict[str, str] = {}
 BASELINE = Path(__file__).resolve().parent / "baseline_cache" / "gemma4_e4b.json"
+
+
+class SimplificationResult(TypedDict):
+    exact: float
+    verb: float
+    object: float
+    value: float
+    ids: float
+    kept: float
+    n: int
+    p50: float
+    errors: int
+    bad: list[tuple[str, Simple, object]]
+
+
+class GemmaResult(TypedDict):
+    total: int
+    hits: int
+    skipped: int
+    renamed: Counter[tuple[str, str]]
 
 
 def all_gold() -> dict[str, Simple]:
@@ -55,8 +81,6 @@ def _clean(cases: list[Case]) -> list[tuple[str, Simple]]:
 
 
 def load_sets() -> dict[str, list[tuple[str, Simple]]]:
-    from . import typos
-
     return {
         "clean-dev": _clean(CASES),
         "clean-holdout": _clean(HOLDOUT),
@@ -135,19 +159,6 @@ def score_pair(text: str, gold: Simple, got: object) -> dict[str, bool]:
     return flags
 
 
-class SimplificationResult(TypedDict):
-    exact: float
-    verb: float
-    object: float
-    value: float
-    ids: float
-    kept: float
-    n: int
-    p50: float
-    errors: int
-    bad: list[tuple[str, Simple, object]]
-
-
 def run_set(
     simplify: Callable[[str], object], pairs: list[tuple[str, Simple]]
 ) -> SimplificationResult:
@@ -185,13 +196,6 @@ def run_set(
         "errors": errors,
         "bad": bad,
     }
-
-
-class GemmaResult(TypedDict):
-    total: int
-    hits: int
-    skipped: int
-    renamed: Counter[tuple[str, str]]
 
 
 def gemma_verbs(cases: Sequence[Case], gold: dict[str, Simple]) -> GemmaResult | None:

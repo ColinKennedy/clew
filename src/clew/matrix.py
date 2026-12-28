@@ -137,7 +137,7 @@ def run_matrix(
     if len({case.name for case in cases}) != len(cases):
         raise ValueError("matrix cases require unique names")
 
-    if tag is not None:
+    if tag is not None:  # colint: ignore[API-006] - "" is not None
         if not tag.strip():
             raise ValueError("run tag cannot be blank")
 
@@ -178,7 +178,7 @@ def run_matrix(
     write_json(output / "matrix-plan.json", manifest)
     write_json(output / "matrix.json", rows)
 
-    if route_judge is not None:
+    if route_judge:
         review_routes(rows, route_judge)
         write_json(output / "matrix.json", rows)
 

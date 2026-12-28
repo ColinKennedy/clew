@@ -30,6 +30,7 @@ from benchmarks.host_fixture import host_module
 from fast_path_fixtures import SCENARIOS, make_screen, snapshot
 
 from clew import Fact, Planner, PlanTracker, RankingConfig, SearchIndex, load_library
+from clew.evaluation import Case
 from clew.session import Session
 
 from ..generalization.fixtures import start
@@ -148,13 +149,12 @@ def verified(
 def real(
     row: dict[str, str], app: QApplication, library: Mapping[str, Scenario], index: SearchIndex
 ) -> Result:
+    # NOTE: `latency` needs the optional host checkout, so it is imported only when this runs.
     import latency
     from PySide6.QtCore import QEvent
 
     AcpGapFiller = host_module("integration.chat").AcpGapFiller
     InProcessDriver = host_module("integration.drivers").InProcessDriver
-
-    from clew.evaluation import Case
 
     c = Case("delegation", row["request"], (), (), start(row["screen"]))
     shell, _, runtime = make_screen(app, c)
@@ -169,7 +169,8 @@ def real(
         result["plan_ms"] = round((perf_counter() - t) * 1000, 4)
 
         if result["grade"] != "planned":
-            assert before == snapshot(ui, driver)
+            if before != snapshot(ui, driver):
+                raise RuntimeError("The UI changed even though no plan was made.")
 
             return result
 
@@ -232,6 +233,7 @@ def main() -> None:
     args = parser.parse_args()
 
     if args.execute:
+        # NOTE: `latency` needs the optional host checkout, so it is imported only when this runs.
         import latency
 
         latency.configure_qt()

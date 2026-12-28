@@ -16,6 +16,7 @@ from itertools import permutations, product
 import pytest
 
 from clew import Fact, PlanTools, Scenario, Step, ranking, tracking
+from clew.forms import PlanForms
 from clew.index import SearchIndex
 from clew.model import WidgetChange, WidgetChangeKind
 from clew.phrases import PhraseMatch
@@ -88,7 +89,7 @@ def test_manual_progress_in_every_order(
         assert [event.kind for event in events] == (
             [EventKind.SKIPPED] if remaining else [EventKind.SKIPPED, EventKind.DONE]
         )
-        assert tools.external_update() == []
+        assert [] == tools.external_update()
 
         for read in (tools.plan_status, tools.show_plan):
             status = read()
@@ -114,13 +115,13 @@ def test_one_snapshot_requires_all_results_and_live_prerequisites(
         )
     )
     driver.user(add=[NOTES, READY])
-    assert tools.external_update() == []
+    assert [] == tools.external_update()
     driver.user(add=[SHOT], remove=[READY])
-    assert [e.step for e in tools.external_update()] == [0]
+    assert [0] == [e.step for e in tools.external_update()]
     driver.user(remove=[SHOT], add=[READY])
-    assert tools.external_update() == []
+    assert [] == tools.external_update()
     driver.user(add=[SHOT, Fact.of("other")])
-    assert [e.step for e in tools.external_update()] == [1, 2, None]
+    assert [1, 2, None] == [e.step for e in tools.external_update()]
     assert not driver.executed
 
 
@@ -198,7 +199,7 @@ def test_every_batch_order_and_dependency_shape(
         assert [row["progress"] for row in records(card["steps"])] == [
             "verified" if i in verified else "pending" for i in range(4)
         ]
-        assert tools.external_update() == []
+        assert [] == tools.external_update()
         assert not driver.executed and not filler(tools).calls
 
 
@@ -219,7 +220,7 @@ def test_pause_at_each_boundary_of_every_order(
             session.turn(Turn.PAUSE)
             paused = tools.show_plan()
             driver.user(add=[RESULTS[i]])
-            assert tools.external_update() == []
+            assert [] == tools.external_update()
             assert tools.show_plan() == paused
             session.turn(Turn.RESUME)
         else:
@@ -231,7 +232,7 @@ def test_pause_at_each_boundary_of_every_order(
         ]
         assert not driver.executed
 
-    assert tools.plan_status()["status"] == "done"
+    assert "done" == tools.plan_status()["status"]
 
 
 def test_layout_requires_all_changes_and_no_inference_from_later_steps(
@@ -253,10 +254,10 @@ def test_layout_requires_all_changes_and_no_inference_from_later_steps(
         )
     )
     driver.user(show=["notes", "tasks"], collapse=["tasks"], add=[NOTES])
-    assert [e.step for e in tools.external_update()] == [2]
+    assert [2] == [e.step for e in tools.external_update()]
     driver.user(expand=["tasks"])
-    assert [e.step for e in tools.external_update()] == [1]
-    assert tools.plan_status()["current_step"] == 1
+    assert [1] == [e.step for e in tools.external_update()]
+    assert 1 == tools.plan_status()["current_step"]
     assert not driver.executed
 
 
@@ -278,13 +279,13 @@ def test_pause_restore_and_normal_advance_preserve_sparse_progress(
     session.state = TrackerState.from_dict(present(session.state).to_dict())
     session.turn(Turn.PAUSE)
     driver.user(add=[SHOT], remove=[NOTES])
-    assert tools.external_update() == []
+    assert [] == tools.external_update()
     assert session.state.status is PlanStatus.PAUSED
     session.turn(Turn.RESUME)
-    assert tools.plan_status()["current_step"] == 2
+    assert 2 == tools.plan_status()["current_step"]
     session.advance()
-    assert [step.id for step in driver.executed] == ["ready"]
-    assert tools.plan_status()["status"] == "done"
+    assert ["ready"] == [step.id for step in driver.executed]
+    assert "done" == tools.plan_status()["status"]
 
 
 def test_no_receipt_no_completion_even_when_all_results_match(
@@ -300,12 +301,12 @@ def test_no_receipt_no_completion_even_when_all_results_match(
         )
     )
     driver.user(add=[READY, NOTES])
-    assert tools.external_update() == []
+    assert [] == tools.external_update()
     tools.session.state = TrackerState.from_dict(present(tools.session.state).to_dict())
     driver.user(add=[SHOT])
-    assert [event.step for event in tools.external_update()] == [0]
-    assert tools.external_update() == []
-    assert tools.plan_status()["current_step"] == 2
+    assert [0] == [event.step for event in tools.external_update()]
+    assert [] == tools.external_update()
+    assert 2 == tools.plan_status()["current_step"]
     assert not driver.executed
 
 
@@ -324,8 +325,8 @@ def test_protected_submission_blocks_only_its_dependency_chain(
         )
     )
     driver.user(add=[submitted, READY, NOTES, SHOT])
-    assert [e.step for e in tools.external_update()] == [3]
-    assert tools.external_update() == []
+    assert [3] == [e.step for e in tools.external_update()]
+    assert [] == tools.external_update()
     assert not driver.executed
 
 
@@ -334,14 +335,14 @@ def test_review_and_delegated_choice_protect_the_route(host: tuple[PlanTools, Fa
     tools, driver = host
     tools.session.propose("select")
     driver.user(add=[SHOT, NOTES])
-    assert tools.external_update() == []
+    assert [] == tools.external_update()
     assert tools.session.proposal is not None
     plan = plan_for(action("select", SHOT), action("save", NOTES))
     choice = PhraseMatch("review/select", "any shot", "any shot", {}, choice="shot")
     first, later = plan.steps
     tools.session.start_plan(replace(plan, steps=(replace(first, pending=choice), later)))
-    assert tools.external_update() == []
-    assert tools.plan_status()["current_step"] == 1
+    assert [] == tools.external_update()
+    assert 1 == tools.plan_status()["current_step"]
     assert not driver.executed
 
 
@@ -351,9 +352,9 @@ def test_bound_result_only_matches_the_intended_record(host: tuple[PlanTools, Fa
     select = action("select", Fact.of("selected", shot="<shot>"))
     tools.session.start_plan(plan_for(select), {"shot": "sh01"})
     driver.state = replace(driver.state, selection={"shot": "sh02"})
-    assert tools.external_update() == []
+    assert [] == tools.external_update()
     driver.state = replace(driver.state, selection={"shot": "sh01"})
-    assert tools.external_update()[0].facts == {SHOT}
+    assert {SHOT} == tools.external_update()[0].facts
     assert not driver.executed
 
 
@@ -368,9 +369,9 @@ def test_failed_observation_does_not_verify_or_retry(
         raise DriverError("offline")
 
     monkeypatch.setattr(driver, "observe", unavailable)
-    assert [e.kind for e in tools.external_update()] == [EventKind.ERROR]
-    assert tools.external_update() == []
-    assert tools.plan_status()["current_step"] == 1
+    assert [EventKind.ERROR] == [e.kind for e in tools.external_update()]
+    assert [] == tools.external_update()
+    assert 1 == tools.plan_status()["current_step"]
     assert not driver.executed
 
 
@@ -400,9 +401,9 @@ def test_unbound_slot_guard_answer_and_gap_cannot_be_bypassed(
         )
     )
     driver.user(add=[READY, NOTES])
-    assert [e.step for e in tools.external_update()] == [4]
+    assert [4] == [e.step for e in tools.external_update()]
     driver.state = replace(driver.state, selection={"shot": "sh01"})
-    assert [e.step for e in tools.external_update()] == [1]
+    assert [1] == [e.step for e in tools.external_update()]
     assert not filler(tools).calls and not driver.executed
 
 
@@ -417,11 +418,11 @@ def test_wait_offers_resume_and_does_not_answer_itself(host: tuple[PlanTools, Fa
     )
     tools.session.advance()
     driver.user(add=[NOTES])
-    assert [e.step for e in tools.external_update()] == [1]
+    assert [1] == [e.step for e in tools.external_update()]
     assert present(tools.session.state).status is PlanStatus.WAITING
     driver.user(add=[READY])
-    assert [e.kind for e in tools.external_update()] == [EventKind.RESUME_OFFERED]
-    assert tools.external_update() == []
+    assert [EventKind.RESUME_OFFERED] == [e.kind for e in tools.external_update()]
+    assert [] == tools.external_update()
     assert present(tools.session.state).status is PlanStatus.OFFERED
     assert not driver.executed
 
@@ -438,8 +439,8 @@ def test_result_arriving_before_a_wait_starts_can_be_verified(
         )
     )
     driver.user(add=[READY])
-    assert [e.step for e in tools.external_update()] == [1]
-    assert tools.plan_status()["current_step"] == 1
+    assert [1] == [e.step for e in tools.external_update()]
+    assert 1 == tools.plan_status()["current_step"]
     assert not driver.executed
 
 
@@ -465,7 +466,7 @@ def test_automatic_continuation_only_runs_after_an_active_wait(
     tools.external_update()
     assert tools.plan_status()["status"] == ("offered" if pause else "done")
     assert [s.id for s in driver.executed] == ([] if pause else ["save"])
-    assert tools.external_update() == []
+    assert [] == tools.external_update()
 
 
 @pytest.mark.parametrize("version", ["v004", "*"])
@@ -499,8 +500,8 @@ def test_long_plan_refresh_bounds_fact_comparisons(
 
     monkeypatch.setattr(ranking, "fact_satisfied", counted)
     monkeypatch.setattr(tracking, "fact_satisfied", counted)
-    assert [event.step for event in tools.external_update()] == [count - 1]
-    assert tools.external_update() == []
+    assert [count - 1] == [event.step for event in tools.external_update()]
+    assert [] == tools.external_update()
     assert not driver.executed
 
 
@@ -523,8 +524,6 @@ def test_manual_progress_preserves_fact_matching(
 
 def test_resume_form_after_wait(host: tuple[PlanTools, FakeDriver]) -> None:
     """A declined resume form leaves the waiting plan under user control."""
-    from clew.forms import PlanForms
-
     tools, driver = host
     tools.session.start_plan(plan_for(
         Step("wait", wait_for_result=True, results_in=frozenset({READY})), action("save", NOTES),

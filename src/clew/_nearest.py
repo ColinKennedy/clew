@@ -48,6 +48,8 @@ _NAME, _TEXT = "#", "@"
 
 _Letters = Mapping[str, float]
 
+"""The nearest line, its score, and how far that is above the nearest refused request."""
+
 
 @dataclass(frozen=True)
 class _Line:
@@ -82,6 +84,10 @@ class _Fit:
     """The name only says what to select first, so the wording is compared without it."""
 
 
+# Stays here because it needs _Fit at import.
+_Nearest = tuple[_Fit, float, float]  # colint: ignore[STY-004]
+
+
 @dataclass(frozen=True)
 class _Command:
     text: str
@@ -89,10 +95,6 @@ class _Command:
     fits: tuple[_Fit, ...]
     quoted: bool
     """False when free text would be taken from a command without quotes."""
-
-
-_Nearest = tuple[_Fit, float, float]
-"""The nearest line, its score, and how far that is above the nearest refused request."""
 
 
 @dataclass(frozen=True)
@@ -123,58 +125,6 @@ class _Decision:
         return [(m.ref, m.values) for m in self.matches] == [
             (m.ref, m.values) for m in other.matches
         ]
-
-
-def _letters(text: str) -> _Letters:
-    """Weights of the one, two and three letter groups in a text. Spacing does not count."""
-    joined = _korean.wording(text).replace(" ", "")
-    groups = Counter(
-        joined[i : i + size] for size in (1, 2, 3) for i in range(len(joined) - size + 1)
-    )
-    length = math.sqrt(sum(groups.values()))
-
-    return {group: math.sqrt(count) / length for group, count in groups.items()}
-
-
-def _similarity(one: _Letters, other: _Letters) -> float:
-    """From 0 for no shared letters to 1 for the same wording."""
-    return sum(weight * other[group] for group, weight in one.items() if group in other)
-
-
-def _shape(name: str) -> str:
-    """``sh0040`` and ``sh12`` look alike. ``ORBIT_sh0040_anim`` does not."""
-    return re.sub(r"[a-z]+", "a", re.sub(r"[0-9]+", "0", name.casefold()))
-
-
-def _replace_names(text: str, names: Iterable[str]) -> str:
-    for name in sorted(names, key=len, reverse=True):
-        text = re.sub(re.escape(name), _NAME, text, flags=re.IGNORECASE)
-
-    return text
-
-
-def _line(
-    ref: str, step: Step, original: str, rows: Sequence[Mapping[str, str]],
-    free: Collection[str], *, korean: bool,
-) -> _Line:
-    phrase = original if korean else normal(original)
-    kind = selection_kind(step.requires)
-    slots = tuple(_SLOT.findall(phrase))
-    names = literals(_LATIN.findall(_SLOT.sub("", original)))
-    text = _SLOT.sub(lambda slot: _TEXT if slot[1] in free else _NAME, phrase)
-    sample = rows[0] if rows else {}
-
-    return _Line(
-        ref, phrase, _letters(_replace_names(text, names)) if korean else None,
-        _SLOT.sub(lambda slot: sample.get(slot[1], slot[1]), phrase), names,
-        tuple(s for s in slots if s not in free), next((s for s in slots if s in free), None),
-        kind if kind and kind not in slots else None,
-        {
-            slot: frozenset(_shape(row[slot]) for row in rows if slot in row)
-            for slot in {*slots, *([kind] if kind else [])}
-        },
-        not selection_only(step), read_only(step), _korean.scope(phrase),
-    )
 
 
 class Nearest:
@@ -416,6 +366,58 @@ class Nearest:
             fits.append(_Fit(row, line, {**(values or owner or {}), **free}, values is None))
 
         return _Command(text, names, tuple(fits), quoted)
+
+
+def _letters(text: str) -> _Letters:
+    """Weights of the one, two and three letter groups in a text. Spacing does not count."""
+    joined = _korean.wording(text).replace(" ", "")
+    groups = Counter(
+        joined[i : i + size] for size in (1, 2, 3) for i in range(len(joined) - size + 1)
+    )
+    length = math.sqrt(sum(groups.values()))
+
+    return {group: math.sqrt(count) / length for group, count in groups.items()}
+
+
+def _similarity(one: _Letters, other: _Letters) -> float:
+    """From 0 for no shared letters to 1 for the same wording."""
+    return sum(weight * other[group] for group, weight in one.items() if group in other)
+
+
+def _shape(name: str) -> str:
+    """``sh0040`` and ``sh12`` look alike. ``ORBIT_sh0040_anim`` does not."""
+    return re.sub(r"[a-z]+", "a", re.sub(r"[0-9]+", "0", name.casefold()))
+
+
+def _replace_names(text: str, names: Iterable[str]) -> str:
+    for name in sorted(names, key=len, reverse=True):
+        text = re.sub(re.escape(name), _NAME, text, flags=re.IGNORECASE)
+
+    return text
+
+
+def _line(
+    ref: str, step: Step, original: str, rows: Sequence[Mapping[str, str]],
+    free: Collection[str], *, korean: bool,
+) -> _Line:
+    phrase = original if korean else normal(original)
+    kind = selection_kind(step.requires)
+    slots = tuple(_SLOT.findall(phrase))
+    names = literals(_LATIN.findall(_SLOT.sub("", original)))
+    text = _SLOT.sub(lambda slot: _TEXT if slot[1] in free else _NAME, phrase)
+    sample = rows[0] if rows else {}
+
+    return _Line(
+        ref, phrase, _letters(_replace_names(text, names)) if korean else None,
+        _SLOT.sub(lambda slot: sample.get(slot[1], slot[1]), phrase), names,
+        tuple(s for s in slots if s not in free), next((s for s in slots if s in free), None),
+        kind if kind and kind not in slots else None,
+        {
+            slot: frozenset(_shape(row[slot]) for row in rows if slot in row)
+            for slot in {*slots, *([kind] if kind else [])}
+        },
+        not selection_only(step), read_only(step), _korean.scope(phrase),
+    )
 
 
 def prepare(

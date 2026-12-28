@@ -9,6 +9,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
 
+from clew import Step
 from clew.persistence import Conversation, Row, SQLitePlanStore
 from clew.plan_tools import PlanTools
 
@@ -27,7 +28,7 @@ class CountingStore(SQLitePlanStore):
 
 
 def measure(folder: Path, index: int) -> None:
-    from clew import Step
+    # NOTE: `tests/` helpers are importable only once `tests/` is on the import path.
     from fakes import FakeDriver
     from test_durable_plans import CHAT, fresh
     from test_repeat_guard import plan
@@ -44,7 +45,9 @@ def measure(folder: Path, index: int) -> None:
     tools.session.tracker.stepwise = True
     tools.session.start_plan(plan(*steps), auto_run=False)
     state = tools.session.state
-    assert state is not None
+
+    if state is None:
+        raise RuntimeError("The session has no plan state.")
 
     for i, step in enumerate(state.steps[:index]):
         state.steps[i] = replace(step, progress=step.progress.RAN)
@@ -54,7 +57,10 @@ def measure(folder: Path, index: int) -> None:
     start = perf_counter()
     tools.session.advance()
     elapsed = perf_counter() - start
-    assert state.steps[index].done
+
+    if not state.steps[index].done:
+        raise RuntimeError(f"Step {index} did not finish.")
+
     rows = sum(c[0] for c in store.counts)
     size = sum(c[1] for c in store.counts)
     print(

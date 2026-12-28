@@ -7,52 +7,14 @@ occur only in the holdout are in simplify_gold_holdout.py (do not read that file
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import TypedDict
+from functools import partial
 
-
-class Simplified(TypedDict):
-    verb: str
-    object: str
-    value: str
-    ids: list[str]
-
-
-@dataclass(frozen=True)
-class Simple:
-    verb: str
-    object: str = ""
-    value: str = ""
-    ids: tuple[str, ...] = ()
-
-    def as_dict(self) -> Simplified:
-        return {
-            "verb": self.verb,
-            "object": self.object,
-            "value": self.value,
-            "ids": list(self.ids),
-        }
-
-
-def _g(
-    table: dict[str, Simple],
-    key: str,
-    verb: str,
-    obj: str = "",
-    value: str = "",
-    ids: tuple[str, ...] = (),
-) -> None:
-    assert key not in table, key
-    table[key] = Simple(verb, obj, value, ids)
-
+from .simplify_gold_builders import Simple, add_simple
 
 GOLD: dict[str, Simple] = {}
 
 
-def g(
-    key: str, verb: str, obj: str = "", value: str = "", ids: tuple[str, ...] | list[str] = ()
-) -> None:
-    _g(GOLD, key, verb, obj, value, tuple(ids))
+g = partial(add_simple, GOLD)
 
 
 g("Open shot sh0040", "open", "shot sh0040", ids=["sh0040"])

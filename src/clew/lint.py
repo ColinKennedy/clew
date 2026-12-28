@@ -188,7 +188,7 @@ def lint(
             if rule.allows(Feature.GUIDE) and not rule.allows(Feature.SEARCH):
                 warnings.append(Diagnostic(path, None, "visible to guide but hidden from search"))
 
-        if catalog is not None:
+        if catalog:
             diagnostics.extend(catalog.check(result.widget_refs))
 
         for ref in result.widget_refs:

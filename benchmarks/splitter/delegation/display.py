@@ -23,6 +23,16 @@ from clew.plugins import BatchJudge, Itemizer, Judge
 
 from ..generalization import transfer
 from ..generalization.phrases import examples
+from ..generalization.selective import CautiousPlanner, HybridPlanner
+
+
+class DisplayRow(TypedDict):
+    case: str
+    expected: str
+    found: list[str | None]
+    grade: str
+    batch_called: NotRequired[bool]
+    review: NotRequired[bool]
 
 
 def display(
@@ -49,7 +59,10 @@ def display(
         )
 
     steps = [step for scenario in library.values() for step in scenario.steps]
-    assert len(steps) == 11 and sum(len(s.phrases) for s in steps) == 51
+
+    if not (len(steps) == 11 and sum(len(s.phrases) for s in steps) == 51):
+        raise ValueError("The display scenarios must have 11 steps and 51 phrases.")
+
     planner = Planner(
         library, SearchIndex.build(library), RankingConfig(use_meaning=False),
         judge=judge if isinstance(judge, Judge) else None,
@@ -57,15 +70,6 @@ def display(
     )
 
     return planner, {s.id for s in steps}
-
-
-class DisplayRow(TypedDict):
-    case: str
-    expected: str
-    found: list[str | None]
-    grade: str
-    batch_called: NotRequired[bool]
-    review: NotRequired[bool]
 
 
 def rows(
@@ -76,8 +80,6 @@ def rows(
     planner, supported = display(judge=judge)
 
     if variant:
-        from ..generalization.selective import CautiousPlanner, HybridPlanner
-
         experiment = {"guarded": CautiousPlanner, "hybrid": HybridPlanner}[variant]
         planner = experiment(
             planner.lib.scenarios, planner.index, planner.config,
@@ -88,12 +90,14 @@ def rows(
 
     screen = ObservedState(visible=frozenset({"display"}))
     test = transfer.test_partition(archive)
-    assert len(test) == 2974
+
+    if len(test) != 2974:
+        raise ValueError(f"Expected 2974 test cases, got {len(test)}.")
 
     for case in test:
         expected = case["intent"]
 
-        if judge is None or variant:
+        if not judge or variant:
             # This harness also measures older checkouts that predate the matching option.
             plan = planner.plan_request(case["utt"], screen)
         else:
@@ -110,7 +114,7 @@ def rows(
 
         row: DisplayRow = dict(case=case["id"], expected=expected, found=found, grade=grade)
 
-        if judge is not None:
+        if judge:
             row["batch_called"] = plan.batch_called
             row["review"] = plan.requires_review
 
@@ -145,8 +149,13 @@ def main() -> None:
         splits = len(judge.latency_ms["itemize"])
 
         if not args.variant:
-            assert calls == sum(r["batch_called"] for r in results)
-            assert not splits
+            if calls != sum(r["batch_called"] for r in results):
+                raise RuntimeError(
+                    f"The judge was called {calls} times, which does not match the results."
+                )
+
+            if splits:
+                raise RuntimeError(f"Expected no itemize calls, got {splits}.")
 
         print("Calls", calls + splits, "splits", splits, "failures", judge.stats)
         print("Held for review", Counter(r["grade"] for r in results if r["review"]))

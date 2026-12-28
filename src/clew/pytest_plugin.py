@@ -88,8 +88,8 @@ def discover_agent_tests(
 
     variants: list[tuple[Guidance, Condition | None]]
 
-    if cells is not None:
-        if guidance is not None:
+    if cells is not None:  # colint: ignore[API-006] - empty is not None
+        if guidance is not None:  # colint: ignore[API-006] - empty is not None
             raise ValueError("matrix cells already specify guidance")
 
         variants = [(cell.guidance, cell) for cell in cells]

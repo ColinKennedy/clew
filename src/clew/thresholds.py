@@ -44,6 +44,7 @@ from clew.loader import load_library
 from clew.model import ObservedState, Scenario, Step
 from clew.phrases import PhraseResolver
 from clew.planning import Planner
+from clew.plotting import try_plot
 from clew.plugins import BatchJudge, Itemizer, Judge, JudgeBatch
 from clew.telemetry import annotate, extract_context, span, trace_carrier, traced
 from clew.vocabulary import Vocabulary
@@ -61,6 +62,8 @@ __all__ = [
 
 _SESSION_QUESTIONS = 8
 """Questions asked in one plugin session. Short sessions limit how much one answer sways another."""
+
+_worker: tuple[_Lab, ThresholdHost] | None = None
 
 
 @dataclass(frozen=True)
@@ -165,30 +168,6 @@ class _Reply(TypedDict):
     reply: object
     problem: str | None
     seconds: float  # noqa: DC06 - key of a saved reply
-
-
-def _mapping(data: Mapping[str, object], key: str) -> dict[str, object]:
-    value = data.get(key) or {}
-
-    if not isinstance(value, dict) or not all(isinstance(name, str) for name in value):
-        raise ValueError(f"{key} must map names to values")
-
-    return value
-
-
-def _strings(data: Mapping[str, object], key: str, default: tuple[str, ...]) -> tuple[str, ...]:
-    value = data.get(key)
-
-    if value is None:
-        return default
-
-    if not isinstance(value, list) or not value or not all(isinstance(v, str) for v in value):
-        raise ValueError(f"{key} must be a nonempty list of text")
-
-    if len(set(value)) != len(value):
-        raise ValueError(f"{key} holds a duplicate")
-
-    return tuple(value)
 
 
 @dataclass(frozen=True)
@@ -314,24 +293,6 @@ class ThresholdTest:
         return found
 
 
-def _load_host(spec: str | None) -> ThresholdHost:
-    if spec is None:
-        return ThresholdHost()
-
-    module, sep, name = spec.partition(":")
-
-    if not sep:
-        raise ValueError(f"host {spec!r} must be MODULE:ATTR")
-
-    hook: object = getattr(importlib.import_module(module), name)
-    host = hook() if callable(hook) else hook
-
-    if not isinstance(host, ThresholdHost):
-        raise ValueError(f"{spec} did not give a ThresholdHost")
-
-    return host
-
-
 class _SavedPlugin:
     """Answers from saved replies. A question with no reply is kept, to be asked afterwards."""
 
@@ -422,7 +383,7 @@ class _Lab:
         plugin = saved if host.connect else None
         itemizer: Itemizer | None = plugin
 
-        if itemizer is None and not any(
+        if not itemizer and not any(
             step.phrases or step.examples
             for scenario in self.library.values() for step in scenario.steps
         ):
@@ -460,6 +421,48 @@ class _Lab:
             row["shipped"] = config == self.test.config()
 
         return row, saved.missing
+
+
+def _mapping(data: Mapping[str, object], key: str) -> dict[str, object]:
+    value = data.get(key) or {}
+
+    if not isinstance(value, dict) or not all(isinstance(name, str) for name in value):
+        raise ValueError(f"{key} must map names to values")
+
+    return value
+
+
+def _strings(data: Mapping[str, object], key: str, default: tuple[str, ...]) -> tuple[str, ...]:
+    value = data.get(key)
+
+    if value is None:
+        return default
+
+    if not isinstance(value, list) or not value or not all(isinstance(v, str) for v in value):
+        raise ValueError(f"{key} must be a nonempty list of text")
+
+    if len(set(value)) != len(value):
+        raise ValueError(f"{key} holds a duplicate")
+
+    return tuple(value)
+
+
+def _load_host(spec: str | None) -> ThresholdHost:
+    if spec is None:  # colint: ignore[API-006] - "" is not None
+        return ThresholdHost()
+
+    module, sep, name = spec.partition(":")
+
+    if not sep:
+        raise ValueError(f"host {spec!r} must be MODULE:ATTR")
+
+    hook: object = getattr(importlib.import_module(module), name)
+    host = hook() if callable(hook) else hook
+
+    if not isinstance(host, ThresholdHost):
+        raise ValueError(f"{spec} did not give a ThresholdHost")
+
+    return host
 
 
 def _count(results: Iterable[ThresholdCase]) -> ThresholdCounts:
@@ -503,16 +506,15 @@ def _grade(planner: Planner, case: Case, matching: Matching) -> ThresholdCase:
     return row
 
 
-_worker: tuple[_Lab, ThresholdHost] | None = None
-
-
 def _start_worker(lab: _Lab) -> None:
     global _worker
     _worker = lab, _load_host(lab.test.host)
 
 
 def _score_in_worker(setup: _Setup) -> tuple[ThresholdRow, set[_Question]]:
-    assert _worker is not None
+    if _worker is None:
+        raise RuntimeError("The scoring worker was used before it was started.")
+
     lab, host = _worker
 
     with extract_context(lab.carrier):
@@ -520,7 +522,7 @@ def _score_in_worker(setup: _Setup) -> tuple[ThresholdRow, set[_Question]]:
 
 
 def _read_replies(path: Path | None) -> dict[str, _Reply]:
-    if path is None:
+    if not path:
         return {}
 
     with span("clew.load.replies", clew_path=path.as_posix()):
@@ -536,7 +538,9 @@ def _ask(
     test: ThresholdTest, host: ThresholdHost, questions: set[_Question], sessions: int
 ) -> None:
     """Ask in short parallel sessions. Each answer is saved at once, so a stopped run resumes."""
-    assert host.connect is not None and test.replies is not None
+    if not (host.connect is not None and test.replies is not None):
+        raise RuntimeError("Asking questions needs a host connection and a replies file.")
+
     connect, path = host.connect, test.replies
     groups: dict[tuple[str, str], list[_Question]] = {}
 
@@ -818,8 +822,6 @@ def _markdown(report: ThresholdReport) -> str:
 
 
 def _write(report: ThresholdReport, output: Path) -> None:
-    from clew.plotting import try_plot
-
     source = output / "thresholds.json"
     write_json(source, report.rows)
     summary = _markdown(report)

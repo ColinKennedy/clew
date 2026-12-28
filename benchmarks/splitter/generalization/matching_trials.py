@@ -98,7 +98,8 @@ class Combined(Structural):
     wording = staticmethod(recognize)
 
 
-TRIALS = {
+# Stays here because it needs ActionSequences and Actions at import.
+TRIALS = {  # colint: ignore[STY-004]
     "actions": Actions,
     "sequences": Sequences,
     "wording": Wording,

@@ -4,6 +4,8 @@ cases."""
 
 from __future__ import annotations
 
+from functools import partial
+
 from .cases import Case
 from .step_gold import (  # noqa: F401
     CHOOSE_PROJECT,
@@ -23,6 +25,9 @@ from .step_gold import (  # noqa: F401
     STATUS,
     SUBMIT,
     WRITE,
+)
+from .step_gold import GOLD as _DEV_GOLD
+from .step_gold_builders import (
     NearRow,
     R,
     StepGold,
@@ -31,13 +36,11 @@ from .step_gold import (  # noqa: F401
     r,
     s,
 )
-from .step_gold import GOLD as _DEV_GOLD
 
 GOLD: dict[str, StepGold] = {}
 
 
-def g(key: str, accept: tuple[str, ...], note: str = "") -> None:
-    label(GOLD, key, accept, note)
+g = partial(label, GOLD)
 
 
 # ------------------------------------------------------------------ holdout-only intents
@@ -359,5 +362,7 @@ NEAR_MISS_HOLDOUT: list[Case] = build_near("nh", GOLD, _NEAR_HOLDOUT_ROWS)
 
 # Labels that duplicate dev labels are dropped so each intent is labelled once overall.
 for _k in [k for k in GOLD if k in _DEV_GOLD]:
-    assert GOLD[_k].accept == _DEV_GOLD[_k].accept, _k
+    if GOLD[_k].accept != _DEV_GOLD[_k].accept:
+        raise ValueError(f"The holdout and dev labels conflict for {_k!r}.")
+
     del GOLD[_k]

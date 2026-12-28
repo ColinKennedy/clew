@@ -21,6 +21,7 @@ LAYOUT = '__version__: "1.0.0"\nsteps:\n  open:\n    action: shot_list\n'
 def test_inline_studies_are_discoverable_and_can_compare_tagged_runs(tmp_path: Path) -> None:
     """Discover inline studies and compare results across tagged runs."""
     pytest.importorskip("mcp")
+    # NOTE: needs the optional `mcp` extra, so only the code that uses it imports it.
     from mcp.types import CallToolResult
 
     from clew.mcp_server import build_server
@@ -64,7 +65,7 @@ print(json.dumps([
         assert not (tmp_path / "first").exists()
         started = await server.call_tool("start_refinement", {"tag": "01 Baseline"})
         assert isinstance(started, CallToolResult) and started.structured_content
-        assert started.structured_content["tag"] == "01 Baseline"
+        assert "01 Baseline" == started.structured_content["tag"]
         second = await server.call_tool(
             "configure_refinement",
             {
@@ -93,7 +94,7 @@ print(json.dumps([
                 },
             )
             assert isinstance(candidate, CallToolResult) and candidate.structured_content
-            assert candidate.structured_content["coverage"] == {"missing": [], "added": []}
+            assert {"missing": [], "added": []} == candidate.structured_content["coverage"]
             runs.append({"id": candidate.structured_content["run_id"]})
 
         comparison = await server.call_tool(

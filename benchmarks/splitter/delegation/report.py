@@ -72,6 +72,21 @@ class Comparison(TypedDict):
     changes: list[dict[str, str | int | None]]
 
 
+class Stats(TypedDict):
+    count: int
+    median_ms: float
+    p90_ms: float
+
+
+class TimingInfo(TypedDict, total=False):
+    planning: dict[str, Stats]
+    observe_and_plan: Stats
+    through_ui: Stats
+    misses: Counter[str]
+    unguarded_proposals: int
+    planner_setup: Stats
+
+
 def read(directory: Path, file: str) -> list[Row]:
     lines = (directory / (file + ".jsonl")).read_text(encoding="utf-8").splitlines()
 
@@ -121,21 +136,6 @@ def compare(before: Sequence[Row], after: Sequence[Row], keys: tuple[str, ...]) 
         after=Counter(r["grade"] for r in after),
         changes=changes,
     )
-
-
-class Stats(TypedDict):
-    count: int
-    median_ms: float
-    p90_ms: float
-
-
-class TimingInfo(TypedDict, total=False):
-    planning: dict[str, Stats]
-    observe_and_plan: Stats
-    through_ui: Stats
-    misses: Counter[str]
-    unguarded_proposals: int
-    planner_setup: Stats
 
 
 def stats(values: Sequence[float]) -> Stats:

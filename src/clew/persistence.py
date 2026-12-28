@@ -38,6 +38,22 @@ __all__ = [
     "StaleConversation",
 ]
 
+TABLES = (
+    "plans",
+    "plan_revisions",
+    "plan_steps",
+    "revision_steps",
+    "execution_attempts",
+    "questions",
+    "waits",
+    "events",
+    "view_snapshots",
+    "summaries",
+    "operations",
+)
+
+Row = tuple[str, str]
+
 
 @dataclass(frozen=True)
 class Conversation:
@@ -78,174 +94,6 @@ class DamagedRecord(ValueError):
         self.step = int(tail) if table == "revision_steps" and tail.isdigit() else None
         subject = f"step {self.step}" if self.step else "this plan"
         super().__init__(f"We couldn't recover {subject} because its saved data is damaged.")
-
-
-def _row_dictionary() -> bytes:
-    """Encode the fixed schema examples used to compress version 2 SQLite rows."""
-
-    def encode(row: dict[str, object]) -> str:
-        return json.dumps(row, separators=(",", ":"))
-
-    progress: dict[str, object] = {
-        "number": 0,
-        "previous_completion": None,
-        "id": "",
-        "title": "",
-        "progress": "pending",
-    }
-    dispatch: dict[str, object] = {
-        "at": "+00:00",
-        "operation": "dispatch",
-        "plan_id": "",
-        "revision": 0,
-        "status": "error",
-        "attempt_id": "",
-        "step_id": "",
-        "target": None,
-        "inputs": {},
-        "claim": "",
-    }
-    verified: dict[str, object] = {
-        "operation": "verified",
-        "status": "active",
-        "progress": "ran",
-        "outputs": {},
-    }
-    occurrence: dict[str, object] = {
-        "occurrence_id": "",
-        "pending": None,
-        "progress": "ran",
-        "key": 0,
-        "fill_for": None,
-        "kind": "guided",
-        "role": "match",
-        "intent": "",
-        "intent_indices": [],
-        "scenario": "",
-        "step": {
-            "phrases": [],
-            "id": "",
-            "requires": [],
-            "results_in": [],
-            "repeatable": True,
-            "repeat_message": None,
-            "repeat_confirm": None,
-            "repeat_confirm_tip": None,
-            "output_slots": [],
-            "action": "",
-            "look": None,
-            "action_target": None,
-            "explanation_target": None,
-            "user_input": False,
-            "wait_for_result": False,
-            "action_tip": None,
-            "explanation_tip": None,
-            "changes": [],
-            "slots": [],
-        },
-        "facts": [],
-        "pins": [],
-        "unit": None,
-        "scores": {},
-        "guard": {},
-        "answer": None,
-    }
-    target: dict[str, object] = {
-        "type": "Target",
-        "fields": {"widget": "", "element": "", "source": None},
-    }
-    planned_step: dict[str, object] = {
-        "type": "PlannedStep",
-        "fields": {
-            "kind": {"enum": "StepKind", "value": "guided"},
-            "role": {"enum": "StepRole", "value": "match"},
-            "intent": "",
-            "intent_indices": [0],
-            "scenario": "",
-            "step": {
-                "type": "Step",
-                "fields": {
-                    "id": "",
-                    "requires": {"set": []},
-                    "results_in": {"set": []},
-                    "action": None,
-                    "look": None,
-                    "action_target": None,
-                    "explanation_target": None,
-                    "action_tip": None,
-                    "explanation_tip": None,
-                    "changes": [],
-                    "slots": {"set": []},
-                    "allow_moves": False,
-                    "placements": [],
-                    "user_input": False,
-                    "phrases": [],
-                    "examples": [],
-                    "wait_for_result": False,
-                    "repeatable": True,
-                    "repeat_message": None,
-                    "repeat_confirm": None,
-                    "output_slots": {"set": []},
-                    "attempt_id": None,
-                    "repeat_confirm_tip": None,
-                },
-            },
-            "facts": {"set": []},
-            "pins": {"set": []},
-            "unit": None,
-            "scores": {"entries": []},
-            "answer": None,
-            "guard": {"entries": []},
-            "occurrence_id": "",
-            "pending": None,
-        },
-    }
-
-    # Version 2 omits the first number and the braces around the verified fields.
-    # Preserve those fragments and field order so existing rows still decompress.
-    return "".join(
-        (
-            encode(progress).replace('"number":0', '"number":', 1),
-            encode(dispatch),
-            encode(verified)[1:-1],
-            encode(occurrence),
-            encode(target),
-            encode(planned_step),
-        )
-    ).encode("utf-8")
-
-
-_ROW_DICTIONARY = _row_dictionary()
-
-
-def _legacy_compress(data: bytes) -> bytes:
-    return zlib.compress(data, 3)
-
-
-def _compress(data: bytes) -> bytes:
-    encoder = zlib.compressobj(3, zdict=_ROW_DICTIONARY)
-
-    return encoder.compress(data) + encoder.flush()
-
-
-def _inflate(payload: bytes) -> bytes:
-    decoder = zlib.decompressobj(zdict=_ROW_DICTIONARY)
-    data = decoder.decompress(payload) + decoder.flush()
-
-    if not decoder.eof or decoder.unused_data:
-        raise zlib.error("Invalid saved row.")
-
-    return data
-
-
-def _decode(table: str, name: str, payload: bytes) -> bytes:
-    try:
-        data = _inflate(payload)
-        json.loads(data)
-
-        return data
-    except (zlib.error, ValueError, TypeError) as error:
-        raise DamagedRecord(table, name) from error
 
 
 class Claimed(RuntimeError):
@@ -292,23 +140,6 @@ class RetentionStore(PlanStore, Protocol):
     ) -> dict[str, int]: ...  # noqa: DC04
 
 
-TABLES = (
-    "plans",
-    "plan_revisions",
-    "plan_steps",
-    "revision_steps",
-    "execution_attempts",
-    "questions",
-    "waits",
-    "events",
-    "view_snapshots",
-    "summaries",
-    "operations",
-)
-
-Row = tuple[str, str]
-
-
 class RowStore(Protocol):
     """Read partitions of one plan and atomically publish changed rows under a new token."""
 
@@ -328,30 +159,6 @@ class _DatabaseFormat(IntEnum):
 
     def uses_legacy_compression(self) -> bool:
         return self is self.ROWS
-
-
-def _database_format(db: sqlite3.Connection) -> _DatabaseFormat | None:
-    """Return None only for an empty, unversioned database that can be initialized."""
-    try:
-        version = _DatabaseFormat(db.execute("PRAGMA user_version").fetchone()[0])
-    except ValueError as error:
-        raise ValueError("Unsupported database version.") from error
-
-    tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-
-    if not tables and version is _DatabaseFormat.PROTOTYPE:
-        return None
-
-    required = {"conversations", *TABLES} if version.stores_rows() else {"clew_chats"}
-
-    if not required.issubset(tables):
-        raise ValueError("Incompatible database tables for the declared version.")
-
-    return version
-
-
-def _mark_current(db: sqlite3.Connection) -> None:
-    db.execute(f"PRAGMA user_version={_DatabaseFormat.COMPRESSED_ROWS.value}")
 
 
 class SQLitePlanStore:
@@ -523,7 +330,7 @@ class SQLitePlanStore:
         scope = (key.owner, key.chat, key.slot)
 
         with self.connection() as db:
-            if expected is None:
+            if expected is None:  # colint: ignore[API-006] - "" is not None
                 result = db.execute(
                     "INSERT OR IGNORE INTO conversations VALUES(?,?,?,?)", (*scope, token)
                 )
@@ -650,7 +457,7 @@ class SQLitePlanStore:
             with self._lock:
                 previous = self._recent.pop((key, expected), None)
 
-            if previous is None:
+            if previous is None:  # colint: ignore[API-006] - empty is not None
                 record = self.load(key)
 
                 if not record or record.token != expected:
@@ -658,7 +465,9 @@ class SQLitePlanStore:
 
                 previous = _records.split(record.document)
 
-        assert previous is not None
+        if previous is None:  # colint: ignore[API-006] - narrows the type
+            raise RuntimeError("There are no previous rows to compare the plan against.")
+
         changes: dict[Row, bytes | None] = {
             row: data for row, data in rows.items() if previous.get(row) != data
         }
@@ -1009,3 +818,196 @@ class SQLitePlanStore:
                 raise StaleConversation("Reopen before deleting.")
 
         state_change("conversation.token", expected, None)
+
+
+def _row_dictionary() -> bytes:
+    """Encode the fixed schema examples used to compress version 2 SQLite rows."""
+
+    def encode(row: dict[str, object]) -> str:
+        return json.dumps(row, separators=(",", ":"))
+
+    progress: dict[str, object] = {
+        "number": 0,
+        "previous_completion": None,
+        "id": "",
+        "title": "",
+        "progress": "pending",
+    }
+    dispatch: dict[str, object] = {
+        "at": "+00:00",
+        "operation": "dispatch",
+        "plan_id": "",
+        "revision": 0,
+        "status": "error",
+        "attempt_id": "",
+        "step_id": "",
+        "target": None,
+        "inputs": {},
+        "claim": "",
+    }
+    verified: dict[str, object] = {
+        "operation": "verified",
+        "status": "active",
+        "progress": "ran",
+        "outputs": {},
+    }
+    occurrence: dict[str, object] = {
+        "occurrence_id": "",
+        "pending": None,
+        "progress": "ran",
+        "key": 0,
+        "fill_for": None,
+        "kind": "guided",
+        "role": "match",
+        "intent": "",
+        "intent_indices": [],
+        "scenario": "",
+        "step": {
+            "phrases": [],
+            "id": "",
+            "requires": [],
+            "results_in": [],
+            "repeatable": True,
+            "repeat_message": None,
+            "repeat_confirm": None,
+            "repeat_confirm_tip": None,
+            "output_slots": [],
+            "action": "",
+            "look": None,
+            "action_target": None,
+            "explanation_target": None,
+            "user_input": False,
+            "wait_for_result": False,
+            "action_tip": None,
+            "explanation_tip": None,
+            "changes": [],
+            "slots": [],
+        },
+        "facts": [],
+        "pins": [],
+        "unit": None,
+        "scores": {},
+        "guard": {},
+        "answer": None,
+    }
+    target: dict[str, object] = {
+        "type": "Target",
+        "fields": {"widget": "", "element": "", "source": None},
+    }
+    planned_step: dict[str, object] = {
+        "type": "PlannedStep",
+        "fields": {
+            "kind": {"enum": "StepKind", "value": "guided"},
+            "role": {"enum": "StepRole", "value": "match"},
+            "intent": "",
+            "intent_indices": [0],
+            "scenario": "",
+            "step": {
+                "type": "Step",
+                "fields": {
+                    "id": "",
+                    "requires": {"set": []},
+                    "results_in": {"set": []},
+                    "action": None,
+                    "look": None,
+                    "action_target": None,
+                    "explanation_target": None,
+                    "action_tip": None,
+                    "explanation_tip": None,
+                    "changes": [],
+                    "slots": {"set": []},
+                    "allow_moves": False,
+                    "placements": [],
+                    "user_input": False,
+                    "phrases": [],
+                    "examples": [],
+                    "wait_for_result": False,
+                    "repeatable": True,
+                    "repeat_message": None,
+                    "repeat_confirm": None,
+                    "output_slots": {"set": []},
+                    "attempt_id": None,
+                    "repeat_confirm_tip": None,
+                },
+            },
+            "facts": {"set": []},
+            "pins": {"set": []},
+            "unit": None,
+            "scores": {"entries": []},
+            "answer": None,
+            "guard": {"entries": []},
+            "occurrence_id": "",
+            "pending": None,
+        },
+    }
+
+    # Version 2 omits the first number and the braces around the verified fields.
+    # Preserve those fragments and field order so existing rows still decompress.
+    return "".join(
+        (
+            encode(progress).replace('"number":0', '"number":', 1),
+            encode(dispatch),
+            encode(verified)[1:-1],
+            encode(occurrence),
+            encode(target),
+            encode(planned_step),
+        )
+    ).encode("utf-8")
+
+
+# Stays here because it needs _row_dictionary at import.
+_ROW_DICTIONARY = _row_dictionary()  # colint: ignore[STY-004]
+
+
+def _legacy_compress(data: bytes) -> bytes:
+    return zlib.compress(data, 3)
+
+
+def _compress(data: bytes) -> bytes:
+    encoder = zlib.compressobj(3, zdict=_ROW_DICTIONARY)
+
+    return encoder.compress(data) + encoder.flush()
+
+
+def _inflate(payload: bytes) -> bytes:
+    decoder = zlib.decompressobj(zdict=_ROW_DICTIONARY)
+    data = decoder.decompress(payload) + decoder.flush()
+
+    if not decoder.eof or decoder.unused_data:
+        raise zlib.error("Invalid saved row.")
+
+    return data
+
+
+def _decode(table: str, name: str, payload: bytes) -> bytes:
+    try:
+        data = _inflate(payload)
+        json.loads(data)
+
+        return data
+    except (zlib.error, ValueError, TypeError) as error:
+        raise DamagedRecord(table, name) from error
+
+
+def _database_format(db: sqlite3.Connection) -> _DatabaseFormat | None:
+    """Return None only for an empty, unversioned database that can be initialized."""
+    try:
+        version = _DatabaseFormat(db.execute("PRAGMA user_version").fetchone()[0])
+    except ValueError as error:
+        raise ValueError("Unsupported database version.") from error
+
+    tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+
+    if not tables and version is _DatabaseFormat.PROTOTYPE:
+        return None
+
+    required = {"conversations", *TABLES} if version.stores_rows() else {"clew_chats"}
+
+    if not required.issubset(tables):
+        raise ValueError("Incompatible database tables for the declared version.")
+
+    return version
+
+
+def _mark_current(db: sqlite3.Connection) -> None:
+    db.execute(f"PRAGMA user_version={_DatabaseFormat.COMPRESSED_ROWS.value}")

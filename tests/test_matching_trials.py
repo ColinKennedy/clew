@@ -30,11 +30,34 @@ from request_suite import (
 from test_request_regressions import check_answer, resolve
 from test_selective_matching import BENCHMARKS, REPLAY, Recorded, SplitRecorder
 
+# Recorded responses from the local model. Any additional splitter or judge
+# call raises. All other requests run with both plugins forbidden.
+REPLIES = {
+    "prior-original-Fresh2 unsupported 18: Flag this version for review": (
+        ["Flag this version for review"],
+        1,
+    ),
+    "prior-original-B12a": (["split ORBIT_sh0040_anim", "create task"], None),
+    "prior-challenge-Archive the active project": (["Archive my active project ORBIT"], 1),
+    "prior-pairs-Task state requires stopping": (["put task ORBIT_sh0040_anim into blocked"], 0),
+    "archive-ph0_010": (["show all the shots for this project"], 1),
+    "archive-ph0_079": (["go to the animation task", "set it to in progress"], 0),
+    "pairs-pair11-no": (["Finish the job"], 0),
+    "rewrite-013": (["read shot list sh0040"], 0),
+    "rewrite-030": (["set in progress ORBIT_sh0040_anim"], 0),
+    "rewrite-090": (["read shot list shot description"], 1),
+    "rewrite-127": (["read version notes description", "read frame range"], None),
+    "rewrite-158": (["read version status the resolution of the selected version"], 0),
+    "rewrite-160": (["read shot list"], 0),
+    "rewrite-187": (["set in progress the shot status"], 1),
+}
+
 
 @pytest.fixture(scope="module")
 def planners() -> Iterator[Callable[[UnexpectedAI | SplitRecorder | Recorded], Combined]]:
     with pytest.MonkeyPatch.context() as patch:
         patch.syspath_prepend(str(BENCHMARKS))
+        # NOTE: benchmark code is loaded only by the tests that exercise it.
         from benchmarks.splitter.generalization.matching_trials import Combined
 
         library = load_library(FIXTURES / "scenarios")
@@ -76,7 +99,7 @@ def test_refusals_and_scope_changes_never_produce_a_partial_plan(
 
     for case in SUPPORTED:
         for text in modifiers(case["request"]):
-            assert planner.plan_request(text, initial(case)).path == ["GAP"], text
+            assert ["GAP"] == planner.plan_request(text, initial(case)).path, text
 
 
 @pytest.mark.parametrize(
@@ -106,9 +129,9 @@ def test_abbreviated_playback_checks_the_actual_version(local: Combined) -> None
     """Resolve abbreviated playback against the actual version."""
     state = initial({"screen": "screen-35"})
     plan = local.plan_request("play version latest", state)
-    assert plan.path == ["review_version/open-latest", "play_version/play-preview"]
-    assert state.selection["version"] == "ORBIT_sh0040_anim_v002"
-    assert plan.steps[-1].guard["version"] == "ORBIT_sh0040_anim_v003"
+    assert ["review_version/open-latest", "play_version/play-preview"] == plan.path
+    assert "ORBIT_sh0040_anim_v002" == state.selection["version"]
+    assert "ORBIT_sh0040_anim_v003" == plan.steps[-1].guard["version"]
 
 
 @pytest.mark.parametrize(
@@ -124,32 +147,9 @@ def test_ranked_look_returns_the_requested_answer(local: Combined, text: str) ->
     """Return the requested value when ranking an inspection step."""
     state = initial({"screen": "screen-35"})
     plan = local.plan_request(text, state)
-    assert plan.path == ["inspect_shot/read-shot-frames"]
-    assert plan.steps[0].answer == "range"
+    assert ["inspect_shot/read-shot-frames"] == plan.path
+    assert "range" == plan.steps[0].answer
     assert plan.steps[0].guard["shot"] == state.selection["shot"]
-
-
-# Recorded responses from the local model. Any additional splitter or judge
-# call raises. All other requests run with both plugins forbidden.
-REPLIES = {
-    "prior-original-Fresh2 unsupported 18: Flag this version for review": (
-        ["Flag this version for review"],
-        1,
-    ),
-    "prior-original-B12a": (["split ORBIT_sh0040_anim", "create task"], None),
-    "prior-challenge-Archive the active project": (["Archive my active project ORBIT"], 1),
-    "prior-pairs-Task state requires stopping": (["put task ORBIT_sh0040_anim into blocked"], 0),
-    "archive-ph0_010": (["show all the shots for this project"], 1),
-    "archive-ph0_079": (["go to the animation task", "set it to in progress"], 0),
-    "pairs-pair11-no": (["Finish the job"], 0),
-    "rewrite-013": (["read shot list sh0040"], 0),
-    "rewrite-030": (["set in progress ORBIT_sh0040_anim"], 0),
-    "rewrite-090": (["read shot list shot description"], 1),
-    "rewrite-127": (["read version notes description", "read frame range"], None),
-    "rewrite-158": (["read version status the resolution of the selected version"], 0),
-    "rewrite-160": (["read shot list"], 0),
-    "rewrite-187": (["set in progress the shot status"], 1),
-}
 
 
 def test_replay_every_measured_plan_and_target(

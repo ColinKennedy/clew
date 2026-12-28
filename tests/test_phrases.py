@@ -92,7 +92,7 @@ def test_examples_load_from_saved_files_and_indexes(tmp_path: Path) -> None:
         plan = p.plan_request("Could you navigate to song Ab3 please?", SCREEN)
         assert plan.path == ["music/pick"] and plan.bindings == {"song": "Ab3"}
         assert plan.steps[0].step and str(plan.steps[0].step.action_target) == "music/song[Ab3]"
-        assert p.plan_request("open song ZZ", SCREEN).path == ["GAP"]
+        assert ["GAP"] == p.plan_request("open song ZZ", SCREEN).path
 
 
 @pytest.mark.parametrize(
@@ -129,26 +129,26 @@ def test_writing_cannot_inject_another_step() -> None:
 def test_three_examples_transfer_only_within_the_same_step() -> None:
     """Restrict three-example inference to one authored step."""
     p = planner(PLAY)
-    assert p.plan_request("WATCH the preview, thanks!", SCREEN).path == ["music/play"]
-    assert p.plan_request("roll the selected song", SCREEN).path == ["music/play"]
-    assert p.plan_request("roll back the selected song", SCREEN).path == ["GAP"]
-    assert p.plan_request("watch the newest song", SCREEN).path == ["GAP"]
+    assert ["music/play"] == p.plan_request("WATCH the preview, thanks!", SCREEN).path
+    assert ["music/play"] == p.plan_request("roll the selected song", SCREEN).path
+    assert ["GAP"] == p.plan_request("roll back the selected song", SCREEN).path
+    assert ["GAP"] == p.plan_request("watch the newest song", SCREEN).path
     lone = replace(PLAY, phrases=("play the preview",))
     assert "watch the preview" in suggest_phrases(lone)
-    assert planner(lone).plan_request("watch the preview", SCREEN).path == ["GAP"]
+    assert ["GAP"] == planner(lone).plan_request("watch the preview", SCREEN).path
     other = replace(lone, id="other", phrases=("watch the preview",))
-    assert planner(PLAY, other).plan_request("watch the preview", SCREEN).path == ["music/other"]
-    assert planner(PLAY, replace(PLAY, id="other")).plan_request(
+    assert ["music/other"] == planner(PLAY, other).plan_request("watch the preview", SCREEN).path
+    assert ["GAP"] == planner(PLAY, replace(PLAY, id="other")).plan_request(
         "play the preview", SCREEN
-    ).path == ["GAP"]
+    ).path
 
 
 def test_do_not_infer_an_unscoped_action() -> None:
     """Reject inferred commands that drop a required scope."""
     step = replace(PLAY, phrases=("send a copy to me", "mail a copy to me", "send a copy"))
-    assert planner(step).plan_request("mail a copy", SCREEN).path == ["GAP"]
+    assert ["GAP"] == planner(step).plan_request("mail a copy", SCREEN).path
     named = replace(PICK, phrases=("open song <song>", "select song <song>", "open <song>"))
-    assert planner(named, check=resolve).plan_request("select Ab3", SCREEN).path == ["GAP"]
+    assert ["GAP"] == planner(named, check=resolve).plan_request("select Ab3", SCREEN).path
 
 
 def test_same_operation_with_different_examples_does_not_duplicate_the_ranking() -> None:
@@ -156,7 +156,7 @@ def test_same_operation_with_different_examples_does_not_duplicate_the_ranking()
     alias = replace(PLAY, id="alias", phrases=("start the music",))
     p = planner(PLAY, alias)
     assert p.lib.template("music", ("play",)) is p.lib.template("music", ("alias",))
-    assert p.plan_request("start the music", SCREEN).path == ["music/alias"]
+    assert ["music/alias"] == p.plan_request("start the music", SCREEN).path
 
 
 def test_unrelated_prerequisite_is_never_executed() -> None:
@@ -167,7 +167,7 @@ def test_unrelated_prerequisite_is_never_executed() -> None:
 
     p = planner(PLAY, READ, check=unrelated)
     selected = replace(SCREEN, selection={"song": "Ab3"})
-    assert p.plan_request("read the title", selected).path == ["GAP"]
+    assert ["GAP"] == p.plan_request("read the title", selected).path
 
 
 def test_facts_only_driver_cannot_change_the_owner_after_planning() -> None:
@@ -178,13 +178,13 @@ def test_facts_only_driver_cannot_change_the_owner_after_planning() -> None:
 
     p = planner(READ, check=resolve)
     plan = p.plan_request("what is the title", selected("A"))
-    assert plan.steps[0].guard == {"song": "A"}
+    assert {"song": "A"} == plan.steps[0].guard
     driver = FakeDriver(selected("B"))
     tracker = PlanTracker(driver, library=p.lib)
     state = TrackerState.from_dict(tracker.start(plan).to_dict())
     tracker.run(state)
     assert state.status is PlanStatus.PAUSED and not driver.executed
-    assert state.steps[0].planned.answer == "title"
+    assert "title" == state.steps[0].planned.answer
 
 
 @pytest.mark.parametrize("join", [" then ", " and then ", ", and then ", ". Then ", "\n"])
@@ -201,25 +201,25 @@ def test_whole_compound_bypasses_itemizer_and_judge(join: str) -> None:
     p = planner(PICK, READ, PLAY, check=resolve)
     p.itemizer = p.judge = NoCalls()
     result = p.plan_request("Open song Ab3" + join + "what is the title?", SCREEN, trace=True)
-    assert result.path == ["music/pick", "music/read"]
-    assert result.steps[1].answer == "title"
-    assert result.steps[1].guard == {"song": "Ab3"}
+    assert ["music/pick", "music/read"] == result.path
+    assert "title" == result.steps[1].answer
+    assert {"song": "Ab3"} == result.steps[1].guard
     assert result.trace and result.trace["judge_calls"] == 0
-    assert p.plan_request("Play the preview" + join + "delete it", SCREEN).path == ["GAP"]
+    assert ["GAP"] == p.plan_request("Play the preview" + join + "delete it", SCREEN).path
 
 
 def test_no_slot_guessing_name_changes_or_reading_via_writes() -> None:
     """Prevent guessed values, renamed records and writes disguised as reads."""
-    assert planner(PICK).plan_request("open song Ab3", SCREEN).path == ["GAP"]
+    assert ["GAP"] == planner(PICK).plan_request("open song Ab3", SCREEN).path
     p = planner(PICK, check=resolve)
-    assert p.plan_request("open song ab3", SCREEN).path == ["GAP"]
-    assert p.plan_request("open song Ab3", ObservedState()).path == ["GAP"]
+    assert ["GAP"] == p.plan_request("open song ab3", SCREEN).path
+    assert ["GAP"] == p.plan_request("open song Ab3", ObservedState()).path
     wrong = planner(PICK, check=lambda *_: PhraseResolution({"song": "ab3"}))
-    assert wrong.plan_request("open song Ab3", SCREEN).path == ["GAP"]
+    assert ["GAP"] == wrong.plan_request("open song Ab3", SCREEN).path
     action = replace(PLAY, look="the title", phrases=("show the title",))
-    assert planner(action).plan_request("what is the title?", SCREEN).path == ["GAP"]
+    assert ["GAP"] == planner(action).plan_request("what is the title?", SCREEN).path
     writing = planner(PLAY, check=lambda *_: PhraseResolution(answer="title"))
-    assert writing.plan_request("play the preview", SCREEN).path == ["GAP"]
+    assert ["GAP"] == writing.plan_request("play the preview", SCREEN).path
 
 
 def test_live_lookup_can_decline_without_asking_the_itemizer_to_guess() -> None:
@@ -234,13 +234,13 @@ def test_live_lookup_can_decline_without_asking_the_itemizer_to_guess() -> None:
 
     p = planner(PICK, PLAY, check=resolve)
     p.itemizer = Split()
-    assert p.plan_request("open song Ab4", SCREEN).path == ["GAP"]
-    assert p.plan_request("something unrelated", SCREEN).path == ["GAP"]
+    assert ["GAP"] == p.plan_request("open song Ab4", SCREEN).path
+    assert ["GAP"] == p.plan_request("something unrelated", SCREEN).path
     assert not calls  # every step would still require a verified phrase
     mixed = planner(PICK, replace(PLAY, phrases=()), check=resolve)
     mixed.itemizer = Split()
     mixed.plan_request("something unrelated", SCREEN)
-    assert calls == ["something unrelated"]
+    assert ["something unrelated"] == calls
     ranked = p.plan(["Play the selected song"], SCREEN, trace=True)
     assert ranked.trace and ranked.trace["intents"]
 
@@ -251,7 +251,7 @@ def test_duplicate_id_and_pins_stop_the_entire_request() -> None:
     pinned = replace(SCREEN, pins=frozenset({Pin(Target("music", "play"))}))
     result = p.plan_request("Open song Ab3 then play the preview", pinned)
     assert result.path == ["GAP"] and not result.bindings
-    assert p.plan_request("Open song Ab3 then open song Ab3", SCREEN).path == ["GAP"]
+    assert ["GAP"] == p.plan_request("Open song Ab3 then open song Ab3", SCREEN).path
 
 
 def test_explicit_reselections_bind_each_step_to_its_own_record() -> None:
@@ -273,12 +273,12 @@ def test_explicit_reselections_bind_each_step_to_its_own_record() -> None:
     proposed = session.propose(request)
     assert proposed.plan.path == ["music/pick"] * 3
     assert "song" not in proposed.bindings
-    assert [str(planned.step.action_target) for planned in proposed.plan.steps if planned.step] == [
+    assert [
         "music/song[Ab3]",
         "music/song[Cd4]",
         "music/song[Ab3]",
-    ]
-    assert p.plan_request("open song Ab3 then open song unknown", SCREEN).path == ["GAP"]
+    ] == [str(planned.step.action_target) for planned in proposed.plan.steps if planned.step]
+    assert ["GAP"] == p.plan_request("open song Ab3 then open song unknown", SCREEN).path
 
 
 def test_keep_quoted_text_exactly_and_require_explicit_free_text_slots() -> None:
@@ -293,9 +293,9 @@ def test_keep_quoted_text_exactly_and_require_explicit_free_text_slots() -> None
     body = "Keep   THIS, then play the preview please!"
     result = p.plan_request(f'Please save "{body}". Then play the preview.', SCREEN)
     assert result.path == ["music/note", "music/play"] and result.bindings["text"] == body
-    assert p.plan_request("save two words", SCREEN).path == ["GAP"]
+    assert ["GAP"] == p.plan_request("save two words", SCREEN).path
     free = planner(write, PLAY, text=("text",), check=resolve)
-    assert free.plan_request("save Two Words", SCREEN).bindings["text"] == "Two Words"
+    assert "Two Words" == free.plan_request("save Two Words", SCREEN).bindings["text"]
 
     for unsafe in (
         'save "unterminated',
@@ -305,7 +305,7 @@ def test_keep_quoted_text_exactly_and_require_explicit_free_text_slots() -> None
         "save *",
         "save this then",
     ):
-        assert free.plan_request(unsafe, SCREEN).path == ["GAP"]
+        assert ["GAP"] == free.plan_request(unsafe, SCREEN).path
 
 
 def test_specific_prerequisite_and_owner_guard_survive_detour_and_restore() -> None:
@@ -327,7 +327,7 @@ def test_specific_prerequisite_and_owner_guard_survive_detour_and_restore() -> N
         "play the newest song",
         replace(SCREEN, selection={"album": "collection-A", "song": "OTHER"}),
     )
-    assert result.path == ["music/pick", "music/play"]
+    assert ["music/pick", "music/play"] == result.path
     assert result.steps[0].step and result.steps[0].step.results_in == {
         Fact.of("selected", song="Ab3")
     }
@@ -360,10 +360,10 @@ def test_rejecting_only_the_last_step_does_not_resplit_a_review() -> None:
     original = p.plan_request("open song Ab3 and read the title", SCREEN)
     review = replace(original, requires_review=True)
     revised = p.replan(review, [1], SCREEN, require_guidance=True)
-    assert revised.path == ["music/pick", "GAP"]
+    assert ["music/pick", "GAP"] == revised.path
     assert revised.steps[0] == original.steps[0]
     assert revised.intents == original.intents and revised.requires_review
-    assert revised.rejections[0].ref == "music/read"
+    assert "music/read" == revised.rejections[0].ref
 
 
 def test_review_cannot_change_a_verified_id_or_replay_a_rejected_step() -> None:
@@ -378,15 +378,15 @@ def test_review_cannot_change_a_verified_id_or_replay_a_rejected_step() -> None:
         session.bind({"song": "OTHER"})
 
     revised = session.revise([1])
-    assert revised.plan.path == ["music/pick", "GAP"]
+    assert ["music/pick", "GAP"] == revised.plan.path
     assert revised.plan.steps[0] == proposal.plan.steps[0]
-    assert revised.plan.rejections[0].ref == "music/read"
+    assert "music/read" == revised.plan.rejections[0].ref
 
     with pytest.raises(RevisionNeedsGuidance):
         session.revise([], revised_intents=["open song Ab3", "show the title"])
 
     changed = session.revise([], revised_intents=["open song Ab3", "play the preview"])
-    assert changed.plan.path == ["music/pick", "music/play"]
+    assert ["music/pick", "music/play"] == changed.plan.path
     assert not driver.executed
 
 
@@ -410,8 +410,8 @@ def test_backtick_code_is_one_value(
     p.batch_judge = SimpleNamespace(judge_batch=lambda batch: pytest.fail("unexpected judge"))
     request = f"Save {delimiter}{snippet}{delimiter}. Then play the preview."
     plan = p.plan_request(request, SCREEN, matching=matching)
-    assert plan.path == ["music/note", "music/play"]
-    assert plan.bindings == {"text": snippet}
+    assert ["music/note", "music/play"] == plan.path
+    assert {"text": snippet} == plan.bindings
 
 
 @pytest.mark.parametrize("name", ["src/clew/typed.py", "user_id", "v1.2.3", "O'Neil", "北 风"])
@@ -419,4 +419,4 @@ def test_backtick_identifier_spelling(name: str) -> None:
     """Preserve the exact spelling of backtick-delimited identifiers."""
     p = planner(PICK, check=lambda match, state: PhraseResolution(match.values))
     plan = p.plan_request(f"Open song `{name}`!", SCREEN)
-    assert plan.bindings == {"song": name}
+    assert {"song": name} == plan.bindings

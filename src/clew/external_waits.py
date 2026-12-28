@@ -9,13 +9,6 @@ from .telemetry import state_change, traced
 from .tracking import PlanStatus, TrackerEvent, TrackerState
 
 
-def _awaited_facts(state: TrackerState) -> frozenset[Fact]:
-    if state.current is None:
-        return state.waiting_for
-
-    return state.waiting_for | state.deferred.get(state.steps[state.current].key, frozenset())
-
-
 @dataclass(frozen=True)
 class WaitReadiness:
     """A waiting plan's readiness from one published host observation."""
@@ -68,7 +61,8 @@ class ExternalWaits:
     @traced("clew.external_waits.focus")
     def focus(self, plan_id: str | None) -> None:  # noqa: DC04 - host selects the active plan
         """Give an approved plan execution ownership, or release ownership."""
-        if plan_id is not None and plan_id not in self._plans:
+        # Kept explicit: "" is not None
+        if plan_id is not None and plan_id not in self._plans:  # colint: ignore[API-006]
             raise KeyError(plan_id)
 
         if plan_id != self._owner:
@@ -170,3 +164,10 @@ class ExternalWaits:
         del self._readiness[plan_id]
 
         return session.turn(Turn.RESUME)
+
+
+def _awaited_facts(state: TrackerState) -> frozenset[Fact]:
+    if state.current is None:
+        return state.waiting_for
+
+    return state.waiting_for | state.deferred.get(state.steps[state.current].key, frozenset())

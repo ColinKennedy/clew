@@ -114,6 +114,15 @@ FAMILIES = (
 )
 
 
+@dataclass(frozen=True)
+class Record:
+    kind: str
+    key: str
+    identifier: str
+    project: str
+    shot: str = ""
+
+
 # Pairs specific to one action. Never reinterpret an approval or a status
 # question as a request to change a status.
 def alternatives(text: str) -> Iterator[tuple[str, tuple[str, ...]]]:
@@ -142,15 +151,6 @@ def alternatives(text: str) -> Iterator[tuple[str, tuple[str, ...]]]:
             continue
 
         yield candidate, steps
-
-
-@dataclass(frozen=True)
-class Record:
-    kind: str
-    key: str
-    identifier: str
-    project: str
-    shot: str = ""
 
 
 def resolve(

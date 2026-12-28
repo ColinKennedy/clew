@@ -330,29 +330,6 @@ _ID_RE = re.compile(r"^(?:sh\d+|[A-Za-z]+_[A-Za-z0-9_]+|[A-Z]{3,}|\w*\d\w*)$")
 
 _KEY_ROWS = ("qwertyuiop", "asdfghjkl", "zxcvbnm")
 
-
-def _build_near() -> dict[str, set[str]]:
-    near: dict[str, set[str]] = {c: set() for row in _KEY_ROWS for c in row}
-
-    for r, row in enumerate(_KEY_ROWS):
-        for i, c in enumerate(row):
-            if i + 1 < len(row):
-                near[c].add(row[i + 1])
-                near[row[i + 1]].add(c)
-
-            if r + 1 < len(_KEY_ROWS):
-                below = _KEY_ROWS[r + 1]
-
-                for j in (i - 1, i):
-                    if 0 <= j < len(below):
-                        near[c].add(below[j])
-                        near[below[j]].add(c)
-
-    return near
-
-
-_NEAR = _build_near()
-
 # Words of the app (nouns the user talks about) and plain English words that must never be
 # mapped onto a verb, joiner or filler word just because they are one edit away from it.
 _APP_WORDS = frozenset(
@@ -1156,6 +1133,150 @@ _SPLIT_KNOWN = frozenset(
 _APOSTROPHE = {"thats": "that's"}
 _INF = (99.0, 99)
 
+_SPLIT_KNOWN_A = _SPLIT_KNOWN | {"a", "i", "actually", "please", "could", "would", "then", "also"}
+_VERBS_SHORT = tuple(sorted(v for v in VERBS if 3 <= len(v) <= 5))
+
+_IDENT_TAIL = re.compile(r"^([a-z]{2,}?)(sh\d+)$")
+
+_EDGE_ANY = frozenset(w for ph in _EDGE_WORDS for w in ph) | _JOIN_WORDS
+_MODALS = frozenset(["can", "could", "would", "will"])
+
+_TAIL = [
+    ("please",),
+    ("for", "me"),
+    ("real", "quick"),
+    ("um",),
+    ("uh",),
+    ("instead",),
+    ("then",),
+    ("and",),
+    ("also",),
+    ("next",),
+    ("quickly",),
+    ("ok",),
+    ("okay",),
+    ("thanks",),
+    ("thank", "you"),
+]
+
+_RUNON_VERBS = frozenset(
+    [
+        "open",
+        "choose",
+        "pick",
+        "select",
+        "play",
+        "read",
+        "add",
+        "submit",
+        "check",
+        "look",
+        "tell",
+        "make",
+        "print",
+        "flag",
+        "restore",
+        "bring",
+        "compare",
+        "export",
+        "delete",
+        "archive",
+        "approve",
+        "show",
+        "set",
+        "start",
+        "close",
+        "pause",
+        "hide",
+        "expand",
+        "collapse",
+        "pin",
+        "move",
+        "find",
+    ]
+)
+_NOT_RUNON_PREV = _FUNCTION | frozenset(
+    [
+        "me",
+        "you",
+        "i",
+        "we",
+        "us",
+        "him",
+        "her",
+        "them",
+        "to",
+        "please",
+        "and",
+        "then",
+        "also",
+        "next",
+        "so",
+        "actually",
+        "just",
+        "not",
+        "never",
+        "do",
+        "don't",
+        "can",
+        "could",
+        "would",
+        "will",
+        "let",
+        "lets",
+        "let's",
+        "want",
+        "like",
+        "dont",
+    ]
+)
+_STRONG_MID = [
+    ("scratch", "that"),
+    ("forget", "that"),
+    ("never", "mind"),
+    ("no", "wait"),
+    ("i", "mean"),
+    ("or", "rather"),
+    ("disregard", "that"),
+    ("ignore", "that"),
+]
+
+
+class _Tok:
+    __slots__ = ("end", "low", "raw", "res", "start", "text")
+
+    def __init__(self, text: str, start: int, low: str | None = None, res: int = 0) -> None:
+        self.text = text
+        self.raw = text.lower().replace("\u2019", "'")  # as typed; canonical form is `low`
+        self.low = low if low is not None else self.raw
+        self.start = start
+        self.end = start + len(text)
+        self.res = res  # 0 known, 1 normalised, 2 unknown
+
+
+def _build_near() -> dict[str, set[str]]:
+    near: dict[str, set[str]] = {c: set() for row in _KEY_ROWS for c in row}
+
+    for r, row in enumerate(_KEY_ROWS):
+        for i, c in enumerate(row):
+            if i + 1 < len(row):
+                near[c].add(row[i + 1])
+                near[row[i + 1]].add(c)
+
+            if r + 1 < len(_KEY_ROWS):
+                below = _KEY_ROWS[r + 1]
+
+                for j in (i - 1, i):
+                    if 0 <= j < len(below):
+                        near[c].add(below[j])
+                        near[below[j]].add(c)
+
+    return near
+
+
+# Stays here because it needs _build_near at import.
+_NEAR = _build_near()  # colint: ignore[STY-004]
+
 
 def _add(a: tuple[float, int], b: tuple[float, int]) -> tuple[float, int]:
     return (a[0] + b[0], a[1] + b[1])
@@ -1283,10 +1404,6 @@ def _fuzzy_short(w: str, targets: tuple[str, ...]) -> str | None:
     return best[1] if best else None
 
 
-_SPLIT_KNOWN_A = _SPLIT_KNOWN | {"a", "i", "actually", "please", "could", "would", "then", "also"}
-_VERBS_SHORT = tuple(sorted(v for v in VERBS if 3 <= len(v) <= 5))
-
-
 def _split_word(low: str) -> tuple[tuple[bool, bool, int], int] | None:
     """Split an unknown run-together token ('openshot') into two known words, one a verb or
     joiner."""
@@ -1306,21 +1423,6 @@ def _split_word(low: str) -> tuple[tuple[bool, bool, int], int] | None:
                 best = (score, k)
 
     return best
-
-
-class _Tok:
-    __slots__ = ("end", "low", "raw", "res", "start", "text")
-
-    def __init__(self, text: str, start: int, low: str | None = None, res: int = 0) -> None:
-        self.text = text
-        self.raw = text.lower().replace("\u2019", "'")  # as typed; canonical form is `low`
-        self.low = low if low is not None else self.raw
-        self.start = start
-        self.end = start + len(text)
-        self.res = res  # 0 known, 1 normalised, 2 unknown
-
-
-_IDENT_TAIL = re.compile(r"^([a-z]{2,}?)(sh\d+)$")
 
 
 def _resolve(w: str, start: int) -> list[_Tok]:
@@ -1388,10 +1490,6 @@ def _resolve(w: str, start: int) -> list[_Tok]:
 
 def _is_alpha_tok(t: _Tok) -> bool:
     return t.low[0].isalpha()
-
-
-_EDGE_ANY = frozenset(w for ph in _EDGE_WORDS for w in ph) | _JOIN_WORDS
-_MODALS = frozenset(["can", "could", "would", "will"])
 
 
 def _plain_word(t: _Tok) -> bool:
@@ -1874,25 +1972,6 @@ def _skip_edge_list(toks: list[_Tok], idx: list[int]) -> int:
     return _skip_edge(sub, 0, len(sub))
 
 
-_TAIL = [
-    ("please",),
-    ("for", "me"),
-    ("real", "quick"),
-    ("um",),
-    ("uh",),
-    ("instead",),
-    ("then",),
-    ("and",),
-    ("also",),
-    ("next",),
-    ("quickly",),
-    ("ok",),
-    ("okay",),
-    ("thanks",),
-    ("thank", "you"),
-]
-
-
 def _tail_edge(toks: list[_Tok], idx: list[int]) -> int:
     sub = [toks[i] for i in idx]
     n = len(sub)
@@ -1924,12 +2003,12 @@ def _kind_of(tok: _Tok) -> str | None:
     return None
 
 
-def _first_word(toks: list[_Tok], idx: list[int]) -> str:
+def _first_word(toks: list[_Tok], idx: list[int]) -> str | None:
     for i in idx:
         if _is_word(toks[i]):
             return toks[i].low
 
-    return ""
+    return None
 
 
 def _has_verb(toks: list[_Tok], idx: list[int]) -> bool:
@@ -2034,89 +2113,6 @@ def _vague(toks: list[_Tok], idx: list[int]) -> bool:
         return True
 
     return bool(words[0] in _VAGUE_VERBS and all(w in _VAGUE_REST for w in words[1:]))
-
-
-_RUNON_VERBS = frozenset(
-    [
-        "open",
-        "choose",
-        "pick",
-        "select",
-        "play",
-        "read",
-        "add",
-        "submit",
-        "check",
-        "look",
-        "tell",
-        "make",
-        "print",
-        "flag",
-        "restore",
-        "bring",
-        "compare",
-        "export",
-        "delete",
-        "archive",
-        "approve",
-        "show",
-        "set",
-        "start",
-        "close",
-        "pause",
-        "hide",
-        "expand",
-        "collapse",
-        "pin",
-        "move",
-        "find",
-    ]
-)
-_NOT_RUNON_PREV = _FUNCTION | frozenset(
-    [
-        "me",
-        "you",
-        "i",
-        "we",
-        "us",
-        "him",
-        "her",
-        "them",
-        "to",
-        "please",
-        "and",
-        "then",
-        "also",
-        "next",
-        "so",
-        "actually",
-        "just",
-        "not",
-        "never",
-        "do",
-        "don't",
-        "can",
-        "could",
-        "would",
-        "will",
-        "let",
-        "lets",
-        "let's",
-        "want",
-        "like",
-        "dont",
-    ]
-)
-_STRONG_MID = [
-    ("scratch", "that"),
-    ("forget", "that"),
-    ("never", "mind"),
-    ("no", "wait"),
-    ("i", "mean"),
-    ("or", "rather"),
-    ("disregard", "that"),
-    ("ignore", "that"),
-]
 
 
 def _ambiguous(toks: list[_Tok], idx: list[int]) -> bool:

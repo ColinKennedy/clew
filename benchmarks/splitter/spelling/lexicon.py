@@ -23,6 +23,8 @@ from collections.abc import Callable
 from functools import lru_cache
 from pathlib import Path
 
+from clew.loader import load_library
+
 from .lang_en import ENGLISH, LanguagePack
 
 getAllInflections: Callable[[str, str], dict[str, tuple[str, ...]]] | None
@@ -40,90 +42,6 @@ except Exception:
 
 HAVE_LEXICON = getLemma is not None
 _WORD = re.compile(r"[A-Za-z]+")
-
-
-def _third_person(word: str) -> str:
-    """'chooses' -> 'choose' when no lexicon is available."""
-    if word.endswith("es") and word[:-2].endswith(("s", "x", "z", "ch", "sh")):
-        return word[:-2]
-
-    if word.endswith("s") and not word.endswith("ss"):
-        return word[:-1]
-
-    return word
-
-
-def _base(word: str) -> str:
-    if getLemma is not None:
-        got = getLemma(word, "VERB")
-
-        if got:
-            return got[0]
-
-    return _third_person(word)
-
-
-def library_roles(directory: Path | str) -> tuple[set[str], set[str]]:
-    """(action verbs, other words) used by the steps of the scenario library."""
-    from clew.loader import load_library
-
-    verbs: set[str] = set()
-    nouns: set[str] = set()
-
-    for scenario in load_library(directory).values():
-        for step in scenario.steps:
-            lead = re.split(r"[-_ ]", step.id)[
-                0
-            ].lower()  # step ids are written verb first: "check-review"
-
-            if lead.isalpha() and len(lead) > 2:
-                verbs.add(_base(lead))
-
-            for sentence in (step.action, step.look):
-                words = [
-                    w.lower()
-                    for w in _WORD.findall(re.sub(r"<[^>]*>|\"[^\"]*\"", " ", sentence or ""))
-                ]
-
-                if words and words[0] == "the" and len(words) > 2 and words[1] == "user":
-                    verbs.add(_base(words[2]))
-                    nouns.update(words[3:])
-                else:
-                    nouns.update(words)
-
-    return verbs, nouns - verbs
-
-
-def verb_gap(word: str, zipf: Callable[[str], float], lang: LanguagePack = ENGLISH) -> float | None:
-    """How much rarer the "-ing" form ("opening") is than the word; None if the word is not a
-    base-form English verb."""
-    if (
-        getAllLemmas is None
-        or getLemma is None
-        or getAllInflections is None
-        or len(word) < 3
-        or not word.isalpha()
-    ):
-        return None
-
-    if "VERB" not in getAllLemmas(word):
-        return None
-
-    got = getLemma(word, "VERB")
-
-    if not got or got[0] != word:
-        return None
-
-    inf = getAllInflections(word, "VERB")
-    forms = set(inf.get("VBG", ())) - {
-        word
-    }  # "-ing" is the form a noun rarely has ("fame" -> "faming")
-    best = max((zipf(f) for f in forms), default=0.0)
-
-    if best < lang.verb_form_zipf:
-        return None
-
-    return zipf(word) - best
 
 
 class VerbLexicon:
@@ -188,3 +106,85 @@ class VerbLexicon:
             return next_word in lang.determiners or next_word in lang.pronouns
 
         return next_is_id or next_word in lang.determiners or next_word in lang.pronouns
+
+
+def _third_person(word: str) -> str:
+    """'chooses' -> 'choose' when no lexicon is available."""
+    if word.endswith("es") and word[:-2].endswith(("s", "x", "z", "ch", "sh")):
+        return word[:-2]
+
+    if word.endswith("s") and not word.endswith("ss"):
+        return word[:-1]
+
+    return word
+
+
+def _base(word: str) -> str:
+    if getLemma is not None:
+        got = getLemma(word, "VERB")
+
+        if got:
+            return got[0]
+
+    return _third_person(word)
+
+
+def library_roles(directory: Path | str) -> tuple[set[str], set[str]]:
+    """(action verbs, other words) used by the steps of the scenario library."""
+    verbs: set[str] = set()
+    nouns: set[str] = set()
+
+    for scenario in load_library(directory).values():
+        for step in scenario.steps:
+            lead = re.split(r"[-_ ]", step.id)[
+                0
+            ].lower()  # step ids are written verb first: "check-review"
+
+            if lead.isalpha() and len(lead) > 2:
+                verbs.add(_base(lead))
+
+            for sentence in (step.action, step.look):
+                words = [
+                    w.lower()
+                    for w in _WORD.findall(re.sub(r"<[^>]*>|\"[^\"]*\"", " ", sentence or ""))
+                ]
+
+                if words and words[0] == "the" and len(words) > 2 and words[1] == "user":
+                    verbs.add(_base(words[2]))
+                    nouns.update(words[3:])
+                else:
+                    nouns.update(words)
+
+    return verbs, nouns - verbs
+
+
+def verb_gap(word: str, zipf: Callable[[str], float], lang: LanguagePack = ENGLISH) -> float | None:
+    """How much rarer the "-ing" form ("opening") is than the word; None if the word is not a
+    base-form English verb."""
+    if (
+        getAllLemmas is None
+        or getLemma is None
+        or getAllInflections is None
+        or len(word) < 3
+        or not word.isalpha()
+    ):
+        return None
+
+    if "VERB" not in getAllLemmas(word):
+        return None
+
+    got = getLemma(word, "VERB")
+
+    if not got or got[0] != word:
+        return None
+
+    inf = getAllInflections(word, "VERB")
+    forms = set(inf.get("VBG", ())) - {
+        word
+    }  # "-ing" is the form a noun rarely has ("fame" -> "faming")
+    best = max((zipf(f) for f in forms), default=0.0)
+
+    if best < lang.verb_form_zipf:
+        return None
+
+    return zipf(word) - best

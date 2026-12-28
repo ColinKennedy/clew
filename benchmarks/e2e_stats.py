@@ -14,12 +14,6 @@ from pathlib import Path
 from typing import NotRequired, TypedDict, cast
 
 
-def _p95(xs: list[float]) -> float:
-    s = sorted(xs)
-
-    return s[min(len(s) - 1, round(0.95 * (len(s) - 1) + 0.4999))]
-
-
 class Phases(TypedDict, total=False):
     plan_total_ms: float
 
@@ -47,6 +41,12 @@ class StatsRow(TypedDict):
     max: float
     plan_median: float
     ok: int
+
+
+def _p95(xs: list[float]) -> float:
+    s = sorted(xs)
+
+    return s[min(len(s) - 1, round(0.95 * (len(s) - 1) + 0.4999))]
 
 
 def _row(label: str, runs: list[Run]) -> StatsRow:

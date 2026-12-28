@@ -151,7 +151,7 @@ class OverlayController:
     def set_autoplay(self, on: bool, speed: float | None = None) -> None:
         cmd: AutoplayCommand = {"op": "autoplay", "on": on}
 
-        if speed is not None:
+        if speed is not None:  # colint: ignore[API-006] - zero differs from None
             cmd["speed"] = speed
 
         self.player.command(cmd)

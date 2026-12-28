@@ -67,6 +67,124 @@ StepKey = tuple[str, str]
 """(scenario key, step id)."""
 
 
+# --------------------------------------------------------------------------- library facts
+
+
+@dataclass
+class Library:
+    """Precomputed lookups over a scenario library, built once per planner."""
+
+    scenarios: Mapping[str, Scenario]
+    steps: dict[StepKey, Step] = field(default_factory=dict)
+    position: dict[StepKey, int] = field(default_factory=dict)
+    targets: dict[StepKey, Screen] = field(default_factory=dict)
+    producers: dict[str, list[StepKey]] = field(default_factory=dict)
+    content_widgets: dict[tuple[str, str], frozenset[str]] = field(default_factory=dict)
+    preferred_widgets: frozenset[str] = frozenset()
+    """Widgets that a preferred layout changes. Pinning one brings back the step's own layout."""
+    without_preferred: Callable[[frozenset[str]], Mapping[str, Scenario]] | None = None
+    """The same scenarios without the preferred layouts that change these pinned widgets."""
+    step_layouts: dict[StepKey, StepLayout] = field(default_factory=dict, compare=False)
+    """The screens the user prefers. They change how a step looks when it runs, never the plan."""
+    outdated_layouts: frozenset[str] = frozenset()
+    """``scenario/step`` of the steps that changed after their layout was saved."""
+    _pinned: dict[frozenset[str], Library] = field(
+        default_factory=dict, init=False, repr=False, compare=False
+    )
+    _templates: RunTemplates = field(
+        default_factory=RunTemplates, init=False, repr=False, compare=False
+    )
+
+    def __post_init__(self) -> None:
+        producers: dict[str, list[StepKey]] = defaultdict(list)
+        content: dict[tuple[str, str], set[str]] = defaultdict(set)
+
+        for key in sorted(self.scenarios):
+            scenario = self.scenarios[key]
+            can_fill = scenario.visibility.allows(Feature.FILL)
+            screens = scenario.screens()
+
+            for i, step in enumerate(scenario.steps):
+                sk = (key, step.id)
+                self.steps[sk] = step
+                self.position[sk] = i
+                self.targets[sk] = screens[i + 1]
+
+                for fact in step.results_in:
+                    if can_fill:
+                        producers[fact.name].append(sk)
+
+                    if step.action_target is not None:
+                        for arg, _ in fact.args:
+                            content[(fact.name, arg)].add(step.action_target.widget)
+
+        self.producers = dict(producers)
+        self.content_widgets = {k: frozenset(v) for k, v in content.items()}
+
+    def under(self, pins: Iterable[Pin]) -> Library:
+        """The library to use while ``pins`` hold."""
+        pinned = self.preferred_widgets & {pin.target.widget for pin in pins}
+
+        if not pinned or self.without_preferred is None:
+            return self
+
+        if pinned not in self._pinned:
+            self._pinned[pinned] = Library(self.without_preferred(pinned))
+
+        return self._pinned[pinned]
+
+    def layouts_at(
+        self, steps: Sequence[PlannedStep], index: int
+    ) -> dict[str, tuple[int, WidgetChange]]:
+        """Saved changes that hold at ``steps[index]``: widget -> (index they start at, change).
+
+        A change holds from its own step until a later step changes that widget or needs it open.
+        """
+        held: dict[str, tuple[int, WidgetChange]] = {}
+
+        if not self.step_layouts:
+            return held
+
+        for i, planned in enumerate(steps[: index + 1]):
+            if planned.step is None:
+                continue
+
+            for change in planned.step.changes:
+                held.pop(change.widget, None)
+
+            scenario, _, step_id = planned.ref.rpartition("/")
+
+            if saved := self.step_layouts.get((scenario, step_id)):
+                held.update({change.widget: (i, change) for change in saved.changes})
+
+            for target in (planned.step.action_target, planned.step.explanation_target):
+                if target and target.widget in held and held[target.widget][1].kind in (
+                    WidgetChangeKind.HIDE, WidgetChangeKind.COLLAPSE,
+                ):
+                    del held[target.widget]
+
+        return held
+
+    def template(self, scenario: str, step_ids: tuple[str, ...]) -> tuple[Step, ...]:
+        """Return the shared template for these ordered step occurrences."""
+        run = tuple(self.steps[scenario, step_id] for step_id in step_ids)
+
+        return self._templates.template(run)
+
+    def followed(self, previous: StepKey | None, step: StepKey) -> float:
+        """1.0 if ``step`` directly follows ``previous`` in a scenario, 0.5 if it comes later
+        in the same scenario, else 0."""
+        if not previous or previous[0] != step[0]:
+            return 0.0
+
+        gap = self.position[step] - self.position[previous]
+
+        if gap == 1:
+            return 1.0
+
+        return 0.5 if gap > 1 else 0.0
+
+
 def is_slot(value: str) -> bool:
     return len(value) > 2 and value.startswith("<") and value.endswith(">")
 
@@ -197,124 +315,6 @@ def pin_violations(
     return reasons
 
 
-# --------------------------------------------------------------------------- library facts
-
-
-@dataclass
-class Library:
-    """Precomputed lookups over a scenario library, built once per planner."""
-
-    scenarios: Mapping[str, Scenario]
-    steps: dict[StepKey, Step] = field(default_factory=dict)
-    position: dict[StepKey, int] = field(default_factory=dict)
-    targets: dict[StepKey, Screen] = field(default_factory=dict)
-    producers: dict[str, list[StepKey]] = field(default_factory=dict)
-    content_widgets: dict[tuple[str, str], frozenset[str]] = field(default_factory=dict)
-    preferred_widgets: frozenset[str] = frozenset()
-    """Widgets that a preferred layout changes. Pinning one brings back the step's own layout."""
-    without_preferred: Callable[[frozenset[str]], Mapping[str, Scenario]] | None = None
-    """The same scenarios without the preferred layouts that change these pinned widgets."""
-    step_layouts: dict[StepKey, StepLayout] = field(default_factory=dict, compare=False)
-    """The screens the user prefers. They change how a step looks when it runs, never the plan."""
-    outdated_layouts: frozenset[str] = frozenset()
-    """``scenario/step`` of the steps that changed after their layout was saved."""
-    _pinned: dict[frozenset[str], Library] = field(
-        default_factory=dict, init=False, repr=False, compare=False
-    )
-    _templates: RunTemplates = field(
-        default_factory=RunTemplates, init=False, repr=False, compare=False
-    )
-
-    def __post_init__(self) -> None:
-        producers: dict[str, list[StepKey]] = defaultdict(list)
-        content: dict[tuple[str, str], set[str]] = defaultdict(set)
-
-        for key in sorted(self.scenarios):
-            scenario = self.scenarios[key]
-            can_fill = scenario.visibility.allows(Feature.FILL)
-            screens = scenario.screens()
-
-            for i, step in enumerate(scenario.steps):
-                sk = (key, step.id)
-                self.steps[sk] = step
-                self.position[sk] = i
-                self.targets[sk] = screens[i + 1]
-
-                for fact in step.results_in:
-                    if can_fill:
-                        producers[fact.name].append(sk)
-
-                    if step.action_target is not None:
-                        for arg, _ in fact.args:
-                            content[(fact.name, arg)].add(step.action_target.widget)
-
-        self.producers = dict(producers)
-        self.content_widgets = {k: frozenset(v) for k, v in content.items()}
-
-    def under(self, pins: Iterable[Pin]) -> Library:
-        """The library to use while ``pins`` hold."""
-        pinned = self.preferred_widgets & {pin.target.widget for pin in pins}
-
-        if not pinned or self.without_preferred is None:
-            return self
-
-        if pinned not in self._pinned:
-            self._pinned[pinned] = Library(self.without_preferred(pinned))
-
-        return self._pinned[pinned]
-
-    def layouts_at(
-        self, steps: Sequence[PlannedStep], index: int
-    ) -> dict[str, tuple[int, WidgetChange]]:
-        """Saved changes that hold at ``steps[index]``: widget -> (index they start at, change).
-
-        A change holds from its own step until a later step changes that widget or needs it open.
-        """
-        held: dict[str, tuple[int, WidgetChange]] = {}
-
-        if not self.step_layouts:
-            return held
-
-        for i, planned in enumerate(steps[: index + 1]):
-            if planned.step is None:
-                continue
-
-            for change in planned.step.changes:
-                held.pop(change.widget, None)
-
-            scenario, _, step_id = planned.ref.rpartition("/")
-
-            if saved := self.step_layouts.get((scenario, step_id)):
-                held.update({change.widget: (i, change) for change in saved.changes})
-
-            for target in (planned.step.action_target, planned.step.explanation_target):
-                if target and target.widget in held and held[target.widget][1].kind in (
-                    WidgetChangeKind.HIDE, WidgetChangeKind.COLLAPSE,
-                ):
-                    del held[target.widget]
-
-        return held
-
-    def template(self, scenario: str, step_ids: tuple[str, ...]) -> tuple[Step, ...]:
-        """Return the shared template for these ordered step occurrences."""
-        run = tuple(self.steps[scenario, step_id] for step_id in step_ids)
-
-        return self._templates.template(run)
-
-    def followed(self, previous: StepKey | None, step: StepKey) -> float:
-        """1.0 if ``step`` directly follows ``previous`` in a scenario, 0.5 if it comes later
-        in the same scenario, else 0."""
-        if previous is None or previous[0] != step[0]:
-            return 0.0
-
-        gap = self.position[step] - self.position[previous]
-
-        if gap == 1:
-            return 1.0
-
-        return 0.5 if gap > 1 else 0.0
-
-
 def curated_fill(
     lib: Library,
     missing: frozenset[Fact],
@@ -385,10 +385,10 @@ def curated_fill(
 
             cost = 100 * len(sub) + len(changes)
 
-            if best is None or (cost, key) < (best[0], best[1]):
+            if not best or (cost, key) < (best[0], best[1]):
                 best = (cost, key, sub)
 
-        if best is None:
+        if not best:
             return None
 
         for key in (*best[2], best[1]):

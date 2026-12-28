@@ -54,6 +54,7 @@ from ._core import (
     _strip_slots,
     _strong_verb,
     content_words,
+    osa,
     parse_intent,
     stem,
     typo_close,
@@ -61,6 +62,26 @@ from ._core import (
 )
 from ._params import FLEX
 from .ngram import NGram
+
+# ------------------------------------------------------------------------------ the two gates
+
+_is_modifier = lru_cache(maxsize=None)(_is_modifier_word)
+
+
+class Flex(NGram):
+    name = "flex"
+    DEFAULTS: ClassVar[dict[str, object]] = dict(FLEX)
+
+    def pick(self, intent: str) -> Pick:
+        out = run_flex(self.core, intent, self._cands(intent), self.p)
+        out.ms = self.core.feat(intent).ms
+
+        return out
+
+
+# Stays here because it needs Flex at import.
+Matcher_ = Flex  # colint: ignore[STY-004]
+
 
 # ------------------------------------------------------------------------------ step facts
 
@@ -103,8 +124,6 @@ def shape(token: str) -> str:
 
 
 def _shapes_agree(a: str, b: str) -> bool:
-    from ._core import osa
-
     return a == b or (min(len(a), len(b)) >= 3 and osa(a, b) <= 1)
 
 
@@ -173,11 +192,6 @@ def with_id_candidates(
     ]
 
     return out
-
-
-# ------------------------------------------------------------------------------ the two gates
-
-_is_modifier = lru_cache(maxsize=None)(_is_modifier_word)
 
 
 def object_fit(
@@ -309,17 +323,3 @@ def run_flex(core: Core, intent: str, cands: list[tuple[StepInfo, float]], p: Pa
         return Pick(best[1][1], "ask: verb not close, object fits", ask=True)
 
     return Pick(None, why)
-
-
-class Flex(NGram):
-    name = "flex"
-    DEFAULTS: ClassVar[dict[str, object]] = dict(FLEX)
-
-    def pick(self, intent: str) -> Pick:
-        out = run_flex(self.core, intent, self._cands(intent), self.p)
-        out.ms = self.core.feat(intent).ms
-
-        return out
-
-
-Matcher_ = Flex

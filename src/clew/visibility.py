@@ -27,11 +27,8 @@ class Feature(enum.StrEnum):
     AGENT = "agent"
 
 
-_BUILT_INS = frozenset(Feature)
-
-
-def _known_feature(name: str) -> bool:
-    return name in _BUILT_INS or bool(re.fullmatch(r"x-[a-z0-9][a-z0-9-]*", name))
+# Stays here because it needs Feature at import.
+_BUILT_INS = frozenset(Feature)  # colint: ignore[STY-004]
 
 
 @dataclass(frozen=True)
@@ -53,6 +50,10 @@ class Visibility:
             return None
 
         return f"@{'only' if self.only else 'hide'}:{','.join(sorted(self.features))}"
+
+
+def _known_feature(name: str) -> bool:
+    return name in _BUILT_INS or bool(re.fullmatch(r"x-[a-z0-9][a-z0-9-]*", name))
 
 
 def parse_visibility_tag(tag: str, *, example: bool = False) -> Visibility:

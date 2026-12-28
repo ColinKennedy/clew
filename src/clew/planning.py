@@ -49,6 +49,7 @@ from clew.binding import bind_step, slots_of
 from clew.config import EXPERIMENTAL_CATEGORIES, Matching, RankingConfig, RankingConfigData
 from clew.handoff import outside
 from clew.index import Embedder, ExampleVectors, SearchIndex
+from clew.libraries import load_libraries
 from clew.model import (
     WILDCARD,
     Fact,
@@ -136,6 +137,17 @@ TRACE_VERSION = 1
 _PRIORITY_BONUS = 0.005
 """Added for the highest priority in the library. It settles near ties and no more: 0.01 already
 moved a request to the wrong scenario. It is fixed here since users can edit the ranking config."""
+
+_HANDOFF_REASONS = {
+    "unverified_request": "ClewKit could not match the complete wording to one safe plan.",
+    "unverified_target": "The app could not confirm the exact record or restriction.",
+    "unverified_route": "ClewKit could not verify all the steps against the current screen.",
+    "blocked_by_pin": "A step would change a pinned control. Respect the pin.",
+    "no_match": "No complete guided plan was found.",
+}
+
+_JudgeKey = tuple[int, tuple[tuple[str, int], ...]]
+_Template = tuple[int, tuple[Step, ...]]
 
 
 class StepKind(enum.StrEnum):
@@ -335,15 +347,6 @@ class RevisionNeedsGuidance(ValueError):
     """The host needs to clarify the replacement intents before a revision can be proposed."""
 
 
-_HANDOFF_REASONS = {
-    "unverified_request": "ClewKit could not match the complete wording to one safe plan.",
-    "unverified_target": "The app could not confirm the exact record or restriction.",
-    "unverified_route": "ClewKit could not verify all the steps against the current screen.",
-    "blocked_by_pin": "A step would change a pinned control. Respect the pin.",
-    "no_match": "No complete guided plan was found.",
-}
-
-
 @dataclass(frozen=True)
 class PinBlock:
     """The actual lock that stopped a specific action or layout change."""
@@ -354,22 +357,6 @@ class PinBlock:
 
     def evidence(self) -> dict[str, object]:
         return {"pin": self.pin.to_json(), "target": target_details(self.target), "ref": self.ref}
-
-
-def _blocking_pin(
-    ref: str, step: Step, changes: Sequence[WidgetChange], pins: Iterable[Pin],
-    lib: Library, cfg: RankingConfig,
-) -> PinBlock | None:
-    """Keep provenance at the failed check, before trace reasons are flattened to text."""
-    for pin in sorted(pins, key=lambda p: (str(p.target), p.scope.value)):
-        if pin_violations(step, changes, (pin,), lib.content_widgets, cfg.pin_content_facts):
-            for target in (step.action_target, step.explanation_target):
-                if target and target.widget == pin.target.widget:
-                    return PinBlock(pin, target, ref)
-
-            return PinBlock(pin, pin.target, ref)
-
-    return None
 
 
 @dataclass(frozen=True)
@@ -567,44 +554,6 @@ class _ExtraScores:
         return values
 
 
-def _selections(facts: frozenset[Fact]) -> dict[str, str]:
-    return {
-        key: value
-        for fact in sorted(facts, key=str) if fact.name == "selected"
-        for key, value in fact.args if value != WILDCARD and not is_slot(value)
-    }
-
-
-def _preferences(values: Sequence[str] | None) -> tuple[str, ...]:
-    if values is not None and (
-        not isinstance(values, Sequence) or isinstance(values, str)
-        or any(not isinstance(surface, str) or not surface.strip() for surface in values)
-    ):
-        raise ValueError("ui_preferences must be a list of non-empty surface names")
-
-    result = tuple(values or ())
-
-    if len(set(result)) != len(result):
-        raise ValueError("ui_preferences must not repeat surface names")
-
-    return result
-
-
-def _surface_scores(preferences: tuple[str, ...]) -> dict[str, float]:
-    return {
-        surface: (len(preferences) - i) / len(preferences)
-        for i, surface in enumerate(preferences)
-    }
-
-
-def _step_preference(
-    step: Step, surfaces: Mapping[str, str], scores: Mapping[str, float]
-) -> float:
-    targets = [t for t in (step.action_target, step.explanation_target) if t is not None]
-
-    return sum(scores.get(surfaces.get(t.widget, ""), 0.0) for t in targets) / max(len(targets), 1)
-
-
 @dataclass
 class _Evaluation:
     spec: _Spec
@@ -628,20 +577,6 @@ class _Evaluation:
     adjust: dict[str, float] = field(default_factory=dict)
     judge_rank: int | None = None
     fused: float = 0.0
-
-
-def _without_preferred(
-    sources: tuple[Mapping[str, Scenario], frozenset[str], Mapping[str, int]],
-    pinned: frozenset[str],
-) -> Mapping[str, Scenario]:
-    return apply_priorities(*sources, pinned=pinned).scenarios
-
-
-def _has_lines(step: Step, request: str) -> bool:
-    """The step has example lines in the request's language, so only one of them may run it."""
-    return bool(step.phrases) or (
-        is_korean(request) and any(language == "ko" for language, _ in step.examples)
-    )
 
 
 class Planner:
@@ -778,8 +713,6 @@ class Planner:
         ``user_folder`` holds the user's own scenarios and may be missing. They win over shipped
         copies unless ``priorities`` gives the shipped one more than ``clew.USER_PRIORITY``.
         """
-        from clew.libraries import load_libraries
-
         config = config if config is not None else RankingConfig()
         libraries = load_libraries(
             *paths,
@@ -875,7 +808,8 @@ class Planner:
 
     def _ask_batch(self, batch: JudgeBatch) -> tuple[int, ...] | None:
         """Validate all answers before using even one. There is no retry or partial approval."""
-        assert self.batch_judge is not None and batch.questions
+        if not (self.batch_judge is not None and batch.questions):
+            raise RuntimeError("Batch judging needs a batch judge and at least one question.")
 
         try:
             with outside(
@@ -1385,7 +1319,8 @@ class Planner:
 
             return replace(result, ui_preferences=preferences, matching=matching)
 
-        if use_meaning and query_vectors is None:
+        # Kept explicit: array truthiness is ambiguous or content-based
+        if use_meaning and query_vectors is None:  # colint: ignore[API-006]
             if self.index.embeddings is None:
                 use_meaning, meaning_note = False, "index has no embeddings"
             else:
@@ -1396,7 +1331,8 @@ class Planner:
 
                 timing["query_embedding_ms"] = (time.perf_counter() - t0) * 1000
 
-                if query_vectors is None:
+                # Kept explicit: array truthiness is ambiguous or content-based
+                if query_vectors is None:  # colint: ignore[API-006]
                     use_meaning, meaning_note = False, "embedding model unavailable"
         elif use_meaning and self.index.embeddings is None:
             use_meaning, meaning_note = False, "index has no embeddings"
@@ -1516,7 +1452,10 @@ class Planner:
 
         retargeted = False
 
-        if not fresh and matching == "classic" and ui_preferences is None:
+        # Kept explicit: empty is not None
+        if (
+            not fresh and matching == "classic" and ui_preferences is None  # colint: ignore[API-006]  # noqa: E501
+        ):
             correction = revised_intents
 
             if correction is None:
@@ -1565,7 +1504,9 @@ class Planner:
 
         if (
             plan.requires_review and bad and matching == "classic" and not fresh
-            and not note.strip() and revised_intents is None and not preferences_changed
+            # Kept explicit: empty is not None
+            and not note.strip() and revised_intents is None  # colint: ignore[API-006]
+            and not preferences_changed
         ):
             # A tick rejects one proposed step. Splitting the original text
             # again can merge its intents and lose an accepted prerequisite.
@@ -1576,7 +1517,7 @@ class Planner:
 
         intents = plan.intents
 
-        if revised_intents is not None:
+        if revised_intents is not None:  # colint: ignore[API-006] - empty is not None
             if isinstance(revised_intents, str) or any(
                 not isinstance(text, str) or not text.strip() for text in revised_intents
             ):
@@ -1621,8 +1562,8 @@ class Planner:
         if (
             require_guidance
             and note.strip()
-            and revised_intents is None
-            and ui_preferences is None
+            and revised_intents is None  # colint: ignore[API-006] - empty is not None
+            and ui_preferences is None  # colint: ignore[API-006] - empty is not None
             and intents == plan.intents
             and (matching == "classic" or not bad)
         ):
@@ -1639,7 +1580,7 @@ class Planner:
             self._phrases is not None and (phrase_plan or retry_gap)
             and (not preferences_changed or matching != "classic")
         ):
-            if retry_gap and revised_intents is None:
+            if retry_gap and revised_intents is None:  # colint: ignore[API-006] - empty is not None
                 intents = split_clauses(plan.request)
 
             result = self._revise_phrases(
@@ -2057,7 +1998,10 @@ class Planner:
 
         if allow_partial and plan.steps[0].role == StepRole.FILL:
             parent, child, *rest = plan.steps
-            assert parent.pending and child.pending
+
+            if not (parent.pending and child.pending):
+                raise RuntimeError("A fill and the step after it must both be pending.")
+
             name = child.pending.choice or next(iter(supplied), None)
             owner = next((k for k, v in guard.items() if v is None), None)
 
@@ -2074,7 +2018,10 @@ class Planner:
 
         for i, step in enumerate(plan.steps):
             match = step.pending
-            assert match is not None
+
+            if match is None:
+                raise RuntimeError("A plan step has no pending match.")
+
             # Only the reviewed selections have placeholders. Preserve the original
             # phrase for the host, even when the user's expression was abbreviated.
             captures = {
@@ -2334,7 +2281,7 @@ class _PhraseRoute:
     ) -> bool:
         checked: PhraseResolution | None = PhraseResolution()
 
-        if resolve is not None:
+        if resolve:
             # A bare number could already be a distinct record. A host
             # accepting both spellings must ask for an explicit selection.
             if isinstance(match, ShortSelection):
@@ -2350,7 +2297,7 @@ class _PhraseRoute:
                 annotate(clew_resolved=checked is not None)
 
         if (
-            checked is None or checked.display_choices or checked.qualifier != match.qualifier
+            not checked or checked.display_choices or checked.qualifier != match.qualifier
             or any(checked.bindings.get(k) != v for k, v in match.values.items())
         ):
             return self._refuse_target(match, checked)
@@ -2426,7 +2373,9 @@ class _PhraseRoute:
         needed: set[Fact] = set()
 
         for planned in reversed(self.steps[start:]):
-            assert planned.step is not None
+            if planned.step is None:
+                raise RuntimeError("A matched route entry has no step.")
+
             step = planned.step
 
             if planned.role == StepRole.FILL and not any(
@@ -2533,7 +2482,12 @@ class _PhraseRoute:
             # Never leave the generic relative key on a scoped selection.
             # Match the actual row in both the action and the observed result.
             kind = selection_kind(step.results_in)
-            assert kind and step.action_target
+
+            if not (kind and step.action_target):
+                raise RuntimeError(
+                    "A scoped selection needs a selection kind and an action target."
+                )
+
             element, _ = step.action_target.element_address
             target = replace(step.action_target, element=f"{element}[{checked.selections[kind]}]")
             step = replace(
@@ -2656,10 +2610,6 @@ class _PhraseRoute:
         return True
 
 
-_JudgeKey = tuple[int, tuple[tuple[str, int], ...]]
-_Template = tuple[int, tuple[Step, ...]]
-
-
 class _Run:
     """One planning run: precomputed retrieval for the intents, then the beam search."""
 
@@ -2772,7 +2722,8 @@ class _Run:
         sem: npt.NDArray[np.float32] | None = None
         sem_norm: npt.NDArray[np.float32] | None = None
 
-        if query_vectors is not None:
+        # Kept explicit: array truthiness is ambiguous or content-based
+        if query_vectors is not None:  # colint: ignore[API-006]
             sem = index.meaning_scores(query_vectors)
             sem_norm = np.clip((sem - cfg.meaning_floor) / (1 - cfg.meaning_floor), 0.0, 1.0)
             accepted |= sem >= cfg.min_meaning
@@ -2956,7 +2907,9 @@ class _Run:
         )
 
     def _trace_retrieval(self, i: int) -> None:
-        assert self.trace is not None
+        if self.trace is None:
+            raise RuntimeError("Tracing retrieval needs a trace to write to.")
+
         order = np.argsort(-self.strength[i], kind="stable")[:12]
         self.trace["retrieval"].append(
             {
@@ -3318,7 +3271,9 @@ class _Run:
 
             return
 
-        assert self.p.judge is not None
+        if self.p.judge is None:
+            raise RuntimeError("Breaking a tie needs a judge.")
+
         occurrences = list(choices.values())
         group = [copies[0] for copies in occurrences]
         key = (position, tuple((e.spec.doc, e.spec.span) for e in group))
@@ -3650,7 +3605,10 @@ class _Run:
         members = lock.retained
         matched = {i: position for i, step in enumerate(members) if step.role is StepRole.MATCH}
         anchor = members[next(iter(matched))]
-        assert anchor.scenario is not None and anchor.step is not None
+
+        if not (anchor.scenario is not None and anchor.step is not None):
+            raise RuntimeError("The retained step has no scenario or step ID.")
+
         step_ids = tuple(step.step.id for step in members if step.step is not None)
 
         if any((anchor.scenario, step_id) not in self.p._step_doc for step_id in step_ids):
@@ -3723,7 +3681,9 @@ class _Run:
                         )
                     )
                 else:
-                    assert item.step is not None and seg.spec is not None
+                    if not (item.step is not None and seg.spec is not None):
+                        raise RuntimeError("A guided segment has no step or spec.")
+
                     covered = tuple(range(seg.start, seg.start + seg.span))
                     step = self._bind_authored(self.lib.steps[item.step], item.intent)
                     steps.append(
@@ -3752,7 +3712,9 @@ class _Run:
         )
 
     def _trace_expansion(self, beam: _Beam, position: int, evaluations: list[_Evaluation]) -> None:
-        assert self.trace is not None
+        if self.trace is None:
+            raise RuntimeError("Tracing an expansion needs a trace to write to.")
+
         rows: list[TraceCandidate] = []
         groups: dict[tuple[int, tuple[Step, ...]], int] = {}
 
@@ -3827,6 +3789,74 @@ class _Run:
                 "candidates": rows,
             }
         )
+
+
+def _blocking_pin(
+    ref: str, step: Step, changes: Sequence[WidgetChange], pins: Iterable[Pin],
+    lib: Library, cfg: RankingConfig,
+) -> PinBlock | None:
+    """Keep provenance at the failed check, before trace reasons are flattened to text."""
+    for pin in sorted(pins, key=lambda p: (str(p.target), p.scope.value)):
+        if pin_violations(step, changes, (pin,), lib.content_widgets, cfg.pin_content_facts):
+            for target in (step.action_target, step.explanation_target):
+                if target and target.widget == pin.target.widget:
+                    return PinBlock(pin, target, ref)
+
+            return PinBlock(pin, pin.target, ref)
+
+    return None
+
+
+def _selections(facts: frozenset[Fact]) -> dict[str, str]:
+    return {
+        key: value
+        for fact in sorted(facts, key=str) if fact.name == "selected"
+        for key, value in fact.args if value != WILDCARD and not is_slot(value)
+    }
+
+
+def _preferences(values: Sequence[str] | None) -> tuple[str, ...]:
+    if values is not None and (  # colint: ignore[API-006] - empty is not None
+        not isinstance(values, Sequence) or isinstance(values, str)
+        or any(not isinstance(surface, str) or not surface.strip() for surface in values)
+    ):
+        raise ValueError("ui_preferences must be a list of non-empty surface names")
+
+    result = tuple(values or ())
+
+    if len(set(result)) != len(result):
+        raise ValueError("ui_preferences must not repeat surface names")
+
+    return result
+
+
+def _surface_scores(preferences: tuple[str, ...]) -> dict[str, float]:
+    return {
+        surface: (len(preferences) - i) / len(preferences)
+        for i, surface in enumerate(preferences)
+    }
+
+
+def _step_preference(
+    step: Step, surfaces: Mapping[str, str], scores: Mapping[str, float]
+) -> float:
+    targets = [t for t in (step.action_target, step.explanation_target) if t is not None]
+
+    return sum(scores.get(surfaces.get(t.widget, ""), 0.0) for t in targets) / max(len(targets), 1)
+
+
+def _without_preferred(
+    sources: tuple[Mapping[str, Scenario], frozenset[str], Mapping[str, int]],
+    pinned: frozenset[str],
+) -> Mapping[str, Scenario]:
+    return apply_priorities(*sources, pinned=pinned).scenarios
+
+
+def _has_lines(step: Step, request: str) -> bool:
+    """The step has example lines in the request's language, so only one of them may run it."""
+    return bool(step.phrases) or (
+        is_korean(request) and any(language == "ko" for language, _ in step.examples)
+    )
 
 
 def banned_keys(rejections: Iterable[Rejection], intent: str) -> frozenset[StepKey]:

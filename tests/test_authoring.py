@@ -8,8 +8,9 @@ from pathlib import Path
 import pytest
 
 from checks import records
-from clew import Recorder
+from clew import ObservedState, Recorder
 from clew.authoring import AuthoringTools, ToolFailure, folder_sink
+from clew.lint import Catalog
 from clew.loader import load_scenario
 
 START = {"visible": ["project_picker", "chat"], "facts": ["logged_in()"]}
@@ -37,7 +38,7 @@ def test_record_draft_edit_preview_save(tmp_path: Path) -> None:
     """Carry recorded edits through preview into the saved scenario."""
     tools = _tools(tmp_path)
     _record_two(tools)
-    assert len(records(tools.list_records()["records"])) == 2
+    assert 2 == len(records(tools.list_records()["records"]))
     drafted = tools.draft_scenario("Open a shot")
     draft_id = str(drafted["draft_id"])
     edited = tools.edit_step(draft_id, "shot-list-row-sh0040", {"action": "the user opens a shot"})
@@ -45,7 +46,7 @@ def test_record_draft_edit_preview_save(tmp_path: Path) -> None:
     assert not (tmp_path / "mine").exists()  # nothing written before save
     saved = tools.save_scenario(draft_id)
     assert saved["saved"] is True
-    assert load_scenario(Path(str(saved["location"]))).name == "Open a shot"
+    assert "Open a shot" == load_scenario(Path(str(saved["location"]))).name
 
 
 def test_host_and_chatbot_reports_share_one_recorder(tmp_path: Path) -> None:
@@ -56,8 +57,8 @@ def test_host_and_chatbot_reports_share_one_recorder(tmp_path: Path) -> None:
     tools.record_action("project_picker/item[ORBIT]", state=AFTER_1, source="host")
     tools.record_action("project_picker/item[ORBIT]", state=AFTER_1, source="chatbot")
     rows = records(tools.list_records()["records"])
-    assert [r["source"] for r in rows] == ["host", "chatbot"]
-    assert len(recorder.draft().steps) == 1
+    assert ["host", "chatbot"] == [r["source"] for r in rows]
+    assert 1 == len(recorder.draft().steps)
 
 
 def test_failures_say_what_to_do(tmp_path: Path) -> None:
@@ -98,14 +99,14 @@ def test_definitions_cover_every_tool_and_dispatch(tmp_path: Path) -> None:
     """Keep published authoring tools aligned with their handlers."""
     tools = _tools(tmp_path)
     names = [d.name for d in tools.definitions()]
-    assert names == [
+    assert [
         "start_recording", "record_action", "describe_ui", "list_records", "draft_scenario",
         "edit_step",
         "drop_step", "generalize", "rename_draft", "preview_scenario", "save_scenario",
-    ]  # fmt: skip
+    ] == names  # fmt: skip
 
     for definition in tools.definitions():
-        assert definition.schema["type"] == "object"
+        assert "object" == definition.schema["type"]
         assert definition.description
 
         if definition.name in {"draft_scenario", "preview_scenario", "save_scenario"}:
@@ -130,6 +131,7 @@ def test_folder_sink_never_replaces(tmp_path: Path) -> None:
 def test_mcp_server_serves_the_same_tools(tmp_path: Path) -> None:
     """Expose the same authoring operations to MCP clients."""
     pytest.importorskip("mcp")
+    # NOTE: needs the optional `mcp` extra, so only the code that uses it imports it.
     from clew.mcp_server import build_server
 
     tools = _tools(tmp_path)
@@ -154,16 +156,14 @@ def test_mcp_server_serves_the_same_tools(tmp_path: Path) -> None:
     listed, result = asyncio.run(run())
     assert listed == {d.name for d in tools.definitions()}
     assert "project_picker" in str(result)
-    assert len(tools.recorder.records()) == 1
+    assert 1 == len(tools.recorder.records())
 
 
 def test_describe_ui_asks_the_host(tmp_path: Path) -> None:
     """Get the current UI description from the host."""
-    from clew import ObservedState
-
     seen = ObservedState(visible=frozenset({"chat", "shot_list"}))
     tools = AuthoringTools(observe=lambda: seen)
-    assert tools.describe_ui()["visible"] == ["chat", "shot_list"]
+    assert ["chat", "shot_list"] == tools.describe_ui()["visible"]
 
     with pytest.raises(ToolFailure, match="did not provide a way"):
         AuthoringTools().describe_ui()
@@ -171,8 +171,6 @@ def test_describe_ui_asks_the_host(tmp_path: Path) -> None:
 
 def test_a_catalog_rejects_widgets_the_app_does_not_have(tmp_path: Path) -> None:
     """Reject targets absent from the host widget catalog."""
-    from clew.lint import Catalog
-
     catalog = Catalog.from_data({"widgets": {"project_picker": {"elements": ["item"]}, "chat": {}}})
     tools = AuthoringTools(sink=folder_sink(tmp_path), catalog=catalog)
     _record_two(tools)  # shot_list is not in this catalog

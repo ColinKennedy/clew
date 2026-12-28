@@ -62,7 +62,7 @@ def test_inventory() -> None:
     assert len(UNCERTAIN) == len({text for _, _, text in UNCERTAIN}) == 56
     assert all(len(row["rambling"].split()) >= 30 for row in PAIRS)
     assert all(len(row["verbose"].split()) >= 50 for row in PAIRS)
-    assert len(PARAGRAPHS) == 8
+    assert 8 == len(PARAGRAPHS)
     assert all(len(t.split()) >= 120 and "\n\n" in t for t in PARAGRAPHS.values())
     assert len(SEQUENCES) == len({row["case"] for row in SEQUENCES}) == 16
     assert all(row["case"] in AUTOMATIC for row in SEQUENCES)
@@ -80,7 +80,7 @@ def assert_handoff(
     assert not result["auto_started"] and not result["covered"]
     assert not result["cancelled"] and not result["batch_called"]
     assert result["request"] == text and result["uncovered_intents"] == [text]
-    assert [s["ref"] for s in records(result["steps"])] == ["GAP"]
+    assert ["GAP"] == [s["ref"] for s in records(result["steps"])]
     (gap,) = records(result["gaps"])
     assert gap["needs_agent"] and not gap["awaiting_reply"]
     assert not result["bindings"] and not result["unbound"] and not result["example_defaults"]
@@ -110,7 +110,7 @@ def test_no_prefix_runs_before_host_interpretation(
     """Wait for host interpretation before executing any recognized prefix."""
     tools, driver = host_for(BY_ID[key])
     packet = assert_handoff(tools, driver, text, mode)
-    assert packet["reason"] == "unverified_request"
+    assert "unverified_request" == packet["reason"]
 
 
 @pytest.mark.parametrize("mode", ["classic", "batched"])
@@ -338,11 +338,11 @@ def test_authored_action_or_quoted_content_takes_priority_over_politeness() -> N
     )
     p = planner(PICK, PLAY, thanks, check=resolve)
     command = "Open song Ab3 and play the preview. Thank you."
-    assert p.plan_request(command, SCREEN).path == ["music/pick", "music/play", "music/thank"]
+    assert ["music/pick", "music/play", "music/thank"] == p.plan_request(command, SCREEN).path
 
     for extra in ("only when ready", "please delete the original", "unless I cancel"):
         text = f"Hey there, open song Ab3, {extra}, then play the preview."
-        assert p.plan_request(text, SCREEN).path == ["GAP"]
+        assert ["GAP"] == p.plan_request(text, SCREEN).path
 
     write = Step(
         "note",
@@ -353,8 +353,8 @@ def test_authored_action_or_quoted_content_takes_priority_over_politeness() -> N
     p = planner(PICK, write, check=resolve, text=("text",))
     text = 'Open song Ab3 and save "Thanks, and never mind."'
     plan = p.plan_request(text, SCREEN)
-    assert plan.path == ["music/pick", "music/note"]
-    assert plan.bindings["text"] == "Thanks, and never mind."
+    assert ["music/pick", "music/note"] == plan.path
+    assert "Thanks, and never mind." == plan.bindings["text"]
 
 
 @pytest.mark.parametrize("command", ["Stop playback", "Cancel the recording"])
@@ -380,10 +380,10 @@ def test_host_retry_still_has_to_resolve_the_exact_record_and_respect_a_pin() ->
     first = tools.propose_plan(original)
     assert record(first["handoff"])["request"] == original
     missing = tools.propose_plan("open song Ab4 then play the preview")
-    assert record(missing["handoff"])["reason"] == "unverified_target"
+    assert "unverified_target" == record(missing["handoff"])["reason"]
     assert not missing["auto_started"] and not missing["bindings"]
     driver.state = replace(SCREEN, pins=frozenset({Pin(Target("music", "play"))}))
     blocked = tools.propose_plan("open song Ab3 then play the preview")
-    assert record(blocked["handoff"])["reason"] == "blocked_by_pin"
-    assert record(blocked["handoff"])["pins"] == [{"target": "music/play", "scope": "all"}]
+    assert "blocked_by_pin" == record(blocked["handoff"])["reason"]
+    assert [{"target": "music/play", "scope": "all"}] == record(blocked["handoff"])["pins"]
     assert not blocked["auto_started"] and not driver.executed

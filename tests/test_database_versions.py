@@ -55,7 +55,7 @@ def test_empty_file_is_initializable_but_not_a_migration_source(tmp_path: Path) 
     with pytest.raises(ValueError, match="Incompatible"):
         SQLitePlanStore(source, readonly=True)
 
-    assert SQLitePlanStore(source).list_chats("owner") == ()
+    assert () == SQLitePlanStore(source).list_chats("owner")
 
 
 @pytest.mark.parametrize(
@@ -76,8 +76,8 @@ def test_prototype_uses_its_separate_document_schema(
         db.execute("INSERT INTO clew_chats VALUES ('user','review',?)", (zlib.compress(payload),))
 
     if valid:
-        assert SQLitePlanStore.migrate(source, target) == 1
-        assert SQLitePlanStore(target).list_chats("user") == ("review",)
+        assert 1 == SQLitePlanStore.migrate(source, target)
+        assert ("review",) == SQLitePlanStore(target).list_chats("user")
     else:
         with pytest.raises(ValueError, match="legacy conversation"):
             SQLitePlanStore.migrate(source, target)

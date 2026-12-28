@@ -146,7 +146,7 @@ class PlanForms:
             self._pending = None
             state_change("form.pending", True, False)
 
-            if content is None:
+            if content is None:  # colint: ignore[API-006] - empty is not None
                 return {"outcome": "cancelled"}
 
             current = self._input(field)
@@ -164,7 +164,11 @@ class PlanForms:
             def apply(action: str, arguments: dict[str, object]) -> dict[str, object]:
                 if self.book:
                     plan = current.snapshot["plan"]
-                    assert isinstance(plan, dict)
+
+                    if not isinstance(plan, dict):
+                        raise TypeError(
+                            f"The plan snapshot must be a dict, not {type(plan).__name__}."
+                        )
 
                     return self.book.command(
                         plan["id"],

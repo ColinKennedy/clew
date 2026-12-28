@@ -6,7 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from clew.lint import lint
+from clew import Catalog, load_scenario
+from clew.lint import _project_root, lint
 from clew.pyscheme import PythonScheme
 from clew.schemes import check_target, parse_reference
 
@@ -25,14 +26,6 @@ Feature: Open a shot
       \"\"\"
 """
 
-
-def _write(root: Path, files: dict[str, str]) -> None:
-    for name, text in files.items():
-        path = root / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
-
-
 WIDGETS = {
     "app/__init__.py": "",
     "app/base.py": "class ListWidget:\n    row = 1\n    _private = 2\n",
@@ -46,6 +39,13 @@ WIDGETS = {
         "    pass\n"
     ),
 }
+
+
+def _write(root: Path, files: dict[str, str]) -> None:
+    for name, text in files.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
 
 
 @pytest.fixture
@@ -84,7 +84,7 @@ def test_qml_reference_splits_path_widget_and_element() -> None:
     """Separate the QML file, widget and element in a target reference."""
     ref = parse_reference("qml:qml/Panels.qml#shot_list/row[<shot>]")
     assert (ref.scheme, ref.widget, ref.element) == ("qml", "shot_list", "row[<shot>]")
-    assert ref.source == "qml:qml/Panels.qml#shot_list"
+    assert "qml:qml/Panels.qml#shot_list" == ref.source
 
 
 # --------------------------------------------------------------------------- checking
@@ -93,13 +93,13 @@ def test_qml_reference_splits_path_widget_and_element() -> None:
 def test_class_and_own_element(project: Path) -> None:
     """Resolve a public element declared directly on its Python class."""
     scheme = PythonScheme(project)
-    assert scheme.check("app.shots.ShotList") == []
-    assert scheme.check("app.shots.ShotList/filter") == []
+    assert [] == scheme.check("app.shots.ShotList")
+    assert [] == scheme.check("app.shots.ShotList/filter")
 
 
 def test_inherited_element_resolved_across_modules(project: Path) -> None:
     """Find inherited controls defined in another Python module."""
-    assert PythonScheme(project).check("app.shots.ShotList/row[<shot>]") == []
+    assert [] == PythonScheme(project).check("app.shots.ShotList/row[<shot>]")
 
 
 def test_private_attribute_is_not_an_element(project: Path) -> None:
@@ -111,7 +111,7 @@ def test_private_attribute_is_not_an_element(project: Path) -> None:
 def test_missing_element_lists_what_exists(project: Path) -> None:
     """List available controls when an element lookup fails."""
     found = PythonScheme(project).check("app.shots.Plain/row")
-    assert found[0].severity == "error"
+    assert "error" == found[0].severity
     assert 'no element "row"' in found[0].message and "known: none" in found[0].message
 
 
@@ -119,7 +119,7 @@ def test_missing_class_suggests_the_closest(project: Path) -> None:
     """Suggest the closest available class for a misspelled reference."""
     found = PythonScheme(project).check("app.shots.ShotLst")
     assert 'did you mean "ShotList"' in found[0].message
-    assert found[0].path == "app/shots.py"
+    assert "app/shots.py" == found[0].path
 
 
 def test_missing_module(project: Path) -> None:
@@ -131,16 +131,16 @@ def test_missing_module(project: Path) -> None:
 def test_src_layout_is_searched(tmp_path: Path) -> None:
     """Discover referenced classes in projects using a src directory."""
     _write(tmp_path, {"src/pkg/w.py": "class W:\n    row = 1\n"})
-    assert PythonScheme(tmp_path).check("pkg.w.W/row") == []
+    assert [] == PythonScheme(tmp_path).check("pkg.w.W/row")
 
 
 def test_unresolvable_base_class_is_a_warning(tmp_path: Path) -> None:
     """Warn when an unresolved base prevents complete element discovery."""
     _write(tmp_path, {"m.py": "from elsewhere import Thing\nclass W(Thing):\n    a = 1\n"})
     scheme = PythonScheme(tmp_path)
-    assert scheme.check("m.W/a") == []
+    assert [] == scheme.check("m.W/a")
     found = scheme.check("m.W/b")
-    assert [d.severity for d in found] == ["warning"]
+    assert ["warning"] == [d.severity for d in found]
 
 
 def test_relative_import_of_a_base(tmp_path: Path) -> None:
@@ -153,15 +153,15 @@ def test_relative_import_of_a_base(tmp_path: Path) -> None:
             "pkg/w.py": "from .base import B\nclass W(B):\n    pass\n",
         },
     )
-    assert PythonScheme(tmp_path).check("pkg.w.W/row") == []
+    assert [] == PythonScheme(tmp_path).check("pkg.w.W/row")
 
 
 def test_base_cycle_terminates(tmp_path: Path) -> None:
     """Terminate lookup on cyclic Python inheritance."""
     _write(tmp_path, {"m.py": "class A(B):\n    a = 1\nclass B(A):\n    b = 1\n"})
     scheme = PythonScheme(tmp_path)
-    assert scheme.check("m.A/b") == []
-    assert scheme.check("m.A/zzz")[0].severity == "error"
+    assert [] == scheme.check("m.A/b")
+    assert "error" == scheme.check("m.A/zzz")[0].severity
 
 
 def test_syntax_error_is_reported_with_a_line(tmp_path: Path) -> None:
@@ -173,9 +173,9 @@ def test_syntax_error_is_reported_with_a_line(tmp_path: Path) -> None:
 
 def test_check_target_routes_scheme_less_dotted_paths(project: Path) -> None:
     """Send unprefixed dotted targets to the Python checker."""
-    assert check_target("app.shots.ShotList/row", root=project) == []
-    assert check_target("shot_list/row", root=project) == []
-    assert check_target("python:app.shots.Nope", root=project)[0].severity == "error"
+    assert [] == check_target("app.shots.ShotList/row", root=project)
+    assert [] == check_target("shot_list/row", root=project)
+    assert "error" == check_target("python:app.shots.Nope", root=project)[0].severity
 
 
 # --------------------------------------------------------------------------- sidecars
@@ -208,7 +208,7 @@ steps:
 """
     report = lint(_scenario_dir(project, layout), root=project)
     messages = [str(d) for d in report.diagnostics]
-    assert len(messages) == 1, messages
+    assert 1 == len(messages), messages
     assert 'no element "nope"' in messages[0] and ":8:" in messages[0]
 
 
@@ -226,13 +226,11 @@ steps:
     action: shots/row
     explanation: shots
 """
-    from clew import load_scenario
-
     scenarios = _scenario_dir(project, layout)
     assert lint(scenarios, root=project).ok
     scenario = load_scenario(scenarios / "open.feature")
     assert scenario.start == frozenset({"shots"})
-    assert str(scenario.steps[0].action_target) == "shots/row"
+    assert "shots/row" == str(scenario.steps[0].action_target)
 
 
 def test_alias_target_is_checked_through_its_reference(project: Path) -> None:
@@ -299,8 +297,6 @@ steps:
     action: shot_list/row
     explanation: shot_list
 """
-    from clew import Catalog
-
     catalog = Catalog.from_data({"widgets": {"shot_list": {"elements": ["row"]}}})
     assert lint(_scenario_dir(project, layout), catalog, root=project).ok
     empty = Catalog.from_data({"widgets": ["other"]})
@@ -340,8 +336,6 @@ steps:
 
 def test_root_defaults_to_the_nearest_pyproject_not_git(tmp_path: Path) -> None:
     """Use the nearest Python project boundary when resolving references."""
-    from clew.lint import _project_root
-
     (tmp_path / ".git").mkdir()
     inner = tmp_path / "inner" / "scenarios"
     inner.mkdir(parents=True)

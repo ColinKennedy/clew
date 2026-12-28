@@ -25,13 +25,14 @@ def _parts(values: Iterable[str]) -> tuple[tuple[int, int | str], ...]:
 
 
 def _sort_key(tag: str | None) -> tuple[object, ...]:
-    if tag is None:
+    if tag is None:  # colint: ignore[API-006] - "" is not None
         return (3,)
 
     if _DATE.fullmatch(tag):
         try:
             return (0, date.fromisoformat(tag))
         except ValueError:
+            # NOTE: An impossible date such as 2026-02-30 is sorted like any other text tag.
             pass
 
     version = _VERSION.fullmatch(tag)

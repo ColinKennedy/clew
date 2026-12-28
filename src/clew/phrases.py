@@ -51,6 +51,23 @@ __all__ = [
     "suggest_phrases",
 ]
 
+"""Confirm a whole match using current host data, or return None to decline it."""
+
+_PLAY = ("play", "play back", "start playing", "put on", "roll")
+_ORDER_WORDS = frozenset({"latest", "newest", "oldest", "earliest", "first", "last"})
+_RELATIVE_KEYS = _ORDER_WORDS | {"most_recent", "most-recent"}
+_PARTICLES = frozenset(
+    ["me", "up", "to", "into", "at", "on", "off", "over", "out", "back", "through"]
+)
+_JOIN = {"and", "then", "also", "next"}
+_MAX_LENGTH = 1024
+_MAX_PARTS = 6
+# Minimum cosine similarity of character trigrams for suggesting a phrase to the
+# judge. This filters weak lookalikes only. It never authorizes a step.
+_MIN_SIMILARITY = 0.6
+
+_SELECT = ("pick", "select", "open", "choose")
+
 
 @dataclass(frozen=True)
 class PhraseMatch:
@@ -93,13 +110,6 @@ class Inspection(PhraseMatch):
     child: PhraseMatch | None = None
 
 
-def phrase_components(match: PhraseMatch) -> tuple[PhraseMatch, ...]:
-    if isinstance(match, Inspection) and match.record:
-        return (match.record, match.child, match) if match.child else (match.record, match)
-
-    return (match,)
-
-
 @dataclass(frozen=True)
 class PhraseResolution:
     """Host verification of a phrase. All fields are optional for a simple action."""
@@ -124,8 +134,782 @@ class PhraseResolution:
     """Decline the match and offer only host-verified IDs safe to show for a requested slot."""
 
 
-PhraseResolver = Callable[[PhraseMatch, ObservedState], PhraseResolution | None]
-"""Confirm a whole match using current host data, or return None to decline it."""
+# Stays here because it needs PhraseMatch and PhraseResolution at import.
+PhraseResolver = Callable[  # colint: ignore[STY-004]
+    [PhraseMatch, ObservedState], PhraseResolution | None
+]
+
+
+@dataclass(frozen=True)
+class _Pattern:
+    ref: str
+    phrase: str
+    words: tuple[str, ...]
+    priority: int
+
+
+class PhraseIndex:
+    """Planner-local index. Never mutate the source examples or learn from requests."""
+
+    @traced("clew.phrases.build")
+    def __init__(
+        self, steps: Mapping[StepKey, Step], text_slots: frozenset[str],
+        nearest: Callable[[str], tuple[PhraseMatch, ...] | None] | None = None,
+    ) -> None:
+        """``nearest`` reads a Korean request that the example lines do not explain."""
+        self._nearest = nearest
+        self._patterns: dict[str | tuple[str, ...], list[_Pattern]] = defaultdict(list)
+        self._owners: dict[tuple[str, ...], dict[tuple[str, str], str]] = defaultdict(dict)
+        self._evidence: dict[tuple[str, int], list[_Pattern]] = defaultdict(list)
+        self._steps = {"/".join(key): step for key, step in steps.items()}
+        self._free = text_slots
+        self._korean = KoreanIndex(
+            (
+                (ref, phrase, _read_only(step), any(f.name == "selected" for f in step.results_in))
+                for ref, step in self._steps.items()
+                for language, phrase in step.examples if language == "ko"
+            ),
+            text_slots,
+        )
+        self._choices: dict[str, dict[str, tuple[str, str]]] = defaultdict(dict)
+        owners: dict[str, set[StepKey]] = defaultdict(set)
+
+        for key, step in steps.items():
+            for p in step.phrases:
+                owners[_normal(p)].add(key)
+
+        fragments = _fragments(steps, owners)
+        verbs = _selection_verbs(steps, owners)
+
+        for key, step in steps.items():
+            ref = "/".join(key)
+
+            if not step.phrases:
+                if selection_only(step) and "<" in (step.action or step.look or ""):
+                    for line in _instructions(step):
+                        self._add_owner(ref, line, tuple(line.split()))
+
+                continue
+
+            authored = tuple(dict.fromkeys(_normal(p) for p in step.phrases if p.strip()))
+            usable = tuple(p for p in authored if owners[p] == {key})
+
+            for variant, original in sorted(set(_evidence(step, usable))):
+                words = tuple(variant.split())
+
+                if variant in owners or (
+                    any(_slot(w) in self._free for w in words)
+                    and (original not in usable or words[-1] != original.split()[-1])
+                ):
+                    continue
+
+                self._evidence[words[0], len(words)].append(_Pattern(ref, original, words, 0))
+
+            for phrase in authored:
+                self._add(ref, phrase, phrase, 3)
+
+            for variant, original in sorted(_record_names(step, usable)):
+                if variant not in owners:
+                    self._add(ref, variant, original, 1)
+
+            for variant, original in sorted(fragments[key]):
+                self._add(ref, variant, original, 1)
+
+            for phrase in sorted(set(_pairs(usable))):
+                if phrase not in owners:
+                    self._add(ref, phrase, phrase, 2)
+
+            for phrase in usable:
+                noun = _selection(step, phrase)
+
+                if noun and noun not in text_slots:
+                    for synonym in sorted(verbs[phrase.split()[0]]):
+                        alternate = f"{synonym} {noun} <{noun}>"
+
+                        if alternate not in owners:
+                            self._add(ref, alternate, phrase, 1)
+
+                    for request in _choice_phrases(noun):
+                        if request not in owners:
+                            self._choices[request].setdefault(ref, (phrase, noun))
+
+                for synonym in _heads(phrase, step):
+                    if synonym not in owners:
+                        self._add(ref, synonym, phrase, 1)
+
+            for question in _questions(step, usable):
+                if question not in owners:
+                    self._add(ref, question, question, 1)
+
+        annotate(clew_examples=len(owners), clew_patterns=sum(map(len, self._patterns.values())))
+
+    def _add(self, ref: str, text: str, source: str, priority: int) -> None:
+        pattern = tuple(text.split())
+
+        if not pattern or all(_slot(word) for word in pattern):
+            return
+
+        # Literal phrases can only match in full. Only templates need to
+        # compete with other phrases starting with the same word.
+        key: str | tuple[str, ...] = pattern
+
+        if "<" in text:
+            key = "" if _slot(pattern[0]) else pattern[0]
+
+            if selection_only(self._steps[ref]):
+                self._add_owner(ref, source, pattern)
+
+        self._patterns[key].append(_Pattern(ref, source, pattern, priority))
+
+    def _add_owner(self, ref: str, source: str, pattern: tuple[str, ...]) -> None:
+        if owned := _owner_pattern(pattern):
+            key, slot = owned
+
+            if slot not in self._free:
+                self._owners[key].setdefault((ref, slot), source)
+
+    def selection(self, kind: str, scenario: str) -> PhraseMatch | None:
+        """One authored selection for a missing parent in the same walkthrough."""
+        choices = self._choices.get(f"select any {kind}", {})
+        candidates = [
+            PhraseMatch(ref, f"select {kind}", source, {})
+            for ref, (source, _) in choices.items()
+            if ref.rpartition("/")[0] == scenario
+        ]
+
+        return candidates[0] if len(candidates) == 1 else None
+
+    def _find(self, tokens: list[str]) -> tuple[PhraseMatch, ...]:
+        if not tokens or not all(tokens):
+            return ()
+
+        text = " ".join(tokens)
+
+        if choices := self._choices.get(text.casefold()):
+            return tuple(
+                PhraseMatch(ref, text, phrase, {}, noun) for ref, (phrase, noun) in choices.items()
+            )
+
+        best = (-1, -1)
+        hits: dict[tuple[str, tuple[tuple[str, str], ...]], PhraseMatch] = {}
+        literal = tuple(word.casefold() for word in tokens)
+
+        for head in (literal, literal[0], ""):
+            for pattern in self._patterns.get(head, ()):
+                values = _capture(pattern.words, tokens, self._free)
+
+                if values is None:
+                    continue
+
+                rank = (len(pattern.words) - len(values), pattern.priority)
+
+                if rank < best:
+                    continue
+
+                if rank > best:
+                    best = rank
+                    hits.clear()
+
+                key = pattern.ref, tuple(sorted(values.items()))
+                hits.setdefault(
+                    key, PhraseMatch(pattern.ref, " ".join(tokens), pattern.phrase, values)
+                )
+
+        return tuple(hits.values())
+
+    def _one(self, tokens: list[str]) -> tuple[PhraseMatch, ...]:
+        # Preserve a literal match, especially a user's free text, before stripping padding.
+        if direct := self._find(tokens):
+            return direct
+
+        stripped = _trim(tokens, _PREFIXES, start=True)
+
+        if stripped != tokens and (plain := self._find(stripped)):
+            return plain
+
+        shortened = _trim(stripped, _ENDINGS, start=False)
+
+        if shortened != stripped and (plain := self._find(shortened)):
+            return plain
+
+        return self._qualified(" ".join(tokens), shortened)
+
+    def _qualified(self, text: str, words: list[str]) -> tuple[PhraseMatch, ...]:
+        """In 'open the newest signed draft' only the host can interpret 'signed'."""
+        if len(words) < 4 or (
+            words[-3].casefold() not in _ORDER_WORDS
+            and " ".join(words[-4:-2]).casefold() != "most recent"
+        ):
+            return ()
+
+        qualifier = words[-2]
+
+        if (
+            not qualifier.isalpha() or qualifier.casefold() in _PROTECTED
+            or qualifier.casefold() == words[-1].casefold()
+        ):
+            return ()
+
+        base = [*words[:-2], words[-1]]
+        candidates = self._find(base)
+
+        if not candidates and base[0].casefold() == "select":
+            # Only a verified wildcard selection may use the navigation verb.
+            base[0] = "open"
+            candidates = self._find(base)
+
+        if not candidates and base[1].casefold() in _ORDER_WORDS | {"most"}:
+            candidates = self._find([base[0], "the", *base[1:]])
+
+        matches = []
+
+        for hit in candidates:
+            step = self._steps[hit.ref]
+
+            if (
+                not hit.values and not hit.choice and not hit._names_record()
+                and step.action_target and step.action_target.element_address[1] in _RELATIVE_KEYS
+                and selection_only(step) and selection_kind(step.results_in)
+            ):
+                matches.append(replace(hit, text=text, qualifier=qualifier))
+
+        return tuple(matches)
+
+    def qualified(self, intent: str) -> bool:
+        """Pre-split planning and revisions must preserve any restriction on a row."""
+        words = _tokens(intent.strip().rstrip(".?!").rstrip())
+
+        if not words:
+            return False
+
+        words = _trim(_trim(words, _PREFIXES, start=True), _ENDINGS, start=False)
+
+        return bool(self._qualified(intent, words))
+
+    def _list_head(self, match: PhraseMatch) -> PhraseMatch | None:
+        """An exact example like 'open sh0040' can hide 'open <shot>' for a list."""
+        fixed = self._steps[match.ref]
+
+        if (
+            match.values or match.choice or match.approximate or fixed.user_input
+            or not fixed.action_target or len(fixed.results_in) != 1
+        ):
+            return None
+
+        result = next(iter(fixed.results_in))
+
+        if result.name != "selected" or len(result.args) != 1:
+            return None
+
+        kind, value = result.args[0]
+        tokens = match.text.split()
+
+        if tokens.count(value) != 1:
+            return None
+
+        # Only an explicitly authored template with the same action target
+        # and parent kind can replace the literal. Never drop other requirements.
+        slot = f"<{kind}>"
+        words = tuple(slot if word == value else word.casefold() for word in tokens)
+        phrase = " ".join(words)
+        patterns = [
+            p for p in self._patterns.get(words[0], ())
+            if p.words == words and p.phrase == phrase
+        ]
+
+        if len(patterns) != 1:
+            return None
+
+        pattern = patterns[0]
+        generic = self._steps[pattern.ref]
+        parent = selection_kind(fixed.requires)
+
+        if (
+            not generic.action_target or generic.action_target.widget != fixed.action_target.widget
+            or not generic.action_target.element or slot not in generic.action_target.element
+            or generic.action_target.element.replace(slot, value) != fixed.action_target.element
+        ):
+            return None
+
+        if fixed.requires != generic.requires and not (
+            parent and len(fixed.requires) == 1 and len(next(iter(fixed.requires)).args) == 1
+            and generic.requires == {Fact.of("selected", **{parent: f"<{parent}>"})}
+        ):
+            return None
+
+        return PhraseMatch(pattern.ref, match.text, pattern.phrase, {kind: value})
+
+    def _prior_selection(self, previous: PhraseMatch | None, parent: str) -> PhraseMatch | None:
+        """Only inherit a stated relative choice, never a fixed ID or a write."""
+        if isinstance(previous, Inspection) and previous.child:
+            previous = previous.child
+
+        if not previous or previous.choice or previous.values or previous.approximate:
+            return None
+
+        step = self._steps[previous.ref]
+
+        if (
+            previous._names_record() or not step.action_target or not selection_only(step)
+            or step.requires != {Fact.of("selected", **{parent: WILDCARD})}
+            or not any(
+                f" {word} " in f" {previous.phrase} "
+                for word in ("latest", "newest", "most recent")
+            )
+        ):
+            return None
+
+        return previous
+
+    def _owned_targets(
+        self, head: list[str], field: list[str], subject: str, *, read_only: bool,
+    ) -> Iterator[PhraseMatch]:
+        """Resolve the remaining words as 'its ...' under the verified kind of record."""
+        for verb in dict.fromkeys((" ".join(head).casefold(), "show")):
+            words = [*verb.split(), "its", *field]
+
+            for variant in (words, *_references(words, subject)):
+                for hit in self._find(variant) or self._qualified(" ".join(variant), variant):
+                    step = self._steps[hit.ref]
+
+                    if (
+                        not hit.values and not hit.choice and not hit._names_record()
+                        and step.requires == {Fact.of("selected", **{subject: WILDCARD})}
+                        and selection_only(step)
+                        and (
+                            (_read_only(step) and not step.results_in)
+                            or (not read_only and step.action_target)
+                        )
+                    ):
+                        yield hit
+
+    def _possessive(
+        self, tokens: list[str], previous: PhraseMatch | None = None,
+    ) -> tuple[PhraseMatch, ...]:
+        """Keep every word except the possessive ending and require one complete interpretation."""
+        possessive = _owner_index(tokens)
+        i = possessive if possessive is not None else _compact_owner_index(tokens)
+        of_owner = _of_owner(tokens) if i is None else None
+
+        if i is None and of_owner is None:
+            return ()
+
+        text = " ".join(tokens)
+
+        if of_owner is not None:
+            head, field, records = of_owner
+        else:
+            if i is None:
+                raise ValueError("A token position is required when no owner is given.")
+
+            head = _trim(tokens[:i], _PREFIXES, start=True)
+            records = [tokens[i][:-2] if possessive is not None else tokens[i]]
+            field = _trim(tokens[i + 1 :], _ENDINGS, start=False)
+
+        record = records[-1]
+        name = _identifier(record)
+        verb = " ".join(head).casefold()
+
+        if verb not in _OPEN + _READ or not name.strip() or name == WILDCARD:
+            return ()
+
+        key = tuple(w.casefold() for w in (*head, "", *field))
+        choices = [
+            Inspection(ref, text, phrase, {slot: name})
+            for (ref, slot), phrase in self._owners.get(key, {}).items() if len(records) == 1
+        ]
+        # A single authored slot is sufficient. An alternative route can instead
+        # select the named record and follow the declared selection requirements.
+        selection = head if verb in _OPEN else ["open"]
+        selection_words = [*selection, record]
+
+        if len(records) == 2:
+            selection_words.extend(("from", records[0]))
+
+        for hit in self._one(selection_words):
+            owner = self._list_head(hit) or hit
+            pick = self._steps[owner.ref]
+            parent = selection_kind(pick.results_in)
+
+            if (
+                not parent or owner.values.get(parent) != name or len(owner.values) != len(records)
+                or not pick.action_target or pick.user_input
+                or pick.results_in != {Fact.of("selected", **{parent: f"<{parent}>"})}
+                or parent in self._free
+            ):
+                continue
+
+            prior = self._prior_selection(previous, parent)
+
+            for child in ((None, prior) if prior else (None,)):
+                kind = selection_kind(self._steps[child.ref].results_in) if child else parent
+
+                if not kind:
+                    continue
+
+                found: dict[str, PhraseMatch] = {}
+
+                for target in self._owned_targets(head, field, kind, read_only=child is not None):
+                    found.setdefault(target.ref, target)
+
+                choices.extend(
+                    Inspection(
+                        t.ref, text, t.phrase, {}, record=owner, child=child, qualifier=t.qualifier,
+                    )
+                    for t in found.values()
+                )
+
+        return (choices[0],) if len(choices) == 1 else ()
+
+    def _reference(self, previous: PhraseMatch, tokens: list[str]) -> tuple[PhraseMatch, ...]:
+        if (
+            isinstance(previous, Inspection) and previous.record
+            and len(tokens) == 1 and _identifier(tokens[0]).isdecimal()
+        ):
+            options = self._reference(previous.record, tokens)
+
+            if len(options) == 1 and isinstance(options[0], ShortSelection):
+                return (replace(previous, text=tokens[0], record=options[0]),)
+
+            return ()
+
+        if (
+            _owner_index(tokens) is not None or _compact_owner_index(tokens) is not None
+            or _of_owner(tokens)
+        ):
+            return self._possessive(tokens, previous)
+
+        step = self._steps[previous.ref]
+        subject = selection_kind(step.results_in or step.requires)
+
+        if not subject:
+            return ()
+
+        # Only a named selection can lend its verb and ID prefix to the
+        # next number. Require the same width and preserve every typed digit.
+        if (
+            len(tokens) == 1 and not previous.approximate and not previous.choice
+            and step.action_target and not step.user_input and subject not in self._free
+            and step.results_in == {Fact.of("selected", **{subject: f"<{subject}>"})}
+            and (value := previous.values.get(subject))
+        ):
+            prefix = value.rstrip("0123456789")
+            short = _identifier(tokens[0])
+
+            if (
+                prefix.isalpha() and len(short) == len(value) - len(prefix)
+                and short.isascii() and short.isdecimal()
+            ):
+                literal = PhraseMatch(
+                    previous.ref, short, previous.phrase, {**previous.values, subject: short}
+                )
+
+                return (ShortSelection(
+                    previous.ref, short, previous.phrase,
+                    {**previous.values, subject: prefix + short}, literal=literal,
+                ),)
+
+        hits: dict[str, PhraseMatch] = {}
+
+        for variant in _references(tokens, subject):
+            for hit in self._one(variant):
+                target = self._steps[hit.ref]
+
+                if (
+                    not hit.values
+                    and not hit.choice
+                    and selection_only(target)
+                    and selection_kind(target.requires) == subject
+                ):
+                    hits.setdefault(hit.ref, replace(hit, text=" ".join(tokens)))
+
+        return tuple(hits.values())
+
+    def _second(self, tokens: list[str], rank: _RankSteps) -> tuple[PhraseMatch, ...]:
+        """A high rank alone cannot authorize a step. Require one entire verified clause."""
+        if not tokens or not all(tokens):
+            return ()
+
+        plain = _trim(tokens, _PREFIXES, start=True)
+        words = _trim(plain, _ENDINGS, start=False)
+        patterns = self._evidence.get((words[0].casefold(), len(words)))
+
+        if not patterns:
+            return ()
+
+        text = " ".join(tokens)
+        found: dict[tuple[str, tuple[tuple[str, str], ...]], PhraseMatch] = {}
+
+        for pattern in patterns:
+            values = _capture(pattern.words, words, frozenset())
+
+            if values is None:
+                continue
+
+            # A courtesy word can belong to the message. Only a closing quote
+            # establishes a boundary before a suffix on a free text argument.
+            if self._free.intersection(values) and words != plain and words[-1][0] not in _QUOTES:
+                continue
+
+            key = pattern.ref, tuple(sorted(values.items()))
+            found.setdefault(key, PhraseMatch(pattern.ref, text, pattern.phrase, values))
+
+        # A cut-off or a tie must not silently remove another possible owner.
+        if len(found) != 1:
+            return tuple(found.values())
+
+        # Rank only a fully matched command. Mask a value only where every
+        # pattern agrees. The host still receives the original spelling.
+        query = " ".join(
+            word for i, word in enumerate(words) if not all(_slot(p.words[i]) for p in patterns)
+        )
+        candidate = next(iter(found.values()))
+
+        return (candidate,) if candidate.ref in rank(query) else ()
+
+    @traced("clew.phrases.match")
+    def match(
+        self,
+        request: str,
+        *,
+        split: bool = True,
+        state: ObservedState | None = None,
+        rank: _RankSteps | None = None,
+    ) -> tuple[PhraseMatch, ...] | None:
+        """None is an unrelated miss. An empty tuple means the whole request must stop."""
+        if len(request) > _MAX_LENGTH or any(c in request for c in "<>"):
+            return ()
+
+        if is_korean(request):
+            found = self._korean.match(request)
+            annotate(clew_language="ko", clew_matched=len(found or ()))
+            hits = None if found is None else tuple(
+                PhraseMatch(m.ref, m.text, m.phrase, m.values) for m in found
+            )
+
+            if not hits and self._nearest and (near := self._nearest(request)):
+                # Two lines fit equally well, so the user decides.
+                hits = near if hits is None else tuple(replace(m, approximate=True) for m in near)
+
+            if hits is not None:
+                return None if len(hits) > 1 and not split else hits
+
+        tokens = _tokens(request.strip().rstrip(".?!").rstrip())
+
+        if not tokens:
+            return ()
+
+        if hits := self._one(tokens):
+            annotate(clew_candidates=len(hits))
+
+            return hits if len(hits) == 1 else ()
+
+        if not split:
+            # A possessive may still need context from the preceding clause.
+            return self._possessive(tokens) or None
+
+        parts = list(_parts(tokens))
+
+        if len(parts) == 1:
+            if owner_match := self._possessive(tokens):
+                return owner_match
+
+            if rank and parts[0] and (extra := self._second(parts[0], rank)):
+                return extra if len(extra) == 1 else ()
+
+            return () if _owner_index(tokens) is not None else None
+
+        if len(parts) > _MAX_PARTS or not all(parts):
+            return ()
+
+        choices = [self._one(part) for part in parts]
+
+        if not choices[0]:
+            choices[0] = self._possessive(parts[0])
+
+        # In "pick a song, any song, and ..." the second phrase qualifies
+        # the first. Never drop a different noun, a restriction or an action.
+        if (
+            len(choices[0]) == 1
+            and (noun := choices[0][0].choice)
+            and not choices[1]
+            and tokens[len(parts[0]) - 1].endswith(",")
+        ):
+            qualifier = " ".join(parts[1]).casefold()
+
+            if qualifier in {f"any {noun}", "you choose", "you pick", "your choice"}:
+                del choices[1]
+                del parts[1]
+
+        direct = any(choices)
+
+        for i in range(len(parts)):
+            if not choices[i] and i and len(choices[i - 1]) == 1:
+                previous = choices[i - 1][0]
+                choices[i] = self._reference(previous, parts[i])
+
+                if (
+                    not choices[i] and len(parts[i]) == 1 and _identifier(parts[i][0]).isdecimal()
+                    and (head := self._list_head(previous))
+                    and (tail := self._reference(head, parts[i]))
+                    and isinstance(tail[0], ShortSelection)
+                ):
+                    choices[i - 1], choices[i] = (head,), tail
+
+            if not choices[i] and rank:
+                choices[i] = self._second(parts[i], rank)
+
+            if not choices[i] and _owner_index(parts[i]) is not None:
+                return ()
+
+        # One courtesy may surround the entire sequence as well as each
+        # individual command. Only reconsider unmatched edges, after
+        # checking for literal actions and references on the original text.
+        outer = tokens if choices[0] else _trim(tokens, _PREFIXES, start=True)
+
+        if not choices[-1]:
+            outer = _trim(outer, _ENDINGS, start=False)
+
+        if outer is not tokens:
+            inner = [*outer[:-1], outer[-1].rstrip(".?!")]
+            groups = [self._one(part) if part else () for part in _parts(inner)]
+
+            if len(groups) >= 2 and all(
+                len(g) == 1 and not self._free.intersection(g[0].values) for g in groups
+            ):
+                choices = groups
+
+        annotate(clew_parts=len(choices), clew_matched=sum(bool(c) for c in choices))
+
+        # When only the second search recognized a fragment, leave the whole
+        # request to the existing planner, just as before this search.
+        if not direct and not all(choices):
+            return None
+
+        # When no matching step has its parent selection, keep the entire
+        # request together for the regular planner.
+        if (
+            state
+            and any(not part for part in choices)
+            and not any(m.choice for part in choices for m in part)
+            and not any(self.in_scope(m, state) for part in choices for m in part)
+        ):
+            return None
+
+        if any(len(c) != 1 for c in choices):
+            return ()
+
+        return tuple(c[0] for c in choices)
+
+    def alternatives(
+        self, clauses: Sequence[str], limit: int, rank: _RankSteps,
+        *, banned: frozenset[str] = frozenset(),
+    ) -> tuple[tuple[PhraseMatch, ...], ...]:
+        """Offer complete, literal matches first. Approximate choices require a batch judge."""
+        groups: list[tuple[PhraseMatch, ...]] = []
+
+        for clause in clauses:
+            tokens = _tokens(clause)
+            hits = self._one(tokens)
+
+            if not hits and is_korean(clause):
+                hits = self.match(clause, split=False) or ()
+
+            if not hits and groups and len(groups[-1]) == 1:
+                hits = self._reference(groups[-1][0], tokens)
+
+            if not hits and not groups:
+                hits = self._possessive(tokens)
+
+            if not hits:
+                hits = self._second(tokens, rank)
+
+            if _owner_index(tokens) is not None and len(hits) != 1:
+                return ()
+
+            options = tuple(
+                m for m in hits if not any(p.ref in banned for p in phrase_components(m))
+            )
+
+            if not options and _owner_index(tokens) is None:
+                options = self._nearby(clause, tokens, limit, banned)
+
+            if not options or len(options) > limit:
+                return ()
+
+            groups.append(options)
+
+        return tuple(groups)
+
+    @cached_property
+    def _examples(self) -> dict[tuple[str, ...], list[tuple[str, str, set[str]]]]:
+        """Build only for hosts using approximate matching. Keep typed IDs separate."""
+        examples: dict[tuple[str, ...], list[tuple[str, str, set[str]]]] = defaultdict(list)
+
+        for ref, step in self._steps.items():
+            for phrase in step.phrases:
+                if "<" not in phrase and (grams := _trigrams(phrase)):
+                    examples[_literals(phrase.split())].append((ref, _normal(phrase), grams))
+
+        return dict(examples)
+
+    def _nearby(
+        self, text: str, tokens: list[str], limit: int, banned: frozenset[str]
+    ) -> tuple[PhraseMatch, ...]:
+        # Only literal captures can supply a slot or delegate a choice. In particular,
+        # never treat a quoted message as part of an approximate command.
+        if not tokens or any(w[0] in _QUOTES for w in tokens):
+            return ()
+
+        query = _trigrams(text)
+
+        if not query:
+            return ()
+
+        best: dict[str, tuple[float, str]] = {}
+
+        for ref, phrase, grams in self._examples.get(_literals(tokens), ()):
+            if ref in banned:
+                continue
+
+            shared = len(query & grams)
+            score = shared * shared / (len(query) * len(grams))
+
+            if score >= _MIN_SIMILARITY**2 and (ref not in best or score > best[ref][0]):
+                best[ref] = score, phrase
+
+        ranked = sorted((-score, ref, phrase) for ref, (score, phrase) in best.items())
+
+        # The ordinary matcher has already handled known polite additions. An extra word
+        # can now be a condition or a negation. A missing word can be the action itself.
+        if ranked and _only_added_words(_normal(text).split(), ranked[0][2].split()):
+            return ()
+
+        return tuple(
+            PhraseMatch(ref, text, phrase, {}, approximate=True)
+            for _, ref, phrase in ranked[:limit]
+        )
+
+    def in_scope(self, match: PhraseMatch, state: ObservedState) -> bool:
+        """Does the current screen supply the kinds of selections the step needs?"""
+        # A parent explicitly supplied by the user can be looked up by
+        # the host. Never discard it by retrying an unsuccessful lookup.
+        available = set(state.selection) | set(match.values)
+        available.update(k for f in state.facts if f.name == "selected" for k, _ in f.args)
+
+        return all(
+            k in available
+            for f in self._steps[match.ref].requires
+            if f.name == "selected"
+            for k, _ in f.args
+        )
+
+
+def phrase_components(match: PhraseMatch) -> tuple[PhraseMatch, ...]:
+    if isinstance(match, Inspection) and match.record:
+        return (match.record, match.child, match) if match.child else (match.record, match)
+
+    return (match,)
 
 
 def selected_ids(state: ObservedState, kind: str) -> set[str]:
@@ -135,19 +919,6 @@ def selected_ids(state: ObservedState, kind: str) -> set[str]:
 
     return {v for f in state.facts if f.name == "selected" for k, v in f.args if k == kind}
 
-
-_PLAY = ("play", "play back", "start playing", "put on", "roll")
-_ORDER_WORDS = frozenset({"latest", "newest", "oldest", "earliest", "first", "last"})
-_RELATIVE_KEYS = _ORDER_WORDS | {"most_recent", "most-recent"}
-_PARTICLES = frozenset(
-    ["me", "up", "to", "into", "at", "on", "off", "over", "out", "back", "through"]
-)
-_JOIN = {"and", "then", "also", "next"}
-_MAX_LENGTH = 1024
-_MAX_PARTS = 6
-# Minimum cosine similarity of character trigrams for suggesting a phrase to the
-# judge. This filters weak lookalikes only. It never authorizes a step.
-_MIN_SIMILARITY = 0.6
 
 def _record_names(step: Step, phrases: Sequence[str]) -> Iterator[tuple[str, str]]:
     """Reuse a record name only after two independent pairs in this same step.
@@ -611,9 +1382,6 @@ def _owner_pattern(words: tuple[str, ...]) -> tuple[tuple[str, ...], str] | None
     return None
 
 
-_SELECT = ("pick", "select", "open", "choose")
-
-
 def _selection(step: Step, phrase: str) -> str | None:
     """Infer a record type only from an explicit, single-record selection."""
     words = phrase.split()
@@ -731,14 +1499,6 @@ def _capture(
             return None
 
     return captures if pos == len(tokens) else None
-
-
-@dataclass(frozen=True)
-class _Pattern:
-    ref: str
-    phrase: str
-    words: tuple[str, ...]
-    priority: int
 
 
 def ranked_selection(ref: str, step: Step, kind: str, request: str) -> PhraseMatch | None:
@@ -904,758 +1664,3 @@ def _evidence(step: Step, phrases: tuple[str, ...]) -> Iterator[tuple[str, str]]
 
         for variant in _brief(step, phrase):
             yield variant, phrase
-
-
-class PhraseIndex:
-    """Planner-local index. Never mutate the source examples or learn from requests."""
-
-    @traced("clew.phrases.build")
-    def __init__(
-        self, steps: Mapping[StepKey, Step], text_slots: frozenset[str],
-        nearest: Callable[[str], tuple[PhraseMatch, ...] | None] | None = None,
-    ) -> None:
-        """``nearest`` reads a Korean request that the example lines do not explain."""
-        self._nearest = nearest
-        self._patterns: dict[str | tuple[str, ...], list[_Pattern]] = defaultdict(list)
-        self._owners: dict[tuple[str, ...], dict[tuple[str, str], str]] = defaultdict(dict)
-        self._evidence: dict[tuple[str, int], list[_Pattern]] = defaultdict(list)
-        self._steps = {"/".join(key): step for key, step in steps.items()}
-        self._free = text_slots
-        self._korean = KoreanIndex(
-            (
-                (ref, phrase, _read_only(step), any(f.name == "selected" for f in step.results_in))
-                for ref, step in self._steps.items()
-                for language, phrase in step.examples if language == "ko"
-            ),
-            text_slots,
-        )
-        self._choices: dict[str, dict[str, tuple[str, str]]] = defaultdict(dict)
-        owners: dict[str, set[StepKey]] = defaultdict(set)
-
-        for key, step in steps.items():
-            for p in step.phrases:
-                owners[_normal(p)].add(key)
-
-        fragments = _fragments(steps, owners)
-        verbs = _selection_verbs(steps, owners)
-
-        for key, step in steps.items():
-            ref = "/".join(key)
-
-            if not step.phrases:
-                if selection_only(step) and "<" in (step.action or step.look or ""):
-                    for line in _instructions(step):
-                        self._add_owner(ref, line, tuple(line.split()))
-
-                continue
-
-            authored = tuple(dict.fromkeys(_normal(p) for p in step.phrases if p.strip()))
-            usable = tuple(p for p in authored if owners[p] == {key})
-
-            for variant, original in sorted(set(_evidence(step, usable))):
-                words = tuple(variant.split())
-
-                if variant in owners or (
-                    any(_slot(w) in self._free for w in words)
-                    and (original not in usable or words[-1] != original.split()[-1])
-                ):
-                    continue
-
-                self._evidence[words[0], len(words)].append(_Pattern(ref, original, words, 0))
-
-            for phrase in authored:
-                self._add(ref, phrase, phrase, 3)
-
-            for variant, original in sorted(_record_names(step, usable)):
-                if variant not in owners:
-                    self._add(ref, variant, original, 1)
-
-            for variant, original in sorted(fragments[key]):
-                self._add(ref, variant, original, 1)
-
-            for phrase in sorted(set(_pairs(usable))):
-                if phrase not in owners:
-                    self._add(ref, phrase, phrase, 2)
-
-            for phrase in usable:
-                noun = _selection(step, phrase)
-
-                if noun and noun not in text_slots:
-                    for synonym in sorted(verbs[phrase.split()[0]]):
-                        alternate = f"{synonym} {noun} <{noun}>"
-
-                        if alternate not in owners:
-                            self._add(ref, alternate, phrase, 1)
-
-                    for request in _choice_phrases(noun):
-                        if request not in owners:
-                            self._choices[request].setdefault(ref, (phrase, noun))
-
-                for synonym in _heads(phrase, step):
-                    if synonym not in owners:
-                        self._add(ref, synonym, phrase, 1)
-
-            for question in _questions(step, usable):
-                if question not in owners:
-                    self._add(ref, question, question, 1)
-
-        annotate(clew_examples=len(owners), clew_patterns=sum(map(len, self._patterns.values())))
-
-    def _add(self, ref: str, text: str, source: str, priority: int) -> None:
-        pattern = tuple(text.split())
-
-        if not pattern or all(_slot(word) for word in pattern):
-            return
-
-        # Literal phrases can only match in full. Only templates need to
-        # compete with other phrases starting with the same word.
-        key: str | tuple[str, ...] = pattern
-
-        if "<" in text:
-            key = "" if _slot(pattern[0]) else pattern[0]
-
-            if selection_only(self._steps[ref]):
-                self._add_owner(ref, source, pattern)
-
-        self._patterns[key].append(_Pattern(ref, source, pattern, priority))
-
-    def _add_owner(self, ref: str, source: str, pattern: tuple[str, ...]) -> None:
-        if owned := _owner_pattern(pattern):
-            key, slot = owned
-
-            if slot not in self._free:
-                self._owners[key].setdefault((ref, slot), source)
-
-    def selection(self, kind: str, scenario: str) -> PhraseMatch | None:
-        """One authored selection for a missing parent in the same walkthrough."""
-        choices = self._choices.get(f"select any {kind}", {})
-        candidates = [
-            PhraseMatch(ref, f"select {kind}", source, {})
-            for ref, (source, _) in choices.items()
-            if ref.rpartition("/")[0] == scenario
-        ]
-
-        return candidates[0] if len(candidates) == 1 else None
-
-    def _find(self, tokens: list[str]) -> tuple[PhraseMatch, ...]:
-        if not tokens or not all(tokens):
-            return ()
-
-        text = " ".join(tokens)
-
-        if choices := self._choices.get(text.casefold()):
-            return tuple(
-                PhraseMatch(ref, text, phrase, {}, noun) for ref, (phrase, noun) in choices.items()
-            )
-
-        best = (-1, -1)
-        hits: dict[tuple[str, tuple[tuple[str, str], ...]], PhraseMatch] = {}
-        literal = tuple(word.casefold() for word in tokens)
-
-        for head in (literal, literal[0], ""):
-            for pattern in self._patterns.get(head, ()):
-                values = _capture(pattern.words, tokens, self._free)
-
-                if values is None:
-                    continue
-
-                rank = (len(pattern.words) - len(values), pattern.priority)
-
-                if rank < best:
-                    continue
-
-                if rank > best:
-                    best = rank
-                    hits.clear()
-
-                key = pattern.ref, tuple(sorted(values.items()))
-                hits.setdefault(
-                    key, PhraseMatch(pattern.ref, " ".join(tokens), pattern.phrase, values)
-                )
-
-        return tuple(hits.values())
-
-    def _one(self, tokens: list[str]) -> tuple[PhraseMatch, ...]:
-        # Preserve a literal match, especially a user's free text, before stripping padding.
-        if direct := self._find(tokens):
-            return direct
-
-        stripped = _trim(tokens, _PREFIXES, start=True)
-
-        if stripped != tokens and (plain := self._find(stripped)):
-            return plain
-
-        shortened = _trim(stripped, _ENDINGS, start=False)
-
-        if shortened != stripped and (plain := self._find(shortened)):
-            return plain
-
-        return self._qualified(" ".join(tokens), shortened)
-
-    def _qualified(self, text: str, words: list[str]) -> tuple[PhraseMatch, ...]:
-        """In 'open the newest signed draft' only the host can interpret 'signed'."""
-        if len(words) < 4 or (
-            words[-3].casefold() not in _ORDER_WORDS
-            and " ".join(words[-4:-2]).casefold() != "most recent"
-        ):
-            return ()
-
-        qualifier = words[-2]
-
-        if (
-            not qualifier.isalpha() or qualifier.casefold() in _PROTECTED
-            or qualifier.casefold() == words[-1].casefold()
-        ):
-            return ()
-
-        base = [*words[:-2], words[-1]]
-        candidates = self._find(base)
-
-        if not candidates and base[0].casefold() == "select":
-            # Only a verified wildcard selection may use the navigation verb.
-            base[0] = "open"
-            candidates = self._find(base)
-
-        if not candidates and base[1].casefold() in _ORDER_WORDS | {"most"}:
-            candidates = self._find([base[0], "the", *base[1:]])
-
-        matches = []
-
-        for hit in candidates:
-            step = self._steps[hit.ref]
-
-            if (
-                not hit.values and not hit.choice and not hit._names_record()
-                and step.action_target and step.action_target.element_address[1] in _RELATIVE_KEYS
-                and selection_only(step) and selection_kind(step.results_in)
-            ):
-                matches.append(replace(hit, text=text, qualifier=qualifier))
-
-        return tuple(matches)
-
-    def qualified(self, intent: str) -> bool:
-        """Pre-split planning and revisions must preserve any restriction on a row."""
-        words = _tokens(intent.strip().rstrip(".?!").rstrip())
-
-        if not words:
-            return False
-
-        words = _trim(_trim(words, _PREFIXES, start=True), _ENDINGS, start=False)
-
-        return bool(self._qualified(intent, words))
-
-    def _list_head(self, match: PhraseMatch) -> PhraseMatch | None:
-        """An exact example like 'open sh0040' can hide 'open <shot>' for a list."""
-        fixed = self._steps[match.ref]
-
-        if (
-            match.values or match.choice or match.approximate or fixed.user_input
-            or not fixed.action_target or len(fixed.results_in) != 1
-        ):
-            return None
-
-        result = next(iter(fixed.results_in))
-
-        if result.name != "selected" or len(result.args) != 1:
-            return None
-
-        kind, value = result.args[0]
-        tokens = match.text.split()
-
-        if tokens.count(value) != 1:
-            return None
-
-        # Only an explicitly authored template with the same action target
-        # and parent kind can replace the literal. Never drop other requirements.
-        slot = f"<{kind}>"
-        words = tuple(slot if word == value else word.casefold() for word in tokens)
-        phrase = " ".join(words)
-        patterns = [
-            p for p in self._patterns.get(words[0], ())
-            if p.words == words and p.phrase == phrase
-        ]
-
-        if len(patterns) != 1:
-            return None
-
-        pattern = patterns[0]
-        generic = self._steps[pattern.ref]
-        parent = selection_kind(fixed.requires)
-
-        if (
-            not generic.action_target or generic.action_target.widget != fixed.action_target.widget
-            or not generic.action_target.element or slot not in generic.action_target.element
-            or generic.action_target.element.replace(slot, value) != fixed.action_target.element
-        ):
-            return None
-
-        if fixed.requires != generic.requires and not (
-            parent and len(fixed.requires) == 1 and len(next(iter(fixed.requires)).args) == 1
-            and generic.requires == {Fact.of("selected", **{parent: f"<{parent}>"})}
-        ):
-            return None
-
-        return PhraseMatch(pattern.ref, match.text, pattern.phrase, {kind: value})
-
-    def _prior_selection(self, previous: PhraseMatch | None, parent: str) -> PhraseMatch | None:
-        """Only inherit a stated relative choice, never a fixed ID or a write."""
-        if isinstance(previous, Inspection) and previous.child:
-            previous = previous.child
-
-        if not previous or previous.choice or previous.values or previous.approximate:
-            return None
-
-        step = self._steps[previous.ref]
-
-        if (
-            previous._names_record() or not step.action_target or not selection_only(step)
-            or step.requires != {Fact.of("selected", **{parent: WILDCARD})}
-            or not any(
-                f" {word} " in f" {previous.phrase} "
-                for word in ("latest", "newest", "most recent")
-            )
-        ):
-            return None
-
-        return previous
-
-    def _owned_targets(
-        self, head: list[str], field: list[str], subject: str, *, read_only: bool,
-    ) -> Iterator[PhraseMatch]:
-        """Resolve the remaining words as 'its ...' under the verified kind of record."""
-        for verb in dict.fromkeys((" ".join(head).casefold(), "show")):
-            words = [*verb.split(), "its", *field]
-
-            for variant in (words, *_references(words, subject)):
-                for hit in self._find(variant) or self._qualified(" ".join(variant), variant):
-                    step = self._steps[hit.ref]
-
-                    if (
-                        not hit.values and not hit.choice and not hit._names_record()
-                        and step.requires == {Fact.of("selected", **{subject: WILDCARD})}
-                        and selection_only(step)
-                        and (
-                            (_read_only(step) and not step.results_in)
-                            or (not read_only and step.action_target)
-                        )
-                    ):
-                        yield hit
-
-    def _possessive(
-        self, tokens: list[str], previous: PhraseMatch | None = None,
-    ) -> tuple[PhraseMatch, ...]:
-        """Keep every word except the possessive ending and require one complete interpretation."""
-        possessive = _owner_index(tokens)
-        i = possessive if possessive is not None else _compact_owner_index(tokens)
-        of_owner = _of_owner(tokens) if i is None else None
-
-        if i is None and of_owner is None:
-            return ()
-
-        text = " ".join(tokens)
-
-        if of_owner is not None:
-            head, field, records = of_owner
-        else:
-            assert i is not None
-            head = _trim(tokens[:i], _PREFIXES, start=True)
-            records = [tokens[i][:-2] if possessive is not None else tokens[i]]
-            field = _trim(tokens[i + 1 :], _ENDINGS, start=False)
-
-        record = records[-1]
-        name = _identifier(record)
-        verb = " ".join(head).casefold()
-
-        if verb not in _OPEN + _READ or not name.strip() or name == WILDCARD:
-            return ()
-
-        key = tuple(w.casefold() for w in (*head, "", *field))
-        choices = [
-            Inspection(ref, text, phrase, {slot: name})
-            for (ref, slot), phrase in self._owners.get(key, {}).items() if len(records) == 1
-        ]
-        # A single authored slot is sufficient. An alternative route can instead
-        # select the named record and follow the declared selection requirements.
-        selection = head if verb in _OPEN else ["open"]
-        selection_words = [*selection, record]
-
-        if len(records) == 2:
-            selection_words.extend(("from", records[0]))
-
-        for hit in self._one(selection_words):
-            owner = self._list_head(hit) or hit
-            pick = self._steps[owner.ref]
-            parent = selection_kind(pick.results_in)
-
-            if (
-                not parent or owner.values.get(parent) != name or len(owner.values) != len(records)
-                or not pick.action_target or pick.user_input
-                or pick.results_in != {Fact.of("selected", **{parent: f"<{parent}>"})}
-                or parent in self._free
-            ):
-                continue
-
-            prior = self._prior_selection(previous, parent)
-
-            for child in ((None, prior) if prior else (None,)):
-                kind = selection_kind(self._steps[child.ref].results_in) if child else parent
-
-                if not kind:
-                    continue
-
-                found: dict[str, PhraseMatch] = {}
-
-                for target in self._owned_targets(head, field, kind, read_only=child is not None):
-                    found.setdefault(target.ref, target)
-
-                choices.extend(
-                    Inspection(
-                        t.ref, text, t.phrase, {}, record=owner, child=child, qualifier=t.qualifier,
-                    )
-                    for t in found.values()
-                )
-
-        return (choices[0],) if len(choices) == 1 else ()
-
-    def _reference(self, previous: PhraseMatch, tokens: list[str]) -> tuple[PhraseMatch, ...]:
-        if (
-            isinstance(previous, Inspection) and previous.record
-            and len(tokens) == 1 and _identifier(tokens[0]).isdecimal()
-        ):
-            options = self._reference(previous.record, tokens)
-
-            if len(options) == 1 and isinstance(options[0], ShortSelection):
-                return (replace(previous, text=tokens[0], record=options[0]),)
-
-            return ()
-
-        if (
-            _owner_index(tokens) is not None or _compact_owner_index(tokens) is not None
-            or _of_owner(tokens)
-        ):
-            return self._possessive(tokens, previous)
-
-        step = self._steps[previous.ref]
-        subject = selection_kind(step.results_in or step.requires)
-
-        if not subject:
-            return ()
-
-        # Only a named selection can lend its verb and ID prefix to the
-        # next number. Require the same width and preserve every typed digit.
-        if (
-            len(tokens) == 1 and not previous.approximate and not previous.choice
-            and step.action_target and not step.user_input and subject not in self._free
-            and step.results_in == {Fact.of("selected", **{subject: f"<{subject}>"})}
-            and (value := previous.values.get(subject))
-        ):
-            prefix = value.rstrip("0123456789")
-            short = _identifier(tokens[0])
-
-            if (
-                prefix.isalpha() and len(short) == len(value) - len(prefix)
-                and short.isascii() and short.isdecimal()
-            ):
-                literal = PhraseMatch(
-                    previous.ref, short, previous.phrase, {**previous.values, subject: short}
-                )
-
-                return (ShortSelection(
-                    previous.ref, short, previous.phrase,
-                    {**previous.values, subject: prefix + short}, literal=literal,
-                ),)
-
-        hits: dict[str, PhraseMatch] = {}
-
-        for variant in _references(tokens, subject):
-            for hit in self._one(variant):
-                target = self._steps[hit.ref]
-
-                if (
-                    not hit.values
-                    and not hit.choice
-                    and selection_only(target)
-                    and selection_kind(target.requires) == subject
-                ):
-                    hits.setdefault(hit.ref, replace(hit, text=" ".join(tokens)))
-
-        return tuple(hits.values())
-
-    def _second(self, tokens: list[str], rank: _RankSteps) -> tuple[PhraseMatch, ...]:
-        """A high rank alone cannot authorize a step. Require one entire verified clause."""
-        if not tokens or not all(tokens):
-            return ()
-
-        plain = _trim(tokens, _PREFIXES, start=True)
-        words = _trim(plain, _ENDINGS, start=False)
-        patterns = self._evidence.get((words[0].casefold(), len(words)))
-
-        if not patterns:
-            return ()
-
-        text = " ".join(tokens)
-        found: dict[tuple[str, tuple[tuple[str, str], ...]], PhraseMatch] = {}
-
-        for pattern in patterns:
-            values = _capture(pattern.words, words, frozenset())
-
-            if values is None:
-                continue
-
-            # A courtesy word can belong to the message. Only a closing quote
-            # establishes a boundary before a suffix on a free text argument.
-            if self._free.intersection(values) and words != plain and words[-1][0] not in _QUOTES:
-                continue
-
-            key = pattern.ref, tuple(sorted(values.items()))
-            found.setdefault(key, PhraseMatch(pattern.ref, text, pattern.phrase, values))
-
-        # A cut-off or a tie must not silently remove another possible owner.
-        if len(found) != 1:
-            return tuple(found.values())
-
-        # Rank only a fully matched command. Mask a value only where every
-        # pattern agrees. The host still receives the original spelling.
-        query = " ".join(
-            word for i, word in enumerate(words) if not all(_slot(p.words[i]) for p in patterns)
-        )
-        candidate = next(iter(found.values()))
-
-        return (candidate,) if candidate.ref in rank(query) else ()
-
-    @traced("clew.phrases.match")
-    def match(
-        self,
-        request: str,
-        *,
-        split: bool = True,
-        state: ObservedState | None = None,
-        rank: _RankSteps | None = None,
-    ) -> tuple[PhraseMatch, ...] | None:
-        """None is an unrelated miss. An empty tuple means the whole request must stop."""
-        if len(request) > _MAX_LENGTH or any(c in request for c in "<>"):
-            return ()
-
-        if is_korean(request):
-            found = self._korean.match(request)
-            annotate(clew_language="ko", clew_matched=len(found or ()))
-            hits = None if found is None else tuple(
-                PhraseMatch(m.ref, m.text, m.phrase, m.values) for m in found
-            )
-
-            if not hits and self._nearest and (near := self._nearest(request)):
-                # Two lines fit equally well, so the user decides.
-                hits = near if hits is None else tuple(replace(m, approximate=True) for m in near)
-
-            if hits is not None:
-                return None if len(hits) > 1 and not split else hits
-
-        tokens = _tokens(request.strip().rstrip(".?!").rstrip())
-
-        if not tokens:
-            return ()
-
-        if hits := self._one(tokens):
-            annotate(clew_candidates=len(hits))
-
-            return hits if len(hits) == 1 else ()
-
-        if not split:
-            # A possessive may still need context from the preceding clause.
-            return self._possessive(tokens) or None
-
-        parts = list(_parts(tokens))
-
-        if len(parts) == 1:
-            if owner_match := self._possessive(tokens):
-                return owner_match
-
-            if rank and parts[0] and (extra := self._second(parts[0], rank)):
-                return extra if len(extra) == 1 else ()
-
-            return () if _owner_index(tokens) is not None else None
-
-        if len(parts) > _MAX_PARTS or not all(parts):
-            return ()
-
-        choices = [self._one(part) for part in parts]
-
-        if not choices[0]:
-            choices[0] = self._possessive(parts[0])
-
-        # In "pick a song, any song, and ..." the second phrase qualifies
-        # the first. Never drop a different noun, a restriction or an action.
-        if (
-            len(choices[0]) == 1
-            and (noun := choices[0][0].choice)
-            and not choices[1]
-            and tokens[len(parts[0]) - 1].endswith(",")
-        ):
-            qualifier = " ".join(parts[1]).casefold()
-
-            if qualifier in {f"any {noun}", "you choose", "you pick", "your choice"}:
-                del choices[1]
-                del parts[1]
-
-        direct = any(choices)
-
-        for i in range(len(parts)):
-            if not choices[i] and i and len(choices[i - 1]) == 1:
-                previous = choices[i - 1][0]
-                choices[i] = self._reference(previous, parts[i])
-
-                if (
-                    not choices[i] and len(parts[i]) == 1 and _identifier(parts[i][0]).isdecimal()
-                    and (head := self._list_head(previous))
-                    and (tail := self._reference(head, parts[i]))
-                    and isinstance(tail[0], ShortSelection)
-                ):
-                    choices[i - 1], choices[i] = (head,), tail
-
-            if not choices[i] and rank:
-                choices[i] = self._second(parts[i], rank)
-
-            if not choices[i] and _owner_index(parts[i]) is not None:
-                return ()
-
-        # One courtesy may surround the entire sequence as well as each
-        # individual command. Only reconsider unmatched edges, after
-        # checking for literal actions and references on the original text.
-        outer = tokens if choices[0] else _trim(tokens, _PREFIXES, start=True)
-
-        if not choices[-1]:
-            outer = _trim(outer, _ENDINGS, start=False)
-
-        if outer is not tokens:
-            inner = [*outer[:-1], outer[-1].rstrip(".?!")]
-            groups = [self._one(part) if part else () for part in _parts(inner)]
-
-            if len(groups) >= 2 and all(
-                len(g) == 1 and not self._free.intersection(g[0].values) for g in groups
-            ):
-                choices = groups
-
-        annotate(clew_parts=len(choices), clew_matched=sum(bool(c) for c in choices))
-
-        # When only the second search recognized a fragment, leave the whole
-        # request to the existing planner, just as before this search.
-        if not direct and not all(choices):
-            return None
-
-        # When no matching step has its parent selection, keep the entire
-        # request together for the regular planner.
-        if (
-            state is not None
-            and any(not part for part in choices)
-            and not any(m.choice for part in choices for m in part)
-            and not any(self.in_scope(m, state) for part in choices for m in part)
-        ):
-            return None
-
-        if any(len(c) != 1 for c in choices):
-            return ()
-
-        return tuple(c[0] for c in choices)
-
-    def alternatives(
-        self, clauses: Sequence[str], limit: int, rank: _RankSteps,
-        *, banned: frozenset[str] = frozenset(),
-    ) -> tuple[tuple[PhraseMatch, ...], ...]:
-        """Offer complete, literal matches first. Approximate choices require a batch judge."""
-        groups: list[tuple[PhraseMatch, ...]] = []
-
-        for clause in clauses:
-            tokens = _tokens(clause)
-            hits = self._one(tokens)
-
-            if not hits and is_korean(clause):
-                hits = self.match(clause, split=False) or ()
-
-            if not hits and groups and len(groups[-1]) == 1:
-                hits = self._reference(groups[-1][0], tokens)
-
-            if not hits and not groups:
-                hits = self._possessive(tokens)
-
-            if not hits:
-                hits = self._second(tokens, rank)
-
-            if _owner_index(tokens) is not None and len(hits) != 1:
-                return ()
-
-            options = tuple(
-                m for m in hits if not any(p.ref in banned for p in phrase_components(m))
-            )
-
-            if not options and _owner_index(tokens) is None:
-                options = self._nearby(clause, tokens, limit, banned)
-
-            if not options or len(options) > limit:
-                return ()
-
-            groups.append(options)
-
-        return tuple(groups)
-
-    @cached_property
-    def _examples(self) -> dict[tuple[str, ...], list[tuple[str, str, set[str]]]]:
-        """Build only for hosts using approximate matching. Keep typed IDs separate."""
-        examples: dict[tuple[str, ...], list[tuple[str, str, set[str]]]] = defaultdict(list)
-
-        for ref, step in self._steps.items():
-            for phrase in step.phrases:
-                if "<" not in phrase and (grams := _trigrams(phrase)):
-                    examples[_literals(phrase.split())].append((ref, _normal(phrase), grams))
-
-        return dict(examples)
-
-    def _nearby(
-        self, text: str, tokens: list[str], limit: int, banned: frozenset[str]
-    ) -> tuple[PhraseMatch, ...]:
-        # Only literal captures can supply a slot or delegate a choice. In particular,
-        # never treat a quoted message as part of an approximate command.
-        if not tokens or any(w[0] in _QUOTES for w in tokens):
-            return ()
-
-        query = _trigrams(text)
-
-        if not query:
-            return ()
-
-        best: dict[str, tuple[float, str]] = {}
-
-        for ref, phrase, grams in self._examples.get(_literals(tokens), ()):
-            if ref in banned:
-                continue
-
-            shared = len(query & grams)
-            score = shared * shared / (len(query) * len(grams))
-
-            if score >= _MIN_SIMILARITY**2 and (ref not in best or score > best[ref][0]):
-                best[ref] = score, phrase
-
-        ranked = sorted((-score, ref, phrase) for ref, (score, phrase) in best.items())
-
-        # The ordinary matcher has already handled known polite additions. An extra word
-        # can now be a condition or a negation. A missing word can be the action itself.
-        if ranked and _only_added_words(_normal(text).split(), ranked[0][2].split()):
-            return ()
-
-        return tuple(
-            PhraseMatch(ref, text, phrase, {}, approximate=True)
-            for _, ref, phrase in ranked[:limit]
-        )
-
-    def in_scope(self, match: PhraseMatch, state: ObservedState) -> bool:
-        """Does the current screen supply the kinds of selections the step needs?"""
-        # A parent explicitly supplied by the user can be looked up by
-        # the host. Never discard it by retrying an unsuccessful lookup.
-        available = set(state.selection) | set(match.values)
-        available.update(k for f in state.facts if f.name == "selected" for k, _ in f.args)
-
-        return all(
-            k in available
-            for f in self._steps[match.ref].requires
-            if f.name == "selected"
-            for k, _ in f.args
-        )

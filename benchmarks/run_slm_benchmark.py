@@ -112,6 +112,7 @@ def main() -> int:
     models = work / "models"
     models.mkdir(parents=True, exist_ok=True)
 
+    # NOTE: `huggingface_hub` is not a project dependency; only this code path needs it.
     from huggingface_hub import hf_hub_download
 
     for repo, filename, _ in MODELS:

@@ -21,6 +21,20 @@ if TYPE_CHECKING:
     from clew.evaluation import Result
 
 
+class _HelpMapAction(argparse.Action):
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,
+        namespace: argparse.Namespace,
+        values: str | Sequence[str] | None,
+        option_string: str | None = None,
+    ) -> None:
+        with span("clew.cli.help_map", clew_cli_command=parser.prog):
+            print("\n".join(_help_map_lines(parser, parser.prog, summary=self.const)))
+
+        parser.exit()
+
+
 def _read_results(path: Path) -> list[Result]:
     with span("clew.load.results", clew_path=path.as_posix()):
         return cast("list[Result]", json.loads(path.read_text(encoding="utf-8-sig")))
@@ -69,20 +83,6 @@ def _help_map_lines(
         lines.extend(_help_map_lines(child, child_name, depth + 1, child_summary))
 
     return lines
-
-
-class _HelpMapAction(argparse.Action):
-    def __call__(
-        self,
-        parser: argparse.ArgumentParser,
-        namespace: argparse.Namespace,
-        values: str | Sequence[str] | None,
-        option_string: str | None = None,
-    ) -> None:
-        with span("clew.cli.help_map", clew_cli_command=parser.prog):
-            print("\n".join(_help_map_lines(parser, parser.prog, summary=self.const)))
-
-        parser.exit()
 
 
 def _add_help_options(parser: argparse.ArgumentParser, summary: str | None = None) -> None:
@@ -230,6 +230,7 @@ def _build_parser() -> argparse.ArgumentParser:
     evaluate_parser.add_argument("--config", type=Path)
     evaluate_parser.add_argument("--repeats", type=int, default=1)
     evaluate_parser.add_argument("--tag", help="date, release version, or text label")
+    # NOTE: each subcommand imports only what it runs, which keeps `clew` startup fast.
     from clew.evaluation import Guidance
 
     variants = evaluate_parser.add_mutually_exclusive_group()
@@ -350,6 +351,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def _evaluate(args: argparse.Namespace) -> int:
+    # NOTE: each subcommand imports only what it runs, which keeps `clew` startup fast.
     from clew.config import RankingConfig
     from clew.evaluation import (
         Agent,
@@ -398,6 +400,7 @@ def _evaluate(args: argparse.Namespace) -> int:
         write_json(args.output, report)
 
     if args.chart:
+        # NOTE: each subcommand imports only what it runs, which keeps `clew` startup fast.
         from clew.plotting import try_plot
 
         try_plot(args.output, args.chart)
@@ -409,6 +412,7 @@ def _evaluate(args: argparse.Namespace) -> int:
 
 def _grade(args: argparse.Namespace) -> int:
 
+    # NOTE: each subcommand imports only what it runs, which keeps `clew` startup fast.
     from clew.evaluation import RouteJudge, load_cases, review_routes, write_json
     from clew.run_scoring import grade_run
     from clew.turn_scoring import assess, thaw_end
@@ -469,6 +473,7 @@ def _parse_labels(pairs: Sequence[str], model: str | None) -> dict[str, str]:
 
 
 def _bench(args: argparse.Namespace) -> int:
+    # NOTE: each subcommand imports only what it runs, which keeps `clew` startup fast.
     from clew.bench import bench, markdown
     from clew.config import RankingConfig
     from clew.evaluation import load_cases, write_json
@@ -521,6 +526,7 @@ def _load_hook(spec: str) -> object:
 
 def _sweep(args: argparse.Namespace) -> int:
 
+    # NOTE: each subcommand imports only what it runs, which keeps `clew` startup fast.
     from clew.config import RankingConfig, weight_grid
     from clew.evaluation import factor_effects, sweep, write_json
 
@@ -546,6 +552,7 @@ def _sweep(args: argparse.Namespace) -> int:
     write_json(args.output, sweep(report, configs))
 
     if args.chart:
+        # NOTE: each subcommand imports only what it runs, which keeps `clew` startup fast.
         from clew.plotting import try_plot
 
         try_plot(args.output, args.chart)
@@ -555,6 +562,7 @@ def _sweep(args: argparse.Namespace) -> int:
 
 def _thresholds(args: argparse.Namespace) -> int:
     """0: the limits hold. 1: they do not. 2: the test could not run."""
+    # NOTE: each subcommand imports only what it runs, which keeps `clew` startup fast.
     from clew.thresholds import ThresholdTest, run_thresholds
 
     if min(args.max_calls, args.sessions, args.jobs or 1) < 1:
@@ -576,6 +584,7 @@ def _thresholds(args: argparse.Namespace) -> int:
 
 
 def _plot(args: argparse.Namespace) -> int:
+    # NOTE: each subcommand imports only what it runs, which keeps `clew` startup fast.
     from clew.plotting import plot
 
     paths = args.results
@@ -612,10 +621,12 @@ def _plot(args: argparse.Namespace) -> int:
         raise ValueError("no matching evaluation attempts")
 
     if args.agentic:
+        # NOTE: each subcommand imports only what it runs, which keeps `clew` startup fast.
         from clew.agentic_report import write_agentic_html
 
         write_agentic_html(args.output, selected)
     elif html:
+        # NOTE: each subcommand imports only what it runs, which keeps `clew` startup fast.
         from clew.matrix import write_matrix_html
 
         write_matrix_html(args.output, selected)
@@ -626,6 +637,7 @@ def _plot(args: argparse.Namespace) -> int:
 
 
 def _index(args: argparse.Namespace) -> int:
+    # NOTE: each subcommand imports only what it runs, which keeps `clew` startup fast.
     from clew._nearest import prepare
     from clew.config import RankingConfig
     from clew.index import Embedder, ExampleVectors, IndexFormatError, SearchIndex
@@ -770,6 +782,7 @@ def _lint(args: argparse.Namespace) -> int:
 
 
 def _compare(args: argparse.Namespace) -> int:
+    # NOTE: each subcommand imports only what it runs, which keeps `clew` startup fast.
     from clew.comparison import changes
     from clew.loader import ScenarioError, load_library
 
@@ -849,6 +862,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     arguments = sys.argv[1:] if argv is None else argv
 
     if arguments and arguments[0] == "storage":
+        # NOTE: each subcommand imports only what it runs, which keeps `clew` startup fast.
         from clew.storage_cli import storage_main
 
         return storage_main(arguments[1:])
@@ -861,6 +875,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 def _refine(args: argparse.Namespace) -> int:
+    # NOTE: each subcommand imports only what it runs, which keeps `clew` startup fast.
     from clew.refinement import Refinement
 
     refinement = Refinement.from_config(args.config)
@@ -920,6 +935,7 @@ def _dispatch(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
     }
 
     if command := local_commands.get(args.command):
+        # NOTE: each subcommand imports only what it runs, which keeps `clew` startup fast.
         from clew.index import IndexFormatError
 
         try:

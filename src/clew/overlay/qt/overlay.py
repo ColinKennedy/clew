@@ -198,6 +198,7 @@ class PlayerOverlay(QWidget):
         self.title = QLabel("Scenario player")
 
         self.combo = QComboBox()
+        self.combo.setToolTip("Type to search, then choose a scenario to load")
         self.combo.setEditable(True)
         self.combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         completer = QCompleter(self.combo.model(), self.combo)
@@ -217,11 +218,14 @@ class PlayerOverlay(QWidget):
             line.returnPressed.connect(lambda: self._combo_activated(-1))
 
         self.start_button = QPushButton("Start")
+        self.start_button.setToolTip("Start the scenario, or run its next step")
         self.start_button.clicked.connect(self.controller.primary)
         self.previous_button = QPushButton("Previous")
+        self.previous_button.setToolTip("Go back one step")
         self.previous_button.clicked.connect(self.controller.previous)
         # One row per step; the current step expands to show its action and explanation cues.
         self.steps = QTreeWidget()
+        self.steps.setToolTip("Click a step to go to it")
         self.steps.setHeaderHidden(True)
         self.steps.setColumnCount(1)
         self.steps.setIndentation(14)
@@ -239,15 +243,19 @@ class PlayerOverlay(QWidget):
         self.speed.setValue(1.0)
         self.speed.setSuffix("x")
         self.speed.valueChanged.connect(self._autoplay_changed)
+        # NOTE: The label already shows the whole question.
         self.question = QLabel()
         self.question.setWordWrap(True)
         self.yes_button = QPushButton("Yes")
+        self.yes_button.setToolTip("Answer yes to the question above")
         self.yes_button.clicked.connect(lambda: self.controller.answer(True))
         self.no_button = QPushButton("No")
+        self.no_button.setToolTip("Answer no to the question above")
         self.no_button.clicked.connect(lambda: self.controller.answer(False))
         self.grip = _Grip(self)
         self.grip.resized.connect(self._resize_by)
 
+        # NOTE: Qt would show this container's tooltip over every child that has none.
         self.body = QWidget()
         body = QVBoxLayout(self.body)
         body.setContentsMargins(6, 0, 6, 4)
@@ -260,6 +268,7 @@ class PlayerOverlay(QWidget):
         answer = QHBoxLayout()
         answer.addWidget(self.yes_button)
         answer.addWidget(self.no_button)
+        # NOTE: This only lays out the two answer buttons, which have their own tooltips.
         self.answer_row = QWidget()
         self.answer_row.setLayout(answer)
         answer.setContentsMargins(0, 0, 0, 0)
@@ -414,7 +423,7 @@ class PlayerOverlay(QWidget):
             if row.current:
                 current_item = item
 
-        if current_item is not None:
+        if current_item:
             self.steps.setCurrentItem(current_item)
 
         self.autoplay_box.setChecked(view.autoplay)
@@ -425,8 +434,9 @@ class PlayerOverlay(QWidget):
         self.question.setVisible(asking)
         self.answer_row.setVisible(asking)
         self.question.setText(view.question or "")
-        # No status bar: it was noise. The player's message is still available on hover.
-        self.title.setToolTip(view.message or "")
+        # No status bar: it was noise. The player's message is still available on hover. Without
+        # one, show the full title, which a narrow window cuts off.
+        self.title.setToolTip(view.message or view.title)
 
     # ------------------------------------------------------------------ collapse / expand
 
@@ -621,7 +631,9 @@ class PlayerOverlay(QWidget):
         return super().eventFilter(watched, event)
 
     def _pointer_drag(self, here: QPoint) -> None:
-        assert self._press is not None
+        if self._press is None:
+            raise RuntimeError("A pointer drag needs a press to start from.")
+
         delta = here - self._press
         geometry = QRect(self._press_geometry)
 

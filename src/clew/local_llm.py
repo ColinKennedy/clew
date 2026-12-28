@@ -160,6 +160,7 @@ class LlamaCppBackend:
 
     def __init__(self, model_path: str | Path, *, n_gpu_layers: int = 0, n_ctx: int = 4096) -> None:
         try:
+            # NOTE: needs the optional `local-llm` extra, so only the code that uses it imports it.
             from llama_cpp import Llama  # type: ignore[import-not-found,unused-ignore]
         except ImportError as exc:
             raise ImportError(
@@ -191,26 +192,6 @@ class LlamaCppBackend:
         choices = cast(list[dict[str, dict[str, str]]], reply["choices"])
 
         return choices[0]["message"]["content"]
-
-
-def _add_usage(total: dict[str, int], usage: object) -> None:
-    """Add the integer counts in a server's ``usage`` object (nested detail objects are skipped)."""
-    if isinstance(usage, dict):
-        for key, value in usage.items():
-            if isinstance(value, int) and not isinstance(value, bool):
-                total[key] = total.get(key, 0) + value
-
-
-def _parse_array(text: str, kind: type) -> list[object] | None:
-    try:
-        value = json.loads(text)
-    except ValueError:
-        return None
-
-    if isinstance(value, list) and value and all(type(item) is kind for item in value):
-        return value
-
-    return None
 
 
 class LocalLLM:
@@ -304,6 +285,26 @@ class LocalLLM:
             return []
 
         return [i for i in dict.fromkeys(cast(list[int], value)) if 0 <= i < len(candidates)]
+
+
+def _add_usage(total: dict[str, int], usage: object) -> None:
+    """Add the integer counts in a server's ``usage`` object (nested detail objects are skipped)."""
+    if isinstance(usage, dict):
+        for key, value in usage.items():
+            if isinstance(value, int) and not isinstance(value, bool):
+                total[key] = total.get(key, 0) + value
+
+
+def _parse_array(text: str, kind: type) -> list[object] | None:
+    try:
+        value = json.loads(text)
+    except ValueError:
+        return None
+
+    if isinstance(value, list) and value and all(type(item) is kind for item in value):
+        return value
+
+    return None
 
 
 def _feedback_text(feedback: Feedback) -> str:

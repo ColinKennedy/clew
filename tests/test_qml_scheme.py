@@ -33,25 +33,11 @@ from pathlib import Path
 
 import pytest
 
+from clew.lint import Catalog, lint
+from clew.qml import QmlDiagnostic, QmlScheme
+from clew.schemes import check_target, handler, split_scheme
+
 pytest.importorskip("tree_sitter_qmljs", reason="needs clewkit[qtpy]")
-
-
-def _scheme(root: Path, *import_paths: str) -> QmlScheme:
-    from clew.qml import QmlScheme
-
-    return QmlScheme(root, import_paths=import_paths)
-
-
-def _write(root: Path, files: dict[str, str]) -> None:
-    for name, text in files.items():
-        path = root / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
-
-
-def _errors(diagnostics: list[SchemeDiagnostic]) -> list[SchemeDiagnostic]:
-    return [d for d in diagnostics if d.severity == "error"]
-
 
 # One base type shared by two widgets: ``row`` comes from the base, the rest from each file.
 APP = {
@@ -84,6 +70,21 @@ Item {
 }
 
 
+def _scheme(root: Path, *import_paths: str) -> QmlScheme:
+    return QmlScheme(root, import_paths=import_paths)
+
+
+def _write(root: Path, files: dict[str, str]) -> None:
+    for name, text in files.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+
+def _errors(diagnostics: list[SchemeDiagnostic]) -> list[SchemeDiagnostic]:
+    return [d for d in diagnostics if d.severity == "error"]
+
+
 @pytest.fixture
 def app(tmp_path: Path) -> Path:
     _write(tmp_path, APP)
@@ -96,32 +97,32 @@ def app(tmp_path: Path) -> Path:
 
 def test_widget_alone_resolves(app: Path) -> None:
     """Resolve a QML widget without requiring an element."""
-    assert _scheme(app).check("qml:qml/Panels.qml#shot_list") == []
+    assert [] == _scheme(app).check("qml:qml/Panels.qml#shot_list")
 
 
 def test_element_declared_in_the_widgets_own_file(app: Path) -> None:
     """Find a control declared in its widget's own file."""
-    assert _scheme(app).check("qml:qml/Panels.qml#shot_list/filter") == []
+    assert [] == _scheme(app).check("qml:qml/Panels.qml#shot_list/filter")
 
 
 def test_element_inherited_from_the_base_type(app: Path) -> None:
     """Resolve a control inherited from a QML base type."""
-    assert _scheme(app).check("qml:qml/Panels.qml#shot_list/row") == []
-    assert _scheme(app).check("qml:qml/Panels.qml#notes/row") == []
+    assert [] == _scheme(app).check("qml:qml/Panels.qml#shot_list/row")
+    assert [] == _scheme(app).check("qml:qml/Panels.qml#notes/row")
 
 
 def test_element_key_in_brackets_is_ignored_by_the_check(app: Path) -> None:
     """Ignore runtime row keys when validating a declared element."""
-    assert _scheme(app).check("qml:qml/Panels.qml#shot_list/row[<shot>]") == []
-    assert _scheme(app).check("qml:qml/Panels.qml#shot_list/row[latest]") == []
+    assert [] == _scheme(app).check("qml:qml/Panels.qml#shot_list/row[<shot>]")
+    assert [] == _scheme(app).check("qml:qml/Panels.qml#shot_list/row[latest]")
 
 
 def test_another_widgets_element_does_not_leak(app: Path) -> None:
     """Keep one widget's elements out of another widget's namespace."""
     found = _scheme(app).check("qml:qml/Panels.qml#notes/filter")
-    assert len(_errors(found)) == 1
+    assert 1 == len(_errors(found))
     assert "filter" in found[0].message and "notes" in found[0].message
-    assert len(_errors(_scheme(app).check("qml:qml/Panels.qml#shot_list/input"))) == 1
+    assert 1 == len(_errors(_scheme(app).check("qml:qml/Panels.qml#shot_list/input")))
 
 
 def test_multi_level_base_chain(tmp_path: Path) -> None:
@@ -137,21 +138,21 @@ def test_multi_level_base_chain(tmp_path: Path) -> None:
     )
 
     for element in ("from_base", "from_mid", "from_leaf"):
-        assert _scheme(tmp_path).check(f"qml:qml/Panels.qml#leaf/{element}") == []
+        assert [] == _scheme(tmp_path).check(f"qml:qml/Panels.qml#leaf/{element}")
 
 
 def test_deeper_path_checks_only_the_first_element_segment(app: Path) -> None:
     """Validate the first declared control in a deeper runtime path."""
     # Matches clew's catalog rule: ``panel/tabs/first`` needs element ``tabs``.
-    assert _scheme(app).check("qml:qml/Panels.qml#shot_list/filter/anything") == []
-    assert len(_errors(_scheme(app).check("qml:qml/Panels.qml#shot_list/nope/anything"))) == 1
+    assert [] == _scheme(app).check("qml:qml/Panels.qml#shot_list/filter/anything")
+    assert 1 == len(_errors(_scheme(app).check("qml:qml/Panels.qml#shot_list/nope/anything")))
 
 
 def test_several_widgets_in_one_file_stay_separate(app: Path) -> None:
     """Resolve widgets independently even when they share a QML file."""
     scheme = _scheme(app)
-    assert scheme.check("qml:qml/Panels.qml#shot_list/filter") == []
-    assert scheme.check("qml:qml/Panels.qml#notes/input") == []
+    assert [] == scheme.check("qml:qml/Panels.qml#shot_list/filter")
+    assert [] == scheme.check("qml:qml/Panels.qml#notes/input")
 
 
 def test_elements_declared_in_place_without_a_separate_type(tmp_path: Path) -> None:
@@ -170,14 +171,14 @@ Item {
 """,
         },
     )
-    assert _scheme(tmp_path).check("qml:qml/Inline.qml#card/title") == []
+    assert [] == _scheme(tmp_path).check("qml:qml/Inline.qml#card/title")
 
 
 def test_same_element_name_in_different_widgets_is_fine(app: Path) -> None:
     """Allow separate widgets to reuse an element name."""
-    assert _scheme(app).lint_file("qml/Panels.qml") == []
-    assert _scheme(app).lint_file("qml/ShotList.qml") == []
-    assert _scheme(app).lint_file("qml/NotesPanel.qml") == []
+    assert [] == _scheme(app).lint_file("qml/Panels.qml")
+    assert [] == _scheme(app).lint_file("qml/ShotList.qml")
+    assert [] == _scheme(app).lint_file("qml/NotesPanel.qml")
 
 
 def test_delegate_inside_repeater_counts_as_an_element(tmp_path: Path) -> None:
@@ -196,12 +197,12 @@ Item {
             "qml/Panels.qml": 'import QtQuick\nItem { Grid { objectName: "grid" } }\n',
         },
     )
-    assert _scheme(tmp_path).check("qml:qml/Panels.qml#grid/cell") == []
+    assert [] == _scheme(tmp_path).check("qml:qml/Panels.qml#grid/cell")
 
 
 def test_file_only_target_has_no_widget_to_check(app: Path) -> None:
     """Accept a file-only QML reference without attempting widget lookup."""
-    assert _scheme(app).check("qml:qml/Panels.qml") == []
+    assert [] == _scheme(app).check("qml:qml/Panels.qml")
 
 
 # --------------------------------------------------------------------------- bad targets
@@ -210,8 +211,8 @@ def test_file_only_target_has_no_widget_to_check(app: Path) -> None:
 def test_missing_file(app: Path) -> None:
     """Identify missing QML source files."""
     found = _scheme(app).check("qml:qml/Nope.qml#shot_list")
-    assert [d.severity for d in found] == ["error"]
-    assert found[0].message == "qml:qml/Nope.qml not found"
+    assert ["error"] == [d.severity for d in found]
+    assert "qml:qml/Nope.qml not found" == found[0].message
 
 
 def test_unknown_widget_suggests_the_closest_name(app: Path) -> None:
@@ -230,8 +231,8 @@ def test_unknown_widget_with_nothing_close_gives_no_suggestion(app: Path) -> Non
 
 def test_empty_fragment_is_an_error(app: Path) -> None:
     """Reject a QML target with an empty widget fragment."""
-    assert len(_errors(_scheme(app).check("qml:qml/Panels.qml#"))) == 1
-    assert len(_errors(_scheme(app).check("qml:qml/Panels.qml#/row"))) == 1
+    assert 1 == len(_errors(_scheme(app).check("qml:qml/Panels.qml#")))
+    assert 1 == len(_errors(_scheme(app).check("qml:qml/Panels.qml#/row")))
 
 
 def test_path_is_resolved_from_the_project_root_not_the_working_directory(
@@ -240,13 +241,13 @@ def test_path_is_resolved_from_the_project_root_not_the_working_directory(
     """Resolve relative QML paths from the project regardless of working directory."""
     elsewhere = tmp_path_factory.mktemp("elsewhere")
     monkeypatch.chdir(elsewhere)
-    assert _scheme(app).check("qml:qml/Panels.qml#shot_list") == []
+    assert [] == _scheme(app).check("qml:qml/Panels.qml#shot_list")
 
 
 def test_no_git_repository_is_needed_or_consulted(app: Path) -> None:
     """Keep source checks usable outside a Git checkout."""
     assert not (app / ".git").exists()
-    assert _scheme(app).check("qml:qml/Panels.qml#shot_list") == []
+    assert [] == _scheme(app).check("qml:qml/Panels.qml#shot_list")
 
 
 def test_path_cannot_escape_the_project_root(
@@ -261,13 +262,13 @@ def test_path_cannot_escape_the_project_root(
         f"qml:{(outside / 'Evil.qml').as_posix()}#w",
     ):
         found = _scheme(app).check(target)
-        assert len(_errors(found)) == 1, target
+        assert 1 == len(_errors(found)), target
         assert "outside" in found[0].message
 
 
 def test_windows_separators_are_accepted_and_reported_with_forward_slashes(app: Path) -> None:
     """Normalize Windows separators in portable QML diagnostics."""
-    assert _scheme(app).check("qml:qml\\Panels.qml#shot_list") == []
+    assert [] == _scheme(app).check("qml:qml\\Panels.qml#shot_list")
     found = _scheme(app).check("qml:qml\\Gone.qml#x")
     assert "\\" not in str(found[0])
 
@@ -293,7 +294,7 @@ Item {
         },
     )
     found = _scheme(tmp_path).lint_file("qml/Panels.qml")
-    assert [d.line for d in found] == [4, 5, 6]
+    assert [4, 5, 6] == [d.line for d in found]
     assert all(d.severity == "error" and "string literal" in d.message for d in found)
     assert all(d.path == "qml/Panels.qml" and d.column for d in found)
 
@@ -301,7 +302,7 @@ Item {
 def test_single_quoted_literal_is_still_a_literal(tmp_path: Path) -> None:
     """Accept single-quoted literal names during QML inspection."""
     _write(tmp_path, {"qml/P.qml": "import QtQuick\nItem { Item { objectName: 'w' } }\n"})
-    assert _scheme(tmp_path).check("qml:qml/P.qml#w") == []
+    assert [] == _scheme(tmp_path).check("qml:qml/P.qml#w")
 
 
 def test_duplicate_widget_reports_every_location(tmp_path: Path) -> None:
@@ -320,7 +321,7 @@ Item {
         },
     )
     found = _scheme(tmp_path).lint_file("qml/Panels.qml")
-    assert [d.line for d in found] == [3, 5]
+    assert [3, 5] == [d.line for d in found]
     assert "also at line 5" in found[0].message
     assert "also at line 3" in found[1].message
 
@@ -348,7 +349,7 @@ Item {
         },
     )
     found = _scheme(tmp_path).lint_file("qml/Panels.qml")
-    assert [d.line for d in found] == [5, 6]
+    assert [5, 6] == [d.line for d in found]
 
 
 def test_object_name_in_comments_and_strings_is_ignored(tmp_path: Path) -> None:
@@ -368,10 +369,10 @@ Item {
         },
     )
     scheme = _scheme(tmp_path)
-    assert scheme.check("qml:qml/P.qml#real") == []
+    assert [] == scheme.check("qml:qml/P.qml#real")
 
     for ghost in ("ghost", "ghost2", "ghost3"):
-        assert len(_errors(scheme.check(f"qml:qml/P.qml#{ghost}"))) == 1
+        assert 1 == len(_errors(scheme.check(f"qml:qml/P.qml#{ghost}")))
 
 
 def test_syntax_error_is_reported_with_a_location_not_a_crash(tmp_path: Path) -> None:
@@ -384,7 +385,7 @@ def test_syntax_error_is_reported_with_a_location_not_a_crash(tmp_path: Path) ->
 def test_empty_file_has_no_widgets(tmp_path: Path) -> None:
     """Treat an empty QML file as having no declared widgets."""
     _write(tmp_path, {"qml/Empty.qml": ""})
-    assert len(_errors(_scheme(tmp_path).check("qml:qml/Empty.qml#w"))) == 1
+    assert 1 == len(_errors(_scheme(tmp_path).check("qml:qml/Empty.qml#w")))
 
 
 # --------------------------------------------------------------------------- finding types
@@ -399,7 +400,7 @@ def test_type_in_a_subfolder_via_import_path(tmp_path: Path) -> None:
             "qml/components/Card.qml": 'import QtQuick\nItem { Item { objectName: "title" } }\n',
         },
     )
-    assert _scheme(tmp_path, "qml/components").check("qml:qml/Panels.qml#card/title") == []
+    assert [] == _scheme(tmp_path, "qml/components").check("qml:qml/Panels.qml#card/title")
     without = _scheme(tmp_path).check("qml:qml/Panels.qml#card/title")
     assert without and all(d.severity == "warning" for d in without)
 
@@ -414,7 +415,7 @@ def test_qmldir_maps_a_type_to_a_file(tmp_path: Path) -> None:
             "qml/parts/CardImpl.qml": 'import QtQuick\nItem { Item { objectName: "title" } }\n',
         },
     )
-    assert _scheme(tmp_path).check("qml:qml/Panels.qml#card/title") == []
+    assert [] == _scheme(tmp_path).check("qml:qml/Panels.qml#card/title")
 
 
 def test_same_folder_wins_over_import_path(tmp_path: Path) -> None:
@@ -428,8 +429,8 @@ def test_same_folder_wins_over_import_path(tmp_path: Path) -> None:
         },
     )
     scheme = _scheme(tmp_path, "lib")
-    assert scheme.check("qml:qml/Panels.qml#card/local") == []
-    assert len(_errors(scheme.check("qml:qml/Panels.qml#card/lib"))) == 1
+    assert [] == scheme.check("qml:qml/Panels.qml#card/local")
+    assert 1 == len(_errors(scheme.check("qml:qml/Panels.qml#card/lib")))
 
 
 def test_builtin_qt_types_are_not_warned_about(tmp_path: Path) -> None:
@@ -438,7 +439,7 @@ def test_builtin_qt_types_are_not_warned_about(tmp_path: Path) -> None:
         tmp_path,
         {"qml/P.qml": 'import QtQuick\nRectangle { Text { objectName: "label" } }\n'},
     )
-    assert _scheme(tmp_path).check("qml:qml/P.qml#label") == []
+    assert [] == _scheme(tmp_path).check("qml:qml/P.qml#label")
 
 
 def test_unresolved_type_is_a_warning_not_an_error(tmp_path: Path) -> None:
@@ -448,10 +449,10 @@ def test_unresolved_type_is_a_warning_not_an_error(tmp_path: Path) -> None:
         {"qml/P.qml": 'import QtQuick\nItem { Mystery { objectName: "m" } }\n'},
     )
     found = _scheme(tmp_path).check("qml:qml/P.qml#m/anything")
-    assert [d.severity for d in found] == ["warning"]
+    assert ["warning"] == [d.severity for d in found]
     assert "Mystery" in found[0].message and "cannot verify" in found[0].message
     # The widget itself is still verified.
-    assert _scheme(tmp_path).check("qml:qml/P.qml#m") == []
+    assert [] == _scheme(tmp_path).check("qml:qml/P.qml#m")
 
 
 def test_inheritance_cycle_terminates_with_a_warning(tmp_path: Path) -> None:
@@ -465,8 +466,8 @@ def test_inheritance_cycle_terminates_with_a_warning(tmp_path: Path) -> None:
         },
     )
     scheme = _scheme(tmp_path)
-    assert scheme.check("qml:qml/P.qml#w/from_a") == []
-    assert scheme.check("qml:qml/P.qml#w/from_b") == []
+    assert [] == scheme.check("qml:qml/P.qml#w/from_a")
+    assert [] == scheme.check("qml:qml/P.qml#w/from_b")
     missing = scheme.check("qml:qml/P.qml#w/nope")
     assert any("cycle" in d.message for d in missing)
 
@@ -480,7 +481,7 @@ def test_a_type_that_instantiates_itself_terminates(tmp_path: Path) -> None:
             "qml/P.qml": 'import QtQuick\nItem { Tree { objectName: "t" } }\n',
         },
     )
-    assert _scheme(tmp_path).check("qml:qml/P.qml#t/child") == []
+    assert [] == _scheme(tmp_path).check("qml:qml/P.qml#t/child")
 
 
 def test_inherited_elements_are_cached_not_reparsed(
@@ -509,18 +510,14 @@ def test_inherited_elements_are_cached_not_reparsed(
 
 def test_vimgrep_format_with_line_and_column() -> None:
     """Include line and column in editor-compatible diagnostics."""
-    from clew.qml import QmlDiagnostic
-
     diagnostic = QmlDiagnostic("qml/Panels.qml", 12, 5, "error", "objectName is not a literal")
-    assert str(diagnostic) == "qml/Panels.qml:12:5: error: objectName is not a literal"
+    assert "qml/Panels.qml:12:5: error: objectName is not a literal" == str(diagnostic)
 
 
 def test_vimgrep_format_drops_unknown_parts() -> None:
     """Omit unavailable coordinates from editor diagnostics."""
-    from clew.qml import QmlDiagnostic
-
-    assert str(QmlDiagnostic("a/B.qml", 3, None, "error", "m")) == "a/B.qml:3: error: m"
-    assert str(QmlDiagnostic("a/B.qml", None, None, "error", "m")) == "a/B.qml: error: m"
+    assert "a/B.qml:3: error: m" == str(QmlDiagnostic("a/B.qml", 3, None, "error", "m"))
+    assert "a/B.qml: error: m" == str(QmlDiagnostic("a/B.qml", None, None, "error", "m"))
 
 
 def test_diagnostic_paths_are_relative_to_the_project_root(app: Path) -> None:
@@ -532,8 +529,6 @@ def test_diagnostic_paths_are_relative_to_the_project_root(app: Path) -> None:
 
 def test_scheme_is_registered_for_the_qml_name() -> None:
     """Route QML references to the registered scheme implementation."""
-    from clew.schemes import handler
-
     assert handler("qml") is not None
     assert handler("qmlx") is None
     assert handler("") is None
@@ -541,8 +536,6 @@ def test_scheme_is_registered_for_the_qml_name() -> None:
 
 def test_unknown_scheme_is_a_lint_error_not_a_crash() -> None:
     """Diagnose unknown schemes during lint without crashing."""
-    from clew.schemes import check_target
-
     found = check_target("qmlx:qml/Panels.qml#w", root=Path("."))
     assert len(found) == 1 and found[0].severity == "error"
     assert 'unknown scheme "qmlx"' in found[0].message
@@ -550,12 +543,10 @@ def test_unknown_scheme_is_a_lint_error_not_a_crash() -> None:
 
 def test_plain_widget_ids_are_not_treated_as_schemes() -> None:
     """Keep plain widget names outside scheme dispatch."""
-    from clew.schemes import split_scheme
-
-    assert split_scheme("shot_list/row[<shot>]") == (None, "shot_list/row[<shot>]")
-    assert split_scheme("qml:qml/P.qml#w") == ("qml", "qml/P.qml#w")
+    assert (None, "shot_list/row[<shot>]") == split_scheme("shot_list/row[<shot>]")
+    assert ("qml", "qml/P.qml#w") == split_scheme("qml:qml/P.qml#w")
     # A Windows drive letter is a path, not a one-letter scheme.
-    assert split_scheme("C:/proj/P.qml#w") == (None, "C:/proj/P.qml#w")
+    assert (None, "C:/proj/P.qml#w") == split_scheme("C:/proj/P.qml#w")
 
 
 def test_widget_elements_lists_declared_and_inherited_names(app: Path) -> None:
@@ -572,8 +563,6 @@ def test_lint_checks_a_sidecars_widget_alias_against_the_qml(
     app: Path, element: str, ok: bool
 ) -> None:
     """Validate the sidecar alias against its actual QML declaration."""
-    from clew.lint import Catalog, lint
-
     scenarios = app / "scenarios"
     scenarios.mkdir()
     (scenarios / "read.feature").write_text(

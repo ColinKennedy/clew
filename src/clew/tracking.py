@@ -119,6 +119,10 @@ __all__ = [
 
 _STATE_VERSION = 2
 
+"""``(request) -> handled``. Seam for C5: try to fill the gap now and return True; the tracker
+then observes and verifies the facts. Return False (or pass no hook) to surface the gap as a
+``needs_gap_fill`` event instead. A result with ``defer_until`` postpones a fact gap."""
+
 
 # --------------------------------------------------------------------------- config
 
@@ -287,10 +291,8 @@ class GapRequest:
         return f"make true {what}" + (f" (pins: {_pins_text(self.pins)})" if self.pins else "")
 
 
-GapHook = Callable[[GapRequest], bool | GapFillResult]
-"""``(request) -> handled``. Seam for C5: try to fill the gap now and return True; the tracker
-then observes and verifies the facts. Return False (or pass no hook) to surface the gap as a
-``needs_gap_fill`` event instead. A result with ``defer_until`` postpones a fact gap."""
+# Stays here because it needs GapRequest at import.
+GapHook = Callable[[GapRequest], bool | GapFillResult]  # colint: ignore[STY-004]
 
 
 @dataclass(frozen=True)
@@ -661,7 +663,8 @@ class PlanTracker:
         self.driver = driver
         self.config = config if config is not None else TrackingConfig()
 
-        if library is not None and not isinstance(library, Library):
+        # Kept explicit: empty is not None
+        if library is not None and not isinstance(library, Library):  # colint: ignore[API-006]
             library = Library(library)
 
         self.lib = library
@@ -677,7 +680,7 @@ class PlanTracker:
         ] | None = None
         self._hints: dict[tuple[str | None, str], str] = {}
 
-        if library is not None:
+        if library is not None:  # colint: ignore[API-006] - empty is not None
             for (scenario, _), step in sorted(library.steps.items()):
                 for change in step.changes:
                     if change.kind is WidgetChangeKind.SHOW and change.next_to:
@@ -711,10 +714,10 @@ class PlanTracker:
 
         events: list[TrackerEvent] = []
 
-        if observed is None:
+        if not observed:
             observed = self._observe(state, events)
 
-        if observed is None:
+        if not observed:
             return events
 
         facts = observed_facts(observed)
@@ -894,7 +897,7 @@ class PlanTracker:
         if question.question_id != question_id:
             raise ValueError("Answer the current question using its question_id.")
 
-        if question_id is not None and (
+        if question_id is not None and (  # colint: ignore[API-006] - "" is not None
             state.current != question.step
             or state.steps[question.step].key != question.key
             or question.bindings != tuple(sorted(state.bindings.items()))
@@ -911,7 +914,7 @@ class PlanTracker:
 
         state.status = PlanStatus.ACTIVE
 
-        if question_id is not None:
+        if question_id is not None:  # colint: ignore[API-006] - "" is not None
             return self._tick(state, permitted=question.key)
 
         return self.tick(state)
@@ -1749,7 +1752,9 @@ class PlanTracker:
             )
 
         if chain:
-            assert lib is not None
+            if lib is None:
+                raise RuntimeError("A fill chain was found without a step library.")
+
             inserted: list[TrackedStep] = []
 
             for scenario, step_id in chain:
@@ -2071,7 +2076,10 @@ class PlanTracker:
             return
 
         template = tracked.planned.step
-        assert template is not None
+
+        if template is None:
+            raise RuntimeError("The step to run has no template.")
+
         attempt_id = uuid.uuid4().hex
         executed = replace(
             decision.step, attempt_id=attempt_id,
@@ -2468,6 +2476,120 @@ class PlanTracker:
             return None
 
 
+# --------------------------------------------------------------------------- serialization
+
+
+class _FactData(TypedDict):
+    name: str
+    args: list[list[str]]
+
+
+class _ChangeData(TypedDict):
+    kind: str
+    widget: str
+    next_to: str | None
+
+
+class _PinData(TypedDict):
+    target: list[str | None] | None
+    scope: str
+
+
+class _StepData(TypedDict):
+    repeatable: NotRequired[bool]
+    repeat_message: NotRequired[str | None]
+    repeat_confirm: NotRequired[str | None]
+    repeat_confirm_tip: NotRequired[str | None]
+    output_slots: NotRequired[list[str]]
+    phrases: NotRequired[list[str]]
+    user_input: bool
+    wait_for_result: NotRequired[bool]
+    id: str
+    requires: list[_FactData]
+    results_in: list[_FactData]
+    action: str | None
+    look: str | None
+    action_target: list[str | None] | None
+    explanation_target: list[str | None] | None
+    action_tip: str | None
+    explanation_tip: str | None
+    changes: list[_ChangeData]
+    slots: list[str]
+
+
+class _PendingPhrase(TypedDict):
+    ref: str
+    text: str
+    phrase: str
+    values: dict[str, str]
+    choice: str | None
+
+
+class _TrackedData(TypedDict):
+    occurrence_id: NotRequired[str]
+    pending: NotRequired[_PendingPhrase | None]
+    guard: NotRequired[dict[str, str | None]]
+    answer: NotRequired[str | None]
+    progress: str
+    key: int
+    fill_for: int | None
+    kind: str
+    role: str
+    intent: str
+    intent_indices: list[int]
+    scenario: str | None
+    step: _StepData | None
+    facts: list[_FactData]
+    pins: list[_PinData]
+    unit: str | None
+    scores: dict[str, float]
+
+
+class _QuestionData(TypedDict):
+    question_id: NotRequired[str | None]
+    confirm_label: NotRequired[str | None]
+    confirm_tip: NotRequired[str | None]
+    bindings: NotRequired[dict[str, str]]
+    kind: str
+    step: int
+    key: int
+    text: str
+    pins: list[_PinData]
+    changes: list[_ChangeData]
+
+
+class _RejectionData(TypedDict):
+    ref: str
+    intents: list[str]
+
+
+class _ScreenData(TypedDict):
+    visible: list[str]
+    collapsed: list[str]
+
+
+class _TrackerData(TypedDict):
+    revision: NotRequired[int]  # noqa: DC06 - optional in earlier saved states
+    attempts: NotRequired[dict[str, _Attempt]]
+    issue: NotRequired[dict[str, object] | None]
+    version: int
+    intents: list[str]
+    steps: list[_TrackedData]
+    bindings: dict[str, str]
+    status: str
+    question: _QuestionData | None
+    waiting_for: list[_FactData]
+    screen: _ScreenData | None
+    seen: list[_FactData]
+    approved: int | None
+    next_key: int
+    rejections: NotRequired[list[_RejectionData]]
+    deferred: NotRequired[dict[str, list[_FactData]]]
+    deferred_slots: NotRequired[list[str]]
+    require_user_input: NotRequired[bool]
+    layout: NotRequired[LayoutNotesData]
+
+
 # --------------------------------------------------------------------------- functions
 
 
@@ -2493,7 +2615,9 @@ def failed_attempt(
             issue["missing_outputs"] = sorted(tracked.planned.step.output_slots)
 
     if executed.action or executed.action_target:
-        assert executed.attempt_id is not None
+        if executed.attempt_id is None:
+            raise RuntimeError("An executed action has no attempt ID.")
+
         state.attempts[tracked.key] = {"id": executed.attempt_id, "inputs": inputs, "issue": issue}
         state_change(f"plan.attempt.{tracked.key}", None, "uncertain")
     else:
@@ -2662,122 +2786,8 @@ def _event(
     )
 
 
-# --------------------------------------------------------------------------- serialization
-
-
-class _FactData(TypedDict):
-    name: str
-    args: list[list[str]]
-
-
-class _ChangeData(TypedDict):
-    kind: str
-    widget: str
-    next_to: str | None
-
-
-class _PinData(TypedDict):
-    target: list[str | None] | None
-    scope: str
-
-
-class _StepData(TypedDict):
-    repeatable: NotRequired[bool]
-    repeat_message: NotRequired[str | None]
-    repeat_confirm: NotRequired[str | None]
-    repeat_confirm_tip: NotRequired[str | None]
-    output_slots: NotRequired[list[str]]
-    phrases: NotRequired[list[str]]
-    user_input: bool
-    wait_for_result: NotRequired[bool]
-    id: str
-    requires: list[_FactData]
-    results_in: list[_FactData]
-    action: str | None
-    look: str | None
-    action_target: list[str | None] | None
-    explanation_target: list[str | None] | None
-    action_tip: str | None
-    explanation_tip: str | None
-    changes: list[_ChangeData]
-    slots: list[str]
-
-
-class _PendingPhrase(TypedDict):
-    ref: str
-    text: str
-    phrase: str
-    values: dict[str, str]
-    choice: str | None
-
-
-class _TrackedData(TypedDict):
-    occurrence_id: NotRequired[str]
-    pending: NotRequired[_PendingPhrase | None]
-    guard: NotRequired[dict[str, str | None]]
-    answer: NotRequired[str | None]
-    progress: str
-    key: int
-    fill_for: int | None
-    kind: str
-    role: str
-    intent: str
-    intent_indices: list[int]
-    scenario: str | None
-    step: _StepData | None
-    facts: list[_FactData]
-    pins: list[_PinData]
-    unit: str | None
-    scores: dict[str, float]
-
-
-class _QuestionData(TypedDict):
-    question_id: NotRequired[str | None]
-    confirm_label: NotRequired[str | None]
-    confirm_tip: NotRequired[str | None]
-    bindings: NotRequired[dict[str, str]]
-    kind: str
-    step: int
-    key: int
-    text: str
-    pins: list[_PinData]
-    changes: list[_ChangeData]
-
-
-class _RejectionData(TypedDict):
-    ref: str
-    intents: list[str]
-
-
-class _ScreenData(TypedDict):
-    visible: list[str]
-    collapsed: list[str]
-
-
-class _TrackerData(TypedDict):
-    revision: NotRequired[int]  # noqa: DC06 - optional in earlier saved states
-    attempts: NotRequired[dict[str, _Attempt]]
-    issue: NotRequired[dict[str, object] | None]
-    version: int
-    intents: list[str]
-    steps: list[_TrackedData]
-    bindings: dict[str, str]
-    status: str
-    question: _QuestionData | None
-    waiting_for: list[_FactData]
-    screen: _ScreenData | None
-    seen: list[_FactData]
-    approved: int | None
-    next_key: int
-    rejections: NotRequired[list[_RejectionData]]
-    deferred: NotRequired[dict[str, list[_FactData]]]
-    deferred_slots: NotRequired[list[str]]
-    require_user_input: NotRequired[bool]
-    layout: NotRequired[LayoutNotesData]
-
-
 def _screen_to(screen: Screen | None) -> _ScreenData | None:
-    if screen is None:
+    if not screen:
         return None
 
     return {"visible": sorted(screen.visible), "collapsed": sorted(screen.collapsed)}
@@ -2796,11 +2806,13 @@ def _target_to(target: Target | None) -> list[str | None] | None:
 
 
 def _target_from(data: list[str | None] | None) -> Target | None:
-    if data is None:
+    if data is None:  # colint: ignore[API-006] - empty is not None
         return None
 
     widget, element, *source = data
-    assert widget is not None
+
+    if widget is None:
+        raise ValueError("A saved target has no widget.")
 
     return Target(widget, element, source[0] if source else None)
 
@@ -2824,7 +2836,10 @@ def _pins_from(data: Iterable[_PinData]) -> tuple[Pin, ...]:
 
     for d in data:
         target = _target_from(d["target"])
-        assert target is not None
+
+        if target is None:
+            raise ValueError("A saved pin has no target.")
+
         out.append(Pin(target, PinScope(d["scope"])))
 
     return tuple(out)
@@ -2929,7 +2944,7 @@ def _tracked_from(data: _TrackedData) -> TrackedStep:
 
 
 def _question_to(question: Question | None) -> _QuestionData | None:
-    if question is None:
+    if not question:
         return None
 
     return {
@@ -2947,7 +2962,7 @@ def _question_to(question: Question | None) -> _QuestionData | None:
 
 
 def _question_from(data: _QuestionData | None) -> Question | None:
-    if data is None:
+    if not data:
         return None
 
     return Question(

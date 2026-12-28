@@ -18,16 +18,6 @@ from clew.plan_tools import PlanTools
 from clew.telemetry import span, state_change, traced
 
 
-def _refusal(code: str, guidance: str) -> dict[str, object]:
-    return {
-        "outcome": "rejected",
-        "plan": None,
-        "events": [],
-        "result": {},
-        "issues": [{"code": code, "details": {}, "guidance": guidance, "next": "ask_user"}],
-    }
-
-
 class PlanBook:
     """Use one book per authorized conversation. Each factory call must create a fresh session."""
 
@@ -39,7 +29,8 @@ class PlanBook:
         conversation: Conversation | None = None,
         authorize: Callable[[], bool] | None = None,
     ) -> None:
-        if (store is None) != (conversation is None):
+        # Kept explicit: a host store may define __len__ and be empty
+        if (store is None) != (conversation is None):  # colint: ignore[API-006]
             raise ValueError("Supply a store and conversation together.")
 
         self._authorize = authorize
@@ -211,7 +202,7 @@ class PlanBook:
         if len(slots) > 100 or any(not slot for slot in slots):
             raise ValueError("Choose up to 100 plan IDs.")
 
-        if positions is not None:
+        if positions is not None:  # colint: ignore[API-006] - empty is not None
             if len(positions) != len(slots) or any(p is not None and p < 0 for p in positions):
                 raise ValueError("Supply one nonnegative position or null for each plan ID.")
 
@@ -707,3 +698,13 @@ class SessionHooks:
             state_change("chat.fork_published", False, True, clew_plans=len(copies))
 
         return copies
+
+
+def _refusal(code: str, guidance: str) -> dict[str, object]:
+    return {
+        "outcome": "rejected",
+        "plan": None,
+        "events": [],
+        "result": {},
+        "issues": [{"code": code, "details": {}, "guidance": guidance, "next": "ask_user"}],
+    }

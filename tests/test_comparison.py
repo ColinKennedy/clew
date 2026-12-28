@@ -31,7 +31,7 @@ def test_compare_edits(
     report = json.loads(capsys.readouterr().out)
 
     if not field:
-        assert report == {}
+        assert {} == report
 
         return
 
@@ -44,10 +44,10 @@ def test_compare_edits(
 
 def test_compare_directories(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """Compare corresponding files across directories."""
-    assert main(["compare", str(tmp_path), str(GOOD)]) == 1
-    assert json.loads(capsys.readouterr().out)["plain"] == "added"
-    assert main(["compare", str(GOOD), str(tmp_path)]) == 1
-    assert json.loads(capsys.readouterr().out)["plain"] == "removed"
-    assert main(["compare", str(GOOD), str(tmp_path / "missing")]) == 2
+    assert 1 == main(["compare", str(tmp_path), str(GOOD)])
+    assert "added" == json.loads(capsys.readouterr().out)["plain"]
+    assert 1 == main(["compare", str(GOOD), str(tmp_path)])
+    assert "removed" == json.loads(capsys.readouterr().out)["plain"]
+    assert 2 == main(["compare", str(GOOD), str(tmp_path / "missing")])
     (tmp_path / "bad.feature").write_text("invalid", encoding="utf-8")
-    assert main(["compare", str(GOOD), str(tmp_path)]) == 2
+    assert 2 == main(["compare", str(GOOD), str(tmp_path)])

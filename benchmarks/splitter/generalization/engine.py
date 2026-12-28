@@ -55,75 +55,6 @@ class Decision:
     question: str = ""
 
 
-def plain_goal(step: str, phrase: str) -> Goal:
-    return Goal(
-        step,
-        3,
-        any(w in phrase.split() for w in ("latest", "newest")) or "most recent" in phrase,
-        "sh0040" in phrase,
-        answer="range" if step == FRAMES else "",
-    )
-
-
-def _base(text: str, entries: dict[str, dict[str, int]]) -> tuple[Goal, ...]:
-    clauses, _ = interpret(text, entries)
-
-    return tuple(max(c, key=lambda g: g.strength) for c in clauses)
-
-
-def _clean(text: str) -> str:
-    text = text.strip().rstrip(".?!")
-
-    for pre in (
-        "please ",
-        "could you ",
-        "can you ",
-        "would you ",
-        "will you ",
-        "let's ",
-        "i'd like to ",
-        "i want to ",
-        "i need to ",
-    ):
-        if text.casefold().startswith(pre):
-            text = text[len(pre) :].strip()
-
-            break
-
-    if text.casefold().endswith(" please"):
-        text = text[:-7].rstrip(" ,")
-
-    return text
-
-
-def _pieces(text: str) -> list[str]:
-    # Leave quotes and double imperatives to the reference matcher if it can
-    # understand them. Never split a note body to rescue a partial instruction.
-    if any(c in text for c in '"“”\u2018\u2019') or " '" in text:
-        return [text]
-
-    for separator in (
-        ", and then ",
-        " and then ",
-        ", then ",
-        " then ",
-        ", and ",
-        " and ",
-        "; ",
-        ". ",
-        ", ",
-    ):
-        text = text.replace(separator, "\n")
-
-    return text.splitlines()
-
-
-def _editable(text: str) -> bool:
-    # Treat an unquoted note topic as opaque. A conversational ending may be
-    # part of the requested note itself.
-    return bool({"note", "comment", "feedback"}.intersection(text.casefold().split()))
-
-
 class Matcher:
     """Compile once per library. No evaluation case or score enters a decision."""
 
@@ -137,10 +68,12 @@ class Matcher:
         self.entries = entries
         self.features = features
 
-        if features is None:
+        if features is None:  # colint: ignore[API-006] - empty is not None
             return
 
-        assert sources is not None
+        if sources is None:  # colint: ignore[API-006] - narrows the type
+            raise ValueError("Features were requested without the sources to build them from.")
+
         authored, approved = sources
         self.evidence = infer(authored, INFERABLE) if COMBINE in features else []
         self.phrases = unique(
@@ -197,7 +130,7 @@ class Matcher:
             if hit and hit[0] == last.name:
                 return hit[1]
 
-        return ""
+        return ""  # colint: ignore[API-004] - "no question", as in Decision.question
 
     def _single(
         self, text: str, data: DataService | SimpleNamespace, selection: Mapping[str, str]
@@ -305,6 +238,75 @@ class Matcher:
             question = field
 
         return Decision(tuple(goals), tuple(records), question)
+
+
+def plain_goal(step: str, phrase: str) -> Goal:
+    return Goal(
+        step,
+        3,
+        any(w in phrase.split() for w in ("latest", "newest")) or "most recent" in phrase,
+        "sh0040" in phrase,
+        answer="range" if step == FRAMES else "",
+    )
+
+
+def _base(text: str, entries: dict[str, dict[str, int]]) -> tuple[Goal, ...]:
+    clauses, _ = interpret(text, entries)
+
+    return tuple(max(c, key=lambda g: g.strength) for c in clauses)
+
+
+def _clean(text: str) -> str:
+    text = text.strip().rstrip(".?!")
+
+    for pre in (
+        "please ",
+        "could you ",
+        "can you ",
+        "would you ",
+        "will you ",
+        "let's ",
+        "i'd like to ",
+        "i want to ",
+        "i need to ",
+    ):
+        if text.casefold().startswith(pre):
+            text = text[len(pre) :].strip()
+
+            break
+
+    if text.casefold().endswith(" please"):
+        text = text[:-7].rstrip(" ,")
+
+    return text
+
+
+def _pieces(text: str) -> list[str]:
+    # Leave quotes and double imperatives to the reference matcher if it can
+    # understand them. Never split a note body to rescue a partial instruction.
+    if any(c in text for c in '"“”\u2018\u2019') or " '" in text:
+        return [text]
+
+    for separator in (
+        ", and then ",
+        " and then ",
+        ", then ",
+        " then ",
+        ", and ",
+        " and ",
+        "; ",
+        ". ",
+        ", ",
+    ):
+        text = text.replace(separator, "\n")
+
+    return text.splitlines()
+
+
+def _editable(text: str) -> bool:
+    # Treat an unquoted note topic as opaque. A conversational ending may be
+    # part of the requested note itself.
+    return bool({"note", "comment", "feedback"}.intersection(text.casefold().split()))
 
 
 def sources() -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:

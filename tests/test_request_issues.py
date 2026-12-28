@@ -40,9 +40,9 @@ def test_failed_child_keeps_only_the_relevant_context(song: str, album: str) -> 
     [issue] = request_issues(refused)
     assert not refused.bindings and refused.path == ["GAP"]
     assert issue["code"] == "unverified_target" and issue["next"] == "verify_target"
-    assert issue["parent"] == {"album": album}
+    assert {"album": album} == issue["parent"]
     assert issue["slot"] == "song" and issue["value"] == song
-    assert issue["target"] == {"widget": "music", "element": "song[<song>]", "source": source}
+    assert {"widget": "music", "element": "song[<song>]", "source": source} == issue["target"]
     assert not request_issues(p.plan_request("open song Ab3", SCREEN))
 
 
@@ -62,7 +62,7 @@ def test_host_approved_duplicate_names_never_auto_select() -> None:
     tools.configure_auto_run(10)
     refusal = tools.propose_plan("open song Echo then play the preview")
     assert refusal["issues"] == tools.plan_status()["issues"] == tools.show_plan()["issues"]
-    assert records(refusal["issues"])[0]["details"]["choices"] == ["Ab3", "Ab4"]
+    assert ["Ab3", "Ab4"] == records(refusal["issues"])[0]["details"]["choices"]
     assert not refusal["events"] and not record(refusal["plan"])["bindings"] and not driver.executed
     assert tools.session.proposal
     [issue] = request_issues(tools.session.proposal.plan)

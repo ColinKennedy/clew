@@ -73,6 +73,7 @@ def open_shot() -> Scenario:
 
 def test_package_imports_and_version() -> None:
     """Verify the installed package exposes its version."""
+    # NOTE: this import is what the test checks.
     import clew.cli
     import fakes
 
@@ -102,11 +103,11 @@ def test_fakes_satisfy_protocols() -> None:
 def test_fact_and_target_basics() -> None:
     """Normalize fact arguments and parse widget and element references."""
     fact = Fact.of("selected", shot="<shot>")
-    assert str(fact) == "selected(shot=<shot>)"
+    assert "selected(shot=<shot>)" == str(fact)
     assert Fact("x", (("b", "2"), ("a", "1"))) == Fact.of("x", a="1", b="2")
     assert Target.parse("shot_list/row[<shot>]") == Target("shot_list", "row[<shot>]")
     assert Target.parse("shot_list") == Target("shot_list")
-    assert str(Target("a", "b/c")) == "a/b/c"
+    assert "a/b/c" == str(Target("a", "b/c"))
 
     with pytest.raises(ValueError):
         Target.parse("/oops")
@@ -138,9 +139,9 @@ def test_fake_driver_smoke() -> None:
         assert not driver.observe().missing(step.results_in)
 
     state = driver.observe()
-    assert state.visible == {"project_picker", "shot_list", "shot_detail", "version_list"}
-    assert state.collapsed == {"project_picker"}
-    assert [s.id for s in driver.executed] == ["pick-project", "pick-shot"]
+    assert {"project_picker", "shot_list", "shot_detail", "version_list"} == state.visible
+    assert {"project_picker"} == state.collapsed
+    assert ["pick-project", "pick-shot"] == [s.id for s in driver.executed]
     # The next step needs a version selected, which nothing has done yet.
     assert driver.observe().missing(scenario.steps[2].requires)
 
@@ -154,11 +155,11 @@ def test_fake_driver_smoke() -> None:
 def test_fake_reasoner_and_gap_filler() -> None:
     """Exercise request splitting and gap filling without a live model."""
     reasoner = FakeReasoner(itemized={"open sh0040": ["pick project", "pick shot"]})
-    assert reasoner.itemize("open sh0040") == ["pick project", "pick shot"]
-    assert reasoner.itemize("open a shot then check status") == ["open a shot", "check status"]
-    assert reasoner.judge("x", [[], [], []]) == [0, 1, 2]
+    assert ["pick project", "pick shot"] == reasoner.itemize("open sh0040")
+    assert ["open a shot", "check status"] == reasoner.itemize("open a shot then check status")
+    assert [0, 1, 2] == reasoner.judge("x", [[], [], []])
     backwards = FakeReasoner(ranker=lambda _i, c: list(reversed(range(len(c)))))
-    assert backwards.judge("x", [[], []]) == [1, 0]
+    assert [1, 0] == backwards.judge("x", [[], []])
 
     driver = FakeDriver()
     version = Fact.of("selected", version="*")

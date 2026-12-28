@@ -52,6 +52,21 @@ READ = Step(
     phrases=("show the title",),
 )
 
+SCREEN = ObservedState(visible=frozenset({"songs"}), selection={"album": "A"})
+REQUEST = "pick a song, any song, and show the title"
+
+
+class Chooser(FakeGapFiller):
+    def __init__(self, driver: FakeDriver, value: str | None = "B") -> None:
+        super().__init__(driver)
+        self.picks: list[tuple[str, str]] = []
+        self.value = value
+
+    def choose(self, slot: str, intent: str, state: ObservedState) -> dict[str, str] | None:
+        self.picks.append((slot, intent))
+
+        return {slot: self.value} if self.value else None
+
 
 def index(*steps: Step, text_slots: tuple[str, ...] = ()) -> PhraseIndex:
     return PhraseIndex({("library", s.id): s for s in steps}, frozenset(text_slots))
@@ -109,22 +124,6 @@ def test_only_a_unique_selection_may_offer_a_choice() -> None:
     assert not index(replace(PICK, phrases=("delete song <song>",))).match("pick a song")
 
 
-SCREEN = ObservedState(visible=frozenset({"songs"}), selection={"album": "A"})
-REQUEST = "pick a song, any song, and show the title"
-
-
-class Chooser(FakeGapFiller):
-    def __init__(self, driver: FakeDriver, value: str | None = "B") -> None:
-        super().__init__(driver)
-        self.picks: list[tuple[str, str]] = []
-        self.value = value
-
-    def choose(self, slot: str, intent: str, state: ObservedState) -> dict[str, str] | None:
-        self.picks.append((slot, intent))
-
-        return {slot: self.value} if self.value else None
-
-
 def resolve(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:
     if match.ref == "library/pick":
         if state.selection.get("album") != "A" or match.values.get("song") not in {"B", "C"}:
@@ -161,16 +160,16 @@ def test_choice_is_pending_until_approval_and_never_uses_an_example() -> None:
     filler = Chooser(driver)
     session = session_for(driver, filler)
     proposal = session.propose(REQUEST, {"song": "OLD"})
-    assert proposal.plan.path == ["library/pick", "library/title"]
+    assert ["library/pick", "library/title"] == proposal.plan.path
     assert proposal.unbound == {"song": 0} and not proposal.defaults
     assert not proposal.bindings and not driver.executed and not filler.picks
     session.approve()
-    assert filler.picks == [("song", "pick a song")]
+    assert [("song", "pick a song")] == filler.picks
     assert session.state and session.state.status is PlanStatus.DONE
-    assert session.state.bindings == {"song": "B"}
-    assert str(driver.executed[0].action_target) == "songs/row[B]"
-    assert session.state.steps[1].planned.guard == {"song": "B"}
-    assert session.state.steps[1].planned.answer == "title"
+    assert {"song": "B"} == session.state.bindings
+    assert "songs/row[B]" == str(driver.executed[0].action_target)
+    assert {"song": "B"} == session.state.steps[1].planned.guard
+    assert "title" == session.state.steps[1].planned.answer
     assert not any(s.planned.pending for s in session.state.steps)
 
 
@@ -210,14 +209,14 @@ def test_pending_choice_cannot_be_skipped_after_loading_or_jump() -> None:
 
     assert not driver.executed and not filler.picks
     session.advance()
-    assert [s.id for s in driver.executed] == ["pick"]
+    assert ["pick"] == [s.id for s in driver.executed]
     driver.state = replace(SCREEN, selection={"album": "A", "song": "C"})
     session.jump_to(1)
     assert session.state.status is PlanStatus.PAUSED
     assert len(filler.picks) == len(driver.executed) == 1
     driver.state = replace(SCREEN, selection={"album": "A", "song": "B"})
     session.advance()
-    assert [s.id for s in driver.executed] == ["pick", "title"]
+    assert ["pick", "title"] == [s.id for s in driver.executed]
 
 
 def test_parent_change_before_approval_never_selects_elsewhere() -> None:
@@ -245,8 +244,8 @@ def test_missing_invalid_or_wildcard_choice_asks_then_checks_reply(unavailable: 
     assert session.state.question and not driver.executed
     session.supply_gap_input("C")
     assert session.state.to_dict()["status"] == PlanStatus.DONE.value
-    assert str(driver.executed[0].action_target) == "songs/row[C]"
-    assert len(filler.picks) == 1
+    assert "songs/row[C]" == str(driver.executed[0].action_target)
+    assert 1 == len(filler.picks)
 
 
 def test_regular_gap_filler_must_really_select_the_requested_record() -> None:
@@ -256,8 +255,8 @@ def test_regular_gap_filler_must_really_select_the_requested_record() -> None:
         select: bool
 
         def fill(self, facts: Collection[Fact], intent: str, pins: object) -> GapFillResult:
-            assert facts == {Fact.of("selected", song="*")}
-            assert intent == "pick a song"
+            assert {Fact.of("selected", song="*")} == facts
+            assert "pick a song" == intent
 
             if self.select:
                 self.driver.user(add=[Fact.of("selected", song="B")])
@@ -274,7 +273,7 @@ def test_regular_gap_filler_must_really_select_the_requested_record() -> None:
 
         if select:
             assert session.state.status is PlanStatus.DONE
-            assert [s.id for s in driver.executed] == ["title"]
+            assert ["title"] == [s.id for s in driver.executed]
         else:
             assert session.state.status is PlanStatus.ASKING and not driver.executed
 
@@ -285,10 +284,10 @@ def test_unknown_clause_and_pins_do_not_allow_partial_selection() -> None:
     session = session_for(driver, Chooser(driver))
 
     for text in ("pick any song and delete it", "pick any song and select song B"):
-        assert session.planner.plan_request(text, SCREEN).path == ["GAP"]
+        assert ["GAP"] == session.planner.plan_request(text, SCREEN).path
 
     pinned = replace(SCREEN, pins=frozenset({Pin(Target("songs"))}))
-    assert session.planner.plan_request(REQUEST, pinned).path == ["GAP"]
+    assert ["GAP"] == session.planner.plan_request(REQUEST, pinned).path
     assert not driver.executed
 
 
@@ -299,13 +298,13 @@ def test_its_means_the_record_chosen_by_this_request(followup: str) -> None:
     filler = Chooser(driver)
     session = session_for(driver, filler)
     proposal = session.propose("I want you to pick a song, any song, and " + followup)
-    assert proposal.unbound == {"song": 0}
+    assert {"song": 0} == proposal.unbound
     assert proposal.plan.steps[1].intent == followup
     session.approve()
     assert session.state and session.state.status is PlanStatus.DONE
-    assert session.state.steps[1].planned.guard == {"song": "B"}
-    assert session.state.steps[1].planned.answer == "title"
-    assert [s.id for s in driver.executed] == ["pick", "title"]
+    assert {"song": "B"} == session.state.steps[1].planned.guard
+    assert "title" == session.state.steps[1].planned.answer
+    assert ["pick", "title"] == [s.id for s in driver.executed]
 
 
 def test_references_do_not_cross_record_types_or_enable_a_write() -> None:
@@ -354,7 +353,7 @@ def test_reference_preserves_a_body_and_requires_the_same_selected_id_after_a_de
     driver.state = replace(SCREEN, selection={"album": "A", "song": "C"})
     session.jump_to(1)
     assert session.state and session.state.status is PlanStatus.PAUSED
-    assert [s.id for s in driver.executed] == ["pick"]
+    assert ["pick"] == [s.id for s in driver.executed]
 
 
 def test_examples_can_teach_a_selection_verb_across_scoped_record_types() -> None:
@@ -421,15 +420,15 @@ def test_second_search_needs_both_evidence_and_rank_and_exact_lookup(
         return score(text)
 
     monkeypatch.setattr(real_index, "keyword_scores", measure)
-    assert planner.plan_request("select song B", SCREEN).path == ["library/pick"]
+    assert ["library/pick"] == planner.plan_request("select song B", SCREEN).path
     assert not queries
     phrase = "click song B in the song list"
     result = planner.plan_request(phrase + " and show its title", SCREEN)
-    assert result.path == ["library/pick", "library/title"]
-    assert result.bindings == {"song": "B"}
-    assert queries == ["click song in the song list"]
+    assert ["library/pick", "library/title"] == result.path
+    assert {"song": "B"} == result.bindings
+    assert ["click song in the song list"] == queries
     assert not reasoner.calls
-    assert planner.plan_request("click song NONE in the song list", SCREEN).path == ["GAP"]
+    assert ["GAP"] == planner.plan_request("click song NONE in the song list", SCREEN).path
     assert not reasoner.calls
     planner.itemizer = None
 
@@ -441,10 +440,10 @@ def test_second_search_needs_both_evidence_and_rank_and_exact_lookup(
         "delete song B in the song list",
         "please click song B unless it is new",
     ):
-        assert planner.plan_request(unsafe, SCREEN).path == ["GAP"]
+        assert ["GAP"] == planner.plan_request(unsafe, SCREEN).path
 
     monkeypatch.setattr(real_index, "keyword_scores", lambda text: score(text) * 0)
-    assert planner.plan_request(phrase, SCREEN).path == ["GAP"]
+    assert ["GAP"] == planner.plan_request(phrase, SCREEN).path
 
 
 def test_ranker_cannot_override_conflicting_owners_or_use_unreviewed_actions() -> None:
@@ -455,7 +454,7 @@ def test_ranker_cannot_override_conflicting_owners_or_use_unreviewed_actions() -
     for steps in ((song, other), (replace(song, phrases=()), READ)):
         lib = {"library": Scenario("Songs", steps, start=SCREEN.visible)}
         p = Planner(lib, SearchIndex.build(lib), resolve_phrase=resolve)
-        assert p.plan_request("Click song B in the song list", SCREEN).path == ["GAP"]
+        assert ["GAP"] == p.plan_request("Click song B in the song list", SCREEN).path
 
 
 def test_two_pairs_may_reuse_a_name_for_the_same_operation() -> None:
@@ -494,7 +493,7 @@ def test_shortened_commands_still_honor_the_selected_record_and_qualifiers() -> 
         resolve_phrase=lambda match, state: PhraseResolution(),
     )
     selected = replace(SCREEN, selection={"album": "A", "song": "B"})
-    assert p.plan_request("Play song", selected).path == ["music/play"]
+    assert ["music/play"] == p.plan_request("Play song", selected).path
     assert p.plan_request("Play song", SCREEN).gaps
     phrases = index(read)
 
@@ -601,17 +600,17 @@ def test_no_suggestion_asks_for_each_missing_value_once_and_checks_each_answer()
     session = empty_session(driver, filler)
     session.turn(Turn.NEW, REQUEST)
     assert session.state and session.state.question
-    assert session.state.question.text == "Which album should I use?"
+    assert "Which album should I use?" == session.state.question.text
     session.supply_gap_input("EXAMPLE")
     assert not session.state.bindings
     session.supply_gap_input("A")
-    assert session.state.question.text == "Which song should I use?"
+    assert "Which song should I use?" == session.state.question.text
     session.supply_gap_input("C")
     assert not driver.executed and session.state.bindings == {"album": "A"}
     session.supply_gap_input("B")
     assert session.state.status is PlanStatus.DONE
-    assert len(filler.picks) == 1
-    assert [s.id for s in driver.executed] == ["album", "pick", "title"]
+    assert 1 == len(filler.picks)
+    assert ["album", "pick", "title"] == [s.id for s in driver.executed]
 
 
 def test_plan_card_reports_only_the_record_needed_at_the_open_choice() -> None:
@@ -625,7 +624,7 @@ def test_plan_card_reports_only_the_record_needed_at_the_open_choice() -> None:
         shown = tools.show_plan()
         assert shown["pending_choice"] == slot
         assert records(shown["issues"])[0]["slot"] == slot
-        assert records(shown["issues"])[0]["code"] == "ambiguous_target"
+        assert "ambiguous_target" == records(shown["issues"])[0]["code"]
         [gap] = records(shown["gaps"])
         assert gap["step"] == 1 and gap["slots"] == [slot]
         assert gap["awaiting_reply"] and not gap["needs_agent"]
@@ -635,8 +634,8 @@ def test_plan_card_reports_only_the_record_needed_at_the_open_choice() -> None:
     input_needed("song")
     assert not driver.executed
     tools.set_slots({"song": "B"})
-    assert tools.show_plan()["gaps"] == []
-    assert [s.id for s in driver.executed] == ["album", "pick", "title"]
+    assert [] == tools.show_plan()["gaps"]
+    assert ["album", "pick", "title"] == [s.id for s in driver.executed]
 
 
 def test_fill_can_supply_the_verified_parent_and_child_by_selecting_them() -> None:
@@ -652,7 +651,7 @@ def test_fill_can_supply_the_verified_parent_and_child_by_selecting_them() -> No
     session = empty_session(driver, Selector(driver))
     session.turn(Turn.NEW, REQUEST)
     assert session.state and session.state.status is PlanStatus.DONE
-    assert [s.id for s in driver.executed] == ["title"]
+    assert ["title"] == [s.id for s in driver.executed]
 
 
 def test_pin_added_during_review_blocks_choice_before_gap_filler_runs() -> None:
@@ -684,10 +683,10 @@ def test_review_can_name_a_child_before_a_parent_but_never_substitute_either() -
     session.bind({"song": "B"})
     assert not filler.picks and not driver.executed
     session.approve()
-    assert filler.picks == [("album", "select album")]
+    assert [("album", "select album")] == filler.picks
     assert session.state and session.state.status is PlanStatus.DONE
-    assert session.state.bindings == {"album": "A", "song": "B"}
-    assert str(driver.executed[1].action_target) == "songs/row[B]"
+    assert {"album": "A", "song": "B"} == session.state.bindings
+    assert "songs/row[B]" == str(driver.executed[1].action_target)
 
 
 def test_second_search_only_adds_complete_requests() -> None:
@@ -698,7 +697,7 @@ def test_second_search_only_adds_complete_requests() -> None:
     assert phrases.match(text) is None
     assert phrases.match(text, rank=lambda _: ["library/pick"]) is None
     # A previously recognized selection followed by a forbidden action still stops.
-    assert phrases.match("open song B then delete it", rank=lambda _: ["library/pick"]) == ()
+    assert () == phrases.match("open song B then delete it", rank=lambda _: ["library/pick"])
 
 
 def test_verified_parent_scopes_the_suggestion_before_any_ui_action() -> None:
@@ -717,10 +716,10 @@ def test_verified_parent_scopes_the_suggestion_before_any_ui_action() -> None:
     session.bind({"album": "A"})
     assert not driver.state.selection and not driver.executed
     session.approve()
-    assert filler.context.selection == {"album": "A"}
+    assert {"album": "A"} == filler.context.selection
     assert Fact.of("selected", album="A") in filler.context.facts
     assert session.state and session.state.status is PlanStatus.DONE
-    assert [s.id for s in driver.executed] == ["album", "pick", "title"]
+    assert ["album", "pick", "title"] == [s.id for s in driver.executed]
 
 
 @pytest.mark.parametrize("stepwise", [False, True])
@@ -771,8 +770,8 @@ def test_choice_waits_for_data_after_a_detour_then_rechecks_the_selected_parent(
         session.advance()
 
     assert state.to_dict()["status"] == PlanStatus.DONE.value and not state.deferred
-    assert filler.attempts == 2
-    assert [s.id for s in driver.executed] == ["title"]
+    assert 2 == filler.attempts
+    assert ["title"] == [s.id for s in driver.executed]
 
 
 def test_short_reads_preserve_the_qualified_record() -> None:
@@ -832,14 +831,14 @@ def test_revision_keeps_a_partly_typed_choice_after_a_detour(
     assert entered and entered.bindings == first
     driver.user(show=["news"])
     revised = session.revise([2], revised_intents=["pick a song"])
-    assert revised.plan.path == ["library/album", "library/pick"]
+    assert ["library/album", "library/pick"] == revised.plan.path
     assert revised.bindings == first and revised.unbound == entered.unbound
-    assert revised.plan.rejections[0].ref == "library/title"
+    assert "library/title" == revised.plan.rejections[0].ref
     session.bind(other)
     assert not filler.picks and not driver.executed
     session.approve()
     assert session.state and session.state.status is PlanStatus.DONE
-    assert [s.id for s in driver.executed] == ["album", "pick"]
+    assert ["album", "pick"] == [s.id for s in driver.executed]
 
 
 def test_revision_can_reference_the_original_selection_in_a_new_clause() -> None:
@@ -849,12 +848,12 @@ def test_revision_can_reference_the_original_selection_in_a_new_clause() -> None
     session = session_for(driver, filler)
     session.propose("pick a song")
     revised = session.revise([], revised_intents=["pick a song", "show its title"])
-    assert revised.plan.path == ["library/pick", "library/title"]
-    assert revised.unbound == {"song": 0}
+    assert ["library/pick", "library/title"] == revised.plan.path
+    assert {"song": 0} == revised.unbound
     assert not driver.executed and not filler.picks
     session.approve()
     assert session.state and session.state.status is PlanStatus.DONE
-    assert session.state.steps[1].planned.guard == {"song": "B"}
+    assert {"song": "B"} == session.state.steps[1].planned.guard
 
 
 def test_rejecting_a_completed_reference_keeps_the_verified_choice_after_a_detour() -> None:
@@ -878,14 +877,14 @@ def test_rejecting_a_completed_reference_keeps_the_verified_choice_after_a_detou
 
     draft = session.revise([1], revised_intents=["pick a song", "show its artist"])
 
-    assert draft.plan.path == ["library/pick", "library/artist"]
-    assert draft.done == {0}
-    assert draft.plan.steps[1].guard == {"song": "B"}
-    assert [step.id for step in driver.executed] == ["pick", "title"]
+    assert ["library/pick", "library/artist"] == draft.plan.path
+    assert {0} == draft.done
+    assert {"song": "B"} == draft.plan.steps[1].guard
+    assert ["pick", "title"] == [step.id for step in driver.executed]
     session.approve()
     assert session.state.to_dict()["status"] == PlanStatus.PAUSED.value
     driver.state = replace(driver.state, selection={"album": "A", "song": "B"})
     session.turn(Turn.RESUME)
     assert session.state.status is PlanStatus.DONE
-    assert [step.id for step in driver.executed] == ["pick", "title", "artist"]
-    assert len(filler.picks) == 1
+    assert ["pick", "title", "artist"] == [step.id for step in driver.executed]
+    assert 1 == len(filler.picks)

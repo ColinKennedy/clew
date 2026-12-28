@@ -30,6 +30,13 @@ MODES: tuple[Matching, ...] = ("classic", "batched")
 SUCCESS = {"exact", "satisfied"}
 
 
+class Timing(TypedDict):
+    count: int
+    median_ms: float
+    p90_ms: float
+    total_s: float
+
+
 def delegated_cases() -> Iterator[Fixture]:
     """Keep the reported wording and its controls separate from the existing 433."""
     for screen in ("empty", "project", "ember"):
@@ -67,17 +74,12 @@ def measure(fixture: Fixture, mode: Matching, judge: LocalLLM) -> ProductionResu
     row["splits"] = after_split - splits
     row["judgments"] = after_decision - decisions
 
-    if mode == "batched":
-        assert not row["splits"] and row["judgments"] == int(row["batch_called"])
+    if mode == "batched" and (row["splits"] or row["judgments"] != int(row["batch_called"])):
+        raise RuntimeError(
+            f"Unexpected batched calls: {row['splits']} splits, {row['judgments']} judgments."
+        )
 
     return row
-
-
-class Timing(TypedDict):
-    count: int
-    median_ms: float
-    p90_ms: float
-    total_s: float
 
 
 def timing(rows: Iterable[Mapping[str, object]]) -> Timing | None:
@@ -149,11 +151,14 @@ def save_table(
         for pair in pairs:
             first = pair[modes[0]]
             case = "-".join(v for v in (first["group"], first["suite"], first["case"]) if v)
-            assert all(
+
+            if not (all(
                 cast("Mapping[str, object]", row)[k] == cast("Mapping[str, object]", first)[k]
                 for row in pair.values()
                 for k in ("group", "suite", "case", "request", "supported")
-            )
+            )):
+                raise ValueError(f"The modes disagree about the inputs of case {case!r}.")
+
             values = [cast("Mapping[str, object]", pair[m])[key] for m in modes for key in metrics]
             writer.writerow(
                 [

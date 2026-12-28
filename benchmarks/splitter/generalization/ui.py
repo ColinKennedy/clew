@@ -59,6 +59,7 @@ def setup() -> tuple[QApplication, Library, dict[str, Matcher]]:
 
 
 def trial(f: Fixture, methods: Sequence[str], *, timed: bool = False) -> TrialResult:
+    # NOTE: `latency` needs the optional host checkout, so it is imported only when this runs.
     import latency
     from PySide6.QtCore import QEvent
 
@@ -107,7 +108,8 @@ def trial(f: Fixture, methods: Sequence[str], *, timed: bool = False) -> TrialRe
                     models[method], case.request, lib, driver.observe(), runtime.ui.data
                 )
 
-            assert read_start() == baseline
+            if read_start() != baseline:
+                raise RuntimeError("The app did not return to its starting state.")
 
         for method in methods:
             if not timed:
@@ -129,7 +131,9 @@ def trial(f: Fixture, methods: Sequence[str], *, timed: bool = False) -> TrialRe
             if (timed and outcomes) or results:
                 close()
                 shell, host, runtime, driver = fresh()
-                assert read_start() == baseline
+
+                if read_start() != baseline:
+                    raise RuntimeError("The app did not return to its starting state.")
 
             executed: list[str] = []
             original = driver.execute
@@ -147,7 +151,9 @@ def trial(f: Fixture, methods: Sequence[str], *, timed: bool = False) -> TrialRe
             plan_ms = (perf_counter() - start) * 1000
 
             if choice is None:
-                assert not executed and read_start() == baseline
+                if not (not executed and read_start() == baseline):
+                    raise RuntimeError("Planning ran actions or changed the starting state.")
+
                 grade = "deferred" if case.expected else "stopped"
                 outcomes[method] = dict(grade=grade, ms=plan_ms, match_ms=plan_ms)
                 driver.execute = original
@@ -156,8 +162,8 @@ def trial(f: Fixture, methods: Sequence[str], *, timed: bool = False) -> TrialRe
 
             key = (choice.plan[1:], choice.bindings, choice.field)
 
-            if not timed:
-                assert choice == pending[method]
+            if not timed and choice != pending[method]:
+                raise RuntimeError(f"Untimed and timed runs chose differently for {method!r}.")
 
             with ThreadPoolExecutor(1) as pool:
                 future = pool.submit(
@@ -232,6 +238,7 @@ def main() -> None:
     run_cases = cases
 
     if args.generated:
+        # NOTE: the generated cases exist only after they have been written.
         from .generated import cases as run_cases
 
     jobs = [

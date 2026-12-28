@@ -9,32 +9,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-
-@dataclass(frozen=True)
-class Case:
-    id: str
-    tier: int
-    text: str
-    expected: list[str] | None
-    note: str = ""
-
-
 CaseRow = tuple[int, str, list[str] | None] | tuple[int, str, list[str] | None, str]
-
-
-def build(prefix: str, rows: Sequence[CaseRow]) -> list[Case]:
-    """rows: (tier, text, expected[, note]); ids are prefix + tier + running number."""
-    counts: dict[int, int] = {}
-    out: list[Case] = []
-
-    for row in rows:
-        tier, text, expected = row[0], row[1], row[2]
-        note = row[3] if len(row) > 3 else ""
-        counts[tier] = counts.get(tier, 0) + 1
-        out.append(Case(f"{prefix}{tier}_{counts[tier]:03d}", tier, text, expected, note))
-
-    return out
-
 
 _ROWS: list[CaseRow] = [
     # ---------------------------------------------------------------- tier 0
@@ -892,4 +867,29 @@ _ROWS: list[CaseRow] = [
     (4, "Whatever you think is best", None),
 ]
 
-CASES: list[Case] = build("d", _ROWS)
+
+@dataclass(frozen=True)
+class Case:
+    id: str
+    tier: int
+    text: str
+    expected: list[str] | None
+    note: str = ""
+
+
+def build(prefix: str, rows: Sequence[CaseRow]) -> list[Case]:
+    """rows: (tier, text, expected[, note]); ids are prefix + tier + running number."""
+    counts: dict[int, int] = {}
+    out: list[Case] = []
+
+    for row in rows:
+        tier, text, expected = row[0], row[1], row[2]
+        note = row[3] if len(row) > 3 else ""
+        counts[tier] = counts.get(tier, 0) + 1
+        out.append(Case(f"{prefix}{tier}_{counts[tier]:03d}", tier, text, expected, note))
+
+    return out
+
+
+# Stays here because it needs Case and build at import.
+CASES = build("d", _ROWS)  # colint: ignore[STY-004]

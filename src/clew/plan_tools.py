@@ -46,6 +46,15 @@ __all__ = ["PlanIssue", "PlanTools", "planning_guide"]
 
 _log = logging.getLogger(__name__)
 
+_GUIDE_TASKS = 40
+_GUIDE_EXAMPLES = 3
+
+_OWNER_GUIDANCE = (
+    "If the request specifies an owner, keep that owner and check the relationship with the app."
+)
+
+_P = ParamSpec("_P")
+
 
 class PlanIssue(TypedDict):
     """Stable fields of a planning issue. Additional evidence depends on the code."""
@@ -152,10 +161,6 @@ def _decision(session: Session, state: TrackerState) -> dict[str, object]:
     }
 
 
-_GUIDE_TASKS = 40
-_GUIDE_EXAMPLES = 3
-
-
 @traced("clew.planning.guide")
 def planning_guide(planner: Planner) -> str:
     """Prompt text for a host's AI: when to call ``propose_plan``, and what the scenarios cover.
@@ -228,11 +233,6 @@ def _uncovered_intents(plan: Plan) -> list[str]:
     return [text for i, text in enumerate(plan.intents) if i not in covered]
 
 
-_OWNER_GUIDANCE = (
-    "If the request specifies an owner, keep that owner and check the relationship with the app."
-)
-
-
 def _guidance(
     plan: Plan, missing: list[str], packet: dict[str, object] | None,
 ) -> str | None:
@@ -290,7 +290,7 @@ def _plan_json(plan: Plan, values: Mapping[str, object] | None = None) -> dict[s
 
 
 def _stopped(denied: int | None) -> dict[str, object]:
-    if denied is None:
+    if denied is None:  # colint: ignore[API-006] - zero differs from None
         return {"issues": []}
 
     return {
@@ -306,7 +306,7 @@ def _revision_result(
     result: dict[str, object], feedback: RevisionFeedback | None,
 ) -> dict[str, object]:
     """Attach corrections to fresh snapshots without mutating the plan or its numbering."""
-    if feedback is None or result.get("cancelled"):
+    if not feedback or result.get("cancelled"):
         return result
 
     numbers = [i + 1 for i in feedback.rejected]
@@ -329,7 +329,10 @@ def _revision_result(
         return result
 
     issues = result["issues"]
-    assert isinstance(issues, list)
+
+    if not isinstance(issues, list):
+        raise TypeError(f"The result's issues must be a list, not {type(issues).__name__}.")
+
     issues.insert(0, issue)
     result.update(revision_status="needs_guidance", revision_applied=feedback.reason is None)
 
@@ -521,7 +524,8 @@ def _step_number(
     if count == 0:
         raise _invalid_input(tool, "There are no steps to choose. Refresh the plan.")
 
-    if value < 1 or (count is not None and value > count):
+    # Kept explicit: zero differs from None
+    if value < 1 or (count is not None and value > count):  # colint: ignore[API-006]
         bounds = {"allowed_range": [1, count]} if count is not None else {}
         guidance = (
             f"Refresh the plan and choose a step from 1 to {count}."
@@ -564,9 +568,6 @@ def _validate_call(
             or (kind == "array" and isinstance(value, str | bytes))
         ):
             raise _invalid_input(name, f"{key} must be {kind}.", argument=key)
-
-
-_P = ParamSpec("_P")
 
 
 def _plan_call(
@@ -615,7 +616,8 @@ def _view_change(
     return invoke
 
 
-class PlanTools:
+# Stays here because it needs _plan_call and _view_change at import.
+class PlanTools:  # colint: ignore[STY-004]
     """Review and run a plan through a ``Session``. Use response_version=1 for flat replies."""
 
     def __init__(
@@ -625,7 +627,7 @@ class PlanTools:
         if type(response_version) is not int or response_version not in (1, 2):
             raise ValueError("response_version must be 1 or 2")
 
-        if response_version == 1 and on_status is not None:
+        if response_version == 1 and on_status:
             raise ValueError("on_status requires response_version=2")
 
         self._on_status = on_status
@@ -690,7 +692,7 @@ class PlanTools:
                     notify(after)
             except Exception as error:
                 # The action already happened. A listener failure must not invite a retry.
-                _log.warning("Plan status listener failed (%s)", type(error).__name__)
+                _log.warning('Plan status listener failed ("%s")', type(error).__name__)
 
     def _response(
         self, name: str, raw: dict[str, object], before: dict[str, object] | None,
@@ -758,7 +760,9 @@ class PlanTools:
                 source = session.proposal.plan
                 occurrences = list(source.steps)
             else:
-                assert session.state and session._plan
+                if not (session.state and session._plan):
+                    raise RuntimeError("There is no active plan to update.")
+
                 source = session._plan
                 occurrences = [item.planned for item in session.state.steps]
 
@@ -859,10 +863,14 @@ class PlanTools:
             old = self.session.planner
             base = old.config
 
-            if weights is not None and not isinstance(weights, Mapping):
+            # Kept explicit: empty is not None
+            if weights is not None and not isinstance(weights, Mapping):  # colint: ignore[API-006]
                 raise ToolFailure("weights must be a mapping")
 
-            if ui_costs is not None and not isinstance(ui_costs, Mapping):
+            # Kept explicit: empty is not None
+            if (
+                ui_costs is not None and not isinstance(ui_costs, Mapping)  # colint: ignore[API-006]  # noqa: E501
+            ):
                 raise ToolFailure("ui_costs must be a mapping")
 
             if invalid := set(ui_costs or {}).difference(base.ui_costs):
@@ -949,7 +957,7 @@ class PlanTools:
         with self.session.lock:
             count = None
 
-            if denied_plan is None:
+            if denied_plan is None:  # colint: ignore[API-006] - zero differs from None
                 if self.session.proposal is not None:
                     count = len(self.session.proposal.plan.steps)
                 elif self.session.state is not None:
@@ -972,7 +980,10 @@ class PlanTools:
                     ui_preferences=ui_preferences, matching=matching, denied_plan=denied_plan,
                 )
             except RevisionNeedsGuidance as error:
-                if denied_plan is None and (self.session.proposal or self.session.state):
+                # Kept explicit: zero differs from None
+                if (
+                    denied_plan is None and (self.session.proposal or self.session.state)  # colint: ignore[API-006]  # noqa: E501
+                ):
                     return self._read_snapshot()
 
                 # An archived correction must never attach to a different active request.
@@ -1010,7 +1021,8 @@ class PlanTools:
     @_plan_call
     def approve_plan(self, run_through: bool | None = None) -> dict[str, object]:
         """Accept the plan. Override run-on-approve for this approval with run_through."""
-        if run_through is not None and type(run_through) is not bool:
+        # Kept explicit: False differs from None
+        if run_through is not None and type(run_through) is not bool:  # colint: ignore[API-006]
             raise ToolFailure("run_through must be a boolean")
 
         with self.session.lock:
@@ -1052,7 +1064,7 @@ class PlanTools:
         except ToolFailure as error:
             issues = error.issues
             _log.warning(
-                "continue_at_step rejected step %s (%s)",
+                'continue_at_step rejected step "%s" ("%s")',
                 step if type(step) is int else "<invalid>",
                 issues[0].get("code", "tool_failure") if issues else "tool_failure",
             )
@@ -1216,7 +1228,7 @@ class PlanTools:
 
         starts = {c.widget: i for i, found in review.changes.items() for c in found}
 
-        if changes is not None:
+        if changes is not None:  # colint: ignore[API-006] - empty is not None
             chosen: dict[str, int] = {}
 
             for item in changes:
@@ -1418,7 +1430,7 @@ class PlanTools:
         """Run one tool by name (for hosts that dispatch tool calls themselves)."""
         for tool in self.definitions():
             if tool.name == name:
-                if arguments is not None and (
+                if arguments is not None and (  # colint: ignore[API-006] - empty is not None
                     not isinstance(arguments, Mapping)
                     or any(not isinstance(key, str) for key in arguments)
                 ):

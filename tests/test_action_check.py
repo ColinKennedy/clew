@@ -41,6 +41,7 @@ BENCHMARKS = Path(__file__).resolve().parents[1] / "benchmarks"
 def check() -> Iterator[Callable[[Planner, str, ObservedState, Plan], Plan]]:
     with pytest.MonkeyPatch.context() as patch:
         patch.syspath_prepend(str(BENCHMARKS))
+        # NOTE: benchmark code is loaded only by the tests that exercise it.
         from benchmarks.splitter.generalization.action_check import check_actions
 
         yield check_actions
@@ -50,6 +51,7 @@ def check() -> Iterator[Callable[[Planner, str, ObservedState, Plan], Plan]]:
 def checked(
     check: Callable[[Planner, str, ObservedState, Plan], Plan],
 ) -> Callable[[dict[str, str], Recorded | SplitRecorder], Plan]:
+    # NOTE: benchmark code is loaded only by the tests that exercise it.
     from benchmarks.splitter.generalization.selective import HybridPlanner
 
     class Checked(HybridPlanner):
@@ -123,10 +125,10 @@ def test_decline_previous_unsupported_suggestions(
             if r["hybrid_outcome"] == "suggested"
         ]
 
-    assert len(cases) == 14
+    assert 14 == len(cases)
 
     for case in cases:
-        assert checked(case, SplitRecorder()).path == ["GAP"], case["request"]
+        assert ["GAP"] == checked(case, SplitRecorder()).path, case["request"]
 
 
 @pytest.mark.parametrize(
@@ -160,13 +162,14 @@ def test_shortened_text_request_still_requires_a_validated_body(
 ) -> None:
     """Require validated text even when the user abbreviates a write command."""
     case = {"request": "add review note about the comp", "screen": "screen-35"}
-    assert checked(case, SplitRecorder()).bindings["body"] == "the comp"
+    assert "the comp" == checked(case, SplitRecorder()).bindings["body"]
     case["request"] = "add review note Maybe add one"
-    assert checked(case, SplitRecorder()).path == ["GAP"]
+    assert ["GAP"] == checked(case, SplitRecorder()).path
 
 
 @pytest.fixture(scope="module")
 def original(check: Callable[[Planner, str, ObservedState, Plan], Plan]) -> HybridPlanner:
+    # NOTE: benchmark code is loaded only by the tests that exercise it.
     from benchmarks.splitter.generalization.selective import HybridPlanner
 
     library = load_library(FIXTURES / "scenarios")
@@ -207,7 +210,7 @@ def test_even_a_good_proposal_must_respect_the_original_wording(
     state = initial(case)
     plan = original.plan_request(case["request"], state)
     assert not plan.gaps
-    assert check(original, changed, state, plan).path == ["GAP"]
+    assert ["GAP"] == check(original, changed, state, plan).path
 
 
 def test_rebuild_only_the_prerequisites_the_host_authorizes(
@@ -238,12 +241,12 @@ def test_rebuild_only_the_prerequisites_the_host_authorizes(
     )
     broad = Plan((text,), steps, 1)
     # A ranked match is not enough to pick a missing record on its own.
-    assert check(planner, text, ObservedState(), broad).path == ["GAP"]
+    assert ["GAP"] == check(planner, text, ObservedState(), broad).path
     planner.resolve_phrase = lambda match, state: PhraseResolution(
         before=() if state.has(selected) else ("files/pick",)
     )
     needed = check(planner, text, ObservedState(), broad)
-    assert needed.path == ["files/pick", "files/read"]
+    assert ["files/pick", "files/read"] == needed.path
     assert needed.steps[0].role == StepRole.FILL
     current = ObservedState(selection={"folder": "work"}, facts=frozenset({selected}))
-    assert check(planner, text, current, broad).path == ["files/read"]
+    assert ["files/read"] == check(planner, text, current, broad).path

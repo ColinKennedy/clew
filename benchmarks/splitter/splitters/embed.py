@@ -127,48 +127,6 @@ try:  # offline first: the model is normally cached
 except Exception as exc:
     SKIP_REASON = f"embedding model unavailable: {type(exc).__name__}: {exc}"
 
-
-def _embed_uncached(text: str) -> NDArray[float64]:
-    # One text per call: no batch padding, so the vector never depends on neighbours.
-    import numpy as np
-
-    assert _MODEL is not None
-    v = next(iter(_MODEL.embed([text])))
-    v = np.asarray(v, dtype=np.float64)
-
-    return v / (np.linalg.norm(v) or 1.0)
-
-
-@lru_cache(maxsize=4096)
-def _embed(text: str) -> NDArray[float64]:
-    return _embed_uncached(text)
-
-
-if _MODEL is not None:
-    import numpy as np
-
-    _ANCH = {
-        k: np.stack([_embed(t) for t in v])
-        for k, v in (("act", ACTION_ANCHORS), ("obj", OBJECT_ANCHORS), ("vague", VAGUE_ANCHORS))
-    }
-
-
-def _best(text: str, kind: str) -> float:
-    return float(np.max(_ANCH[kind] @ _embed(text.lower())))
-
-
-def action_margin(text: str) -> float:
-    t = text.lower()
-
-    return _best(t, "act") - _best(t, "obj")
-
-
-def vague_margin(text: str) -> float:
-    t = text.lower()
-
-    return _best(t, "vague") - _best(t, "act")
-
-
 # ---------------------------------------------------------------- rules
 _TOKEN = re.compile(r"[A-Za-z0-9_]+(?:'[A-Za-z]+)?|\S")
 _HARD = set(",;.!?")
@@ -245,6 +203,51 @@ class _Tok:
 
     def __init__(self, s: int, e: int, t: str) -> None:
         self.s, self.e, self.t, self.w = s, e, t, t.lower()
+
+
+def _embed_uncached(text: str) -> NDArray[float64]:
+    # One text per call: no batch padding, so the vector never depends on neighbours.
+    # NOTE: `numpy` is slow to load; only this code path needs it.
+    import numpy as np
+
+    if _MODEL is None:
+        raise RuntimeError("The embedding model is not loaded.")
+
+    v = next(iter(_MODEL.embed([text])))
+    v = np.asarray(v, dtype=np.float64)
+
+    return v / (np.linalg.norm(v) or 1.0)
+
+
+@lru_cache(maxsize=4096)
+def _embed(text: str) -> NDArray[float64]:
+    return _embed_uncached(text)
+
+
+# Stays here because it needs _embed and _embed_uncached at import.
+if _MODEL is not None:  # colint: ignore[STY-004]
+    import numpy as np
+
+    _ANCH = {
+        k: np.stack([_embed(t) for t in v])
+        for k, v in (("act", ACTION_ANCHORS), ("obj", OBJECT_ANCHORS), ("vague", VAGUE_ANCHORS))
+    }
+
+
+def _best(text: str, kind: str) -> float:
+    return float(np.max(_ANCH[kind] @ _embed(text.lower())))
+
+
+def action_margin(text: str) -> float:
+    t = text.lower()
+
+    return _best(t, "act") - _best(t, "obj")
+
+
+def vague_margin(text: str) -> float:
+    t = text.lower()
+
+    return _best(t, "vague") - _best(t, "act")
 
 
 def _tokens(line: str, base: int) -> list[_Tok]:

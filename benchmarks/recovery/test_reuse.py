@@ -65,31 +65,6 @@ RESULTS = {
 }
 
 
-def load(preset: str, result: str) -> LoadResult:
-    """Use real vocabulary rules, including a host that can link an attempt to a job."""
-    vocabulary = default_vocabulary()
-    vocabulary.define("a job exists", "job()")
-    vocabulary.define('submission "{id}" exists', "submitted(attempt={id})")
-    vocabulary.define(
-        'job for "{shot}" "{frames}" "{preset}" exists',
-        "render(shot={shot}, frames={frames}, preset={preset})",
-    )
-
-    return check_scenario_text(
-        FEATURE.format(preset=PRESETS[preset], result=result),
-        LAYOUT,
-        vocabulary=vocabulary,
-        require_version=True,
-    )
-
-
-def scenario_for(preset: str, result: str) -> Scenario:
-    loaded = load(preset, RESULTS[result])
-    assert loaded.scenario, loaded.diagnostics
-
-    return loaded.scenario
-
-
 class MutableExecutor(Protocol):
     execute: Callable[[Step], None]
 
@@ -120,8 +95,62 @@ class RenderDriver:
         if step.id == "configure":
             self.current.update(next(iter(step.results_in)).kwargs)
         else:
-            assert step.id == "submit"
+            assert "submit" == step.id
             self.submissions.append(self.current.copy())
+
+
+class RepeatDecision:
+    """Isolated policy model for a previously attempted action, independent of QML."""
+
+    def __init__(self, known: bool, protected: bool, wording: bool, bound: bool) -> None:
+        self.question: str | None = None
+        self.writes = 0
+        self.status = "paused"
+
+        if not known:
+            self.question = "unknown"
+        elif protected:
+            self.question = "custom" if wording and bound else "generic"
+
+    def handle(self, event: str, linked: bool, blocked: bool) -> None:
+        """Only a current confirmation may authorize one new attempt."""
+        if self.status != "paused" or event in {"review", "stale"}:
+            return
+
+        if event == "no":
+            self.status = "declined"
+        elif linked:
+            self.status = "reused"
+        elif blocked:
+            self.status = "blocked"
+        elif (event == "yes" and self.question) or (event == "next" and not self.question):
+            self.writes += 1
+            self.status = "attempted"
+
+
+def load(preset: str, result: str) -> LoadResult:
+    """Use real vocabulary rules, including a host that can link an attempt to a job."""
+    vocabulary = default_vocabulary()
+    vocabulary.define("a job exists", "job()")
+    vocabulary.define('submission "{id}" exists', "submitted(attempt={id})")
+    vocabulary.define(
+        'job for "{shot}" "{frames}" "{preset}" exists',
+        "render(shot={shot}, frames={frames}, preset={preset})",
+    )
+
+    return check_scenario_text(
+        FEATURE.format(preset=PRESETS[preset], result=result),
+        LAYOUT,
+        vocabulary=vocabulary,
+        require_version=True,
+    )
+
+
+def scenario_for(preset: str, result: str) -> Scenario:
+    loaded = load(preset, RESULTS[result])
+    assert loaded.scenario, loaded.diagnostics
+
+    return loaded.scenario
 
 
 def start(
@@ -210,7 +239,7 @@ def test_existing_tracker_replay() -> None:
         tracker, state = start(scenario_for("exact", result), driver, stepwise)
         tracker.jump(state, 1)
         finish(tracker, state)
-        assert driver.submissions == [VALUES]
+        assert [VALUES] == driver.submissions
 
         if evidence != "lost":
             driver.evidence.update(
@@ -370,7 +399,7 @@ def test_slot_sources() -> None:
     loaded = check_scenario_text(feature, LAYOUT)
     assert loaded.scenario, loaded.diagnostics
     submit = loaded.scenario.steps[-1]
-    assert slots_of(submit) == {*INPUTS, "hint", "job"}
+    assert {*INPUTS, "hint", "job"} == slots_of(submit)
     inputs = slots_of(replace(submit, slots=frozenset(), action_tip=None, results_in=frozenset()))
     assert inputs == set(INPUTS)
 
@@ -425,39 +454,10 @@ def test_real_submit_retry_after_error() -> None:
 def test_result_then_is_not_always_a_new_output() -> None:
     """A result can describe an input. Do not promote every Then slot to generated."""
     configure = scenario_for("exact", "none").steps[0]
-    assert slots_of(configure) == {"preset"}
-    assert next(iter(configure.results_in)).kwargs == {"preset": "<preset>"}
+    assert {"preset"} == slots_of(configure)
+    assert {"preset": "<preset>"} == next(iter(configure.results_in)).kwargs
     assert configure.action is not None
     assert "<preset>" in configure.action
-
-
-class RepeatDecision:
-    """Isolated policy model for a previously attempted action, independent of QML."""
-
-    def __init__(self, known: bool, protected: bool, wording: bool, bound: bool) -> None:
-        self.question: str | None = None
-        self.writes = 0
-        self.status = "paused"
-
-        if not known:
-            self.question = "unknown"
-        elif protected:
-            self.question = "custom" if wording and bound else "generic"
-
-    def handle(self, event: str, linked: bool, blocked: bool) -> None:
-        """Only a current confirmation may authorize one new attempt."""
-        if self.status != "paused" or event in {"review", "stale"}:
-            return
-
-        if event == "no":
-            self.status = "declined"
-        elif linked:
-            self.status = "reused"
-        elif blocked:
-            self.status = "blocked"
-        elif (event == "yes" and self.question) or (event == "next" and not self.question):
-            self.writes += 1
-            self.status = "attempted"
 
 
 def test_confirmation_sequences() -> None:
@@ -474,7 +474,7 @@ def test_confirmation_sequences() -> None:
         model = RepeatDecision(known, protected, wording, bound)
 
         if not known:
-            assert model.question == "unknown"
+            assert "unknown" == model.question
         elif protected:
             assert model.question == ("custom" if wording and bound else "generic")
         else:
@@ -549,7 +549,7 @@ def test_bind_verified_output_without_yaml() -> None:
 
         if len(matches) == 1:
             bound = bind_step(next_step, matches[0].kwargs)
-            assert str(bound.explanation_target) == "monitor/row[42]"
+            assert "monitor/row[42]" == str(bound.explanation_target)
             outcome = "follow" if active == "queued" else "complete"
         else:
             outcome = "hold"
@@ -590,12 +590,12 @@ def test_absent_host_keys() -> None:
 
             if permissive != explicit:
                 assert definition in {"any", "missing"}
-                assert mask == (True, True, False)
-                assert request[:2] == ("same", "same")
+                assert (True, True, False) == mask
+                assert ("same", "same") == request[:2]
                 totals[definition, request[2]] += 1
 
     print("Explicit list changes the answer", totals)
-    assert sum(totals.values()) == 6
+    assert 6 == sum(totals.values())
 
 
 def test_when_identity_fields_matter() -> None:

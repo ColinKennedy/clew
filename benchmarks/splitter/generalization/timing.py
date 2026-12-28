@@ -18,7 +18,13 @@ if TYPE_CHECKING:
 
 from benchmarks.host_fixture import host_module
 
+from ..e2e.pipeline import load_set
+from .engine import METHODS, Matcher, sources
+from .text import SELECTION, make_entries
+
 TRIALS = ("previous", "without_questions", "all", "lean")
+
+_T = TypeVar("_T")
 
 
 def stats(samples: Iterable[float]) -> dict[str, int | float]:
@@ -32,9 +38,6 @@ def stats(samples: Iterable[float]) -> dict[str, int | float]:
         "median": round(median(ordered), 5),
         "p90": round(ordered[ceil(0.9 * len(ordered)) - 1], 5),
     }
-
-
-_T = TypeVar("_T")
 
 
 @overload
@@ -55,13 +58,11 @@ def rotated(group: tuple[_T, ...] | list[_T], i: int) -> tuple[_T, ...] | list[_
 
 
 def time_local() -> object:
+    # NOTE: `fast_path_fixtures` needs the optional host checkout, so it is imported only when this
+    # runs.
     from fast_path_fixtures import study_library
 
     DataService = host_module("data.service").DataService
-
-    from ..e2e.pipeline import load_set
-    from .engine import METHODS, Matcher, sources
-    from .text import SELECTION, make_entries
 
     lib = study_library()
     data = DataService()

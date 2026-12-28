@@ -165,6 +165,33 @@ class _Collector:
         self.diagnostics.append(Diagnostic(path, line, message))
 
 
+# --------------------------------------------------------------------------- sidecar parsing
+
+
+@dataclass
+class _LayoutStep:
+    line: int
+    user_input: bool = False
+    wait_for_result: bool = False
+    action_target: tuple[str, int] | None = None
+    explanation_target: tuple[str, int] | None = None
+    changes: list[tuple[WidgetChange, int]] = field(default_factory=list)
+
+
+@dataclass
+class _Layout:
+    version: tuple[str, int] | None = None
+    legacy_version_line: int | None = None
+    feature: tuple[str, int] | None = None
+    scenario: tuple[str, int] | None = None
+    chunks: list[tuple[str, int, list[tuple[str, int]]]] = field(default_factory=list)
+    start: list[tuple[str, int]] = field(default_factory=list)
+    steps: dict[str, _LayoutStep] = field(default_factory=dict)
+    widgets: dict[str, tuple[str, int]] = field(default_factory=dict)
+    # (short id, scheme-qualified source or None, line) for every widget named outside targets.
+    refs: list[tuple[str, str | None, int]] = field(default_factory=list)
+
+
 def _visibility(
     tags: list[Tag], path: Path, out: _Collector, *, example: bool = False
 ) -> Visibility:
@@ -323,7 +350,7 @@ def _parse_feature(
 
         names = [cell["value"] for cell in header["cells"]]
 
-        if columns is None:
+        if columns is None:  # colint: ignore[API-006] - empty is not None
             columns, columns_line = names, header["location"]["line"]
         elif names != columns:
             out.error(
@@ -336,7 +363,7 @@ def _parse_feature(
             rows.append(dict(zip(names, (cell["value"] for cell in row["cells"]), strict=True)))
             row_visibility.append(rule)
 
-    if outline and columns is None:
+    if outline and columns is None:  # colint: ignore[API-006] - empty is not None
         out.error(path, scenario_line, "Scenario Outline has no Examples table")
 
     examples_line = min((e["location"]["line"] for e in scenario["examples"]), default=None)
@@ -552,33 +579,6 @@ def _add_line(
         step.inputs.setdefault(slot, line)
 
     (step.requires if kind == "Context" else step.results_in).append(fact)
-
-
-# --------------------------------------------------------------------------- sidecar parsing
-
-
-@dataclass
-class _LayoutStep:
-    line: int
-    user_input: bool = False
-    wait_for_result: bool = False
-    action_target: tuple[str, int] | None = None
-    explanation_target: tuple[str, int] | None = None
-    changes: list[tuple[WidgetChange, int]] = field(default_factory=list)
-
-
-@dataclass
-class _Layout:
-    version: tuple[str, int] | None = None
-    legacy_version_line: int | None = None
-    feature: tuple[str, int] | None = None
-    scenario: tuple[str, int] | None = None
-    chunks: list[tuple[str, int, list[tuple[str, int]]]] = field(default_factory=list)
-    start: list[tuple[str, int]] = field(default_factory=list)
-    steps: dict[str, _LayoutStep] = field(default_factory=dict)
-    widgets: dict[str, tuple[str, int]] = field(default_factory=dict)
-    # (short id, scheme-qualified source or None, line) for every widget named outside targets.
-    refs: list[tuple[str, str | None, int]] = field(default_factory=list)
 
 
 def _line(node: yaml.Node) -> int:
@@ -820,7 +820,7 @@ def _parse_layout_step(
 
 def _element_name(element: str | None) -> str | None:
     """``row[<shot>]`` -> ``row``; ``panel/button`` -> ``panel``."""
-    if element is None:
+    if element is None:  # colint: ignore[API-006] - "" is not None
         return None
 
     return element.split("/", 1)[0].split("[", 1)[0]
@@ -929,7 +929,7 @@ def _check(
 
     feature = _parse_feature(feature_path, vocab, out, feature_text)
 
-    if layout_text is None and not layout_path.exists():
+    if layout_text is None and not layout_path.exists():  # colint: ignore[API-006] - "" is not None
         out.error(feature_path, None, f"missing layout sidecar {layout_path.name}")
 
         return result
@@ -1024,7 +1024,7 @@ def _check(
         for role in ("action", "explanation"):
             written: tuple[str, int] | None = getattr(entry, f"{role}_target")
 
-            if written is None:
+            if not written:
                 continue
 
             try:
@@ -1068,7 +1068,9 @@ def _check(
                     fp, text.action_line, f"step {text.id!r} has a When but no 'action' target"
                 )
             else:
-                assert entry.action_target is not None
+                if entry.action_target is None:
+                    raise RuntimeError(f"Step {text.id!r} has 'action' but no action target.")
+
                 out.error(
                     lp, entry.action_target[1], f"step {text.id!r} has 'action' but no When line"
                 )
@@ -1081,7 +1083,11 @@ def _check(
                     f"step {text.id!r} has a 'looks at' line but no 'explanation'",
                 )
             else:
-                assert entry.explanation_target is not None
+                if entry.explanation_target is None:
+                    raise RuntimeError(
+                        f"Step {text.id!r} has 'explanation' but no explanation target."
+                    )
+
                 out.error(
                     lp,
                     entry.explanation_target[1],

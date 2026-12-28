@@ -6,12 +6,6 @@ from clew.playback import CUE_COLORS, OverlayController, OverlayView, Player
 from fakes_playback import FakeHost, demo_scenario
 
 
-def make() -> tuple[FakeHost, OverlayController]:
-    host = FakeHost()
-
-    return host, OverlayController(Player(host))
-
-
 class MinimalWidget:
     """A bring-your-own widget: no toolkit, only the controller's actions and view."""
 
@@ -37,23 +31,30 @@ class MinimalWidget:
         self.controller.jump_to_step(index)
 
 
+def make() -> tuple[FakeHost, OverlayController]:
+    host = FakeHost()
+
+    return host, OverlayController(Player(host))
+
+
 def test_view_before_loading_a_scenario() -> None:
     """Render a usable idle view before a scenario is selected."""
     _host, controller = make()
     view = controller.view()
-    assert view.scenarios == ("demo",)
+    assert ("demo",) == view.scenarios
     assert view.scenario is None
     assert (view.primary_label, view.primary_enabled, view.previous_enabled) == (
         "Start",
         False,
         False,
     )
-    assert view.steps == ()
+    assert () == view.steps
 
 
 def test_custom_widget_plays_a_scenario_through_the_controller_only() -> None:
     """Drive playback from a custom widget using only the controller API."""
     host, controller = make()
+    # NOTE: `MinimalWidget` is a plain class that draws nothing, so it cannot have a tooltip.
     widget = MinimalWidget(controller)
     assert widget.type_search_and_enter("DEM")  # partial, case-insensitive
     view = controller.view()
@@ -63,17 +64,17 @@ def test_custom_widget_plays_a_scenario_through_the_controller_only() -> None:
     widget.click_primary()
     view = controller.view()
     assert view.primary_label == "Next" and view.previous_enabled
-    assert host.executed == ["pick"]
+    assert ["pick"] == host.executed
     assert widget.renders, "the widget is told about every change"
 
     widget.click_primary()
-    assert host.executed == ["pick", "filter"]
+    assert ["pick", "filter"] == host.executed
     widget.click_previous()
-    assert host.executed == ["pick"]
+    assert ["pick"] == host.executed
     widget.click_row(3)  # forward jump runs every intervening step
-    assert host.executed == ["pick", "filter", "open", "review"]
+    assert ["pick", "filter", "open", "review"] == host.executed
     done = controller.view()
-    assert done.primary_label == "Restart"
+    assert "Restart" == done.primary_label
     widget.click_primary()  # Restart plays again
     assert controller.view().primary_label in ("Next", "Restart")
 
@@ -102,9 +103,9 @@ def test_search_ranks_exact_then_prefix_then_contains() -> None:
         ]
     )
     controller = OverlayController(Player(host))
-    assert controller.search("review") == ["review", "Review a version", "Add a review note"]
-    assert controller.search("note review") == ["Add a review note"]
-    assert controller.search("zzz") == []
+    assert ["review", "Review a version", "Add a review note"] == controller.search("review")
+    assert ["Add a review note"] == controller.search("note review")
+    assert [] == controller.search("zzz")
 
 
 def test_no_match_reports_through_the_player_message() -> None:
@@ -127,5 +128,5 @@ def test_autoplay_and_tick_are_controller_actions() -> None:
     for _ in range(40):
         controller.tick(1.0)
 
-    assert host.executed == ["pick", "filter", "open", "review"]
-    assert controller.view().primary_label == "Restart"
+    assert ["pick", "filter", "open", "review"] == host.executed
+    assert "Restart" == controller.view().primary_label

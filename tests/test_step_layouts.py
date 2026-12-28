@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import Callable, Mapping
 from dataclasses import replace
@@ -32,7 +33,7 @@ from clew import (
     WidgetChange,
     WidgetChangeKind,
 )
-from clew.authoring import ToolFailure
+from clew.authoring import AuthoringTools, ToolFailure
 from clew.planning import StepKind, StepRole
 from clew.plugins import DriverError, GapFillResult
 from clew.session import Session, Turn
@@ -44,23 +45,6 @@ SHOW, HIDE, COLLAPSE = WidgetChangeKind.SHOW, WidgetChangeKind.HIDE, WidgetChang
 VERBS = ["choose project", "open shot", "browse versions", "watch playback", "publish review"]
 PANELS = ["projects", "shot", "versions", "player", "publisher"]
 START = ObservedState(visible=frozenset({"projects", "chat"}))
-
-
-def _step(i: int, *changes: WidgetChange, requires: frozenset[Fact] = frozenset()) -> Step:
-    return Step(
-        f"s{i + 1}",
-        action=VERBS[i],
-        action_target=Target(PANELS[i]),
-        requires=requires,
-        results_in=frozenset({Fact.of("selected", stage=str(i + 1))}),
-        changes=(WidgetChange(SHOW, PANELS[i]), *changes) if i else changes,
-    )
-
-
-def _library(**extra: tuple[WidgetChange, ...]) -> dict[str, Scenario]:
-    steps = tuple(_step(i, *extra.get(f"s{i + 1}", ())) for i in range(len(VERBS)))
-
-    return {"review": Scenario("Review a shot", steps, start=frozenset({"projects", "chat"}))}
 
 
 class Driver(FakeDriver):
@@ -162,6 +146,23 @@ class Run:
         return self
 
 
+def _step(i: int, *changes: WidgetChange, requires: frozenset[Fact] = frozenset()) -> Step:
+    return Step(
+        f"s{i + 1}",
+        action=VERBS[i],
+        action_target=Target(PANELS[i]),
+        requires=requires,
+        results_in=frozenset({Fact.of("selected", stage=str(i + 1))}),
+        changes=(WidgetChange(SHOW, PANELS[i]), *changes) if i else changes,
+    )
+
+
+def _library(**extra: tuple[WidgetChange, ...]) -> dict[str, Scenario]:
+    steps = tuple(_step(i, *extra.get(f"s{i + 1}", ())) for i in range(len(VERBS)))
+
+    return {"review": Scenario("Review a shot", steps, start=frozenset({"projects", "chat"}))}
+
+
 def _save_notes_from_step_3(folder: Path, **options: object) -> None:
     run = Run(folder, **options).advance(3)  # type: ignore[arg-type]
     run.driver.user(show=["notes"])
@@ -178,7 +179,7 @@ def test_the_panel_starts_at_the_step_where_it_appeared_not_where_it_was_saved(
     run.advance()
     run.driver.move("notes", "player")  # moved later, but it still belongs to step 3
     run.advance()
-    assert run.review() == {2: (WidgetChange(SHOW, "notes", "player"),)}
+    assert {2: (WidgetChange(SHOW, "notes", "player"),)} == run.review()
     run.save()
 
     again = Run(tmp_path).advance(2)
@@ -188,14 +189,14 @@ def test_the_panel_starts_at_the_step_where_it_appeared_not_where_it_was_saved(
     assert Placement("notes", "player") in again.driver.executed[-1].placements
     again.advance(2)
     assert "notes" in again.open and again.state.status is PlanStatus.DONE
-    assert again.review() == {}  # the plan put it there, so there is nothing new to save
+    assert {} == again.review()  # the plan put it there, so there is nothing new to save
 
 
 def test_a_moved_panel_the_plan_opened_starts_at_its_own_step(tmp_path: Path) -> None:
     """Anchor a moved panel to the step that opened it."""
     run = Run(tmp_path).advance(4)
     run.driver.move("versions", "chat")
-    assert run.review() == {2: (WidgetChange(SHOW, "versions", "chat"),)}
+    assert {2: (WidgetChange(SHOW, "versions", "chat"),)} == run.review()
 
 
 def test_the_range_ends_when_a_later_step_changes_the_panel(tmp_path: Path) -> None:
@@ -206,7 +207,7 @@ def test_the_range_ends_when_a_later_step_changes_the_panel(tmp_path: Path) -> N
     run.save()
     again = Run(tmp_path, library).advance(3)
     covered = [s["preferred_panels"] for s in records(again.tools.show_plan()["steps"])]
-    assert covered == [[], [], ["notes"], ["notes"], []]
+    assert [[], [], ["notes"], ["notes"], []] == covered
     again.advance(1)
     assert "notes" in again.open
     again.advance(1)
@@ -257,14 +258,14 @@ def test_a_revised_plan_remembers_what_the_user_changed(tmp_path: Path) -> None:
     run.advance()
     assert "notes" not in run.open
     found = {c for group in run.review().values() for c in group}
-    assert found == {WidgetChange(HIDE, "notes"), WidgetChange(SHOW, "reports")}
+    assert {WidgetChange(HIDE, "notes"), WidgetChange(SHOW, "reports")} == found
 
 
 def test_saved_changes_need_no_question_and_survive_a_screen_change(tmp_path: Path) -> None:
     """After a screen change, steps drop hide and collapse and ask about many changes."""
     run = Run(tmp_path).advance(2)
     run.driver.user(show=["a", "b", "c", "d"], hide=["projects"], collapse=["chat"])
-    assert len(run.review()[1]) == 6
+    assert 6 == len(run.review()[1])
     run.save()
     again = Run(tmp_path).advance()
     again.driver.user(show=["reports"])
@@ -317,10 +318,10 @@ def test_saving_a_panel_again_replaces_its_earlier_place(tmp_path: Path) -> None
     _save_notes_from_step_3(tmp_path)
     run = Run(tmp_path).advance(5)
     run.driver.move("notes", "player")
-    assert run.review() == {2: (WidgetChange(SHOW, "notes", "player"),)}
+    assert {2: (WidgetChange(SHOW, "notes", "player"),)} == run.review()
     run.session.layouts.prefer({"notes": 3})
     saved = {ref: layout.changes for ref, layout in StepLayoutFile(tmp_path).load().items()}
-    assert saved == {"review/s4": (WidgetChange(SHOW, "notes", "player"),)}
+    assert {"review/s4": (WidgetChange(SHOW, "notes", "player"),)} == saved
 
 
 def test_pins_win_and_are_not_saved(tmp_path: Path) -> None:
@@ -328,7 +329,7 @@ def test_pins_win_and_are_not_saved(tmp_path: Path) -> None:
     run = Run(tmp_path).advance(3)
     run.driver.user(show=["notes"], hide=["projects"], pins=[Pin(Target("notes"))])
     review = run.session.layouts.open_review()
-    assert review.notes == ("The pin on notes is not saved.",)
+    assert ("The pin on notes is not saved.",) == review.notes
     run.save()
     assert "pin" not in (tmp_path / "step-layouts.yaml").read_text(encoding="utf-8")
 
@@ -343,8 +344,8 @@ def test_a_layout_cannot_close_the_panel_its_step_uses(tmp_path: Path) -> None:
     run = Run(tmp_path).advance(3)
     run.driver.user(hide=["versions"])
     review = run.session.layouts.open_review()
-    assert review.changes == {}
-    assert review.notes == ("versions stays open because step 3 uses it.",)
+    assert {} == review.changes
+    assert ("versions stays open because step 3 uses it.",) == review.notes
 
     hidden = Run(tmp_path).advance(1)
     hidden.driver.user(show=["player"])
@@ -399,7 +400,7 @@ def test_only_the_users_own_changes_are_offered(tmp_path: Path) -> None:
     run.driver.user(show=["notes"])
     run.session.views.show(1)
     run.session.views.restore(1)
-    assert run.review() == {1: (WidgetChange(SHOW, "notes"),)}
+    assert {1: (WidgetChange(SHOW, "notes"),)} == run.review()
 
 
 def test_panels_a_gap_filler_opened_are_not_offered(tmp_path: Path) -> None:
@@ -418,7 +419,7 @@ def test_panels_a_gap_filler_opened_are_not_offered(tmp_path: Path) -> None:
         run.advance()
 
     assert "generated" in run.open
-    assert {c.widget for group in run.review().values() for c in group} == {"notes"}
+    assert {"notes"} == {c.widget for group in run.review().values() for c in group}
 
 
 def test_a_panel_opened_while_a_question_is_open_is_offered(tmp_path: Path) -> None:
@@ -430,7 +431,7 @@ def test_a_panel_opened_while_a_question_is_open_is_offered(tmp_path: Path) -> N
     run.driver.user(show=["notes"])
     run.session.answer(True)
     assert "player" in run.open
-    assert run.review() == {2: (WidgetChange(SHOW, "notes"),)}
+    assert {2: (WidgetChange(SHOW, "notes"),)} == run.review()
 
 
 def test_a_panel_opened_after_a_failed_step_is_offered(tmp_path: Path) -> None:
@@ -441,7 +442,7 @@ def test_a_panel_opened_after_a_failed_step_is_offered(tmp_path: Path) -> None:
     assert run.state.status is PlanStatus.ERROR
     run.driver.broken = False
     run.driver.user(show=["notes"])
-    assert run.review() == {2: (WidgetChange(SHOW, "notes"),)}
+    assert {2: (WidgetChange(SHOW, "notes"),)} == run.review()
 
 
 def test_a_panel_opened_after_a_gap_was_filled_is_offered(tmp_path: Path) -> None:
@@ -461,7 +462,7 @@ def test_a_panel_opened_after_a_gap_was_filled_is_offered(tmp_path: Path) -> Non
     assert "generated" in run.open and run.state.current == 2
     run.driver.user(show=["notes"])
     run.advance()
-    assert run.review() == {0: (WidgetChange(SHOW, "notes"),)}
+    assert {0: (WidgetChange(SHOW, "notes"),)} == run.review()
 
 
 def test_panels_opened_while_paused_are_not_offered(tmp_path: Path) -> None:
@@ -470,11 +471,11 @@ def test_panels_opened_while_paused_are_not_offered(tmp_path: Path) -> None:
     run.driver.user(show=["notes"])
     run.session.turn(Turn.PAUSE)
     run.driver.user(show=["calendar"])
-    assert {c.widget for group in run.review().values() for c in group} == {"notes"}
+    assert {"notes"} == {c.widget for group in run.review().values() for c in group}
     run.driver.user(show=["mail"])
     run.session.turn(Turn.RESUME)
     run.driver.user(show=["reports"])
-    assert {c.widget for group in run.review().values() for c in group} == {"notes", "reports"}
+    assert {"notes", "reports"} == {c.widget for group in run.review().values() for c in group}
 
 
 def test_changed_ranking_settings_keep_the_saved_layouts(tmp_path: Path) -> None:
@@ -484,7 +485,7 @@ def test_changed_ranking_settings_keep_the_saved_layouts(tmp_path: Path) -> None
     run.session.turn(Turn.ABANDON)
     run.tools.configure_ranking(["keyword"])
     assert run.session.planner is not run.planner
-    assert run.session.planner.lib.step_layouts.keys() == {("review", "s3")}
+    assert {("review", "s3")} == run.session.planner.lib.step_layouts.keys()
 
 
 def test_undoing_a_change_leaves_nothing_to_save(tmp_path: Path) -> None:
@@ -493,7 +494,7 @@ def test_undoing_a_change_leaves_nothing_to_save(tmp_path: Path) -> None:
     run.driver.user(show=["notes"], collapse=["shot"])
     run.advance()
     run.driver.user(hide=["notes"], expand=["shot"])
-    assert run.review() == {}
+    assert {} == run.review()
 
 
 def test_saving_changes_neither_the_plan_nor_the_scenario(tmp_path: Path) -> None:
@@ -504,7 +505,7 @@ def test_saving_changes_neither_the_plan_nor_the_scenario(tmp_path: Path) -> Non
     after = Run(tmp_path, library).planner
     assert after.lib.step_layouts and after.plan(VERBS, START) == before
     assert after.lib.scenarios == library
-    assert [p.name for p in tmp_path.iterdir()] == ["step-layouts.yaml"]
+    assert ["step-layouts.yaml"] == [p.name for p in tmp_path.iterdir()]
 
 
 @pytest.mark.parametrize("ref", ["review", "review/s3"])
@@ -517,7 +518,7 @@ def test_a_step_the_host_ranked_first_keeps_its_own_layout(tmp_path: Path, ref: 
     run.driver.user(show=["reports"])
     review = run.session.layouts.open_review()
     assert review.changes == {} and 2 not in review.steps
-    assert review.notes == ("reports is not saved: the app sets the layout of step 3.",)
+    assert ("reports is not saved: the app sets the layout of step 3.",) == review.notes
     assert "notes" in Run(tmp_path, priorities={"review/s1": USER_PRIORITY + 1}).advance(3).open
 
 
@@ -528,9 +529,9 @@ def test_a_changed_step_ignores_its_old_layout_and_says_so(tmp_path: Path) -> No
     run = Run(tmp_path, updated).advance(3)
     assert "notes" not in run.open
     steps = records(run.tools.show_plan()["steps"])
-    assert [s["layout_outdated"] for s in steps] == [False, False, True, False, False]
+    assert [False, False, True, False, False] == [s["layout_outdated"] for s in steps]
     run.tools.use_original_layout(3)
-    assert StepLayoutFile(tmp_path).load() == {}
+    assert {} == StepLayoutFile(tmp_path).load()
 
 
 def test_a_user_copy_and_the_shipped_step_share_a_layout(tmp_path: Path) -> None:
@@ -540,7 +541,7 @@ def test_a_user_copy_and_the_shipped_step_share_a_layout(tmp_path: Path) -> None
     both = {"mine/review": library["review"], "review": library["review"]}
     planner = Planner(both, SearchIndex.build(both), user_scenarios=["mine/review"])
     planner.use_layouts(StepLayoutFile(tmp_path).load())
-    assert planner.lib.step_layouts.keys() == {("review", "s3"), ("mine/review", "s3")}
+    assert {("review", "s3"), ("mine/review", "s3")} == planner.lib.step_layouts.keys()
 
 
 def test_a_damaged_file_is_ignored_and_never_overwritten(tmp_path: Path) -> None:
@@ -554,7 +555,7 @@ def test_a_damaged_file_is_ignored_and_never_overwritten(tmp_path: Path) -> None
     with pytest.raises(ToolFailure, match=r"step-layouts\.yaml"):
         run.tools.prefer_layout()
 
-    assert file.read_text(encoding="utf-8") == "steps: [oops"
+    assert "steps: [oops" == file.read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize(
@@ -583,11 +584,11 @@ def test_tools_review_save_and_undo(tmp_path: Path) -> None:
     assert run.tools.show_plan()["layout_review"] is None
     review = run.tools.call("review_layout")
     assert review == run.tools.show_plan()["layout_review"]
-    assert review["changes"] == [
+    assert [
         {"widget": "notes", "change": "show", "next_to": None, "step": 3},
         {"widget": "shot", "change": "collapse", "next_to": None, "step": 3},
-    ]
-    assert review["steps"] == [1, 2, 3]
+    ] == review["changes"]
+    assert [1, 2, 3] == review["steps"]
 
     with pytest.raises(ToolFailure, match="cannot start at step 5"):
         run.tools.call("prefer_layout", {"changes": [{"widget": "notes", "step": 5}]})
@@ -596,12 +597,12 @@ def test_tools_review_save_and_undo(tmp_path: Path) -> None:
         run.tools.call("prefer_layout", {"changes": [{"widget": "chat"}]})
 
     saved = run.tools.call("prefer_layout", {"changes": [{"widget": "notes", "step": 2}]})
-    assert saved == {"saved": 1}
+    assert {"saved": 1} == saved
     shown = run.tools.show_plan()
     assert shown["layout_review"] is None
     assert [s["preferred_panels"] for s in records(shown["steps"])] == [[]] + [["notes"]] * 4
-    assert run.tools.call("use_original_layout", {"step": 4}) == {"removed": 1}
-    assert StepLayoutFile(tmp_path).load() == {}
+    assert {"removed": 1} == run.tools.call("use_original_layout", {"step": 4})
+    assert {} == StepLayoutFile(tmp_path).load()
 
     with pytest.raises(ToolFailure, match="already uses its original layout"):
         run.tools.call("use_original_layout", {"step": 4})
@@ -612,7 +613,7 @@ def test_a_review_closes_unsaved_or_when_the_plan_moves_on(tmp_path: Path) -> No
     run = Run(tmp_path).advance(3)
     run.driver.user(show=["notes"])
     run.tools.review_layout()
-    assert run.tools.prefer_layout([]) == {"saved": 0}
+    assert {"saved": 0} == run.tools.prefer_layout([])
     assert run.tools.show_plan()["layout_review"] is None
     run.tools.review_layout()
     run.advance()
@@ -649,10 +650,8 @@ def test_progress_notes_survive_saving_the_tracker_state(tmp_path: Path) -> None
 
 def test_the_mcp_server_offers_the_layout_tools(tmp_path: Path) -> None:
     """Expose layout preference operations to MCP clients."""
-    import asyncio
-
     pytest.importorskip("mcp")
-    from clew.authoring import AuthoringTools
+    # NOTE: needs the optional `mcp` extra, so only the code that uses it imports it.
     from clew.mcp_server import build_server
 
     run = Run(tmp_path).advance(3)
@@ -660,6 +659,7 @@ def test_the_mcp_server_offers_the_layout_tools(tmp_path: Path) -> None:
     server = build_server(AuthoringTools(), plan=run.tools)
 
     def call(name: str, arguments: dict[str, object]) -> dict[str, object]:
+        # NOTE: needs the optional `mcp` extra, so only the code that uses it imports it.
         from mcp.types import CallToolResult
 
         result = asyncio.run(server.call_tool(name, arguments))
@@ -667,10 +667,10 @@ def test_the_mcp_server_offers_the_layout_tools(tmp_path: Path) -> None:
 
         return record(result.structured_content)
 
-    assert len(records(call("review_layout", {})["changes"])) == 2
-    assert call("prefer_layout", {"changes": [{"widget": "notes"}]}) == {"saved": 1}
-    assert StepLayoutFile(tmp_path).load()["review/s3"].changes == (WidgetChange(SHOW, "notes"),)
-    assert call("use_original_layout", {"step": 3}) == {"removed": 1}
+    assert 2 == len(records(call("review_layout", {})["changes"]))
+    assert {"saved": 1} == call("prefer_layout", {"changes": [{"widget": "notes"}]})
+    assert (WidgetChange(SHOW, "notes"),) == StepLayoutFile(tmp_path).load()["review/s3"].changes
+    assert {"removed": 1} == call("use_original_layout", {"step": 3})
     plain = build_server(
         AuthoringTools(),
         plan=PlanTools(

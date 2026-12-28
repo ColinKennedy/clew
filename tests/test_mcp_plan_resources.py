@@ -23,12 +23,18 @@ from test_recovery_contract import Host, tools_for
 from test_reentry import Host as WaitingHost
 
 pytest.importorskip("mcp")
+from dataclasses import replace
+
 from mcp.client import Client
 from mcp.server import MCPServer
 from mcp.shared.subscriptions import ResourceUpdated
 from mcp.types import TextResourceContents
 
 from clew.mcp_server import build_server, register_planning
+from clew.persistence import SQLitePlanStore
+from fakes import FakeDriver
+from test_durable_plans import CHAT, durable_book, fresh
+from test_short_plan_auto_run import CONFIRM, CONFIRMED, OPEN, OPENED
 
 STATUS = "clew://plan/status"
 CURRENT = "clew://plan/current"
@@ -50,13 +56,6 @@ def test_manual_progress_publishes_the_committed_card_before_the_cursor_moves(
     tmp_path: Path,
 ) -> None:
     """Notify readers of committed manual progress even when the cursor stays put."""
-    from dataclasses import replace
-
-    from clew.persistence import SQLitePlanStore
-    from fakes import FakeDriver
-    from test_durable_plans import CHAT, durable_book, fresh
-    from test_short_plan_auto_run import CONFIRM, CONFIRMED, OPEN, OPENED
-
     path = tmp_path / "progress.db"
     driver = FakeDriver()
     key = replace(CHAT, slot="review-1")
@@ -81,17 +80,17 @@ def test_manual_progress_publishes_the_committed_card_before_the_cursor_moves(
             await next_change(changes, CURRENT)
             assert await read(client, STATUS) == before
             assert await read(client, CURRENT) == reader.open(key.slot).show_plan()
-            assert reader.summaries()[0]["completed_count"] == 1
-            assert [record(s)["progress"] for s in reader.history(key.slot, "steps")] == [
+            assert 1 == reader.summaries()[0]["completed_count"]
+            assert [
                 "pending",
                 "verified",
-            ]
+            ] == [record(s)["progress"] for s in reader.history(key.slot, "steps")]
             assert reader.history(key.slot, "attempts") == attempts
             driver.user(add=[OPENED])
             tools.external_update()
             await next_change(changes, CURRENT)
-            assert record(reader.open(key.slot).plan_status()["plan"])["status"] == "done"
-            assert reader.summaries()[0]["completed_count"] == 2
+            assert "done" == record(reader.open(key.slot).plan_status()["plan"])["status"]
+            assert 2 == reader.summaries()[0]["completed_count"]
             assert reader.history(key.slot, "attempts") == attempts
             assert not driver.executed
 
@@ -116,7 +115,7 @@ def test_clients_subscribe_to_different_reads_and_disconnect() -> None:
         async with Client(server) as first, Client(server) as second:
             assert present(first.server_capabilities.resources).subscribe
             resources = (await first.list_resources()).resources
-            assert {r.uri for r in resources if r.description} == {STATUS, CURRENT}
+            assert {STATUS, CURRENT} == {r.uri for r in resources if r.description}
 
             async with (
                 first.listen(resource_subscriptions=[STATUS]) as status,
@@ -139,17 +138,17 @@ def test_clients_subscribe_to_different_reads_and_disconnect() -> None:
                 )
                 await next_change(current, CURRENT)
                 assert not pending.done()
-                assert len(updates) == 1
+                assert 1 == len(updates)
                 await first.call_tool("approve_plan", {})
                 assert await asyncio.wait_for(pending, 5) == ResourceUpdated(uri=STATUS)
                 await next_change(current, CURRENT)
-                assert record((await read(first, STATUS))["plan"])["status"] == "done"
-                assert len(host.calls) == 1
+                assert "done" == record((await read(first, STATUS))["plan"])["status"]
+                assert 1 == len(host.calls)
 
             await disconnected(tools)
             await second.call_tool("continue_at_step", {"step": 1})
-            assert record(record(updates[-1]["plan"])["question"])["kind"] == "confirm_repeat"
-            assert len(host.calls) == 1
+            assert "confirm_repeat" == record(record(updates[-1]["plan"])["question"])["kind"]
+            assert 1 == len(host.calls)
 
     asyncio.run(exercise())
 
@@ -164,7 +163,7 @@ def test_external_update_from_another_thread_and_resubscribe() -> None:
     async def exercise() -> None:
         async with Client(server) as client:
             async with client.listen(resource_subscriptions=[STATUS]) as stream:
-                assert record((await read(client, STATUS))["plan"])["status"] == "waiting"
+                assert "waiting" == record((await read(client, STATUS))["plan"])["status"]
                 pending = asyncio.create_task(anext(stream))
                 await asyncio.to_thread(tools.external_update)
                 await client.call_tool("plan_status", {})
@@ -172,10 +171,8 @@ def test_external_update_from_another_thread_and_resubscribe() -> None:
                 host.facts.add(SAVED)
                 await asyncio.to_thread(tools.external_update)
                 assert await asyncio.wait_for(pending, 5) == ResourceUpdated(uri=STATUS)
-                assert (
-                    record(record((await read(client, STATUS))["plan"])["question"])["kind"]
-                    == "resume_offer"
-                )
+                question = record((await read(client, STATUS))["plan"])["question"]
+                assert "resume_offer" == record(question)["kind"]
 
             await disconnected(tools)
 
@@ -200,9 +197,9 @@ def test_plain_clients_keep_tools_and_authoring_has_no_plan_resources() -> None:
 
     async def exercise() -> None:
         authoring = build_server(AuthoringTools())
-        assert await authoring.list_resources() == []
+        assert [] == await authoring.list_resources()
         legacy = tools_for(Host())
-        assert await build_server(AuthoringTools(), plan=legacy).list_resources() == []
+        assert [] == await build_server(AuthoringTools(), plan=legacy).list_resources()
         tools = PlanTools(legacy.session)
         server = build_server(AuthoringTools(), plan=tools)
 

@@ -1,0 +1,70 @@
+"""The record and helpers that step_gold.py and step_gold_holdout.py are written with."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+from .cases import Case, build
+
+R: tuple[str, ...] = ()
+Part = tuple[str, tuple[str, ...], str]
+NearRow = (
+    tuple[int, list[Part]]
+    | tuple[int, list[Part], str]
+    | tuple[int, list[Part], str, str]
+    | tuple[int, list[Part], str, str, str]
+)
+
+
+@dataclass(frozen=True)
+class StepGold:
+    accept: tuple[str, ...]
+    note: str = ""
+
+    @property
+    def refuse(self) -> bool:
+        return not self.accept
+
+
+def label(table: dict[str, StepGold], key: str, accept: tuple[str, ...], note: str = "") -> None:
+    new = StepGold(tuple(accept), note)
+
+    if key in table:
+        if table[key].accept != new.accept:
+            raise ValueError(f"Conflicting labels for {key!r}.")
+
+        return
+
+    table[key] = new
+
+
+# --------------------------------------------------------------------- near-miss builder
+def r(intent: str, note: str) -> Part:
+    """An intent no step carries out (REFUSE); the note says why."""
+    return (intent, R, note)
+
+
+def s(intent: str, steps: tuple[str, ...], note: str = "") -> Part:
+    """An intent a step carries out."""
+    return (intent, steps, note)
+
+
+def build_near(prefix: str, table: dict[str, StepGold], rows: Sequence[NearRow]) -> list[Case]:
+    """rows: (tier, parts[, sep[, pre[, post]]]). Text = pre + intents joined by sep + post;
+    the expected split is the intents as typed. Labels are registered in `table`."""
+    built = []
+
+    for row in rows:
+        tier, parts = row[0], row[1]
+        sep = row[2] if len(row) > 2 else " and then "
+        pre = row[3] if len(row) > 3 else ""
+        post = row[4] if len(row) > 4 else ""
+        intents = [p[0] for p in parts]
+
+        for intent, steps, note in parts:
+            label(table, intent, steps, note)
+
+        built.append((tier, pre + sep.join(intents) + post, intents))
+
+    return build(prefix, built)

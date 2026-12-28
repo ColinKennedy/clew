@@ -16,33 +16,6 @@ from collections import defaultdict
 from dataclasses import dataclass
 from itertools import combinations
 
-
-def words(text: str) -> str:
-    return " ".join(text.casefold().split()).rstrip(".?!")
-
-
-def examples(feature: str) -> Iterator[tuple[str, str]]:
-    """Read the existing convention. Historical '=> ...' annotations are optional."""
-    step = None
-
-    for line in feature.splitlines():
-        tag, _, value = line.strip().partition(": ")
-
-        if tag == "# step":
-            step = value
-        elif tag == "# example" and step:
-            yield step, words(value.partition(" => ")[0])
-
-
-@dataclass(frozen=True)
-class Evidence:
-    step: str
-    first: str
-    second: str
-    source: str
-    result: str
-
-
 # A short leading verb, optionally with particles. Do not turn a difference in
 # scope, negation or record selection into a difference in action wording.
 PARTICLES = {"me", "up", "to", "into", "at", "on", "off", "over", "out", "back", "through"}
@@ -98,6 +71,32 @@ PROTECTED = set(
         "temporarily",
     ]
 )
+
+
+@dataclass(frozen=True)
+class Evidence:
+    step: str
+    first: str
+    second: str
+    source: str
+    result: str
+
+
+def words(text: str) -> str:
+    return " ".join(text.casefold().split()).rstrip(".?!")
+
+
+def examples(feature: str) -> Iterator[tuple[str, str]]:
+    """Read the existing convention. Historical '=> ...' annotations are optional."""
+    step = None
+
+    for line in feature.splitlines():
+        tag, _, value = line.strip().partition(": ")
+
+        if tag == "# step":
+            step = value
+        elif tag == "# example" and step:
+            yield step, words(value.partition(" => ")[0])
 
 
 def _beginning(tokens: list[str]) -> bool:

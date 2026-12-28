@@ -21,8 +21,10 @@ pytest.importorskip("qtpy")
 pytest.importorskip("PySide6")
 
 from qtpy.QtCore import QEvent, QModelIndex, QPoint, QSize, Qt
+from qtpy.QtGui import QEnterEvent
 from qtpy.QtTest import QTest
 
+from clew.model import Pin, PinScope, Target
 from clew.overlay.qt import PlayerOverlay
 from clew.playback import Player
 from fakes_playback import FakeHost, demo_scenario
@@ -50,12 +52,12 @@ def test_picker_is_searchable_and_loads(setup: tuple[FakeHost, Player, PlayerOve
     """Find and load a scenario through the Qt picker."""
     _host, player, overlay = setup
     assert overlay.combo.isEditable()
-    assert overlay.combo.count() == 2
+    assert 2 == overlay.combo.count()
     completer = overlay.combo.completer()
     assert present(completer).filterMode() == Qt.MatchFlag.MatchContains
     pick(overlay, "review version")
-    assert player.state()["scenario"] == "review version"
-    assert overlay.start_button.text() == "Start"
+    assert "review version" == player.state()["scenario"]
+    assert "Start" == overlay.start_button.text()
 
 
 def test_enter_with_partial_name_loads_match(setup: tuple[FakeHost, Player, PlayerOverlay]) -> None:
@@ -63,10 +65,10 @@ def test_enter_with_partial_name_loads_match(setup: tuple[FakeHost, Player, Play
     _host, player, overlay = setup
     present(overlay.combo.lineEdit()).setText("REVIEW")
     present(overlay.combo.lineEdit()).returnPressed.emit()
-    assert player.state()["scenario"] == "review version"
+    assert "review version" == player.state()["scenario"]
     present(overlay.combo.lineEdit()).setText("shot")
     present(overlay.combo.lineEdit()).returnPressed.emit()
-    assert player.state()["scenario"] == "open shot"
+    assert "open shot" == player.state()["scenario"]
 
 
 def test_enter_with_ambiguous_text_loads_first_match(
@@ -76,7 +78,7 @@ def test_enter_with_ambiguous_text_loads_first_match(
     _host, player, overlay = setup
     present(overlay.combo.lineEdit()).setText("e")
     present(overlay.combo.lineEdit()).returnPressed.emit()
-    assert player.state()["scenario"] == "open shot"
+    assert "open shot" == player.state()["scenario"]
 
 
 def test_completer_string_and_index_activation_load(
@@ -86,10 +88,10 @@ def test_completer_string_and_index_activation_load(
     _host, player, overlay = setup
     completer = overlay.combo.completer()
     present(completer).activated[str].emit("review version")  # type: ignore[index]
-    assert player.state()["scenario"] == "review version"
+    assert "review version" == player.state()["scenario"]
     index = overlay.combo.model().index(0, 0)
     present(completer).activated[QModelIndex].emit(index)  # type: ignore[index]
-    assert player.state()["scenario"] == "open shot"
+    assert "open shot" == player.state()["scenario"]
 
 
 def test_no_match_reports_on_hover(setup: tuple[FakeHost, Player, PlayerOverlay]) -> None:
@@ -102,30 +104,37 @@ def test_no_match_reports_on_hover(setup: tuple[FakeHost, Player, PlayerOverlay]
     assert not hasattr(overlay, "message")
 
 
+def test_title_can_be_read_in_full_on_hover(setup: tuple[FakeHost, Player, PlayerOverlay]) -> None:
+    """Show a title that a narrow window cuts off when there is no message to report."""
+    _host, _player, overlay = setup
+    assert overlay.controller.view().message is None
+    assert overlay.title.toolTip() == overlay.title.text()
+
+
 def test_start_becomes_next_and_controls_drive_player(
     setup: tuple[FakeHost, Player, PlayerOverlay], qtbot: QtBot
 ) -> None:
     """Switch from Start to Next and route playback buttons to the player."""
     host, _player, overlay = setup
     pick(overlay, "open shot")
-    assert overlay.steps.topLevelItemCount() == 4
+    assert 4 == overlay.steps.topLevelItemCount()
     QTest.mouseClick(overlay.start_button, Qt.MouseButton.LeftButton)
-    assert host.executed == ["pick"]
-    assert overlay.start_button.text() == "Next"
+    assert ["pick"] == host.executed
+    assert "Next" == overlay.start_button.text()
     QTest.mouseClick(overlay.start_button, Qt.MouseButton.LeftButton)
-    assert host.executed == ["pick", "filter"]
+    assert ["pick", "filter"] == host.executed
     QTest.mouseClick(overlay.previous_button, Qt.MouseButton.LeftButton)
-    assert host.executed == ["pick"]
+    assert ["pick"] == host.executed
     # Click a step to jump (forward runs intervening steps).
     item = overlay.steps.topLevelItem(2)
 
     with qtbot.waitSignal(overlay.state_changed):
         overlay.steps.itemClicked.emit(item, 0)
 
-    assert host.executed == ["pick", "filter", "open"]
-    assert overlay.steps.indexOfTopLevelItem(present(overlay.steps.currentItem())) == 2
+    assert ["pick", "filter", "open"] == host.executed
+    assert 2 == overlay.steps.indexOfTopLevelItem(present(overlay.steps.currentItem()))
     overlay.steps.itemClicked.emit(overlay.steps.topLevelItem(3), 0)
-    assert overlay.start_button.text() == "Restart"  # done: offer to play it again
+    assert "Restart" == overlay.start_button.text()  # done: offer to play it again
 
 
 def test_autoplay_and_speed_controls(setup: tuple[FakeHost, Player, PlayerOverlay]) -> None:
@@ -137,7 +146,7 @@ def test_autoplay_and_speed_controls(setup: tuple[FakeHost, Player, PlayerOverla
     state = player.state()
     assert state["autoplay"] is True and state["speed"] == 2.0
     player.tick(1.0)
-    assert host.executed == ["pick"]
+    assert ["pick"] == host.executed
     overlay.autoplay_box.setChecked(False)
     assert player.state()["autoplay"] is False
 
@@ -146,8 +155,6 @@ def test_question_prompt_yes_no(
     setup: tuple[FakeHost, Player, PlayerOverlay], qtbot: QtBot
 ) -> None:
     """Route both answers from the displayed question to the player."""
-    from clew.model import Pin, PinScope, Target
-
     host, _player, overlay = setup
     pick(overlay, "open shot")
     overlay.start_button.click()
@@ -160,7 +167,7 @@ def test_question_prompt_yes_no(
     host.driver.user(pins=[])
     overlay.yes_button.click()
     assert overlay.question.isHidden()
-    assert host.executed == ["pick", "filter", "open"]
+    assert ["pick", "filter", "open"] == host.executed
 
 
 def test_collapses_after_pointer_leaves_and_reopens_at_saved_geometry(
@@ -188,7 +195,6 @@ def test_leave_event_starts_collapse_timer_and_enter_cancels(
     _host, _player, overlay = setup
     overlay.leaveEvent(QEvent(QEvent.Type.Leave))
     assert overlay._collapse_timer.isActive()
-    from qtpy.QtGui import QEnterEvent
 
     overlay.enterEvent(QEnterEvent(QPoint(1, 1), QPoint(1, 1), QPoint(1, 1)))
     assert not overlay._collapse_timer.isActive()
@@ -220,7 +226,7 @@ def test_restart_after_done_plays_again(
     overlay.steps.itemClicked.emit(
         overlay.steps.topLevelItem(overlay.steps.topLevelItemCount() - 1), 0
     )
-    assert overlay.start_button.text() == "Restart"
+    assert "Restart" == overlay.start_button.text()
     QTest.mouseClick(overlay.start_button, Qt.MouseButton.LeftButton)
     assert overlay.start_button.text() in ("Next", "Restart")
     assert overlay.player.state()["status"] != "error"
@@ -259,7 +265,7 @@ def test_resizable_with_size_grip(setup: tuple[FakeHost, Player, PlayerOverlay])
     _host, _player, overlay = setup
     assert overlay.grip.isVisible()
     overlay.resize(400, 500)
-    assert overlay.size().width() == 400
+    assert 400 == overlay.size().width()
     grip = overlay.grip
     assert grip.x() == overlay.width() - grip.width()
 
@@ -288,6 +294,7 @@ def test_current_step_expands_with_action_and_explanation_cues(
     setup: tuple[FakeHost, Player, PlayerOverlay],
 ) -> None:
     """Show action and explanation cues for the expanded step."""
+    # NOTE: needs the optional `qtpy` extra, so only the code that uses it imports it.
     from clew.overlay.qt.overlay import CUE_COLORS
 
     _host, player, overlay = setup
@@ -497,7 +504,7 @@ def test_show_explanations_hides_cues_and_preserves_playback(
         QTest.mouseClick(checkbox, Qt.MouseButton.LeftButton, pos=position)
 
     assert shown.args == [True] and cue_count() > 0
-    assert host.executed == ["pick", "filter"]
+    assert ["pick", "filter"] == host.executed
 
 
 def test_typing_narrows_the_list_and_picking_the_match_loads_it(
@@ -509,10 +516,10 @@ def test_typing_narrows_the_list_and_picking_the_match_loads_it(
     present(line).clear()
     QTest.keyClicks(present(line), "view ver")  # matches inside the name
     model = present(completer).completionModel()
-    assert [model.index(i, 0).data() for i in range(model.rowCount())] == ["review version"]
+    assert ["review version"] == [model.index(i, 0).data() for i in range(model.rowCount())]
     present(completer).activated[QModelIndex].emit(model.index(0, 0))  # type: ignore[index]
     qtbot.waitUntil(lambda: player.state()["scenario"] == "review version", timeout=2000)
-    assert overlay.combo.currentText() == "review version"
+    assert "review version" == overlay.combo.currentText()
 
 
 def test_typing_a_full_name_and_pressing_enter_loads_it(
@@ -524,4 +531,4 @@ def test_typing_a_full_name_and_pressing_enter_loads_it(
     present(line).clear()
     QTest.keyClicks(present(line), "review version")
     QTest.keyClick(present(line), Qt.Key.Key_Return)
-    assert player.state()["scenario"] == "review version"
+    assert "review version" == player.state()["scenario"]

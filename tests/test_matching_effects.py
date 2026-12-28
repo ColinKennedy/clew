@@ -42,6 +42,7 @@ def experiment(
 
     with pytest.MonkeyPatch.context() as patch:
         patch.syspath_prepend(str(BENCHMARKS))
+        # NOTE: benchmark code is loaded only by the tests that exercise it.
         from benchmarks.splitter.generalization.matching_trials import Combined
 
         library = load_library(FIXTURES / "scenarios")
@@ -68,16 +69,16 @@ def experiment(
 
 def test_outcome_coverage() -> None:
     """Preserve the measured mix of rewrite, selection and review cases."""
-    assert len({r["case"] for r in CASES}) == 72
-    assert Counter(
-        (r["case"].startswith("rewrite-"), "selection" in r, r["review"]) for r in CASES
-    ) == {
+    assert 72 == len({r["case"] for r in CASES})
+    assert {
         (True, True, False): 37,
         (True, True, True): 2,
         (True, False, False): 17,
         (False, True, False): 13,
         (False, True, True): 3,
-    }
+    } == Counter(
+        (r["case"].startswith("rewrite-"), "selection" in r, r["review"]) for r in CASES
+    )
 
 
 def replay(
@@ -115,7 +116,7 @@ def replay(
     assert ui.data.snapshot() == before and ui.jobs.jobs() == jobs
 
     if "selection" not in case:
-        assert proposal.plan.path == ["GAP"]
+        assert ["GAP"] == proposal.plan.path
 
         return
 

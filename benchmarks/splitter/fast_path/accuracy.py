@@ -34,26 +34,6 @@ METHODS = {
     "complete": ALL,
 }
 
-
-def decide(
-    lib: Library,
-    state: ObservedState,
-    data: LatestSource,
-    request: str,
-    entries: dict[str, dict[str, int]],
-    method: str,
-) -> tuple[list[RoutePlan], str, str]:
-    clauses, stage = interpret(request, entries, METHODS[method])
-
-    if not clauses:
-        return [], stage, ""
-
-    plans, stage = plan_clauses(lib, state, data, clauses, "fallback")
-    answer = next((g.answer or "range" for c in clauses for g in c if g.name == FRAMES), "")
-
-    return plans, stage, answer
-
-
 # Independent expectations for the existing write cases. No request or expected
 # path is used to invent an answer. These labels are read only AFTER execution.
 NOTE_BODIES = {
@@ -128,6 +108,31 @@ class GradeRow(TypedDict):
     supported: bool
     expected: Sequence[str]
     decisions: dict[str, DecisionResult]
+
+
+class Paired(TypedDict):
+    gained: int
+    lost: int
+    sign_test: float
+
+
+def decide(
+    lib: Library,
+    state: ObservedState,
+    data: LatestSource,
+    request: str,
+    entries: dict[str, dict[str, int]],
+    method: str,
+) -> tuple[list[RoutePlan], str, str]:
+    clauses, stage = interpret(request, entries, METHODS[method])
+
+    if not clauses:
+        return [], stage, ""
+
+    plans, stage = plan_clauses(lib, state, data, clauses, "fallback")
+    answer = next((g.answer or "range" for c in clauses for g in c if g.name == FRAMES), "")
+
+    return plans, stage, answer
 
 
 def note_snapshot(ui: UI) -> dict[str, tuple[str, str]]:
@@ -312,12 +317,6 @@ def text_grade(steps: list[str], accepted: tuple[tuple[str, ...], ...]) -> str:
         return "wrong"
 
     return "exact"
-
-
-class Paired(TypedDict):
-    gained: int
-    lost: int
-    sign_test: float
 
 
 def paired(old: list[bool], new: list[bool]) -> Paired:

@@ -17,6 +17,12 @@ from unittest.mock import Mock
 
 import pytest
 
+from clew.authoring import AuthoringTools
+from clew.forms import PlanForms
+from clew.plan_tools import PlanTools
+from clew.session import Session
+from clew.workflows import PlanBook, SessionHooks
+
 SOURCE = Path(__file__).resolve().parents[1] / "src" / "clew"
 
 
@@ -178,18 +184,15 @@ def show(plan: Annotated[str, Field(description="Plan ID")]):
         plan:
     """
 ''')
-    assert [error.split()[1] for error in _problems(tree)] == ["read", "version", "show.plan"]
+    assert ["read", "version", "show.plan"] == [error.split()[1] for error in _problems(tree)]
 
 
 @pytest.mark.parametrize("version", [1, 2])
 def test_published_mcp_descriptions(version: int) -> None:
     """Verify clients receive descriptions for tools and nested schema fields."""
     pytest.importorskip("mcp")
-    from clew.authoring import AuthoringTools
+    # NOTE: needs the optional `mcp` extra, so only the code that uses it imports it.
     from clew.mcp_server import build_server, register_book, register_planning
-    from clew.plan_tools import PlanTools
-    from clew.session import Session
-    from clew.workflows import PlanBook, SessionHooks
 
     server = build_server(AuthoringTools(), allow_inline_refinement=True)
     session = Mock(
@@ -201,7 +204,6 @@ def test_published_mcp_descriptions(version: int) -> None:
     book = PlanBook(lambda _: PlanTools(session))
     hooks = SessionHooks(lambda _: book, lambda *_: [], lambda *_: None)
     register_book(server, book, session_hooks=hooks)
-    from clew.forms import PlanForms
 
     planning = PlanTools(session, response_version=version)
     register_planning(server, planning, forms=PlanForms(planning, lambda _: None))

@@ -33,14 +33,6 @@ class PlanningOptions(TypedDict, total=False):
     matching: Matching
 
 
-def terms(words: list[str]) -> set[str]:
-    return set(tokenize(" ".join(w for w in words if w.casefold() not in _PROTECTED)))
-
-
-def trim(tokens: list[str]) -> list[str]:
-    return _trim(_trim(tokens, _PREFIXES, start=True), _ENDINGS, start=False)
-
-
 class SplitCheck:
     """Observe whether classic would ask a splitter. Never turn a refusal into a retry."""
 
@@ -103,7 +95,9 @@ class SelectivePlanner(Planner):
 
         grams = _trigrams(request)
         similar = False
-        assert self._phrases is not None
+
+        if self._phrases is None:
+            raise RuntimeError("The planner has no phrase index.")
 
         for ref, phrase, other in self._phrases._examples.get(_literals(tokens), ()):
             # An extra condition or negation must not disappear in the split.
@@ -194,7 +188,10 @@ class CautiousPlanner(ReorderedPlanner):
             return True
 
         tokens = _tokens(request.strip().rstrip(".?!"))
-        assert self._phrases is not None
+
+        if self._phrases is None:
+            raise RuntimeError("The planner has no phrase index.")
+
         matches = self._phrases._nearby(request, tokens, len(self.lib.steps), frozenset())
 
         return not matches or any(
@@ -282,3 +279,11 @@ class DelegatedPlanner(HybridPlanner):
         reviewed = Planner.plan_request(self, request, state, **options)
 
         return reviewed if reviewed.requires_review and not reviewed.gaps else result
+
+
+def terms(words: list[str]) -> set[str]:
+    return set(tokenize(" ".join(w for w in words if w.casefold() not in _PROTECTED)))
+
+
+def trim(tokens: list[str]) -> list[str]:
+    return _trim(_trim(tokens, _PREFIXES, start=True), _ENDINGS, start=False)

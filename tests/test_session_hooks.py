@@ -54,7 +54,7 @@ class Chats:
         return self.copied
 
     def publish(self, child: str, mapping: Mapping[str, str]) -> None:
-        assert child == "child"
+        assert "child" == child
         self.cards = dict(mapping)
 
     def propose(self) -> str:
@@ -82,8 +82,8 @@ def test_branch_uses_last_copied_message_per_plan(tmp_path: Path) -> None:
     mapping = hooks.on_fork("parent", "child")
     assert host.cards == mapping and set(mapping) == {one, two}
     assert set(mapping.values()).isdisjoint({one, two, later})
-    assert hooks.on_resume("child", []) == []
-    assert [row["id"] for row in hooks.on_resume("child", [mapping[two]] * 2)] == [mapping[two]]
+    assert [] == hooks.on_resume("child", [])
+    assert [mapping[two]] == [row["id"] for row in hooks.on_resume("child", [mapping[two]] * 2)]
     assert host.opens == before
 
     for pid, phase in [(one, "denied"), (two, "proposal")]:
@@ -96,7 +96,7 @@ def test_branch_uses_last_copied_message_per_plan(tmp_path: Path) -> None:
     restored = host.book("child").open(mapping[one]).reapprove_plan(1)["plan"]
     assert isinstance(restored, dict) and restored["id"] == mapping[one]
     [original] = hooks.on_resume("parent", [one])
-    assert original["phase"] == "denied"
+    assert "denied" == original["phase"]
 
 
 def test_retry_after_host_write_failure_in_another_process(tmp_path: Path) -> None:
@@ -116,8 +116,8 @@ def test_retry_after_host_write_failure_in_another_process(tmp_path: Path) -> No
     restored = Chats(path)
     restored.copied = host.copied
     [saved] = restored.book("child").versions()
-    assert restored.hooks.on_fork("parent", "child") == {pid: saved}
-    assert restored.cards == {pid: saved}
+    assert {pid: saved} == restored.hooks.on_fork("parent", "child")
+    assert {pid: saved} == restored.cards
     assert not restored.driver.executed and restored.opens == 0
 
 
@@ -156,5 +156,5 @@ def test_empty_branch_does_not_copy_unrelated_plans(tmp_path: Path) -> None:
     """Confirm an empty selection even when the parent has plans beyond the fork point."""
     host = Chats(tmp_path / "plans.db")
     host.propose()
-    assert host.hooks.on_fork("parent", "child") == {}
+    assert {} == host.hooks.on_fork("parent", "child")
     assert host.cards == {} and not host.book("child").versions()

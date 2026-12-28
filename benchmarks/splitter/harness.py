@@ -11,7 +11,8 @@ from dataclasses import dataclass
 from typing import TypeGuard, cast
 
 from . import splitters as _pkg
-from .cases import Case
+from .cases import CASES, Case
+from .typos import LEVELS, SCRAMBLE_LEVELS, level_of
 
 _WORD = re.compile(r"[A-Za-z0-9_]+")
 _ID_PATTERNS = [
@@ -20,6 +21,27 @@ _ID_PATTERNS = [
     re.compile(r"\b[A-Z]{3,}\b"),
 ]
 _PHRASES = ["pending review", "in progress"]
+
+SKIPPED: dict[str, str] = {}
+
+SET_NAMES = (
+    "dev",
+    "holdout",
+    "typo-dev",
+    "typo-holdout",
+    "id-typos",
+    "scramble-dev",
+    "scramble-holdout",
+)
+
+
+@dataclass
+class Result:
+    case: Case
+    got: object
+    error: str | None
+    ms: float
+    deterministic: bool
 
 
 def words(text: str) -> list[str]:
@@ -39,31 +61,18 @@ def identifiers(text: str) -> list[tuple[str, bool]]:
     return found
 
 
-SKIPPED: dict[str, str] = {}
-
-SET_NAMES = (
-    "dev",
-    "holdout",
-    "typo-dev",
-    "typo-holdout",
-    "id-typos",
-    "scramble-dev",
-    "scramble-holdout",
-)
-
-
 def load_cases(name: str) -> list[Case]:
     """Case list for a --set name. The generated sets are built at import (see typos.py)."""
     if name == "dev":
-        from .cases import CASES
-
         return CASES
 
     if name == "holdout":
+        # NOTE: held-out data is loaded only on request, so development runs never see it.
         from .cases_holdout import HOLDOUT
 
         return HOLDOUT
 
+    # NOTE: `cases_typos` imports `typos` and the held-out cases, so it is loaded on demand.
     from . import cases_typos
 
     table = {
@@ -82,8 +91,6 @@ def load_cases(name: str) -> list[Case]:
 
 def level_order(cases: list[Case]) -> list[str]:
     """Levels present in a generated set, in a stable order ([] for the clean sets)."""
-    from .typos import LEVELS, SCRAMBLE_LEVELS, level_of
-
     present = {level_of(c) for c in cases} - {""}
     known = list(LEVELS) + list(SCRAMBLE_LEVELS) + ["id"]
 
@@ -91,8 +98,6 @@ def level_order(cases: list[Case]) -> list[str]:
 
 
 def by_level(results: list[Result]) -> dict[str, list[Result]]:
-    from .typos import level_of
-
     out: dict[str, list[Result]] = {}
 
     for r in results:
@@ -131,15 +136,6 @@ def discover() -> dict[str, Callable[[str], object]]:
 
 def measured_only(name: str) -> bool:
     return bool(getattr(importlib.import_module(f"{_pkg.__name__}.{name}"), "MEASURED_ONLY", False))
-
-
-@dataclass
-class Result:
-    case: Case
-    got: object
-    error: str | None
-    ms: float
-    deterministic: bool
 
 
 def run(split: Callable[[str], object], cases: list[Case]) -> list[Result]:
@@ -260,7 +256,7 @@ def score(results: list[Result]) -> dict[str | int, dict[str, int | float | None
 def failures(results: list[Result], limit: int | None = None) -> list[dict[str, object]]:
     bad = [r for r in results if not is_exact(r)]
 
-    if limit is not None:
+    if limit is not None:  # colint: ignore[API-006] - zero differs from None
         bad = bad[:limit]
 
     return [

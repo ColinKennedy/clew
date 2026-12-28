@@ -25,15 +25,6 @@ from clew.tracking import PlanStatus, PlanTracker
 SAVED = Fact.of("finished", job="texture")
 
 
-def waiting_session(driver: Driver, action: str, *other_facts: Fact) -> Session:
-    step = Step(action, requires=frozenset({SAVED, *other_facts}))
-    plan = Plan((), (PlannedStep(StepKind.GUIDED, StepRole.MATCH, action, (), "asset", step),), 0)
-    session = Session(Mock(spec=Planner), PlanTracker(driver), SimpleNamespace())
-    session.start_plan(plan)
-
-    return session
-
-
 class ExternalWaitRoutingTest(TestCase):
     def setUp(self) -> None:
         self.executed: list[str] = []
@@ -203,3 +194,12 @@ class ExternalWaitRoutingTest(TestCase):
         self.assertTrue(first.ready)
         self.assertEqual(calls, [{indexed}, {indexed}])
         self.assertEqual(self.executed, ["register"])
+
+
+def waiting_session(driver: Driver, action: str, *other_facts: Fact) -> Session:
+    step = Step(action, requires=frozenset({SAVED, *other_facts}))
+    plan = Plan((), (PlannedStep(StepKind.GUIDED, StepRole.MATCH, action, (), "asset", step),), 0)
+    session = Session(Mock(spec=Planner), PlanTracker(driver), SimpleNamespace())
+    session.start_plan(plan)
+
+    return session

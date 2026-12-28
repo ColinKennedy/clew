@@ -77,29 +77,29 @@ def outcome(request: str, model: Embedder | None, **settings: object) -> tuple[l
 
 def test_a_model_suggests_a_step_that_letters_miss() -> None:
     """Let semantic matching suggest an action missed by character similarity."""
-    assert outcome("통과시켜줘", None)[0] == ["GAP"]
-    assert outcome("통과시켜줘", StandIn()) == (["approve"], True)
-    assert outcome("통과시켜줘", StandIn(), example_model_ask=0.95)[0] == ["GAP"]
-    assert outcome("통과시켜줘", StandIn(), example_model_ask_lead=0.95)[0] == ["GAP"]
+    assert ["GAP"] == outcome("통과시켜줘", None)[0]
+    assert (["approve"], True) == outcome("통과시켜줘", StandIn())
+    assert ["GAP"] == outcome("통과시켜줘", StandIn(), example_model_ask=0.95)[0]
+    assert ["GAP"] == outcome("통과시켜줘", StandIn(), example_model_ask_lead=0.95)[0]
 
 
 def test_a_request_runs_when_both_agree_and_one_is_sure() -> None:
     """Run a shared candidate when at least one matcher is confident."""
     request = "이 샷 바로 승인해줘"
-    assert outcome(request, None, near_run=0.99) == (["approve"], True)
-    assert outcome(request, StandIn(), near_run=0.99) == (["approve"], False)
-    assert outcome(request, StandIn(), example_model_run=0.99) == (["approve"], False)
+    assert (["approve"], True) == outcome(request, None, near_run=0.99)
+    assert (["approve"], False) == outcome(request, StandIn(), near_run=0.99)
+    assert (["approve"], False) == outcome(request, StandIn(), example_model_run=0.99)
     unsure = {"near_run": 0.99, "example_model_run": 0.99}
-    assert outcome(request, StandIn(), **unsure) == (["approve"], True)
+    assert (["approve"], True) == outcome(request, StandIn(), **unsure)
     unsure = {"near_run": 0.99, "example_model_run_lead": 0.99}
-    assert outcome(request, StandIn(), **unsure) == (["approve"], True)
+    assert (["approve"], True) == outcome(request, StandIn(), **unsure)
 
 
 def test_a_disagreement_asks() -> None:
     """Ask for confirmation when the matchers disagree."""
     sure = {"near_run": 0.4, "near_run_lead": 0.2}
     other = "이 샷 얼른 바로 승인해줘"
-    assert outcome(other, None, **sure) == (["approve"], False)
+    assert (["approve"], False) == outcome(other, None, **sure)
     assert outcome(other, StandIn(), **sure)[1]  # The model reads it as "show the status".
 
 
@@ -107,14 +107,14 @@ def test_only_letters_being_sure_asks() -> None:
     """Require review when character similarity alone supports an action."""
     request = "이 샷 당장 승인해줘"  # The model finds nothing.
     sure = {"near_run": 0.4, "near_run_lead": 0.2}
-    assert outcome(request, None, **sure) == (["approve"], False)
-    assert outcome(request, StandIn(), **sure) == (["approve"], True)
+    assert (["approve"], False) == outcome(request, None, **sure)
+    assert (["approve"], True) == outcome(request, StandIn(), **sure)
 
 
 def test_the_fixed_rules_come_before_the_model() -> None:
     """Give deterministic matching rules priority over model suggestions."""
     model = StandIn()
-    assert outcome("이 샷 통과시키지 마", model)[0] == ["GAP"]
+    assert ["GAP"] == outcome("이 샷 통과시키지 마", model)[0]
     assert "이 샷 통과시키지 마" not in model.asked
 
 
@@ -122,8 +122,8 @@ def test_exact_and_english_requests_never_use_the_model() -> None:
     """Avoid model calls for exact matches and supported English requests."""
     model = StandIn()
     both = planner(model)
-    assert both.plan_request(APPROVE, STATE).path == ["shots/approve"]
-    assert both.plan_request("approve the shot", STATE).path == ["shots/approve"]
+    assert ["shots/approve"] == both.plan_request(APPROVE, STATE).path
+    assert ["shots/approve"] == both.plan_request("approve the shot", STATE).path
     both.plan_request("make the shot approved somehow", STATE)
     assert not model.asked
 
@@ -146,7 +146,7 @@ def test_saved_vectors_need_no_model_for_the_lines(tmp_path: Path) -> None:
     assert {"open shot sh0040", APPROVE, *REFUSED} <= set(loaded.examples.saved)
     model = loaded.examples.embedder = StandIn()
     Planner(LIBRARY, loaded, config, resolve_phrase=resolve).plan_request("통과시켜줘", STATE)
-    assert set(model.asked) == {"통과시켜줘"}
+    assert {"통과시켜줘"} == set(model.asked)
     combined = SearchIndex.combine([loaded, SearchIndex.build(LIBRARY)])
     assert combined.examples is not None and combined.examples.saved == loaded.examples.saved
 
@@ -181,15 +181,15 @@ def test_index_command_saves_the_vectors(
         return StandIn(name)
 
     monkeypatch.setattr("clew.index.Embedder", stand_in)
-    assert main([*command, str(tmp_path / "index")]) == 0
+    assert 0 == main([*command, str(tmp_path / "index")])
     assert "matched without a model" in capsys.readouterr().err
-    assert main([*command, str(tmp_path / "index"), "--download"]) == 0
-    assert options == [False, True]
+    assert 0 == main([*command, str(tmp_path / "index"), "--download"])
+    assert [False, True] == options
     texts = json.loads((tmp_path / "index" / "examples.json").read_text(encoding="utf-8"))
     assert {APPROVE, "sh0040 샷 열어줘", *REFUSED} <= set(texts)
     monkeypatch.setattr("clew.index.Embedder", Missing)
     capsys.readouterr()
-    assert main([*command, str(tmp_path / "other")]) == 2
+    assert 2 == main([*command, str(tmp_path / "other")])
     error = capsys.readouterr().err
     assert "no such file" in error and "--download" in error
 
@@ -228,7 +228,7 @@ def test_threshold_tests_compare_with_and_without_the_model(
     assert "model" in run()
     assert len(models) == 1 and "날씨 알려줘" in models[0].asked
     run(candidates={})
-    assert len(models) == 1
+    assert 1 == len(models)
 
     with pytest.raises(ValueError, match="one example_model at a time"):
         run(candidates={name: {"example_model": name} for name in ("one", "two")})

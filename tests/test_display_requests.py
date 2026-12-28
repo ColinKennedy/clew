@@ -74,6 +74,7 @@ class DisplayModule(Protocol):
 def display() -> Iterator[DisplayModule]:
     with pytest.MonkeyPatch.context() as patch:
         patch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "benchmarks"))
+        # NOTE: benchmark code is loaded only by the tests that exercise it.
         from benchmarks.splitter.delegation import display
 
         yield display
@@ -89,11 +90,11 @@ def test_display_vocabulary(display: DisplayModule) -> None:
     for (scenario, step_id), step in planner.lib.steps.items():
         for request in step.phrases:
             plan = planner.plan_request(request, state)
-            assert plan.path == [f"{scenario}/{step_id}"], request
+            assert [f"{scenario}/{step_id}"] == plan.path, request
             checked[step_id] += 1
 
     assert checked.keys() == supported
-    assert checked.total() == 51
+    assert 51 == checked.total()
 
 
 def test_massive_english_partition(display: DisplayModule) -> None:
@@ -106,14 +107,14 @@ def test_massive_english_partition(display: DisplayModule) -> None:
     # The benchmark verifies the archive digest and reads the English test split only.
     rows = list(display.rows(Path(path)))
     assert len(rows) == len({row["case"] for row in rows}) == 2974
-    assert sum(row["grade"] == "stopped" for row in rows) == 1924
+    assert 1924 == sum(row["grade"] == "stopped" for row in rows)
 
     for row in rows:
         assert row["grade"] in {"exact", "stopped", "deferred"}, row["case"]
 
         if row["case"] in MASSIVE:
-            assert row["grade"] == "exact", row["case"]
-            assert row["found"] == [MASSIVE[row["case"]]]
+            assert "exact" == row["grade"], row["case"]
+            assert [MASSIVE[row["case"]]] == row["found"]
 
     assert MASSIVE.keys() <= {row["case"] for row in rows}
 
@@ -142,8 +143,8 @@ def test_massive_batch_keeps_known_matches_and_holds_mistakes_for_review(
             assert not row["batch_called"] and not row["review"], case
 
         if case in expected or case in MASSIVE:
-            assert row["grade"] == "exact", case
-            assert row["found"] == [expected.get(case, MASSIVE.get(case))], case
+            assert "exact" == row["grade"], case
+            assert [expected.get(case, MASSIVE.get(case))] == row["found"], case
             seen.add(case)
 
         if row["grade"] in ("wrong", "unsafe") or (row["batch_called"] and row["found"]):

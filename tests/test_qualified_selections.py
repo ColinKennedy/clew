@@ -75,11 +75,11 @@ def planner(
 
 
 def check(plan: Plan, wording: str = REQUEST) -> None:
-    assert plan.path == ["files/open"]
+    assert ["files/open"] == plan.path
     assert not plan.requires_review
     assert plan.steps[0].intent == wording
-    assert plan.steps[0].guard == {"folder": "F1"}
-    assert plan.steps[0].facts == {Fact.of("selected", draft="D2")}
+    assert {"folder": "F1"} == plan.steps[0].guard
+    assert {Fact.of("selected", draft="D2")} == plan.steps[0].facts
     step = plan.steps[0].step
     assert (
         present(step).action == wording
@@ -87,7 +87,7 @@ def check(plan: Plan, wording: str = REQUEST) -> None:
         and present(step).action_tip is None
     )
     assert present(step).results_in == plan.steps[0].facts
-    assert plan.bindings == {"draft": "D2"}
+    assert {"draft": "D2"} == plan.bindings
 
 
 @pytest.mark.parametrize("mode", ["classic", "batched", "ai"])
@@ -156,18 +156,18 @@ def test_no_row_or_missing_confirmation_is_not_permission_to_drop_a_word(
 
 def test_old_host_and_missing_context_do_not_get_an_unrestricted_selection() -> None:
     """Block unrestricted selection when the host cannot verify the context."""
-    assert planner(None).plan_request(REQUEST, FOLDER).path == ["GAP"]
-    assert planner().plan_request(REQUEST, ObservedState()).path == ["GAP"]
+    assert ["GAP"] == planner(None).plan_request(REQUEST, FOLDER).path
+    assert ["GAP"] == planner().plan_request(REQUEST, ObservedState()).path
 
     for text in ("open the newest unsigned draft", "open the newest signed draft and delete it"):
-        assert planner().plan_request(text, FOLDER).path == ["GAP"]
+        assert ["GAP"] == planner().plan_request(text, FOLDER).path
 
 
 @pytest.mark.parametrize("element", [None, "row", "row[D2]"])
 def test_exact_target_honors_pins(element: str | None) -> None:
     """Protect pinned targets even when the requested row is exact."""
     state = replace(FOLDER, pins=frozenset({Pin(Target("drafts", element))}))
-    assert planner().plan_request(REQUEST, state).path == ["GAP"]
+    assert ["GAP"] == planner().plan_request(REQUEST, state).path
 
 
 def test_revision_keeps_owner_and_row_and_rejection_cannot_revert_to_first_row() -> None:
@@ -175,10 +175,10 @@ def test_revision_keeps_owner_and_row_and_rejection_cannot_revert_to_first_row()
     p = planner()
     session = Session(p, PlanTracker(FakeDriver(FOLDER), library=p.lib), UnexpectedAI())
     proposal = session.propose(REQUEST, bindings=FOLDER.selection)
-    assert proposal.bindings["draft"] == "D2"
+    assert "D2" == proposal.bindings["draft"]
     revised = session.revise([], ui_preferences=("sidebar",))
     check(revised.plan)
-    assert session.revise([0]).plan.path == ["GAP"]
+    assert ["GAP"] == session.revise([0]).plan.path
 
 
 def test_detour_does_not_apply_the_row_to_another_folder() -> None:
@@ -189,7 +189,7 @@ def test_detour_does_not_apply_the_row_to_another_folder() -> None:
     session.propose(REQUEST, bindings=FOLDER.selection)
     driver.state = replace(FOLDER, selection={"folder": "F2"})
     session.approve(auto_run=True)
-    assert driver.executed == []
+    assert [] == driver.executed
 
 
 def test_matching_keeps_live_rows_and_authored_template_separate() -> None:
@@ -199,21 +199,21 @@ def test_matching_keeps_live_rows_and_authored_template_separate() -> None:
     generic = p.plan_request("open the latest draft", FOLDER)
     assert present(generic.steps[0].step).action_target == DRAFT.action_target
     assert present(generic.steps[0].step).action_tip == DRAFT.action_tip
-    assert generic.steps[0].facts == {Fact.of("selected", draft="D9")}
+    assert {Fact.of("selected", draft="D9")} == generic.steps[0].facts
 
 
 def test_preserve_original_wording_when_a_host_has_already_dropped_the_restriction() -> None:
     """Recover the user's qualifier when a host rewrite omitted it."""
     shortened = ["Open the latest draft"]
     check(planner().plan(shortened, FOLDER, request=REQUEST))
-    assert planner(None).plan(shortened, FOLDER, request=REQUEST).path == ["GAP"]
+    assert ["GAP"] == planner(None).plan(shortened, FOLDER, request=REQUEST).path
 
 
 @pytest.mark.parametrize("target", ["row[D9]", "row", "other/row[latest]"])
 def test_never_rewrite_a_fixed_or_nested_authored_control(target: str) -> None:
     """Protect fixed and nested authored controls from rewriting."""
     p = planner(step=replace(DRAFT, action_target=Target("drafts", target)))
-    assert p.plan_request(REQUEST, FOLDER).path == ["GAP"]
+    assert ["GAP"] == p.plan_request(REQUEST, FOLDER).path
 
 
 @pytest.mark.parametrize(
@@ -248,9 +248,9 @@ def test_named_parent_cannot_drop_the_restriction(wording: str) -> None:
         itemizer=UnexpectedAI(),
     )
     result = p.plan_request(wording, ObservedState())
-    assert result.path == ["files/folder", "files/open"]
+    assert ["files/folder", "files/open"] == result.path
     assert present(result.steps[-1].step).action_target == EXACT
-    assert result.steps[-1].guard == {"folder": "F1"}
-    assert result.bindings == {"folder": "F1", "draft": "D2"}
-    assert p.plan_request(wording.replace("F1", "F2"), FOLDER).path == ["GAP"]
-    assert p.plan_request(wording.replace("signed", "other"), FOLDER).path == ["GAP"]
+    assert {"folder": "F1"} == result.steps[-1].guard
+    assert {"folder": "F1", "draft": "D2"} == result.bindings
+    assert ["GAP"] == p.plan_request(wording.replace("F1", "F2"), FOLDER).path
+    assert ["GAP"] == p.plan_request(wording.replace("signed", "other"), FOLDER).path

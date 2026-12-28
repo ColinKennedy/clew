@@ -6,6 +6,8 @@ from pathlib import Path
 
 from benchmarks.host_fixture import HOST_ROOT
 
+from clew.loader import load_library
+
 from . import harness
 from .cases import CASES
 from .cases_holdout import HOLDOUT
@@ -15,23 +17,6 @@ from .step_gold_holdout import NEAR_MISS_HOLDOUT
 
 ALL_GOLD = {**GOLD, **HOLDOUT_GOLD}
 NEAR = NEAR_MISS + NEAR_MISS_HOLDOUT
-
-
-def _library_path() -> Path:
-    env = os.environ.get("CLEW_HOST_SCENARIOS")
-
-    if env:
-        return Path(env)
-
-    return HOST_ROOT / "scenarios"
-
-
-def _step_ids() -> set[str]:
-    from clew.loader import load_library
-
-    lib = load_library(str(_library_path()))
-
-    return {f"{key}/{step.id}" for key, sc in lib.items() for step in sc.steps}
 
 
 class StepGoldLabels(unittest.TestCase):
@@ -129,6 +114,21 @@ class NearMissCases(unittest.TestCase):
             c for c in NEAR if len({bool(ALL_GOLD[i].accept) for i in (c.expected or [])}) == 2
         ]
         self.assertGreaterEqual(len(mixed), 30)
+
+
+def _library_path() -> Path:
+    env = os.environ.get("CLEW_HOST_SCENARIOS")
+
+    if env:
+        return Path(env)
+
+    return HOST_ROOT / "scenarios"
+
+
+def _step_ids() -> set[str]:
+    lib = load_library(str(_library_path()))
+
+    return {f"{key}/{step.id}" for key, sc in lib.items() for step in sc.steps}
 
 
 if __name__ == "__main__":

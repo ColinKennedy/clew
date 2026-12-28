@@ -41,8 +41,8 @@ def test_stops_and_successes_are_counted_separately() -> None:
     stopped: Row = {"case": 1, "grade": "stopped"}
     missed: Row = {"case": 2, "grade": "deferred"}
     result = compare([stopped, missed], [stopped, {**missed, "grade": "exact"}], ("case",))
-    assert result["after"] == {"stopped": 1, "exact": 1}
-    assert result["changes"] == [{"case": 2, "from": "deferred", "to": "exact"}]
+    assert {"stopped": 1, "exact": 1} == result["after"]
+    assert [{"case": 2, "from": "deferred", "to": "exact"}] == result["changes"]
 
     with pytest.raises(ValueError):
         compare([stopped], [{**stopped, "grade": "unsafe"}], ("case",))
@@ -55,8 +55,8 @@ def test_distinguish_a_split_from_an_unresolved_gap() -> None:
     before: Row = {**case, "decision": "itemizer"}
     after: Row = {**case, "decision": "local"}
     counts = split_decisions([row], [before], [after])
-    assert counts["targeted"]["supported"] == {"before": {"itemizer": 1}, "after": {"local": 1}}
-    assert row["with_itemizer_before"] == "itemizer"
+    assert {"before": {"itemizer": 1}, "after": {"local": 1}} == counts["targeted"]["supported"]
+    assert "itemizer" == row["with_itemizer_before"]
 
     with pytest.raises(ValueError, match="Different local decision"):
         split_decisions([row], [before], [{**case, "decision": "gap"}])

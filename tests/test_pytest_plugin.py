@@ -16,9 +16,9 @@ FIXTURES = Path(__file__).parent / "fixtures" / "good"
 def test_discovery_expands_each_row_and_matrix() -> None:
     """Collect each example row and matrix combination as a distinct case."""
     attempts = discover_agent_tests(FIXTURES)
-    assert len(attempts) == 18
+    assert 18 == len(attempts)
     assert [a.guidance for a in attempts[:6]] == list(Guidance)
-    assert attempts[-1].id == "review_version-example-1-action-explanation-run-1"
+    assert "review_version-example-1-action-explanation-run-1" == attempts[-1].id
     cells = conditions(
         {"prompts": {"first": "Hello", "second": "Start"}},
         RankingConfig(),
@@ -26,10 +26,10 @@ def test_discovery_expands_each_row_and_matrix() -> None:
         ["action", "explanation"],
     )
     selected = discover_agent_tests(FIXTURES, pattern="review_*", cells=cells, repeats=2)
-    assert len({a.id for a in selected}) == 32
+    assert 32 == len({a.id for a in selected})
     assert selected[-1].condition == cells[-1]
     assert "model=B" in selected[-1].id and "prompt=second" in selected[-1].id
-    assert selected[-1].repeat == 2
+    assert 2 == selected[-1].repeat
 
     with pytest.raises(ValueError):
         discover_agent_tests(FIXTURES, guidance=[])
@@ -67,7 +67,7 @@ def test_plugin_collect_and_select(
         """
     )
     result = pytester.runpytest_subprocess("--collect-only", "-q", "--strict-markers")
-    assert result.ret == 0
+    assert 0 == result.ret
     expected = [
         f"test_agent.py::test_agent[{a.id}]" for a in discover_agent_tests(FIXTURES, repeats=2)
     ]

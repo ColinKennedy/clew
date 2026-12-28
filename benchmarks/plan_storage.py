@@ -24,6 +24,7 @@ class Driver:
 
 
 def measure(folder: Path, count: int, distinct: bool, mode: str="sqlite") -> dict[str, object]:
+    # NOTE: `tests/` helpers are importable only once `tests/` is on the import path.
     from checks import record
     from fakes import FakeDriver, FakeGapFiller
     from test_durable_plans import Backend
@@ -57,7 +58,9 @@ def measure(folder: Path, count: int, distinct: bool, mode: str="sqlite") -> dic
     session = open_session()
     start = perf_counter()
     session.start_plan(plan, auto_run=True)
-    assert session.state is not None
+
+    if session.state is None:
+        raise RuntimeError("Starting the plan left the session without any state.")
 
     while session.state.status == "active":
         session.advance()
@@ -68,13 +71,21 @@ def measure(folder: Path, count: int, distinct: bool, mode: str="sqlite") -> dic
         return {"steps": count, "mode": mode, "run_ms": round(elapsed * 1000, 1)}
 
     saved = store.load(key)
-    assert saved is not None
+
+    if saved is None:
+        raise RuntimeError("The finished plan was not saved.")
+
     start = perf_counter()
     tools = PlanTools(open_session())
-    assert record(tools.show_plan()["plan"])["status"] == "done"
+
+    if record(tools.show_plan()["plan"])["status"] != "done":
+        raise RuntimeError("The reopened plan is not done.")
+
     reopened = perf_counter() - start
     reloaded = store.load(key)
-    assert reloaded is not None and reloaded.token == saved.token
+
+    if not (reloaded is not None and reloaded.token == saved.token):
+        raise RuntimeError("Reopening the plan lost or changed its saved record.")
 
     if mode == "host":
         return {
@@ -92,7 +103,9 @@ def measure(folder: Path, count: int, distinct: bool, mode: str="sqlite") -> dic
         )
 
     events = saved.read()["events"]
-    assert isinstance(events, list)
+
+    if not isinstance(events, list):
+        raise TypeError(f"Saved events must be a list, not {type(events).__name__}.")
 
     return {
         "steps": count,
@@ -108,6 +121,7 @@ def measure(folder: Path, count: int, distinct: bool, mode: str="sqlite") -> dic
 
 
 def revisions(folder: Path) -> None:
+    # NOTE: `tests/` helpers are importable only once `tests/` is on the import path.
     from checks import record
     from test_durable_plans import CHAT, Backend, fresh
     from test_short_plan_auto_run import CONFIRM, OPEN
@@ -120,17 +134,24 @@ def revisions(folder: Path) -> None:
             start = perf_counter()
             result = tools.revise_plan([])
             elapsed = (perf_counter() - start) * 1000
-            assert record(result["plan"])["revision"] == revision
+
+            if record(result["plan"])["revision"] != revision:
+                raise RuntimeError(f"The plan did not reach revision {revision}.")
 
             if revision in (1, 10, 100):
                 saved = store.load(CHAT) if store else None
 
                 for _ in range(10):
-                    assert tools.show_plan()["plan"] == result["plan"]
+                    if tools.show_plan()["plan"] != result["plan"]:
+                        raise RuntimeError(
+                            "Showing the plan returned something other than the revised plan."
+                        )
 
                 if store:
                     loaded = store.load(CHAT)
-                    assert loaded is not None and saved is not None and loaded.token == saved.token
+
+                    if loaded is None or saved is None or loaded.token != saved.token:
+                        raise RuntimeError("Showing the plan lost or changed its saved record.")
 
                 print(
                     json.dumps(

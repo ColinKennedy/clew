@@ -19,12 +19,23 @@ from test_refinement import make_study
 from test_session_hooks import Chats
 
 pytest.importorskip("mcp")
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
+from unittest.mock import Mock
+
 from jsonschema import Draft202012Validator  # type: ignore[import-untyped]
 from mcp.client import Client
 from mcp.server import MCPServer
 from mcp.types import ElicitResult
 
 from clew.mcp_server import build_server, register_book, register_planning
+from clew.session import Turn
+from clew.workflows import PlanBook
+from fakes import FakeDriver
+from test_delegation import REQUEST as song_request
+from test_delegation import SCREEN, Chooser, session_for
+from test_recovery_contract import Host, tools_for
 
 
 def proposal_forms() -> PlanForms:
@@ -74,8 +85,8 @@ def test_discovery_and_form_round_trip(tmp_path: Path) -> None:
 
             result = await client.call_tool("ask_plan_input", {"field": "file"})
             assert not result.is_error, result
-            assert len(calls) == 1
-            assert present(forms.tools.session.proposal).bindings["file"] == "doc040"
+            assert 1 == len(calls)
+            assert "doc040" == present(forms.tools.session.proposal).bindings["file"]
             assert forms.tools.session.state is None
 
     asyncio.run(exercise())
@@ -121,19 +132,17 @@ def test_refinement_request_progress(tmp_path: Path) -> None:
                 "run_refinement", {"iterations": 3}, progress_callback=report
             )
             assert not reply.is_error, reply
-            assert events == [1]
+            assert [1] == events
 
     asyncio.run(exercise())
 
 
 def test_discovery_preserves_default_inventory() -> None:
     """All default tool hints are available without enabling forms."""
-    from test_recovery_contract import Host, tools_for
-
     async def exercise() -> None:
         async with Client(build_server(AuthoringTools(), plan=tools_for(Host()))) as client:
             tools = (await client.list_tools()).tools
-            assert len(tools) == 31
+            assert 31 == len(tools)
             assert all(tool.annotations is not None for tool in tools)
             assert "ask_plan_input" not in {tool.name for tool in tools}
 
@@ -160,8 +169,6 @@ def test_form_rejects_old_proposal_and_expired_handle(monkeypatch: pytest.Monkey
 
 def test_form_uses_book_version_and_operation() -> None:
     """Only one answer commits against the card's version, even after a lost reply."""
-    from clew.workflows import PlanBook
-
     def create(slot: str) -> PlanTools:
         return file_tools()
 
@@ -227,18 +234,13 @@ def test_reply_lifecycle_and_request_progress(version: int) -> None:
                 Draft202012Validator(schemas[name]).validate(result.structured_content)
 
             await other.call_tool("propose_plan", {"request": REQUEST})
-            assert events == [0]
+            assert [0] == events
 
     asyncio.run(exercise())
 
 
 def test_form_choice_keeps_host_verification() -> None:
     """Only a host-approved song choice resolves the pending step."""
-    from clew.session import Turn
-    from fakes import FakeDriver
-    from test_delegation import REQUEST as song_request
-    from test_delegation import SCREEN, Chooser, session_for
-
     driver = FakeDriver(SCREEN)
     session = session_for(driver, Chooser(driver, None))
     session.turn(Turn.NEW, song_request)
@@ -247,16 +249,14 @@ def test_form_choice_keeps_host_verification() -> None:
     forms = PlanForms(PlanTools(session), lambda _: ["C"], allow_running=True)
     request = forms.begin(field, "mcp")
     forms.finish(field, "mcp", request.token, {"value": "C"})
-    assert str(driver.executed[0].action_target) == "songs/row[C]"
+    assert "songs/row[C]" == str(driver.executed[0].action_target)
 
 
 def test_declined_form_and_concurrent_answers() -> None:
     """Cancellation leaves the slot open and competing replies bind it once."""
-    from concurrent.futures import ThreadPoolExecutor
-
     forms = proposal_forms()
     first = forms.begin("file", "acp")
-    assert forms.finish("file", "acp", first.token, None) == {"outcome": "cancelled"}
+    assert {"outcome": "cancelled"} == forms.finish("file", "acp", first.token, None)
     pending = forms.begin("file", "mcp")
 
     def submit() -> str:
@@ -269,15 +269,11 @@ def test_declined_form_and_concurrent_answers() -> None:
 
     with ThreadPoolExecutor(2) as pool:
         futures = [pool.submit(submit) for _ in range(2)]
-        assert sorted(f.result() for f in futures) == ["bound", "refused"]
+        assert ["bound", "refused"] == sorted(f.result() for f in futures)
 
 
 def test_cancelled_request_does_not_publish_late_progress() -> None:
     """Stop progress when a call ends even if its evaluation worker finishes later."""
-    from collections.abc import Callable
-    from threading import Event
-    from unittest.mock import Mock
-
     sent = Event()
     finish = Event()
     completed = Event()
@@ -316,6 +312,6 @@ def test_cancelled_request_does_not_publish_late_progress() -> None:
             finish.set()
 
         assert await asyncio.to_thread(completed.wait, 5)
-        assert events == [1]
+        assert [1] == events
 
     asyncio.run(exercise())

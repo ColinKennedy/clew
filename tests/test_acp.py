@@ -5,11 +5,14 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from threading import get_ident
+from unittest.mock import Mock, patch
 
 import pytest
 
-from clew.acp import ForkPending, wrap_fork, wrap_resume
+from clew.acp import ForkPending, ask_plan_input, wrap_fork, wrap_resume
+from clew.forms import PlanForms
 from clew.workflows import SessionHooks
+from file_picker import REQUEST, file_tools
 from test_session_hooks import Chats
 
 
@@ -45,7 +48,7 @@ def test_acp_fork_returns_original_reply_after_publication(tmp_path: Path, keywo
         assert result is reply
 
     asyncio.run(run())
-    assert calls == [("parent", "/work", "c")]
+    assert [("parent", "/work", "c")] == calls
     assert host.cards and host.cards[pid] != pid and not host.driver.executed
 
 
@@ -89,8 +92,8 @@ def test_acp_retry_does_not_request_a_second_chat(tmp_path: Path) -> None:
 
     assert isinstance(error.value.__cause__, ConnectionError)
     [created] = host.book("child").versions()
-    assert host.hooks.on_fork(error.value.source, error.value.child) == {pid: created}
-    assert calls == ["parent"]
+    assert {pid: created} == host.hooks.on_fork(error.value.source, error.value.child)
+    assert ["parent"] == calls
 
 
 def test_resume_draws_visible_cards_on_calling_thread(tmp_path: Path) -> None:
@@ -114,7 +117,7 @@ def test_resume_draws_visible_cards_on_calling_thread(tmp_path: Path) -> None:
 
     async def run() -> None:
         resume = wrap_resume(load, host.hooks, lambda _: visible, draw)
-        assert await resume("parent", "/work") == "loaded"
+        assert "loaded" == await resume("parent", "/work")
 
     asyncio.run(run())
     assert shown == [pid] and not host.driver.executed and host.opens == opens
@@ -126,7 +129,7 @@ def test_load_binds_sdk_cwd_first(tmp_path: Path) -> None:
     seen: list[str] = []
 
     async def load(cwd: str, session_id: str) -> str:
-        assert cwd == "/work"
+        assert "/work" == cwd
         seen.append(session_id)
 
         return session_id
@@ -138,9 +141,9 @@ def test_load_binds_sdk_cwd_first(tmp_path: Path) -> None:
 
     async def run() -> None:
         wrapped = wrap_resume(load, host.hooks, visible, lambda chat, cards: seen.append(chat))
-        assert await wrapped("/work", "parent") == "parent"
-        assert await wrapped("/work", session_id="child") == "child"
-        assert await wrapped(cwd="/work", session_id="parent") == "parent"
+        assert "parent" == await wrapped("/work", "parent")
+        assert "child" == await wrapped("/work", session_id="child")
+        assert "parent" == await wrapped(cwd="/work", session_id="parent")
 
         with pytest.raises(ValueError):
             await wrapped("/work", "")
@@ -152,8 +155,6 @@ def test_load_binds_sdk_cwd_first(tmp_path: Path) -> None:
 
 def test_load_with_optional_python_sdk(tmp_path: Path) -> None:
     """Compare the real SDK load request to the chat selected by the adapter."""
-    from unittest.mock import Mock, patch
-
     connection = pytest.importorskip("acp.client.connection")
     client = object.__new__(connection.ClientSideConnection)
     setattr(client, "_conn", Mock())  # noqa: B010 - isolate only transport
@@ -179,10 +180,6 @@ def test_load_with_optional_python_sdk(tmp_path: Path) -> None:
 def test_acp_forms_require_explicit_support_and_keep_review_open() -> None:
     """An empty ACP capability cannot ask a question or approve a proposal."""
 
-    from clew.acp import ask_plan_input
-    from clew.forms import PlanForms
-    from file_picker import REQUEST, file_tools
-
     tools = file_tools()
     tools.propose_plan(REQUEST)
     forms = PlanForms(tools, lambda _: ["doc040"])
@@ -196,11 +193,11 @@ def test_acp_forms_require_explicit_support_and_keep_review_open() -> None:
 
     async def run() -> None:
         await ask_plan_input(forms, "parent", "file", {"elicitation": {}}, send)
-        assert requests == []
+        assert [] == requests
         await ask_plan_input(forms, "parent", "file", {"elicitation": {"form": {}}}, send)
 
     asyncio.run(run())
-    assert requests == ["elicitation/create"]
+    assert ["elicitation/create"] == requests
     assert tools.session.proposal and tools.session.proposal.bindings["file"] == "doc040"
     assert tools.session.state is None
 
@@ -223,12 +220,12 @@ def test_keyword_only_and_opaque_session_methods(tmp_path: Path) -> None:
     async def run() -> None:
         keyword = wrap_resume(load, host.hooks, lambda _: [], lambda *_: None)
         forwarded = wrap_resume(opaque, host.hooks, lambda _: [], lambda *_: None)
-        assert await keyword(cwd="/work", session_id="parent") == "/work"
+        assert "/work" == await keyword(cwd="/work", session_id="parent")
 
         with pytest.raises(ValueError, match="session_id"):
             await forwarded("/work", "child")
 
-        assert await forwarded("/work", session_id="child") == "/work"
+        assert "/work" == await forwarded("/work", session_id="child")
 
     asyncio.run(run())
-    assert calls == ["parent", "child"]
+    assert ["parent", "child"] == calls

@@ -59,6 +59,23 @@ class ScenarioTest:
         )
 
 
+class _UnittestScenarioCase(unittest.TestCase):
+    def __init__(self, case: ScenarioTest, run: Callable[[ScenarioTest], ReplayReport]) -> None:
+        super().__init__()
+        self._case = case
+        self._run = run
+
+    def id(self) -> str:
+        return self._case.id
+
+    def __str__(self) -> str:
+        return self.id()
+
+    def runTest(self) -> None:  # noqa: DC04 - called by unittest
+        report = self._run(self._case)
+        self.assertTrue(report.ok, str(report))
+
+
 @traced("clew.testing.discover")
 def discover_scenario_tests(
     directory: str | Path,
@@ -88,26 +105,9 @@ def discover_scenario_tests(
     annotate(clew_feature=visible_to or "", clew_kept_count=len(cases), clew_hidden_count=hidden)
 
     if hidden:
-        _LOG.debug("Visibility omitted %d cases from %s discovery", hidden, visible_to)
+        _LOG.debug('Visibility omitted %d cases from "%s" discovery', hidden, visible_to)
 
     return cases
-
-
-class _UnittestScenarioCase(unittest.TestCase):
-    def __init__(self, case: ScenarioTest, run: Callable[[ScenarioTest], ReplayReport]) -> None:
-        super().__init__()
-        self._case = case
-        self._run = run
-
-    def id(self) -> str:
-        return self._case.id
-
-    def __str__(self) -> str:
-        return self.id()
-
-    def runTest(self) -> None:  # noqa: DC04 - called by unittest
-        report = self._run(self._case)
-        self.assertTrue(report.ok, str(report))
 
 
 def unittest_suite(

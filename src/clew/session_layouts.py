@@ -68,7 +68,7 @@ class SessionLayouts:
             layouts = self._store.load()
         except (OSError, ValueError) as error:
             annotate(clew_layout_error=str(error))
-            _log.warning("saved step layouts were ignored: %s", error)
+            _log.warning('saved step layouts were ignored: "%s"', error)
             layouts = {}
 
         self._session.planner.use_layouts(layouts)
@@ -101,7 +101,10 @@ class SessionLayouts:
             observed = session._observe()
             session.tracker.look(state, observed)
             screen, notes = state.layout.screen, state.layout
-            assert screen is not None
+
+            if screen is None:
+                raise RuntimeError("The current layout has no screen.")
+
             steps = [s.planned for s in state.steps]
             end = len(steps) if state.current is None else state.current
             # A layout belongs to a shipped step, so a gap hands its changes to the one before.
@@ -123,7 +126,10 @@ class SessionLayouts:
                     continue
 
                 step = steps[before[-1]].step
-                assert step is not None
+
+                if step is None:
+                    raise RuntimeError("A guided position has no step.")
+
                 change = panel_change(widget, now, observed.placed.get(widget))
 
                 if change.kind in (WidgetChangeKind.HIDE, WidgetChangeKind.COLLAPSE) and any(

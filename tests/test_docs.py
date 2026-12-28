@@ -71,7 +71,8 @@ def examples() -> dict[str, Example]:
     return files
 
 
-FILES = examples()
+# Stays here because it needs Example and examples at import.
+FILES = examples()  # colint: ignore[STY-004]
 
 
 @pytest.mark.parametrize("name", [name for name in FILES if not name.endswith(".py")])
@@ -132,12 +133,12 @@ def test_failure_locations(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
         "sample.py:6: error: Invalid type\n"
         "other/sample.py:9: unrelated"
     )
-    assert markdown_locations(output, tmp_path) == (
+    assert (
         "  docs/guide.md:43, in run\n"
         "docs/guide.md:44:8: F821 Undefined name\n"
         "docs/guide.md:46: error: Invalid type\n"
         "other/sample.py:9: unrelated"
-    )
+    ) == markdown_locations(output, tmp_path)
 
 
 def run(project: Path, *args: str) -> None:

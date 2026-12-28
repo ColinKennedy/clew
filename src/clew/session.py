@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
@@ -42,7 +44,13 @@ from clew.tracking import (
     TrackedStep,
     TrackerEvent,
     TrackerState,
+    failed_attempt,
 )
+
+_P = ParamSpec("_P")
+_R = TypeVar("_R")
+_Key = TypeVar("_Key", int, tuple[int, int])
+PreviousStepAction = Literal["restore", "view"]
 
 
 @runtime_checkable
@@ -88,43 +96,6 @@ class RevisionFeedback:
 
     rejected: tuple[int, ...]
     reason: str | None = None
-
-
-_P = ParamSpec("_P")
-_R = TypeVar("_R")
-_Key = TypeVar("_Key", int, tuple[int, int])
-PreviousStepAction = Literal["restore", "view"]
-
-
-def _serialized(
-    method: Callable[Concatenate[Session, _P], _R],
-) -> Callable[Concatenate[Session, _P], _R]:
-    """Keep an MCP restore from racing an advance on a different worker."""
-
-    @wraps(method)
-    def run(session: Session, /, *args: _P.args, **kwargs: _P.kwargs) -> _R:
-        with session.lock:
-            if session._journal:
-                session._journal.check()
-
-            try:
-                result = method(session, *args, **kwargs)
-            except RevisionNeedsGuidance:
-                session.checkpoint("revision_refused")
-
-                raise
-            except BaseException:
-                # A shutdown checkpoint must never erase an unresolved dispatch.
-                if session._journal and session._journal.uncertain:
-                    session._journal.blocked = True
-
-                raise
-
-            session.checkpoint(method.__name__)
-
-            return result
-
-    return run
 
 
 class _Views(Generic[_Key]):
@@ -342,7 +313,9 @@ class SessionViews:
         return tuple(step.planned for step in session.state.steps) if session.state else ()
 
     def _save_progress(self, step: TrackedStep) -> None:
-        assert self._runs is not None
+        if self._runs is None:
+            raise RuntimeError("Saving progress needs a run store.")
+
         self._runs.drop(step.key)
 
         if step.progress is not StepProgress.PENDING:
@@ -379,7 +352,39 @@ class SessionViews:
             self._preview_refs.clear()
 
 
-class Session:
+def _serialized(
+    method: Callable[Concatenate[Session, _P], _R],
+) -> Callable[Concatenate[Session, _P], _R]:
+    """Keep an MCP restore from racing an advance on a different worker."""
+
+    @wraps(method)
+    def run(session: Session, /, *args: _P.args, **kwargs: _P.kwargs) -> _R:
+        with session.lock:
+            if session._journal:
+                session._journal.check()
+
+            try:
+                result = method(session, *args, **kwargs)
+            except RevisionNeedsGuidance:
+                session.checkpoint("revision_refused")
+
+                raise
+            except BaseException:
+                # A shutdown checkpoint must never erase an unresolved dispatch.
+                if session._journal and session._journal.uncertain:
+                    session._journal.blocked = True
+
+                raise
+
+            session.checkpoint(method.__name__)
+
+            return result
+
+    return run
+
+
+# Stays here because it needs _serialized at import.
+class Session:  # colint: ignore[STY-004]
     """Own one active plan and coordinate its guided steps and gap fills.
 
     With `use_example_defaults`, the first scenario that uses an unresolved slot may
@@ -403,9 +408,13 @@ class Session:
         conversation: Conversation | None = None,
         host_state: HostState | None = None,
     ) -> None:
+        # NOTE: `clew._archive` imports this module, so a top-level import would be circular.
         from clew._archive import Journal
 
-        if (store is None) != (conversation is None) or (host_state and store is None):
+        # Kept explicit: a host store may define __len__ and be empty
+        if (
+            (store is None) != (conversation is None) or (host_state and store is None)  # colint: ignore[API-006]  # noqa: E501
+        ):
             raise ValueError("Supply both store and conversation to enable persistence.")
 
         self._journal: Journal | None = None
@@ -446,7 +455,8 @@ class Session:
         self._next_denial = 1
         self._reapproved: tuple[int, TrackerState] | None = None
 
-        if store is not None and conversation is not None:
+        # Kept explicit: a host store may define __len__ and be empty
+        if store is not None and conversation is not None:  # colint: ignore[API-006]
             journal = Journal(store, conversation, host_state)
             journal.reopen(self)
             self._journal = journal
@@ -461,9 +471,9 @@ class Session:
 
     def _reserve(self, state: TrackerState, i: int, step: Step, inputs: dict[str, str]) -> bool:
         """Commit the uncertain state before calling a driver, including on auto-run."""
-        from clew.tracking import failed_attempt
+        if not self._journal:
+            raise RuntimeError("Reserving an attempt needs a journal.")
 
-        assert self._journal
         pending = TrackerState.from_dict(state.to_dict())
         failed_attempt(pending, i, step, inputs, operation="execute")
         pending.approved = None
@@ -474,9 +484,6 @@ class Session:
         }
 
         if not step.repeatable:
-            import hashlib
-            import json
-
             prior = state.attempts.get(tracked.key)
             identity = [tracked.planned.occurrence_id, inputs, prior["id"] if prior else None]
             canonical = json.dumps(identity, sort_keys=True).encode()
@@ -497,7 +504,9 @@ class Session:
         return True
 
     def _receipt(self, state: TrackerState, i: int, step: Step, outputs: dict[str, str]) -> None:
-        assert self._journal
+        if not self._journal:
+            raise RuntimeError("Saving a receipt needs a journal.")
+
         self._journal.save(self, "verified", attempt={
             "attempt_id": step.attempt_id, "step_id": state.steps[i].planned.occurrence_id,
             "progress": state.steps[i].progress.value, "outputs": outputs,
@@ -728,10 +737,11 @@ class Session:
         proposal, state = self.proposal, self.state
         annotate(clew_rejected=len(rejected), clew_note=note)
 
-        if denied_plan is None and proposal is None and state is None:
+        # Kept explicit: zero differs from None
+        if denied_plan is None and proposal is None and state is None:  # colint: ignore[API-006]
             denied_plan = self.latest_denied_plan
 
-        if denied_plan is not None:
+        if denied_plan is not None:  # colint: ignore[API-006] - zero differs from None
             archived, _ = self._denied_plan(denied_plan)
             fresh = self._new_proposal(
                 self.planner.replan(

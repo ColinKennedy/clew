@@ -42,6 +42,31 @@ DIR = Path(__file__).parent
 METHODS = ["forward", "backward", "always", "fallback", "verify"]
 
 
+class RecordingDriver(Protocol):
+    execute: Callable[[Step], None]
+
+    def observe(self) -> ObservedState: ...
+
+
+class StudyDecision(TypedDict, total=False):
+    plans: list[RoutePlan]
+    runs: list[accuracy.RunResult]
+    stage: str
+    answer: str
+    ms: float
+
+
+class StudyRow(TypedDict):
+    group: str
+    instant_scroll: bool
+    case: str
+    request: str
+    supported: bool
+    expected: tuple[str, ...]
+    startup: float
+    decisions: dict[str, StudyDecision]
+
+
 def cases(*, phrases: bool = False) -> Iterator[tuple[str, Case]]:
     root = HERE
 
@@ -81,6 +106,7 @@ def setup(
     dict[str, tuple[int, int, float]],
 ]:
     start = perf_counter()
+    # NOTE: `latency` needs the optional host checkout, so it is imported only when this runs.
     import latency
 
     latency.configure_qt()
@@ -130,7 +156,9 @@ def replay(
             step = replace(step, results_in=frozenset({Fact.of("selected", version=plan[3])}))
 
         if name == "write-note":
-            assert step.action_target is not None
+            if step.action_target is None:
+                raise ValueError("The write-note step has no action target.")
+
             step = replace(
                 step, action_target=replace(step.action_target, element=f"input[{body}]")
             )
@@ -148,37 +176,13 @@ def replay(
     return actual, skipped, state.status is PlanStatus.DONE
 
 
-class RecordingDriver(Protocol):
-    execute: Callable[[Step], None]
-
-    def observe(self) -> ObservedState: ...
-
-
-class StudyDecision(TypedDict, total=False):
-    plans: list[RoutePlan]
-    runs: list[accuracy.RunResult]
-    stage: str
-    answer: str
-    ms: float
-
-
-class StudyRow(TypedDict):
-    group: str
-    instant_scroll: bool
-    case: str
-    request: str
-    supported: bool
-    expected: tuple[str, ...]
-    startup: float
-    decisions: dict[str, StudyDecision]
-
-
 def attempt(
     row: tuple[str, Case], *, phrases: bool = False, instant_scroll: bool = False,
     compare: bool = False
 ) -> StudyRow:
     group, case = row
     app, lib, indexes, _, _ = setup(phrases or compare)
+    # NOTE: `latency` needs the optional host checkout, so it is imported only when this runs.
     import latency
     from PySide6.QtCore import QEvent
 
@@ -257,7 +261,8 @@ def attempt(
             ms = (perf_counter() - start) * 1000
             decisions[method if mode == "both" else mode] = dict(plans=plans, stage=stage, ms=ms)
 
-        assert before == snapshot(runtime.ui, driver)
+        if before != snapshot(runtime.ui, driver):
+            raise RuntimeError("Planning changed the UI before any action ran.")
 
         for decision in decisions.values():
             for plan in decision["plans"]:
@@ -267,7 +272,9 @@ def attempt(
                 if results:
                     close()
                     shell, host, runtime, driver, _ = fresh()
-                    assert snapshot(runtime.ui, driver) == before
+
+                    if snapshot(runtime.ui, driver) != before:
+                        raise RuntimeError("The fresh app does not match the starting UI.")
 
                     if compare:
                         notes_before = accuracy.note_snapshot(runtime.ui)
@@ -401,7 +408,7 @@ def report(
                     if close_pair(d):
                         counts["ties"] += 1
 
-                        if judge is not None:
+                        if judge is not None:  # colint: ignore[API-006] - empty is not None
                             choice, delay = judge[signature(r, d)]
                             ms += delay
 

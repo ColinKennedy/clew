@@ -111,7 +111,7 @@ class BridgeServer:
         allowed_origins: tuple[str, ...] = (),
         tick_interval: float | None = None,
     ) -> None:
-        if tick_interval is not None:
+        if tick_interval is not None:  # colint: ignore[API-006] - zero differs from None
             if tick_interval <= 0:
                 raise ValueError("tick_interval must be > 0")
 
@@ -206,7 +206,9 @@ class BridgeServer:
         return False
 
     def _tick_loop(self) -> None:
-        assert self._tick_interval is not None
+        if self._tick_interval is None:
+            raise RuntimeError("The tick loop needs a tick interval.")
+
         tick: Callable[[float], None] = getattr(self._player, "tick")  # noqa: B009
         last = time.monotonic()
 
@@ -350,6 +352,7 @@ class BridgeServer:
 
                         self.wfile.flush()
                 except OSError:
+                    # NOTE: The client closed the stream, so there is nothing left to send.
                     pass
                 finally:
                     bridge._hub.remove(q)

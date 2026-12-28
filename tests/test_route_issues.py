@@ -8,10 +8,23 @@ from types import SimpleNamespace
 import pytest
 
 from checks import present, record, records
-from clew import Fact, Pin, Planner, RankingConfig, Scenario, SearchIndex, Step, Target
+from clew import (
+    Fact,
+    Pin,
+    Planner,
+    PlanTools,
+    PlanTracker,
+    RankingConfig,
+    Scenario,
+    SearchIndex,
+    Step,
+    Target,
+)
 from clew._route_issues import route_issues
 from clew.loader import load_library
 from clew.planning import Rejection
+from clew.session import Session
+from fakes import FakeDriver
 from test_phrases import PICK, PLAY, SCREEN, planner, resolve
 from test_plan_review import INTENTS, SCENARIOS, START, make_planner
 
@@ -30,7 +43,7 @@ def ranked(library: dict[str, Scenario]) -> Planner:
 def test_pins_do_not_turn_an_open_request_into_a_render(trace: bool) -> None:
     """Prevent locks from redirecting an open request to a render."""
     search = ranked(load_library(SCENARIOS))
-    assert search.plan_request(OPEN, START).path[-1] == "open_shot/open-shot"
+    assert "open_shot/open-shot" == search.plan_request(OPEN, START).path[-1]
 
     for widgets, blocked in [
         (["shot_list"], "shot_list"),
@@ -38,15 +51,15 @@ def test_pins_do_not_turn_an_open_request_into_a_render(trace: bool) -> None:
     ]:
         state = replace(START, pins=frozenset(Pin(Target(widget)) for widget in widgets))
         plan = search.plan_request(OPEN, state, trace=trace)
-        assert plan.path == ["GAP"]
+        assert ["GAP"] == plan.path
         (issue,) = route_issues(plan)
-        assert issue["code"] == "blocked_by_pin"
-        assert issue["next"] == "ask_user"
-        assert issue["pin"] == {"target": blocked, "scope": "all"}
+        assert "blocked_by_pin" == issue["code"]
+        assert "ask_user" == issue["next"]
+        assert {"target": blocked, "scope": "all"} == issue["pin"]
 
         if blocked == "shot_list":
-            assert issue["target"] == {"widget": "shot_list", "element": "filter"}
-            assert issue["ref"] == "open_shot/filter-shots"
+            assert {"widget": "shot_list", "element": "filter"} == issue["target"]
+            assert "open_shot/filter-shots" == issue["ref"]
 
         if trace and blocked == "shot_list":
             assert any(
@@ -82,7 +95,7 @@ def test_a_different_surface_can_still_provide_the_same_result() -> None:
         ),
     )
     plan = ranked(library).plan_request(OPEN, state)
-    assert plan.path == ["alt/open-shot"]
+    assert ["alt/open-shot"] == plan.path
     assert not route_issues(plan)
 
 
@@ -102,14 +115,14 @@ def test_false_pin_reasons_are_not_reported_as_actual_locks() -> None:
     )
     state = replace(START, pins=frozenset({Pin(Target("shot_list"))}))
     matching = ["open shot sh0040"]
-    assert route_issues(search.plan(matching, state))[0]["code"] == "blocked_by_pin"
+    assert "blocked_by_pin" == route_issues(search.plan(matching, state))[0]["code"]
 
     for plan in (
         search.plan(["open shot sh0050"], state),
         search.plan(matching, state, ran=["only/pick"]),
         search.plan(matching, state, rejections=[Rejection("only/pick")]),
     ):
-        assert plan.path == ["GAP"]
+        assert ["GAP"] == plan.path
         assert "pin" not in (plan.handoff or {})
         assert route_issues(plan)[0]["code"] != "blocked_by_pin"
 
@@ -121,19 +134,19 @@ def test_phrase_handoff_identifies_only_the_conflicting_control(source: str) -> 
     search = planner(PICK, play, check=resolve)
     state = replace(SCREEN, pins=frozenset({Pin(Target("music", "play")), Pin(Target("other"))}))
     plan = search.plan_request("open song Ab3 then play the preview", state)
-    assert plan.path == ["GAP"]
+    assert ["GAP"] == plan.path
     (issue,) = route_issues(plan)
-    assert issue["pin"] == {"target": "music/play", "scope": "all"}
-    assert issue["target"] == {"widget": "music", "element": "play", "source": source}
-    assert issue["ref"] == "music/play"
-    assert len(record(plan.handoff)["pins"]) == 2
+    assert {"target": "music/play", "scope": "all"} == issue["pin"]
+    assert {"widget": "music", "element": "play", "source": source} == issue["target"]
+    assert "music/play" == issue["ref"]
+    assert 2 == len(record(plan.handoff)["pins"])
 
 
 def test_unrelated_pin_is_not_the_reason_for_a_miss_or_unverified_route() -> None:
     """Exclude unrelated locks from explanations of failed searches."""
     state = replace(START, pins=frozenset({Pin(Target("unrelated"))}))
     search = ranked(load_library(SCENARIOS))
-    assert search.plan_request(OPEN, state).path[-1] == "open_shot/open-shot"
+    assert "open_shot/open-shot" == search.plan_request(OPEN, state).path[-1]
     miss = search.plan_request("reticulate the splines", state)
     uncertain = planner(replace(PLAY, requires=frozenset({Fact.of("signed_in")}))).plan_request(
         "play the selected song", state
@@ -150,16 +163,12 @@ def test_unrelated_pin_is_not_the_reason_for_a_miss_or_unverified_route() -> Non
 
 def test_host_sees_why_the_route_stopped_without_parsing_a_trace() -> None:
     """Expose the reason for stopping directly in the host response."""
-    from clew import PlanTools, PlanTracker
-    from clew.session import Session
-    from fakes import FakeDriver
-
     driver = FakeDriver(replace(START, pins=frozenset({Pin(Target("shot_list"))})))
     search = ranked(load_library(SCENARIOS))
     tools = PlanTools(Session(search, PlanTracker(driver), SimpleNamespace()))
     result = tools.propose_plan(OPEN)
     assert result["issues"] == tools.show_plan()["issues"] == tools.plan_status()["issues"]
-    assert records(result["issues"])[0]["code"] == "blocked_by_pin"
+    assert "blocked_by_pin" == records(result["issues"])[0]["code"]
     guidance = records(result["issues"])[0]["guidance"]
     assert "unpin" in guidance and "your own tools" not in guidance
     assert not driver.executed

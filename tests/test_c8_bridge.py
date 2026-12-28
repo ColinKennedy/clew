@@ -14,6 +14,10 @@ from clew.bridge import BridgeServer
 from clew.playback import Player
 from fakes_playback import FakeHost
 
+# --------------------------------------------------------------------- real Player
+
+AUTH = {"Authorization": "Bearer t0k"}
+
 
 class FakePlayer:
     def __init__(self) -> None:
@@ -72,9 +76,9 @@ def test_random_port_and_localhost(bridge: BridgeServer) -> None:
 
 def test_auth_required(bridge: BridgeServer) -> None:
     """Require authorization before exposing player controls."""
-    assert _req(bridge, "GET", "/state")[0] == 401
-    assert _req(bridge, "POST", "/command", {"op": "next"})[0] == 401
-    assert _req(bridge, "GET", "/state?token=wrong")[0] == 401
+    assert 401 == _req(bridge, "GET", "/state")[0]
+    assert 401 == _req(bridge, "POST", "/command", {"op": "next"})[0]
+    assert 401 == _req(bridge, "GET", "/state?token=wrong")[0]
 
 
 def test_state_and_command(bridge: BridgeServer) -> None:
@@ -93,8 +97,8 @@ def test_state_and_command(bridge: BridgeServer) -> None:
 def test_bad_commands(bridge: BridgeServer) -> None:
     """Reject invalid bridge commands without disrupting playback."""
     auth = {"Authorization": "Bearer t0k"}
-    assert _req(bridge, "POST", "/command", [1], auth)[0] == 400
-    assert _req(bridge, "POST", "/command", {"x": 1}, auth)[0] == 400
+    assert 400 == _req(bridge, "POST", "/command", [1], auth)[0]
+    assert 400 == _req(bridge, "POST", "/command", {"x": 1}, auth)[0]
     status, body = _req(bridge, "POST", "/command", {"op": "boom"}, auth)
     assert status == 500 and json.loads(body)["error"] == "bad"
 
@@ -104,19 +108,19 @@ def test_events_stream(bridge: BridgeServer) -> None:
     conn = http.client.HTTPConnection("127.0.0.1", bridge.port, timeout=5)
     conn.request("GET", "/events?token=t0k")
     resp = conn.getresponse()
-    assert resp.status == 200
-    assert resp.getheader("Content-Type") == "text/event-stream"
-    assert json.loads(resp.fp.readline().decode()[6:])["index"] == 0
+    assert 200 == resp.status
+    assert "text/event-stream" == resp.getheader("Content-Type")
+    assert 0 == json.loads(resp.fp.readline().decode()[6:])["index"]
     resp.fp.readline()
     _req(bridge, "POST", "/command", {"op": "next"}, {"Authorization": "Bearer t0k"})
-    assert json.loads(resp.fp.readline().decode()[6:])["index"] == 1
+    assert 1 == json.loads(resp.fp.readline().decode()[6:])["index"]
     conn.close()
 
 
 def test_static_and_traversal(bridge: BridgeServer) -> None:
     """Serve bundled assets while blocking paths outside the static directory."""
-    assert _req(bridge, "GET", "/")[1] == b"<p>hi</p>"
-    assert _req(bridge, "GET", "/../pyproject.toml")[0] == 404
+    assert b"<p>hi</p>" == _req(bridge, "GET", "/")[1]
+    assert 404 == _req(bridge, "GET", "/../pyproject.toml")[0]
 
 
 def test_cors_only_for_allowed_origin(tmp_path: Path) -> None:
@@ -124,7 +128,7 @@ def test_cors_only_for_allowed_origin(tmp_path: Path) -> None:
     with BridgeServer(FakePlayer(), token="x", allowed_origins=("http://app",)) as b:
         conn = http.client.HTTPConnection("127.0.0.1", b.port, timeout=5)
         conn.request("OPTIONS", "/command", headers={"Origin": "http://app"})
-        assert conn.getresponse().getheader("Access-Control-Allow-Origin") == "http://app"
+        assert "http://app" == conn.getresponse().getheader("Access-Control-Allow-Origin")
         conn.close()
         conn = http.client.HTTPConnection("127.0.0.1", b.port, timeout=5)
         conn.request("OPTIONS", "/command", headers={"Origin": "http://evil"})
@@ -132,14 +136,9 @@ def test_cors_only_for_allowed_origin(tmp_path: Path) -> None:
         conn.close()
 
 
-# --------------------------------------------------------------------- real Player
-
-AUTH = {"Authorization": "Bearer t0k"}
-
-
 def _cmd(b: BridgeServer, cmd: dict[str, object]) -> dict[str, object]:
     status, body = _req(b, "POST", "/command", cmd, AUTH)
-    assert status == 200
+    assert 200 == status
     state: dict[str, object] = json.loads(body)["state"]
 
     return state
@@ -160,11 +159,11 @@ def _wait(predicate: Callable[[], bool], timeout: float = 5.0) -> bool:
 def test_real_player_command_round_trip() -> None:
     """Verify that a bridge command changes the real player."""
     with BridgeServer(Player(FakeHost()), token="t0k") as b:
-        assert _cmd(b, {"op": "load", "name": "demo"})["status"] == "ready"
+        assert "ready" == _cmd(b, {"op": "load", "name": "demo"})["status"]
         state = _cmd(b, {"op": "start"})
-        assert state["status"] == "playing"
+        assert "playing" == state["status"]
         state = _cmd(b, {"op": "next"})
-        assert state["index"] == 2  # start ran step 1, next ran step 2
+        assert 2 == state["index"]  # start ran step 1, next ran step 2
         assert json.loads(_req(b, "GET", "/state?token=t0k")[1]) == state
 
 
@@ -180,7 +179,7 @@ def test_real_player_subscribe_push() -> None:
         assert json.loads(fp.readline().decode()[6:])["scenario"] is None
         fp.readline()
         player.command({"op": "load", "name": "demo"})  # direct, not via HTTP
-        assert json.loads(fp.readline().decode()[6:])["scenario"] == "demo"
+        assert "demo" == json.loads(fp.readline().decode()[6:])["scenario"]
         conn.close()
 
 
@@ -204,7 +203,7 @@ def test_no_ticking_without_interval() -> None:
         _cmd(b, {"op": "start"})
         _cmd(b, {"op": "autoplay", "on": True, "speed": 1000.0})
         time.sleep(0.3)
-        assert json.loads(_req(b, "GET", "/state?token=t0k")[1])["status"] == "playing"
+        assert "playing" == json.loads(_req(b, "GET", "/state?token=t0k")[1])["status"]
 
 
 def test_tick_interval_validation() -> None:

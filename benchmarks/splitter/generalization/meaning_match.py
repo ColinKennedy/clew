@@ -27,6 +27,8 @@ from clew._phrase_text import tokens as _tokens
 from clew._phrase_text import trim as _trim
 from clew.phrases import selection_kind, split_clauses
 
+_READ_VERBS = sorted(_READ, key=len, reverse=True)
+
 
 def _english(index: PhraseIndex, words: list[str]) -> Iterator[PhraseMatch]:
     """Optional English paraphrases, measured separately from the example-based rules."""
@@ -183,9 +185,6 @@ def _outcomes(index: PhraseIndex, words: list[str], english: bool) -> Iterator[P
             continue
 
         yield PhraseMatch(ref, "", by_verb[0], values)
-
-
-_READ_VERBS = sorted(_READ, key=len, reverse=True)
 
 
 def _read_content(text: str) -> str | None:

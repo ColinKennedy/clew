@@ -10,12 +10,15 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 import json
+from types import SimpleNamespace
 
 import pytest
 
 from clew.cli import main
 from clew.persistence import Conversation, SQLitePlanStore, StaleConversation
 from clew.storage_cli import storage_main
+from fakes import FakeDriver
+from test_durable_plans import CHAT, durable_book, fresh
 
 
 def test_plugin() -> None:
@@ -43,8 +46,8 @@ def test_plugin() -> None:
 
     assert not calls
     args = ["studio", "--profile", "local", "jobs", "inspect", "--job", "R-1234", "--json"]
-    assert storage_main(args, providers) == 9
-    assert calls == [("local", "R-1234", True)]
+    assert 9 == storage_main(args, providers)
+    assert [("local", "R-1234", True)] == calls
 
 
 def test_storage(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -65,7 +68,7 @@ def test_storage(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
 
     for action in ("inspect", "stats", "validate", "export"):
         extra = [] if action == "stats" else ["--plan", "P"]
-        assert main(["storage", action, path, *extra]) == 0
+        assert 0 == main(["storage", action, path, *extra])
 
     output = capsys.readouterr().out
     assert "secret" not in output and "redacted" in output
@@ -76,8 +79,6 @@ def test_storage(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
 
 def test_plugin_boundaries(monkeypatch: pytest.MonkeyPatch) -> None:
     """Isolate unavailable providers and enforce provider argument requirements."""
-    from types import SimpleNamespace
-
     def missing() -> None:
         raise ImportError("Install provider dependencies")
 
@@ -92,8 +93,8 @@ def test_plugin_boundaries(monkeypatch: pytest.MonkeyPatch) -> None:
             SimpleNamespace(name="first", load=lambda: register),
         ],
     )
-    assert storage_main(["second", "--profile", "local"], {"second": register}) == 0
-    assert storage_main(["first", "--profile", "local"]) == 0
+    assert 0 == storage_main(["second", "--profile", "local"], {"second": register})
+    assert 0 == storage_main(["first", "--profile", "local"])
 
     with pytest.raises(SystemExit):
         storage_main(["first"], {"first": register})
@@ -107,9 +108,6 @@ def test_plugin_boundaries(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_scoped_desktop_inspection(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """Limit desktop inspection to the selected storage scope."""
-    from fakes import FakeDriver
-    from test_durable_plans import CHAT, durable_book, fresh
-
     path = tmp_path / "mixed.db"
     store = SQLitePlanStore(path)
     desktop = record(fresh(store).propose_plan("open project")["plan"])["id"]
@@ -117,7 +115,7 @@ def test_scoped_desktop_inspection(tmp_path: Path, capsys: pytest.CaptureFixture
 
     for offset, expected in enumerate((desktop, other)):
         assert (
-            storage_main(
+            0 == storage_main(
                 [
                     "inspect",
                     str(path),
@@ -131,7 +129,6 @@ def test_scoped_desktop_inspection(tmp_path: Path, capsys: pytest.CaptureFixture
                     str(offset),
                 ]
             )
-            == 0
         )
         assert json.loads(capsys.readouterr().out)["id"] == expected
 

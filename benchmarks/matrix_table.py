@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
-from typing import NotRequired, TypedDict
+from typing import NotRequired, TypedDict, cast
 
 
 class DeviceRow(TypedDict):
@@ -57,7 +57,6 @@ def main() -> int:
             e["gpu"] = device_row
         else:
             # Other devices remain part of the JSON output.
-            from typing import cast
 
             cast(dict[str, object], e)[device] = device_row
 

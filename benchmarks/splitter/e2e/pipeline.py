@@ -35,15 +35,31 @@ from typing import TYPE_CHECKING, Protocol, cast
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
-    from ..step_gold import StepGold
+    from ..step_gold_builders import (
+        StepGold,
+    )
     from .matchers._core import Matcher
 
 from .. import harness
 from ..cases import CASES, Case
+from ..step_gold import GOLD, NEAR_MISS
+from ..step_gold_paraphrase import PARA_GOLD, PARAPHRASE
+from ..typos import make_variants
 
 SET_NAMES = ("dev", "near-miss", "typo-dev", "paraphrase")
 HOLDOUT_SET_NAMES = ("holdout", "near-miss-holdout", "typo-holdout", "paraphrase-holdout")
 SPELLERS = {"none": None, "fixer": "benchmarks.splitter.spelling.fixer"}
+
+OUTCOMES = (
+    "step_ok",
+    "wrong_step",
+    "refuse_ok",
+    "wrongly_ran",
+    "wrongly_refused",
+    "ask_right",
+    "ask_wrong",
+    "ask_unsupported",
+)
 
 
 # ------------------------------------------------------------------------------ cases
@@ -55,6 +71,90 @@ class EvalCase:
     text: str
     intents: tuple[str, ...]  # gold split
     accept: tuple[tuple[str, ...], ...]  # per intent; () = REFUSE
+
+
+# ------------------------------------------------------------------------------ pipeline
+
+
+@dataclass
+class IntentOut:
+    text: str  # as the splitter gave it
+    fixed: str  # after the spelling fixer (same as text when off)
+    step: str | None
+    why: str = ""
+    ask: bool = (
+        False  # the matcher is not sure: `step` is a suggestion to confirm, nothing runs yet
+    )
+
+
+@dataclass
+class Out:
+    intents: list[IntentOut]
+    split_failed: bool
+    ms: float
+    split_ms: float = 0.0
+    spell_ms: float = 0.0
+    match_ms: float = 0.0
+
+
+class _Correction(Protocol):
+    @property
+    def text(self) -> str: ...
+
+
+class Pipeline:
+    def __init__(self, splitter: str, matcher: Matcher, spelling: str = "none") -> None:
+        self.splitter_name, self.spelling_name, self.matcher = splitter, spelling, matcher
+        self._split, self._fix = _splitter(splitter), _speller(spelling)
+        self._recorded_ms: dict[str, float] = {}
+
+        if splitter == "gemma_baseline":
+            # NOTE: `gemma_baseline` reads recorded results on import; only that splitter needs
+            # them.
+            from ..splitters import gemma_baseline
+
+            self._recorded_ms = {t: r["ms"] for t, r in gemma_baseline._ROWS.items()}
+
+    @property
+    def label(self) -> tuple[str, str, str]:
+        return self.splitter_name, "on" if self._fix else "off", self.matcher.name
+
+    def run(self, text: str) -> Out:
+        t0 = time.perf_counter()
+        parts = self._split(text)
+        split_ms = (
+            self._recorded_ms[text] if self._recorded_ms else (time.perf_counter() - t0) * 1000
+        )
+        outs, spell_ms, match_ms = [], 0.0, 0.0
+
+        for part in parts or []:
+            t1 = time.perf_counter()
+            fixed = self._fix(part).text if self._fix else part
+            spell_ms += (time.perf_counter() - t1) * 1000
+            t2 = time.perf_counter()
+            pick = self.matcher.pick(fixed)
+            # retrieval features are cached across runs; charge their recorded compute time
+            match_ms += (time.perf_counter() - t2) * 1000 + pick.ms
+            outs.append(IntentOut(part, fixed, pick.step, pick.why, getattr(pick, "ask", False)))
+
+        return Out(
+            outs, parts is None, split_ms + spell_ms + match_ms, split_ms, spell_ms, match_ms
+        )
+
+
+@dataclass
+class CaseScore:
+    case: EvalCase
+    out: Out
+    outcomes: list[str]  # per gold intent
+    answers: list[str | None]
+    extras: list[IntentOut] = field(
+        default_factory=list
+    )  # split intents that ran a step with no gold intent
+
+    @property
+    def right(self) -> bool:
+        return all(o in ("step_ok", "refuse_ok") for o in self.outcomes) and not self.extras
 
 
 def _gold_case(case: Case, gold: Mapping[str, StepGold]) -> EvalCase | None:
@@ -107,24 +207,15 @@ def _carry(
 def load_set(name: str) -> list[EvalCase]:
     """Dev sets, plus the holdout sets by name (only report.py --holdout asks for those)."""
     if name == "dev":
-        from ..step_gold import GOLD
-
         return [e for c in CASES if (e := _gold_case(c, GOLD))]
 
     if name == "near-miss":
-        from ..step_gold import GOLD, NEAR_MISS
-
         return [e for c in NEAR_MISS if (e := _gold_case(c, GOLD))]
 
     if name == "paraphrase":
-        from ..step_gold_paraphrase import PARA_GOLD, PARAPHRASE
-
         return [e for c in PARAPHRASE if (e := _gold_case(c, PARA_GOLD))]
 
     if name == "typo-dev":
-        from ..step_gold import GOLD
-        from ..typos import make_variants
-
         return _carry(CASES, make_variants(CASES, seed=1, per_case=10), GOLD)
 
     if name in HOLDOUT_SET_NAMES:
@@ -135,12 +226,13 @@ def load_set(name: str) -> list[EvalCase]:
 
 def _load_holdout(name: str) -> list[EvalCase]:  # only used by `report.py --holdout`
     if name == "paraphrase-holdout":
+        # NOTE: held-out data is loaded only on request, so development runs never see it.
         from ..step_gold_paraphrase_holdout import PARA_HOLDOUT, PARA_HOLDOUT_GOLD
 
         return [e for c in PARA_HOLDOUT if (e := _gold_case(c, PARA_HOLDOUT_GOLD))]
 
+    # NOTE: held-out data is loaded only on request, so development runs never see it.
     from ..cases_holdout import HOLDOUT
-    from ..step_gold import GOLD
     from ..step_gold_holdout import GOLD as HGOLD
     from ..step_gold_holdout import NEAR_MISS_HOLDOUT
 
@@ -152,38 +244,7 @@ def _load_holdout(name: str) -> list[EvalCase]:  # only used by `report.py --hol
     if name == "near-miss-holdout":
         return [e for c in NEAR_MISS_HOLDOUT if (e := _gold_case(c, gold))]
 
-    from ..typos import make_variants
-
     return _carry(HOLDOUT, make_variants(HOLDOUT, seed=2, per_case=10), gold)
-
-
-# ------------------------------------------------------------------------------ pipeline
-
-
-@dataclass
-class IntentOut:
-    text: str  # as the splitter gave it
-    fixed: str  # after the spelling fixer (same as text when off)
-    step: str | None
-    why: str = ""
-    ask: bool = (
-        False  # the matcher is not sure: `step` is a suggestion to confirm, nothing runs yet
-    )
-
-
-@dataclass
-class Out:
-    intents: list[IntentOut]
-    split_failed: bool
-    ms: float
-    split_ms: float = 0.0
-    spell_ms: float = 0.0
-    match_ms: float = 0.0
-
-
-class _Correction(Protocol):
-    @property
-    def text(self) -> str: ...
 
 
 def _splitter(name: str) -> Callable[[str], list[str] | None]:
@@ -201,7 +262,9 @@ def _speller(name: str) -> Callable[[str], _Correction] | None:
         raise ValueError(f"unknown spelling fixer {name!r}; choose from {sorted(SPELLERS)}")
 
     module = SPELLERS[name]
-    assert module is not None
+
+    if module is None:
+        raise ValueError(f"Spelling fixer {name!r} has no module.")
 
     return cast("Callable[[str], _Correction]", importlib.import_module(module).fix)
 
@@ -216,7 +279,10 @@ def available_spellers() -> list[str]:
 
         try:
             fix = _speller(name)
-            assert fix is not None
+
+            if fix is None:
+                raise ValueError(f"Spelling fixer {name!r} could not be loaded.")
+
             fix("open shot sh0040")
         except Exception:
             continue
@@ -224,44 +290,6 @@ def available_spellers() -> list[str]:
         out.append(name)
 
     return out
-
-
-class Pipeline:
-    def __init__(self, splitter: str, matcher: Matcher, spelling: str = "none") -> None:
-        self.splitter_name, self.spelling_name, self.matcher = splitter, spelling, matcher
-        self._split, self._fix = _splitter(splitter), _speller(spelling)
-        self._recorded_ms: dict[str, float] = {}
-
-        if splitter == "gemma_baseline":
-            from ..splitters import gemma_baseline
-
-            self._recorded_ms = {t: r["ms"] for t, r in gemma_baseline._ROWS.items()}
-
-    @property
-    def label(self) -> tuple[str, str, str]:
-        return self.splitter_name, "on" if self._fix else "off", self.matcher.name
-
-    def run(self, text: str) -> Out:
-        t0 = time.perf_counter()
-        parts = self._split(text)
-        split_ms = (
-            self._recorded_ms[text] if self._recorded_ms else (time.perf_counter() - t0) * 1000
-        )
-        outs, spell_ms, match_ms = [], 0.0, 0.0
-
-        for part in parts or []:
-            t1 = time.perf_counter()
-            fixed = self._fix(part).text if self._fix else part
-            spell_ms += (time.perf_counter() - t1) * 1000
-            t2 = time.perf_counter()
-            pick = self.matcher.pick(fixed)
-            # retrieval features are cached across runs; charge their recorded compute time
-            match_ms += (time.perf_counter() - t2) * 1000 + pick.ms
-            outs.append(IntentOut(part, fixed, pick.step, pick.why, getattr(pick, "ask", False)))
-
-        return Out(
-            outs, parts is None, split_ms + spell_ms + match_ms, split_ms, spell_ms, match_ms
-        )
 
 
 # ------------------------------------------------------------------------------ scoring
@@ -297,21 +325,6 @@ def align(gold: tuple[str, ...], outs: list[IntentOut]) -> tuple[list[int | None
     return matched, [i for i in range(len(outs)) if i not in used]
 
 
-@dataclass
-class CaseScore:
-    case: EvalCase
-    out: Out
-    outcomes: list[str]  # per gold intent
-    answers: list[str | None]
-    extras: list[IntentOut] = field(
-        default_factory=list
-    )  # split intents that ran a step with no gold intent
-
-    @property
-    def right(self) -> bool:
-        return all(o in ("step_ok", "refuse_ok") for o in self.outcomes) and not self.extras
-
-
 def score_case(case: EvalCase, out: Out) -> CaseScore:
     matched, unmatched = align(case.intents, out.intents)
     outcomes, answers = [], []
@@ -340,18 +353,6 @@ def score_case(case: EvalCase, out: Out) -> CaseScore:
     ]
 
     return CaseScore(case, out, outcomes, answers, extras)
-
-
-OUTCOMES = (
-    "step_ok",
-    "wrong_step",
-    "refuse_ok",
-    "wrongly_ran",
-    "wrongly_refused",
-    "ask_right",
-    "ask_wrong",
-    "ask_unsupported",
-)
 
 
 def run_set(pipe: Pipeline, cases: list[EvalCase]) -> list[CaseScore] | None:

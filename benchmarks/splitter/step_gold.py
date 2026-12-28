@@ -15,23 +15,18 @@ Rules used:
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from dataclasses import dataclass
+from functools import partial
 
-from .cases import Case, build
+from .step_gold_builders import (
+    NearRow,
+    R,
+    StepGold,
+    build_near,
+    label,
+    r,
+    s,
+)
 
-
-@dataclass(frozen=True)
-class StepGold:
-    accept: tuple[str, ...]
-    note: str = ""
-
-    @property
-    def refuse(self) -> bool:
-        return not self.accept
-
-
-R: tuple[str, ...] = ()
 CHOOSE_PROJECT = ("browse_project/choose-project", "open_shot/pick-project")
 SHOT_LIST = ("browse_project/inspect-shot-list",)
 OPEN_SHOT = ("inspect_shot/open-orbit-shot", "open_shot/pick-shot")
@@ -55,62 +50,10 @@ PENDING = ("submit_task/send-task-for-review",)
 INPROG = ("update_task/start-task",)
 
 
-def label(table: dict[str, StepGold], key: str, accept: tuple[str, ...], note: str = "") -> None:
-    new = StepGold(tuple(accept), note)
-
-    if key in table:
-        assert table[key].accept == new.accept, f"conflicting labels for {key!r}"
-
-        return
-
-    table[key] = new
-
-
 GOLD: dict[str, StepGold] = {}
 
 
-def g(key: str, accept: tuple[str, ...], note: str = "") -> None:
-    label(GOLD, key, accept, note)
-
-
-# --------------------------------------------------------------------- near-miss builder
-Part = tuple[str, tuple[str, ...], str]
-NearRow = (
-    tuple[int, list[Part]]
-    | tuple[int, list[Part], str]
-    | tuple[int, list[Part], str, str]
-    | tuple[int, list[Part], str, str, str]
-)
-
-
-def r(intent: str, note: str) -> Part:
-    """An intent no step carries out (REFUSE); the note says why."""
-    return (intent, R, note)
-
-
-def s(intent: str, steps: tuple[str, ...], note: str = "") -> Part:
-    """An intent a step carries out."""
-    return (intent, steps, note)
-
-
-def build_near(prefix: str, table: dict[str, StepGold], rows: Sequence[NearRow]) -> list[Case]:
-    """rows: (tier, parts[, sep[, pre[, post]]]). Text = pre + intents joined by sep + post;
-    the expected split is the intents as typed. Labels are registered in `table`."""
-    built = []
-
-    for row in rows:
-        tier, parts = row[0], row[1]
-        sep = row[2] if len(row) > 2 else " and then "
-        pre = row[3] if len(row) > 3 else ""
-        post = row[4] if len(row) > 4 else ""
-        intents = [p[0] for p in parts]
-
-        for intent, steps, note in parts:
-            label(table, intent, steps, note)
-
-        built.append((tier, pre + sep.join(intents) + post, intents))
-
-    return build(prefix, built)
+g = partial(label, GOLD)
 
 
 # ------------------------------------------------------------------ existing dev intents
@@ -821,4 +764,4 @@ _NEAR_ROWS: list[NearRow] = [
         ", then ",
     ),
 ]
-NEAR_MISS: list[Case] = build_near("n", GOLD, _NEAR_ROWS)
+NEAR_MISS = build_near("n", GOLD, _NEAR_ROWS)

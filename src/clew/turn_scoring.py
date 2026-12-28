@@ -29,7 +29,7 @@ class ReferenceEnd(TypedDict):
 
 
 def freeze_end(end: ExpectedEnd | None) -> ReferenceEnd | None:
-    if end is None:
+    if not end:
         return None
 
     return {
@@ -39,7 +39,7 @@ def freeze_end(end: ExpectedEnd | None) -> ReferenceEnd | None:
 
 
 def thaw_end(end: ReferenceEnd | None) -> ExpectedEnd | None:
-    if end is None:
+    if not end:
         return None
 
     return ExpectedEnd(
@@ -280,7 +280,10 @@ def assess(
         for reason in reasons:
             counts[reason] += 1
 
-        if first_completion is None and end is not None and not new_missing:
+        # Kept explicit: zero differs from None
+        if (
+            first_completion is None and end is not None and not new_missing  # colint: ignore[API-006]  # noqa: E501
+        ):
             first_completion = position + 1
 
         rows.append(

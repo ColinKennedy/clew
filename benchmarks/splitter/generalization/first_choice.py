@@ -23,9 +23,12 @@ from unittest.mock import patch
 
 from clew import ObservedState, phrases
 
+from ..delegation.display import display
+from ..delegation.display import rows as display_rows
 from .batched import timing
 from .fixtures import archive_cases, paired_cases, reference_cases
 from .production import trial
+from .transfer import test_partition
 
 
 class First:
@@ -47,11 +50,6 @@ class First:
         return [0] * len(batch.questions)
 
 
-def read(path: Path) -> list[Record]:
-    with path.open(encoding="utf-8") as source:
-        return [json.loads(line) for line in source]
-
-
 class Comparison(TypedDict):
     case: str
     supported: bool
@@ -60,6 +58,11 @@ class Comparison(TypedDict):
     model_ms: float
     ms: float
     outcome: str
+
+
+def read(path: Path) -> list[Record]:
+    with path.open(encoding="utf-8") as source:
+        return [json.loads(line) for line in source]
 
 
 def compare(pairs: list[Record]) -> Iterator[Comparison]:
@@ -81,10 +84,14 @@ def compare(pairs: list[Record]) -> Iterator[Comparison]:
 
     for f, pair in zip(fixtures, pairs, strict=True):
         original = pair["batched"]
-        assert original["matching"] == "batched"
-        assert (f.group, f.suite, f.case.name, f.case.request) == tuple(
+
+        if original["matching"] != "batched":
+            raise ValueError(f"Expected a batched result, got {original['matching']!r}.")
+
+        if (f.group, f.suite, f.case.name, f.case.request) != (tuple(
             original[k] for k in ("group", "suite", "case", "request")
-        )
+        )):
+            raise ValueError(f"The saved result does not belong to fixture {f.case.name!r}.")
 
         if not original["batch_called"]:
             continue
@@ -106,9 +113,6 @@ def compare(pairs: list[Record]) -> Iterator[Comparison]:
 
 def coverage(archive: Path) -> None:
     """Measure choices before judging. Restrict changes to one offline run."""
-    from ..delegation.display import display
-    from .transfer import test_partition
-
     judge = First()
     planner, supported = display(judge=judge)
     screen = ObservedState(visible=frozenset({"display"}))
@@ -164,15 +168,15 @@ def main() -> None:
     print("First choice", timing(rows))
 
     if args.massive:
-        from ..delegation.display import rows as display_rows
-
         judge = First()
         changes = 0
 
         for actual, original in zip(
             display_rows(args.massive, judge=judge), read(args.display), strict=True
         ):
-            assert actual["case"] == original["case"]
+            if actual["case"] != original["case"]:
+                raise ValueError(f"Display rows are out of order at case {actual['case']!r}.")
+
             changes += actual != original
 
         print("Display choices", Counter(judge.sizes), "changed results", changes)

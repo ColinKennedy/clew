@@ -71,13 +71,13 @@ def test_index_and_planner_need_no_model(
 ) -> None:
     """Build and search an index offline without installing a model."""
     index = tmp_path / "index"
-    assert main(["index", str(scenarios), "--output", str(index)]) == 0
+    assert 0 == main(["index", str(scenarios), "--output", str(index)])
     assert "model none" in capsys.readouterr().err
     config = RankingConfig(refused_requests=REFUSED)
     planner = Planner.from_paths(scenarios, index, config=config, resolve_phrase=resolve)
 
     for request in ("approve the shot", "이 샷 승인해줘", "이 샷 바로 승인해줘"):
-        assert planner.plan_request(request, STATE).path == ["shots/approve"], request
+        assert ["shots/approve"] == planner.plan_request(request, STATE).path, request
 
     assert not lookups
 
@@ -88,7 +88,7 @@ def test_index_help_says_how_to_get_the_model_back(capsys: pytest.CaptureFixture
         main(["index", "--help"])
 
     text = " ".join(capsys.readouterr().out.split())
-    assert stopped.value.code == 0
+    assert 0 == stopped.value.code
     assert f"add --model {DEFAULT_MODEL} --download" in text
 
 
@@ -120,7 +120,7 @@ def test_a_missing_model_fails_at_once_and_says_what_to_do(
     command = ["index", str(scenarios), "--output", str(tmp_path / "index"), "--model"]
 
     with pytest.warns(RuntimeWarning, match="does not download models by itself"):
-        assert main([*command, DEFAULT_MODEL]) == 2
+        assert 2 == main([*command, DEFAULT_MODEL])
 
     error = capsys.readouterr().err
     assert "Leave out --model" in error and "--download" in error
@@ -145,7 +145,7 @@ def test_only_an_explicit_request_may_download(
         assert main(command) == main([*command, "--download"]) == 2
         assert not Embedder("any").available
 
-    assert local_only == [True, False, True]
+    assert [True, False, True] == local_only
 
 
 def test_korean_requests_work_when_the_configured_model_is_missing(
@@ -160,8 +160,8 @@ def test_korean_requests_work_when_the_configured_model_is_missing(
             plan = planner.plan_request("이 샷 바로 승인해줘", STATE)
             assert plan.path == ["shots/approve"] and not plan.requires_review
 
-    assert len(warned) == 1
-    assert planner.plan_request("이 샷 바로 삭제해줘", STATE).path == ["GAP"]
+    assert 1 == len(warned)
+    assert ["GAP"] == planner.plan_request("이 샷 바로 삭제해줘", STATE).path
     assert not lookups
 
 
@@ -170,10 +170,11 @@ def test_an_index_with_a_model_still_plans_without_its_files(
 ) -> None:
     """Search a model-built index offline without its original model."""
     index = tmp_path / "index"
-    assert main(["index", str(scenarios), "--output", str(index)]) == 0
+    assert 0 == main(["index", str(scenarios), "--output", str(index)])
     manifest = json.loads((index / "manifest.json").read_text(encoding="utf-8"))
     manifest["model"] = {"name": DEFAULT_MODEL, "dim": 2}
     (index / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    # NOTE: `numpy` is slow to load; only this code path needs it.
     import numpy as np
 
     np.save(index / "embeddings.npy", np.ones((manifest["doc_count"], 2), dtype=np.float32))

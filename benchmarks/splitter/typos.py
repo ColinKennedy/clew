@@ -33,7 +33,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from benchmarks.splitter.simplify_gold import Simple
+    from benchmarks.splitter.simplify_gold_builders import (
+        Simple,
+    )
 
 
 import itertools
@@ -41,7 +43,13 @@ import random
 import re
 from dataclasses import dataclass
 
-from .cases import Case
+from .cases import CASES, Case
+from .simplify_gold import (
+    GOLD,
+)
+from .simplify_gold_builders import (
+    Simple,
+)
 
 # --------------------------------------------------------------------------- rejection set
 
@@ -134,53 +142,9 @@ TAKEBACKS = frozenset(
 NEGATIONS = frozenset(["not", "don't", "dont", "doesn't", "never"])
 HEDGES = frozenset(["or", "maybe", "either", "whichever"])
 
-
-def _norm(word: str) -> str:
-    return word.lower().replace("'", "")
-
-
-MEANINGFUL = frozenset(_norm(w) for w in VERBS | JOINERS | FILLER | TAKEBACKS | NEGATIONS | HEDGES)
-# Joiners that the keep-joiners scramble leaves intact.
-JOINER_KEEP = frozenset(_norm(w) for w in JOINERS)
-
-
-def rejected(original: str, damaged: str) -> bool:
-    """True when `damaged` became a different meaningful word (so the variant would be unfair)."""
-    if _norm(damaged) == _norm(original):
-        return False
-
-    parts = [_norm(p) for p in damaged.split()]
-
-    return any(p in MEANINGFUL for p in parts)
-
-
 # --------------------------------------------------------------------------- QWERTY
 
 _ROWS = ("qwertyuiop", "asdfghjkl", "zxcvbnm")
-
-
-def _build_qwerty() -> dict[str, frozenset[str]]:
-    near: dict[str, set[str]] = {c: set() for row in _ROWS for c in row}
-
-    for r, row in enumerate(_ROWS):
-        for i, c in enumerate(row):
-            if i + 1 < len(row):
-                near[c].add(row[i + 1])
-                near[row[i + 1]].add(c)
-
-            if r + 1 < len(_ROWS):
-                below = _ROWS[r + 1]
-
-                # Staggered keys: a key touches the two keys below it, columns i-1 and i.
-                for j in (i - 1, i):
-                    if 0 <= j < len(below):
-                        near[c].add(below[j])
-                        near[below[j]].add(c)
-
-    return {k: frozenset(v) for k, v in near.items()}
-
-
-QWERTY = _build_qwerty()
 
 # --------------------------------------------------------------------------- word damage
 # Each function: (word, rng) -> damaged word, or None when it does not apply.
@@ -209,6 +173,97 @@ MISSPELLINGS: dict[str, tuple[str, ...]] = {
     "about": ("abuot",),
     "check": ("chek",),
 }
+
+MERGE_WEIGHT = 1.5
+
+# --------------------------------------------------------------------------- punctuation damage
+# Each function: (gap text, rng) -> new gap text, or None when it does not apply.
+
+PUNCT = ",;.!?"
+
+# --------------------------------------------------------------------------- parsing
+
+_TOKEN = re.compile(r"[A-Za-z0-9_]+(?:'[A-Za-z]+)*")
+_ALPHA = re.compile(r"[A-Za-z]+(?:'[A-Za-z]+)*")
+_TAKEBACK = re.compile(
+    r"actually|scratch|forget|never mind|no wait|sorry|i mean|don't|dont|instead", re.I
+)
+_PHRASES = (("pending", "review"), ("in", "progress"))
+_ID_LIKE = re.compile(r"[A-Za-z]+_[A-Za-z0-9_]+|[A-Za-z]+\d+")
+
+LEVELS = ("light", "medium", "heavy", "punct")
+LEVEL_WEIGHTS = {"light": 3, "medium": 3, "heavy": 2, "punct": 2}
+
+# --------------------------------------------------------------------------- whole-sentence stress
+
+SCRAMBLE_LEVELS = ("scramble_keep_joiners", "scramble_all", "flat")
+
+_SIMPLE_CACHE: dict[str, list[tuple[str, Simple]]] = {}
+
+
+@dataclass
+class Piece:
+    text: str
+    word: bool
+    owner: int  # index of the expected intent that owns it, -1 outside every intent
+    protected: bool = False  # never damaged in the main sets
+    ident: bool = False  # an identifier (damaged only by ID_TYPOS)
+    alpha: bool = False  # plain damageable word
+
+
+@dataclass
+class Doc:
+    case: Case
+    pieces: list[Piece]
+    n_intents: int
+
+
+def _norm(word: str) -> str:
+    return word.lower().replace("'", "")
+
+
+# Stays here because it needs _norm at import.
+MEANINGFUL = frozenset(  # colint: ignore[STY-004]
+    _norm(w) for w in VERBS | JOINERS | FILLER | TAKEBACKS | NEGATIONS | HEDGES
+)
+# Joiners that the keep-joiners scramble leaves intact.
+# Stays here because it needs _norm at import.
+JOINER_KEEP = frozenset(_norm(w) for w in JOINERS)  # colint: ignore[STY-004]
+
+
+def rejected(original: str, damaged: str) -> bool:
+    """True when `damaged` became a different meaningful word (so the variant would be unfair)."""
+    if _norm(damaged) == _norm(original):
+        return False
+
+    parts = [_norm(p) for p in damaged.split()]
+
+    return any(p in MEANINGFUL for p in parts)
+
+
+def _build_qwerty() -> dict[str, frozenset[str]]:
+    near: dict[str, set[str]] = {c: set() for row in _ROWS for c in row}
+
+    for r, row in enumerate(_ROWS):
+        for i, c in enumerate(row):
+            if i + 1 < len(row):
+                near[c].add(row[i + 1])
+                near[row[i + 1]].add(c)
+
+            if r + 1 < len(_ROWS):
+                below = _ROWS[r + 1]
+
+                # Staggered keys: a key touches the two keys below it, columns i-1 and i.
+                for j in (i - 1, i):
+                    if 0 <= j < len(below):
+                        near[c].add(below[j])
+                        near[below[j]].add(c)
+
+    return {k: frozenset(v) for k, v in near.items()}
+
+
+# Stays here because it needs _build_qwerty at import.
+QWERTY = _build_qwerty()  # colint: ignore[STY-004]
 
 
 def _plain(word: str) -> bool:
@@ -332,7 +387,8 @@ def d_extra_space(word: str, rng: random.Random) -> str | None:
 
 
 # name -> (function, weight). Missing-space merge is handled separately (it needs two words).
-WORD_DAMAGES = {
+# Stays here because it needs d_apostrophe and d_case at import.
+WORD_DAMAGES = {  # colint: ignore[STY-004]
     "neighbor": (d_neighbor, 3.0),
     "swap": (d_swap, 3.0),
     "drop": (d_drop, 2.0),
@@ -343,12 +399,6 @@ WORD_DAMAGES = {
     "misspell": (d_misspell, 5.0),
     "extra_space": (d_extra_space, 0.3),  # low rate on purpose
 }
-MERGE_WEIGHT = 1.5
-
-# --------------------------------------------------------------------------- punctuation damage
-# Each function: (gap text, rng) -> new gap text, or None when it does not apply.
-
-PUNCT = ",;.!?"
 
 
 def p_repeat(gap: str, rng: random.Random) -> str | None:
@@ -397,6 +447,15 @@ def p_swap(gap: str, rng: random.Random) -> str | None:
     return gap[:i] + rng.choice(new) + gap[i + 1 :]
 
 
+# Stays here because it needs p_no_space and p_repeat at import.
+PUNCT_DAMAGES = {  # colint: ignore[STY-004]
+    "repeat": (p_repeat, 2.0),
+    "no_space": (p_no_space, 2.0),
+    "space_before": (p_space_before, 1.5),
+    "swap": (p_swap, 1.5),
+}
+
+
 def p_stray_lead(gap: str, rng: random.Random) -> str | None:
     return rng.choice([",", ";", ".", ".."]) + gap
 
@@ -405,13 +464,12 @@ def p_stray_trail(gap: str, rng: random.Random) -> str | None:
     return gap + rng.choice(["..", "...", "!!", "?!", ",", ";", "!"])
 
 
-PUNCT_DAMAGES = {
-    "repeat": (p_repeat, 2.0),
-    "no_space": (p_no_space, 2.0),
-    "space_before": (p_space_before, 1.5),
-    "swap": (p_swap, 1.5),
+# Stays here because it needs p_stray_lead and p_stray_trail at import.
+STRAY_DAMAGES = {  # colint: ignore[STY-004]
+    "stray_lead": p_stray_lead,
+    "stray_trail": p_stray_trail,
 }
-STRAY_DAMAGES = {"stray_lead": p_stray_lead, "stray_trail": p_stray_trail}
+
 
 # --------------------------------------------------------------------------- identifier damage
 
@@ -494,7 +552,8 @@ def i_letter_drop(word: str, rng: random.Random) -> str | None:
     return word[:i] + word[i + 1 :]
 
 
-ID_DAMAGES = {
+# Stays here because it needs i_digit_double and i_digit_drop at import.
+ID_DAMAGES = {  # colint: ignore[STY-004]
     "digit_drop": i_digit_drop,
     "digit_swap": i_digit_swap,
     "digit_double": i_digit_double,
@@ -503,6 +562,7 @@ ID_DAMAGES = {
     "letter_drop": i_letter_drop,
 }
 
+
 # --------------------------------------------------------------------------- scramble (pig latin)
 
 
@@ -510,7 +570,10 @@ def pig_latin(word: str) -> str:
     """play -> ayplay, open -> openway, don't -> on'tday. Case pattern is kept."""
     low = word.lower()
     match = re.match(r"[^aeiou]*", low)
-    assert match is not None
+
+    if match is None:
+        raise ValueError("The typo text does not match the expected pattern.")
+
     cluster = match.group(0)
 
     if cluster == "":
@@ -521,34 +584,6 @@ def pig_latin(word: str) -> str:
         out = low[len(cluster) :] + cluster + "ay"
 
     return _match_case(word, out)
-
-
-# --------------------------------------------------------------------------- parsing
-
-_TOKEN = re.compile(r"[A-Za-z0-9_]+(?:'[A-Za-z]+)*")
-_ALPHA = re.compile(r"[A-Za-z]+(?:'[A-Za-z]+)*")
-_TAKEBACK = re.compile(
-    r"actually|scratch|forget|never mind|no wait|sorry|i mean|don't|dont|instead", re.I
-)
-_PHRASES = (("pending", "review"), ("in", "progress"))
-_ID_LIKE = re.compile(r"[A-Za-z]+_[A-Za-z0-9_]+|[A-Za-z]+\d+")
-
-
-@dataclass
-class Piece:
-    text: str
-    word: bool
-    owner: int  # index of the expected intent that owns it, -1 outside every intent
-    protected: bool = False  # never damaged in the main sets
-    ident: bool = False  # an identifier (damaged only by ID_TYPOS)
-    alpha: bool = False  # plain damageable word
-
-
-@dataclass
-class Doc:
-    case: Case
-    pieces: list[Piece]
-    n_intents: int
 
 
 def _bounded(text: str, a: int, b: int) -> bool:
@@ -563,7 +598,7 @@ def _bounded(text: str, a: int, b: int) -> bool:
 
 def align(text: str, expected: list[str] | None) -> list[tuple[int, int]] | None:
     """Char span of each expected intent inside text, or None if it cannot be placed reliably."""
-    if expected is None:
+    if expected is None:  # colint: ignore[API-006] - empty is not None
         return []
 
     occurrences = []
@@ -868,7 +903,7 @@ def _assemble(doc: Doc, out: list[str]) -> tuple[str, list[str] | None]:
 
 
 def _in_order(text: str, expected: list[str] | None) -> bool:
-    if expected is None:
+    if expected is None:  # colint: ignore[API-006] - empty is not None
         return True
 
     pos = 0
@@ -882,10 +917,6 @@ def _in_order(text: str, expected: list[str] | None) -> bool:
         pos = j + len(e)
 
     return True
-
-
-LEVELS = ("light", "medium", "heavy", "punct")
-LEVEL_WEIGHTS = {"light": 3, "medium": 3, "heavy": 2, "punct": 2}
 
 
 def _damage(doc: Doc, level: str, rng: random.Random) -> tuple[str, list[str] | None, str] | None:
@@ -1045,11 +1076,6 @@ def make_id_typos(cases: list[Case], seed: int, per_case: int = 1) -> list[Case]
     return result
 
 
-# --------------------------------------------------------------------------- whole-sentence stress
-
-SCRAMBLE_LEVELS = ("scramble_keep_joiners", "scramble_all", "flat")
-
-
 def _strip_punct(gap: str) -> str:
     return re.sub(r" {2,}", " ", re.sub(r"[,;.!?]+", " ", gap))
 
@@ -1138,8 +1164,6 @@ def _replay_damage(
 
 def _carry_intent(doc: Doc, out: list[str], k: int, simple: Simple) -> Simple | None:
     """The Simple record for the damaged form of expected intent k, or None when not reliable."""
-    from .simplify_gold import Simple
-
     idx = [i for i, p in enumerate(doc.pieces) if p.word and p.owner == k]
     low = [doc.pieces[i].text.lower() for i in idx]
     roles: dict[int, str] = {}
@@ -1257,18 +1281,14 @@ def carry_simple_gold(
     return pairs
 
 
-_SIMPLE_CACHE: dict[str, list[tuple[str, Simple]]] = {}
-
-
 def __getattr__(name: str) -> list[tuple[str, Simple]]:
     """Lazy SIMPLE_TYPO_DEV / SIMPLE_TYPO_HOLDOUT (they need cases_typos, which imports this
     module)."""
     if name in ("SIMPLE_TYPO_DEV", "SIMPLE_TYPO_HOLDOUT"):
         if name not in _SIMPLE_CACHE:
+            # NOTE: `cases_typos` imports `typos` and the held-out cases, so it is loaded on demand.
             from . import cases_typos
-            from .cases import CASES
             from .cases_holdout import HOLDOUT
-            from .simplify_gold import GOLD
             from .simplify_gold_holdout import HOLDOUT_GOLD
 
             if name == "SIMPLE_TYPO_DEV":

@@ -24,11 +24,11 @@ def test_independent_selection() -> None:
     """Address each plan independently and reject stale versions."""
     host = Host()
     book = make_book(host)
-    assert book.summaries() == []
+    assert [] == book.summaries()
     first, second = [record(book.propose("send")["plan"]) for _ in range(2)]
     assert record(first)["id"] != second["id"]
     assert record(first)["steps"][0]["id"] != second["steps"][0]["id"]
-    assert book.command(record(first)["id"], 42, "approve_plan")["outcome"] == "rejected"
+    assert "rejected" == book.command(record(first)["id"], 42, "approve_plan")["outcome"]
     book.command(record(first)["id"], first["revision"], "approve_plan")
     assert book.open(record(second)["id"]).show_plan()["plan"] == second
     assert book.summaries(1, 1)[0]["id"] == record(second)["id"]
@@ -37,6 +37,7 @@ def test_independent_selection() -> None:
 def test_mcp_book() -> None:
     """Exercise plan selection through an in-process MCP client."""
     pytest.importorskip("mcp")
+    # NOTE: needs the optional `mcp` extra, so only the code that uses it imports it.
     from mcp.client import Client
     from mcp.server import MCPServer
 

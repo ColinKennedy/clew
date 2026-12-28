@@ -70,13 +70,16 @@ external = ["DC"]
 # The mypy comment on the first line of the MCP module cannot be wrapped or take a noqa.
 [tool.ruff.lint.per-file-ignores]
 "src/clew/mcp_server.py" = ["E501"]
+# colint STY-002 puts the expected value on the left of a test assertion. SIM300 wants the opposite.
+"tests/**" = ["SIM300"]
+"benchmarks/**/test_*.py" = ["SIM300"]
 
 [tool.colint]
 # colint exits 0 when it only finds warnings, so CI would pass without this.
 warnings-as-errors = true
 
 [tool.colint.lint]
-select = ["DOC-001", "DOC-002", "GUI-002"]
+select = ["DOC-001", "DOC-002", "GUI-002", "STY-003", "GUI-001", "STY-002", "API-003", "API-007", "API-009", "API-008", "API-006", "API-005", "API-004", "STY-001", "STY-004"]
 
 [tool.mypy]
 files = ["."]

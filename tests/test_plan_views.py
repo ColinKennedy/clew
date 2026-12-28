@@ -110,6 +110,7 @@ def setup_plan(
 def test_mcp_only_adapts_after_wandering_without_a_detour_command(enabled: bool) -> None:
     """Adapt to observed UI changes even without an explicit detour command."""
     pytest.importorskip("mcp")
+    # NOTE: needs the optional `mcp` extra, so only the code that uses it imports it.
     from clew.mcp_server import build_server
 
     views = Views() if enabled else None
@@ -138,24 +139,24 @@ def test_mcp_only_adapts_after_wandering_without_a_detour_command(enabled: bool)
         views.current = "elsewhere"
 
     shown = call("show_plan")
-    assert shown["current_step"] == 4
+    assert 4 == shown["current_step"]
 
     if views:
-        assert shown["saved_views"] == [0, 1, 2, 3]
-        assert call(name, step=0)["current_step"] == 4
-        assert views.current == "start"
+        assert [0, 1, 2, 3] == shown["saved_views"]
+        assert 4 == call(name, step=0)["current_step"]
+        assert "start" == views.current
         assert call(name, step=3)["steps"] == shown["steps"]
-        assert views.current == "sc"
+        assert "sc" == views.current
         views.current = "elsewhere again"
     else:
         assert "saved_views" not in shown
 
     facts.clear()
     call("advance_plan")
-    assert requests == [{Fact.of("c")}]
-    assert ran == ["sa", "sb", "sc"]
+    assert [{Fact.of("c")}] == requests
+    assert ["sa", "sb", "sc"] == ran
     call("advance_plan")
-    assert ran == ["sa", "sb", "sc", "sd"]
+    assert ["sa", "sb", "sc", "sd"] == ran
 
 
 def test_capture_between_automatic_steps_and_release() -> None:
@@ -163,10 +164,10 @@ def test_capture_between_automatic_steps_and_release() -> None:
     views = Views()
     tools, _, ran, _ = setup_plan(views, stepwise=False)
     tools.session.start_plan(chain_plan())
-    assert list(views.saved.values()) == ["start", *ran]
-    assert len(ran) == 4
+    assert ["start", *ran] == list(views.saved.values())
+    assert 4 == len(ran)
     tools.call("restore_plan_view", {"step": 2})
-    assert views.current == "sb"
+    assert "sb" == views.current
     tools.session.start_plan(chain_plan())
     assert "private-1" not in views.saved
     tools.session.turn(Turn.ABANDON)
@@ -181,7 +182,7 @@ def test_jump_failures_and_session_isolation() -> None:
     facts.add(Fact.of("b"))
     tools.session.start_plan(chain_plan())
     tools.continue_at_step(3)
-    assert tools.show_plan()["saved_views"] == [0, 3]
+    assert [0, 3] == tools.show_plan()["saved_views"]
 
     for target, number in [(other, 3), (tools, 2), (tools, -1), (tools, 5)]:
         with pytest.raises(ToolFailure, match="No saved view"):
@@ -201,7 +202,7 @@ def test_jump_failures_and_session_isolation() -> None:
 
     assert tools.show_plan() == before
     tools.advance_plan()
-    assert tools.show_plan()["saved_views"] == [0, 3]
+    assert [0, 3] == tools.show_plan()["saved_views"]
     assert Fact.of("d") in facts
     tools.session.views.clear()
     assert not views.saved
@@ -215,7 +216,7 @@ def test_capture_failure_and_expired_handle_do_not_block_execution() -> None:
     tools.session.start_plan(chain_plan())
     views.offline = False
     tools.advance_plan()
-    assert tools.show_plan()["saved_views"] == [1]
+    assert [1] == tools.show_plan()["saved_views"]
     views.saved.clear()
 
     with pytest.raises(ToolFailure, match="Expired view"):
@@ -223,7 +224,7 @@ def test_capture_failure_and_expired_handle_do_not_block_execution() -> None:
 
     tools.advance_plan()
     tools.session.views.clear()
-    assert ran == ["sa", "sb"]
+    assert ["sa", "sb"] == ran
     assert not views.saved
 
 
@@ -238,8 +239,8 @@ def test_backwards_jump_invalidates_later_views() -> None:
 
     facts.clear()
     tools.continue_at_step(1)
-    assert tools.show_plan()["saved_views"] == [0, 1]
-    assert list(views.saved.values()) == ["start", "sa"]
+    assert [0, 1] == tools.show_plan()["saved_views"]
+    assert ["start", "sa"] == list(views.saved.values())
     assert "private-2" not in views.saved
 
 
@@ -256,7 +257,7 @@ def test_sessions_with_identical_handle_names_are_independent() -> None:
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(pool.map(lambda t: t.restore_plan_view(0), [a, b]))
 
-    assert [result["current_step"] for result in results] == [2, 2]
+    assert [2, 2] == [result["current_step"] for result in results]
     assert (left.current, right.current) == ("left", "right")
 
 
@@ -289,16 +290,16 @@ def test_step_preview_adapts_after_a_detour_and_restores_the_first_view() -> Non
     views.current = "wandered"
     shown = tools.view_plan_step(1)
     assert shown["viewed_steps"] == [1] and shown["phase"] == "proposal"
-    assert previews[-1].changes == (WidgetChange(WidgetChangeKind.SHOW, "details"),)
+    assert (WidgetChange(WidgetChangeKind.SHOW, "details"),) == previews[-1].changes
     assert not previews[-1].results_in and not ran and not facts
 
     tools.approve_plan()
     views.current = "elsewhere"
     observed = ObservedState(visible=frozenset({"details", "elsewhere"}))
-    assert tools.view_plan_step(1)["saved_views"] == [0]
+    assert [0] == tools.view_plan_step(1)["saved_views"]
     assert not previews[-1].changes and views.current == "elsewhere/details"
-    assert tools.restore_step_view(1)["current_step"] == 1
-    assert views.current == "wandered/details"
+    assert 1 == tools.restore_step_view(1)["current_step"]
+    assert "wandered/details" == views.current
     assert not ran and not facts
 
     observed = ObservedState(pins=frozenset({Pin(Target("details"))}))

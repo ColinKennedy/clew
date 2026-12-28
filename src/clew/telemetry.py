@@ -122,7 +122,7 @@ def state_change(what: str, before: object, after: object, **attributes: object)
     if before == after:
         return
 
-    _log.info("%s: %s -> %s", what, before, after)
+    _log.info('"%s": "%s" -> "%s"', what, before, after)
     current = trace.get_current_span()
 
     if current.is_recording():
@@ -146,6 +146,7 @@ def configure_from_env(service_name: str = "clewkit") -> bool:
         return False
 
     try:
+        # NOTE: needs the optional `otel` extra, so only OTLP export imports it.
         from opentelemetry.exporter.otlp.proto.http.trace_exporter import (  # type: ignore[import-not-found,unused-ignore]
             OTLPSpanExporter,
         )

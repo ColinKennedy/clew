@@ -24,15 +24,6 @@ LOGGED_IN = Fact.of("logged_in")
 REAL = {"project": "ORBIT", "shot": "sh0040"}
 
 
-@pytest.fixture
-def open_shot() -> Scenario:
-    return load_scenario(HOST_SCENARIOS / "open_shot.feature")
-
-
-def start_driver(scenario: Scenario, *facts: Fact) -> FakeDriver:
-    return FakeDriver(ObservedState(visible=scenario.start, facts=frozenset(facts)))
-
-
 class LazyDriver(FakeDriver):
     """Applies widget changes but never makes the listed facts true."""
 
@@ -45,22 +36,31 @@ class LazyDriver(FakeDriver):
         super().execute(Step(step.id, results_in=kept, changes=step.changes))
 
 
+@pytest.fixture
+def open_shot() -> Scenario:
+    return load_scenario(HOST_SCENARIOS / "open_shot.feature")
+
+
+def start_driver(scenario: Scenario, *facts: Fact) -> FakeDriver:
+    return FakeDriver(ObservedState(visible=scenario.start, facts=frozenset(facts)))
+
+
 # --------------------------------------------------------------------------- binding
 
 
 def test_bind_substitutes_everything(open_shot: Scenario) -> None:
     """Substitute bound values throughout the executable step."""
-    assert slots_of(open_shot.steps) == {"project", "shot"}
+    assert {"project", "shot"} == slots_of(open_shot.steps)
     bound = bind_scenario(open_shot, REAL)
     pick_project, pick_shot = bound.step("pick-project"), bound.step("pick-shot")
 
-    assert pick_project.results_in == {Fact.of("selected", project="ORBIT")}
-    assert pick_project.action == 'the user picks "ORBIT" in the project picker'
+    assert {Fact.of("selected", project="ORBIT")} == pick_project.results_in
+    assert 'the user picks "ORBIT" in the project picker' == pick_project.action
     assert pick_project.action_target == Target("project_picker", "item[ORBIT]")
-    assert pick_shot.requires == {Fact.of("selected", project="ORBIT")}
+    assert {Fact.of("selected", project="ORBIT")} == pick_shot.requires
     assert pick_shot.action_target == Target("shot_list", "row[sh0040]")
     # Wildcards and slot-free steps are left alone.
-    assert bound.step("check-status").requires == {Fact.of("selected", version="*")}
+    assert {Fact.of("selected", version="*")} == bound.step("check-status").requires
     assert not slots_of(bound.steps) and all(not s.slots for s in bound.steps)
     # The original stays a template.
     assert open_shot.step("pick-shot").action_target == Target("shot_list", "row[<shot>]")
@@ -80,7 +80,7 @@ def test_bind_from_examples_resolver_and_precedence(open_shot: Scenario) -> None
 
     # Explicit values win; the resolver is only asked for what's still unbound.
     bound = bind_scenario(open_shot, {"project": "APOLLO"}, resolver=resolver, example=0)
-    assert seen == [frozenset({"shot"})]
+    assert [frozenset({"shot"})] == seen
     assert bound.step("pick-project").action_target == Target("project_picker", "item[APOLLO]")
     assert bound.step("pick-shot").action_target == Target("shot_list", "row[sh0100]")
 
@@ -93,13 +93,13 @@ def test_unbound_slots_error_lists_them(open_shot: Scenario) -> None:
     with pytest.raises(UnboundSlots) as info:
         bind_scenario(open_shot)
 
-    assert info.value.slots == ("project", "shot")
+    assert ("project", "shot") == info.value.slots
     assert "<project>, <shot>" in str(info.value)
 
     with pytest.raises(UnboundSlots) as info:
         bind_scenario(open_shot, {"project": "ORBIT"}, resolver=lambda slots, scenario: {})
 
-    assert info.value.slots == ("shot",)
+    assert ("shot",) == info.value.slots
 
     with pytest.raises(UnboundSlots):
         bind_step(open_shot.step("pick-shot"), {"project": "ORBIT"})
@@ -109,7 +109,7 @@ def test_unbound_slots_error_lists_them(open_shot: Scenario) -> None:
     with pytest.raises(UnboundSlots):
         replay(open_shot, driver, {"shot": "sh0040"})
 
-    assert driver.executed == []  # nothing ran
+    assert [] == driver.executed  # nothing ran
 
 
 # --------------------------------------------------------------------------- replay
@@ -143,9 +143,9 @@ def test_requirement_missing_stops_by_default(open_shot: Scenario) -> None:
     assert not report.ok
     (first,) = report.outcomes
     assert first.status is StepStatus.REQUIREMENT_MISSING
-    assert first.missing == {LOGGED_IN}
-    assert report.not_run == ("pick-shot", "pick-version", "check-status")
-    assert driver.executed == []
+    assert {LOGGED_IN} == first.missing
+    assert ("pick-shot", "pick-version", "check-status") == report.not_run
+    assert [] == driver.executed
     text = str(report)
     assert "FAILED (0/4 steps ok)" in text
     assert "missing logged_in()" in text and "not run" in text
@@ -159,7 +159,7 @@ def test_result_not_reached(open_shot: Scenario) -> None:
 
     (first,) = report.outcomes
     assert first.status is StepStatus.RESULT_NOT_REACHED
-    assert first.missing == {Fact.of("selected", project="ORBIT")}
+    assert {Fact.of("selected", project="ORBIT")} == first.missing
     assert "not reached selected(project=ORBIT)" in str(report)
 
 
@@ -170,16 +170,16 @@ def test_continue_policy_reports_every_step(open_shot: Scenario) -> None:
     report = replay(open_shot, driver, REAL, on_problem="continue")
 
     assert report.on_problem is OnProblem.CONTINUE and report.not_run == ()
-    assert [o.status for o in report.outcomes] == [
+    assert [
         StepStatus.RESULT_NOT_REACHED,
         StepStatus.REQUIREMENT_MISSING,
         StepStatus.REQUIREMENT_MISSING,
         StepStatus.REQUIREMENT_MISSING,
-    ]
-    assert report.outcome("pick-shot").missing == {Fact.of("selected", project="ORBIT")}
+    ] == [o.status for o in report.outcomes]
+    assert {Fact.of("selected", project="ORBIT")} == report.outcome("pick-shot").missing
     # Steps whose requirements were missing were not executed.
-    assert [s.id for s in driver.executed] == ["pick-project"]
-    assert len(report.problems) == 4
+    assert ["pick-project"] == [s.id for s in driver.executed]
+    assert 4 == len(report.problems)
 
 
 def test_driver_error(open_shot: Scenario) -> None:
@@ -193,8 +193,8 @@ def test_driver_error(open_shot: Scenario) -> None:
 
     driver = Broken(ObservedState(visible=open_shot.start, facts=frozenset({LOGGED_IN})))
     report = replay(open_shot, driver, REAL)
-    assert [o.status for o in report.outcomes] == [StepStatus.OK, StepStatus.DRIVER_ERROR]
-    assert report.outcomes[1].error == "shot list not responding"
+    assert [StepStatus.OK, StepStatus.DRIVER_ERROR] == [o.status for o in report.outcomes]
+    assert "shot list not responding" == report.outcomes[1].error
     assert "shot list not responding" in str(report)
 
 
@@ -211,4 +211,4 @@ def test_missing_requirement_hook_seam(open_shot: Scenario) -> None:
 
     report = replay(open_shot, driver, REAL, on_missing=on_missing)
     assert report.ok, str(report)
-    assert calls == [("pick-project", frozenset({LOGGED_IN}))]
+    assert [("pick-project", frozenset({LOGGED_IN}))] == calls

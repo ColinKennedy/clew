@@ -228,7 +228,7 @@ def test_plan_binds_runtime_data(
             assert store.row(ref) is None
             wrong = store.row("unexpected-version")
             assert wrong is not None and wrong[1:] == (parent_id, 0, 0)
-            assert store.actions == [(first_op, wrong[0])]
+            assert [(first_op, wrong[0])] == store.actions
         else:
             created = store.row(ref)
             assert created is not None and created[1:] == (parent_id, int(mode == "existing"), 0)
@@ -248,17 +248,17 @@ def test_plan_binds_runtime_data(
                 events += session.advance()
 
             assert present(session.state).status is PlanStatus.DONE
-            assert store.row(ref) == (*created[:3], 1)
+            assert (*created[:3], 1) == store.row(ref)
 
             if mode == "version-pause":
                 assert store.row("version-added-during-pause") == newer
 
-            assert store.actions == [(first_op, created[0]), ("approve", created[0])]
-            assert len([event for event in events if event.kind is EventKind.RAN]) == 2
+            assert [(first_op, created[0]), ("approve", created[0])] == store.actions
+            assert 2 == len([event for event in events if event.kind is EventKind.RAN])
 
-        assert db.execute(
+        assert (0, 1) == db.execute(
             "SELECT inspected, approved FROM assets WHERE id = ?", (sibling_id,)
-        ).fetchone() == (0, 1)
+        ).fetchone()
         record_property("guided_steps_planned", len(proposal.plan.path))
         record_property("database_actions", len(store.actions))
         record_property("plans_completed", int(present(session.state).status is PlanStatus.DONE))
@@ -291,7 +291,7 @@ def test_gap_waits_for_a_generated_version_id() -> None:
             return replace(state, facts=facts)
 
         def fill(wanted: frozenset[Fact], _intent: str, _pins: object) -> GapFillResult:
-            assert wanted == {indexed}
+            assert {indexed} == wanted
             version = store.row(ref)
             attempts.append(version[0] if version else None)
 
@@ -308,7 +308,7 @@ def test_gap_waits_for_a_generated_version_id() -> None:
         proposed = session.propose(
             f"create a new version of asset {parent} then approve the new version"
         ).plan
-        assert proposed.path == ["version/create-version", "version/approve-version"]
+        assert ["version/create-version", "version/approve-version"] == proposed.path
         gap = PlannedStep(
             StepKind.GAP,
             StepRole.REQUIREMENT,
@@ -323,15 +323,15 @@ def test_gap_waits_for_a_generated_version_id() -> None:
         assert present(session.state).status is PlanStatus.DONE
         version = store.row(ref)
         assert version is not None
-        assert attempts == [None, version[0]]
-        assert store.actions == [("create_version", version[0]), ("approve", version[0])]
+        assert [None, version[0]] == attempts
+        assert [("create_version", version[0]), ("approve", version[0])] == store.actions
         assert [
-            (event.kind, event.step)
-            for event in events
-            if event.kind in {EventKind.GAP_DEFERRED, EventKind.GAP_FILLED, EventKind.RAN}
-        ] == [
             (EventKind.GAP_DEFERRED, 0),
             (EventKind.RAN, 1),
             (EventKind.GAP_FILLED, 0),
             (EventKind.RAN, 2),
+        ] == [
+            (event.kind, event.step)
+            for event in events
+            if event.kind in {EventKind.GAP_DEFERRED, EventKind.GAP_FILLED, EventKind.RAN}
         ]

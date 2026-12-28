@@ -44,6 +44,8 @@ from clew.writer import WriteError, render_feature, render_layout, scenario_file
 
 __all__ = ["Draft", "DraftStep", "Preview", "Record", "Recorder"]
 
+_WORDS = re.compile(r"[^\w]+")
+
 
 @dataclass(frozen=True)
 class Record:
@@ -84,35 +86,6 @@ class Record:
         }
 
 
-def _screen_changes(before: Screen, after: Screen) -> tuple[WidgetChange, ...]:
-    kind = WidgetChangeKind
-    changes = [WidgetChange(kind.SHOW, w) for w in sorted(after.visible - before.visible)]
-    changes += [WidgetChange(kind.HIDE, w) for w in sorted(before.visible - after.visible)]
-    both = before.visible & after.visible
-    changes += [
-        WidgetChange(kind.COLLAPSE, w) for w in sorted((after.collapsed - before.collapsed) & both)
-    ]
-    changes += [
-        WidgetChange(kind.EXPAND, w) for w in sorted((before.collapsed - after.collapsed) & both)
-    ]
-
-    return tuple(changes)
-
-
-def _field(target: str) -> str:
-    """``shot_list/filter[abc]`` -> ``shot_list/filter``."""
-    return target.split("[", 1)[0]
-
-
-def _same_state(a: ObservedState, b: ObservedState) -> bool:
-    return (a.visible, a.collapsed, a.facts, dict(a.selection)) == (
-        b.visible,
-        b.collapsed,
-        b.facts,
-        dict(b.selection),
-    )
-
-
 class Recorder:
     """A rolling window of the user's most recent actions (``max_records``)."""
 
@@ -134,7 +107,7 @@ class Recorder:
 
     def start(self, state: ObservedState | None = None) -> None:
         """Set the state that the next action starts from (default: ask ``observe``)."""
-        if state is None:
+        if not state:
             if self._observe is None:
                 raise ValueError("start() needs a state, or a Recorder built with observe=")
 
@@ -160,7 +133,7 @@ class Recorder:
         """
         Target.parse_address(target)  # a malformed address is the host's bug: fail loudly now
 
-        if after is None:
+        if not after:
             if self._observe is None:
                 raise ValueError("no state given and no observe= callback to ask for it")
 
@@ -343,7 +316,7 @@ class Draft:
         """Turn values into slots: ``{"shot": "sh0040"}`` makes ``<shot>`` plus an Examples row."""
 
         def sub(text: str | None) -> str | None:
-            if text is None:
+            if text is None:  # colint: ignore[API-006] - "" is not None
                 return None
 
             for slot, value in slots.items():
@@ -412,7 +385,7 @@ class Draft:
             )
             problems.extend(_text(d) for d in result.diagnostics)
 
-            if catalog is not None:
+            if catalog:
                 problems.extend(_text(d) for d in catalog.check(result.widget_refs))
 
             loaded = result.scenario
@@ -445,11 +418,37 @@ class Draft:
         raise KeyError(step_id)
 
 
+def _screen_changes(before: Screen, after: Screen) -> tuple[WidgetChange, ...]:
+    kind = WidgetChangeKind
+    changes = [WidgetChange(kind.SHOW, w) for w in sorted(after.visible - before.visible)]
+    changes += [WidgetChange(kind.HIDE, w) for w in sorted(before.visible - after.visible)]
+    both = before.visible & after.visible
+    changes += [
+        WidgetChange(kind.COLLAPSE, w) for w in sorted((after.collapsed - before.collapsed) & both)
+    ]
+    changes += [
+        WidgetChange(kind.EXPAND, w) for w in sorted((before.collapsed - after.collapsed) & both)
+    ]
+
+    return tuple(changes)
+
+
+def _field(target: str) -> str:
+    """``shot_list/filter[abc]`` -> ``shot_list/filter``."""
+    return target.split("[", 1)[0]
+
+
+def _same_state(a: ObservedState, b: ObservedState) -> bool:
+    return (a.visible, a.collapsed, a.facts, dict(a.selection)) == (
+        b.visible,
+        b.collapsed,
+        b.facts,
+        dict(b.selection),
+    )
+
+
 def _text(diagnostic: Diagnostic) -> str:
     return str(diagnostic)
-
-
-_WORDS = re.compile(r"[^\w]+")
 
 
 def _words(text: str) -> str:
@@ -460,7 +459,7 @@ def _default_action(target: Target, value: str | None) -> str:
     element, key = target.element_address
     place = _words(target.widget)
 
-    if value is not None:
+    if value is not None:  # colint: ignore[API-006] - "" is not None
         return f'the user enters "{value}" in the {place}'
 
     if key:
