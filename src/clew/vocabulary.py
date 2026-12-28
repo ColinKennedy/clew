@@ -189,7 +189,7 @@ def _fill(pattern: str, captures: Mapping[str, str]) -> str | None:
         value = captures.get(match.group(1))
         if value is None:
             missing = True
-            return ""  # noqa: API-004 - re.sub needs a replacement string
+            return ""  # colint: ignore[API-004] - re.sub needs a replacement string
         return f'"{value}"' if match.group(0).startswith('"') else value
 
     text = re.sub(r'"?\{(\w+)\}"?', put, pattern)

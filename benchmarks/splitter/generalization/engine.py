@@ -179,7 +179,7 @@ class Matcher:
             hit = self.questions.get(words(subject))
             if hit and hit[0] == last.name:
                 return hit[1]
-        return ""  # noqa: API-004 - "no question", as in Decision.question
+        return ""  # colint: ignore[API-004] - "no question", as in Decision.question
 
     def _single(
         self, text: str, data: DataService | SimpleNamespace, selection: Mapping[str, str]
