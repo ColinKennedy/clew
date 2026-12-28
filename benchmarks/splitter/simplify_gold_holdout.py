@@ -11,7 +11,8 @@ HOLDOUT_GOLD: dict[str, Simple] = {}
 def g(
     key: str, verb: str, obj: str = "", value: str = "", ids: tuple[str, ...] | list[str] = ()
 ) -> None:
-    assert key not in HOLDOUT_GOLD, key
+    if key in HOLDOUT_GOLD:
+        raise ValueError(f"Duplicate holdout gold label for {key!r}.")
     HOLDOUT_GOLD[key] = Simple(verb, obj, value, tuple(ids))
 
 

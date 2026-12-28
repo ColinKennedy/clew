@@ -107,7 +107,8 @@ class DemoHost:
         return (self._driver.state, len(self._driver.executed))
 
     def restore(self, token: Checkpoint) -> None:
-        assert isinstance(token, tuple)
+        if not isinstance(token, tuple):
+            raise TypeError(f"The checkpoint must be a tuple, not {type(token).__name__}.")
         self._driver.state, count = token
         del self._driver.executed[count:]
 

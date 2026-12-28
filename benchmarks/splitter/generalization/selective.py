@@ -93,7 +93,8 @@ class SelectivePlanner(Planner):
             return False
         grams = _trigrams(request)
         similar = False
-        assert self._phrases is not None
+        if self._phrases is None:
+            raise RuntimeError("The planner has no phrase index.")
         for ref, phrase, other in self._phrases._examples.get(_literals(tokens), ()):
             # An extra condition or negation must not disappear in the split.
             example = phrase.split()
@@ -170,7 +171,8 @@ class CautiousPlanner(ReorderedPlanner):
         if not any(s.step and s.step.action for s in plan.steps):
             return True
         tokens = _tokens(request.strip().rstrip(".?!"))
-        assert self._phrases is not None
+        if self._phrases is None:
+            raise RuntimeError("The planner has no phrase index.")
         matches = self._phrases._nearby(request, tokens, len(self.lib.steps), frozenset())
         return not matches or any(
             self._phrases._steps[m.ref].action or not self._phrases._steps[m.ref].look

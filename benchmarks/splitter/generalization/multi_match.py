@@ -101,7 +101,8 @@ def _validate(
     # A host can label an overview with a readable field even when the
     # user only asked to look at its panel. Keep that metadata on the step.
     index = planner._phrases
-    assert index is not None
+    if index is None:
+        raise RuntimeError("The planner has no phrase index.")
     overviews = {
         id(first) for first, second in pairwise(matches) if _same_view(index, first, second)
     }

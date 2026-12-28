@@ -43,7 +43,8 @@ def measure(folder: Path, index: int) -> None:
     tools.session.tracker.stepwise = True
     tools.session.start_plan(plan(*steps), auto_run=False)
     state = tools.session.state
-    assert state is not None
+    if state is None:
+        raise RuntimeError("The session has no plan state.")
     for i, step in enumerate(state.steps[:index]):
         state.steps[i] = replace(step, progress=step.progress.RAN)
     tools.session.checkpoint()
@@ -51,7 +52,8 @@ def measure(folder: Path, index: int) -> None:
     start = perf_counter()
     tools.session.advance()
     elapsed = perf_counter() - start
-    assert state.steps[index].done
+    if not state.steps[index].done:
+        raise RuntimeError(f"Step {index} did not finish.")
     rows = sum(c[0] for c in store.counts)
     size = sum(c[1] for c in store.counts)
     print(

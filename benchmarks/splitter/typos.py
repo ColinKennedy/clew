@@ -449,7 +449,8 @@ def pig_latin(word: str) -> str:
     """play -> ayplay, open -> openway, don't -> on'tday. Case pattern is kept."""
     low = word.lower()
     match = re.match(r"[^aeiou]*", low)
-    assert match is not None
+    if match is None:
+        raise ValueError("The typo text does not match the expected pattern.")
     cluster = match.group(0)
     if cluster == "":
         out = low + "way"

@@ -25,7 +25,10 @@ def main() -> None:
             result = {k: r[k] for k in ("group", "case", "request", "supported", "expected")}
             if r["group"] == "original":
                 row = controls[name]
-                assert row["request"] == r["request"]
+                if row["request"] != r["request"]:
+                    raise ValueError(
+                        f"The baseline request does not match the result's request for {name!r}."
+                    )
                 result["baseline"] = row["baseline"]
                 if r["supported"]:
                     changes[result["baseline"], r["decisions"][method]["stage"]] += 1

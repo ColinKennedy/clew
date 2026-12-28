@@ -45,9 +45,11 @@ class WordLabels(LocalLLM):
         blocks = []
         count = len(batch.questions)
         largest = max(len(q.candidates) for q in batch.questions)
-        assert largest < len(LABELS) and not batch.feedback
+        if not (largest < len(LABELS) and not batch.feedback):
+            raise ValueError("The batch has too many candidates to label, or has feedback.")
         for i, q in enumerate(batch.questions, 1):
-            assert len(q.phrases) == len(q.candidates)
+            if len(q.phrases) != len(q.candidates):
+                raise ValueError("A question has different numbers of phrases and candidates.")
             choices = [f"{LABELS[j]}: {text}" for j, text in enumerate(q.phrases, 1)]
             choices.append("none: No match")
             blocks.append(f"Question {i}. User needs: {q.intent!r}.\n" + "\n".join(choices))

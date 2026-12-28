@@ -394,7 +394,8 @@ def _cache_steps(case: Case, planner: Planner) -> list[CachedStep]:
             state = case.observations[position]
         intent = case.intents[min(position, len(case.intents) - 1)]
         plan = planner.plan([intent], state, trace=True, previous=previous)
-        assert plan.trace
+        if not plan.trace:
+            raise RuntimeError("The planner returned no trace although one was requested.")
         expansion = plan.trace["expansions"][0]
         cache.append(
             {"expected": ref, "candidates": cast(list[Candidate], expansion["candidates"])}

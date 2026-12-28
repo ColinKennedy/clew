@@ -131,7 +131,8 @@ class Matcher:
         self.features = features
         if features is None:  # colint: ignore[API-006] - empty is not None
             return
-        assert sources is not None
+        if sources is None:  # colint: ignore[API-006] - narrows the type
+            raise ValueError("Features were requested without the sources to build them from.")
         authored, approved = sources
         self.evidence = infer(authored, INFERABLE) if COMBINE in features else []
         self.phrases = unique(

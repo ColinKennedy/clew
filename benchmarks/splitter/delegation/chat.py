@@ -56,7 +56,8 @@ def trial(app: QApplication, index: Path, kind: str) -> ChatRow:
     shell, _, runtime = latency._make(app, case, agent, None)
     try:
         runtime.enable_clew(agent, SCENARIOS, index, kind)
-        assert not runtime.ui.selection
+        if runtime.ui.selection:
+            raise RuntimeError("Something was already selected before the trial started.")
         session = runtime.hybrid.session
         calls: list[str] = []
         choices: list[tuple[str, str]] = []
@@ -87,19 +88,29 @@ def trial(app: QApplication, index: Path, kind: str) -> ChatRow:
         reason, end = done[0]
         selected = dict(runtime.ui.selection)
         state = cast("TrackerState", session.state)
-        assert reason == "end_turn" and state.status is PlanStatus.DONE
-        assert choices == [("shot", "pick a shot")] and not calls
-        assert len(plans) == 1 and len(actions) == 3
-        assert state.path == [
+        if not (reason == "end_turn" and state.status is PlanStatus.DONE):
+            raise RuntimeError(
+                f"The agent did not finish the plan: reason {reason!r}, status {state.status}."
+            )
+        if not (choices == [("shot", "pick a shot")] and not calls):
+            raise RuntimeError(
+                f"Expected only the shot choice, got choices {choices!r} and calls {calls!r}."
+            )
+        if not (len(plans) == 1 and len(actions) == 3):
+            raise RuntimeError(
+                f"Expected 1 plan and 3 actions, got {len(plans)} and {len(actions)}."
+            )
+        if state.path != ([
             "open_shot/pick-project",
             "open_shot/pick-shot",
             "review_version/open-latest",
-        ]
-        assert runtime.ui.data.shot(selected["shot"]).project_id == selected["project"]
-        assert (
-            cast("Version", runtime.ui.data.latest_shot_version(selected["shot"])).id
-            == selected["version"]
-        )
+        ]):
+            raise RuntimeError(f"The plan took an unexpected path: {state.path!r}.")
+        if runtime.ui.data.shot(selected["shot"]).project_id != selected["project"]:
+            raise RuntimeError("The selected shot does not belong to the selected project.")
+        latest = cast("Version", runtime.ui.data.latest_shot_version(selected["shot"]))
+        if latest.id != selected["version"]:
+            raise RuntimeError("The selected version is not the shot's latest one.")
         return dict(
             driver=kind,
             selection=selected,

@@ -79,10 +79,12 @@ def compare(pairs: list[Record]) -> Iterator[Comparison]:
     )
     for f, pair in zip(fixtures, pairs, strict=True):
         original = pair["batched"]
-        assert original["matching"] == "batched"
-        assert (f.group, f.suite, f.case.name, f.case.request) == tuple(
+        if original["matching"] != "batched":
+            raise ValueError(f"Expected a batched result, got {original['matching']!r}.")
+        if (f.group, f.suite, f.case.name, f.case.request) != (tuple(
             original[k] for k in ("group", "suite", "case", "request")
-        )
+        )):
+            raise ValueError(f"The saved result does not belong to fixture {f.case.name!r}.")
         if not original["batch_called"]:
             continue
         judge.sizes.clear()
@@ -154,7 +156,8 @@ def main() -> None:
         for actual, original in zip(
             display_rows(args.massive, judge=judge), read(args.display), strict=True
         ):
-            assert actual["case"] == original["case"]
+            if actual["case"] != original["case"]:
+                raise ValueError(f"Display rows are out of order at case {actual['case']!r}.")
             changes += actual != original
         print("Display choices", Counter(judge.sizes), "changed results", changes)
         if args.coverage:

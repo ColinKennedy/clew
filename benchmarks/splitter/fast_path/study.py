@@ -118,7 +118,8 @@ def replay(
         if name in ("open-latest", "select-latest-version") and plan[3]:
             step = replace(step, results_in=frozenset({Fact.of("selected", version=plan[3])}))
         if name == "write-note":
-            assert step.action_target is not None
+            if step.action_target is None:
+                raise ValueError("The write-note step has no action target.")
             step = replace(
                 step, action_target=replace(step.action_target, element=f"input[{body}]")
             )
@@ -231,7 +232,8 @@ def attempt(
             )
             ms = (perf_counter() - start) * 1000
             decisions[method if mode == "both" else mode] = dict(plans=plans, stage=stage, ms=ms)
-        assert before == snapshot(runtime.ui, driver)
+        if before != snapshot(runtime.ui, driver):
+            raise RuntimeError("Planning changed the UI before any action ran.")
         for decision in decisions.values():
             for plan in decision["plans"]:
                 if plan[1:] in results:
@@ -239,7 +241,8 @@ def attempt(
                 if results:
                     close()
                     shell, host, runtime, driver, _ = fresh()
-                    assert snapshot(runtime.ui, driver) == before
+                    if snapshot(runtime.ui, driver) != before:
+                        raise RuntimeError("The fresh app does not match the starting UI.")
                     if compare:
                         notes_before = accuracy.note_snapshot(runtime.ui)
                 executed: list[str] = []

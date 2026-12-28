@@ -188,7 +188,8 @@ class BridgeServer:
         return False
 
     def _tick_loop(self) -> None:
-        assert self._tick_interval is not None
+        if self._tick_interval is None:
+            raise RuntimeError("The tick loop needs a tick interval.")
         tick: Callable[[float], None] = getattr(self._player, "tick")  # noqa: B009
         last = time.monotonic()
         while not self._stop.wait(self._tick_interval):

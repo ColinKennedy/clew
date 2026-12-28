@@ -179,7 +179,8 @@ def _replay(
         if orig.id not in docs:
             docs[orig.id] = parse(orig)
         doc = docs[orig.id]
-        assert doc is not None
+        if doc is None:
+            raise RuntimeError("No document for the case.")
         level = level_of(v)
         out = None
         for attempt in range(200):

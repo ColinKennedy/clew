@@ -81,7 +81,8 @@ def score(
 
     data = DataService()
     refs = {key[1]: "/".join(key) for key in lib.steps}
-    assert len(refs) == len(lib.steps)
+    if len(refs) != len(lib.steps):
+        raise ValueError("Step IDs are not unique across the study library.")
     for c in cases:
         paths: dict[str, list[str]] = {}
         for name, model in models.items():
