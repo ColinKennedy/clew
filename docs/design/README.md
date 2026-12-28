@@ -296,3 +296,4 @@ controls, a completed job and a repeat request.
 | Widget catalogs duplicated source definitions. | [Check targets in Python and QML](target-schemes.md) using stable aliases. Computed QML names cannot be checked statically. |
 | Target names came from stylesheet colors. | [Name targets by role](target-role-names.md): `action` and `explanation`. Old sidecar keys are rejected with the new name. |
 | Public API lists disagreed. | [Audit actual callers](api-surface.md), correct the public list and group view methods under `session.views`. Further plugin changes remain proposals. |
+| A pull request could change a public function's signature unnoticed. | [Check signatures against the base branch](signature-checks.md). Breaking changes need a new minor version. |
