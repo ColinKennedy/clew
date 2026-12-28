@@ -37,10 +37,15 @@ RECORDS = {
 class NativeQtDriver:
     def __init__(self, window: QMainWindow) -> None:
         self.projects = QComboBox()
+        self.projects.setToolTip("Choose a project")
         self.shots = QListWidget()
+        self.shots.setToolTip("Choose a shot")
         self.detail = QLabel()
+        self.detail.setToolTip("The selected shot")
         self.versions = QListWidget()
+        self.versions.setToolTip("Choose a version")
         self.status = QLabel()
+        self.status.setToolTip("The review status of the selected version")
         self.docks: dict[str, QDockWidget] = {}
         area = Qt.DockWidgetArea
         controls: dict[str, tuple[QWidget, Qt.DockWidgetArea]] = {
@@ -51,6 +56,7 @@ class NativeQtDriver:
             "version_preview": (self.status, area.TopDockWidgetArea),
         }
         for name, (control, side) in controls.items():
+            # NOTE: `execute` sets the tooltip from the tip of the step being replayed.
             dock = QDockWidget(name, window)
             dock.setWidget(control)
             window.addDockWidget(side, dock)
@@ -95,7 +101,7 @@ class NativeQtDriver:
         if target := step.look_target:
             dock = self.docks[target.widget]
             dock.raise_()
-            dock.setToolTip(step.explanation_tip or step.action_tip or "")
+            dock.setToolTip(step.explanation_tip or step.action_tip or target.widget)
 
     def observe(self) -> ObservedState:
         facts = {Fact.of("logged_in")}
