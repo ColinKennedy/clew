@@ -1,0 +1,31 @@
+name: API compatibility
+
+on:
+  pull_request:
+    # "edited" reruns the check when the destination branch changes.
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  signatures:
+    name: API signatures
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.12.5"
+      - name: Require a new minor version for breaking signatures
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        # HEAD is GitHub's proposed merge of the pull request into its destination.
+        # clewkit is before 1.0, so a minor version may carry a breaking change.
+        run: >-
+          uv run --locked tach-signatures git
+          --base "$BASE_SHA" --head HEAD
+          --mode enforce --bump minor
