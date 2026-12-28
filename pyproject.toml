@@ -108,5 +108,5 @@ dev = [
     "tree-sitter>=0.25",
     "tree-sitter-qmljs>=0.3.1",
     "types-pyyaml>=6.0.12.20261217",
-    "wanna-split~=0.1.1",
+    "wanna-split~=0.1.2",
 ]
