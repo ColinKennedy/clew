@@ -18,7 +18,6 @@ if TYPE_CHECKING:
     from clew.model import Fact, ObservedState, Pin
     from clew.plugins import GapFillResult
     from clew.tracking import TrackerState
-
 from tempfile import TemporaryDirectory
 from time import perf_counter
 
@@ -55,10 +54,10 @@ def trial(app: QApplication, index: Path, kind: str) -> ChatRow:
     case = Case("delegated shot", REQUEST, (), (), start("empty"))
     agent = [sys.executable, "-m", f"{package_name()}.acp.fake_agent"]
     shell, _, runtime = latency._make(app, case, agent, None)
-
     try:
         runtime.enable_clew(agent, SCENARIOS, index, kind)
-        assert not runtime.ui.selection
+        if runtime.ui.selection:
+            raise RuntimeError("Something was already selected before the trial started.")
         session = runtime.hybrid.session
         calls: list[str] = []
         choices: list[tuple[str, str]] = []
@@ -70,12 +69,10 @@ def trial(app: QApplication, index: Path, kind: str) -> ChatRow:
 
         def block(*args: object, **kwargs: object) -> Never:
             calls.append("unexpected model call")
-
             raise AssertionError(calls[-1])
 
         def select(slot: str, intent: str, state: ObservedState) -> dict[str, str] | None:
             choices.append((slot, intent))
-
             return choose(slot, intent, state)
 
         runtime.reasoner.itemize = runtime.reasoner.judge = runtime.reasoner.ask = block
@@ -86,27 +83,34 @@ def trial(app: QApplication, index: Path, kind: str) -> ChatRow:
         runtime.chat.turnFinished.connect(lambda reason: done.append((reason, perf_counter())))
         t = perf_counter()
         runtime.chat.send(REQUEST)
-
         if not latency._pump(app, lambda: bool(done), 30):
             raise TimeoutError(kind)
-
         reason, end = done[0]
         selected = dict(runtime.ui.selection)
         state = cast("TrackerState", session.state)
-        assert reason == "end_turn" and state.status is PlanStatus.DONE
-        assert choices == [("shot", "pick a shot")] and not calls
-        assert len(plans) == 1 and len(actions) == 3
-        assert state.path == [
+        if not (reason == "end_turn" and state.status is PlanStatus.DONE):
+            raise RuntimeError(
+                f"The agent did not finish the plan: reason {reason!r}, status {state.status}."
+            )
+        if not (choices == [("shot", "pick a shot")] and not calls):
+            raise RuntimeError(
+                f"Expected only the shot choice, got choices {choices!r} and calls {calls!r}."
+            )
+        if not (len(plans) == 1 and len(actions) == 3):
+            raise RuntimeError(
+                f"Expected 1 plan and 3 actions, got {len(plans)} and {len(actions)}."
+            )
+        if state.path != ([
             "open_shot/pick-project",
             "open_shot/pick-shot",
             "review_version/open-latest",
-        ]
-        assert runtime.ui.data.shot(selected["shot"]).project_id == selected["project"]
-        assert (
-            cast("Version", runtime.ui.data.latest_shot_version(selected["shot"])).id
-            == selected["version"]
-        )
-
+        ]):
+            raise RuntimeError(f"The plan took an unexpected path: {state.path!r}.")
+        if runtime.ui.data.shot(selected["shot"]).project_id != selected["project"]:
+            raise RuntimeError("The selected shot does not belong to the selected project.")
+        latest = cast("Version", runtime.ui.data.latest_shot_version(selected["shot"]))
+        if latest.id != selected["version"]:
+            raise RuntimeError("The selected version is not the shot's latest one.")
         return dict(
             driver=kind,
             selection=selected,
@@ -126,25 +130,20 @@ def main() -> None:
     parser.add_argument("output", type=Path)
     parser.add_argument("--repeats", type=int, default=11)
     args = parser.parse_args()
-
     if args.repeats < 2:
         parser.error("Use at least two repeats.")
-
     os.environ.pop("CLEW_LLM_URL", None)
     latency.configure_qt()
     app = latency.QApplication([])
     app.setQuitOnLastWindowClosed(False)
     results = []
-
     with TemporaryDirectory() as tmp, args.output.open("w", encoding="utf-8") as out:
         index = SearchIndex.build(load_library(SCENARIOS)).save(Path(tmp) / "index")
-
         for i in range(args.repeats):
             for kind in ("direct", "mcp") if i % 2 == 0 else ("mcp", "direct"):
                 row = trial(app, index, kind)
                 results.append(row)
                 print(json.dumps(row), file=out, flush=True)
-
     for kind in ("direct", "mcp"):
         print(kind, stats([r["wall_ms"] for r in results if r["driver"] == kind]))
 

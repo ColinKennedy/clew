@@ -27,7 +27,10 @@ def main() -> None:
 
             if r["group"] == "original":
                 row = controls[name]
-                assert row["request"] == r["request"]
+                if row["request"] != r["request"]:
+                    raise ValueError(
+                        f"The baseline request does not match the result's request for {name!r}."
+                    )
                 result["baseline"] = row["baseline"]
 
                 if r["supported"]:

@@ -29,28 +29,20 @@ from clew.telemetry import annotate, span, traced
 
 def samples() -> Iterator[tuple[str, Case, str, bool]]:
     tests = Path(__file__).resolve().parents[3] / "tests"
-
     with span("clew.bench.conversation_samples", clew_path=str(tests)):
         from test_conversation_handoff import BY_ID, PAIRS, SEQUENCES, UNCERTAIN
 
     for row in PAIRS:
         case = BY_ID[row["case"]]
-
         yield "plain", case, case.request, True
-
         for group in ("casual", "rambling"):
             yield group, case, row[group], True
-
         yield "withdrawn", case, case.request + ". Actually, never mind.", False
-
     for key, group, text in UNCERTAIN:
         yield group, BY_ID[key], text, False
-
     for row in SEQUENCES:
         case = BY_ID[row["case"]]
-
         yield "sequence", case, row["clear"], True
-
         yield "uncertain sequence", case, row["uncertain"], False
 
 
@@ -73,41 +65,38 @@ def trial(
     result = tools.propose_plan(text)
     elapsed = perf_counter_ns() - start
     plan = result["plan"]
-
     if any(event["kind"] == "auto_started" for event in records(result["events"])):
-        assert actionable and record(plan)["status"] == PlanStatus.DONE, text
+        if not (actionable and record(plan)["status"] == PlanStatus.DONE):
+            raise RuntimeError(
+                f"An auto-started plan did not finish an actionable request: {text!r}"
+            )
         case.check_result(driver)
-
         return "local", elapsed, None
-
-    assert not driver.actions and before == driver.observe(), text
-
+    if not (not driver.actions and before == driver.observe()):
+        raise RuntimeError(f"The app changed before approval: {text!r}")
     if result["outcome"] == "cancelled":
-        assert group == "withdrawn" and plan is None, text
-
+        if not (group == "withdrawn" and plan is None):
+            raise RuntimeError(f"Only a withdrawn request may be cancelled, with no plan: {text!r}")
         return "cancelled", elapsed, None
-
     plan = record(plan)
-    assert plan["coverage"] == "none" and plan["request"] == text, text
-
-    if packet := plan["matching"]["handoff"]:
-        assert packet["request"] == text and packet["reason"], text
-
+    if not (plan["coverage"] == "none" and plan["request"] == text):
+        raise RuntimeError(f"Expected an uncovered plan for the request: {text!r}")
+    packet = plan["matching"]["handoff"]
+    if packet and not (packet["request"] == text and packet["reason"]):
+        raise RuntimeError(f"The handoff lacks the request or a reason: {text!r}")
     if group == "rambling":
         # The test supplies the interpretation. No AI time or accuracy is inferred.
         start = perf_counter_ns()
         tools.discard_plan()
         retry = tools.propose_plan(case.request)
         total = elapsed + perf_counter_ns() - start
-
         if any(event["kind"] == "auto_started" for event in records(retry["events"])):
-            assert record(retry["plan"])["status"] == PlanStatus.DONE
+            if record(retry["plan"])["status"] != PlanStatus.DONE:
+                raise RuntimeError("The retried plan auto-started but did not finish.")
             case.check_result(driver)
-
             return "host", elapsed, total
-
-        assert not driver.actions
-
+        if driver.actions:
+            raise RuntimeError("The app ran actions although the retry did not auto-start.")
     return "host", elapsed, None
 
 
@@ -119,21 +108,18 @@ def measure(repeat: int) -> None:
     counts: dict[str, Counter[str]] = defaultdict(Counter)
     times: dict[str, list[float]] = defaultdict(list)
     retries: dict[str, list[float]] = defaultdict(list)
-
     for _ in range(repeat):
         for number, row in enumerate(rows):
             group = row[0]
             outcome, wall, retry = trial(*row)
             decision = outcome, retry is not None
-            assert previous.setdefault(number, decision) == decision, row[2]
+            if previous.setdefault(number, decision) != decision:
+                raise RuntimeError(f"Repeating the trial gave a different outcome: {row[2]!r}")
             counts[group][outcome] += 1
             times[group].append(wall / 1e6)
-
             if retry is not None:
                 retries[group].append(retry / 1e6)
-
     print("group\trequests\tlocal\thost\tcancelled\tmedian_ms\trecovered\twith_retry_ms")
-
     for group, values in times.items():
         per_run = [counts[group][k] // repeat for k in ("local", "host", "cancelled")]
         retry_times = retries[group]
@@ -152,10 +138,8 @@ if __name__ == "__main__":
     args = argparse.ArgumentParser(description=__doc__)
     args.add_argument("--repeat", type=int, default=5)
     n = args.parse_args().repeat
-
     if n < 1:
         args.error("--repeat must be positive")
-
     print("Testing", clew.__file__, flush=True)
     sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests"))
     measure(n)

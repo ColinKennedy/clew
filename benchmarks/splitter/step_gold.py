@@ -57,12 +57,10 @@ INPROG = ("update_task/start-task",)
 
 def label(table: dict[str, StepGold], key: str, accept: tuple[str, ...], note: str = "") -> None:
     new = StepGold(tuple(accept), note)
-
     if key in table:
-        assert table[key].accept == new.accept, f"conflicting labels for {key!r}"
-
+        if table[key].accept != new.accept:
+            raise ValueError(f"Conflicting labels for {key!r}.")
         return
-
     table[key] = new
 
 
@@ -97,19 +95,15 @@ def build_near(prefix: str, table: dict[str, StepGold], rows: Sequence[NearRow])
     """rows: (tier, parts[, sep[, pre[, post]]]). Text = pre + intents joined by sep + post;
     the expected split is the intents as typed. Labels are registered in `table`."""
     built = []
-
     for row in rows:
         tier, parts = row[0], row[1]
         sep = row[2] if len(row) > 2 else " and then "
         pre = row[3] if len(row) > 3 else ""
         post = row[4] if len(row) > 4 else ""
         intents = [p[0] for p in parts]
-
         for intent, steps, note in parts:
             label(table, intent, steps, note)
-
         built.append((tier, pre + sep.join(intents) + post, intents))
-
     return build(prefix, built)
 
 

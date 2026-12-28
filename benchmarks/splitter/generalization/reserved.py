@@ -28,7 +28,6 @@ def normalized(text: str) -> str:
 def phrases() -> list[str]:
     cache = json.loads(CACHE.read_text(encoding="utf-8"))["rows"]
     known = {normalized(f.case.request) for f in reference_cases()}
-
     for name in (
         "dev",
         "near-miss",
@@ -38,32 +37,28 @@ def phrases() -> list[str]:
         "near-miss-holdout",
     ):
         known.update(normalized(c.text) for c in load_set(name))
-
     known.update(normalized(k) for k in cache)
     result: list[str] = []
-
     for row in cache.values():
         for text in row["intents"] or []:
             key = normalized(text)
-
             if key not in known:
                 known.add(key)
                 result.append(text)
-
     return result
 
 
 def cases() -> Iterator[EvalCase]:
     labels = (HERE / "reserved.tsv").read_text(encoding="utf-8").splitlines()
-
     for i, (text, line) in enumerate(zip(phrases(), labels, strict=True), 1):
         number, answer, original = line.split("\t", 2)
-        assert int(number) == i and text == original
+        if not (int(number) == i and text == original):
+            raise ValueError(f"reserved.tsv does not match the phrase list at line {i}.")
         allowed = tuple(
             tuple(group.split("|")) if group != "stop" else () for group in answer.split()
         )
-        assert allowed
-
+        if not allowed:
+            raise ValueError(f"reserved.tsv line {i} has no allowed answers.")
         yield EvalCase(f"rewrite-{i:03}", text, (), allowed)
 
 

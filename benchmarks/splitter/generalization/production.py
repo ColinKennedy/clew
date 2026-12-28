@@ -97,7 +97,8 @@ def execute(plan: Plan, driver: Driver, library: Library) -> TrackerState:
 def _approve(session: Session) -> TrackerState:
     session.approve()
     state = session.state
-    assert state is not None
+    if state is None:
+        raise RuntimeError("Approving the plan left the session without any state.")
     return state
 
 
@@ -192,13 +193,19 @@ def trial(
         # representations must leave the host untouched.
         cancelled = getattr(plan, "cancelled", False)
         if cancelled or plan.gaps or (session is not None and not case.expected):
-            assert not executed
+            if executed:
+                raise RuntimeError(
+                    f"Actions ran although the request was not approved: {executed!r}"
+                )
             if cancelled:
-                assert not plan.steps and not plan.bindings
-            elif session is None:
-                assert plan.path == ["GAP"]
-            assert before == snapshot(ui, driver) and notes == accuracy.note_snapshot(ui)
-            assert tasks == {t.id: str(t.status) for t in ui.data.tasks()}
+                if not (not plan.steps and not plan.bindings):
+                    raise RuntimeError("A cancelled plan still has steps or bindings.")
+            elif session is None and plan.path != ["GAP"]:
+                raise RuntimeError(f"An unplanned request should be a gap, got {plan.path!r}.")
+            if not (before == snapshot(ui, driver) and notes == accuracy.note_snapshot(ui)):
+                raise RuntimeError("The UI or its notes changed although nothing ran.")
+            if tasks != {t.id: str(t.status) for t in ui.data.tasks()}:
+                raise RuntimeError("Task statuses changed although nothing ran.")
             grade = (
                 "deferred"
                 if case.expected
@@ -231,7 +238,8 @@ def trial(
         # user skip. Only an observed result can satisfy a benchmark step.
         verified = getattr(StepProgress, "VERIFIED", StepProgress.SKIPPED)
         skipped = [s.planned.ref for s in state.steps if s.progress is verified]
-        assert all(s.step_id is not None and s.step is not None for s in plan.steps)
+        if not all(s.step_id is not None and s.step is not None for s in plan.steps):
+            raise ValueError("A planned step has no step ID or step.")
         names = cast(tuple[str, ...], tuple(s.step_id for s in plan.steps))
         version = next(
             (

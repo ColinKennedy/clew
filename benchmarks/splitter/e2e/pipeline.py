@@ -60,7 +60,6 @@ class EvalCase:
 def _gold_case(case: Case, gold: Mapping[str, StepGold]) -> EvalCase | None:
     if case.expected is None or any(i not in gold for i in case.expected):
         return None
-
     return EvalCase(
         case.id, case.text, tuple(case.expected), tuple(gold[i].accept for i in case.expected)
     )
@@ -77,10 +76,8 @@ def _carry(
     """
     by_id = {c.id: c for c in originals}
     out = []
-
     for v in variants:
         orig = by_id.get(v.id.split("~")[0])
-
         if (
             orig is None
             or v.expected is None
@@ -88,19 +85,15 @@ def _carry(
             or len(v.expected) != len(orig.expected)
         ):
             continue
-
         if any(i not in gold for i in orig.expected):
             continue
-
         ok = all(_overlap(a, b) >= 0.5 for a, b in zip(v.expected, orig.expected, strict=False))
-
         if ok:
             out.append(
                 EvalCase(
                     v.id, v.text, tuple(v.expected), tuple(gold[i].accept for i in orig.expected)
                 )
             )
-
     return out
 
 
@@ -110,26 +103,21 @@ def load_set(name: str) -> list[EvalCase]:
         from ..step_gold import GOLD
 
         return [e for c in CASES if (e := _gold_case(c, GOLD))]
-
     if name == "near-miss":
         from ..step_gold import GOLD, NEAR_MISS
 
         return [e for c in NEAR_MISS if (e := _gold_case(c, GOLD))]
-
     if name == "paraphrase":
         from ..step_gold_paraphrase import PARA_GOLD, PARAPHRASE
 
         return [e for c in PARAPHRASE if (e := _gold_case(c, PARA_GOLD))]
-
     if name == "typo-dev":
         from ..step_gold import GOLD
         from ..typos import make_variants
 
         return _carry(CASES, make_variants(CASES, seed=1, per_case=10), GOLD)
-
     if name in HOLDOUT_SET_NAMES:
         return _load_holdout(name)
-
     raise ValueError(f"unknown set {name!r}; choose from {SET_NAMES + HOLDOUT_SET_NAMES}")
 
 
@@ -138,20 +126,16 @@ def _load_holdout(name: str) -> list[EvalCase]:  # only used by `report.py --hol
         from ..step_gold_paraphrase_holdout import PARA_HOLDOUT, PARA_HOLDOUT_GOLD
 
         return [e for c in PARA_HOLDOUT if (e := _gold_case(c, PARA_HOLDOUT_GOLD))]
-
     from ..cases_holdout import HOLDOUT
     from ..step_gold import GOLD
     from ..step_gold_holdout import GOLD as HGOLD
     from ..step_gold_holdout import NEAR_MISS_HOLDOUT
 
     gold = {**GOLD, **HGOLD}
-
     if name == "holdout":
         return [e for c in HOLDOUT if (e := _gold_case(c, gold))]
-
     if name == "near-miss-holdout":
         return [e for c in NEAR_MISS_HOLDOUT if (e := _gold_case(c, gold))]
-
     from ..typos import make_variants
 
     return _carry(HOLDOUT, make_variants(HOLDOUT, seed=2, per_case=10), gold)
@@ -196,33 +180,28 @@ def _splitter(name: str) -> Callable[[str], list[str] | None]:
 def _speller(name: str) -> Callable[[str], _Correction] | None:
     if name == "none":
         return None
-
     if name not in SPELLERS:
         raise ValueError(f"unknown spelling fixer {name!r}; choose from {sorted(SPELLERS)}")
-
     module = SPELLERS[name]
-    assert module is not None
-
+    if module is None:
+        raise ValueError(f"Spelling fixer {name!r} has no module.")
     return cast("Callable[[str], _Correction]", importlib.import_module(module).fix)
 
 
 def available_spellers() -> list[str]:
     """Spelling options that import and run here (the fixer may be missing a dependency)."""
     out = ["none"]
-
     for name in SPELLERS:
         if name == "none":
             continue
-
         try:
             fix = _speller(name)
-            assert fix is not None
+            if fix is None:
+                raise ValueError(f"Spelling fixer {name!r} could not be loaded.")
             fix("open shot sh0040")
         except Exception:
             continue
-
         out.append(name)
-
     return out
 
 
@@ -231,7 +210,6 @@ class Pipeline:
         self.splitter_name, self.spelling_name, self.matcher = splitter, spelling, matcher
         self._split, self._fix = _splitter(splitter), _speller(spelling)
         self._recorded_ms: dict[str, float] = {}
-
         if splitter == "gemma_baseline":
             from ..splitters import gemma_baseline
 
@@ -248,7 +226,6 @@ class Pipeline:
             self._recorded_ms[text] if self._recorded_ms else (time.perf_counter() - t0) * 1000
         )
         outs, spell_ms, match_ms = [], 0.0, 0.0
-
         for part in parts or []:
             t1 = time.perf_counter()
             fixed = self._fix(part).text if self._fix else part
@@ -258,7 +235,6 @@ class Pipeline:
             # retrieval features are cached across runs; charge their recorded compute time
             match_ms += (time.perf_counter() - t2) * 1000 + pick.ms
             outs.append(IntentOut(part, fixed, pick.step, pick.why, getattr(pick, "ask", False)))
-
         return Out(
             outs, parts is None, split_ms + spell_ms + match_ms, split_ms, spell_ms, match_ms
         )
@@ -269,7 +245,6 @@ class Pipeline:
 
 def _overlap(gold: str, out: str) -> float:
     g, o = set(harness.words(gold)), set(harness.words(out))
-
     return len(g & o) / len(g) if g else 0.0
 
 
@@ -277,23 +252,19 @@ def align(gold: tuple[str, ...], outs: list[IntentOut]) -> tuple[list[int | None
     """(split-intent index per gold intent or None, split intents matched by no gold intent)."""
     if len(outs) == len(gold):  # same count: by position (a splitter may paraphrase, like Gemma)
         return list(range(len(gold))), []
-
     used: set[int] = set()
     matched: list[int | None] = []
-
     for g in gold:
         scores = [
             (_overlap(g, o.text), -abs(len(harness.words(o.text)) - len(harness.words(g))), -i)
             for i, o in enumerate(outs)
         ]
         best = max(range(len(outs)), key=lambda i: scores[i], default=None)
-
         if best is not None and scores[best][0] >= 0.5:
             matched.append(best)
             used.add(best)
         else:
             matched.append(None)
-
     return matched, [i for i in range(len(outs)) if i not in used]
 
 
@@ -315,13 +286,11 @@ class CaseScore:
 def score_case(case: EvalCase, out: Out) -> CaseScore:
     matched, unmatched = align(case.intents, out.intents)
     outcomes, answers = [], []
-
     for k, m in enumerate(matched):
         ans = out.intents[m].step if m is not None else None
         asked = m is not None and out.intents[m].ask and ans is not None
         answers.append(ans)
         accept = case.accept[k]
-
         if asked:  # a suggestion to confirm: neither a run nor a silent refusal
             outcomes.append(
                 ("ask_right" if ans in accept else "ask_wrong") if accept else "ask_unsupported"
@@ -332,13 +301,11 @@ def score_case(case: EvalCase, out: Out) -> CaseScore:
             )
         else:
             outcomes.append("refuse_ok" if ans is None else "wrongly_ran")
-
     extras = [
         out.intents[i]
         for i in unmatched
         if out.intents[i].step is not None and not out.intents[i].ask
     ]
-
     return CaseScore(case, out, outcomes, answers, extras)
 
 
@@ -357,15 +324,12 @@ OUTCOMES = (
 def run_set(pipe: Pipeline, cases: list[EvalCase]) -> list[CaseScore] | None:
     """Score every case; None when the splitter has no recorded answer for this set."""
     scores = []
-
     for case in cases:
         try:
             out = pipe.run(case.text)
         except KeyError:
             return None
-
         scores.append(score_case(case, out))
-
     return scores
 
 
@@ -375,7 +339,6 @@ def summarize(scores: list[CaseScore]) -> dict[str, int | float]:
     count = {k: sum(o == k for s in scores for o in s.outcomes) for k in OUTCOMES}
     extras = sum(len(s.extras) for s in scores)
     ms = sorted(s.out.ms for s in scores)
-
     return {
         "cases": len(scores),
         "n_step": n_step,

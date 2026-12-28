@@ -175,7 +175,8 @@ def _specific(
         return None
 
     target = candidates[0]
-    assert target.step is not None
+    if target.step is None:
+        raise RuntimeError("The matched candidate has no step.")
     literals = tuple(w for w in _literals(_tokens(clause)) if tokenize(w))
     # Never supply slots or identifiers from a different example.
     # A single step can act on the selected or the latest version. The

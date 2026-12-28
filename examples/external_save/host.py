@@ -156,7 +156,8 @@ class Workflow:
         state = self.session.state
 
         if state and self.can_skip_wait():
-            assert state.current is not None
+            if state.current is None:
+                raise RuntimeError("A wait can be skipped only while a step is current.")
             self.session.jump_to(state.current + 1)
             self.readiness = None
 

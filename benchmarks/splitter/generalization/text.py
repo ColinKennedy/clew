@@ -71,7 +71,6 @@ def measure(rows: Sequence[MeasurementRow], reference: str = "previous") -> Meas
             lost=delta["lost"],
             sign_test=delta["sign_test"],
         )
-
     return dict(supported=len(supported), unsupported=len(rows) - len(supported), methods=result)
 
 
@@ -82,17 +81,14 @@ def score(
 
     data = DataService()
     refs = {key[1]: "/".join(key) for key in lib.steps}
-    assert len(refs) == len(lib.steps)
-
+    if len(refs) != len(lib.steps):
+        raise ValueError("Step IDs are not unique across the study library.")
     for c in cases:
         paths: dict[str, list[str]] = {}
-
         for name, model in models.items():
             decision = model.match(c.text, data, SELECTION)
             paths[name] = [refs[goal.name] for goal in decision.goals]
-
         grades = {m: text_grade(path, c.accept) for m, path in paths.items()}
-
         yield dict(
             case=c.id,
             request=c.text,
@@ -128,20 +124,17 @@ def run(output: Path, include_reserved: bool) -> None:
         questions=len(models["all"].questions),
     )
     save(output / "inferences.jsonl", [asdict(e) for e in models["all"].evidence])
-
     for name in (*SETS, *(("rewrites",) if include_reserved else ())):
         cases = reserved.cases() if name == "rewrites" else load_set(name)
         rows = list(score(cases, lib, models))
         save(output / (name + ".jsonl"), rows)
         details[name] = s = measure(rows)
         print(name, s["supported"], s["methods"]["previous"], s["methods"]["all"])
-
         if name == "paraphrase-holdout":
             for size in (1, 2, 3):
                 details[f"clauses-{size}"] = measure(
                     [r for r in rows if len(r["accepted"]) == size]
                 )
-
         if name == "rewrites":
             # Further separate exact matches to the new dictionary from generalization.
             known = {reserved.normalized(p) for p in models["all"].phrases}
@@ -153,7 +146,6 @@ def run(output: Path, include_reserved: bool) -> None:
             details["no_exact_entry"] = measure(
                 [r for r in rows if reserved.normalized(r["request"]) not in known]
             )
-
     (output / "text.json").write_text(json.dumps(details, indent=2) + "\n", encoding="utf-8")
 
 

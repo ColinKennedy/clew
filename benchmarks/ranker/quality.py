@@ -63,7 +63,8 @@ def main() -> None:
 
     terms = list(dict.fromkeys(t for _, _, intents, *_ in tasks for t in intents))
     vectors = index.embed_queries(terms)
-    assert vectors is not None
+    if vectors is None:
+        raise RuntimeError("The search index returned no vectors for the task intents.")
     queries = [vectors[[terms.index(t) for t in task[2]]] for task in tasks]
     async_facts = TrackingConfig().async_facts
     rows: list[Result] = []

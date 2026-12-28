@@ -90,7 +90,8 @@ def run() -> Iterator[WithheldRow]:
                     continue
 
                 reduced = without(library, phrase)
-                assert not index.verify(reduced)
+                if index.verify(reduced):
+                    raise ValueError(f"The library without {phrase!r} failed index verification.")
                 p = make_planner(reduced, index, data)
                 found = p.plan_request(text, initial)
                 correct = label(found) == label(known)
