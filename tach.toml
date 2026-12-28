@@ -12,7 +12,8 @@
 # Only top-level names belong here (privata checks them). Methods and enum members that hosts call
 # are marked with an inline `# noqa: DC..` comment at their definition instead.
 
-source_roots = ["src"]
+# Privata checks helper modules in tests/ and counts imports from test files.
+source_roots = ["src", "tests"]
 
 # Route observed external results to plans sharing a host surface.
 [[interfaces]]

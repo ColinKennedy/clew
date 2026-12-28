@@ -44,7 +44,7 @@ class Outcome(TypedDict, total=False):
     choice: str
 
 
-class Screen(TypedDict):
+class _Screen(TypedDict):
     name: str
     visible: list[str]
     selection: dict[str, str]
@@ -93,7 +93,7 @@ REQUESTS = read_cases("requests.tsv")  # colint: ignore[STY-004]
 EXAMPLES = read_cases("examples.tsv")  # colint: ignore[STY-004]
 
 
-def outcomes(name: str) -> dict[str, Outcome]:
+def _outcomes(name: str) -> dict[str, Outcome]:
     lines = (FIXTURES / name).read_text(encoding="utf-8").splitlines()
     items: list[Outcome] = [json.loads(line) for line in lines]
     result = {row["name"]: row for row in items}
@@ -103,7 +103,7 @@ def outcomes(name: str) -> dict[str, Outcome]:
 
 
 # Stays here because it needs ExpectedStep and Outcome at import.
-OUTCOMES = outcomes("outcomes.jsonl")  # colint: ignore[STY-004]
+OUTCOMES = _outcomes("outcomes.jsonl")  # colint: ignore[STY-004]
 
 # Stays here because it needs OUTCOMES and REQUESTS at import.
 SUCCESSES = [r for r in REQUESTS if r["outcome"] in OUTCOMES]  # colint: ignore[STY-004]
@@ -127,17 +127,17 @@ SUPPORTED = [  # colint: ignore[STY-004]
 ]
 
 
-def screens(name: str) -> dict[str, Screen]:
+def _screens(name: str) -> dict[str, _Screen]:
     lines = (FIXTURES / name).read_text(encoding="utf-8").splitlines()
-    items: list[Screen] = [json.loads(line) for line in lines]
+    items: list[_Screen] = [json.loads(line) for line in lines]
     result = {row["name"]: row for row in items}
     assert len(result) == len(items), f"Duplicate key in {name}"
 
     return result
 
 
-# Stays here because it needs Screen and screens at import.
-SCREENS = screens("screens.jsonl")  # colint: ignore[STY-004]
+# Stays here because it needs _Screen and _screens at import.
+SCREENS = _screens("screens.jsonl")  # colint: ignore[STY-004]
 
 
 def modifiers(request: str) -> tuple[str, str, str, str]:

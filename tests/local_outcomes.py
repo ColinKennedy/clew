@@ -62,7 +62,7 @@ CASES: list[MeasuredCase] = [  # colint: ignore[STY-004]
 REWRITES = [c for c in CASES if c["case"].startswith("rewrite-")]  # colint: ignore[STY-004]
 
 
-class Extra(TypedDict, total=False):
+class _Extra(TypedDict, total=False):
     selection: dict[str, str]
     executed: list[str]
     reply: str | list[str] | int | bool
@@ -70,8 +70,8 @@ class Extra(TypedDict, total=False):
 
 # The original experiment had no workflow result for these three rewrites.
 # Use the same selection and returned data as the fully spelled requests.
-# Stays here because it needs Extra at import.
-_EXTRA: dict[str, Extra] = {  # colint: ignore[STY-004]
+# Stays here because it needs _Extra at import.
+_EXTRA: dict[str, _Extra] = {  # colint: ignore[STY-004]
     "rewrite-079": {"selection": OUTCOMES["pick-shot-4"]["selection"], "executed": ["pick-shot"]},
     "rewrite-094": {"selection": OUTCOMES["pick-shot-4"]["selection"], "executed": ["pick-shot"]},
     "rewrite-108": {
