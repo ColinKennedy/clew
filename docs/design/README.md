@@ -1,5 +1,7 @@
 # Clew design
 
+[Python spacing](python-spacing.md) explains the CI check and how to fix missing blank lines.
+
 [Generated records](runtime-data.md) covers SQLite identity checks across creation, pauses and approval.
 
 [Should I use ACP, MCP or Python?](protocol-review.md#planning-capabilities-by-interface)

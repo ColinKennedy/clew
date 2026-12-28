@@ -85,6 +85,7 @@ test = ["pytest>=9.2.0"]
 dev = [
     { include-group = "test" },
     "lapsed>=3.4.0",
+    "make-space>=0.1.0",
     "matplotlib>=3.11.2",
     "mypy>=2.5.0",
     "opentelemetry-sdk>=1.30",
