@@ -596,7 +596,7 @@ class PlanTools:
                     notify(after)
             except Exception as error:
                 # The action already happened. A listener failure must not invite a retry.
-                _log.warning("Plan status listener failed (%s)", type(error).__name__)
+                _log.warning('Plan status listener failed ("%s")', type(error).__name__)
 
     def _response(
         self, name: str, raw: dict[str, object], before: dict[str, object] | None,
@@ -908,7 +908,7 @@ class PlanTools:
         except ToolFailure as error:
             issues = error.issues
             _log.warning(
-                "continue_at_step rejected step %s (%s)",
+                'continue_at_step rejected step "%s" ("%s")',
                 step if type(step) is int else "<invalid>",
                 issues[0].get("code", "tool_failure") if issues else "tool_failure",
             )
