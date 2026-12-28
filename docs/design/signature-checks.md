@@ -8,9 +8,10 @@ and deadcode check which names are public, not their signatures.
 
 ## Decision
 
-The Lint workflow runs [tach-signatures](https://pypi.org/project/tach-signatures/) on pull
-requests. It compares the public callables in `tach.toml` with the base branch and fails on a
-breaking change unless the version in `pyproject.toml` has at least a new minor number
+The API compatibility workflow runs
+[tach-signatures](https://pypi.org/project/tach-signatures/) on pull requests, set up as that
+project does for itself. It compares the public callables in `tach.toml` between the pull
+request's destination commit and GitHub's proposed merge, and fails on a breaking change unless the version in `pyproject.toml` has at least a new minor number
 (clewkit is before 1.0). After bumping the version, run `uv lock` too.
 
 To run it on committed and uncommitted work:
