@@ -14,6 +14,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The signature check compares a pull request with its base, the first parent.
+          fetch-depth: 2
       - uses: astral-sh/setup-uv@v5
       - name: Check Python spacing (make-space)
         run: |
@@ -40,3 +43,9 @@ jobs:
         run: uv run --locked privata
       - name: Unused code (deadcode)
         run: uv run --locked deadcode src --tach-config tach.toml
+      - name: Breaking signature changes (tach-signatures)
+        if: github.event_name == 'pull_request'
+        # Before 1.0, a minor version bump is enough to allow a breaking change.
+        run: >-
+          uv run --locked tach-signatures git
+          --base 'HEAD^1' --head HEAD --mode enforce --bump minor
