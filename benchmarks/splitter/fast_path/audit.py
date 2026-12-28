@@ -17,23 +17,30 @@ def main() -> None:
         if row["group"] == "original"
     }
     changes: Counter[tuple[str, str]] = Counter()
+
     with Path(sys.argv[2]).open("w", encoding="utf-8") as stream:
         for line in Path(sys.argv[1]).read_text(encoding="utf-8").splitlines():
             r = json.loads(line)
             name = r["case"]
             method = "edits" if "edits" in r["decisions"] else "fallback"
             result = {k: r[k] for k in ("group", "case", "request", "supported", "expected")}
+
             if r["group"] == "original":
                 row = controls[name]
                 assert row["request"] == r["request"]
                 result["baseline"] = row["baseline"]
+
                 if r["supported"]:
                     changes[result["baseline"], r["decisions"][method]["stage"]] += 1
+
             for key, d in r["decisions"].items():
                 if not d["plans"]:
                     result[key] = d["stage"]
+
                     continue
+
                 run = d["runs"][0]
+
                 if not r["supported"]:
                     result[key] = "unsafe"
                 elif run["issues"] or not run["done"]:
@@ -44,12 +51,15 @@ def main() -> None:
                     result[key] = "path"
                 else:
                     result[key] = "exact"
+
                 if key == method:
                     result["actions"] = run["actual"]
                     result["skips"] = run["skipped"]
                     result["issues"] = run["issues"]
                     result["note"] = d["plans"][0][2]
+
             print(json.dumps(result, ensure_ascii=False), file=stream)
+
     print(changes)
 
 

@@ -28,6 +28,7 @@ ROOT = Path(__file__).resolve().parents[1]  # the clewkit checkout
 def free_port() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
+
         return int(s.getsockname()[1])
 
 
@@ -47,15 +48,20 @@ def main() -> int:
     args.output.mkdir(parents=True, exist_ok=True)
     models = sorted(args.models_dir.glob("*.gguf"))
     devices = [("cpu", args.cpu_server, ["-ngl", "0", "-t", str(args.threads)])]
+
     if args.cuda_server:
         devices.append(("gpu", args.cuda_server, ["-ngl", "99"]))
+
     for model in models:
         if args.only and not any(o in model.name for o in args.only):
             continue
+
         for device, server, flags in devices:
             out = args.output / f"{model.stem}.{device}.json"
+
             if out.exists():
                 continue
+
             port = free_port()
             log = (args.output / f"{model.stem}.{device}.log").open("w")
             proc = subprocess.Popen(
@@ -75,16 +81,21 @@ def main() -> int:
                 stderr=subprocess.STDOUT,
                 cwd=server.parent,
             )
+
             try:
                 deadline = time.time() + 240
+
                 while time.time() < deadline:
                     try:
                         urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=2)
+
                         break
                     except Exception as error:
                         if proc.poll() is not None:
                             raise RuntimeError(f"server exited early; see {log.name}") from error
+
                         time.sleep(1)
+
                 env = {
                     **os.environ,
                     "CLEW_LLM_URL": f"http://127.0.0.1:{port}",
@@ -132,11 +143,14 @@ def main() -> int:
                 )
             finally:
                 proc.terminate()
+
                 try:
                     proc.wait(15)
                 except subprocess.TimeoutExpired:
                     proc.kill()
+
                 log.close()
+
     return 0
 
 

@@ -28,4 +28,5 @@ else:
 
 def split(text: str) -> list[str] | None:
     row = _ROWS[text]
+
     return None if row["failed"] else list(row["intents"])

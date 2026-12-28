@@ -24,8 +24,10 @@ from test_short_plan_auto_run import OPEN
 
 def legacy_store(path: Path) -> SQLitePlanStore:
     store = SQLitePlanStore(path)
+
     with store.connection() as db:
         db.execute("PRAGMA user_version=1")
+
     return SQLitePlanStore(path)
 
 
@@ -50,6 +52,7 @@ def test_migration_preserves_old_source_and_reduces_identical_payload(tmp_path: 
     assert current.load(CHAT) == saved
     assert payload_size(current) < payload_size(old)
     assert fresh(current).show_plan() == fresh(old).show_plan()
+
     with old.connection() as db:
         for (payload,) in db.execute("SELECT payload FROM events"):
             assert json.loads(zlib.decompress(payload))["operation"]
@@ -76,9 +79,11 @@ def test_reject_truncated_and_trailing_data(tmp_path: Path, extra: bool) -> None
     """Reject incomplete records and unexpected bytes after a record."""
     store = SQLitePlanStore(tmp_path / "plans.db")
     store.save(CHAT, "{}", None)
+
     with store.connection() as db:
         payload, = db.execute("SELECT payload FROM plans").fetchone()
         db.execute("UPDATE plans SET payload=?", (payload + b"oops" if extra else payload[:-1],))
+
     with pytest.raises(DamagedRecord):
         store.load(CHAT)
 
@@ -88,6 +93,7 @@ def test_read_original_version_two_row(tmp_path: Path) -> None:
     store = SQLitePlanStore(tmp_path / "plans.db")
     store.save(CHAT, "{}", None)
     payload = bytes.fromhex("787dbb814e18aba64e815e0b009ca71952")
+
     with store.connection() as db:
         db.execute("UPDATE plans SET payload=?", (payload,))
 

@@ -53,6 +53,7 @@ def test_host_approved_duplicate_names_never_auto_select() -> None:
             return PhraseResolution(
                 match.values, display_choices={"song": ("Ab3", "Ab4", "Ab3")},
             )
+
         return PhraseResolution(match.values)
 
     driver = FakeDriver(SCREEN)

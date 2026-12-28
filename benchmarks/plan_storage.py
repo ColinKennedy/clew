@@ -49,6 +49,7 @@ def measure(folder: Path, count: int, distinct: bool, mode: str="sqlite") -> dic
             action_tip="Choose the requested shot.",
             explanation_tip="Review the shot.",
         )
+
         return PlannedStep(StepKind.GUIDED, StepRole.MATCH, f"Open {code}", (index,), "demo", step)
 
     steps = tuple(pick(i) for i in range(count))
@@ -57,11 +58,15 @@ def measure(folder: Path, count: int, distinct: bool, mode: str="sqlite") -> dic
     start = perf_counter()
     session.start_plan(plan, auto_run=True)
     assert session.state is not None
+
     while session.state.status == "active":
         session.advance()
+
     elapsed = perf_counter() - start
+
     if store is None:
         return {"steps": count, "mode": mode, "run_ms": round(elapsed * 1000, 1)}
+
     saved = store.load(key)
     assert saved is not None
     start = perf_counter()
@@ -70,6 +75,7 @@ def measure(folder: Path, count: int, distinct: bool, mode: str="sqlite") -> dic
     reopened = perf_counter() - start
     reloaded = store.load(key)
     assert reloaded is not None and reloaded.token == saved.token
+
     if mode == "host":
         return {
             "steps": count,
@@ -78,13 +84,16 @@ def measure(folder: Path, count: int, distinct: bool, mode: str="sqlite") -> dic
             "json": len(saved.document.encode()),
             "reopen_ms": round(reopened * 1000, 1),
         }
+
     with closing(sqlite3.connect(path)) as db:
         size = sum(
             db.execute(f"SELECT coalesce(sum(length(payload)),0) FROM {t}").fetchone()[0]
             for t in TABLES
         )
+
     events = saved.read()["events"]
     assert isinstance(events, list)
+
     return {
         "steps": count,
         "distinct": distinct,
@@ -106,18 +115,23 @@ def revisions(folder: Path) -> None:
     for store in (None, Backend(), SQLitePlanStore(folder / "versions.db")):
         tools = fresh(store, key=CHAT if store else None, steps=(OPEN, CONFIRM))
         tools.propose_plan("open project then confirm project")
+
         for revision in range(1, 101):
             start = perf_counter()
             result = tools.revise_plan([])
             elapsed = (perf_counter() - start) * 1000
             assert record(result["plan"])["revision"] == revision
+
             if revision in (1, 10, 100):
                 saved = store.load(CHAT) if store else None
+
                 for _ in range(10):
                     assert tools.show_plan()["plan"] == result["plan"]
+
                 if store:
                     loaded = store.load(CHAT)
                     assert loaded is not None and saved is not None and loaded.token == saved.token
+
                 print(
                     json.dumps(
                         {
@@ -137,8 +151,10 @@ def revisions(folder: Path) -> None:
 if __name__ == "__main__":
     with TemporaryDirectory() as directory:
         revisions(Path(directory))
+
         for count in (1, 5, 20, 50, 100):
             for mode in ("memory", "host"):
                 print(json.dumps(measure(Path(directory), count, True, mode)), flush=True)
+
             for distinct in (False, True):
                 print(json.dumps(measure(Path(directory), count, distinct)), flush=True)

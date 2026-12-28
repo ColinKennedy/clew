@@ -30,11 +30,13 @@ class NGram(Matcher):
             (p["w_keyword"] + p["w_meaning"]) or 1.0
         )
         order = [i for i in np.argsort(-strength, kind="stable") if accepted[i]]
+
         return [(core.steps[i], float(strength[i])) for i in order]
 
     def pick(self, intent: str) -> Pick:
         out = run_gates(self.core, intent, self._cands(intent), self.p, verb=True, obj=True)
         out.ms = self.core.feat(intent).ms
+
         return out
 
 

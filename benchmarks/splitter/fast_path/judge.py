@@ -24,6 +24,7 @@ async def main() -> None:
     votes = json.loads(output.read_text()) if output.exists() else {}
     lib = study_library()
     steps = {name: step for (_, name), step in lib.steps.items()}
+
     if all(
         signature(row, d) in votes
         for row in rows
@@ -31,7 +32,9 @@ async def main() -> None:
         if close_pair(d)
     ):
         report(rows, votes)
+
         return
+
     parts: list[str] = []
 
     def update(event: dict[str, str]) -> None:
@@ -45,12 +48,15 @@ async def main() -> None:
         allow_tool=lambda _: False,
         model="gpt-6.2-sol",
     )
+
     try:
         for row in rows:
             for d in row["decisions"].values():
                 key = signature(row, d)
+
                 if not close_pair(d) or key in votes:
                     continue
+
                 candidates = [[steps[n] for n in p[1]] for p in d["plans"]]
                 start = perf_counter()
                 parts.clear()
@@ -62,12 +68,16 @@ async def main() -> None:
                     "Return a JSON array of indices. "
                     + json.dumps({"intent": row["request"], "candidates": options})
                 )
+
                 async with asyncio.timeout(90):
                     if not client.started:
                         await client.start()
+
                     await client.prompt(prompt)
+
                 order = json.loads("".join(parts).strip().removeprefix("```json").strip("` \r\n"))
                 duration = (perf_counter() - start) * 1000
+
                 if (
                     not isinstance(order, list)
                     or not order
@@ -75,11 +85,13 @@ async def main() -> None:
                     or not 0 <= order[0] < len(options)
                 ):
                     raise ValueError("No valid choice")
+
                 votes[key] = [order[0], duration]
                 print(row["case"], votes[key], flush=True)
                 output.write_text(json.dumps(votes, indent=2))
     finally:
         await client.close()
+
     report(rows, votes)
 
 

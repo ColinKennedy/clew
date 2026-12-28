@@ -46,11 +46,13 @@ class WordLabels(LocalLLM):
         count = len(batch.questions)
         largest = max(len(q.candidates) for q in batch.questions)
         assert largest < len(LABELS) and not batch.feedback
+
         for i, q in enumerate(batch.questions, 1):
             assert len(q.phrases) == len(q.candidates)
             choices = [f"{LABELS[j]}: {text}" for j, text in enumerate(q.phrases, 1)]
             choices.append("none: No match")
             blocks.append(f"Question {i}. User needs: {q.intent!r}.\n" + "\n".join(choices))
+
         user = "\n\n".join(blocks) + (
             "\n\nReturn the matching option labels as a JSON array in order."
         )
@@ -67,31 +69,41 @@ class WordLabels(LocalLLM):
             "maxItems": count,
         }
         answers = self._ask("judge", system, user, schema, str, once=True)
+
         if not answers or any(a not in LABELS for a in answers):
             return []
+
         return [LABELS.index(a) - 1 for a in answers]
 
 
 def check(judge: BatchJudge, size: int) -> Counter[str]:
     results: Counter[str] = Counter()
+
     for i in range(0, len(CHECKS), size):
         subset = CHECKS[i : i + size]
         questions = []
+
         for intent, options, _ in subset:
             candidates = tuple(
                 (Step(str(j), action=s, action_target=Target("files")),)
                 for j, s in enumerate(options)
             )
             questions.append(JudgeQuestion(intent, candidates, tuple(options)))
+
         batch = JudgeBatch(" then ".join(q.intent for q in questions), tuple(questions))
         answers = judge.judge_batch(batch)
+
         if len(answers) != len(subset):
             results["invalid"] += len(subset)
+
             continue
+
         for answer, (_, _, expected) in zip(answers, subset, strict=True):
             results["correct" if answer == expected else "incorrect"] += 1
+
             if answer == expected == -1:
                 results["correct refusals"] += 1
+
     return results
 
 
@@ -104,15 +116,20 @@ def main() -> None:
     args = parser.parse_args()
     backend = OpenAICompatBackend(base_url=args.url, model=args.model)
     alternate = WordLabels(backend)
+
     for judge in (LocalLLM(backend), alternate):
         for size in (1, 3):
             print(type(judge).__name__, "questions per call", size, check(judge, size), flush=True)
+
         print("Backend failures", judge.stats)
+
     if args.massive:
         for cutoff in args.cutoffs:
             calls = len(alternate.latency_ms["judge"])
+
             with patch.object(phrases, "_MIN_SIMILARITY", cutoff):
                 counts = Counter(r["grade"] for r in rows(args.massive, judge=alternate))
+
             print("Cutoff", cutoff, counts, "calls", len(alternate.latency_ms["judge"]) - calls)
             print("Backend failures", alternate.stats, flush=True)
 

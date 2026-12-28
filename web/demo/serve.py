@@ -55,6 +55,7 @@ def demo_scenarios() -> list[Scenario]:
         action_target=Target.parse("notes"),
     )
     start = frozenset({"file_list", "file_detail", "notes"})
+
     return [
         Scenario("Open a file", (pick, open_, note), start=start),
         Scenario("Review a version", (pick, open_, approve), start=start),
@@ -119,6 +120,7 @@ def main() -> None:
     bridge = BridgeServer(Player(DemoHost()), port=args.port, static_dir=WEB, tick_interval=0.2)
     bridge.start()
     print(f"Open {bridge.url}/demo/index.html?token={bridge.token}", flush=True)
+
     try:
         threading.Event().wait()
     except KeyboardInterrupt:

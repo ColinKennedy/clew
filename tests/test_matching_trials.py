@@ -69,9 +69,11 @@ def test_refusals_and_scope_changes_never_produce_a_partial_plan(
 ) -> None:
     """Block partial plans when scope changes or a clause is refused."""
     planner = planners(SplitRecorder())
+
     for case in REFUSALS:
         plan = planner.plan_request(case["request"], initial(case))
         assert_refusal(plan, case["request"])
+
     for case in SUPPORTED:
         for text in modifiers(case["request"]):
             assert planner.plan_request(text, initial(case)).path == ["GAP"], text
@@ -156,10 +158,13 @@ def test_replay_every_measured_plan_and_target(
     """Reproduce each measured route and its exact UI targets."""
     root = BENCHMARKS / "splitter" / "generalization"
     cases = dict(REPLAY)
+
     for line in (root / "reserved.tsv").read_text(encoding="utf-8").splitlines():
         number, _, text = line.split("\t", 2)
         cases[f"rewrite-{int(number):03}"] = {"request": text, "screen": "screen-35"}
+
     assert len(cases) == 433 + 201
+
     with (root / "matching-audit.tsv").open(encoding="utf-8", newline="") as stream:
         for row in csv.DictReader(stream, delimiter="\t", quoting=csv.QUOTE_NONE):
             key = row["case"]
@@ -167,6 +172,7 @@ def test_replay_every_measured_plan_and_target(
             expected = json.loads(row["combined_plan"])
             text = case["request"]
             calls = 0
+
             if key in REPLIES:
                 intents, choice = REPLIES[key]
                 model = Recorded(text, intents, choice)
@@ -175,11 +181,13 @@ def test_replay_every_measured_plan_and_target(
                 calls += int(choice is not None and model.choice is None)
             else:
                 plan = local.plan_request(text, initial(case))
+
             if text in WITHDRAWALS:
                 # The historical run recorded a gap. Withdrawal now has
                 # no work at all. Keep every other field under comparison.
                 assert expected["path"] == ["GAP"] and plan.cancelled
                 expected["path"] = []
+
             actual = dict(
                 path=plan.path,
                 bindings=plan.bindings,
@@ -192,4 +200,5 @@ def test_replay_every_measured_plan_and_target(
                 ],
             )
             assert actual == expected, (key, text)
+
     assert not cases

@@ -68,10 +68,13 @@ class Splitter:
 
     def itemize(self, request: str) -> list[str]:
         calls.append((*self.who, request))
+
         if self.who[0] == "broken":
             raise ValueError("not JSON")
+
         if self.who[0] == "offline":
             raise ConnectionError("no network")
+
         return ["open the notes panel"] if self.who[0] == "eager" else [request]
 
 
@@ -87,6 +90,7 @@ def host() -> ThresholdHost:
 class Reasoner(Splitter):
     def judge(self, intent: str, candidates: Sequence[Sequence[Step]]) -> list[int]:
         calls.append((*self.who, intent))
+
         return [1, 0]
 
 
@@ -120,6 +124,7 @@ def project(tmp_path: Path) -> ProjectWriter:
         }
         path = tmp_path / "thresholds.yaml"
         path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+
         return path
 
     return write
@@ -169,8 +174,10 @@ def test_replies_are_asked_once_then_replayed(
     assert incomplete[0]["tuning"]["unanswered"] == incomplete[0]["holdout"]["unanswered"] == 1
     assert all(case["actual"] == [] for case in incomplete[0]["cases"])
     assert "**Incomplete**" in (out / "thresholds.md").read_text(encoding="utf-8")
+
     with pytest.raises(MissingReplies, match="too low"):
         run_thresholds(ThresholdTest.load(path), out, live=True, max_calls=3)
+
     report = run_thresholds(ThresholdTest.load(path), out, live=True)
     assert len(calls) == 4
     outcomes = {row["model"]: row["holdout"] for row in report.rows}
@@ -179,6 +186,7 @@ def test_replies_are_asked_once_then_replayed(
     replayed = run_thresholds(ThresholdTest.load(path), out)
     assert replayed.rows == report.rows and len(calls) == 4
     changed = project(**fields, prompts={"base": "Be brief"})
+
     with pytest.raises(MissingReplies):
         run_thresholds(ThresholdTest.load(changed), out)
 
@@ -198,6 +206,7 @@ def test_host_supplies_the_state_its_app_reports(
         self: Planner, request: str, state: ObservedState, **options: Unpack[PlanOptions]
     ) -> Plan:
         seen.append(state.visible)
+
         return plan_request(self, request, state, **options)
 
     monkeypatch.setattr(Planner, "plan_request", record)
@@ -229,8 +238,10 @@ def test_bad_answers_are_saved_but_outages_are_not(project: ProjectWriter, tmp_p
     assert report.rows[0]["tuning"]["error"] == 1 and report.problems
     saved = (tmp_path / "replies.jsonl").read_text(encoding="utf-8")
     offline = ThresholdTest.load(project(**fields, models=["offline"]))
+
     with pytest.raises(ConnectionError):
         run_thresholds(offline, tmp_path / "out", live=True)
+
     assert (tmp_path / "replies.jsonl").read_text(encoding="utf-8") == saved
 
 
@@ -280,6 +291,7 @@ def test_bad_files_fail_before_any_work(
     """Validate threshold files before starting evaluation."""
     with pytest.raises(ValueError):
         run_thresholds(ThresholdTest.load(project(**changes)), tmp_path / "out")
+
     assert not (tmp_path / "out").exists()
 
 
@@ -290,6 +302,7 @@ def test_rejected_request_is_graded_by_evaluate(project: ProjectWriter, tmp_path
     planner = Planner(library, SearchIndex.build(library))
     case = load_cases(path.parent / "cases.feature")[1]
     assert case.reject and case.expected == ()
+
     for route, passed in ((("GAP", "GAP"), True), (("GAP", "notes/open-notes"), False)):
         [row] = evaluate(
             [case], planner, min_route_score=1, agent=lambda *_, route=route: AgentRun(route)
@@ -313,13 +326,16 @@ def test_route_grading_checks_extra_actions_and_gaps(
         self: Planner, request: str, state: ObservedState, **options: Unpack[PlanOptions]
     ) -> Plan:
         plan = plan_request(self, request, state, **options)
+
         if request != "open the notes panel":
             return plan
+
         extra_step = (
             plan.steps[0]
             if extra == "action"
             else PlannedStep(StepKind.GAP, StepRole.REQUIREMENT, request, (0,))
         )
+
         return replace(plan, steps=(*plan.steps, extra_step))
 
     monkeypatch.setattr(Planner, "plan_request", add_extra)

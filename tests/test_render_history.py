@@ -35,6 +35,7 @@ class RenderHost(FakeDriver):
     def execute(self, step: Step) -> None:
         super().execute(step)
         selection = dict(self.state.selection)
+
         if step.id == "open":
             selection = {"shot": "sh0030"}
         elif step.id == "version":
@@ -45,11 +46,13 @@ class RenderHost(FakeDriver):
             self.jobs.append("queued")
         elif step.id == "other":
             selection = {"shot": "sh0090"}
+
         self.state = replace(self.state, selection=selection)
 
     def capture_view(self) -> str:
         handle = str(len(self.executed))
         self.views[handle] = self.state
+
         return handle
 
     def restore_view(self, handle: str) -> None:

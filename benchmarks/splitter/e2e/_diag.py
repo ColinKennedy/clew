@@ -7,9 +7,11 @@ from benchmarks.splitter.e2e.matchers.flex import Flex
 core = get_core()
 m = Flex(core)
 pipe = pipeline.Pipeline("rules_fuzzy", m, "fixer")
+
 for name in sys.argv[1:]:
     for c in pipeline.load_set(name):
         sc = pipeline.score_case(c, pipe.run(c.text))
+
         for k, o in enumerate(sc.outcomes):
             if o not in ("step_ok", "refuse_ok"):
                 i = sc.out.intents[k]

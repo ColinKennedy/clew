@@ -143,16 +143,22 @@ class _Dry:
         if not self.dry:
             with span("clew.driver.execute", clew_step_id=step.id):
                 self.host.driver.execute(step)
+
             return
+
         self.pending = step
 
     def observe(self) -> ObservedState:
         with span("clew.driver.observe"):
             real = self.host.driver.observe()
+
         step = self.pending
+
         if step is None:
             return real
+
         screen = Screen(real.visible, real.collapsed).apply(step.changes)
+
         return ObservedState(
             screen.visible,
             screen.collapsed,
@@ -208,7 +214,9 @@ class Player:
     def _changed(self) -> None:
         if self._notifying:
             return
+
         self._notifying = True
+
         try:
             for listener in list(self._listeners):
                 listener()
@@ -225,6 +233,7 @@ class Player:
         """Run one schema command and return the new state. Never raises on bad input."""
         op = cmd.get("op")
         self._message = None
+
         try:
             match op:
                 case "list":
@@ -250,14 +259,18 @@ class Player:
                     self._message = f"unknown op: {op!r}"
         except (KeyError, ValueError, TypeError, DriverError) as error:
             self._message = f"{op}: {error}"
+
         self._changed()
+
         return self.state()
 
     def load(self, name: str) -> None:
         if name not in self._scenarios:
             self.refresh()
+
         if name not in self._scenarios:
             raise ValueError(f"unknown scenario {name!r}")
+
         self._discard_animation()
         scenario = self._scenarios[name]
         values = resolve_bindings(scenario, self.host.bindings(scenario))
@@ -286,6 +299,7 @@ class Player:
 
     def start(self) -> None:
         scenario = self._require_scenario()
+
         if self._status is Status.DONE and self._name is not None:
             if 0 in self._checkpoints:
                 # Restart: put the host back exactly as it was before step 1 (selection, layout,
@@ -294,27 +308,37 @@ class Player:
                 self._rewind(0)
             else:
                 self.load(self._name)  # the library key, which may differ from ``scenario.name``
+
         if not self._setup_done:
             self.host.setup(scenario)
             self._setup_done = True
+
         self.next()
 
     def next(self) -> None:
         """Complete the running animation, then run one more step (observing first)."""
         state = self._require_state()
+
         if self._status is Status.ASKING:
             self._message = "answer the question first"
+
             return
+
         if self._animation is not None:
             self._finish_animation(complete=True)
+
             if self._status is Status.ERROR:
                 return
+
         if not self._setup_done:
             self.host.setup(self._require_scenario())
             self._setup_done = True
+
         if state.status is PlanStatus.DONE:
             self._status = Status.DONE
+
             return
+
         if state.status is PlanStatus.PAUSED:
             self._step(lambda tracker, s: tracker.resume(s))
         else:
@@ -328,12 +352,17 @@ class Player:
         state = self._require_state()
         index = max(0, min(index, len(state.steps)))
         position = self._position()
+
         if index < position or (self._animation is not None and index <= position):
             self._rewind(index)
+
             return
+
         if self._animation is not None:
             self._finish_animation(complete=True)
+
         stalls = 0
+
         while self._position() < index and self._status in (
             Status.READY,
             Status.PLAYING,
@@ -342,25 +371,35 @@ class Player:
             Status.ASKING,
         ):
             before = self._position()
+
             if self._status is Status.ASKING:
                 question = self._require_state().question
+
                 if question is None or question.kind is not QuestionKind.RESUME_OFFER:
                     break  # other questions (pins, extra changes) are the user's to answer
+
                 self.answer(True)  # the click already said "go on"
                 stalls += 1
+
                 if stalls > 3:
                     break
+
                 continue
+
             if self._status is Status.WAITING:
                 # A click means "show me that step now": let the host finish what it's waiting for.
                 if not isinstance(self.host, SettlingHost):
                     break
+
                 self.host.settle()
+
             self.next()
+
             if self._position() > before:
                 stalls = 0
             else:
                 stalls += 1  # e.g. a wait just ended; allow a couple of rounds to move on
+
                 if stalls > 2:
                     break
 
@@ -368,19 +407,24 @@ class Player:
         if speed is not None:
             if speed <= 0:
                 raise ValueError("speed must be positive")
+
             self._speed = speed
+
         self._autoplay = on
         self._clock = 0.0
 
     def answer(self, yes: bool) -> None:
         if self._status is not Status.ASKING:
             raise ValueError("no open question")
+
         self._step(lambda t, s: t.answer(s, yes))
 
     def stop(self) -> None:
         if self._tstate is None:
             return
+
         self._discard_animation()
+
         if self._name is not None:
             self.load(self._name)
         else:
@@ -389,19 +433,26 @@ class Player:
     def tick(self, dt: float) -> None:
         """Advance time by ``dt`` seconds: polls animation progress and drives autoplay."""
         animation = self._animation
+
         if animation is not None:
             if animation.handle.progress >= 1.0:
                 self.animation_finished()
+
             return
+
         if not self._autoplay or self._status not in (Status.READY, Status.PLAYING, Status.WAITING):
             return
+
         self._clock += dt
+
         if self._clock >= _AUTOPLAY_INTERVAL / self._speed:
             self._clock = 0.0
+
             if self._status is Status.READY and not self._setup_done:
                 self.start()
             else:
                 self.next()
+
             self._changed()
 
     def animation_finished(self) -> None:
@@ -417,9 +468,11 @@ class Player:
         steps: list[StepData] = []
         index = 0
         question: str | None = None
+
         if ts is not None:
             index = self._position()
             failing = ts.current if ts.status is PlanStatus.ERROR else None
+
             for i, tracked in enumerate(ts.steps):
                 planned = tracked.planned
                 step = planned.step
@@ -441,7 +494,9 @@ class Player:
                         else None,
                     }
                 )
+
             question = ts.question.text if ts.question is not None else None
+
         return {
             "scenarios": self._picker_names.copy(),
             "scenario": self._name,
@@ -456,12 +511,16 @@ class Player:
 
     def _step_status(self, i: int, progress: StepProgress, failing: int | None) -> StepStatus:
         animation = self._animation
+
         if animation is not None and i == animation.index:
             return "animating"
+
         if animation is not None and i > animation.index:
             return "pending"
+
         if i == failing:
             return "error"
+
         match progress:
             case StepProgress.PENDING:
                 return "pending"
@@ -477,24 +536,29 @@ class Player:
     def _require_state(self) -> TrackerState:
         if self._tstate is None:
             raise ValueError("no scenario loaded")
+
         return self._tstate
 
     def _require_tracker(self) -> PlanTracker:
         if self._tracker is None:
             raise ValueError("no scenario loaded")
+
         return self._tracker
 
     def _require_scenario(self) -> Scenario:
         if self._name is None:
             raise ValueError("no scenario loaded")
+
         return self._scenarios[self._name]
 
     def _position(self) -> int:
         """Steps completed. While animating, the animated step does not count yet."""
         if self._animation is not None:
             return self._animation.index
+
         state = self._require_state()
         current = state.current
+
         return len(state.steps) if current is None else current
 
     @staticmethod
@@ -505,28 +569,38 @@ class Player:
         tracker, state = self._require_tracker(), self._require_state()
         position = self._position()
         before = self._copy(state)
+
         if position not in self._checkpoints:
             self._checkpoints[position] = _Checkpoint(self.host.capture(), self._copy(state))
+
         animator = self.host.animator
         self._proxy.dry = animator is not None
         self._proxy.pending = None
+
         try:
             events = action(tracker, state)
+
             if state.current is None and state.status is PlanStatus.ACTIVE:
                 events += tracker.tick(state)
         finally:
             self._proxy.dry = False
+
         pending, self._proxy.pending = self._proxy.pending, None
+
         if pending is not None and animator is not None:
             handle = animator.begin(pending)
+
             if handle is not None:
                 note = events[-1].message if events else None
                 self._animation = _Animation(handle, pending, before, position, note)
                 self._status = Status.ANIMATING
                 self._message = note
+
                 return
+
             if not self._execute_for_real(pending, before):
                 return
+
         self._settle(events)
 
     def _execute_for_real(self, step: Step, before: TrackerState) -> bool:
@@ -537,7 +611,9 @@ class Player:
             self._tstate = before
             self._status = Status.ERROR
             self._message = f"{step.id} failed: {error}"
+
             return False
+
         return True
 
     def _settle(self, events: list[TrackerEvent]) -> None:
@@ -546,6 +622,7 @@ class Player:
         # button already show it. Only surface what the user may need to act on or understand.
         last = events[-1] if events else None
         self._message = last.message if last is not None and last.kind not in _QUIET else None
+
         match state.status:
             case PlanStatus.DONE:
                 self._status = Status.DONE
@@ -560,25 +637,35 @@ class Player:
 
     def _finish_animation(self, *, complete: bool) -> None:
         animation, self._animation = self._animation, None
+
         if animation is None:
             return
+
         animator = self.host.animator
+
         if complete and (blocked := self._pin_conflicts(animation.step)):
             complete = False  # a pin was set while it animated: honour it, apply nothing
             self._message = f"{animation.step.id} is blocked by a pin: " + "; ".join(blocked)
+
             if animator is not None:
                 animator.cancel(animation.handle)
+
             self._tstate = animation.before
             self._status = Status.PLAYING if self._position() else Status.READY
+
             return
+
         if animator is not None:
             if complete:
                 animator.complete(animation.handle)
             else:
                 animator.cancel(animation.handle)
+
         if not complete:
             self._tstate = animation.before
+
             return
+
         if self._execute_for_real(animation.step, animation.before):
             self._settle([])
             self._message = animation.message
@@ -586,9 +673,11 @@ class Player:
     def _pin_conflicts(self, step: Step) -> list[str]:
         if self._tracker is None:
             return []
+
         try:
             with span("clew.driver.observe"):
                 observed = self.host.driver.observe()
+
             return self._tracker.pin_conflicts(step, observed)
         except DriverError:
             return []  # the execute below reports a broken host
@@ -599,14 +688,18 @@ class Player:
     def _rewind(self, index: int) -> None:
         self._discard_animation()
         keys = [k for k in self._checkpoints if k <= index]
+
         if not keys:
             raise ValueError("no checkpoint to go back to")
+
         key = max(keys)
         checkpoint = self._checkpoints[key]
         self.host.restore(checkpoint.token)
         self._tstate = self._copy(checkpoint.tracker)
+
         for later in [k for k in self._checkpoints if k > key]:
             del self._checkpoints[later]
+
         self._status = Status.READY if key == 0 else Status.PLAYING
         self._message = None
 
@@ -614,12 +707,14 @@ class Player:
 def _int(value: object) -> int:
     if isinstance(value, bool) or not isinstance(value, int | float | str):
         raise TypeError(f"expected a number, got {value!r}")
+
     return int(value)
 
 
 def _float(value: object) -> float:
     if isinstance(value, bool) or not isinstance(value, int | float | str):
         raise TypeError(f"expected a number, got {value!r}")
+
     return float(value)
 
 
@@ -627,4 +722,5 @@ def _cue(target: object, tip: str | None, fallback: str | None) -> CueData | Non
     """One action or explanation cue for the state schema, or None without a target."""
     if target is None:
         return None
+
     return {"target": str(target), "tip": tip or fallback or ""}

@@ -39,6 +39,7 @@ CASES = """Feature: Test ranking
 @pytest.fixture
 def planner() -> Planner:
     library = load_library(SCENARIOS)
+
     return Planner(library, SearchIndex.build(library))
 
 
@@ -46,11 +47,13 @@ def planner() -> Planner:
 def cases_file(tmp_path: Path) -> Path:
     path = tmp_path / "requests.feature"
     path.write_text(CASES, encoding="utf-8")
+
     return path
 
 
 def labelled_results(planner: Planner, cases_file: Path) -> list[Result]:
     cases = load_cases(cases_file)
+
     return [
         *evaluate(cases, planner, label={"agent": "fake", "model": "small"}),
         *evaluate(cases, planner, label={"agent": "fake", "model": "large"}),
@@ -64,10 +67,12 @@ def test_weight_grid_covers_the_simplex_and_keeps_the_total() -> None:
     assert len(grid) == 15  # compositions of 4 units over 3 factors
     assert len({tuple(sorted(c.weights.__dict__.items())) for c in grid}) == 15
     total = base.weights.keyword + base.weights.meaning + base.weights.ui
+
     for config in grid:
         w = config.weights
         assert w.keyword + w.meaning + w.ui == pytest.approx(total)
         assert (w.followed, w.judge) == (base.weights.followed, base.weights.judge)
+
     assert any(c.weights.keyword == pytest.approx(total) and c.weights.ui == 0 for c in grid)
     assert len(weight_grid(base, step=0.25)) == 35  # default: four fused factors
     assert len(weight_grid(base, ["ui"])) == 1
@@ -122,6 +127,7 @@ def test_guidance_permutations_keep_grading_the_same(
 
     def agent(_case: Case, context: Sequence[object]) -> AgentRun:
         received.extend(context)
+
         return AgentRun(
             case.expected,
             record={
@@ -293,6 +299,7 @@ def test_cli_evaluate_label_and_grid_sweep(
 def no_matplotlib(monkeypatch: pytest.MonkeyPatch) -> None:
     for name in [m for m in sys.modules if m == "matplotlib" or m.startswith("matplotlib.")]:
         monkeypatch.setitem(sys.modules, name, None)
+
     monkeypatch.setitem(sys.modules, "matplotlib", None)
 
 
@@ -328,8 +335,10 @@ def test_without_matplotlib_json_is_written_and_a_hint_is_printed(
     assert results.is_file() and report.is_file() and not chart.exists()
     err = capsys.readouterr().err
     assert err.count("clewkit[ci]") == 2 and "uv run --extra ci" in err
+
     with pytest.raises(PlottingUnavailable):
         plot(report, chart)
+
     assert try_plot(report, chart) is False
     assert main(["plot", str(report), "--output", str(chart)]) == 2
     assert "clewkit[ci]" in capsys.readouterr().err

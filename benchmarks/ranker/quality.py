@@ -47,11 +47,14 @@ def main() -> None:
     tasks: list[
         tuple[str, str, tuple[str, ...], ObservedState, StepKey | None, tuple[str, ...]]
     ] = []
+
     for case in cases + requests:
         group = "replay" if case in cases else "holdout" if case.holdout else "request"
         tasks.append((group, case.name, case.intents, case.state, None, case.expected))
+
     for case in cases:
         previous: StepKey | None = None
+
         for i, state in enumerate(case.observations):
             expected_step = case.expected[i]
             tasks.append(("step", case.name, (case.intents[i],), state, previous, (expected_step,)))
@@ -64,6 +67,7 @@ def main() -> None:
     queries = [vectors[[terms.index(t) for t in task[2]]] for task in tasks]
     async_facts = TrackingConfig().async_facts
     rows: list[Result] = []
+
     for task, query in zip(tasks, queries, strict=True):
         group, name, intents, state, previous, expected = task
         plan = planner._plan(intents, state, previous=previous, query_vectors=query)
@@ -80,16 +84,22 @@ def main() -> None:
                 inputs=sum(bool(s.step and s.step.user_input) for s in plan.steps),
             )
         )
+
     seconds = []
+
     for _ in range(9):
         start = perf_counter()
+
         for task, query in zip(tasks, queries, strict=True):
             _, _, intents, state, previous, _ = task
             planner._plan(intents, state, previous=previous, query_vectors=query)
+
         seconds.append(perf_counter() - start)
+
     for group in ("replay", "request", "holdout", "step"):
         part = [row for row in rows if row["group"] == group]
         print(group, sum(r["exact"] for r in part), len(part), mean(r["match"] for r in part))
+
     print("Median batch ms", round(median(seconds) * 1000, 2))
     write_json(args.output, dict(seconds=seconds, cases=rows))
 

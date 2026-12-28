@@ -49,6 +49,7 @@ def history(tmp_path: Path, qtbot: QtBot) -> tuple[QQuickWidget, HistoryRoot]:
     assert widget.status() == QQuickWidget.Status.Ready, [e.toString() for e in widget.errors()]
     widget.show()
     qtbot.waitExposed(widget)
+
     return widget, cast("HistoryRoot", widget.rootObject())
 
 
@@ -105,6 +106,7 @@ def test_scroll_and_expand_without_loading_every_plan(
         shown = find(root, f"historyRow{index}")
         assert shown and shown.isEnabled()
         assert shown.property("card")["id"] == str(index)
+
     assert not details
     assert all(count <= 40 for _, count in pages)
     assert sum(start == 0 for start, _ in pages) >= 3

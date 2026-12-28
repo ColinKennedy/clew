@@ -26,10 +26,13 @@ class FakePlayer:
     def command(self, cmd: dict[str, object]) -> dict[str, object]:
         if cmd["op"] == "boom":
             raise RuntimeError("bad")
+
         if cmd["op"] == "next":
             self.index += 1
+
             for cb in self.callbacks:
                 cb()
+
         return {"ok": True, "state": self.state()}
 
     def subscribe(self, cb: Callable[[], None]) -> None:
@@ -39,6 +42,7 @@ class FakePlayer:
 @pytest.fixture
 def bridge(tmp_path: Path) -> Iterator[BridgeServer]:
     (tmp_path / "index.html").write_text("<p>hi</p>")
+
     with BridgeServer(FakePlayer(), token="t0k", static_dir=tmp_path) as server:
         yield server
 
@@ -56,6 +60,7 @@ def _req(
     resp = conn.getresponse()
     out = resp.read()
     conn.close()
+
     return resp.status, out
 
 
@@ -136,15 +141,19 @@ def _cmd(b: BridgeServer, cmd: dict[str, object]) -> dict[str, object]:
     status, body = _req(b, "POST", "/command", cmd, AUTH)
     assert status == 200
     state: dict[str, object] = json.loads(body)["state"]
+
     return state
 
 
 def _wait(predicate: Callable[[], bool], timeout: float = 5.0) -> bool:
     end = time.monotonic() + timeout
+
     while time.monotonic() < end:
         if predicate():
             return True
+
         time.sleep(0.02)
+
     return False
 
 
@@ -162,6 +171,7 @@ def test_real_player_command_round_trip() -> None:
 def test_real_player_subscribe_push() -> None:
     """Push real player updates to subscribed clients."""
     player = Player(FakeHost())
+
     with BridgeServer(player, token="t0k") as b:
         conn = http.client.HTTPConnection("127.0.0.1", b.port, timeout=5)
         conn.request("GET", "/events?token=t0k")
@@ -177,6 +187,7 @@ def test_real_player_subscribe_push() -> None:
 def test_tick_loop_drives_autoplay() -> None:
     """Advance automatic playback through scheduled ticks."""
     player = Player(FakeHost())
+
     with BridgeServer(player, token="t0k", tick_interval=0.01) as b:
         _cmd(b, {"op": "load", "name": "demo"})
         _cmd(b, {"op": "start"})
@@ -187,6 +198,7 @@ def test_tick_loop_drives_autoplay() -> None:
 def test_no_ticking_without_interval() -> None:
     """Leave playback under manual control when no timer is configured."""
     player = Player(FakeHost())
+
     with BridgeServer(player, token="t0k") as b:
         _cmd(b, {"op": "load", "name": "demo"})
         _cmd(b, {"op": "start"})
@@ -199,5 +211,6 @@ def test_tick_interval_validation() -> None:
     """Reject invalid tick intervals before scheduling playback."""
     with pytest.raises(ValueError):
         BridgeServer(FakePlayer(), tick_interval=0.1)  # no tick()
+
     with pytest.raises(ValueError):
         BridgeServer(Player(FakeHost()), tick_interval=0)

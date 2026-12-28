@@ -54,8 +54,10 @@ class SessionLock:
     def __enter__(self) -> None:
         if self in _held.locks:
             self._refuse_if_outside()
+
         while not self._lock.acquire(timeout=_GRACE):
             self._refuse_if_outside()
+
         _held.locks.append(self)
 
     def __exit__(
@@ -78,6 +80,7 @@ class SessionLock:
     def _refuse_if_outside(self) -> None:
         if (name := self._outside) is not None:
             annotate(clew_refused_during=name)
+
             raise PlanningBusy(
                 f"ClewKit is waiting for its {name.rpartition('.')[2].replace('_', ' ')} step to"
                 " finish, so planning tools are unavailable. If you are doing that step, finish it"
@@ -91,8 +94,10 @@ def outside(name: str, **attributes: object) -> Iterator[None]:
     """Run a plugin or driver call in a span, refusing calls back into the sessions held here."""
     locks = list(dict.fromkeys(_held.locks))
     before = [lock._outside for lock in locks]
+
     for lock in locks:
         lock._outside = name
+
     try:
         with span(name, **attributes):
             yield

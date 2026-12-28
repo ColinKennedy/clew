@@ -30,6 +30,7 @@ from clew.mcp_server import build_server, register_book, register_planning
 def proposal_forms() -> PlanForms:
     tools = file_tools()
     tools.propose_plan(REQUEST)
+
     return PlanForms(tools, lambda field: ["doc040"] if field == "file" else None)
 
 
@@ -43,6 +44,7 @@ def test_discovery_and_form_round_trip(tmp_path: Path) -> None:
 
     async def accept(context: object, params: object) -> ElicitResult:
         calls.append(params)
+
         return ElicitResult(action="accept", content={"value": "doc040"})
 
     async def exercise() -> None:
@@ -50,6 +52,7 @@ def test_discovery_and_form_round_trip(tmp_path: Path) -> None:
             reply = await plain.call_tool("ask_plan_input", {"field": "file"})
             assert not reply.is_error and not calls
             assert "file" in present(forms.tools.session.proposal).unbound
+
         async with Client(server, elicitation_callback=accept) as client:
             tools = {t.name: t for t in (await client.list_tools()).tools}
             assert all(t.annotations for t in tools.values())
@@ -60,6 +63,7 @@ def test_discovery_and_form_round_trip(tmp_path: Path) -> None:
             assert not check.is_valid(command)
             assert check.is_valid({**command, "arguments": {"yes": True}})
             assert not check.is_valid({**command, "action": "propose_plan"})
+
             for name in ("plan_status", "show_plan"):
                 schema = present(tools[name].output_schema)
                 validator = Draft202012Validator(schema)
@@ -67,6 +71,7 @@ def test_discovery_and_form_round_trip(tmp_path: Path) -> None:
                 validator.validate(data)
                 assert not validator.is_valid({})
                 assert not validator.is_valid({**data, "plan": {"question": {"id": 3}}})
+
             result = await client.call_tool("ask_plan_input", {"field": "file"})
             assert not result.is_error, result
             assert len(calls) == 1
@@ -80,15 +85,21 @@ def test_forms_consume_once_and_check_choices() -> None:
     """A concurrent presenter or stale answer cannot replace the selected file."""
     forms = proposal_forms()
     pending = forms.begin("file", "acp")
+
     with pytest.raises(ToolFailure):
         forms.begin("file", "mcp")
+
     with pytest.raises(ToolFailure):
         forms.finish("file", "mcp", pending.token, {"value": "doc040"})
+
     forms.choices = lambda _: ["doc050"]
+
     with pytest.raises(ToolFailure):
         forms.finish("file", "acp", pending.token, {"value": "doc040"})
+
     with pytest.raises(ToolFailure):
         forms.finish("file", "acp", pending.token, {"value": "doc050"})
+
     assert "file" in present(forms.tools.session.proposal).unbound
 
 
@@ -134,12 +145,16 @@ def test_form_rejects_old_proposal_and_expired_handle(monkeypatch: pytest.Monkey
     forms = proposal_forms()
     first = forms.begin("file", "mcp")
     forms.tools.propose_plan(REQUEST)
+
     with pytest.raises(ToolFailure):
         forms.finish("file", "mcp", first.token, {"value": "doc040"})
+
     second = forms.begin("file", "mcp")
     monkeypatch.setattr("clew.forms.monotonic", lambda: second.expires)
+
     with pytest.raises(ToolFailure):
         forms.finish("file", "mcp", second.token, {"value": "doc040"})
+
     assert "file" in present(forms.tools.session.proposal).unbound
 
 
@@ -205,10 +220,12 @@ def test_reply_lifecycle_and_request_progress(version: int) -> None:
                 ("plan_status", {}),
                 ("show_plan", {}),
             ]
+
             for name, arguments in calls:
                 result = await client.call_tool(name, arguments, progress_callback=report)
                 assert not result.is_error, result
                 Draft202012Validator(schemas[name]).validate(result.structured_content)
+
             await other.call_tool("propose_plan", {"request": REQUEST})
             assert events == [0]
 
@@ -247,6 +264,7 @@ def test_declined_form_and_concurrent_answers() -> None:
             forms.finish("file", "mcp", pending.token, {"value": "doc040"})
         except ToolFailure:
             return "refused"
+
         return "bound"
 
     with ThreadPoolExecutor(2) as pool:
@@ -273,6 +291,7 @@ def test_cancelled_request_does_not_publish_late_progress() -> None:
         finish.wait(10)
         progress(2, "Late result")
         completed.set()
+
         return {}
 
     study.run_loop.side_effect = evaluate
@@ -290,10 +309,12 @@ def test_cancelled_request_does_not_publish_late_progress() -> None:
                 )
                 assert await asyncio.to_thread(sent.wait, 5)
                 call.cancel()
+
                 with pytest.raises(asyncio.CancelledError):
                     await call
         finally:
             finish.set()
+
         assert await asyncio.to_thread(completed.wait, 5)
         assert events == [1]
 

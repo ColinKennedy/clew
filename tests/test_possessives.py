@@ -53,6 +53,7 @@ def make_planner(
     batch: SimpleNamespace | None = None,
 ) -> Planner:
     library = {"app": Scenario("app", steps)}
+
     return Planner(
         library,
         SearchIndex.build(library),
@@ -68,8 +69,10 @@ def verify(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:
     assert not state.selection
     versions = {"Bob": "item-74", "Jo": "item-18", "O'Neil": "item-15"}
     artist = match.values.get("artist")
+
     if artist not in versions:
         return None
+
     return PhraseResolution(match.values, selections={"version": versions[artist]})
 
 
@@ -89,6 +92,7 @@ def proposal_for(
     tools.configure_auto_run(0)
     result = tools.propose_plan(request, **kwargs)
     assert result["request"] == request and not driver.executed
+
     return tools, driver, result
 
 
@@ -106,8 +110,10 @@ def assert_handoff(
     assert isinstance(guidance, str)
     assert request in guidance and gap["detail"] in guidance
     assert "ask the user" in guidance
+
     with pytest.raises(ToolFailure):
         tools.approve_plan()
+
     assert not driver.executed
 
 
@@ -163,6 +169,7 @@ def test_verified_owners_preserve_the_full_request_in_each_matching_mode(
 
     def judge(batch: JudgeBatch) -> list[int]:
         batches.append(batch)
+
         return [0]
 
     p = make_planner(VERSION, resolve=verify, batch=SimpleNamespace(judge_batch=judge))
@@ -172,6 +179,7 @@ def test_verified_owners_preserve_the_full_request_in_each_matching_mode(
     assert plan.intents == (text[:-1],) and plan.request == text
     assert plan.ui_preferences == ("work",)
     assert len(batches) == (1 if mode == "ai" else 0)
+
     if batches:
         assert batches[0].request == text
         assert batches[0].questions[0].intent == text[:-1]
@@ -329,9 +337,12 @@ def podcast(phrase: str, *others: Step) -> Planner:
         if match.ref == "app/station":
             if match.values["station"] not in episodes:
                 return None
+
             return PhraseResolution(match.values, selections=match.values)
+
         if match.ref == "app/episode":
             return PhraseResolution(selections={"episode": episodes[state.selection["station"]]})
+
         return PhraseResolution()
 
     return make_planner(station, episode, view, *others, resolve=verify_audio)

@@ -30,6 +30,7 @@ def main() -> None:
 
     def screen(shot: str, version: str) -> ObservedState:
         selection = dict(project="ORBIT", shot=shot, version=version)
+
         return ObservedState(
             selection=selection,
             facts=frozenset(
@@ -42,6 +43,7 @@ def main() -> None:
         banned: Sequence[str]=()
     ) -> tuple[str, ...] | None:
         choices, _ = routes(lib, state, data, request, entries, "fallback", banned)
+
         return choices[0][1] if choices else None
 
     current = screen(SHOT, latest.id)
@@ -66,6 +68,7 @@ def main() -> None:
 
     def shared(request: str, state: ObservedState=current) -> list[RoutePlan]:
         choices, _ = routes(lib, state, data, request, expanded, "fallback", strict_notes=True)
+
         return choices
 
     assert shared("Can I see the notes for this version?")[0][1] == ("read-version-notes",)
@@ -93,6 +96,7 @@ def main() -> None:
     ) -> tuple[str, ...] | None:
         clauses, _ = interpret(request, expanded)
         choices, _ = plan_clauses(lib, state, data, clauses, "fallback", banned)
+
         return choices[0][1] if choices else None
 
     assert interpreted(current) == ("read-version-notes",)

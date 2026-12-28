@@ -30,7 +30,9 @@ class _Link(TypedDict):
 def _matches_target(target: str | None, expected: str | None) -> bool:
     if not target or not expected:
         return False
+
     pattern = re.sub(r"<[^>]+>", lambda _: r"[^\[\]/]+", re.escape(expected))
+
     return re.fullmatch(pattern, target) is not None
 
 
@@ -39,16 +41,20 @@ def _route_evidence(row: Result) -> list[_Link]:
     path = row.get("actual", [])
     record = row.get("record")
     links: list[_Link] = [{"events": [], "turns": []} for _ in path]
+
     if not path or record is None:
         return links
+
     expected = [ref for ref in row["expected"] if ref != "GAP"]
     authored = row["reference"]["steps"] if "reference" in row else []
     cues = dict(zip(expected, authored, strict=True)) if len(expected) == len(authored) else {}
     steps: list[ReferenceStep | None] = [cues.get(ref) for ref in path]
     anchors: list[list[float]] = [[] for _ in path]
+
     for index, event in enumerate(record["events"]):
         if event.get("turn"):
             continue
+
         action, target = event["action"], event["target"]
         candidates = [
             offset for offset, step in enumerate(steps)
@@ -58,6 +64,7 @@ def _route_evidence(row: Result) -> list[_Link]:
                 or (target is not None and step["layout"].get(target) == action)
             )
         ]
+
         if len(candidates) == 1:
             (candidate,) = candidates
             links[candidate]["events"].append(index)
@@ -68,14 +75,17 @@ def _route_evidence(row: Result) -> list[_Link]:
         turn for turn in record.get("turns", [])
         if turn["role"] == "traversal" and "start_event" in turn
     ]
+
     if len(gaps) == len(turns):
         for index, turn in zip(gaps, turns, strict=True):
             at = turn["start_event"]
+
             if all(max(group) <= at for group in anchors[:index] if group) and all(
                 at <= min(group) for group in anchors[index + 1:] if group
             ):
                 links[index]["turns"].append(turn["id"])
                 anchors[index].append(at)
+
     for index, step in enumerate(steps):
         if (
             step is None
@@ -84,11 +94,14 @@ def _route_evidence(row: Result) -> list[_Link]:
             or not step["explanation_target"]
         ):
             continue
+
         before = max((max(group) for group in anchors[:index] if group), default=None)
         after = min((min(group) for group in anchors[index + 1:] if group), default=None)
+
         if before is not None and after is not None:
             if before >= after:
                 continue
+
             position = (before + after) / 2
         elif before is not None:
             position = before + 0.25
@@ -96,12 +109,15 @@ def _route_evidence(row: Result) -> list[_Link]:
             position = after - 0.25
         else:
             continue
+
         links[index]["look"] = {"target": step["explanation_target"], "at": position}
+
     return links
 
 
 def _summary(rows: Sequence[Result], tags: list[str | None]) -> list[dict[str, object]]:
     groups: dict[tuple[str | None, str, str, str], list[Result]] = defaultdict(list)
+
     for row in rows:
         label = row.get("label", {})
         condition = json.dumps(
@@ -110,8 +126,10 @@ def _summary(rows: Sequence[Result], tags: list[str | None]) -> list[dict[str, o
         )
         guidance = row.get("guidance", str(row.get("level", "Unspecified")))
         groups[label.get("tag"), row["case"], guidance, condition].append(row)
+
     tag_order = {tag: index for index, tag in enumerate(tags)}
     summaries = []
+
     for tag, case, guidance, condition in sorted(
         groups, key=lambda key: (tag_order[key[0]], *key[1:]),
     ):
@@ -140,13 +158,16 @@ def _summary(rows: Sequence[Result], tags: list[str | None]) -> list[dict[str, o
                 for row in attempts if "record" in row and "turns" in row["record"]
             ],
         }
+
         for metric, values in scores.items():
             samples = [value for value in values if isinstance(value, int | float)]
             summary[f"{metric}_n"] = len(samples)
             summary[f"{metric}_median"] = median(samples) if samples else None
             summary[f"{metric}_min"] = min(samples, default=None)
             summary[f"{metric}_max"] = max(samples, default=None)
+
         summaries.append(summary)
+
     return summaries
 
 
@@ -156,6 +177,7 @@ def write_agentic_html(
     """Write a self-contained dashboard with linked repeat scores and recorded actions."""
     if not rows:
         raise ValueError("the evaluation report has no attempts")
+
     tags = ordered_tags(row.get("label", {}).get("tag") for row in rows)
     payload = json.dumps({
         "rows": [
@@ -170,6 +192,7 @@ def write_agentic_html(
         "tags": tags,
         "evidence": [_route_evidence(row) for row in rows],
     }).replace("<", "\\u003c")
+
     with span("clew.write.agentic_html", clew_path=output.as_posix()):
         template = Path(__file__).with_name("agentic_views.html").read_text(encoding="utf-8")
         output.parent.mkdir(parents=True, exist_ok=True)

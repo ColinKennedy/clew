@@ -55,8 +55,10 @@ def main() -> int:
     outputs: dict[str, dict[str, list[str]]] = defaultdict(
         dict
     )  # case -> model -> intents (first repeat, gpu else cpu)
+
     for path in sorted(args.matrix_dir.glob("*.json")):
         model, device = path.stem.rsplit(".", 1)
+
         for row in json.loads(path.read_text(encoding="utf-8"))["rows"]:
             if (
                 row.get("repeat") == 1
@@ -64,11 +66,13 @@ def main() -> int:
                 and (device == "gpu" or model not in outputs[row["case"]])
             ):
                 outputs[row["case"]][model] = row["itemize"]["intents"]
+
     requests = {}
     from clew.evaluation import load_cases
 
     for c in load_cases(args.cases):
         requests[c.name] = c.request
+
     scores: dict[str, list[int]] = defaultdict(list)
     detail = {}
 
@@ -89,10 +93,12 @@ def main() -> int:
             timeout=300,
         ).stdout
         match = re.search(r"\{.*\}", reply, re.S)
+
         try:
             graded = json.loads(match.group(0)) if match else {}
         except ValueError:
             graded = {}
+
         return case, labels, graded
 
     from concurrent.futures import ThreadPoolExecutor
@@ -102,16 +108,21 @@ def main() -> int:
     ) as pool:  # the calls are independent: run them side by side
         for case, labels, graded in pool.map(grade, list(outputs)):
             detail[case] = {labels[k]: v for k, v in graded.items() if k in labels}
+
             for label, score in graded.items():
                 if label in labels and isinstance(score, int):
                     scores[labels[label]].append(score)
+
             print(case, detail[case], flush=True)
+
     summary = {m: {"mean": statistics.fmean(v), "n": len(v)} for m, v in scores.items()}
     args.output.write_text(
         json.dumps({"summary": summary, "detail": detail}, indent=2), encoding="utf-8"
     )
+
     for m, s in sorted(summary.items(), key=lambda kv: -kv[1]["mean"]):
         print(f"{m:40} {s['mean']:.2f} (n={s['n']})")
+
     return 0
 
 

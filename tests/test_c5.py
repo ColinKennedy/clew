@@ -17,6 +17,7 @@ from fakes import FakeDriver
 def unused_planner() -> Planner:
     """Provide a planner for sessions started from an existing plan."""
     library = {"example": Scenario("example", (Step("open", action="Open it"),))}
+
     return Planner(library, SearchIndex.build(library))
 
 
@@ -33,6 +34,7 @@ def test_hybrid_session_observes_gap_facts_and_resumes() -> None:
     def fill(wanted: frozenset[Fact], intent: str, pins: object) -> GapFillResult:
         calls.append(intent)
         facts.update(wanted)
+
         return GapFillResult(True)
 
     driver = SimpleNamespace(execute=execute, observe=lambda: ObservedState(facts=frozenset(facts)))
@@ -90,6 +92,7 @@ def test_gap_verifies_the_bound_fact_even_when_the_agent_reports_failure() -> No
     def fill(required: frozenset[Fact], _intent: str, _pins: object) -> GapFillResult:
         assert required == {wanted}
         facts.add(wanted)
+
         return GapFillResult(False, "the agent disconnected after making the selection")
 
     plan = Plan(
@@ -162,6 +165,7 @@ def test_deferred_gap_runs_its_producer_before_retry(explicit_gap: bool, stepwis
 
     def execute(step: Step) -> None:
         calls.append(step.id)
+
         if step.id == "approve":
             assert {actual_ready, actual_indexed} <= facts
             facts.add(actual_approved)
@@ -176,9 +180,12 @@ def test_deferred_gap_runs_its_producer_before_retry(explicit_gap: bool, stepwis
     def fill(wanted: frozenset[Fact], _intent: str, _pins: object) -> GapFillResult:
         assert wanted == {actual_indexed}
         calls.append("fill")
+
         if actual_ready not in facts:
             return GapFillResult(False, defer_until=frozenset({actual_ready}))
+
         facts.add(actual_indexed)
+
         return GapFillResult(True)
 
     approve = Step(
@@ -192,6 +199,7 @@ def test_deferred_gap_runs_its_producer_before_retry(explicit_gap: bool, stepwis
         PlannedStep(StepKind.GUIDED, StepRole.MATCH, step.id, (), "example", step)
         for step in (approve, prepare, create)
     )
+
     if explicit_gap:
         steps = (
             PlannedStep(
@@ -203,12 +211,14 @@ def test_deferred_gap_runs_its_producer_before_retry(explicit_gap: bool, stepwis
             ),
             *steps,
         )
+
     plan = Plan((), steps, 0, bindings={"item": "live-item"})
     driver = SimpleNamespace(execute=execute, observe=lambda: ObservedState(facts=frozenset(facts)))
     session = Session(
         unused_planner(), PlanTracker(driver, stepwise=stepwise), SimpleNamespace(fill=fill)
     )
     events = session.start_plan(plan)
+
     if stepwise:
         for _ in range(5):
             events += session.advance()
@@ -240,10 +250,13 @@ def test_deferred_gap_waits_for_exact_external_data_across_pause(
     def fill(required: frozenset[Fact], intent: str, current_pins: frozenset[Pin]) -> GapFillResult:
         assert required == {wanted}
         calls.append(current_pins)
+
         if ready not in facts:
             return GapFillResult(False, defer_until=frozenset({ready}))
+
         if fill_succeeds:
             facts.add(wanted)
+
         return GapFillResult(True)
 
     blocked = (
@@ -282,14 +295,18 @@ def test_deferred_gap_waits_for_exact_external_data_across_pause(
     if fill_succeeds:
         session.turn(Turn.PAUSE)
         assert session.state.status is PlanStatus.PAUSED
+
     facts.add(ready)
     pins = frozenset({Pin(Target("dashboard"))})
+
     if fill_succeeds:
         session.turn(Turn.RESUME)
     else:
         session.advance()
+
     assert calls == [frozenset(), pins]
     assert not session.state.deferred
+
     if fill_succeeds:
         assert session.state.status is PlanStatus.DONE
         assert executed == ([] if explicit_gap else ["approve"])
@@ -313,9 +330,12 @@ def test_external_save_refresh_and_continuation(refresh_source: str, auto_contin
 
     def fill(required: frozenset[Fact], intent: str, pins: object) -> GapFillResult:
         assert required == {indexed}
+
         if ready not in facts:
             return GapFillResult(False, defer_until=frozenset({ready}))
+
         facts.add(indexed)
+
         return GapFillResult(True)
 
     launch = Step("open-blender")
@@ -337,7 +357,9 @@ def test_external_save_refresh_and_continuation(refresh_source: str, auto_contin
     def refresh(changed_asset: str | None) -> None:
         if refresh_source == "sse" and changed_asset != asset:
             return
+
         facts.update(Fact.of("exists", ref=version) for version in versions[asset])
+
         if auto_continue and ready in facts:
             session.advance()
 
@@ -354,10 +376,12 @@ def test_external_save_refresh_and_continuation(refresh_source: str, auto_contin
     changed_asset = None if refresh_source == "button" else asset
     refresh(changed_asset)
     assert ready in facts
+
     if not auto_continue:
         assert present(session.state).status is PlanStatus.WAITING
         assert executed == ["open-blender"]
         session.advance()
+
     refresh(changed_asset)
     assert present(session.state).status is PlanStatus.DONE
     assert executed == ["open-blender", "open-photoshop"]
@@ -372,8 +396,11 @@ def test_deferred_gap_retries_if_data_arrives_during_the_first_attempt() -> None
     def fill(*_args: object) -> GapFillResult:
         if ready not in facts:
             facts.add(ready)
+
             return GapFillResult(False, defer_until=frozenset({ready}))
+
         facts.add(wanted)
+
         return GapFillResult(True)
 
     gap = PlannedStep(StepKind.GAP, StepRole.REQUIREMENT, "index", (), facts=frozenset({wanted}))

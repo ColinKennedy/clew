@@ -20,8 +20,10 @@ def _encode(value: object) -> bytes:
 def split(document: str) -> dict[Record, bytes]:
     """Extract records only at known schema paths. User text can never denote references."""
     data = json.loads(document)
+
     if not supports_schema(data.get("schema")) or "events" not in data:
         return {("plans", "current"): document.encode()}
+
     return partition(data)
 
 
@@ -31,39 +33,50 @@ def partition(checkpoint: dict[str, Any]) -> dict[Record, bytes]:  # type: ignor
     data = checkpoint.copy()
     rows: dict[Record, bytes] = {}
     events = data.pop("events")
+
     for index, event in enumerate(events):
         encoded = _encode(event)
         rows["events", f"{index:012}"] = encoded
+
         if event.get("attempt_id"):
             rows["execution_attempts", event["attempt_id"] + ":" + event["operation"]] = encoded
+
     data["event_count"] = len(events)
     archive = data.pop("archive")
     data["archived"] = len(archive)
     current = data.pop("current")
     origins: dict[str, int] = {}
+
     for index, original in enumerate([*archive, current]):
         revision = original.copy()
         name = f"{index:012}"
         state = (revision.get("state") or {}).get("tracker")
+
         if state:
             state = state.copy()
             revision["state"] = dict(revision["state"], tracker=state)
+
         proposal = (revision.get("proposal") or {}).get("fields", {})
+
         if proposal:
             proposal = proposal.copy()
             revision["proposal"] = dict(revision["proposal"], fields=proposal)
+
         source = proposal.get("plan") or revision.get("running") or {}
         plan = source.get("fields", {})
         denied = (revision.get("denied") or {}).get("entries", [])
         paused = None
+
         if not source and denied:
             template, progress = denied[-1][1]
             plan = template["fields"]
             paused = progress["tracker"]
+
         planned = plan.get("steps", [])
         tracked = (state or paused or {}).get("steps", [])
         steps = planned if proposal else tracked
         complete = 0
+
         for number, item in enumerate(steps, 1):
             fields = item["fields"] if proposal else item
             progress = fields.get("progress", "pending")
@@ -71,8 +84,10 @@ def partition(checkpoint: dict[str, Any]) -> dict[Record, bytes]:  # type: ignor
             row_id = f"{name}:{number:012}"
             occurrence = fields.get("occurrence_id")
             inherited = origins.get(occurrence) if progress != "pending" else None
+
             if occurrence and progress != "pending":
                 origins[occurrence] = index
+
             rows["summaries", "step:" + row_id] = _encode(
                 {
                     "number": number,
@@ -82,10 +97,13 @@ def partition(checkpoint: dict[str, Any]) -> dict[Record, bytes]:  # type: ignor
                     "progress": progress,
                 }
             )
+
         phase = "proposal" if proposal else "running" if state else "inactive"
         status = state["status"] if state and not proposal else "proposal" if proposal else None
+
         if paused:
             phase, status = "denied", paused["status"]
+
         summary = _encode(
             {
                 "id": revision["plan_id"],
@@ -100,31 +118,40 @@ def partition(checkpoint: dict[str, Any]) -> dict[Record, bytes]:  # type: ignor
             }
         )
         rows["summaries", "revision:" + name] = summary
+
         if index == len(archive):
             rows["summaries", "current"] = summary
+
         for label, template in (("run", revision["running"]), ("proposal", proposal.get("plan"))):
             if template:
                 refs = []
+
                 for step in template["fields"]["steps"]:
                     raw = _encode(step)
                     digest = sha256(raw).hexdigest()
                     rows["plan_steps", digest] = raw
                     refs.append(digest)
+
                 rows["plan_revisions", label + name] = _encode(refs)
                 fields = dict(template["fields"], steps=None)
                 rows["plan_revisions", "template:" + label + name] = _encode(fields)
+
                 if label == "run":
                     revision["running"] = dict(template, fields=None)
                 else:
                     proposal["plan"] = dict(template, fields=None)
+
         if state:
             if index == len(archive) and not proposal and state["status"] in ("waiting", "paused"):
                 for fact in state["waiting_for"]:
                     digest = sha256(_encode(fact)).hexdigest()
                     rows["waits", "active:" + digest] = _encode(fact)
+
             for number, step in enumerate(tracked, 1):
                 rows["revision_steps", f"{name}:{number:012}"] = _encode(step)
+
             state["steps"] = len(tracked)
+
             for field, table in (
                 ("question", "questions"),
                 ("waiting_for", "waits"),
@@ -132,56 +159,76 @@ def partition(checkpoint: dict[str, Any]) -> dict[Record, bytes]:  # type: ignor
                 ("intents", "plan_revisions"),
             ):
                 rows[table, "tracker:" + name] = _encode(state.pop(field))
+
         host = revision.pop("host").copy()
         views = revision.get("views", {})
+
         for step, handle in views.get("runs", {}).get("entries", []):
             rows["summaries", f"view:{name}:{step}:"] = _encode(handle)
+
         if isinstance(host.get("views"), dict):
             for handle, view in host["views"].items():
                 rows["view_snapshots", f"{name}:{handle}"] = _encode(view)
+
             host["views"] = list(host["views"])
+
         rows["view_snapshots", name] = _encode(host)
         rows["plan_revisions", name] = _encode(revision)
+
     rows["plans", "current"] = _encode(data)
+
     return rows
 
 
 def join(rows: dict[Record, bytes]) -> str:
     document = rows["plans", "current"]
     data = json.loads(document)
+
     if "archived" not in data:
         return document.decode()
+
     data["events"] = [
         json.loads(rows["events", f"{i:012}"]) for i in range(data.pop("event_count"))
     ]
+
     for event in data["events"]:
         if event.get("attempt_id"):
             name = event["attempt_id"] + ":" + event["operation"]
+
             if json.loads(rows["execution_attempts", name]) != event:
                 raise ValueError("Attempt and event disagree.")
+
     revisions = []
+
     for index in range(data.pop("archived") + 1):
         name = f"{index:012}"
         revision = json.loads(rows["plan_revisions", name])
         proposal = (revision.get("proposal") or {}).get("fields", {})
+
         for label, template in (("run", revision["running"]), ("proposal", proposal.get("plan"))):
             if template:
                 fields = json.loads(rows["plan_revisions", "template:" + label + name])
                 refs = json.loads(rows["plan_revisions", label + name])
                 definitions = []
+
                 for ref in refs:
                     raw = rows["plan_steps", ref]
+
                     if sha256(raw).hexdigest() != ref:
                         raise ValueError("Changed step definition.")
+
                     definitions.append(json.loads(raw))
+
                 fields["steps"] = definitions
                 template["fields"] = fields
+
         if revision.get("state"):
             state = revision["state"]["tracker"]
             state["steps"] = [
                 json.loads(rows["revision_steps", f"{name}:{n:012}"])
                 for n in range(1, state["steps"] + 1)
             ]
+
             for field, table in (
                 ("question", "questions"),
                 ("waiting_for", "waits"),
@@ -189,13 +236,18 @@ def join(rows: dict[Record, bytes]) -> str:
                 ("intents", "plan_revisions"),
             ):
                 state[field] = json.loads(rows[table, "tracker:" + name])
+
         host = json.loads(rows["view_snapshots", name])
+
         if isinstance(host.get("views"), list):
             host["views"] = {
                 h: json.loads(rows["view_snapshots", f"{name}:{h}"]) for h in host["views"]
             }
+
         revision["host"] = host
         revisions.append(revision)
+
     data["current"] = revisions.pop()
     data["archive"] = revisions
+
     return _encode(data).decode()

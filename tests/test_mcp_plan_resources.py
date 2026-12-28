@@ -38,6 +38,7 @@ async def read(client: Client, uri: str) -> dict[str, object]:
     (item,) = (await client.read_resource(uri)).contents
     assert item.uri == uri and item.mime_type == "application/json"
     assert isinstance(item, TextResourceContents)
+
     return record(json.loads(item.text))
 
 
@@ -116,6 +117,7 @@ def test_clients_subscribe_to_different_reads_and_disconnect() -> None:
             assert present(first.server_capabilities.resources).subscribe
             resources = (await first.list_resources()).resources
             assert {r.uri for r in resources if r.description} == {STATUS, CURRENT}
+
             async with (
                 first.listen(resource_subscriptions=[STATUS]) as status,
                 second.listen(resource_subscriptions=[CURRENT]) as current,
@@ -143,6 +145,7 @@ def test_clients_subscribe_to_different_reads_and_disconnect() -> None:
                 await next_change(current, CURRENT)
                 assert record((await read(first, STATUS))["plan"])["status"] == "done"
                 assert len(host.calls) == 1
+
             await disconnected(tools)
             await second.call_tool("continue_at_step", {"step": 1})
             assert record(record(updates[-1]["plan"])["question"])["kind"] == "confirm_repeat"
@@ -173,15 +176,19 @@ def test_external_update_from_another_thread_and_resubscribe() -> None:
                     record(record((await read(client, STATUS))["plan"])["question"])["kind"]
                     == "resume_offer"
                 )
+
             await disconnected(tools)
+
             async with client.listen(resource_subscriptions=[STATUS, CURRENT]) as both:
                 assert await read(client, STATUS) == tools.plan_status()
                 await client.call_tool("answer_plan", {"yes": False})
+
                 async with asyncio.timeout(5):
                     assert {await anext(both), await anext(both)} == {
                         ResourceUpdated(uri=STATUS),
                         ResourceUpdated(uri=CURRENT),
                     }
+
             await disconnected(tools)
             assert "execute" not in host.calls
 
@@ -198,6 +205,7 @@ def test_plain_clients_keep_tools_and_authoring_has_no_plan_resources() -> None:
         assert await build_server(AuthoringTools(), plan=legacy).list_resources() == []
         tools = PlanTools(legacy.session)
         server = build_server(AuthoringTools(), plan=tools)
+
         async with Client(server, mode="legacy") as client:
             assert not present(client.server_capabilities.resources).subscribe
             result = await client.call_tool("plan_status", {})

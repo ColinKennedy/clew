@@ -10,6 +10,7 @@ if TYPE_CHECKING:
     from latency import Version
 
     from clew.model import ObservedState
+
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -59,6 +60,7 @@ MODES = {
 def normalize(text: str) -> str:
     text = re.sub(r"\b(?:most recent|newest)\b", "latest", text.lower())
     text = re.sub(r"\b(?:selected|current|this)\s+(?=version|shot)", "", text)
+
     return " ".join(w for w in text.split() if w not in ("a", "the", "its", "me"))
 
 
@@ -70,28 +72,37 @@ def index(lib: Library, count: int, outcomes: int) -> dict[str, dict[str, int]]:
 
     for step_name, phrase in BASE.items():
         add(phrase, step_name, 3)
+
     if outcomes:
         for (_, name), step in lib.steps.items():
             if name in ("pick-project", "pick-shot", "pick-version", "check-status"):
                 continue
+
             if step.look and not step.action:
                 target = step.look.split("looks at ")[-1].split(" for ")[0]
+
                 for verb in ("read", "show", "check"):
                     add(verb + " " + target, name, 2)
+
             for fact in step.results_in:
                 if fact.name == "selected":
                     kind, value = fact.args[0]
+
                     if value not in ("*", "<task>"):
                         add("select " + kind + " " + value, name, 2)
+
                 if fact.name == "status" and name == "send-task-for-review":
                     add(
                         "set " + TASK + " to " + dict(fact.args)["status"].replace("_", " "),
                         name,
                         2,
                     )
+
     used = 0
+
     for line in Path(__file__).with_name("wording.feature").read_text().splitlines():
         tag, _, value = line.strip().partition(": ")
+
         if tag == "# step":
             name = value
             used = 0
@@ -100,6 +111,7 @@ def index(lib: Library, count: int, outcomes: int) -> dict[str, dict[str, int]]:
             used += 1
         elif tag == "# outcome" and outcomes == 2:
             add(value, name, 2)
+
     return entries
 
 
@@ -116,11 +128,14 @@ class Goal:
 
 def split(request: str) -> list[tuple[str, str]]:
     quotes = re.findall(r'"([^"]*)"', request)
+
     if request.count('"') != 2 * len(quotes) or len(quotes) > 1 or "<" in request:
         return []
+
     text = re.sub(r'"[^"]*"', "<body>", request).strip().rstrip(".?!")
     text = re.sub(r"^(?:please |could you )| please$", "", text, flags=re.I)
     parts = re.split(r",?\s+(?:and then|and|then)\s+", text, flags=re.I)
+
     return [(p, quotes[0] if quotes else "") for p in parts]
 
 
@@ -128,8 +143,10 @@ def match(
     part: str, quote: str, entries: dict[str, dict[str, int]], *, strict_notes: bool = False
 ) -> list[Goal]:
     body = ""
+
     if re.search(r"\b(?:actually|instead|cancel|never mind|except|but|every|all)\b", part, re.I):
         return []
+
     if part.endswith("<body>"):
         body = quote
     elif (
@@ -138,24 +155,33 @@ def match(
         if strict_notes and m[0].lower().startswith(" on "):
             # "On this version" can specify a destination without providing a body.
             return []
+
         body = m[1]
         part = part[: m.start()] + " <body>"
+
     if "<body>" in part and (
         not body.strip() or any(c in body for c in "[]<>") or body.strip() != body
     ):
         return []
+
     phrase = normalize(part)
     specific = "sh0040" in phrase
     latest = "latest" in phrase
+
     if phrase.startswith(("read ", "show ", "check ", "tell ", "what ", "play ", "open ")):
         if "notes" in phrase or "status" in phrase:
             phrase = re.sub(r" (?:of|for|on) (?:latest )?version(?: of sh0040)?$", "", phrase)
+
         phrase = re.sub(r" (?:of|for) (?:shot )?sh0040$", "", phrase)
+
     if phrase.startswith(("submit ", "kick off ", "start ", "run ")):
         phrase = re.sub(" for shot$", "", phrase)
+
     if phrase == "play latest version":
         phrase = "play version"
+
     goals = []
+
     for name, weight in entries.get(phrase, {}).items():
         if specific and name not in (
             OPEN,
@@ -167,18 +193,24 @@ def match(
             "send-task-for-review",
         ):
             continue
+
         if name == "write-note" and not body:
             continue
+
         goals.append(Goal(name, weight, latest, specific, body))
+
     return goals
 
 
 def latest_id(data: LatestSource, shot: str | None) -> str | None:
     if not shot:
         return None
+
     value = data.latest_shot_version(shot)
+
     if value is None or sum(v.id == value.id for v in data.versions(shot_id=shot)) != 1:
         return None
+
     return value.id
 
 
@@ -186,11 +218,15 @@ def clauses_for(
     request: str, entries: dict[str, dict[str, int]], *, strict_notes: bool = False
 ) -> tuple[list[list[Goal]], str]:
     parts = split(request)
+
     if not parts:
         return [], "split"
+
     clauses = [match(*pair, entries, strict_notes=strict_notes) for pair in parts]
+
     if not all(clauses):
         return [], "match"
+
     return clauses, "matched"
 
 
@@ -206,8 +242,10 @@ def routes(
     strict_notes: bool = False,
 ) -> tuple[list[RoutePlan], str]:
     clauses, stage = clauses_for(request, entries, strict_notes=strict_notes)
+
     if not clauses:
         return [], stage
+
     return plan_clauses(lib, state, data, clauses, mode, banned)
 
 
@@ -228,6 +266,7 @@ def plan_clauses(
     """Use the same plan search and constraints for every wording experiment."""
     if not clauses or not all(clauses):
         return [], "match"
+
     keys = {name: key for key in lib.steps for name in [key[1]]}
     facts = observed_facts(state)
     selected = state.selection
@@ -247,67 +286,90 @@ def plan_clauses(
 
         def push(name: str, stack: tuple[str, ...] = ()) -> bool:
             nonlocal have, view, shot, version, score
+
             if name in stack or len(stack) > 3 or name in banned:
                 return False
+
             key = keys[name]
             step = bind_step(lib.steps[key], bindings)
+
             for need in missing_facts(step.requires, have):
                 producers = [
                     k
                     for k in lib.producers.get(need.name, ())
                     if not missing_facts([need], bind_step(lib.steps[k], bindings).results_in)
                 ]
+
                 # An unspecified selection cannot authorize choosing an arbitrary record.
                 if "*" in dict(need.args).values() or not producers:
                     return False
+
                 preferred = min(
                     producers, key=lambda k: (k[0] != key[0], bool(lib.steps[k].slots), k)
                 )
+
                 if not reverse and preferred[0] != key[0]:
                     return False
+
                 if not push(preferred[1], (*stack, name)):
                     return False
+
             if missing_facts(step.requires, have):
                 return False
+
             changes = screen_changes(view, step, lib.targets[key])
+
             if pin_violations(
                 step, changes, state.pins, lib.content_widgets, config.pin_content_facts
             ):
                 return False
+
             if name in (OPEN, "select-latest-version"):
                 version = latest_id(data, shot)
+
                 if not version:
                     return False
+
             if name == SHOT_STEP:
                 shot = SHOT
                 version = None
+
             if name == "pick-shot":
                 if target_shot is None:
                     return False
+
                 shot, version = target_shot, None
+
             for result in step.results_in:
                 if result.name == "selected":
                     kind = dict(result.args).keys()
                     clear = set(kind)
+
                     if "project" in kind:
                         clear.update(["shot", "version", "task"])
                         shot = version = None
+
                     if "shot" in kind:
                         clear.update(["version", "task"])
+
                     have = frozenset(
                         f
                         for f in have
                         if f.name != "selected" or not clear.intersection(dict(f.args))
                     )
+
                 have = have | {result}
+
             view = view.apply(changes)
             score -= 0.02 * len(changes) + 0.5
             path.append(name)
+
             return True
 
         for i, choices in enumerate(clauses):
             goal = max(choices, key=lambda g: g.strength)
             name = goal.name
+
             if (
                 goal.specific
                 and shot != SHOT
@@ -315,13 +377,17 @@ def plan_clauses(
                 and (selected.get("project") != "ORBIT" or not reverse or not push(SHOT_STEP))
             ):
                 return []
+
             if goal.latest or name == OPEN:
                 latest = latest_id(data, shot)
+
                 if not latest:
                     return []
+
                 if version != latest and name != OPEN:
                     if not reverse and name != NOTES:
                         return []
+
                     if not push(
                         "select-latest-version"
                         if name == NOTES and (not reverse or SHOT_STEP in path)
@@ -331,23 +397,29 @@ def plan_clauses(
 
             if name in ("play-preview", NOTES, "read-status", "write-note") and not version:
                 return []
+
             # QML submits against the selected version before considering the shot.
             if name in ("submit-review", "simulate-review-failure") and version:
                 return []
+
             if name == "start-task" and shot != SHOT:
                 return []
+
             if goal.needs_task and not (
                 selected.get("task") == TASK or {TASK_STEP, "pick-task"}.intersection(path)
             ):
                 return []
+
             if (
                 name in (TASK_STEP, SHOT_STEP)
                 and selected.get("project") != "ORBIT"
                 and "choose-project" not in path
             ):
                 return []
+
             if name == FRAMES and not goal.specific and shot != SHOT:
                 return []
+
             if (
                 name == "send-task-for-review"
                 and not goal.specific
@@ -355,6 +427,7 @@ def plan_clauses(
                 and selected.get("task") != TASK
             ):
                 return []
+
             if (
                 name == OPEN
                 and reverse
@@ -373,28 +446,37 @@ def plan_clauses(
                         k[1] != OPEN,
                     ),
                 )[1]
+
             if goal.body and body:
                 return []
+
             if name == NOTES and path and path[-1] == "select-latest-version":
                 score += 0.05
+
             if not push(name):
                 return []
+
             if goal.latest and version != latest:
                 return []
+
             score += (
                 goal.strength
                 + 1
                 + bool(lib.steps[keys[name]].results_in or lib.steps[keys[name]].look)
             )
             body = goal.body or body
+
         return [(round(score, 3), tuple(path), body, version)]
 
     forward = search(False) if mode != "backward" else []
+
     if mode == "forward" or (mode == "fallback" and forward):
         plans = forward
     else:
         backward = search(True)
         plans = backward if mode == "backward" else forward + backward
+
         if mode == "verify":
             plans = [p for p in forward if p in backward]
+
     return sorted(set(plans), reverse=True), "planned" if plans else "planning"

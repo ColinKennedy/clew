@@ -39,6 +39,7 @@ def recorded(selected: Sequence[str]) -> RunRecord:
         )
         for i, value in enumerate(selected)
     ]
+
     return RunRecord(
         version=1,
         start=state("unset"),
@@ -113,6 +114,7 @@ def test_review_after_attempts_and_only_receives_frozen_evidence() -> None:
     def agent(_case: Case, hints: object) -> AgentRun:
         assert hints == []
         calls.append("agent")
+
         return AgentRun(ROUTE, record=recorded(["sh0010"]))
 
     def judge(evidence: dict[str, object]) -> dict[str, object]:
@@ -122,6 +124,7 @@ def test_review_after_attempts_and_only_receives_frozen_evidence() -> None:
         reference = evidence["reference"]
         assert isinstance(reference, dict)
         reference["request"] = "changed"
+
         return {"fulfillment": 1, "efficiency": 0.8, "reason": "Reached target", "events": [0]}
 
     rows = evaluate([case], planner, agent=agent, repeats=2, cache_steps=False, route_judge=judge)

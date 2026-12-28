@@ -114,14 +114,18 @@ class FakeReasoner:
 
     def itemize(self, request: str) -> list[str]:
         self.calls.append(("itemize", request))
+
         if request in self.itemized:
             return list(self.itemized[request])
+
         return [part.strip() for part in request.split(" then ") if part.strip()]
 
     def judge(self, intent: str, candidates: Sequence[Sequence[Step]]) -> list[int]:
         self.calls.append(("judge", intent))
+
         if self.ranker is not None:
             return self.ranker(intent, candidates)
+
         return list(range(len(candidates)))
 
 
@@ -138,8 +142,11 @@ class FakeGapFiller:
 
     def fill(self, facts: Collection[Fact], intent: str, pins: Collection[Pin]) -> GapFillResult:
         self.calls.append((frozenset(facts), intent, frozenset(pins)))
+
         if not self.succeed:
             return GapFillResult(ok=False, detail="fake failure")
+
         state = self.driver.state
         self.driver.state = replace(state, facts=state.facts | frozenset(facts))
+
         return GapFillResult(ok=True)

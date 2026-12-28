@@ -96,8 +96,10 @@ def test_opt_in_changes_the_winner_and_cache_matches_live() -> None:
     new = evaluate([case], Planner(library, index, opt))
     assert old[0]["actual"] == ["a/look"]
     assert new[0]["actual"] == ["z/look"]
+
     with pytest.raises(ValueError, match="Rebuild"):
         sweep(old, [opt])
+
     assert [row["tune"] for row in sweep(new, [base, opt])] == [1, 0]
     only = replace(base, categories=("selection_continuity",))
     assert len(weight_grid(only)) == 1
@@ -143,11 +145,14 @@ def test_mcp_ranking_schema_validation_and_session_isolation() -> None:
             {"categories": ["ui"], "ui_costs": {"hide": 2}},
             {"categories": ["ui_disruption"], "ui_costs": {"move": 1}},
         ]
+
         for value in (-1, 0, True, "1"):
             invalid.append({"categories": ["ui"], "weights": {"ui": value}})
+
         for args in invalid:
             with pytest.raises(ToolError):
                 await server.call_tool("configure_ranking", args)
+
             assert session.planner is initial and session.proposal is None
 
         categories = ["keyword", "ui_disruption", "prerequisite_readiness"]
@@ -172,8 +177,10 @@ def test_mcp_ranking_schema_validation_and_session_isolation() -> None:
         assert isinstance(proposal, CallToolResult)
         assert not proposal.is_error
         assert set(present(session.proposal).plan.steps[0].scores) == {*categories, "fused"}
+
         with pytest.raises(ToolError, match="before proposing"):
             await server.call_tool("configure_ranking", {"categories": ["keyword"]})
+
         assert session.planner.config.categories == tuple(categories)
 
     asyncio.run(run())

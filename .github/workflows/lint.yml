@@ -15,6 +15,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
+      - name: Check Python spacing (make-space)
+        run: |
+          uv run --locked make-space check . || {
+            status=$?
+            if [ "$status" -eq 1 ]; then
+              echo "::error::Run 'uv run --locked make-space fix .' from the repository root and commit the changes."
+            fi
+            exit "$status"
+          }
       - name: Require a docstring on every test and benchmark test
         run: uv run --locked pytest --disable-plugin-autoload -q tests/test_test_docstrings.py
       - name: Ruff

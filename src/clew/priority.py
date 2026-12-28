@@ -50,17 +50,23 @@ def _step_priorities(
         (name, step.id): USER_PRIORITY if name in user else 0
         for name, scenario in library.items() for step in scenario.steps
     }
+
     # Whole scenarios first, so one step can differ from the rest of its scenario.
     for ref, priority in sorted(shipped.items(), key=lambda item: item[0] not in library):
         if type(priority) is not int:
             raise ValueError(f"the priority of {ref!r} must be a whole number")
+
         name, _, step_id = ref.rpartition("/")
         keys = [k for k in values if k[0] == ref] or [k for k in values if k == (name, step_id)]
+
         if not keys:
             raise ValueError(f"cannot set a priority for {ref!r}: no such scenario or step")
+
         if keys[0][0] in user:
             raise ValueError(f"cannot set a priority for {ref!r}: it is in the user's folder")
+
         values.update(dict.fromkeys(keys, priority))
+
     return values
 
 
@@ -89,64 +95,83 @@ def apply_priorities(
     """
     priority = _step_priorities(library, user, shipped or {})
     fixed = {key for key, value in priority.items() if value > USER_PRIORITY}
+
     if len(set(priority.values())) < 2:
         return Priorities(library, fixed=frozenset(fixed))
 
     steps = {(name, s.id): s for name, scenario in library.items() for s in scenario.steps}
     searched = visible_to(library, Feature.SEARCH)
     groups: dict[Step, list[_Key]] = defaultdict(list)
+
     for key in sorted(steps):
         groups[_operation(steps[key])].append(key)
 
     copies: dict[_Key, frozenset[_Key]] = {}
     widgets: set[str] = set()
+
     for group in groups.values():
         top = max(priority[key] for key in group)
+
         if all(priority[key] == top for key in group):
             continue
+
         winner = steps[next(key for key in group if priority[key] == top)]
         copies.update(dict.fromkeys(group, frozenset(group)))
+
         if not fixed.isdisjoint(group):
             fixed.update(group)
+
         for key in group:
             if priority[key] == top:
                 continue
+
             changed = {c.widget for c in set(winner.changes) ^ set(steps[key].changes)}
             widgets |= changed
+
             if changed.isdisjoint(pinned):
                 steps[key] = replace(
                     steps[key], changes=winner.changes,
                     action_tip=winner.action_tip, explanation_tip=winner.explanation_tip,
                 )
+
             priority[key] = top
+
         # One phrase on two copies would look like two different answers. The host checks a match
         # by its shipped name, so the shipped copies speak for the user's.
         known = [key for key in group if key[0] not in user and key[0] in searched]
+
         if not known:
             continue
+
         phrases = {_phrase_key(p) for key in known for p in steps[key].phrases}
         extra: dict[str, str] = {}
+
         for key in group:
             if key[0] in user and key[0] in searched:
                 extra.update((_phrase_key(p), p) for p in steps[key].phrases)
                 steps[key] = replace(steps[key], phrases=())
+
         new = tuple(p for text, p in extra.items() if text not in phrases)
         steps[known[0]] = replace(steps[known[0]], phrases=(*steps[known[0]].phrases, *new))
 
     # Different steps can also share a phrase. The higher priority keeps it.
     best: dict[str, int] = {}
     spoken = {key: step for key, step in steps.items() if key[0] in searched}
+
     for key, step in spoken.items():
         for phrase in map(_phrase_key, step.phrases):
             best[phrase] = max(best.get(phrase, priority[key]), priority[key])
+
     for key, step in spoken.items():
         kept = tuple(p for p in step.phrases if best[_phrase_key(p)] == priority[key])
+
         if kept != step.phrases:
             steps[key] = replace(step, phrases=kept)
 
     ranked = sorted(set(priority.values()))
     span = max(len(ranked) - 1, 1)
     annotate(clew_step_count=len(steps), clew_copy_count=len(copies))
+
     return Priorities(
         {
             name: replace(scenario, steps=tuple(steps[name, s.id] for s in scenario.steps))

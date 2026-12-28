@@ -414,6 +414,7 @@ qtpy = [
 [package.dev-dependencies]
 dev = [
     { name = "lapsed" },
+    { name = "make-space" },
     { name = "matplotlib" },
     { name = "mypy" },
     { name = "opentelemetry-sdk" },
@@ -455,6 +456,7 @@ provides-extras = ["pytest", "ci", "qt", "qtpy", "mcp", "otel", "local-llm"]
 [package.metadata.requires-dev]
 dev = [
     { name = "lapsed", specifier = ">=3.4.0" },
+    { name = "make-space", specifier = ">=0.1.0" },
     { name = "matplotlib", specifier = ">=3.11.2" },
     { name = "mypy", specifier = ">=2.5.0" },
     { name = "opentelemetry-sdk", specifier = ">=1.30" },
@@ -1331,6 +1333,19 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/61/ce/b5bb93d4d9fc7a067f69140b3bb3782f6ad6360bc76e99b6e3d386cb1320/loguru-0.8.0.tar.gz", hash = "sha256:fb3e4623288e37700a0577f6e0ce776cc1860b5d95c657d67f07a2476b304867", size = 71232, upload-time = "2026-11-11T18:50:26.248Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/c8/00/9ee7c8da7342b1a5524bca9d036f89e7d1d1e5a6345c9623763eeeac941f/loguru-0.8.0-py3-none-any.whl", hash = "sha256:e0fba09d6f76ba2d2f4bd1757122942f5a670c702e988b5efaeab99dacba0069", size = 69409, upload-time = "2026-11-11T18:50:24.148Z" },
+]
+
+[[package]]
+name = "make-space"
+version = "0.1.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/e9/5a/2d59acfbfd7eb1d8e09b224da55956cf9ec1f8f58e7408eaf5b9cf011d1f/make_space-0.1.0.tar.gz", hash = "sha256:5c06af811fbd87bade2cc92ab432cfe9947668103f5cd15d966c2a019bb1ecda", size = 73298, upload-time = "2026-12-28T04:27:08.213Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/5a/e3/51016f065d8aabe8b27ac0f14baa86f1b74a059038ac0ae8651614e84d65/make_space-0.1.0-py3-none-macosx_10_12_x86_64.whl", hash = "sha256:15872b034bd189c110e8002635cf90645c251ac1f747274ef83b026c19454397", size = 1376877, upload-time = "2026-12-28T04:27:00.449Z" },
+    { url = "https://files.pythonhosted.org/packages/57/80/41a4e7ff08f9e194a6548239a9b5fd38dde691782a657f1c428da5aaaa8a/make_space-0.1.0-py3-none-macosx_11_0_arm64.whl", hash = "sha256:3db2e7e233ecf9df8fde3704cdc7e62c0ebd11cedc4eb5ffe41f18431e3010d0", size = 1286714, upload-time = "2026-12-28T04:27:02.228Z" },
+    { url = "https://files.pythonhosted.org/packages/19/8d/e8ddf329c3f5d06acc58cacc7911717c04ffdedc1da2b468509f0391b7db/make_space-0.1.0-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:a1c934a3024f76bce053b70768dccc932286293f71ffc0146bbd5904d2a58e44", size = 1327737, upload-time = "2026-12-28T04:27:03.93Z" },
+    { url = "https://files.pythonhosted.org/packages/3c/38/0156867978e6f2fb7cd8ef837228be1eb4348ec04568e827d35b4242f234/make_space-0.1.0-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:be70edf9e9904c51cd06e6a6102178435216f161d7fe25e0fc10099f7ce8876f", size = 1420268, upload-time = "2026-12-28T04:27:05.356Z" },
+    { url = "https://files.pythonhosted.org/packages/5e/1c/143b29f8311df40bbdbe84820b23570ce16f8c9c86685596309b670818df/make_space-0.1.0-py3-none-win_amd64.whl", hash = "sha256:6beb9eca7cb1ae4616401cb9dd0db542718f187c888a1af151548b4d4660a0d1", size = 1405584, upload-time = "2026-12-28T04:27:06.735Z" },
 ]
 
 [[package]]

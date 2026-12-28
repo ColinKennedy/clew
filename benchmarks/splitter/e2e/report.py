@@ -38,17 +38,21 @@ def default_rows(
     spellers: list[str], splitters: list[str], matchers: list[str]
 ) -> list[tuple[str, str, str]]:
     rows = [BEFORE]
+
     for s in splitters:
         for m in matchers:
             if (s, "none", m) not in rows:
                 rows.append((s, "none", m))
+
     if "fixer" in spellers:
         for s in splitters:
             if s == "gemma_baseline":
                 continue
+
             for m in ("current", "tuned", "ngram", "flex"):
                 if m in matchers:
                     rows.append((s, "fixer", m))
+
     return rows
 
 
@@ -67,6 +71,7 @@ def _pct(n: int | float, d: int | float) -> str:
 def cells(sm: Summary | None) -> list[str]:
     if sm is None:
         return ["n/a"] * 8
+
     return [
         _pct(sm["step_ok"], sm["n_step"]),
         _pct(sm["refuse_ok"], sm["n_refuse"]),
@@ -103,6 +108,7 @@ def print_table(title: str, rows: list[tuple[Label, Summary | None]], note: str 
         *(h.rjust(w[i]) for i, h in enumerate(HEAD)),
         sep="  ",
     )
+
     for label, c in zip(labels, cols, strict=False):
         print(label.ljust(width), *(c[i].rjust(w[i]) for i in range(len(HEAD))), sep="  ")
 
@@ -110,8 +116,10 @@ def print_table(title: str, rows: list[tuple[Label, Summary | None]], note: str 
 def build_matchers(names: list[str]) -> dict[str, Matcher]:
     reg = registry()
     missing = [n for n in names if n not in reg]
+
     if missing:
         sys.exit(f"unknown matcher(s) {missing}; have {sorted(reg)}")
+
     return {n: reg[n]() for n in names}
 
 
@@ -122,15 +130,19 @@ def run_rows(
     matchers = build_matchers(sorted({m for _, _, m in rows}))
     results: dict[str, list[tuple[Label, Summary | None]]] = {s: [] for s in sets}
     shown: dict[tuple[str, str, str, str], list[pipeline.CaseScore]] = {}
+
     for splitter, spelling, mname in rows:
         pipe = pipeline.Pipeline(splitter, matchers[mname], spelling)
+
         for s in sets:
             scores = pipeline.run_set(pipe, case_sets[s])
             results[s].append(
                 ((splitter, spelling, mname), pipeline.summarize(scores) if scores else None)
             )
+
             if failures and scores:
                 shown[(splitter, spelling, mname, s)] = scores
+
     for s in sets:
         n = len(case_sets[s])
         sm = next((x for _, x in results[s] if x), None)
@@ -141,6 +153,7 @@ def run_rows(
             else ""
         )
         print_table(f"== {s}", results[s], note)
+
     if failures:
         print_failures(shown, failures, show)
 
@@ -150,22 +163,27 @@ def print_failures(
 ) -> None:
     for (splitter, spelling, mname, s), scores in shown.items():
         seen, lines = set(), []
+
         for sc in scores:
             for k, (o, a) in enumerate(zip(sc.outcomes, sc.answers, strict=False)):
                 if o != kind or (sc.case.intents[k], a) in seen:
                     continue
+
                 seen.add((sc.case.intents[k], a))
                 next((i for i in sc.out.intents if i.step == a), None)
                 lines.append(
                     f"  {sc.case.intents[k]!r} -> {a}  gold={list(sc.case.accept[k]) or 'REFUSE'}"
                 )
+
             if kind == "wrongly_ran":
                 lines += [f"  EXTRA split {e.text!r} -> {e.step}" for e in sc.extras]
+
         if lines:
             print(
                 f"\n-- {kind}: {splitter} | spell {spelling} | {mname} | {s}  ({len(lines)} unique)"
             )
             print("\n".join(lines[:limit]))
+
             if len(lines) > limit:
                 print(f"  ... {len(lines) - limit} more")
 
@@ -179,20 +197,26 @@ def tuning_pool() -> list[tuple[str, tuple[str, ...], float]]:
     Each set carries equal weight in total, so the many typo variants do not drown the clean cases.
     """
     pool = []
+
     for name in pipeline.SET_NAMES:
         seen = {}
+
         for c in pipeline.load_set(name):
             for text, acc in zip(c.intents, c.accept, strict=False):
                 seen[(text, acc)] = 1
+
         w = 1.0 / len(seen)
         pool += [(t, a, w) for (t, a) in seen]
+
     return pool
 
 
 def evaluate(matcher: Matcher, pool: Pool) -> tuple[float, float, float, float]:
     ran = ok = refused = wrong = 0.0
+
     for text, accept, w in pool:
         ans = matcher.pick(text).step
+
         if accept:
             if ans in accept:
                 ok += w
@@ -202,6 +226,7 @@ def evaluate(matcher: Matcher, pool: Pool) -> tuple[float, float, float, float]:
                 wrong += w
         elif ans is not None:
             ran += w
+
     return ran, ok, refused, wrong
 
 
@@ -218,6 +243,7 @@ def coordinate_descent(
 
     def key(params: dict[str, object]) -> tuple[float, float, float]:
         ran, ok, refused, wrong = evaluate(cls(None, **params), pool)
+
         return (
             round(ran, 9) if ok >= floor else 99.0 + (floor - ok),
             -round(ok, 9),
@@ -225,18 +251,24 @@ def coordinate_descent(
         )
 
     best = key(cur)
+
     for _ in range(rounds):
         changed = False
+
         for name, values in grid.items():
             for v in values:
                 if cur[name] == v:
                     continue
+
                 trial = {**cur, name: v}
                 k = key(trial)
+
                 if k < best:
                     best, cur, changed = k, trial, True
+
         if not changed:
             break
+
     return cur, best
 
 
@@ -245,6 +277,7 @@ TEMPLATES = ["{}", "to {}", "the user {}s the item"]
 
 def frange(a: float, b: float, step: float) -> list[float]:
     n = round((b - a) / step)
+
     return [round(a + i * step, 4) for i in range(n + 1)]
 
 
@@ -321,6 +354,7 @@ def tune(write: bool, floor_share: float = 0.85) -> None:
         floor,
     )
     print("phrase", p_ph, k)
+
     if write:
 
         def fmt(d: Mapping[str, object]) -> str:
@@ -369,25 +403,32 @@ def verb_study(show: int = 6) -> None:
     step_verb = {s.ref: s.verb for s in core.steps}
     sets = [c for n in ("dev", "near-miss") for c in pipeline.load_set(n)]
     accepted_verbs, pairs_ok, refuse_intents = set(), set(), []
+
     for c in sets:
         for text, acc in zip(c.intents, c.accept, strict=False):
             v = parse_intent(text).verb
+
             if acc:
                 accepted_verbs.add(v)
                 pairs_ok |= {(v, step_verb[a]) for a in acc}
             else:
                 refuse_intents.append((text, v))
+
     current = registry()["current"]()
     bad = set()
+
     for text, v in refuse_intents:
         if v.split()[0] in {a.split()[0] for a in accepted_verbs}:
             continue
+
         for step, _ in core.candidates(text, current.p):
             bad.add((v, step.verb))
+
     pairs_ok = {p for p in pairs_ok if p[0] != p[1]}
     bad = {p for p in bad if p not in pairs_ok}
     print(f"compatible pairs {len(pairs_ok)} (different words), incompatible pairs {len(bad)}")
     print("unsupported verbs seen:", ", ".join(sorted({v for v, _ in bad})))
+
     for tpl in TEMPLATES:
         ok = np.array([core.cos(tpl.format(a), tpl.format(b)) for a, b in sorted(pairs_ok)])
         no = np.array([core.cos(tpl.format(a), tpl.format(b)) for a, b in sorted(bad)])
@@ -401,8 +442,10 @@ def verb_study(show: int = 6) -> None:
             f"(max {no.max():.2f}); AUC {auc:.2f}; best single threshold "
             f"{best[1]:.2f} -> {100 * best[0]:.0f}% of pairs right"
         )
+
     tpl = "to {}"
     print(f"\nexamples with template {tpl!r}")
+
     for a, bs in (
         ("choose", ["select", "pick"]),
         ("select", ["choose", "pick"]),
@@ -418,7 +461,9 @@ def verb_study(show: int = 6) -> None:
             f"  compatible   {a:9}",
             "  ".join(f"{b}: {core.cos(tpl.format(a), tpl.format(b)):.2f}" for b in bs),
         )
+
     steps = ["choose", "select", "pick", "open", "click", "look at"]
+
     for a in ("archive", "delete", "close", "print", "rename", "export", "sort", "compare"):
         print(
             f"  incompatible {a:9}",
@@ -468,18 +513,26 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.tune:
         if args.holdout:
             ap.error("--tune never runs on holdout")
+
         tune(args.write, args.floor)
+
         return 0
+
     if args.verbs:
         verb_study()
+
         return 0
+
     sets = args.sets or list(pipeline.HOLDOUT_SET_NAMES if args.holdout else pipeline.SET_NAMES)
     matchers = args.matchers or ORDER
     spellers = args.spelling or pipeline.available_spellers()
     rows = default_rows(spellers, args.splitters, matchers)
+
     if args.spelling and "none" not in args.spelling:
         rows = [r for r in rows if r[1] != "none" or r == BEFORE]
+
     run_rows(rows, sets, failures=args.failures)
+
     return 0
 
 

@@ -97,6 +97,7 @@ class RawInputToSteps(unittest.TestCase):
             with self.subTest(text):
                 got = answers(text, self.pipe)
                 self.assertEqual(len(got), len(expected), got)
+
                 for step, accept in zip(got, expected, strict=False):
                     if accept is R:
                         self.assertIsNone(step)
@@ -143,6 +144,7 @@ class Matchers(unittest.TestCase):
     def test_every_matcher_answers_with_a_known_step_or_none(self) -> None:
         """Limit matcher results to known step IDs or an explicit refusal."""
         refs = {s.ref for s in get_core().steps}
+
         for name, cls in registry().items():
             with self.subTest(name):
                 pick = cls().pick("play the selected version")
@@ -166,6 +168,7 @@ class Matchers(unittest.TestCase):
         """Rank alternative verbs for the same action ahead of unrelated actions."""
         core = get_core()
         t = "to {}"
+
         for a, b in (("choose", "select"), ("choose", "pick"), ("select", "pick")):
             for bad in ("archive", "delete", "print", "rename"):
                 self.assertGreater(
@@ -234,6 +237,7 @@ class Sets(unittest.TestCase):
         for name, n in (("dev", 100), ("near-miss", 80)):
             cases = pipeline.load_set(name)
             self.assertGreaterEqual(len(cases), n - 5)
+
             for c in cases:
                 self.assertEqual(len(c.intents), len(c.accept))
 
@@ -242,6 +246,7 @@ class Sets(unittest.TestCase):
         cases = pipeline.load_set("typo-dev")
         self.assertGreater(len(cases), 500)
         clean = {c.id: c for c in pipeline.load_set("dev")}
+
         for c in cases[:200]:
             orig = clean[c.id.split("~")[0]]
             self.assertEqual(c.accept, orig.accept)
@@ -249,6 +254,7 @@ class Sets(unittest.TestCase):
     def test_library_has_the_gold_steps(self) -> None:
         """Catch stale step labels when the scenario library changes."""
         refs = {s.ref for s in get_core().steps}
+
         for name in ("dev", "near-miss"):
             for c in pipeline.load_set(name):
                 for acc in c.accept:
@@ -281,6 +287,7 @@ class Pluggable(unittest.TestCase):
     def test_spelling_names(self) -> None:
         """Allow spelling correction to be disabled and reject unknown correctors."""
         self.assertIn("none", pipeline.available_spellers())
+
         with self.assertRaises(ValueError):
             pipeline.Pipeline("rules", registry()["current"](), "nope")
 

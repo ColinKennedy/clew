@@ -133,20 +133,25 @@ class OpenAICompatBackend:
             **self.extra,
         }
         headers = {"Content-Type": "application/json"}
+
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
+
         request = urllib.request.Request(
             self.base_url.rstrip("/") + "/v1/chat/completions",
             data=json.dumps(body).encode(),
             headers=headers,
         )
+
         with (
             span("clew.local_llm.http", clew_url=request.full_url),
             urllib.request.urlopen(request, timeout=self.timeout) as response,
         ):
             reply = cast(dict[str, object], json.load(response))
+
         _add_usage(self.usage, reply.get("usage"))
         choices = cast(list[dict[str, dict[str, str]]], reply["choices"])
+
         return choices[0]["message"]["content"]
 
 
@@ -160,7 +165,9 @@ class LlamaCppBackend:
             raise ImportError(
                 "LlamaCppBackend needs llama-cpp-python: pip install 'clewkit[local-llm]'"
             ) from exc
+
         self.usage: dict[str, int] = {}
+
         with span(
             "clew.local_llm.load_model", clew_path=str(model_path), clew_n_gpu_layers=n_gpu_layers
         ):
@@ -182,6 +189,7 @@ class LlamaCppBackend:
         )
         _add_usage(self.usage, reply.get("usage"))
         choices = cast(list[dict[str, dict[str, str]]], reply["choices"])
+
         return choices[0]["message"]["content"]
 
 
@@ -198,8 +206,10 @@ def _parse_array(text: str, kind: type) -> list[object] | None:
         value = json.loads(text)
     except ValueError:
         return None
+
     if isinstance(value, list) and value and all(type(item) is kind for item in value):
         return value
+
     return None
 
 
@@ -218,6 +228,7 @@ class LocalLLM:
     ) -> list[object] | None:
         for _ in range(1 if once else self.retries + 1):
             t0 = time.perf_counter()
+
             try:
                 with span("clew.local_llm.complete", clew_llm_job=job):
                     text = self.backend.complete(system, user, schema, 256)
@@ -225,16 +236,21 @@ class LocalLLM:
                 OSError
             ):  # server down, timeout: planning must still work, so use the local fallback
                 text = ""
+
             self.latency_ms[job].append((time.perf_counter() - t0) * 1000)
+
             if (value := _parse_array(text, kind)) is not None:
                 return value
+
         self.stats[f"{job}_failed"] += 1
+
         return None
 
     def itemize(self, request: str) -> list[str]:
         value = self._ask(
             "itemize", ITEMIZE_PROMPT, f"Request: {json.dumps(request)}", ITEMIZE_SCHEMA, str
         )
+
         return [str(v).strip() for v in value if str(v).strip()] if value else [request]
 
     def itemize_guided(
@@ -246,6 +262,7 @@ class LocalLLM:
             f"{_feedback_text(feedback)}"
         )
         value = self._ask("itemize", GUIDED_ITEMIZE_PROMPT, user, ITEMIZE_SCHEMA, str)
+
         return [str(v).strip() for v in value if str(v).strip()] if value else list(previous)
 
     def judge(self, intent: str, candidates: Sequence[Sequence[Step]]) -> list[int]:
@@ -261,6 +278,7 @@ class LocalLLM:
         values = self._ask(
             "judge", "Judge UI choices. Answer in JSON.", batch.prompt(), schema, int, once=True
         )
+
         return cast(list[int], values or [])
 
     def judge_guided(
@@ -276,20 +294,27 @@ class LocalLLM:
             for i, path in enumerate(candidates)
         }
         user = f"Intent: {json.dumps(intent)}\nCandidates: {json.dumps(options)}"
+
         if extra:
             user += "\n" + extra
+
         value = self._ask("judge", prompt, user, JUDGE_SCHEMA, int)
+
         if not value:
             return []
+
         return [i for i in dict.fromkeys(cast(list[int], value)) if 0 <= i < len(candidates)]
 
 
 def _feedback_text(feedback: Feedback) -> str:
     lines = [f"User said: {json.dumps(feedback.note)}"] if feedback.note else []
+
     if feedback.rejected:
         lines.append(f"Rejected steps: {json.dumps(list(feedback.rejected))}")
+
     if feedback.accepted:
         lines.append(f"Accepted steps: {json.dumps(list(feedback.accepted))}")
+
     return "\n".join(lines)
 
 
@@ -299,4 +324,5 @@ def from_env() -> LocalLLM:
     Handy as a hook value: ``clew bench --itemizer clew.local_llm:from_env``.
     """
     url = os.environ.get("CLEW_LLM_URL", "http://127.0.0.1:8080")
+
     return LocalLLM(OpenAICompatBackend(url, os.environ.get("CLEW_LLM_MODEL", "local")))

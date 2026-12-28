@@ -11,15 +11,20 @@ def remaining(
 ) -> list[dict[str, object]]:
     """Return the first gap for each uncovered intent, excluding resolved work."""
     covered = {i for s in steps if s.step is not None for i in s.intent_indices}
+
     if not covered:
         return []  # A whole-request handoff already explains this case.
+
     pending: dict[int, int] = {}
+
     for index, planned in enumerate(steps):
         if index in done or planned.step is not None:
             continue
+
         for i in planned.intent_indices:
             if i not in covered and 0 <= i < len(intents):
                 pending.setdefault(i, index + 1)
+
     return [
         {
             "code": "partial_coverage", "next": "handle_gap",
@@ -40,8 +45,10 @@ def gap_issue(state: TrackerState, gap: GapRequest, *, stepwise: bool) -> dict[s
         "yes_effect": "recheck_only" if personal or gap.choice else "skip_if_still_unverified",
         "guidance": state.question.text if state.question else "Check the outstanding step.",
     }
+
     if gap.detail:
         issue["detail"] = gap.detail
+
     if gap.slots or gap.facts:
         issue.update(
             code="missing_requirement", next="supply_input",
@@ -49,9 +56,11 @@ def gap_issue(state: TrackerState, gap: GapRequest, *, stepwise: bool) -> dict[s
         )
     else:
         issue.update(code="gap_unverified", next="ask_user")
+
     if gap.pins:
         issue["pins"] = [
             {"target": target, "scope": scope}
             for target, scope in sorted((str(p.target), p.scope.value) for p in gap.pins)
         ]
+
     return issue

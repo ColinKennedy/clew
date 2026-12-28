@@ -44,25 +44,31 @@ class Visibility:
     def allows(self, feature: str) -> bool:
         """Whether this rule includes the given feature."""
         listed = "all" in self.features or feature in self.features
+
         return listed == self.only
 
     def to_tag(self) -> str | None:
         """Return the canonical Gherkin tag, if a rule was specified."""
         if not self.features:
             return None
+
         return f"@{'only' if self.only else 'hide'}:{','.join(sorted(self.features))}"
 
 
 def parse_visibility_tag(tag: str, *, example: bool = False) -> Visibility:
     prefix, _, values = tag.partition(":")
     features = frozenset(values.split(","))
+
     for name in sorted(features):
         if not name:
             raise ValueError(f"{tag!r} needs a non-empty list of feature names")
+
         if example and name not in (Feature.TEST, Feature.AGENT):
             raise ValueError(f"Examples visibility accepts only test and agent, got {name!r}")
+
         if name != "all" and not _known_feature(name):
             raise ValueError(f"unknown visibility feature {name!r} in {tag!r}")
+
     return Visibility(features, only=prefix == "@only")
 
 
@@ -70,6 +76,7 @@ def visible_to(library: Mapping[str, Scenario], feature: str) -> dict[str, Scena
     """Select scenarios discoverable by a built-in or extension feature, keeping keys and order."""
     if not _known_feature(feature):
         raise ValueError(f"unknown visibility feature {feature!r}")
+
     with span("clew.visibility.filter", clew_feature=feature):
         kept = {
             key: scenario
@@ -77,4 +84,5 @@ def visible_to(library: Mapping[str, Scenario], feature: str) -> dict[str, Scena
             if scenario.visibility.allows(feature)
         }
         annotate(clew_kept_count=len(kept), clew_hidden_count=len(library) - len(kept))
+
         return kept

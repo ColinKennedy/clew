@@ -31,6 +31,7 @@ CASES = {r["case"]: r for r in REQUESTS if r["suite"] == "replay"}
 @pytest.fixture(scope="module")
 def planner() -> Planner:
     library = load_library(FIXTURES / "scenarios")
+
     return Planner(
         library,
         SearchIndex.build(library),
@@ -167,8 +168,10 @@ def test_review_prevents_executing_even_a_recognized_prefix(
     plan = present(match(case["request"], state))
     driver = FakeDriver(state)
     tracker = PlanTracker(driver, library=planner.lib)
+
     with pytest.raises(ValueError, match="Review"):
         tracker.start(plan)
+
     session = Session(planner, tracker, UnexpectedAI())
     assert session.start_plan(plan) == []
     assert present(session.proposal).plan.requires_review and not driver.executed
@@ -198,6 +201,7 @@ def test_wrong_order_or_owner_is_not_a_paraphrase(
 def test_changed_permission_or_timing_stops_the_entire_plan(match: Matcher, number: int) -> None:
     """Block the full request when timing or permission changes."""
     case = CASES[f"archive-ph0_{number:03}"]
+
     for text in modifiers(case["request"]):
         assert match(text, initial(case)) is None, text
 

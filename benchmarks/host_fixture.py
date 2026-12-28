@@ -18,6 +18,7 @@ HOST_ROOT = Path(
 def package_name() -> str:
     if name := os.getenv("CLEW_HOST_PACKAGE"):
         return name
+
     with (HOST_ROOT / "pyproject.toml").open("rb") as stream:
         return str(tomllib.load(stream)["project"]["name"]).replace("-", "_")
 

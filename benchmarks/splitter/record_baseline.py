@@ -83,6 +83,7 @@ def load_cases(extra: tuple[str, ...] = ()) -> list[str]:
     pkg.__path__ = [str(HERE)]
     sys.modules["_splitcases"] = pkg
     mods = {}
+
     for name in ("cases", "cases_holdout", "typos", "cases_typos", *extra):
         spec = importlib.util.spec_from_file_location(f"_splitcases.{name}", HERE / f"{name}.py")
         assert spec is not None and spec.loader is not None
@@ -90,7 +91,9 @@ def load_cases(extra: tuple[str, ...] = ()) -> list[str]:
         sys.modules[spec.name] = mod
         spec.loader.exec_module(mod)
         mods[name] = mod
+
     texts = [c.text for c in mods["cases"].CASES] + [c.text for c in mods["cases_holdout"].HOLDOUT]
+
     return list(dict.fromkeys(texts))
 
 
@@ -106,6 +109,7 @@ def near_miss_texts() -> list[str]:
     load_cases(("step_gold", "step_gold_holdout"))
     dev = sys.modules["_splitcases.step_gold"].NEAR_MISS
     hold = sys.modules["_splitcases.step_gold_holdout"].NEAR_MISS_HOLDOUT
+
     return [c.text for c in dev] + [c.text for c in hold]
 
 
@@ -119,10 +123,12 @@ def sample_texts(set_name: str, n: int, seed: int) -> list[str]:
     per = n // len(levels)
     rng = random.Random(seed)
     texts = []
+
     for lv in levels:
         ids = sorted(c.id for c in cases if level_of(c) == lv)
         picked = set(rng.sample(ids, min(per, len(ids))))
         texts += [c.text for c in cases if c.id in picked]
+
     return texts
 
 
@@ -142,8 +148,10 @@ def main() -> None:
     parser.add_argument("--sample", type=int, help="total cases to sample, split equally per level")
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args()
+
     if args.set and args.set != "near-miss" and not args.sample:
         parser.error("--set needs --sample N")
+
     library = load_library(SCENARIOS)
 
     def model() -> StudyModel:
@@ -153,11 +161,13 @@ def main() -> None:
             LocalLLM(OpenAICompatBackend(URL, MODEL, timeout=300.0, extra=dict(OPTIONS))),
         )
         llm.configure_library(library, include_examples=True, unsupported=[], grounded=True)
+
         return llm
 
     prompt = model().itemize_prompt
     study = json.loads(STUDY_SPLITS.read_text(encoding="utf-8"))["prompt"]
     print("prompt matches study:", prompt == study)
+
     if prompt != study:
         import difflib
 
@@ -170,6 +180,7 @@ def main() -> None:
 
     if args.check_prompt:
         return
+
     data: Cache = {
         "model": MODEL,
         "options": OPTIONS,
@@ -178,11 +189,14 @@ def main() -> None:
         "wall_seconds": 0.0,
         "rows": {},
     }
+
     if (args.resume or args.set) and OUT.exists():
         data = cast(Cache, json.loads(OUT.read_text(encoding="utf-8")))
+
     if args.set:
         if data["prompt_sha256"] != hashlib.sha256(prompt.encode()).hexdigest():
             sys.exit("prompt differs from the stored recording; not appending")
+
         wanted = (
             near_miss_texts()
             if args.set == "near-miss"
@@ -190,6 +204,7 @@ def main() -> None:
         )
     else:
         wanted = load_cases()
+
     texts = [t for t in dict.fromkeys(wanted) if t not in data["rows"]]
     print(f"{len(texts)} requests to record")
 
@@ -197,6 +212,7 @@ def main() -> None:
         llm = model()
         t0 = time.perf_counter()
         intents = llm.itemize(text)
+
         return text, {
             "intents": intents,
             "failed": bool(llm.stats["itemize_failed"]),
@@ -204,9 +220,11 @@ def main() -> None:
         }
 
     started = time.perf_counter()
+
     with ThreadPoolExecutor(max_workers=4) as pool:
         for text, row in pool.map(one, texts):
             data["rows"][text] = row
+
     data["wall_seconds"] += time.perf_counter() - started
     OUT.parent.mkdir(exist_ok=True)
     OUT.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")

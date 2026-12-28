@@ -70,16 +70,21 @@ def _compile(pattern: str) -> tuple[re.Pattern[str], set[str]]:
     parts: list[str] = []
     names: set[str] = set()
     pos = 0
+
     for match in _CAPTURE.finditer(pattern):
         parts.append(_literal(pattern[pos : match.start()]))
         quoted, bare = match.group(1), match.group(2)
         name = quoted or bare
+
         if name in names:
             raise ValueError(f"Pattern {pattern!r} captures {{{name}}} twice")
+
         names.add(name)
         parts.append(f'"(?P<{name}>[^"]*)"' if quoted else rf"(?P<{name}>[\w-]+)")
         pos = match.end()
+
     parts.append(_literal(pattern[pos:]))
+
     return re.compile("".join(parts)), names
 
 
@@ -90,8 +95,10 @@ def _literal(text: str) -> str:
 def _template_builder(pattern: str, template: str, names: set[str]) -> FactBuilder:
     shape = Fact.parse(template)  # validate the template's shape once
     used = set()
+
     for piece in (shape.name, *(p for kv in shape.args for p in kv)):
         used |= set(re.findall(r"\{(\w+)\}", piece))
+
     if unknown := used - names:
         raise ValueError(
             f"Template {template!r} uses {sorted(unknown)} not captured by {pattern!r}"
@@ -111,6 +118,7 @@ class Vocabulary:
 
     def __init__(self, definitions: tuple[tuple[str, str], ...] = ()) -> None:
         self._definitions: list[_Definition] = []
+
         for pattern, template in definitions:
             self.define(pattern, template)
 
@@ -125,13 +133,18 @@ class Vocabulary:
         """
         regex, names = _compile(pattern)
         build = _template_builder(pattern, fact, names) if isinstance(fact, str) else fact
+
         if isinstance(outputs, str) or not all(isinstance(key, str) and key for key in outputs):
             raise ValueError("outputs must be a sequence of nonempty fact argument names")
+
         keys = frozenset(outputs)
+
         if len(keys) != len(outputs):
             raise ValueError(f"duplicate output names in {outputs!r}")
+
         if keys and isinstance(fact, str) and (missing := keys - Fact.parse(fact).kwargs.keys()):
             raise ValueError(f"unknown output arguments {sorted(missing)} in {fact!r}")
+
         self._definitions.append(
             _Definition(pattern, regex, build, fact if isinstance(fact, str) else None, keys)
         )
@@ -139,6 +152,7 @@ class Vocabulary:
     def copy(self) -> Vocabulary:
         new = Vocabulary()
         new._definitions = list(self._definitions)
+
         return new
 
     def parse(self, text: str) -> Fact:
@@ -148,13 +162,18 @@ class Vocabulary:
     def parse_result(self, text: str) -> tuple[Fact, frozenset[str]]:
         """Return the fact and the output argument names declared by the matching definition."""
         text = text.strip()
+
         for definition in reversed(self._definitions):
             match = definition.regex.fullmatch(text)
+
             if match:
                 fact = definition.build(match.groupdict())
+
                 if definition.outputs and (missing := definition.outputs - fact.kwargs.keys()):
                     raise UnknownPhrase(f"missing output arguments {sorted(missing)} in {fact}")
+
                 return fact, definition.outputs
+
         raise UnknownPhrase(f"No fact vocabulary matches {text!r}")
 
     def render(self, fact: Fact) -> str | None:
@@ -166,17 +185,23 @@ class Vocabulary:
         for definition in self._definitions:  # earliest first: the plainest phrase
             if definition.template is None:
                 continue
+
             captures = _solve(definition.template, fact)
+
             if captures is None:
                 continue
+
             text = _fill(definition.pattern, captures)
+
             if text is None:
                 continue
+
             try:
                 if self.parse(text) == fact:
                     return text
             except UnknownPhrase:
                 continue
+
         return None
 
 
@@ -187,20 +212,26 @@ def _fill(pattern: str, captures: Mapping[str, str]) -> str | None:
     def put(match: re.Match[str]) -> str:
         nonlocal missing
         value = captures.get(match.group(1))
+
         if value is None:
             missing = True
+
             return ""
+
         return f'"{value}"' if match.group(0).startswith('"') else value
 
     text = re.sub(r'"?\{(\w+)\}"?', put, pattern)
+
     return None if missing else text
 
 
 def _solve(template: str, fact: Fact) -> dict[str, str] | None:
     """Captures that make ``template`` equal ``fact`` (a capture may be a name or a value)."""
     shape = Fact.parse(template)
+
     if len(shape.args) != len(fact.args):
         return None
+
     captures: dict[str, str] = {}
 
     def match(piece: str, actual: str) -> bool:
@@ -210,18 +241,24 @@ def _solve(template: str, fact: Fact) -> dict[str, str] | None:
             if part
         )
         found = re.fullmatch(regex, actual)
+
         if found is None:
             return False
+
         for name, value in found.groupdict().items():
             if captures.setdefault(name, value) != value:
                 return False
+
         return True
 
     pairs = [(shape.name, fact.name)]
+
     for (k1, v1), (k2, v2) in zip(shape.args, fact.args, strict=True):
         pairs += [(k1, k2), (v1, v2)]
+
     if not all(match(piece, actual) for piece, actual in pairs):
         return None
+
     return captures
 
 

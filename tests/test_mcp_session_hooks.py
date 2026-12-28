@@ -49,6 +49,7 @@ def test_mcp_child_is_host_verified_and_retryable(tmp_path: Path) -> None:
         assert refusal and refusal["outcome"] == "rejected"
         assert refusal["issues"][0]["code"] == "fork_unavailable"
         assert host.cards is None
+
         async with Client(server) as client:
             for _ in range(2):
                 result = await client.call_tool(name, {"child_session_id": "child"})

@@ -47,6 +47,7 @@ def outcome(
         actual=expected,
         skipped=[],
     )
+
     return case, run
 
 
@@ -58,6 +59,7 @@ def verdict(case: SimpleNamespace, run: RunResult, answer: str = "") -> str:
         supported=True,
         expected=case.expected,
     )
+
     return grade(row, "test")
 
 

@@ -50,12 +50,14 @@ class NativeQtDriver:
             "version_list": (self.versions, area.BottomDockWidgetArea),
             "version_preview": (self.status, area.TopDockWidgetArea),
         }
+
         for name, (control, side) in controls.items():
             dock = QDockWidget(name, window)
             dock.setWidget(control)
             window.addDockWidget(side, dock)
             dock.setVisible(name == "project_picker")
             self.docks[name] = dock
+
         self.projects.addItems(list(RECORDS))
         self.projects.setCurrentIndex(-1)
         self.projects.currentTextChanged.connect(self._show_shots)
@@ -64,6 +66,7 @@ class NativeQtDriver:
 
     def _versions(self) -> dict[str, str]:
         shot = self.shots.currentItem()
+
         return RECORDS[self.projects.currentText()][shot.text()] if shot else {}
 
     def _show_shots(self, project: str) -> None:
@@ -81,17 +84,21 @@ class NativeQtDriver:
     def execute(self, step: Step) -> None:
         if step.action_target is not None:
             element, _, key = (step.action_target.element or "").rstrip("]").partition("[")
+
             if (step.action_target.widget, element) == ("project_picker", "item"):
                 self.projects.setCurrentText(key)
             elif step.action_target.widget == "shot_list":
                 self.shots.setCurrentItem(self.shots.findItems(key, Qt.MatchFlag.MatchExactly)[0])
             elif step.action_target.widget == "version_list" and key == "latest":
                 self.versions.setCurrentRow(0)
+
         for change in step.changes:
             dock = self.docks[change.widget]
             dock.setVisible(change.kind is not WidgetChangeKind.HIDE)
+
             if control := dock.widget():
                 control.setVisible(change.kind is not WidgetChangeKind.COLLAPSE)
+
         if target := step.look_target:
             dock = self.docks[target.widget]
             dock.raise_()
@@ -99,17 +106,22 @@ class NativeQtDriver:
 
     def observe(self) -> ObservedState:
         facts = {Fact.of("logged_in")}
+
         if project := self.projects.currentText():
             facts.add(Fact.of("selected", project=project))
+
         if shot := self.shots.currentItem():
             facts.add(Fact.of("selected", shot=shot.text()))
+
         if version := self.versions.currentItem():
             facts.add(Fact.of("selected", version=version.text()))
+
         visible = {name for name, dock in self.docks.items() if not dock.isHidden()}
         collapsed = {
             name for name in visible
             if (control := self.docks[name].widget()) is not None and control.isHidden()
         }
+
         return ObservedState(frozenset(visible), frozenset(collapsed), facts=frozenset(facts))
 
 

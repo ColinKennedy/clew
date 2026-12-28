@@ -87,6 +87,7 @@ Item {
 @pytest.fixture
 def app(tmp_path: Path) -> Path:
     _write(tmp_path, APP)
+
     return tmp_path
 
 
@@ -134,6 +135,7 @@ def test_multi_level_base_chain(tmp_path: Path) -> None:
             "qml/Panels.qml": 'import QtQuick\nItem { Leaf { objectName: "leaf" } }\n',
         },
     )
+
     for element in ("from_base", "from_mid", "from_leaf"):
         assert _scheme(tmp_path).check(f"qml:qml/Panels.qml#leaf/{element}") == []
 
@@ -253,6 +255,7 @@ def test_path_cannot_escape_the_project_root(
     """Reject references that leave the declared project directory."""
     outside = tmp_path_factory.mktemp("outside")
     _write(outside, {"Evil.qml": 'import QtQuick\nItem { Item { objectName: "w" } }\n'})
+
     for target in (
         f"qml:../{outside.name}/Evil.qml#w",
         f"qml:{(outside / 'Evil.qml').as_posix()}#w",
@@ -320,6 +323,7 @@ Item {
     assert [d.line for d in found] == [3, 5]
     assert "also at line 5" in found[0].message
     assert "also at line 3" in found[1].message
+
     # Vimgrep has no multi-line form: each location is its own well-formed line.
     for diagnostic in found:
         prefix = f"qml/Panels.qml:{diagnostic.line}:{diagnostic.column}: error: "
@@ -365,6 +369,7 @@ Item {
     )
     scheme = _scheme(tmp_path)
     assert scheme.check("qml:qml/P.qml#real") == []
+
     for ghost in ("ghost", "ghost2", "ghost3"):
         assert len(_errors(scheme.check(f"qml:qml/P.qml#{ghost}"))) == 1
 
@@ -488,11 +493,14 @@ def test_inherited_elements_are_cached_not_reparsed(
 
     def counting(self: Path) -> bytes:
         reads.append(self)
+
         return original(self)
 
     monkeypatch.setattr(Path, "read_bytes", counting)
+
     for _ in range(5):
         scheme.check("qml:qml/Panels.qml#shot_list/row")
+
     assert len([p for p in reads if p.name == "ListPanel.qml"]) <= 1
 
 
@@ -581,5 +589,6 @@ def test_lint_checks_a_sidecars_widget_alias_against_the_qml(
     )
     report = lint(scenarios, Catalog({"shot_list": frozenset({"row"})}), root=app)
     assert report.ok == ok, report.diagnostics
+
     if not ok:
         assert any(f'"{element}"' in d.message for d in report.diagnostics)

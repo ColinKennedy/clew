@@ -27,6 +27,7 @@ def _table(name: str) -> list[list[str]]:
 
 REQUESTS = dict(_table("korean.tsv"))
 REFUSED = defaultdict(list)
+
 for _app, _request in _table("korean-refused.txt"):
     REFUSED[_app].append(_request)
 
@@ -38,15 +39,20 @@ def _outcome(planner: Planner, case: Case) -> str:
         planner, PlanTracker(driver, library=planner.lib), filler=Mock(spec=GapFiller)
     )
     plan = session.propose(REQUESTS[case.case]).plan
+
     if plan.gaps or not plan.steps:
         return "refused"
+
     session.approve()
     right = session.state is not None and session.state.status is PlanStatus.DONE
+
     try:
         case.check_result(driver)
     except (AssertionError, KeyError):  # A refused case has no target record.
         right = False
+
     how = "asked" if plan.requires_review else "ran"
+
     return f"{how} {'right' if right and case.result != '-' else 'wrong'}"
 
 
@@ -66,6 +72,7 @@ def test_example_lines_alone_never_do_the_wrong_thing() -> None:
 
 def _ask_all(vectors: ExampleVectors | None = None) -> tuple[Counter[str], str]:
     planners = {}
+
     for project in PROJECTS:
         base = project.planner
         config = replace(
@@ -73,14 +80,17 @@ def _ask_all(vectors: ExampleVectors | None = None) -> tuple[Counter[str], str]:
             refused_requests=tuple(REFUSED[project.name]),
             example_model=vectors.embedder.model_name if vectors else None,
         )
+
         if vectors:
             assert prepare(base.lib.scenarios, config, vectors, REQUESTS.values())
+
         planners[project.name] = Planner(
             base.lib.scenarios,
             SearchIndex.build(base.lib.scenarios, examples=vectors),
             config,
             resolve_phrase=base.resolve_phrase,
         )
+
     results = {case.case: _outcome(planners[case.project.name], case) for case in CASES}
     outcomes = Counter(results.values())
     summary = f"{dict(outcomes)} " + "; ".join(
@@ -89,6 +99,7 @@ def _ask_all(vectors: ExampleVectors | None = None) -> tuple[Counter[str], str]:
         if result.endswith("wrong")
     )
     print(summary)
+
     return outcomes, summary
 
 
@@ -105,11 +116,14 @@ def test_the_optional_model_finds_more() -> None:
     """The limits leave room for small differences between processors."""
     download = os.environ.get("CLEW_TEST_EXAMPLE_MODEL") == "1"
     embedder = Embedder(EXAMPLE_MODEL, download=download)
+
     if not download:
         with pytest.MonkeyPatch.context() as patch:
             patch.setattr("warnings.warn", lambda *_args, **_options: None)
+
             if not embedder.available:
                 pytest.skip(f"{EXAMPLE_MODEL} is not on this computer")
+
     outcomes, summary = _ask_all(ExampleVectors(embedder))
     assert outcomes["ran right"] + outcomes["asked right"] >= 87, summary
     assert outcomes["ran right"] >= 66, summary

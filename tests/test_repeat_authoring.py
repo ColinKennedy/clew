@@ -57,6 +57,7 @@ def test_strict_lint_is_per_invocation(
     assert main(args) == 0
     assert main([*args, "--strict"]) == 1
     assert "requires # repeat-confirm-tip: with --strict" in capsys.readouterr().out
+
     for valid in (PLAIN, GENERIC.replace("false", "true"), FEATURE):
         feature.write_text(valid, encoding="utf-8")
         assert main([*args, "--strict"]) == 0
@@ -134,6 +135,7 @@ JOB_LAYOUT = LAYOUT.replace("panel/jobs", "'panel/jobs[<job>]'")
 def job_vocabulary() -> Vocabulary:
     vocabulary = default_vocabulary()
     vocabulary.define('render job "{id}" is created', "created(job={id})", outputs=("job",))
+
     return vocabulary
 
 
@@ -174,6 +176,7 @@ def test_invalid_generated_slots(feature: str, layout: str, problem: str) -> Non
 def test_output_contract_requires_known_unique_argument_names() -> None:
     """Require each output argument to be known and listed once."""
     vocabulary = default_vocabulary()
+
     for outputs in (("unknown",), ("job", "job"), ("",)):
         with pytest.raises(ValueError, match="output"):
             vocabulary.define('created "{job}"', "created(job={job})", outputs=outputs)

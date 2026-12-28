@@ -35,8 +35,10 @@ def main() -> None:
     }
     rows = []
     cases = [case for feature in args.features for case in load_cases(feature)]
+
     if len({case.name for case in cases}) != len(cases):
         parser.error("case names must be unique")
+
     for case in cases:
         begin = perf_counter()
         request = case.request
@@ -45,8 +47,10 @@ def main() -> None:
         supports = covers_request(request, spans) and spans
         first = None
         second = None
+
         if supports:
             pick, confidence = route(gates, spans)
+
             if (
                 pick == "pass"
                 and confidence >= 0.78
@@ -60,19 +64,26 @@ def main() -> None:
                 )
             ):
                 first = spans
+
             mapped = authored.route(request, spans)
+
             if mapped is None:
                 guess = []
+
                 for span, scores in zip(spans, model.ranks([mask(t) for t in spans]), strict=True):
                     literal = authored.intent(span)
                     label = approved(scores[0.25], 0.90, 0.05)
+
                     if literal or label:
                         guess.append(literal or f"{label} {span}")
                     else:
                         break
+
                 if len(guess) == len(spans):
                     mapped = guess
+
             second = mapped
+
         if first and second:
             first_caps = [
                 cast(
@@ -87,14 +98,19 @@ def main() -> None:
                 c is not None and c.phrase in {m.phrase for m in capabilities if m.matches(i)}
                 for c, i in zip(first_caps, second, strict=True)
             )
+
             if not agrees:
                 first = second = None
+
         intents = second or first
+
         if not intents and supports:
             additional = []
+
             for span, scores in zip(spans, model.ranks([mask(t) for t in spans]), strict=True):
                 label = approved(scores[0.25], 0.70, 0.02)
                 candidate = gates.pick(span)
+
                 if (
                     not label
                     or candidate.ask
@@ -102,14 +118,19 @@ def main() -> None:
                     or {w.casefold() for w in tokens(span)} & SCOPE
                 ):
                     break
+
                 cap = cast(
                     CapabilityStep, gates.library[candidate.key[0]].step(candidate.key[1])
                 ).capability
+
                 if cap is None or cap.phrase != label:
                     break
+
                 additional.append(f"{label} {span}")
+
             if len(additional) == len(spans):
                 intents = additional
+
         rows.append(
             dict(
                 case=case.name,
@@ -120,6 +141,7 @@ def main() -> None:
                 elapsed_ms=(perf_counter() - begin) * 1000,
             )
         )
+
     write_json(
         args.output,
         dict(

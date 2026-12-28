@@ -14,6 +14,7 @@ def make_book(host: Host) -> PlanBook:
     def factory(_: str) -> PlanTools:
         tools = PlanTools(tools_for(host).session)
         tools.configure_auto_run(0)
+
         return tools
 
     return PlanBook(factory)

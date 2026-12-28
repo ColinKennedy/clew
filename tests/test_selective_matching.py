@@ -40,6 +40,7 @@ def planners() -> Iterator[PlannerFactory]:
 
         def make(name: str, reasoner: UnexpectedAI | Recorded | SplitRecorder) -> Planner:
             planner_class = cast(type[Planner], getattr(selective, name))
+
             return planner_class(
                 library,
                 index,
@@ -55,6 +56,7 @@ def planners() -> Iterator[PlannerFactory]:
 def test_local_successes_need_no_split_or_judgment(planners: PlannerFactory) -> None:
     """Resolve local successes without invoking an itemizer or judge."""
     planner = planners("HybridPlanner", UnexpectedAI())
+
     for case in SUCCESSES:
         check_answer(planner, case)
 
@@ -72,11 +74,13 @@ class Recorded(UnexpectedAI):
     def itemize(self, request: str) -> list[str]:
         assert request == self.request and self.intents is not None
         intents, self.intents = self.intents, None
+
         return intents
 
     def judge(self, intent: str, candidates: Sequence[Sequence[Step]]) -> list[int]:
         assert self.choice is not None and self.choice < len(candidates)
         choice, self.choice = self.choice, None
+
         return [choice]
 
 
@@ -144,6 +148,7 @@ class SplitRecorder:
 
     def itemize(self, request: str) -> list[str]:
         self.requests.append(request)
+
         return [request]
 
     def judge(self, intent: str, candidates: Sequence[Sequence[Step]]) -> list[int]:
@@ -151,6 +156,7 @@ class SplitRecorder:
 
     def judge_batch(self, batch: JudgeBatch) -> list[int]:
         self.batches.append(batch)
+
         return [0] * len(batch.questions)
 
 
@@ -160,17 +166,20 @@ def test_filter_preserves_every_successful_fallback(planners: PlannerFactory) ->
     model = SplitRecorder()
     planner = planners("CautiousPlanner", model)
     seen = set()
+
     with source.open(encoding="utf-8", newline="") as stream:
         for row in csv.DictReader(stream, delimiter="\t"):
             case = REPLAY[row["case"]]
             seen.add(row["case"])
             model.requests.clear()
             plan = planner.plan_request(case["request"], initial(case))
+
             if model.requests:
                 assert row["classic_splits"] == "1" and model.requests == [case["request"]]
             elif row["classic_splits"] == "1":
                 assert row["classic_outcome"] not in ("exact", "satisfied"), row["case"]
                 assert plan.path == ["GAP"]
+
     assert seen == REPLAY.keys()
 
 
@@ -181,16 +190,21 @@ def test_hybrid_respects_classic_refusals_and_never_returns_partial_plans(
     model = SplitRecorder()
     planner = planners("DelegatedPlanner", model)
     source = BENCHMARKS / "splitter" / "generalization" / "batch-audit.tsv"
+
     with source.open(encoding="utf-8", newline="") as stream:
         for row in csv.DictReader(stream, delimiter="\t"):
             case = REPLAY[row["case"]]
             count = len(model.requests)
             plan = planner.plan_request(case["request"], initial(case))
+
             if row["classic_splits"] == "0":
                 assert count == len(model.requests)
+
                 if row["classic_outcome"] in ("deferred", "stopped"):
                     assert_refusal(plan, case["request"])
+
             assert not plan.gaps or plan.path == ["GAP"], row["case"]
+
     assert len(model.requests) <= 7
     assert not model.batches
 
@@ -203,12 +217,15 @@ def test_only_offer_an_approximate_second_step_for_review(
     model = SplitRecorder()
     planner = planners("DelegatedPlanner", model)
     state = initial(REPLAY["archive-ph0_008"])
+
     for verb in ("delete", "get"):
         text = f"Open {article} shot and {verb} its latest version"
         plan = planner.plan_request(text, state)
+
         if verb == "delete":
             assert plan.path == ["GAP"] and not model.batches
         else:
             assert plan.path == ["open_shot/pick-shot", "review_version/open-latest"]
             assert plan.requires_review and len(model.batches) == 1
+
     assert not model.requests

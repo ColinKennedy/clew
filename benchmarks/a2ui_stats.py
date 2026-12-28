@@ -113,6 +113,7 @@ def _table(title: str, models: tuple[str, ...], cell: Callable[[str, str], str])
         "|---" + "|---:" * len(models) + "|",
         *rows,
     ]
+
     return "\n".join(lines) + "\n"
 
 
@@ -130,17 +131,20 @@ def markdown(report: Report) -> str:
 
     def passed(mode: str, model: str) -> str:
         group = select(mode, model)
+
         return f"{sum(run['passed'] for run in group)} / {len(group)}"
 
     def median(measure: Callable[[Run], float], style: str) -> Callable[[str, str], str]:
         def cell(mode: str, model: str) -> str:
             values = [measure(run) for run in select(mode, model) if run["passed"]]
+
             return style.format(statistics.median(values)) if values else "-"
 
         return cell
 
     tables = [_table("Attempts passed", models, passed)]
     tables += [_table(title, models, median(measure, style)) for title, measure, style in METRICS]
+
     return "\n".join(tables)
 
 
@@ -151,5 +155,6 @@ if __name__ == "__main__":
     args = parser.parse_args()
     text = markdown(load(args.report))
     print(text)
+
     if args.output:
         args.output.write_text(text, encoding="utf-8")

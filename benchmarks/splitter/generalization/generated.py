@@ -42,6 +42,7 @@ STEPS = {
 def cases() -> Iterator[Fixture]:
     authored, approved = sources()
     combined = [(e.step, e.result) for e in infer(authored, INFERABLE)]
+
     for group, pairs in (("combine", combined), ("suggestions", approved)):
         for i, (step, phrase) in enumerate(pairs, 1):
             screen, scenario, target = STEPS[step]
@@ -53,6 +54,7 @@ def cases() -> Iterator[Fixture]:
             )
             assert "<" not in text
             expected: list[tuple[str, ...]] = [(f"{scenario}/{step}",)]
+
             if step in ("play-preview", "read-version-notes") and any(
                 word in text for word in ("latest", "newest", "most recent")
             ):
@@ -60,9 +62,11 @@ def cases() -> Iterator[Fixture]:
                 expected.insert(
                     0, ("review_version/open-latest", "read_notes/select-latest-version")
                 )
+
             for ok, request in ((True, text), (False, text + " then delete it")):
                 name = f"{group}-{i:02}-{'yes' if ok else 'no'}"
                 path = tuple(a[0] for a in expected) if ok else ()
+
                 yield Fixture(
                     group,
                     Case(name, request, (), path, start(screen)),

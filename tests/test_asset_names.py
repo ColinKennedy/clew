@@ -56,6 +56,7 @@ NEGATIVE = (
 def resolve(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:
     if match.ref == "open/pick" and match.values.get("asset") in ASSETS:
         return PhraseResolution(match.values)
+
     return None
 
 
@@ -82,6 +83,7 @@ def make_session(phrases: bool, defaults: bool = True, verify: bool = True) -> S
         resolve_phrase=resolve if verify else None,
     )
     driver = FakeDriver(ObservedState(visible=frozenset({"assets"})))
+
     return Session(
         planner,
         PlanTracker(driver, library=planner.lib),

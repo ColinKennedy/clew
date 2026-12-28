@@ -300,36 +300,51 @@ class RankingConfig:
 
     def __post_init__(self) -> None:
         names = self.categories
+
         if not isinstance(names, (list, tuple)) or not names or not all(
             isinstance(name, str) for name in names
         ):
             raise ValueError("categories must be a nonempty list of strings")
+
         allowed = DEFAULT_CATEGORIES + EXPERIMENTAL_CATEGORIES
+
         if unknown := set(names).difference(allowed):
             raise ValueError(f"unknown ranking categories {sorted(unknown)}. Choose from {allowed}")
+
         if len(set(names)) != len(names):
             raise ValueError("categories must be distinct")
+
         object.__setattr__(self, "categories", tuple(names))
+
         if not isinstance(self.async_facts, (list, tuple)) or not all(
             isinstance(name, str) and name for name in self.async_facts
         ):
             raise ValueError("async_facts must contain fact names")
+
         object.__setattr__(self, "async_facts", tuple(self.async_facts))
+
         if not isinstance(self.refused_requests, (list, tuple)) or not all(
             isinstance(text, str) and text.strip() for text in self.refused_requests
         ):
             raise ValueError("refused_requests must be a list of requests")
+
         object.__setattr__(self, "refused_requests", tuple(self.refused_requests))
+
         if self.example_model and not self.refused_requests:
             raise ValueError("example_model needs refused_requests, which lists what to refuse")
+
         for kind, cost in self.ui_costs.items():
             _nonnegative(f"ui_{kind}_cost", cost)
+
         object.__setattr__(self, "fusion", Fusion(self.fusion))
         object.__setattr__(self, "pin_content_facts", tuple(self.pin_content_facts))
+
         if self.beam_width < 1:
             raise ValueError("beam_width must be at least 1")
+
         if self.max_span < 1:
             raise ValueError("max_span must be at least 1")
+
         if self.retrieve_top_k < 1:
             raise ValueError("retrieve_top_k must be at least 1")
 
@@ -347,39 +362,53 @@ class RankingConfig:
     @classmethod
     def from_mapping(cls, data: Mapping[str, object]) -> RankingConfig:
         known = {f.name for f in fields(cls)}
+
         if unknown := set(data) - known:
             raise ValueError(f"unknown ranking config key(s): {sorted(unknown)}")
+
         values = dict(data)
+
         if "weights" in values:
             weights = values["weights"]
+
             if not isinstance(weights, Mapping):
                 raise ValueError("'weights' must be a mapping")
+
             weight_names = {f.name for f in fields(FactorWeights)}
+
             if unknown := set(weights) - weight_names:
                 raise ValueError(f"unknown weight(s): {sorted(unknown)}")
+
             values["weights"] = FactorWeights(**weights)
+
         if "fusion" in values:
             values["fusion"] = Fusion(str(values["fusion"]))
+
         if "pin_content_facts" in values:
             values["pin_content_facts"] = tuple(
                 cast(list[str] | tuple[str, ...], values["pin_content_facts"])
             )
+
         return cls(**cast(_RankingOptions, values))
 
     @classmethod
     def load(cls, path: Path | str) -> RankingConfig:
         """Read a ``.toml``, ``.json`` or YAML (any other suffix) config file."""
         path = Path(path)
+
         with span("clew.config.load", clew_path=path.as_posix()):
             text = path.read_text(encoding="utf-8")
+
             if path.suffix == ".toml":
                 data: object = tomllib.loads(text)
             elif path.suffix == ".json":
                 data = json.loads(text)
             else:
                 data = yaml.safe_load(text) or {}
+
         if not isinstance(data, Mapping):
             raise ValueError(f"{path}: ranking config must be a mapping")
+
         return cls.from_mapping(data)
 
     def to_dict(self) -> RankingConfigData:
@@ -390,6 +419,7 @@ class RankingConfig:
         data["categories"] = list(self.categories)
         data["async_facts"] = list(self.async_facts)
         data["refused_requests"] = list(self.refused_requests)
+
         return cast(RankingConfigData, data)
 
     def report_weights(self) -> FactorWeightsData:
@@ -407,10 +437,13 @@ class RankingConfig:
         found: dict[str, type[int] | type[float]] = {
             f"weights.{name}": float for name in vars(base.weights)
         }
+
         for item in fields(base):
             kind = type(getattr(base, item.name))
+
             if kind in (int, float):
                 found[item.name] = kind
+
         return found
 
     def with_settings(self, changes: Mapping[str, object]) -> RankingConfig:
@@ -418,16 +451,21 @@ class RankingConfig:
         data: dict[str, object] = dict(self.to_dict())
         weights: dict[str, object] = dict(self.to_dict()["weights"])
         numeric = self.numeric_settings()
+
         for name, value in changes.items():
             if name in numeric:
                 allowed = (int,) if numeric[name] is int else (int, float)
+
                 if type(value) not in allowed:
                     raise ValueError(f"{name} must be {allowed[-1].__name__}, got {value!r}")
+
                 _nonnegative(name, value)
+
             if name.startswith("weights."):
                 weights[name.removeprefix("weights.")] = value
             else:
                 data[name] = value
+
         return self.from_mapping({**data, "weights": weights})
 
     def with_weights(self, **weights: float) -> RankingConfig:  # noqa: DC04 - called by the host
@@ -438,7 +476,9 @@ def _compositions(total: int, parts: int) -> Iterator[tuple[int, ...]]:
     """Every way to split ``total`` units over ``parts`` slots (zeros allowed)."""
     if parts == 1:
         yield (total,)
+
         return
+
     for first in range(total + 1):
         for rest in _compositions(total - first, parts - 1):
             yield (first, *rest)
@@ -460,16 +500,23 @@ def weight_grid(
     base = base or RankingConfig()
     chosen = tuple(factors) if factors is not None else base.categories
     known = {*base.categories, "judge"}
+
     if unknown := set(chosen) - known:
         raise ValueError(f"unknown weight factor(s): {sorted(unknown)}")
+
     if not chosen or len(set(chosen)) != len(chosen):
         raise ValueError("choose at least one distinct factor")
+
     if not 0 < step <= 1:
         raise ValueError("grid step must be in (0, 1]")
+
     units = round(1 / step)
+
     if abs(units * step - 1) > 1e-9:
         raise ValueError(f"grid step {step} does not divide 1")
+
     total = sum(getattr(base.weights, name) for name in chosen) or 1.0
+
     return [
         base.with_weights(
             **{name: round(total * k / units, 6) for name, k in zip(chosen, ks, strict=True)}

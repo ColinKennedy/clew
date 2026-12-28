@@ -23,8 +23,10 @@ TRIALS = ("previous", "without_questions", "all", "lean")
 
 def stats(samples: Iterable[float]) -> dict[str, int | float]:
     ordered = sorted(samples)
+
     if not ordered:
         return {}
+
     return {
         "n": len(ordered),
         "median": round(median(ordered), 5),
@@ -45,8 +47,10 @@ def rotated(group: list[_T], i: int) -> list[_T]: ...
 
 def rotated(group: tuple[_T, ...] | list[_T], i: int) -> tuple[_T, ...] | list[_T]:
     i = i % len(group)
+
     if isinstance(group, tuple):
         return group[i:] + group[:i]
+
     return group[i:] + group[:i]
 
 
@@ -63,6 +67,7 @@ def time_local() -> object:
     data = DataService()
     build = defaultdict(list)
     models = {}
+
     for i in range(32):
         for method in rotated(TRIALS, i):
             gc.collect()
@@ -71,16 +76,21 @@ def time_local() -> object:
                 lib, make_entries(lib), METHODS[method], sources() if method != "previous" else None
             )
             end = perf_counter_ns()
+
             if i >= 2:
                 build[method].append((end - start) / 1e6)
+
             models[method] = engine
 
     requests = [c.text for c in load_set("paraphrase-holdout")]
+
     # Cold compilation and imports are not part of warm per-request time.
     for model in models.values():
         for request in requests:
             model.match(request, data, SELECTION)
+
     raw: dict[str, dict[str, list[float]]] = {m: defaultdict(list) for m in TRIALS}
+
     for i in range(24):
         for j, request in enumerate(rotated(requests, i)):
             for method in rotated(TRIALS, i + j):
@@ -88,6 +98,7 @@ def time_local() -> object:
                 t0 = perf_counter_ns()
                 model.match(request, data, SELECTION)
                 raw[method][request].append((perf_counter_ns() - t0) / 1e6)
+
     return {
         "index_ms": {k: stats(v) for k, v in build.items()},
         "matcher_ms": {k: stats([median(v) for v in rows.values()]) for k, rows in raw.items()},
@@ -100,11 +111,13 @@ def paired_timing(rows: list[Record], baseline: str = "without_questions") -> Re
         lambda: defaultdict(lambda: defaultdict(list))
     )
     done = {"exact", "satisfied"}
+
     for row in rows:
         key = (row["group"], row["suite"], row["case"])
         methods = row["methods"]
         old = methods[baseline]["grade"]
         new = methods["all"]["grade"]
+
         if old in done and new in done:
             category = "common"
         elif old == "deferred" and new in done:
@@ -113,15 +126,20 @@ def paired_timing(rows: list[Record], baseline: str = "without_questions") -> Re
             category = "deferred"
         else:
             raise ValueError(f"Unexpected comparison {key}: {old}, {new}")
+
         for group in (category, category + "_" + row["group"], "supported"):
             for name, result in methods.items():
                 for metric in ("ms", "match_ms"):
                     groups[group][name + "_" + metric][key].append(result[metric])
+
     output: Record = {}
+
     for group, metrics in groups.items():
         output[group] = {}
+
         for name, by_case in metrics.items():
             output[group][name] = stats([median(values) for values in by_case.values()])
+
     if "common" in groups:
         common = groups["common"]
         # The difference of two medians and the median change for one
@@ -136,19 +154,23 @@ def paired_timing(rows: list[Record], baseline: str = "without_questions") -> Re
             slower_over_10_ms=sum(x > 10 for x in changes),
             faster_over_10_ms=sum(x < -10 for x in changes),
         )
+
     return output
 
 
 def slowdowns(local: Record, wall: Record, baseline: str = "without_questions") -> list[str]:
     flags = []
+
     for metric, source, old, new, tolerance in (
         ("match", local["matcher_ms"], baseline, "all", 2),
         ("end_to_end", wall["common"], baseline + "_ms", "all_ms", 10),
     ):
         for quantile in ("median", "p90"):
             a, b = source[old][quantile], source[new][quantile]
+
             if b - a > tolerance and b > 1.1 * a:
                 flags.append(f"{metric}-{quantile}")
+
     return flags
 
 

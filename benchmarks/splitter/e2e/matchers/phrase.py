@@ -24,16 +24,19 @@ class Phrase(Matcher):
         q = core.embed([phrase])[0]
         sims = core.embed([s.phrase for s in core.steps]) @ q
         order = [i for i in np.argsort(-sims, kind="stable") if sims[i] >= self.p["min_phrase"]]
+
         return [(core.steps[i], float(sims[i])) for i in order]
 
     def pick(self, intent: str) -> Pick:
         out = run_gates(self.core, intent, self._cands(intent), self.p, verb=True, obj=True)
         out.ms = core_ms(self.core, intent)
+
         return out
 
 
 def core_ms(core: Core, intent: str) -> float:
     phrase = parse_intent(intent).phrase or intent
+
     return core.embed_cost([phrase])
 
 

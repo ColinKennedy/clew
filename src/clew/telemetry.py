@@ -63,7 +63,9 @@ def _clean(value: object) -> _Attribute:
     """OpenTelemetry attributes are primitives. Anything else becomes short text."""
     if isinstance(value, bool | int | float):
         return value
+
     text = str(value)
+
     return text if len(text) <= _MAX_TEXT else text[: _MAX_TEXT - 1] + "…"
 
 
@@ -82,14 +84,17 @@ def span(name: str, **attributes: object) -> Iterator[Span]:
     ``clew.intent.count``. Use ``set_attributes`` for names that need an underscore.
     """
     tracer = trace.get_tracer("clewkit", _version())
+
     with tracer.start_as_current_span(name) as current:
         set_attributes(current, {key.replace("_", "."): value for key, value in attributes.items()})
+
         yield current
 
 
 def annotate(**attributes: object) -> None:
     """Add attributes to the current span (names as in ``span``). Does nothing with no span."""
     current = trace.get_current_span()
+
     if current.is_recording():
         set_attributes(current, {key.replace("_", "."): value for key, value in attributes.items()})
 
@@ -116,8 +121,10 @@ def state_change(what: str, before: object, after: object, **attributes: object)
     """
     if before == after:
         return
+
     _log.info("%s: %s -> %s", what, before, after)
     current = trace.get_current_span()
+
     if current.is_recording():
         fields: dict[str, _Attribute] = {
             "clew.state.what": what,
@@ -137,6 +144,7 @@ def configure_from_env(service_name: str = "clewkit") -> bool:
     """
     if not os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT"):
         return False
+
     try:
         from opentelemetry.exporter.otlp.proto.http.trace_exporter import (  # type: ignore[import-not-found,unused-ignore]
             OTLPSpanExporter,
@@ -148,10 +156,13 @@ def configure_from_env(service_name: str = "clewkit") -> bool:
         logging.getLogger("clew").warning(
             "OTEL_EXPORTER_OTLP_ENDPOINT is set but clewkit[otel] is not installed"
         )
+
         return False
+
     provider = TracerProvider(resource=Resource.create({"service.name": service_name}))
     provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter()))
     trace.set_tracer_provider(provider)
+
     return True
 
 
@@ -159,6 +170,7 @@ def trace_carrier() -> dict[str, str]:
     """Pass the current span to a worker without copying unrelated baggage."""
     carrier: dict[str, str] = {}
     propagate.inject(carrier)
+
     return {k: v for k, v in carrier.items() if k in ("traceparent", "tracestate")}
 
 
@@ -171,8 +183,11 @@ def extract_context(carrier: Mapping[str, str] | None) -> Iterator[None]:
     """
     if not carrier:
         yield
+
         return
+
     token = otel_context.attach(propagate.extract(dict(carrier)))
+
     try:
         yield
     finally:

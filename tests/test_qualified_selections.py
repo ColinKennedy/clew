@@ -52,8 +52,10 @@ EXACT = Target("drafts", "row[D2]")
 def resolve(match: PhraseMatch | Inspection, state: ObservedState) -> PhraseResolution | None:
     if match.qualifier and match.qualifier.casefold() == "signed":
         return PhraseResolution(selections={"draft": "D2"}, qualifier=match.qualifier)
+
     if match.qualifier is None:
         return PhraseResolution(selections={"draft": "D9"})
+
     return None
 
 
@@ -61,6 +63,7 @@ def planner(
     resolver: PhraseResolver | None = resolve, *, step: Step = DRAFT, judge: Recorder | None = None
 ) -> Planner:
     library = {"files": Scenario("read", (step,))}
+
     return Planner(
         library,
         SearchIndex.build(library),
@@ -105,12 +108,15 @@ def test_verified_row_precedes_generic_relative_target(
     """Prefer a verified row over a generic relative selection."""
     judge = Recorder()
     p = planner(judge=judge)
+
     if split:
         result = p.plan([wording], FOLDER, matching=mode)
     else:
         result = p.plan_request(wording, FOLDER, matching=mode, ui_preferences=("sidebar",))
+
     check(result, wording)
     assert len(judge.batches) == int(mode == "ai")
+
     if mode == "ai":
         assert judge.batches[0].questions[0].intent == wording
 
@@ -137,12 +143,14 @@ def test_no_row_or_missing_confirmation_is_not_permission_to_drop_a_word(
     """Keep selection qualifiers when a row or its confirmation is missing."""
     judge = Recorder()
     p = planner(lambda match, state: reply, judge=judge)
+
     for plan in (
         p.plan_request(REQUEST, FOLDER, matching=mode),
         p.plan([REQUEST], FOLDER, matching=mode),
     ):
         assert plan.path == ["GAP"] and plan.intents == (REQUEST,)
         assert not plan.bindings
+
     assert not judge.batches
 
 
@@ -150,6 +158,7 @@ def test_old_host_and_missing_context_do_not_get_an_unrestricted_selection() -> 
     """Block unrestricted selection when the host cannot verify the context."""
     assert planner(None).plan_request(REQUEST, FOLDER).path == ["GAP"]
     assert planner().plan_request(REQUEST, ObservedState()).path == ["GAP"]
+
     for text in ("open the newest unsigned draft", "open the newest signed draft and delete it"):
         assert planner().plan_request(text, FOLDER).path == ["GAP"]
 
@@ -228,6 +237,7 @@ def test_named_parent_cannot_drop_the_restriction(wording: str) -> None:
     def records(match: PhraseMatch | Inspection, state: ObservedState) -> PhraseResolution | None:
         if match.values == {"folder": "F1"}:
             return PhraseResolution(bindings=match.values, selections=match.values)
+
         return resolve(match, state) if state.selection.get("folder") == "F1" else None
 
     library = {"files": Scenario("read", (folder, DRAFT))}

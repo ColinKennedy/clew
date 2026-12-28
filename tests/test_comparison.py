@@ -29,11 +29,15 @@ def test_compare_edits(
     file.write_text(text.replace(old, new), encoding="utf-8")
     assert main(["compare", str(GOOD), str(edited)]) == int(bool(field))
     report = json.loads(capsys.readouterr().out)
+
     if not field:
         assert report == {}
+
         return
+
     changes = report["review_version"]
     assert changes[field]["before"] != changes[field]["after"]
+
     if field.endswith(("action", "action_tip")):
         assert any(key.startswith("search/step:") for key in changes)
 

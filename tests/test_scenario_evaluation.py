@@ -52,6 +52,7 @@ def replayed() -> tuple[ScenarioTest, ReplayReport]:
             StepOutcome(read, StepStatus.OK, before=after, after=after),
         ),
     )
+
     return test, report
 
 
@@ -71,6 +72,7 @@ def test_bound_replay_keeps_observations_and_hides_cues() -> None:
         record(case.guidance(Guidance.EXPLANATION)[1])["steps"][1]["explanation_target"] == "detail"
     )
     assert "action_target" not in record(case.guidance(Guidance.EXPLANATION)[1])["steps"][0]
+
     with pytest.raises(ValueError, match="incomplete"):
         Case.from_replay(test, ReplayReport(scenario, {}, (), ("pick", "read")))
 
@@ -82,13 +84,19 @@ def test_replay_guidance_contains_only_what_its_mode_allows(mode: Guidance) -> N
     case = Case.from_replay(test, report)
     assert case.end is not None
     hints = case.guidance(mode)
+
     if mode is Guidance.INTENT:
         assert hints == []
+
         return
+
     assert hints[0] == {"outcome": case.end.descriptions()}
+
     if mode is Guidance.OUTCOME:
         assert len(hints) == 1
+
         return
+
     steps = record(hints[1])["steps"]
     assert [step["action"] for step in steps] == [step.action for step in case.steps]
     assert all(("action_target" in s) == (mode in (Guidance.ACTION, Guidance.BOTH)) for s in steps)
@@ -114,8 +122,10 @@ def test_factor_report_uses_baseline_and_marks_missing_signals() -> None:
         )
     ]
     fake = [{"tune": 0.5, "holdout": 0.75}]
+
     with patch("clew.evaluation._sweep_group", return_value=fake) as scores:
         points = factor_effects(trace, RankingConfig(), ["ui", "meaning"], 0.5)
+
     assert scores.call_count == 5  # baseline and four UI points including the base weight
     assert all(p["tune_delta"] == p["holdout_delta"] == 0 for p in points[:-1])
     assert not points[-1]["available"] and points[-1]["tune_delta"] is None
@@ -157,6 +167,7 @@ def test_ranker_weight_sweep_replans_and_counts_unfilled_gaps(tmp_path: Path) ->
     assert all(point["cases"][1]["remaining_gaps"] == 1 for point in points)
     assert all(point["cases"][1]["guidance_gaps"] == 1 for point in points)
     assert all(point["cases"][1]["route_score"] == 1 for point in points)
+
     for baseline in (point for point in points if point["baseline"]):
         assert baseline["cases"][0]["actual"] == ["shot/open"]
         assert baseline["remaining_gaps"] == 1
@@ -174,10 +185,12 @@ def test_ranker_weight_sweep_replans_and_counts_unfilled_gaps(tmp_path: Path) ->
 
     source = tmp_path / "ranker.json"
     write_json(source, points)
+
     for case in (None, "covered"):
         output = tmp_path / f"{case}.png"
         plot(source, output, case=case)
         assert output.read_bytes().startswith(b"\x89PNG")
+
     with pytest.raises(ValueError, match="unknown ranker case"):
         plot(source, tmp_path / "missing.png", case="missing")
 
@@ -194,6 +207,7 @@ def test_ranker_counts_wait_stops_and_required_input_without_changing_grades() -
 
     def baseline(tracking: TrackingConfig | None) -> RankerWeightPoint:
         rows = ranker_weight_effects([case], library, index, base, step=1, tracking=tracking)
+
         return next(row for row in rows if row["baseline"])
 
     mixed = baseline(None)
@@ -224,6 +238,7 @@ def test_parallel_ranker_preserves_order_and_keeps_model_in_parent(meaning: bool
 
         def embed_queries(self, queries: Sequence[str]) -> NDArray[float32]:
             self.calls.append(tuple(queries))
+
             return self.embed_documents(queries)
 
     action = "Inspect the shot"
@@ -241,7 +256,9 @@ def test_parallel_ranker_preserves_order_and_keeps_model_in_parent(meaning: bool
     assert parallel == serial
     assert any(row["async_waits"] == 2 for row in parallel)
     assert index.embedder is model
+
     if model:
         assert model.calls == [(action,), (action,)]
+
     with pytest.raises(ValueError, match="jobs"):
         ranker_weight_effects(cases, library, index, jobs=0)

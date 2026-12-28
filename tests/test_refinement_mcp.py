@@ -79,6 +79,7 @@ print(json.dumps([
         )
 
         runs = [{"id": "baseline"}]
+
         for tag in ("02 First edit", "03 Second edit"):
             candidate = await server.call_tool(
                 "refine_scenarios",

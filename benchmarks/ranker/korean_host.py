@@ -44,12 +44,15 @@ WRITTEN = "written_by_model"
 def scenarios(source: Path, target: Path, *, examples: bool) -> Path:
     """Copy the library, with or without its example lines."""
     target.mkdir()
+
     for path in source.iterdir():
         if path.suffix not in {".feature", ".yaml"}:
             continue
+
         lines = path.read_text(encoding="utf-8").splitlines()
         kept = [line for line in lines if examples or not line.lstrip().startswith("# example")]
         (target / path.name).write_text("\n".join(kept) + "\n", encoding="utf-8")
+
     return target
 
 
@@ -59,10 +62,13 @@ def grade(case: Mapping[str, object], same: Mapping[str, str]) -> str:
         [same.get(ref, ref) for ref in cast("Sequence[str]", case[key]) if ref != "GAP"]
         for key in ("expected", "actual")
     )
+
     if not wanted:
         return "refused" if not actual else "acted on an unsupported request"
+
     if actual == wanted and "GAP" not in cast("Sequence[str]", case["actual"]):
         return "right"
+
     return "missed" if set(actual) <= set(wanted) else "wrong"
 
 
@@ -96,11 +102,13 @@ def main() -> None:
 
     with patch.object(Embedder, "embed_queries", without_ending):
         reports["model, ending removed"] = run_thresholds(model, work / "c", jobs=1)
+
     for name, report in reports.items():
         for row in report.rows:
             for part, held in (("tuning", False), ("holdout", True)):
                 counts = Counter(grade(c, same) for c in row["cases"] if c["holdout"] == held)
                 print(f"{name} / {row['name']} / {part}: {dict(sorted(counts.items()))}")
+
     shutil.rmtree(work)
 
 

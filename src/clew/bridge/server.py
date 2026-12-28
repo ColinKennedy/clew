@@ -67,8 +67,10 @@ class _Hub:
 
     def add(self) -> queue.Queue[str]:
         q: queue.Queue[str] = queue.Queue()
+
         with self._lock:
             self._subs.append(q)
+
         return q
 
     def remove(self, q: queue.Queue[str]) -> None:
@@ -78,10 +80,13 @@ class _Hub:
 
     def publish(self, state: Mapping[str, object]) -> None:
         payload = json.dumps(state, sort_keys=True)
+
         with self._lock:
             if payload == self._last:
                 return
+
             self._last = payload
+
             for q in self._subs:
                 q.put(payload)
 
@@ -109,8 +114,10 @@ class BridgeServer:
         if tick_interval is not None:
             if tick_interval <= 0:
                 raise ValueError("tick_interval must be > 0")
+
             if not callable(getattr(player, "tick", None)):
                 raise ValueError("tick_interval needs a player with a tick(dt) method")
+
         self._player = player
         self._tick_interval = tick_interval
         self.token = token if token is not None else secrets.token_urlsafe(16)
@@ -135,12 +142,15 @@ class BridgeServer:
 
     def start(self) -> None:
         self.publish()
+
         if not self._subscribe():
             self._poller = threading.Thread(target=self._poll, daemon=True)
             self._poller.start()
+
         if self._tick_interval is not None:
             self._ticker = threading.Thread(target=self._tick_loop, daemon=True)
             self._ticker.start()
+
         self._thread = threading.Thread(target=self._httpd.serve_forever, daemon=True)
         self._thread.start()
 
@@ -148,15 +158,19 @@ class BridgeServer:
         self._stop.set()
         self._httpd.shutdown()
         self._httpd.server_close()
+
         if self._thread:
             self._thread.join(timeout=5)
+
         if self._poller:
             self._poller.join(timeout=5)
+
         if self._ticker:
             self._ticker.join(timeout=5)
 
     def __enter__(self) -> BridgeServer:
         self.start()
+
         return self
 
     def __exit__(self, *exc: object) -> None:
@@ -173,6 +187,7 @@ class BridgeServer:
     def _command(self, cmd: dict[str, object]) -> tuple[Mapping[str, object], Mapping[str, object]]:
         with self._player_lock:
             result = self._player.command(cmd)
+
             return result, self._player.state()
 
     def _subscribe(self) -> bool:
@@ -182,21 +197,27 @@ class BridgeServer:
         # ``Player.subscribe`` first; then duck-typed alternatives for other players.
         for name in ("subscribe", *_FALLBACK_SUBSCRIBE_NAMES):
             sub: Callable[[Callable[[], None]], object] | None = getattr(self._player, name, None)
+
             if callable(sub):
                 sub(callback)
+
                 return True
+
         return False
 
     def _tick_loop(self) -> None:
         assert self._tick_interval is not None
         tick: Callable[[float], None] = getattr(self._player, "tick")  # noqa: B009
         last = time.monotonic()
+
         while not self._stop.wait(self._tick_interval):
             now = time.monotonic()
             dt, last = now - last, now
+
             try:
                 with self._player_lock:
                     tick(dt)
+
                 self.publish()
             except Exception:  # a failing tick must not kill autoplay for good
                 continue
@@ -216,6 +237,7 @@ class BridgeServer:
 
             def _cors(self) -> None:
                 origin = self.headers.get("Origin")
+
                 if origin and origin in bridge._origins:
                     self.send_header("Access-Control-Allow-Origin", origin)
                     self.send_header("Vary", "Origin")
@@ -234,11 +256,13 @@ class BridgeServer:
             def _authorized(self) -> bool:
                 supplied = ""
                 auth = self.headers.get("Authorization", "")
+
                 if auth.startswith("Bearer "):
                     supplied = auth[7:]
                 else:
                     query = parse_qs(urlparse(self.path).query)
                     supplied = query.get("token", [""])[0]
+
                 return hmac.compare_digest(supplied.encode(), bridge.token.encode())
 
             def do_OPTIONS(self) -> None:  # noqa: DC04 - stdlib http.server hook, called by the server
@@ -250,39 +274,54 @@ class BridgeServer:
             def do_POST(self) -> None:  # noqa: DC04 - stdlib http.server hook, called by the server
                 if urlparse(self.path).path != "/command":
                     self._json(404, {"error": "not found"})
+
                     return
+
                 if not self._authorized():
                     self._json(401, {"error": "unauthorized"})
+
                     return
+
                 try:
                     length = int(self.headers.get("Content-Length", "0"))  # noqa: DC01 - read on the next line
                     cmd = json.loads(self.rfile.read(length) or b"null")
                 except (ValueError, json.JSONDecodeError):
                     self._json(400, {"error": "invalid json"})
+
                     return
+
                 if not isinstance(cmd, dict) or not isinstance(cmd.get("op"), str):
                     self._json(400, {"error": "command must be an object with an 'op'"})
+
                     return
+
                 try:
                     with span("clew.bridge.command", clew_bridge_op=cmd["op"]):
                         result, state = bridge._command(cmd)
                 except Exception as exc:
                     self._json(500, {"error": str(exc)})
+
                     return
+
                 bridge._hub.publish(state)
                 self._json(200, {"result": result, "state": state})
 
             def do_GET(self) -> None:  # noqa: DC04 - stdlib http.server hook, called by the server
                 path = urlparse(self.path).path
+
                 if path == "/state":
                     if not self._authorized():
                         self._json(401, {"error": "unauthorized"})
+
                         return
+
                     self._json(200, bridge._state())
                 elif path == "/events":
                     if not self._authorized():
                         self._json(401, {"error": "unauthorized"})
+
                         return
+
                     self._events()
                 else:
                     self._static(path)
@@ -296,16 +335,19 @@ class BridgeServer:
                 self.end_headers()
                 self.close_connection = True  # noqa: DC05 - stdlib http.server hook, called by the server
                 q = bridge._hub.add()
+
                 try:
                     first = json.dumps(bridge._state(), sort_keys=True)
                     self.wfile.write(f"data: {first}\n\n".encode())
                     self.wfile.flush()
+
                     while not bridge._stop.is_set():
                         try:
                             msg = q.get(timeout=_KEEPALIVE_SECONDS)
                             self.wfile.write(f"data: {msg}\n\n".encode())
                         except queue.Empty:
                             self.wfile.write(b": keepalive\n\n")
+
                         self.wfile.flush()
                 except OSError:
                     pass
@@ -314,16 +356,23 @@ class BridgeServer:
 
             def _static(self, path: str) -> None:
                 root = bridge._static
+
                 if root is None:
                     self._json(404, {"error": "not found"})
+
                     return
+
                 rel = path.lstrip("/") or "index.html"
                 target = (root / rel).resolve()
+
                 if not target.is_relative_to(root.resolve()) or not target.is_file():
                     self._json(404, {"error": "not found"})
+
                     return
+
                 with span("clew.bridge.static", clew_path=target.as_posix()):
                     data = target.read_bytes()
+
                 ctype = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
                 self.send_response(200)
                 self.send_header("Content-Type", ctype)
@@ -347,4 +396,5 @@ def serve(
         player, port=port, token=token, static_dir=static_dir, tick_interval=tick_interval
     )
     server.start()
+
     return server

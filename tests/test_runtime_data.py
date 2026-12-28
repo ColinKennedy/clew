@@ -59,53 +59,67 @@ class AssetStore:
             "INSERT INTO assets (ref, parent) VALUES (?, ?)", (ref, parent_id)
         ).lastrowid
         assert rowid is not None
+
         return rowid
 
     def row(self, ref: str) -> tuple[int, int | None, int, int] | None:
         row = self.db.execute(
             "SELECT id, parent, inspected, approved FROM assets WHERE ref = ?", (ref,)
         ).fetchone()
+
         if row is None:
             return None
+
         identifier, parent, inspected, approved = row
         assert isinstance(identifier, int) and (parent is None or isinstance(parent, int))
         assert isinstance(inspected, int) and isinstance(approved, int)
+
         return identifier, parent, inspected, approved
 
     def observe(self) -> ObservedState:
         facts = set()
+
         for ref, parent, inspected, approved in self.db.execute("""
             SELECT item.ref, parent.ref, item.inspected, item.approved
             FROM assets AS item LEFT JOIN assets AS parent ON item.parent = parent.id
         """):
             facts.add(Fact.of("exists", ref=ref))
+
             if parent:
                 facts.add(Fact.of("version_of", ref=ref, parent=parent))
+
             if inspected:
                 facts.add(Fact.of("inspected", ref=ref))
+
             if approved:
                 facts.add(Fact.of("approved", ref=ref))
+
         return ObservedState(visible=self.visible, facts=frozenset(facts))
 
     def resolve(self, match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:
         values = dict(match.values)
         step = match.ref.rsplit("/", 1)[-1]
+
         if step == "create-version":
             if self.row(values["parent"]) is None or self.row(self.future_version):
                 return None
+
             values["ref"] = self.future_version
         elif step == "approve-version":
             values = {"ref": self.future_version, "parent": self.parent}
         else:
             exists = Fact.of("exists", ref=values["ref"]) in state.facts
+
             if exists == (step == "create"):
                 return None
+
         return PhraseResolution(values)
 
     def execute(self, step: Step) -> None:
         assert step.action_target is not None
         operation, ref = step.action_target.element_address
         assert ref is not None and "<" not in ref
+
         if operation == "create":
             row_id = self.insert(ref)
         elif operation == "create_version":
@@ -115,15 +129,19 @@ class AssetStore:
             row_id = self.insert(new_ref, parent[0])
         else:
             row = self.row(ref)
+
             if row is None:
                 raise DriverError(f"No row for {ref}")
+
             row_id = row[0]
+
             if operation == "inspect":
                 self.db.execute("UPDATE assets SET inspected = 1 WHERE id = ?", (row_id,))
             elif operation == "approve":
                 self.db.execute("UPDATE assets SET approved = 1 WHERE id = ?", (row_id,))
             else:
                 raise DriverError(f"Unknown operation {operation}")
+
         self.actions.append((operation, row_id))
 
     def add_newer_version(self) -> None:
@@ -148,6 +166,7 @@ def make_session(store: AssetStore) -> Session:
         resolve_phrase=store.resolve,
         text_slots=("ref", "parent"),
     )
+
     return Session(
         planner,
         PlanTracker(store, stepwise=True),
@@ -167,9 +186,11 @@ def test_plan_binds_runtime_data(
     is_version = mode.startswith("version")
     fault = mode == "version-wrong-result"
     ref = f"pending-{suffix}" if is_version else parent
+
     with closing(sqlite3.connect(":memory:")) as db:
         store = AssetStore(db, parent, ref, fault)
         sibling_id = store.insert("unrelated")
+
         if is_version:
             parent_id = store.insert(parent)
             sibling_id = store.insert("older-version", parent_id)
@@ -178,12 +199,15 @@ def test_plan_binds_runtime_data(
             first_op = "create_version"
         else:
             first_op = "inspect" if mode == "existing" else "create"
+
             if mode == "existing":
                 store.insert(ref)
+
             subject = "inspected" if mode == "existing" else "new"
             request = f"{first_op} asset {ref} then approve the {subject} asset {ref}"
             expected_path = [f"{mode}/{first_op}", f"{mode}/approve"]
             parent_id = None
+
         db.execute("UPDATE assets SET approved = 1 WHERE id = ?", (sibling_id,))
         before = store.row(ref)
         assert (before is not None) == (mode == "existing")
@@ -208,8 +232,10 @@ def test_plan_binds_runtime_data(
         else:
             created = store.row(ref)
             assert created is not None and created[1:] == (parent_id, int(mode == "existing"), 0)
+
             if before is not None:
                 assert created[0] == before[0]
+
             if mode == "version-pause":
                 session.turn(Turn.PAUSE)
                 store.add_newer_version()
@@ -217,14 +243,19 @@ def test_plan_binds_runtime_data(
                 newer = store.row("version-added-during-pause")
                 assert newer is not None and newer[0] > created[0]
                 events += session.turn(Turn.RESUME)
+
             if len(store.actions) == 1:
                 events += session.advance()
+
             assert present(session.state).status is PlanStatus.DONE
             assert store.row(ref) == (*created[:3], 1)
+
             if mode == "version-pause":
                 assert store.row("version-added-during-pause") == newer
+
             assert store.actions == [(first_op, created[0]), ("approve", created[0])]
             assert len([event for event in events if event.kind is EventKind.RAN]) == 2
+
         assert db.execute(
             "SELECT inspected, approved FROM assets WHERE id = ?", (sibling_id,)
         ).fetchone() == (0, 1)
@@ -239,6 +270,7 @@ def test_plan_binds_runtime_data(
 def test_gap_waits_for_a_generated_version_id() -> None:
     """Wait for the generated version identifier before continuing a gap."""
     parent, ref = "live-asset", "pending-version"
+
     with closing(sqlite3.connect(":memory:")) as db:
         store = AssetStore(db, parent, ref, fault=False)
         parent_id = store.insert(parent)
@@ -255,15 +287,19 @@ def test_gap_waits_for_a_generated_version_id() -> None:
                 SELECT assets.ref FROM indexed_versions JOIN assets USING (id)
             """)
             facts = state.facts | {Fact.of("indexed", ref=value) for (value,) in indexed_refs}
+
             return replace(state, facts=facts)
 
         def fill(wanted: frozenset[Fact], _intent: str, _pins: object) -> GapFillResult:
             assert wanted == {indexed}
             version = store.row(ref)
             attempts.append(version[0] if version else None)
+
             if version is None:
                 return GapFillResult(False, defer_until=frozenset({readiness}))
+
             db.execute("INSERT INTO indexed_versions VALUES (?)", (version[0],))
+
             return GapFillResult(True)
 
         planner = make_session(store).planner

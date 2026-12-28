@@ -95,11 +95,14 @@ def _word(word: str) -> str:
     """One authored word, with its particle optional."""
     if word in _ABOUT:
         return _ABOUT[word]
+
     if not _HANGUL.search(word):
         return re.escape(word) + rf"(?:{_PARTICLE})?"
+
     for ending in ("으로", "로"):
         if word.endswith(ending) and len(word) > len(ending):
             return re.escape(word.removesuffix(ending)) + "(?:으?로)?"
+
     return re.escape(_TRAILING.sub("", word)) + rf"(?:{_PARTICLE})?"
 
 
@@ -108,9 +111,12 @@ def _verb(
 ) -> tuple[str, str] | None:
     """Regular expressions for the closing verb and for the same verb before another command."""
     stem = _ENDING.sub("", word)
+
     if stem == word:
         return None
+
     family: tuple[str, ...] = (stem,)
+
     if not named:
         pass  # "<task> 선택해줘" alone does not say what kind of record the ID is.
     elif stem in _READ and read_only:
@@ -119,13 +125,17 @@ def _verb(
         family = _OPEN + _SELECT
     else:
         family = next((f for f in (_OPEN, _SELECT, _PLAY, _CHANGE) if stem in f), family)
+
     if named:
         # Verbs the author already uses for this step ask for the same effect.
         family = tuple(dict.fromkeys((*family, *sorted(verbs))))
+
     final, joined = [], []
+
     for verb in family:
         final.append(rf"{verb}{_POLITE}?")
         forms = [rf"{verb}\s*주고", rf"{verb}\s*준{_AFTER}", rf"{verb}서"]
+
         if verb.endswith("해"):
             noun = verb.removesuffix("해")
             final.append(rf"{noun}\s*(?:해{_POLITE}?|하기|하자|할게|할래요?|하고\s*싶어요?)?")
@@ -133,23 +143,32 @@ def _verb(
         elif verb in _JOINED:
             forms.append(rf"(?:{_JOINED[verb]}){_AFTER}")
             final.append(rf"{_JOINED[verb].partition('|')[0]}\s*싶어요?")
+
         joined += [*forms, rf"{verb}{_POLITE}"]
+
     if read_only and stem in _READ:
         final += [_READ_QUESTION, ""]
+
     return f"(?:{'|'.join(final)})", f"(?:{'|'.join(joined)})"
 
 
 def _question(word: str) -> str:
     """'됐어?' can also be '됐나요?' or '됐는지 확인해줘'."""
     check = rf"\s*(?:{'|'.join(_READ)}|봐){_POLITE}"
+
     if word.endswith("이야"):
         noun = re.escape(word.removesuffix("이야"))
+
         return rf"{noun}(?:이야|야|이에요|예요|이지|인가요?|임|인지{check})"
+
     if word.endswith("돼"):
         return re.escape(word.removesuffix("돼")) + rf"(?:돼요?|되나요?|되지|되는지{check})"
+
     if word.endswith("어"):
         stem = re.escape(word.removesuffix("어"))
+
         return rf"{stem}(?:어요?|나요?|니|지|죠|냐|을까요?|는지{check})"
+
     return re.escape(word) + "요?"
 
 
@@ -163,21 +182,28 @@ def _compile(
     named = len(words) == 1 or any(_HANGUL.search(_SLOT.sub("", w)) for w in words[:-1])
     verb = None if asks else _verb(words[-1], read_only, selects, named, verbs)
     pieces = []
+
     for i, word in enumerate(words):
         if i == len(words) - 1 and (verb or asks):
             continue
+
         out, pos = [], 0
+
         for slot in _SLOT.finditer(word):
             out.append(re.escape(word[pos : slot.start()]))
             name = slot.group(1)
+
             if name in free:
                 out.append(rf"{_OPEN_QUOTE}(?P<{name}>{_UNQUOTED}){_CLOSE_QUOTE}")
             else:
                 out.append(
                     rf"{_OPEN_QUOTE}(?P<{name}>[A-Za-z0-9][A-Za-z0-9_.-]*){_CLOSE_QUOTE}"
                 )
+
             pos = slot.end()
+
         rest = word[pos:]
+
         if not pos:
             out.append(_word(rest))
         elif rest == "라고":
@@ -186,17 +212,22 @@ def _compile(
             out.append(r"\s*" + (_word(rest) if rest not in {"로", "으로"} else "(?:으?로)?"))
         else:
             out.append(rf"(?:{_PARTICLE})?")
+
         pieces.append("".join(out))
+
     body = _GAP.join(pieces)
     lead = body + _GAP if pieces else ""
+
     if asks:
         last, joined = lead + _question(words[-1]), None
     elif verb:
         last, joined = lead + verb[0], lead + verb[1]
     else:
         last, joined = body, None
+
     weight = len(re.sub(r"\s", "", _SLOT.sub("", text)))
     flags = re.IGNORECASE
+
     return _Pattern(
         ref, " ".join(w if "<" in w else w.casefold() for w in words),
         re.compile(last + _CLOSER, flags),
@@ -212,10 +243,13 @@ class KoreanIndex:
     ) -> None:
         rows = tuple(examples)
         verbs: dict[str, set[str]] = defaultdict(set)
+
         for ref, phrase, _, _ in rows:
             last = unicodedata.normalize("NFC", phrase).rstrip(".!").rsplit(maxsplit=1)[-1]
+
             if stem := _ENDING.sub("", last):
                 verbs[ref].update({stem} - {last})
+
         self._free = frozenset(free)
         self._patterns = tuple(
             _compile(ref, phrase, free, read_only, selects, verbs[ref])
@@ -228,13 +262,16 @@ class KoreanIndex:
         opener = re.match(_OPENER, text)
         found: list[tuple[int, tuple[KoreanMatch, ...]]] = []
         self._read(text, opener.end() if opener else 0, 0, (), found)
+
         if not found:
             return None
+
         best = max(weight for weight, _ in found)
         readings = {
             tuple((m.ref, tuple(sorted(m.values.items()))) for m in matches): matches
             for weight, matches in reversed(found) if weight == best
         }
+
         return next(iter(readings.values())) if len(readings) == 1 else ()
 
     def _read(
@@ -243,10 +280,13 @@ class KoreanIndex:
     ) -> None:
         for p in self._patterns:
             hit = p.last.fullmatch(text, pos)
+
             if hit and self._clear(hit):
                 match = KoreanMatch(p.ref, text[pos:].strip(), p.phrase, hit.groupdict())
                 found.append((weight + p.weight, (*before, match)))
+
             hit = p.joined.match(text, pos) if p.joined and len(before) < _MAX_PARTS - 1 else None
+
             if hit and pos < hit.end() < len(text) and self._clear(hit):
                 match = KoreanMatch(p.ref, hit[0].strip(), p.phrase, hit.groupdict())
                 self._read(text, hit.end(), weight + p.weight, (*before, match), found)
@@ -255,8 +295,10 @@ class KoreanIndex:
         """Free text is a short topic or quoted, never a second command."""
         for name in self._free & hit.groupdict().keys():
             quoted = hit.start(name) and hit.string[hit.start(name) - 1] in "\"'\u201c\u2018"
+
             if not quoted and _COMMAND.search(hit[name]):
                 return False
+
         return True
 
 
@@ -310,38 +352,50 @@ def commands(request: str) -> list[str]:
     masked = _QUOTED.sub(lambda m: m[0][0] + "x" * (len(m[0]) - 2) + m[0][-1], text)
     parts: list[str] = []
     start = 0
+
     for end in [*(m.span() for m in _SENTENCE.finditer(masked)), (len(text), len(text))]:
         parts += _joined(text[start : end[0]], masked[start : end[0]])
         start = end[1]
+
     return [part for part in (_JOINER.sub("", part.strip()).strip() for part in parts) if part]
 
 
 def _joined(text: str, masked: str) -> list[str]:
     parts, start = [], 0
+
     for cut in _CUT.finditer(masked):
         before, after = masked[start : cut.start() + 1].rstrip(", "), masked[cut.end() :].strip()
+
         # A comma joins two commands only when both sides ask for something.
         if cut[0].startswith(",") and not (_ASKS.search(before) and _ASKS.search(after)):
             continue
+
         # "확인해서 알려줘" asks once.
         if cut[0].startswith("서") and " " not in after:
             continue
+
         parts.append(_alone(text[start : cut.end()].strip().rstrip(",")))
         start = cut.end()
+
     return [*parts, text[start:]]
 
 
 def _alone(text: str) -> str:
     if text.endswith("주시고"):
         return text[:-3] + "줘"
+
     for form in sorted(_ALONE, key=len, reverse=True):
         if text.endswith(form):
             return text.removesuffix(form) + _ALONE[form] + "줘"
+
     changed = re.sub(r"(?:하고|해서|한 (?:다음|뒤|후)에?)$", "해줘", text)
+
     if changed != text:
         return changed
+
     if text.endswith("서"):
         return text[:-1] + "줘"
+
     return text[:-1] + "기" if text.endswith("고") else text
 
 
@@ -349,7 +403,9 @@ def topic(command: str) -> tuple[str, bool] | None:
     """The free text in a command, and whether quotes mark where it starts and ends."""
     if found := _QUOTED.search(command):
         return found[1], True
+
     found = _TOPIC.match(command)
+
     return (found[1], False) if found else None
 
 
@@ -357,10 +413,12 @@ def wording(command: str) -> str:
     """The command without polite endings and fillers, and with one verb for each family."""
     text = _LEADING.sub("", _ENDING.sub("", unicodedata.normalize("NFC", command).strip(" ?!.~")))
     text = _FILLER.sub("", text)
+
     for family in (_READ, _OPEN, _PLAY, _CHANGE, _SELECT):
         for verb in family:
             if text.endswith(verb):
                 return text.removesuffix(verb) + family[0]
+
     return text
 
 
@@ -376,11 +434,15 @@ def scope(command: str) -> frozenset[str]:
 def only_looks(command: str) -> bool:
     """ "Show me ..." or a question about the current state. "Could you ...?" is neither."""
     text = command.rstrip(" .!~")
+
     if _LOOKS.search(_stem(command)):
         return True
+
     if not text.endswith(("?", "\uff1f")):
         return False
+
     text = text.rstrip(" ?\uff1f")
+
     return _ENDING.search(text) is None and _SUGGESTS.search(text) is None
 
 

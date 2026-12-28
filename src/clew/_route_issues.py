@@ -17,24 +17,31 @@ def target_details(
 ) -> dict[str, str]:
     """Describe the host control and its original authored source when available."""
     result = {"widget": bind_text(target.widget, bindings or {})}
+
     if target.element:
         result["element"] = bind_text(target.element, bindings or {})
+
     if target.source:
         result["source"] = target.source
+
     return result
 
 
 def route_issues(plan: Plan) -> list[dict[str, object]]:
     """Preserve the exact blocked control. Unrelated pins are constraints, never evidence."""
     packet = plan.handoff
+
     if packet is None:
         return []
+
     reason = packet["reason"]
     issue: dict[str, object] = {"code": reason, "intent": packet["request"]}
+
     if reason == "blocked_by_pin":
         for key in ("pin", "target", "ref"):
             if key in packet:
                 issue[key] = packet[key]
+
         issue["next"] = "ask_user"
         issue["guidance"] = (
             "Keep the pin. Ask the user to do the blocked action or unpin the control."
@@ -53,4 +60,5 @@ def route_issues(plan: Plan) -> list[dict[str, object]]:
         )
     else:
         return []
+
     return [issue]

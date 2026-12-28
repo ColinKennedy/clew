@@ -29,6 +29,7 @@ class MatchingTrial(HybridPlanner):
         self, request: str, state: ObservedState, **kwargs: Unpack[PlanningOptions]
     ) -> Plan:
         plan = super().plan_request(request, state, **kwargs)
+
         if (
             not self._phrases
             or kwargs.get("matching", "classic") != "classic"
@@ -37,22 +38,30 @@ class MatchingTrial(HybridPlanner):
             or (not plan.gaps and all("phrase" in s.scores for s in plan.steps))
         ):
             return plan
+
         trace = kwargs.get("trace", False)
+
         if self.check_steps and not plan.gaps:
             plan = check_actions(self, request, state, plan, trace=trace)
+
         if not plan.gaps:
             return plan
+
         clauses = split_clauses(request)
         recognize_clause = type(self).wording
+
         if self.sequences and len(clauses) > 1:
             return (
                 match_sequence(self, request, state, trace=trace, recognize=recognize_clause)
                 or plan
             )
+
         if recognize_clause and len(clauses) == 1:
             matches = recognize_clause(self, request, state)
+
             if len(matches) == 1:
                 return self._local(matches, state, request, trace)
+
         return plan
 
 

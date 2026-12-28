@@ -27,8 +27,10 @@ def test_play_forward_to_done() -> None:
     assert player.state()["status"] == "ready"
     player.start()
     assert host.setups == ["demo"] and host.executed == ["pick"]
+
     for _ in range(3):
         player.next()
+
     state = player.state()
     assert state["status"] == "done" and state["index"] == 4
     assert host.executed == ["pick", "filter", "open", "review"]
@@ -224,8 +226,10 @@ def test_autoplay_ticks_with_speed_and_stops_at_end() -> None:
     assert host.executed == []
     player.tick(0.5)  # 1.0s elapsed = 2.0s / speed 2
     assert host.executed == ["pick"]
+
     for _ in range(10):
         player.tick(1.0)
+
     assert host.executed == ["pick", "filter", "open", "review"]
     state = player.state()
     assert state["status"] == "done" and state["autoplay"] is True  # a setting, not transient
@@ -253,6 +257,7 @@ def test_command_state_round_trip_is_json() -> None:
     player.subscribe(lambda: seen.append(1))
     state = player.command({"op": "list"})
     assert state["scenarios"] == ["a", "b"] and state["scenario"] is None
+
     for cmd in (
         {"op": "load", "name": "b"},
         {"op": "start"},
@@ -265,6 +270,7 @@ def test_command_state_round_trip_is_json() -> None:
     ):
         state = player.command(cmd)
         assert json.loads(json.dumps(state)) == state
+
     assert state["scenario"] == "b" and state["status"] == "ready" and state["index"] == 0
     assert state["speed"] == 1.5
     assert set(state) == {
@@ -305,8 +311,10 @@ def test_reload_uses_library_key_not_scenario_title() -> None:
     player = Player(host)
     player.load("file_stem")
     player.start()
+
     for _ in range(3):
         player.next()
+
     assert player.state()["status"] == "done"
     player.start()  # restart after done
     state = player.state()
@@ -324,8 +332,10 @@ def test_routine_progress_leaves_no_message() -> None:
     player.command({"op": "load", "name": "demo"})
     state = player.command({"op": "start"})
     assert state["message"] is None  # "ran step ..." is not worth a bar
+
     for _ in range(4):
         state = player.command({"op": "next"})
+
     assert state["status"] == "done"
     assert state["message"] is None  # no "plan done (n ran)"
 
@@ -336,15 +346,19 @@ def test_restart_after_done_restores_the_start_and_replays_every_step() -> None:
     player = Player(host)
     player.command({"op": "load", "name": "demo"})
     player.command({"op": "start"})
+
     for _ in range(4):
         player.command({"op": "next"})
+
     assert player.state()["status"] == "done"
     first_run = list(host.executed)
     state = player.command({"op": "start"})  # the Restart button
     assert state["status"] != "done"
     assert [s["status"] for s in state["steps"]].count("skipped") == 0
+
     for _ in range(4):
         state = player.command({"op": "next"})
+
     assert state["status"] == "done"
     # The restore puts the host back at its start, then every step runs again in order.
     assert host.executed == first_run
@@ -356,8 +370,10 @@ def test_autoplay_is_a_setting_that_survives_done_restart_and_load() -> None:
     player = Player(FakeHost())
     player.command({"op": "load", "name": "demo"})
     player.command({"op": "autoplay", "on": True, "speed": 4.0})
+
     for _ in range(60):
         player.tick(1.0)
+
     assert player.state()["status"] == "done"
     assert player.state()["autoplay"] is True
     state = player.command({"op": "start"})  # Restart
@@ -378,6 +394,7 @@ def _playing() -> tuple[FakeHost, FakeAnimator, Player]:
     player = Player(host)
     player.load("demo")
     player.start()
+
     return host, animator, player
 
 
@@ -386,9 +403,11 @@ def test_one_next_finishes_the_animation_acts_once_and_starts_the_next_step() ->
     host, animator, player = _playing()
     player.next()
     assert host.executed == ["pick"] and animator.began == ["pick", "filter"]
+
     # the original animation reports in late (host timer / tick): nothing runs a second time
     for _ in range(5):
         player.tick(10.0)
+
     assert host.executed == ["pick"]
     assert player.state()["index"] == 1
 
@@ -410,8 +429,10 @@ def test_a_late_callback_for_a_finished_animation_is_ignored() -> None:
 def test_repeated_next_presses_run_each_step_exactly_once() -> None:
     """Prevent repeated Next presses from executing a step more than once."""
     host, _, player = _playing()
+
     for _ in range(8):
         player.next()
+
     assert host.executed == ["pick", "filter", "open", "review"]
 
 

@@ -51,14 +51,18 @@ def run(cmd: list[str]) -> None:
 def fetch_server(work: Path, flavor: str) -> Path:
     target = work / f"llama-{flavor}"
     exe = next(target.rglob("llama-server.exe"), None) if target.exists() else None
+
     if exe:
         return exe
+
     target.mkdir(parents=True, exist_ok=True)
     names = [
         f"llama-{LLAMA_CPP_TAG}-bin-win-{'cpu-x64' if flavor == 'cpu' else 'cuda-12.4-x64'}.zip"
     ]
+
     if flavor == "cuda":
         names.append("cudart-llama-bin-win-cuda-12.4-x64.zip")
+
     for name in names:
         run(
             [
@@ -75,8 +79,10 @@ def fetch_server(work: Path, flavor: str) -> Path:
                 "--clobber",
             ]
         )
+
         with zipfile.ZipFile(target / name) as z:
             z.extractall(target / "x")
+
     return next(target.rglob("llama-server.exe"))
 
 
@@ -111,6 +117,7 @@ def main() -> int:
     for repo, filename, _ in MODELS:
         if not (models / filename).exists():
             hf_hub_download(repo, filename, local_dir=models)
+
     cpu = args.cpu_server or fetch_server(work, "cpu")
     cuda = None if args.no_gpu else (args.cuda_server or fetch_server(work, "cuda"))
 
@@ -152,10 +159,13 @@ def main() -> int:
         "-o",
         str(matrix),
     ]
+
     if cuda:
         cmd += ["--cuda-server", str(cuda)]
+
     run(cmd)
     quality = args.output / "quality.json"
+
     if not args.skip_grading:
         run(
             [
@@ -168,6 +178,7 @@ def main() -> int:
                 str(quality),
             ]
         )
+
     sizes = {Path(f).stem: round((models / f).stat().st_size / 1e6) for _, f, _ in MODELS}
     (args.output / "sizes.json").write_text(json.dumps(sizes), encoding="utf-8")
     table = [
@@ -179,9 +190,12 @@ def main() -> int:
         "-o",
         str(args.output / "table.json"),
     ]
+
     if quality.exists():
         table += ["--quality", str(quality)]
+
     run(table)
+
     return 0
 
 

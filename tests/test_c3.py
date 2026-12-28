@@ -71,6 +71,7 @@ def kinds(events: list[TrackerEvent]) -> list[EventKind]:
 def round_trip(state: TrackerState) -> TrackerState:
     restored = TrackerState.from_dict(json.loads(json.dumps(state.to_dict())))
     assert restored == state
+
     return restored
 
 
@@ -81,6 +82,7 @@ def open_shot_plan(planner: Planner) -> Plan:
         "open_shot/filter-shots",
         "open_shot/open-shot",
     ]
+
     return result
 
 
@@ -91,6 +93,7 @@ def review_plan(planner: Planner) -> Plan:
         "review_version/read-status",
         "review_version/play-version",
     ]
+
     return result
 
 
@@ -193,7 +196,9 @@ def test_retry_restores_the_missing_view_after_a_partial_step(
             if step.id == "pick-version" and not step.allow_moves:
                 assert step.action_target is not None
                 self.user(add=step.results_in)
+
                 raise NoRoom("version_preview doesn't fit")
+
             super().execute(step)
 
     driver = LimitedRoom(SHOT_OPEN)
@@ -253,6 +258,7 @@ def render_and_review_plan(planner: Planner) -> Plan:
     extra = PlannedStep(
         StepKind.GUIDED, StepRole.MATCH, "review the render", (2,), "custom", review
     )
+
     return Plan((*render.intents, "review the render"), (*render.steps, extra), render.score)
 
 
@@ -395,6 +401,7 @@ def test_gap_hook_fills_and_verifies(planner: Planner) -> None:
 
     def hook(request: GapRequest) -> bool:
         requests.append(request)
+
         return filler.fill(request.facts, request.intent, request.pins).ok
 
     tracker = PlanTracker(driver, gap_hook=hook)  # no library: no curated fills
@@ -491,6 +498,7 @@ def test_layout_pin_is_adapted_around(library: dict[str, Scenario], planner: Pla
     assert compared.dropped == (WidgetChange(HIDE, "chat"),)
     assert done.kind is EventKind.DONE
     assert "chat" in driver.state.visible
+
     for step in driver.executed:
         assert all(c.widget not in {"chat", "shot_detail"} for c in step.changes)
         assert all(c.next_to is None for c in step.changes)
@@ -534,6 +542,7 @@ def _run_detour(
     tracker.tick(state)
     driver.user(hide=["shot_list"])
     events = tracker.run(state)
+
     return driver, state, events
 
 
@@ -584,6 +593,7 @@ def test_a_hint_next_to_a_pinned_widget_never_blocks(
     state2 = tracker.start(open_shot_plan(planner), BINDINGS)
     tracker.run(state2)
     assert state2.question is None or "next to" not in state2.question.text
+
     if scope is PinScope.LAYOUT:
         assert driver2.executed[-1].placements == (Placement("shot_detail", "shot_list"),)
 
@@ -599,6 +609,7 @@ def test_no_room_asks_then_a_yes_retries_with_moves_allowed(
     def execute(step: Step) -> None:
         if refuse["on"] and step.id == "open-shot" and not step.allow_moves:
             raise NoRoom("shot_detail doesn't fit", ("notes_panel",))
+
         real(step)
 
     driver.execute = execute  # type: ignore[method-assign]
@@ -623,6 +634,7 @@ def test_no_room_declined_pauses_without_moving(
     def execute(step: Step) -> None:
         if step.id == "open-shot":
             raise NoRoom("shot_detail doesn't fit")
+
         FakeDriver.execute(driver, step)
 
     driver.execute = execute  # type: ignore[method-assign]
@@ -683,6 +695,7 @@ def _before_open_shot(
     tracker.tick(state)
     tracker.tick(state)
     driver.state = replace(driver.state, kept_open=frozenset(kept))
+
     return driver, tracker, state
 
 
@@ -749,6 +762,7 @@ def test_adapt_versus_ask_threshold(library: dict[str, Scenario], planner: Plann
         tracker.tick(state)
         tracker.tick(state)
         driver.user(hide=["shot_list"])
+
         return driver, tracker, state
 
     _, tracker, state = detoured(2)
@@ -821,8 +835,10 @@ def test_tracking_config() -> None:
     config = TrackingConfig.from_mapping({"ask_threshold": 5, "async_facts": ["finished", "x"]})
     assert config.async_facts == ("finished", "x")
     assert TrackingConfig.from_mapping(config.to_dict()) == config
+
     with pytest.raises(ValueError, match="unknown"):
         TrackingConfig.from_mapping({"ask_treshold": 2})
+
     with pytest.raises(ValueError):
         TrackingConfig(ask_threshold=-1)
 
@@ -836,8 +852,10 @@ def test_answer_without_question_and_driver_errors(planner: Planner) -> None:
 
     tracker = PlanTracker(Broken(START))
     state = tracker.start(open_shot_plan(planner), BINDINGS)
+
     with pytest.raises(ValueError, match="no open question"):
         tracker.answer(state, True)
+
     (error,) = tracker.tick(state)
     assert error.kind is EventKind.ERROR and state.status is PlanStatus.ERROR
     assert str(error) == "error: step 1 (open_shot/pick-project) failed: app crashed"

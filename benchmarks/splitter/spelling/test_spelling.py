@@ -167,6 +167,7 @@ class Ambiguous(unittest.TestCase):
                 self.assertEqual(fixed(raw), raw)
                 (found,) = flags(raw)
                 self.assertEqual(found[:2], (typed, "ambiguous"))
+
                 for option in options:
                     self.assertIn(option, found[2])
 
@@ -264,10 +265,12 @@ class Behaviour(unittest.TestCase):
         text = "opne shot sh0040 adn paly it.."
         result = get_fixer().fix(text)
         out, pos = [], 0
+
         for start, end, original, replacement in result.changes:
             self.assertEqual(text[start:end], original)
             out += [text[pos:start], replacement]
             pos = end
+
         out.append(text[pos:])
         self.assertEqual("".join(out), result.text)
 

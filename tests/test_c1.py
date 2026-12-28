@@ -38,7 +38,9 @@ def test_fact_parse_round_trip() -> None:
     """Preserve the meaning of a fact across parsing and formatting."""
     for text in ("logged_in()", "selected(shot=<shot>)", "status(shot=sh1, status=WIP)"):
         assert str(Fact.parse(text)) == text
+
     assert Fact.parse("logged_in") == Fact.of("logged_in")
+
     for bad in ("", "x(a)", "x(a=1", "x(a=1, a=2)", "(a=1)"):
         with pytest.raises(ValueError):
             Fact.parse(bad)
@@ -70,8 +72,10 @@ def test_default_vocabulary() -> None:
     assert vocab.parse('the status of task "t1" is "WIP"') == Fact.of(
         "status", task="t1", status="WIP"
     )
+
     with pytest.raises(UnknownPhrase):
         vocab.parse("the moon is full")
+
     with pytest.raises(UnknownPhrase):
         vocab.parse("the user is logged in now")
 
@@ -86,8 +90,10 @@ def test_app_vocabulary_extends_and_overrides() -> None:
     assert vocab.parse("the user is logged in") == Fact.of("session", state="active")
     assert vocab.parse("the chat is open") == Fact.of("open", widget="chat")
     assert default_vocabulary().parse("the user is logged in") == Fact.of("logged_in")
+
     with pytest.raises(ValueError, match="not captured"):
         Vocabulary().define("x is on", "on(x={x})")
+
     with pytest.raises(ValueError):
         Vocabulary().define("{x} and {x}", "both(a={x})")
 
@@ -108,6 +114,7 @@ def test_personal_action_needs_a_result_and_round_trips() -> None:
     written = render_layout(scenario, "review_version.feature")
     assert parse_scenario(feature, written, name="review_version").steps == scenario.steps
     invalid = layout.replace("  filter-shots:", "  filter-shots:\n    perform: user")
+
     with pytest.raises(ScenarioError, match="observable result"):
         parse_scenario(feature, invalid, name="review_version")
 
@@ -183,7 +190,9 @@ def test_load_errors_raise_with_all_diagnostics() -> None:
     """Report all loading problems together so authors can fix them in one pass."""
     with pytest.raises(ScenarioError) as info:
         load_scenario(BROKEN / "targets.feature")
+
     assert len(info.value.diagnostics) == 6
+
     with pytest.raises(ScenarioError):
         load_library(BROKEN)
 
@@ -243,10 +252,12 @@ def test_lint_broken_fixtures_report_each_error() -> None:
     """Report every expected authoring error in the broken fixtures."""
     report = lint(BROKEN, Catalog.load(CATALOG))
     found = [(d.path.name, d.line, d.message) for d in report.diagnostics]
+
     for name, line, text in EXPECTED_BROKEN:
         assert any(n == name and ln == line and text in m for n, ln, m in found), (
             f"missing {name}:{line}: {text}\nfound:\n" + "\n".join(map(str, report.diagnostics))
         )
+
     assert len(found) == len(EXPECTED_BROKEN) + 1  # + 'two' has a looks-at line but no explanation
     assert not report.ok and report.scenario_count == 8
 
@@ -265,6 +276,7 @@ def test_catalog_formats(tmp_path: Path) -> None:
     assert Catalog.load(CATALOG).widgets["shot_list"] == {"row", "filter"}
     bad = tmp_path / "bad.yaml"
     bad.write_text("widgets:\n  a: [1, 2]\n")
+
     with pytest.raises(ValueError, match=r"bad\.yaml"):
         Catalog.load(bad)
 
@@ -327,5 +339,6 @@ def test_renamed_target_key_names_its_replacement(old: str, new: str) -> None:
         "# __version__: 1.0.0\nFeature: F\n\n  Scenario: S\n"
         "    # step: go\n    When the user clicks go\n"
     )
+
     with pytest.raises(ScenarioError, match=f"unknown key '{old}'.*renamed to '{new}'"):
         parse_scenario(feature, layout, name="renamed")

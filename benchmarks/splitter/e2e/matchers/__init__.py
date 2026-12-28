@@ -13,13 +13,17 @@ if TYPE_CHECKING:
 def registry() -> dict[str, type[Matcher]]:
     """name -> matcher class, for every public module in this package that defines `Matcher_`."""
     out: dict[str, type[Matcher]] = {}
+
     for info in pkgutil.iter_modules(__path__):
         if info.name.startswith("_"):
             continue
+
         mod = importlib.import_module(f"{__name__}.{info.name}")
         cls = getattr(mod, "Matcher_", None)
+
         if cls is not None:
             out[cls.name] = cast("type[Matcher]", cls)
+
     return out
 
 

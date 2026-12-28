@@ -36,6 +36,7 @@ def main() -> int:
     quality = json.loads(args.quality.read_text())["summary"] if args.quality else {}
     sizes = json.loads(args.sizes.read_text()) if args.sizes else {}
     table: dict[str, ModelRow] = {}
+
     for path in sorted(args.matrix_dir.glob("*.json")):
         model, device = path.stem.rsplit(".", 1)
         r = json.loads(path.read_text(encoding="utf-8"))
@@ -49,6 +50,7 @@ def main() -> int:
             "ids_kept": r["itemizer"]["ids_kept_rate"],
             "judge_route_ok": r["judge"]["plan_ok_rate"],
         }
+
         if device == "cpu":
             e["cpu"] = device_row
         elif device == "gpu":
@@ -58,22 +60,29 @@ def main() -> int:
             from typing import cast
 
             cast(dict[str, object], e)[device] = device_row
+
         e["reference"] = r["reference"]
+
         if model in quality:
             e["claude_quality"] = quality[model]["mean"]
+
     args.output.write_text(json.dumps(table, indent=2), encoding="utf-8")
     def pct(value: float) -> str:
         return f"{100 * value:.0f}%"
+
     print(
         "| model | size MB | split ms CPU (p95) | split ms GPU | judge ms CPU "
         "| route ok (split) | count ok | ids kept | route ok (judge) | Claude "
         "1-5 |"
     )
     print("|---|---|---|---|---|---|---|---|---|---|")
+
     for model, e in table.items():
         c, g = e.get("cpu"), e.get("gpu")
+
         if not c:
             continue
+
         print(
             f"| {model} | {e['size_mb'] or '-'} | "
             f"{c['itemize_ms_median']:.0f} ({c['itemize_ms_p95']:.0f}) | "
@@ -83,13 +92,16 @@ def main() -> int:
             end="",
         )
         quality = e.get("claude_quality", "-")
+
         if not isinstance(quality, str):
             quality = format(quality, ".2f")
+
         print(
             f"{pct(c['split_route_ok'])} | {pct(c['count_ok'])} | "
             f"{pct(c['ids_kept'])} | {pct(c['judge_route_ok'])} | "
             f"{quality} |"
         )
+
     return 0
 
 

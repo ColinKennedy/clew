@@ -67,6 +67,7 @@ def run() -> Iterator[WithheldRow]:
         selection={**current.selection, "job": "finished-job", "task": "ORBIT_sh0040_anim"},
         facts=current.facts | {Fact.of("finished", job="current")},
     )
+
     for name, scenario in library.items():
         for step in scenario.steps:
             for phrase in step.phrases:
@@ -82,9 +83,12 @@ def run() -> Iterator[WithheldRow]:
                     else state
                 )
                 known = full.plan_request(text, initial)
+
                 if known.gaps:
                     yield dict(request=text, grade="unknown", example=phrase)
+
                     continue
+
                 reduced = without(library, phrase)
                 assert not index.verify(reduced)
                 p = make_planner(reduced, index, data)
@@ -96,6 +100,7 @@ def run() -> Iterator[WithheldRow]:
                     and cast("Step", found.steps[0].step).action_target is not None
                     and label(found)[0][0][1:] == label(known)[0][0][1:]
                 )
+
                 yield dict(
                     ref=f"{name}/{step.id}",
                     request=text,
@@ -117,11 +122,14 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
+
     with args.output.open("w", encoding="utf-8") as out:
         counts: Counter[str] = Counter()
+
         for row in run():
             print(json.dumps(row, ensure_ascii=False), file=out)
             counts[row["grade"]] += 1
+
     print(counts)
 
 

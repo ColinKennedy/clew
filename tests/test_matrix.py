@@ -98,8 +98,10 @@ def test_matrix_preview_and_reports_use_same_cases(tmp_path: Path) -> None:
         def act(case: Case, hints: Sequence[object]) -> AgentRun:
             assert not hints
             attempts.append((cell.label["prompt"], case.name))
+
             if cell.prompt and case.holdout:
                 raise RuntimeError("session failed")
+
             return AgentRun(case.expected)
 
         return act
@@ -175,6 +177,7 @@ def test_permutation_plots_keep_failed_and_unreviewed_attempts(tmp_path: Path) -
         def act(case: Case, _hints: Sequence[object]) -> AgentRun:
             if cell.prompt and cell.guidance == Guidance.ACTION:
                 raise RuntimeError("interrupted")
+
             return AgentRun(case.expected, record={"start": state, "end": state, "events": []})
 
         return act

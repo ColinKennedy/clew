@@ -22,6 +22,7 @@ class CountingStore(SQLitePlanStore):
         self, key: Conversation, expected: str | None, changes: Mapping[Row, bytes | None]
     ) -> str:
         self.counts.append((len(changes), sum(len(b or b"") for b in changes.values())))
+
         return super().commit(key, expected, changes)
 
 
@@ -44,8 +45,10 @@ def measure(folder: Path, index: int) -> None:
     tools.session.start_plan(plan(*steps), auto_run=False)
     state = tools.session.state
     assert state is not None
+
     for i, step in enumerate(state.steps[:index]):
         state.steps[i] = replace(step, progress=step.progress.RAN)
+
     tools.session.checkpoint()
     store.counts.clear()
     start = perf_counter()
