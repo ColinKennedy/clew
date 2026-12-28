@@ -30,7 +30,6 @@ class _Module:
 
 def _class_attributes(node: ast.ClassDef) -> set[str]:
     names: set[str] = set()
-
     for statement in node.body:
         if isinstance(statement, ast.Assign):
             for target in statement.targets:
@@ -38,7 +37,6 @@ def _class_attributes(node: ast.ClassDef) -> set[str]:
                     names.add(target.id)
         elif isinstance(statement, ast.AnnAssign) and isinstance(statement.target, ast.Name):
             names.add(statement.target.id)
-
     return {name for name in names if not name.startswith("_")}
 
 
@@ -55,17 +53,12 @@ class PythonScheme:
         _, rest = split_scheme(target)
         dotted = (ref.source or rest).removeprefix("python:").partition("/")[0]
         module_name, _, class_name = dotted.rpartition(".")
-
         if not module_name:
             return [self._error(dotted, f'"{dotted}" is not a dotted path to a class')]
-
         module = self._module(module_name)
-
         if module is None:
             return [self._error(dotted, f'module "{module_name}" not found under the project')]
-
         shown = self._shown(module.path)
-
         if module.error is not None:
             return [
                 SchemeDiagnostic(
@@ -76,27 +69,19 @@ class PythonScheme:
                     f"syntax error: {module.error.msg}",
                 )
             ]
-
         node = module.classes.get(class_name)
-
         if node is None:
             hint = difflib.get_close_matches(class_name, list(module.classes), n=1)
             tip = f' (did you mean "{hint[0]}"?)' if hint else ""
-
             return [self._error(shown, f'no class "{class_name}" in {shown}{tip}')]
-
         element = element_name(ref.element)
-
         if element is None:
             return []
-
         names: set[str] = set()
         unresolved: list[str] = []
         self._collect(module, node, names, unresolved, set())
-
         if element in names:
             return []
-
         if unresolved:
             return [
                 SchemeDiagnostic(
@@ -108,9 +93,7 @@ class PythonScheme:
                     f"{unresolved[0]} not found in the project",
                 )
             ]
-
         known = ", ".join(sorted(names)) or "none"
-
         return [
             SchemeDiagnostic(
                 shown,
@@ -125,10 +108,8 @@ class PythonScheme:
         """Syntax problems in one source file."""
         full = (self.root / path).resolve()
         module = self._load(full)
-
         if module is None:
             return [self._error(path, f"{path} not found")]
-
         if module.error is not None:
             return [
                 SchemeDiagnostic(
@@ -139,7 +120,6 @@ class PythonScheme:
                     f"syntax error: {module.error.msg}",
                 )
             ]
-
         return []
 
     # ------------------------------------------------------------------
@@ -153,21 +133,15 @@ class PythonScheme:
         seen: set[tuple[Path, str]],
     ) -> None:
         key = (module.path, node.name)
-
         if key in seen:
             return
-
         seen.add(key)
         names.update(_class_attributes(node))
-
         for base in node.bases:
             dotted = _dotted(base)
-
             if dotted is None or dotted in ("object", "Protocol", "Generic"):
                 continue
-
             found = self._resolve_base(module, dotted)
-
             if found is None:
                 unresolved.append(dotted)
             else:
@@ -175,27 +149,20 @@ class PythonScheme:
 
     def _resolve_base(self, module: _Module, dotted: str) -> tuple[_Module, ast.ClassDef] | None:
         head, _, tail = dotted.partition(".")
-
         if not tail and head in module.classes:
             return module, module.classes[head]
-
         origin = module.imports.get(head)
-
         if origin is None:
             return None
-
         full = f"{origin}.{tail}" if tail else origin
         mod_name, _, cls_name = full.rpartition(".")
         other = self._module(mod_name)
-
         if other is None or other.tree is None or cls_name not in other.classes:
             return None
-
         return other, other.classes[cls_name]
 
     def _module(self, dotted: str) -> _Module | None:
         parts = dotted.split(".")
-
         for base in self.search:
             for candidate in (
                 base.joinpath(*parts).with_suffix(".py"),
@@ -203,20 +170,16 @@ class PythonScheme:
             ):
                 if candidate.is_file():
                     return self._load(candidate.resolve())
-
         return None
 
     def _load(self, path: Path) -> _Module | None:
         if path in self._modules:
             return self._modules[path]
-
         try:
             text = path.read_text(encoding="utf-8")
         except OSError:
             return None
-
         module = _Module(path, None)
-
         try:
             tree = ast.parse(text, filename=str(path))
         except SyntaxError as exc:
@@ -224,35 +187,28 @@ class PythonScheme:
         else:
             module.tree = tree
             package = self._package_of(path)
-
             for statement in tree.body:
                 if isinstance(statement, ast.ClassDef):
                     module.classes[statement.name] = statement
                 elif isinstance(statement, ast.ImportFrom) and statement.module is not None:
                     source = _absolute(statement, package)
-
                     for alias in statement.names:
                         module.imports[alias.asname or alias.name] = f"{source}.{alias.name}"
                 elif isinstance(statement, ast.Import):
                     for alias in statement.names:
                         local = alias.asname or alias.name.split(".")[0]
                         module.imports[local] = alias.name if alias.asname else local
-
         self._modules[path] = module
-
         return module
 
     def _package_of(self, path: Path) -> str:
         for base in self.search:
             if path.is_relative_to(base):
                 parts = list(path.relative_to(base).with_suffix("").parts)
-
                 if parts and parts[-1] == "__init__":
                     return ".".join(parts[:-1])
-
                 return ".".join(parts[:-1])
-
-        return ""
+        return ""  # colint: ignore[API-004] - a top-level module's package name
 
     def _shown(self, path: Path) -> str:
         try:
@@ -268,23 +224,17 @@ class PythonScheme:
 def _dotted(node: ast.expr) -> str | None:
     if isinstance(node, ast.Name):
         return node.id
-
     if isinstance(node, ast.Attribute):
         head = _dotted(node.value)
-
         return None if head is None else f"{head}.{node.attr}"
-
     if isinstance(node, ast.Subscript):
         return _dotted(node.value)
-
     return None
 
 
 def _absolute(statement: ast.ImportFrom, package: str) -> str:
     if not statement.level:
         return statement.module or ""
-
     parts = package.split(".") if package else []
     base = parts[: len(parts) - (statement.level - 1)] if statement.level > 1 else parts
-
     return ".".join([*base, statement.module] if statement.module else base)

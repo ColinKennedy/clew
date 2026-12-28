@@ -333,10 +333,8 @@ class _Tok:
 
 def _tokenize(text: str) -> list[_Tok]:
     toks = []
-
     for m in _TOKEN.finditer(text):
         toks.append(_Tok(m.group(), m.start()))
-
     return toks
 
 
@@ -349,13 +347,10 @@ def _match_at(
 ) -> int:
     """Longest phrase (tuple of lowercase words) matching at toks[i]; returns its length or 0."""
     n = len(toks) if limit is None else limit
-
     for ph in phrases:
         k = len(ph)
-
         if i + k <= n and all(toks[i + j].low == ph[j] for j in range(k)):
             return k
-
     return 0
 
 
@@ -363,21 +358,14 @@ def _skip_edge(toks: list[_Tok], i: int, n: int) -> int:
     """Skip filler, joiners and punctuation (not quotes) starting at i."""
     while i < n:
         t = toks[i]
-
         if not _is_word(t) and t.low not in ('"', "'", "\u201c"):
             i += 1
-
             continue
-
         k = _match_at(toks, i, _EDGE_WORDS, n)
-
         if k:
             i += k
-
             continue
-
         break
-
     return i
 
 
@@ -385,12 +373,9 @@ def _starts_clause(toks: list[_Tok], i: int, n: int) -> bool:
     """True when a new clause (a verb phrase, "I ...", a negation) begins at toks[i] after
     filler."""
     i = _skip_edge(toks, i, n)
-
     if i >= n:
         return False
-
     w = toks[i].low
-
     return bool(w in VERBS or w == "i" or w in _NEGATION or w == "actually")
 
 
@@ -413,10 +398,8 @@ def _split_segments(text: str, toks: list[_Tok]) -> list[tuple[str, list[int]]]:
         t = toks[i]
         prev_end = toks[i - 1].end if i else 0
         gap = text[prev_end : t.start]
-
         if "\n" in gap and cur:
             flush("hard")
-
         if _is_word(t):
             # list markers: "1." "2)"
             if (
@@ -430,41 +413,29 @@ def _split_segments(text: str, toks: list[_Tok]) -> list[tuple[str, list[int]]]:
             ):
                 num = int(t.low)
                 line_start = (not cur) or "\n" in gap
-
                 if line_start or num == last_num + 1 or num == 1:
                     last_num = num
                     flush("hard")
                     i += 2
-
                     continue
-
             low = t.low
             nxt = toks[i + 1].low if i + 1 < n else ""
-
             if low == "go" and nxt == "ahead" and i + 2 < n and toks[i + 2].low == "and":
                 cur.extend((i, i + 1, i + 2))
                 i += 3
-
                 continue
-
             if low == "and" and nxt == "then":
                 flush("soft")
                 i += 2
-
                 continue
-
             if low == "then":
                 flush("soft")
                 i += 1
-
                 continue
-
             if low == "after" and nxt == "that":
                 flush("soft")
                 i += 2
-
                 continue
-
             if (
                 low in ("once", "when")
                 and nxt in ("that's", "that")
@@ -474,20 +445,14 @@ def _split_segments(text: str, toks: list[_Tok]) -> list[tuple[str, list[int]]]:
                 k = 3 if toks[i + 2].low == "done" else 4
                 flush("soft")
                 i += k
-
                 continue
-
             if low in ("also", "next", "and", "afterwards") and _starts_clause(toks, i + 1, n):
                 flush("soft")
                 i += 1
-
                 continue
-
             cur.append(i)
             i += 1
-
             continue
-
         # punctuation
         if t.low in (";", "!", "?"):
             flush("hard")
@@ -500,11 +465,8 @@ def _split_segments(text: str, toks: list[_Tok]) -> list[tuple[str, list[int]]]:
             flush("comma")
         else:
             cur.append(i)
-
         i += 1
-
     segs.append((kind, cur))
-
     return segs
 
 
@@ -512,35 +474,27 @@ def _trim(toks: list[_Tok], idx: list[int]) -> list[int]:
     """Trim edge filler/joiners/punctuation; keep balanced edge quotes."""
     idx = list(idx)
     changed = True
-
     while changed and idx:
         changed = False
         # leading
         j = _skip_edge_list(toks, idx)
-
         if j:
             idx = idx[j:]
             changed = True
-
         # trailing
         while idx and not _is_word(toks[idx[-1]]) and toks[idx[-1]].low not in ('"', "'"):
             idx.pop()
             changed = True
-
         if idx and toks[idx[-1]].low in ('"', "'") and _unbalanced(toks, idx):
             idx.pop()
             changed = True
-
         if idx and toks[idx[0]].low in ('"', "'") and _unbalanced(toks, idx):
             idx.pop(0)
             changed = True
-
         k = _tail_edge(toks, idx)
-
         if k:
             idx = idx[:-k]
             changed = True
-
     return idx
 
 
@@ -553,7 +507,6 @@ def _unbalanced(toks: list[_Tok], idx: list[int]) -> bool:
 
 def _skip_edge_list(toks: list[_Tok], idx: list[int]) -> int:
     sub = [toks[i] for i in idx]
-
     return _skip_edge(sub, 0, len(sub))
 
 
@@ -579,125 +532,94 @@ _TAIL = [
 def _tail_edge(toks: list[_Tok], idx: list[int]) -> int:
     sub = [toks[i] for i in idx]
     n = len(sub)
-
     for ph in sorted(_TAIL, key=lambda p: -len(p)):
         k = len(ph)
-
         if n > k and all(sub[n - k + j].low == ph[j] for j in range(k)):
             return k
-
     return 0
 
 
 def _kind_of(tok: _Tok) -> str | None:
     low = tok.low
-
     if "_" in low:
         return "task"
-
     if re.fullmatch(r"sh\d+", low):
         return "shot"
-
     if tok.text.isupper() and len(low) >= 3 and low.isalpha():
         return "proj"
-
     if any(c.isdigit() for c in low):
         return "num"
-
     return None
 
 
-def _first_word(toks: list[_Tok], idx: list[int]) -> str:
+def _first_word(toks: list[_Tok], idx: list[int]) -> str | None:
     for i in idx:
         if _is_word(toks[i]):
             return toks[i].low
-
-    return ""
+    return None
 
 
 def _has_verb(toks: list[_Tok], idx: list[int]) -> bool:
     w = _first_word(toks, idx)
-
     if w in VERBS or w == "i":
         return True
-
     content = [i for i in idx if _is_word(toks[i])]
-
     return len(content) > 4
 
 
 def _swap(toks: list[_Tok], prev: list[int], rep: list[int]) -> list[int]:
     """Apply a verbless correction `rep` to the earlier intent `prev` (lists of token indexes)."""
     rep = [i for i in rep]
-
     for i in reversed(rep):
         k = _kind_of(toks[i])
-
         if k:
             for j in range(len(prev) - 1, -1, -1):
                 if _kind_of(toks[prev[j]]) == k:
                     new = prev[:j] + rep[rep.index(i) : rep.index(i) + 1] + prev[j + 1 :]
-
                     # a noun in rep directly before the id replaces the same noun in prev
                     return new
-
             break
-
     for j in range(len(prev) - 1, -1, -1):
         if toks[prev[j]].low in ("to", "as", "into") and j < len(prev) - 1:
             return prev[: j + 1] + rep
-
     if toks[rep[0]].low in _FUNCTION:
         for j in range(len(prev) - 1, 0, -1):
             if toks[prev[j]].low == toks[rep[0]].low:
                 return prev[:j] + rep
-
     count = len(rep)
-
     if len(prev) > count:
         return prev[:-count] + rep
-
     return rep
 
 
 def _render(text: str, toks: list[_Tok], idx: list[int]) -> str:
     out = []
-
     for n, i in enumerate(idx):
         if n:
             p = idx[n - 1]
             out.append(text[toks[p].end : toks[i].start] if i == p + 1 else " ")
-
         out.append(toks[i].text)
-
     return "".join(out)
 
 
 def _strip_not_but(toks: list[_Tok], idx: list[int]) -> list[int]:
     low = [toks[i].low for i in idx]
-
     if "not" in low and "but" in low:
         a, b = low.index("not"), low.index("but")
-
         if 0 < a < b <= a + 4:
             return idx[:a] + idx[b + 1 :]
-
     return idx
 
 
 def _unsure(text: str, toks: list[_Tok], flips: int) -> bool:
     if flips >= 3:
         return True
-
     if _HEDGE_RE.search(text):
         # "or rather" is a correction, not a hedge
         stripped = re.sub(r"\bor rather\b", "", text, flags=re.I)
-
         if _HEDGE_RE.search(stripped):
             return True
-
     low = [t.low for t in toks]
-
     for i, w in enumerate(low):
         if (
             w == "not"
@@ -706,16 +628,13 @@ def _unsure(text: str, toks: list[_Tok], flips: int) -> bool:
             and "but" not in low[i + 1 : i + 5]
         ) and any(low[j] == low[i + 1] for j in range(i)):
             return True
-
     return False
 
 
 def _vague(toks: list[_Tok], idx: list[int]) -> bool:
     words = [toks[i].low for i in idx if _is_word(toks[i])]
-
     if not words:
         return True
-
     return bool(words[0] in _VAGUE_VERBS and all(w in _VAGUE_REST for w in words[1:]))
 
 
@@ -728,86 +647,60 @@ def _split(text: str) -> list[str] | None:
     pending = False
     retracted = False
     flips = len(_DROP_RE.findall(text))
-
     for kind, raw in segs:
         idx = _trim(toks, raw)
-
         # leading markers
         while idx:
             sub = [toks[i] for i in idx]
             k = _match_at(sub, 0, _DROP_MARKERS)
-
             if k:
                 if out:
                     out.pop()
-
                 retracted = True
                 pending = False
                 idx = _trim(toks, idx[k:])
-
                 continue
-
             k = _match_at(sub, 0, _REPLACE_MARKERS)
-
             if k:
                 # "actually" needs a following clause to count as a correction
                 flips += 1
                 pending = True
                 retracted = True
                 idx = _trim(toks, idx[k:])
-
                 continue
-
             break
-
         idx = _strip_not_but(toks, idx)
-
         if not idx:
             continue
-
         first = toks[idx[0]].low
         nxt = toks[idx[1]].low if len(idx) > 1 else ""
-
         if first in _NEGATION or (first == "do" and nxt == "not"):
             if pending and out:
                 out.pop()
-
             pending = False
             retracted = True
-
             continue
-
         if pending:
             pending = False
-
             if out and not _has_verb(toks, idx):
                 out[-1] = _swap(toks, out[-1], idx)
             elif out:
                 out[-1] = idx
             else:
                 out.append(idx)
-
             continue
-
         if kind == "comma" and out:
             w = toks[idx[0]]
-
             if w.low in _FUNCTION or (_kind_of(w) and w.low not in VERBS) or not _is_word(w):
                 out[-1] = out[-1] + list(range(out[-1][-1] + 1, idx[0])) + idx
-
                 continue
-
         out.append(idx)
-
     if not out and not retracted:
         return None
-
     if _unsure(text, toks, flips):
         return None
-
     if any(_vague(toks, o) for o in out):
         return None
-
     return [_render(text, toks, o) for o in out]
 
 
