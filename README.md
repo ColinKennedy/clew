@@ -1,4 +1,4 @@
-![Clew • A green path winds through a maze and underlines Clew](docs/images/maze.svg)
+![Clew • A green path winds through a maze and underlines Clew](https://raw.githubusercontent.com/ColinKennedy/clew/master/docs/images/maze.svg)
 
 # Clew
 
@@ -18,25 +18,25 @@ the app’s controls, data and permissions.
 
 Ask “Open the budget and share the latest version,” and Clew can combine
 steps from several scenarios into one plan. It can match familiar requests
-locally without a model call, [save your place](docs/storage.md) and
-[ask before sharing twice](docs/getting_started.md#ask-before-repeating-an-action).
+locally without a model call, [save your place](https://github.com/ColinKennedy/clew/blob/master/docs/storage.md) and
+[ask before sharing twice](https://github.com/ColinKennedy/clew/blob/master/docs/getting_started.md#ask-before-repeating-an-action).
 
 You can **view the plan and step through it in your live, interactive app**
-with mocked or real data. [Walk through each step](docs/playback.md) to
+with mocked or real data. [Walk through each step](https://github.com/ColinKennedy/clew/blob/master/docs/playback.md) to
 see which controls light up, try the interactions and check what changes
 on screen.
 
-Reuse those same scenarios as [automated tests](docs/testing.md) in CI
-with pytest or unittest. [Review UI changes](docs/getting_started.md#check-a-scenario-edit)
-and [test AI agents](docs/evaluation.md) against the expected steps.
+Reuse those same scenarios as [automated tests](https://github.com/ColinKennedy/clew/blob/master/docs/testing.md) in CI
+with pytest or unittest. [Review UI changes](https://github.com/ColinKennedy/clew/blob/master/docs/getting_started.md#check-a-scenario-edit)
+and [test AI agents](https://github.com/ColinKennedy/clew/blob/master/docs/evaluation.md) against the expected steps.
 Reports show where agents went off course and how often they finished.
-The [authoring tutor](docs/evaluation.md#refine-a-scenario-library) helps
+The [authoring tutor](https://github.com/ColinKennedy/clew/blob/master/docs/evaluation.md#refine-a-scenario-library) helps
 you improve scenarios and compare results.
 
 ## How it works
 
 Write a Gherkin file describing the steps and a YAML file identifying the
-controls. Follow the [adopter guide](docs/README.md)
+controls. Follow the [adopter guide](https://github.com/ColinKennedy/clew/blob/master/docs/README.md)
 to connect them to your app.
 
 <details>
@@ -80,7 +80,7 @@ for `<file>`, so this case selects `file_list/row[Budget]` and checks that
 
 </details>
 
-[Run the demo](#try-a-workflow-in-your-browser) · [Add Clew to your app](docs/README.md) · [See the benchmarks](#what-does-clew-save)
+[Run the demo](https://github.com/ColinKennedy/clew#try-a-workflow-in-your-browser) · [Add Clew to your app](https://github.com/ColinKennedy/clew/blob/master/docs/README.md) · [See the benchmarks](https://github.com/ColinKennedy/clew#what-does-clew-save)
 
 ## How Clew adapts to the user
 
@@ -90,15 +90,15 @@ for `<file>`, so this case selects `file_list/row[Budget]` and checks that
 Clew turns that request into a **plan** made up of **steps**. Your app
 can display the plan with a **Next** button to guide you through it one
 step at a time. Or just keep using the app as usual. As your app
-[reports what changed](docs/progress.md#follow-work-done-outside-the-plan),
+[reports what changed](https://github.com/ColinKennedy/clew/blob/master/docs/progress.md#follow-work-done-outside-the-plan),
 Clew automatically checks off the steps it can verify.
 
-You can rearrange panels, revisit earlier steps or [pause the plan](docs/progress.md#pause-and-resume)
+You can rearrange panels, revisit earlier steps or [pause the plan](https://github.com/ColinKennedy/clew/blob/master/docs/progress.md#pause-and-resume)
 at any time. When you resume, Clew checks what’s on screen and adapts the next
 step to your current layout, respecting pinned controls.
 
 If three groups match “the team,” Clew can tell your app what’s missing
-through the [`GapFiller` API](src/clew/plugins.py). Your app can use its
+through the [`GapFiller` API](https://github.com/ColinKennedy/clew/blob/master/src/clew/plugins.py). Your app can use its
 own picker or ask an AI assistant to create one with A2UI. Clew checks
 your selection before continuing.
 
@@ -115,11 +115,11 @@ the user made three selections in a row to find the latest version of an item.
 
 These are ranges of medians across three models, with three attempts per
 A2UI setup and model on one machine. Clew made no model call for these
-selections. The [full results and method](BENCHMARKS.md#1c-optimized-a2ui-by-model)
+selections. The [full results and method](https://github.com/ColinKennedy/clew/blob/master/BENCHMARKS.md#1c-optimized-a2ui-by-model)
 also cover a fourth request to generate a list. Token counts show usage.
 Actual charges depend on pricing and caching.
 
-We also compared direct Python calls with a [YAML driver prototype](benchmarks/drivers/yaml-driver.md).
+We also compared direct Python calls with a [YAML driver prototype](https://github.com/ColinKennedy/clew/blob/master/benchmarks/drivers/yaml-driver.md).
 Python was faster in both apps. Both approaches saved model turns when
 Clew ran two steps in one call.
 
@@ -136,14 +136,14 @@ uv run --locked --no-default-groups python web/demo/serve.py
 
 Open the URL printed in your terminal. Choose **Open a file**, click
 **Start**, then use **Next** and **Previous** to see which control Clew
-highlights at each step. The [demo](web/demo/serve.py) simulates the
+highlights at each step. The [demo](https://github.com/ColinKennedy/clew/blob/master/web/demo/serve.py) simulates the
 actions in memory. Stop it with Ctrl+C.
 
 ## Add it to your app
 
-Start with the **[adopter guide](docs/README.md)**. Its first example selects
+Start with the **[adopter guide](https://github.com/ColinKennedy/clew/blob/master/docs/README.md)**. Its first example selects
 a row, checks the result, then proves a pinned list stays unchanged. Then add
-[chat and MCP](docs/chat.md) or [saved sessions](docs/storage.md).
+[chat and MCP](https://github.com/ColinKennedy/clew/blob/master/docs/chat.md) or [saved sessions](https://github.com/ColinKennedy/clew/blob/master/docs/storage.md).
 
 From a uv project beside this checkout, run `uv add --editable ../clewkit`.
 The package name is `clewkit`. Import it as `clew`. Local replay and
@@ -154,5 +154,5 @@ Clew fits apps where you can name controls, run actions and read back
 their effects. Your app supplies those connections and controls permissions.
 If all you need is a fixed walkthrough, stop after the replay example.
 
-[Plan from a request](docs/planning.md) · [Test scenarios](docs/testing.md) ·
-[Offline setup](docs/offline.md) · [Design and evidence](docs/design/README.md)
+[Plan from a request](https://github.com/ColinKennedy/clew/blob/master/docs/planning.md) · [Test scenarios](https://github.com/ColinKennedy/clew/blob/master/docs/testing.md) ·
+[Offline setup](https://github.com/ColinKennedy/clew/blob/master/docs/offline.md) · [Design and evidence](https://github.com/ColinKennedy/clew/blob/master/docs/design/README.md)
