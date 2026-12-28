@@ -172,28 +172,37 @@ class JudgeBatch:
     def prompt(self) -> str:
         """Provider-independent instructions and the minimum text needed for each choice."""
         questions: list[dict[str, object]] = []
+
         for question in self.questions:
             choices: list[dict[str, object]] = []
+
             for i, run in enumerate(question.candidates):
                 option: dict[str, object] = {
                     "index": i,
                     "steps": [step.action or step.look or step.id for step in run],
                 }
+
                 if not question.phrases or len(set(question.phrases)) < len(question.phrases):
                     # Two actions can have identical wording on different widgets.
                     option["targets"] = [
                         str(step.action_target or step.explanation_target or step.id)
                         for step in run
                     ]
+
                 if question.phrases:
                     option["wording"] = question.phrases[i]
+
                 choices.append(option)
+
             questions.append({"intent": question.intent, "choices": choices})
+
         data: dict[str, object] = {"request": self.request, "questions": questions}
+
         if self.feedback:
             data["correction"] = self.feedback.note
             data["accepted"] = self.feedback.accepted
             data["rejected"] = self.feedback.rejected
+
         return (
             "Choose one index per question. Return only a JSON array of integers in question "
             "order. Indices start at 0 within each question. Use -1 for no exact match or "

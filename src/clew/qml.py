@@ -161,6 +161,7 @@ class _Node:
 
     def walk(self) -> Iterator[_Node]:
         yield self
+
         for child in self.children:
             yield from child.walk()
 
@@ -186,12 +187,17 @@ def _literal(value: Node | None, source: bytes) -> str | object:
     """The text of a plain string literal, else ``_NOT_LITERAL``."""
     if value is None or value.type != "expression_statement" or value.named_child_count != 1:
         return _NOT_LITERAL
+
     string = value.named_children[0]
+
     if string.type != "string":
         return _NOT_LITERAL
+
     parts = [child for child in string.named_children]
+
     if any(part.type != "string_fragment" for part in parts):
         return _NOT_LITERAL
+
     return "".join(_text(part, source) for part in parts)
 
 
@@ -200,7 +206,9 @@ def _find_errors(node: Node, found: list[tuple[int, int, str]]) -> None:
         found.append((node.start_point[0] + 1, node.start_point[1] + 1, f"missing {node.type}"))
     elif node.type == "ERROR":
         found.append((node.start_point[0] + 1, node.start_point[1] + 1, "syntax error"))
+
         return
+
     for child in node.children:
         _find_errors(child, found)
 
@@ -213,10 +221,13 @@ def _build(node: Node, source: bytes) -> _Node:
     type_name = _text(type_node, source).rsplit(".", 1)[-1] if type_node else ""
     out = _Node(type_name, node.start_point[0] + 1, node.start_point[1] + 1)
     initializer = next((c for c in node.children if c.type == "ui_object_initializer"), None)
+
     if initializer is None:
         return out
+
     for member in initializer.children:
         _members(member, out, source)
+
     return out
 
 
@@ -226,6 +237,7 @@ def _members(member: Node, out: _Node, source: bytes) -> None:
     elif member.type == "ui_binding":
         key = next((c for c in member.children if c.type == "identifier"), None)
         value = member.children[-1] if member.children else None
+
         if key is not None and _text(key, source) == "objectName":
             out.name = _literal(value, source)
             out.name_line = key.start_point[0] + 1
@@ -234,6 +246,7 @@ def _members(member: Node, out: _Node, source: bytes) -> None:
             _objects_in(value, out, source)
     elif member.type == "ui_inline_component":
         inner = next((c for c in member.children if c.type == "ui_object_definition"), None)
+
         if inner is not None:
             out.children.append(_build(inner, source))
     elif member.type in ("ui_property", "ui_property_modifier"):
@@ -243,9 +256,12 @@ def _members(member: Node, out: _Node, source: bytes) -> None:
 def _objects_in(node: Node | None, out: _Node, source: bytes) -> None:
     if node is None:
         return
+
     if node.type == "ui_object_definition":
         out.children.append(_build(node, source))
+
         return
+
     for child in node.children:
         _objects_in(child, out, source)
 
@@ -253,16 +269,21 @@ def _objects_in(node: Node | None, out: _Node, source: bytes) -> None:
 def _qmldir(path: Path) -> dict[str, str]:
     """``Type [version] file`` lines of a ``qmldir``: type name to relative file."""
     types: dict[str, str] = {}
+
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
     except OSError:
         return types
+
     for line in lines:
         words = line.split("#", 1)[0].split()
+
         if words and words[0] in ("singleton", "internal"):
             words = words[1:]
+
         if len(words) >= 2 and words[-1].endswith(".qml") and re.fullmatch(r"[A-Z]\w*", words[0]):
             types[words[0]] = words[-1]
+
     return types
 
 
@@ -288,30 +309,43 @@ class QmlScheme:
         location = location.replace("\\", "/")
         shown = location
         located = self._locate(location)
+
         if isinstance(located, str):
             return [SchemeDiagnostic(shown, None, None, "error", located)]
+
         loaded = self._load(located)
+
         if loaded is None:
             return [SchemeDiagnostic(shown, None, None, "error", f"qml:{shown} not found")]
+
         if not hash_:
             return []
+
         ref = parse_reference(f"qml:{location}#{rest.partition('#')[2]}")
+
         if not ref.source or "#" not in ref.source:
             return [SchemeDiagnostic(shown, None, None, "error", f"qml:{shown}# names no widget")]
+
         return self._check_widget(shown, loaded, ref.widget, element_name(ref.element))
 
     def lint_file(self, path: str) -> list[SchemeDiagnostic]:
         """Problems in one QML file that would stop a sidecar from addressing it."""
         shown = path.replace("\\", "/")
         located = self._locate(shown)
+
         if isinstance(located, str):
             return [SchemeDiagnostic(shown, None, None, "error", located)]
+
         loaded = self._load(located)
+
         if loaded is None:
             return [SchemeDiagnostic(shown, None, None, "error", f"qml:{shown} not found")]
+
         found = [SchemeDiagnostic(shown, ln, col, "error", msg) for ln, col, msg in loaded.errors]
+
         if loaded.root is None:
             return found
+
         for node in loaded.root.walk():
             if node.name is _NOT_LITERAL:
                 found.append(
@@ -323,7 +357,9 @@ class QmlScheme:
                         "objectName is not a string literal; sidecars cannot address it",
                     )
                 )
+
         found.extend(self._duplicates(shown, loaded.root, None))
+
         return sorted(found, key=lambda d: (d.line or 0, d.column or 0))
 
     def widget_elements(  # noqa: DC04 - called by the host (catalog.py)
@@ -336,14 +372,20 @@ class QmlScheme:
         """
         located = self._locate(path.replace("\\", "/"))
         loaded = None if isinstance(located, str) else self._load(located)
+
         if loaded is None or loaded.root is None:
             return None
+
         node = next((n for n in loaded.root.named() if n.name == widget), None)
+
         if node is None:
             return None
+
         names = {str(n.name) for n in node.walk() if isinstance(n.name, str) and n is not node}
+
         if inherited:
             self._inherited(loaded.path, node.type, names, [], [], set())
+
         return frozenset(names)
 
     # ------------------------------------------------------------------ checking
@@ -352,24 +394,30 @@ class QmlScheme:
         self, shown: str, loaded: _File, widget: str, element: str | None
     ) -> list[SchemeDiagnostic]:
         nodes = [n for n in (loaded.root.named() if loaded.root else ()) if n.name == widget]
+
         if not nodes:
             widgets = sorted({str(n.name) for n in (loaded.root.named() if loaded.root else ())})
             hint = difflib.get_close_matches(widget, widgets, n=1)
             tip = f' (did you mean "{hint[0]}"?)' if hint else ""
+
             return [
                 SchemeDiagnostic(
                     shown, None, None, "error", f'no widget "{widget}" in {shown}{tip}'
                 )
             ]
+
         if element is None:
             return []
+
         node = nodes[0]
         names = {str(n.name) for n in node.walk() if isinstance(n.name, str) and n is not node}
         notes: list[str] = []
         unresolved: list[str] = []
         self._inherited(loaded.path, node.type, names, notes, unresolved, set())
+
         if element in names:
             return []
+
         known = ", ".join(sorted(names)) or "none"
         cycle = f" ({'; '.join(notes)})" if notes else ""
         found = [
@@ -384,6 +432,7 @@ class QmlScheme:
                 f"{unresolved[0]} not found in the project",
             )
         ]
+
         return found
 
     def _inherited(
@@ -398,34 +447,48 @@ class QmlScheme:
         """Add the objectNames of ``type_name``'s file and of its base types."""
         if not type_name:
             return
+
         file = self._resolve_type(origin, type_name)
+
         if file is None:
             if type_name not in _QT_TYPES:
                 unresolved.append(type_name)
+
             return
+
         if file in seen:
             notes.append(f"inheritance cycle through {type_name}")
+
             return
+
         seen.add(file)
         loaded = self._load(file)
+
         if loaded is None or loaded.root is None:
             return
+
         names.update(str(n.name) for n in loaded.root.named() if n is not loaded.root)
+
         if isinstance(loaded.root.name, str):
             names.add(loaded.root.name)
+
         self._inherited(file, loaded.root.type, names, notes, unresolved, seen)
 
     def _duplicates(self, shown: str, node: _Node, owner: _Node | None) -> list[SchemeDiagnostic]:
         found: list[SchemeDiagnostic] = []
         scope: dict[str, list[_Node]] = {}
+
         for child in node.children:
             for named in self._first_named(child):
                 scope.setdefault(str(named.name), []).append(named)
+
         for name, group in scope.items():
             if len(group) < 2:
                 continue
+
             what = "widget" if owner is None else "element"
             where = "" if owner is None else f' in "{owner.name}"'
+
             for item in group:
                 others = [str(o.name_line) for o in group if o is not item]
                 plural = "s" if len(others) > 1 else ""
@@ -439,9 +502,11 @@ class QmlScheme:
                         f"(also at line{plural} {', '.join(others)})",
                     )
                 )
+
         for group in scope.values():
             for named in group:
                 found.extend(self._duplicates(shown, named, named))
+
         # Unnamed objects can hold named ones; scan below them.
         return found
 
@@ -449,7 +514,9 @@ class QmlScheme:
         """The nearest named objects at or below ``node`` (not through another named one)."""
         if isinstance(node.name, str):
             yield node
+
             return
+
         for child in node.children:
             yield from self._first_named(child)
 
@@ -458,25 +525,34 @@ class QmlScheme:
     def _locate(self, location: str) -> Path | str:
         if not location:
             return "qml: has no path"
+
         candidate = Path(location)
         full = (candidate if candidate.is_absolute() else self.root / candidate).resolve()
+
         if not full.is_relative_to(self.root):
             return f"qml:{location} is outside the project root"
+
         return full
 
     def _resolve_type(self, origin: Path, type_name: str) -> Path | None:
         directory = origin.parent
         search = [directory, *(self.root / p for p in self.import_paths)]
         loaded = self._load(origin)
+
         if loaded is not None:
             search[1:1] = [directory / d for d in loaded.imports_dirs]
+
         for folder in search:
             candidate = folder / f"{type_name}.qml"
+
             if candidate.is_file():
                 return candidate.resolve()
+
             mapped = _qmldir(folder / "qmldir").get(type_name)
+
             if mapped and (folder / mapped).is_file():
                 return (folder / mapped).resolve()
+
         return None
 
     def _load(self, path: Path) -> _File | None:
@@ -484,15 +560,20 @@ class QmlScheme:
             stamp = path.stat().st_mtime_ns
         except OSError:
             return None
+
         key = (path, stamp)
+
         if key in self._files:
             return self._files[key]
+
         try:
             source = path.read_bytes()
         except OSError:
             return None
+
         loaded = self._parse(path, source)
         self._files[key] = loaded
+
         return loaded
 
     def _parse(self, path: Path, source: bytes) -> _File:
@@ -501,17 +582,21 @@ class QmlScheme:
             from tree_sitter import Language, Parser
         except ImportError as exc:
             raise ImportError("the qml: scheme needs clewkit[qtpy] (tree-sitter-qmljs)") from exc
+
         parser = Parser(Language(tree_sitter_qmljs.language()))
         tree = parser.parse(source)
         errors: list[tuple[int, int, str]] = []
         _find_errors(tree.root_node, errors)
         imports_dirs = []
         root: _Node | None = None
+
         for child in tree.root_node.children:
             if child.type == "ui_import":
                 string = next((c for c in child.children if c.type == "string"), None)
+
                 if string is not None:
                     imports_dirs.append(_text(string, source).strip("\"'"))
             elif child.type == "ui_object_definition" and root is None:
                 root = _build(child, source)
+
         return _File(path, root, imports_dirs, errors)

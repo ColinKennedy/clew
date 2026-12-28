@@ -49,8 +49,10 @@ class Libraries:
 
 def _rename(key: str, folder: Path, taken: set[str]) -> str:
     candidate, n = f"{folder.name}/{key}", 2
+
     while candidate in taken:
         candidate, n = f"{folder.name}{n}/{key}", n + 1
+
     return candidate
 
 
@@ -70,18 +72,23 @@ def load_libraries(
     """
     folders: list[Path] = []
     artifacts: list[Path] = []
+
     for raw in paths:
         path = Path(raw)
+
         if SearchIndex.is_artifact(path):
             artifacts.append(path)
         elif path.is_dir() and find_scenarios(path)[0]:
             folders.append(path)
         else:
             raise ValueError(f"{path} is neither a scenario folder nor a search index")
+
     own_folder = Path(user_folder) if user_folder is not None else None
+
     if own_folder is not None:
         if any(own_folder.resolve() == folder.resolve() for folder in folders):
             raise ValueError(f"{own_folder} is the user's folder, so pass it only as user_folder")
+
         if own_folder.is_dir() and find_scenarios(own_folder)[0]:
             folders.append(own_folder)  # last, so shipped scenarios keep their names
 
@@ -89,14 +96,18 @@ def load_libraries(
     scenarios: dict[str, Scenario] = {}
     sources: dict[str, str] = {}
     local: list[tuple[Path, dict[str, Scenario]]] = []  # as keyed inside each folder
+
     for folder in folders:
         library = load_library(folder, vocabulary=vocabulary)
         local.append((folder, library))
+
         for key, scenario in library.items():
             final = key
+
             if final in scenarios:
                 final = _rename(key, folder, set(scenarios))
                 notes.append(f"{key!r} from {folder} was kept as {final!r}")
+
             scenarios[final] = scenario
             sources[final] = str(folder.resolve())
 
@@ -108,19 +119,25 @@ def load_libraries(
     ]
     indexes: list[SearchIndex] = []
     reusable = embedder
+
     for folder, library in local:
         searchable = visible_to(library, Feature.SEARCH)
         mine = next((index for index in loaded if not index.verify(searchable)), None)
+
         if mine is not None:
             loaded.remove(mine)
             reusable = reusable or mine.embedder
+
             if all(sources.get(key) == str(folder.resolve()) for key in searchable):
                 indexes.append(mine)
+
                 continue
+
             notes.append(f"the index for {folder} was ignored: some scenario keys were renamed")
         else:
             for artifact in loaded[:]:
                 indexed = artifact.manifest["scenarios"]
+
                 if searchable.keys() < indexed.keys() <= library.keys() and all(
                     fingerprint == scenario_fingerprint(library[key])
                     for key, fingerprint in indexed.items()
@@ -128,20 +145,27 @@ def load_libraries(
                     loaded.remove(artifact)
                     reusable = reusable or artifact.embedder
                     notes.append(f"the index for {folder} was ignored: search visibility changed")
+
         own = {k: scenarios[k] for k in scenarios if sources[k] == str(folder.resolve())}
         own = visible_to(own, Feature.SEARCH)
+
         if not own:
             notes.append(f"no scenario in {folder} is visible to search")
+
             continue
+
         borrowed = reusable or next((i.embedder for i in loaded if i.embedder), None)
         indexes.append(SearchIndex.build(own, embedder=borrowed))
+
     for orphan in loaded:
         raise IndexFormatError(
             f"a search index was given with no scenario folder that matches it "
             f"({len(orphan.docs)} documents). If the scenarios changed, "
             "rebuild it with 'clew index'"
         )
+
     index = SearchIndex.combine(indexes) if indexes else None
     user = str(own_folder.resolve()) if own_folder is not None else None
     owned = frozenset(key for key, source in sources.items() if source == user)
+
     return Libraries(scenarios, sources, index, tuple(notes), owned)

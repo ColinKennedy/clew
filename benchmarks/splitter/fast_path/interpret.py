@@ -89,34 +89,44 @@ def _read(text: str) -> Goal | None:
         rf"(?:what (?:do|does) |{LOOK} what ){ARTICLE}(?P<attr>{ATTRIBUTE})"
         rf"(?: {QUALIFIER} {VERSION_REF})? (?:say|says|show|shows)",
     )
+
     for pattern in forms:
         if found := re.fullmatch(pattern, text):
             name = NOTES if re.fullmatch(FEEDBACK, found["attr"]) else "read-status"
+
             return _goal(name, text)
+
     speakers = r"(?:people|others|(?:the )?reviewers|the team|they|folks)"
     speech = (
         rf"(?:what (?:are {speakers} saying|did {speakers} (?:write|say|comment)|"
         rf"have {speakers} (?:written|said)|do {speakers} think)|"
         rf"{LOOK} what {speakers} (?:wrote|said|think|are saying))"
     )
+
     if re.fullmatch(rf"{speech} {QUALIFIER} {VERSION_REF}", text):
         return _goal(NOTES, text)
+
     if re.fullmatch(
         rf"(?:{READ}|what) {ARTICLE}(?:shot list|list of shots|shots)"
         rf"(?: (?:are )?(?:in|for) {CURRENT}project)?",
         text,
     ):
         return _goal("inspect-shot-list", text)
+
     if re.fullmatch(
         rf"{READ} {ARTICLE}(?:shot description|description of {SHOT_REF}|{SHOT_REF}'s description)",
         text,
     ):
         return _goal(FRAMES, text)
+
     job = r"(?:review )?job"
+
     if re.fullmatch(rf"(?:{READ}|what happened (?:with|to)) {ARTICLE}failed {job}", text):
         return _goal("inspect-failed-review", text)
+
     if re.fullmatch(rf"{READ} {ARTICLE}{job} (?:monitor(?: showing)?|status|result)", text):
         return _goal("check-review", text)
+
     return None
 
 
@@ -125,15 +135,19 @@ def _navigate(text: str) -> Goal | None:
         rf"(?:{NAVIGATE}|click on) (?:the )?(?:shot )?{SHOT_CODE}(?: in the shot list)?", text
     ):
         return _goal(SHOT_STEP, text)
+
     if re.fullmatch(rf"{NAVIGATE} {VERSION_REF}", text) and re.search(rf"\b{RECENT}\b", text):
         return _goal(OPEN, text)
+
     project = rf"(?:the )?(?:project {PROJECT}|{PROJECT} project)"
+
     if re.fullmatch(
         rf"{NAVIGATE} {project}|(?:make|set) {PROJECT} (?:as )?"
         rf"(?:my |the )?(?:current|active|selected) project|set {CURRENT}project to {PROJECT}",
         text,
     ):
         return _goal("choose-project", text)
+
     player = r"(?:preview|player|version preview)"
     play = (
         rf"(?:(?:play|watch|preview|start playing|play back) (?:{VERSION_REF}|it)"
@@ -144,8 +158,10 @@ def _navigate(text: str) -> Goal | None:
         rf"(?:hit|press|click) play(?: on {VERSION_REF})?"
         rf"|(?:play|start|run|watch) {ARTICLE}{player})"
     )
+
     if re.fullmatch(play, text):
         return _goal("play-preview", text)
+
     return None
 
 
@@ -153,28 +169,37 @@ def _work(text: str) -> Goal | None:
     """Only imperative, unambiguous transitions. A job and task review are different."""
     submit = r"(?:start|kick off|submit|queue(?: up)?|run|launch|send off)"
     job = r"(?:a |the )?review (?:job|run)"
+
     if re.fullmatch(rf"{submit} {job}(?: (?:on|for) {SHOT_REF})?", text):
         return _goal("submit-review", text)
+
     if re.fullmatch(
         rf"{submit} (?:a |the )?simulated failing review job(?: (?:on|for) {SHOT_REF})?", text
     ):
         return _goal("simulate-review-failure", text)
+
     if re.fullmatch(r"(?:pick|select|choose) (?:the )?animation task", text):
         return _goal(TASK_STEP, text)
+
     named = rf"(?:the )?(?:task )?{TASK.lower()}"
+
     if re.fullmatch(rf"(?:pick|select|choose|go to) {named}", text):
         return _goal("pick-task", text)
+
     task = rf"(?:{named}|{CURRENT}task|it)"
     transition = (
         rf"(?:put|move|set|mark|change|switch) (?:{task}(?: status)?|its status) (?:as|to|into|in) "
     )
     status = r"(?:(?:the )?in[ -]progress(?: state)?|progress)"
+
     if re.fullmatch(transition + status, text) or re.fullmatch(
         rf"(?:start|begin|kick off)(?: work(?:ing)? on)? {task}", text
     ):
         return replace(_goal("start-task", text), needs_task=TASK.lower() not in text)
+
     if re.fullmatch(transition + r"pending[ -]review", text):
         return replace(_goal("send-task-for-review", text), needs_task=TASK.lower() not in text)
+
     return None
 
 
@@ -197,6 +222,7 @@ def _frame(text: str) -> Goal | None:
     )
     # A trailing "show it" is a presentation instruction, never a second arbitrary action.
     text = re.sub(rf"[?.!,] (?:{SHOW}|show (?:it|that)(?: to me)?)$", "", text)
+
     for kind, noun in kinds:
         if (
             re.fullmatch(rf"{owner}{READ} {ARTICLE}{noun}{suffix}", text)
@@ -208,21 +234,26 @@ def _frame(text: str) -> Goal | None:
             )
         ):
             return _goal(FRAMES, text, answer=kind)
+
     if re.fullmatch(
         rf"{owner}how many frames (?:are (?:there )?in {SHOT_REF}"
         rf"|does {SHOT_REF} (?:have|cover|span|contain)|is {SHOT_REF}(?: long)?|in {SHOT_REF})",
         text,
     ):
         return _goal(FRAMES, text, answer="count")
+
     if found := re.fullmatch(
         rf"{owner}(?:which|what) frame does (?:{SHOT_REF}|it) (start|begin|end|finish) (?:at|on)"
         r"( and (?:which|what) frame does it (?:end|finish) (?:at|on))?",
         text,
     ):
         start = found[1] in ("start", "begin")
+
         if found[2] and not start:
             return None
+
         return _goal(FRAMES, text, answer="range" if found[2] else "first" if start else "last")
+
     return None
 
 
@@ -230,12 +261,14 @@ def frame_answer(kind: str, first: int, last: int) -> list[int] | int:
     """Return the requested value in the host's frame numbering, both endpoints inclusive."""
     if type(first) is not int or type(last) is not int or last < first:
         raise ValueError("Invalid frame endpoints")
+
     answers: dict[str, int | list[int]] = {
         "first": first,
         "last": last,
         "count": last - first + 1,
         "range": [first, last],
     }
+
     return answers[kind]
 
 
@@ -247,12 +280,16 @@ DEST = rf"(?:(?:on|for|to|in) {VERSION_REF})"
 def _write(part: str, quote: str) -> Goal | None:
     """Validate the destination outside the body, retaining the original text verbatim."""
     head = re.match(rf"^{WRITE} {MESSAGE}\b", part, re.I)
+
     if not head:
         return None
+
     rest = part[head.end() :].strip()
+
     if quote:
         if rest.count("<body>") != 1:
             return None
+
         before, _, after = rest.partition("<body>")
         before = re.sub(
             r"(?:^| )(?:saying|that says|which says|reading"
@@ -268,10 +305,13 @@ def _write(part: str, quote: str) -> Goal | None:
             rest,
             re.I,
         )
+
         if not about:
             return None
+
         before, after = about["before"] or "", about["after"] or ""
         body = about["body"]
+
         # An unquoted topic must not absorb another action, receiver, ID or abandoned edit.
         if not re.fullmatch(r"[\w-]+(?: [\w-]+){0,5}", body) or re.search(
             r"\b(?:on|to|for|in|from|with|about|then|also|and|except|or|delete|remove|"
@@ -280,14 +320,20 @@ def _write(part: str, quote: str) -> Goal | None:
             re.I,
         ):
             return None
+
     before, after = before.strip(), after.strip()
+
     if before and after:
         return None
+
     owner = (before or after).lower()
+
     if owner and not re.fullmatch(DEST, owner):
         return None
+
     if not body.strip() or body != body.strip() or re.search(r"[\[\]<>\r\n]", body):
         return None
+
     return _goal("write-note", owner, body=body)
 
 
@@ -296,6 +342,7 @@ def _clean(part: str) -> str:
     part = PREFIX.sub("", part.strip())
     part = re.sub(r",? please$", "", part, flags=re.I)
     part = re.sub(r",? for me$", "", part, flags=re.I)
+
     return part
 
 
@@ -303,20 +350,29 @@ def _clause(
     part: str, quote: str, entries: dict[str, dict[str, int]], features: frozenset[str]
 ) -> list[Goal]:
     text = " ".join(part.lower().split())
+
     if DENY.search(text):
         return []
+
     if WRITING in features and re.match(rf"{WRITE} {MESSAGE}\b", text):
         goal = _write(part, quote)
+
         return [goal] if goal else []
+
     if FRAMING in features and "frame" in text and (goal := _frame(text)):
         return [goal]
+
     if QUESTIONS in features and "<body>" not in text:
         goal = _read(text) or _navigate(text) or _work(text)
+
         if goal:
             return [goal]
+
     options = match(part, quote, entries, strict_notes=True)
+
     if WRITING in features and any(g.name == "write-note" for g in options):
         return []
+
     return options
 
 
@@ -326,25 +382,36 @@ def interpret(
     """Return one complete list of goals or no plan. Resolve state separately."""
     if not features:
         return clauses_for(request, entries, strict_notes=True)
+
     if "<" in request or ">" in request or len(request) > 1000:
         return [], "split"
+
     quotes = list(QUOTE.finditer(request))
+
     if len(quotes) > 1:
         return [], "split"
+
     body = ""
+
     if quotes:
         found = quotes[0]
         body = next(g for g in found.groups() if g is not None)
+
         if not body.strip():
             return [], "match"
+
         request = request[: found.start()] + "<body>" + request[found.end() :]
+
     raw = request.strip().rstrip(".?!")
+
     if any(c in raw for c in '"“”'):
         return [], "split"
+
     if QUESTIONS in features:
         raw = _clean(raw)
     else:
         raw = re.sub(r"^(?:please |could you )| please$", "", raw, flags=re.I)
+
     if FRAMING in features and re.match(rf"{LOOK} ", raw, re.I):
         raw = re.sub(
             rf"^({LOOK} {ARTICLE})shot description and (?:the )?frame range\b",
@@ -352,20 +419,29 @@ def interpret(
             raw,
             flags=re.I,
         )
+
     if FRAMING in features and "frame" in raw.casefold() and not DENY.search(raw):
         frame = _frame(raw.lower())
+
         if frame:
             return [[frame]], "matched"
+
     parts = SPLIT.split(raw)
+
     if len(parts) > 6:
         return [], "split"
+
     goals: list[list[Goal]] = []
+
     for part in parts:
         if QUESTIONS in features:
             part = _clean(part)
+
         choices = _clause(part, body if "<body>" in part else "", entries, features)
+
         if len(choices) != 1:
             return [], "match"
+
         # A version or job must never become a task just because a task is also selected.
         if (
             choices[0].name in ("start-task", "send-task-for-review")
@@ -374,10 +450,15 @@ def interpret(
             and goals[-1][0].name not in (TASK_STEP, "pick-task")
         ):
             return [], "match"
+
         goals.append(choices)
+
     flat = [g[0] for g in goals]
+
     if body and not any(g.body for g in flat):
         return [], "match"
+
     if sum(bool(g.body) for g in flat) > 1 or sum(g.name == FRAMES for g in flat) > 1:
         return [], "planning"
+
     return goals, "matched"

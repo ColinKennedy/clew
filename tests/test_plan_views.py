@@ -39,18 +39,23 @@ class Views:
     def capture_view(self) -> str:
         if self.offline:
             raise ConnectionError
+
         self.count += 1
         handle = f"private-{self.count}"
         self.saved[handle] = self.current
+
         return handle
 
     def restore_view(self, handle: str) -> None:
         if self.pinned:
             raise ValueError("View is pinned")
+
         if self.offline:
             raise ConnectionError
+
         if handle not in self.saved:
             raise ValueError("Expired view")
+
         self.current = self.saved[handle]
 
     def release_view(self, handle: str) -> None:
@@ -76,6 +81,7 @@ def setup_plan(
 
     def run(step: Step) -> None:
         execute(step)
+
         if views:
             views.current = step.id
 
@@ -85,6 +91,7 @@ def setup_plan(
     def fill(wanted: frozenset[Fact], intent: str, pins: object) -> GapFillResult:
         requests.append(set(wanted))
         facts.update(wanted)
+
         return GapFillResult(True)
 
     session = Session(
@@ -95,6 +102,7 @@ def setup_plan(
         preview=preview,
         explain=explain,
     )
+
     return PlanTools(session, response_version=1), facts, ran, requests
 
 
@@ -117,16 +125,21 @@ def test_mcp_only_adapts_after_wandering_without_a_detour_command(enabled: bool)
         result = response.structured_content
         assert isinstance(result, dict)
         assert "private-" not in str(result)
+
         return cast("dict[str, object]", result)
 
     call("propose_plan", request="walk")
     call("approve_plan")
+
     for _ in range(3):
         call("advance_plan")
+
     if views:
         views.current = "elsewhere"
+
     shown = call("show_plan")
     assert shown["current_step"] == 4
+
     if views:
         assert shown["saved_views"] == [0, 1, 2, 3]
         assert call(name, step=0)["current_step"] == 4
@@ -136,6 +149,7 @@ def test_mcp_only_adapts_after_wandering_without_a_detour_command(enabled: bool)
         views.current = "elsewhere again"
     else:
         assert "saved_views" not in shown
+
     facts.clear()
     call("advance_plan")
     assert requests == [{Fact.of("c")}]
@@ -168,17 +182,23 @@ def test_jump_failures_and_session_isolation() -> None:
     tools.session.start_plan(chain_plan())
     tools.continue_at_step(3)
     assert tools.show_plan()["saved_views"] == [0, 3]
+
     for target, number in [(other, 3), (tools, 2), (tools, -1), (tools, 5)]:
         with pytest.raises(ToolFailure, match="No saved view"):
             target.restore_plan_view(number)
+
     before = tools.show_plan()
     views.pinned = True
+
     with pytest.raises(ToolFailure, match="pinned"):
         tools.restore_plan_view(0)
+
     views.pinned = False
     views.offline = True
+
     with pytest.raises(ToolFailure, match="could not restore"):
         tools.restore_plan_view(0)
+
     assert tools.show_plan() == before
     tools.advance_plan()
     assert tools.show_plan()["saved_views"] == [0, 3]
@@ -197,8 +217,10 @@ def test_capture_failure_and_expired_handle_do_not_block_execution() -> None:
     tools.advance_plan()
     assert tools.show_plan()["saved_views"] == [1]
     views.saved.clear()
+
     with pytest.raises(ToolFailure, match="Expired view"):
         tools.restore_plan_view(1)
+
     tools.advance_plan()
     tools.session.views.clear()
     assert ran == ["sa", "sb"]
@@ -210,8 +232,10 @@ def test_backwards_jump_invalidates_later_views() -> None:
     views = Views()
     tools, facts, _, _ = setup_plan(views)
     tools.session.start_plan(chain_plan())
+
     for _ in range(3):
         tools.advance_plan()
+
     facts.clear()
     tools.continue_at_step(1)
     assert tools.show_plan()["saved_views"] == [0, 1]
@@ -224,11 +248,14 @@ def test_sessions_with_identical_handle_names_are_independent() -> None:
     left, right = Views(), Views()
     left.current, right.current = "left", "right"
     a, b = (setup_plan(v)[0] for v in (left, right))
+
     for tools in (a, b):
         tools.session.start_plan(chain_plan())
         tools.advance_plan()
+
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(pool.map(lambda t: t.restore_plan_view(0), [a, b]))
+
     assert [result["current_step"] for result in results] == [2, 2]
     assert (left.current, right.current) == ("left", "right")
 
@@ -255,8 +282,10 @@ def test_step_preview_adapts_after_a_detour_and_restores_the_first_view() -> Non
     observed = ObservedState(visible=frozenset({"detour"}))
     object.__setattr__(tools.session.tracker.driver, "observe", lambda: observed)
     tools.propose_plan("walk")
+
     with pytest.raises(ToolFailure, match="View this step"):
         tools.restore_step_view(1)
+
     views.current = "wandered"
     shown = tools.view_plan_step(1)
     assert shown["viewed_steps"] == [1] and shown["phase"] == "proposal"
@@ -273,8 +302,10 @@ def test_step_preview_adapts_after_a_detour_and_restores_the_first_view() -> Non
     assert not ran and not facts
 
     observed = ObservedState(pins=frozenset({Pin(Target("details"))}))
+
     with pytest.raises(ToolFailure, match="details"):
         tools.view_plan_step(1)
+
     tools.session.turn(Turn.ABANDON)
     assert not views.saved
 
@@ -288,8 +319,10 @@ def test_viewing_a_completed_step_only_reapplies_a_compatible_selection(detour: 
     shot = Fact.of("selected", shot="sh0060")
     result = Fact.of("selected", version="v002")
     results = {result}
+
     if detour == "record update":
         results.add(Fact.of("status", version="v002", status="approved"))
+
     row = Target("version_list", "row[v002]")
     step = replace(
         planned.step,
@@ -321,9 +354,11 @@ def test_viewing_a_completed_step_only_reapplies_a_compatible_selection(detour: 
     assert completed["status"] == "done" and result in facts
 
     facts.difference_update(results)
+
     if detour == "different shot":
         facts.remove(shot)
         facts.add(Fact.of("selected", shot="sh0040"))
+
     if detour == "pinned row":
         pins.add(Pin(row))
 
@@ -331,5 +366,6 @@ def test_viewing_a_completed_step_only_reapplies_a_compatible_selection(detour: 
         shown = tools.view_plan_step(1)
         assert shown["steps"] == completed["steps"]
         assert shown["status"] == "done" and not previews[-1].results_in
+
     assert len(ran) == (2 if detour == "same shot" else 1)
     assert (result in facts) == (detour == "same shot")

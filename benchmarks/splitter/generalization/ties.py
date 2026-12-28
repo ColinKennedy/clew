@@ -33,11 +33,13 @@ class Row(TrialResult):
 
 def build(judge: LocalLLM) -> Planner:
     library = {}
+
     for item in ITEMS:
         for kind in ("local", "remote"):
             name = f"{kind}-{item}"
             step = Step(name, action=f"open the {item}", action_target=Target(name))
             library[name] = Scenario(name, (step,))
+
     return Planner(
         library, SearchIndex.build(library), RankingConfig(use_meaning=False), judge=judge
     )
@@ -61,6 +63,7 @@ def trial(planner: Planner, judge: LocalLLM, count: int, mode: Matching) -> Tria
             for i, s in enumerate(plan.steps)
         )
     )
+
     return TrialResult(
         n=count, mode=mode, correct=correct, calls=calls, ms=round(elapsed, 3), path=plan.path
     )
@@ -76,9 +79,12 @@ def main() -> None:
     judge = LocalLLM(OpenAICompatBackend(base_url=args.url, model=args.model))
     planner = build(judge)
     judge.itemize("wake up the local backend")
+
     if judge.stats["itemize_failed"]:
         raise SystemExit("The requested model did not respond with a valid test split")
+
     rows: list[Row] = []
+
     with args.output.open("x", encoding="utf-8") as out:
         for repeat in range(args.repeat):
             for count in COUNTS:
@@ -86,6 +92,7 @@ def main() -> None:
                     row: Row = {**trial(planner, judge, count, mode), "repeat": repeat}
                     rows.append(row)
                     print(json.dumps(row), file=out, flush=True)
+
     for count in COUNTS:
         for mode in MODES:
             group = [r for r in rows if r["n"] == count and r["mode"] == mode]
@@ -99,6 +106,7 @@ def main() -> None:
                 "median ms",
                 round(median(r["ms"] for r in group), 1),
             )
+
     print("Backend failures", judge.stats)
 
 

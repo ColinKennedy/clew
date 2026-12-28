@@ -30,6 +30,7 @@ def _form(name: str) -> str | None:
     """``sh0060`` -> ``sh0``. None for ordinary words and plain numbers."""
     if any(c.isdigit() for c in name) and any(c.isalpha() for c in name):
         return re.sub(r"\d+", "0", name).casefold()
+
     return None
 
 
@@ -44,14 +45,20 @@ def _outside_messages(text: str, kind: str) -> str:
     def replacement(match: re.Match[str]) -> str:
         nonlocal last_record
         value = match["content"] if match["fence"] else match[0][1:-1]
+
         if not _NAME.fullmatch(value):
             return " "
+
         before = text[:match.start()]
+
         if kind and re.search(rf"\b{re.escape(kind)}\s+$", before, re.I):
             last_record = match.end()
+
             return value
+
         # In "album ROCK or `JAZZ`" the second code inherits the first kind.
         alternative = r"\s*(?:,|\bor\b|\band\b)\s*"
+
         if (
             last_record is not None and re.fullmatch(alternative, before[last_record:], re.I)
         ) or (
@@ -60,7 +67,9 @@ def _outside_messages(text: str, kind: str) -> str:
             )
         ):
             last_record = match.end()
+
             return f"{kind} {value}"
+
         if match["fence"] and (
             (kind and re.match(rf"\s+{re.escape(kind)}\b", text[match.end():], re.I))
             or re.search(
@@ -69,7 +78,9 @@ def _outside_messages(text: str, kind: str) -> str:
             )
         ):
             last_record = match.end()
+
             return value
+
         return " "
 
     return _QUOTED.sub(replacement, text)
@@ -82,10 +93,13 @@ def typed_names(intents: Sequence[str], sample: str, kind: str) -> tuple[str, ..
     not say which one to use.
     """
     form = _form(sample)
+
     if form is None and not _is_code(sample):
         return ()
+
     for text in reversed(intents):
         text = _outside_messages(text, kind)
+
         if form is not None:
             found = [n for n in _NAME.findall(text) if _form(n) == form]
         else:
@@ -93,8 +107,10 @@ def typed_names(intents: Sequence[str], sample: str, kind: str) -> tuple[str, ..
             code = r"([A-Z]{2,})\b"
             near = rf"\b{word}\s+{code}|\b{code}\s+{word}\b|\bfrom\s+{code}"
             found = [a or b or c for a, b, c in re.findall(near, text)]
+
         if found:
             return tuple(dict.fromkeys(found))
+
     return ()
 
 
@@ -105,22 +121,29 @@ def contradicts(name: str, kind: str, before: Sequence[str], after: Sequence[str
     too early to use any.
     """
     parts = [name] if _is_code(name) else _PART.findall(name)
+
     for part in parts:
         typed = _parts_like(before, part, kind) or _parts_like(after, part, kind)
+
         if typed and typed != {part.casefold()}:
             return True
+
     return False
 
 
 def _parts_like(intents: Sequence[str], part: str, kind: str) -> set[str]:
     form = _form(part)
+
     if form is None:
         return {n.casefold() for n in typed_names(intents, part, kind)}
+
     for text in reversed(intents):
         words = _PART.findall(_outside_messages(text, kind))
         found = {p.casefold() for p in words if _form(p) == form}
+
         if found:
             return found
+
     return set()
 
 
@@ -130,6 +153,7 @@ def fixed_names(step: Step) -> Iterator[tuple[str, str]]:
         for kind, value in fact.args:
             if not _SLOT.search(value) and (_form(value) or _is_code(value)):
                 yield value, kind
+
     for text in step_texts(step):
         for part in _PART.findall(_SLOT.sub(" ", text)):
             if _form(part):

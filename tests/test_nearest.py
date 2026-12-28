@@ -88,11 +88,13 @@ def resolve(match: PhraseMatch, state: ObservedState) -> PhraseResolution:
     """Like a real host, say which record "this shot" is."""
     if match.ref == "shots/write-note":
         return PhraseResolution(match.values)
+
     return PhraseResolution({"shot": state.selection["shot"], **match.values})
 
 
 def planner(**settings: Unpack[Settings]) -> Planner:
     config = RankingConfig(use_meaning=False, refused_requests=REFUSED)
+
     return Planner(
         LIBRARY,
         SearchIndex.build(LIBRARY),
@@ -104,6 +106,7 @@ def planner(**settings: Unpack[Settings]) -> Planner:
 
 def outcome(request: str, **settings: Unpack[Settings]) -> tuple[list[str], bool]:
     plan = planner(**settings).plan_request(request, STATE)
+
     return [ref.removeprefix("shots/") for ref in plan.path], plan.requires_review
 
 
@@ -164,6 +167,7 @@ def test_a_named_record_reaches_the_host() -> None:
 
     def select_first(match: PhraseMatch, state: ObservedState) -> PhraseResolution:
         seen.append((match.ref, dict(match.values)))
+
         return PhraseResolution(match.values, before=("shots/open-shot",))
 
     near = planner()
@@ -206,6 +210,7 @@ def test_settings_are_checked() -> None:
     config = RankingConfig.from_mapping({"refused_requests": ["샷 삭제해줘"]})
     assert config.refused_requests == ("샷 삭제해줘",)
     assert RankingConfig.from_mapping(config.to_dict()) == config
+
     with pytest.raises(ValueError, match="refused_requests"):
         RankingConfig(refused_requests="샷 삭제해줘")  # type: ignore[arg-type]
 

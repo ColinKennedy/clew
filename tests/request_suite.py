@@ -61,6 +61,7 @@ def outcomes(name: str) -> dict[str, Outcome]:
     items: list[Outcome] = [json.loads(line) for line in lines]
     result = {row["name"]: row for row in items}
     assert len(result) == len(items), f"Duplicate key in {name}"
+
     return result
 
 
@@ -69,6 +70,7 @@ def screens(name: str) -> dict[str, Screen]:
     items: list[Screen] = [json.loads(line) for line in lines]
     result = {row["name"]: row for row in items}
     assert len(result) == len(items), f"Duplicate key in {name}"
+
     return result
 
 
@@ -97,6 +99,7 @@ SUPPORTED = [
 def modifiers(request: str) -> tuple[str, str, str, str]:
     """Keep the original objects but change permission, scope, conditions or timing."""
     command = request.rstrip(".!?")
+
     return (
         "Do not " + request,
         command + " then delete it",
@@ -110,6 +113,7 @@ def initial(case: Mapping[str, object]) -> ObservedState:
     screen = case["screen"]
     assert isinstance(screen, str)
     row = SCREENS[screen]
+
     return ObservedState(
         visible=frozenset(row["visible"]),
         selection=dict(row["selection"]),
@@ -138,6 +142,7 @@ class Choice(UnexpectedAI):
 
     def choose(self, slot: str, intent: str, state: ObservedState) -> dict[str, str]:
         self.calls.append(slot)
+
         return {"project": state.selection.get("project", "ORBIT"), "shot": "sh0010"}
 
 
@@ -170,6 +175,7 @@ class Planners:
 def planners(directory: Path, resolve: PhraseResolver) -> Planners:
     library = load_library(directory)
     index = SearchIndex.build(library)
+
     return Planners(
         make_planner(library, index, resolve),
         make_planner(library, index, resolve, with_itemizer=False),
@@ -181,6 +187,7 @@ def check_steps(steps: Sequence[PlannedStep], expected: Outcome) -> None:
     refs = [item.ref for item in steps]
     wanted = [s["ref"] for s in expected["steps"]]
     assert refs == wanted, f"Planned {refs}, expected {wanted}"
+
     for item, want in zip(steps, expected["steps"], strict=True):
         assert item.step is not None, item.ref
         look = item.step.look_target
@@ -192,6 +199,7 @@ def check_steps(steps: Sequence[PlannedStep], expected: Outcome) -> None:
             "results": sorted(map(str, item.facts)),
         }
         expected_fields = {"guard": {}, "results": [], **want}
+
         for name, value in fields.items():
             required = expected_fields.get(name)
             assert value == required, f"{item.ref} {name} was {value!r}, expected {required!r}"
@@ -206,5 +214,6 @@ def assert_refusal(plan: Plan, text: str) -> None:
     assert plan.cancelled == withdrawn, text
     assert plan.path == ([] if withdrawn else ["GAP"]), f"Proposed {plan.path} for {text!r}"
     assert not plan.bindings, f"Bound {plan.bindings} for {text!r}"
+
     if withdrawn:
         assert not plan.handoff and not plan.batch_called

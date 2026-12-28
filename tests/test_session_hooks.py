@@ -39,8 +39,10 @@ class Chats:
                 conversation=replace(key, slot=slot),
             )
             tools = PlanTools(session)
+
             if session.state is None and session.proposal is None:
                 tools.configure_auto_run(0)
+
             return tools
 
         return PlanBook(create, store=self.store, conversation=key, authorize=lambda: self.allowed)
@@ -48,6 +50,7 @@ class Chats:
     def references(self, source: str, child: str) -> Iterable[tuple[str, str]]:
         if (source, child) != ("parent", "child"):
             raise PermissionError("Unknown branch.")
+
         return self.copied
 
     def publish(self, child: str, mapping: Mapping[str, str]) -> None:
@@ -57,6 +60,7 @@ class Chats:
     def propose(self) -> str:
         plan = self.book("parent").propose("open project")["plan"]
         assert isinstance(plan, dict) and isinstance(plan["id"], str)
+
         return plan["id"]
 
 
@@ -81,9 +85,11 @@ def test_branch_uses_last_copied_message_per_plan(tmp_path: Path) -> None:
     assert hooks.on_resume("child", []) == []
     assert [row["id"] for row in hooks.on_resume("child", [mapping[two]] * 2)] == [mapping[two]]
     assert host.opens == before
+
     for pid, phase in [(one, "denied"), (two, "proposal")]:
         plan = host.book("child").open(mapping[pid]).show_plan()["plan"]
         assert isinstance(plan, dict) and plan["phase"] == phase
+
     assert host.driver.executed == executions
     [card] = hooks.on_resume("child", [mapping[one]])
     assert card["phase"] == "denied" and card["step_count"] == 1
@@ -106,6 +112,7 @@ def test_retry_after_host_write_failure_in_another_process(tmp_path: Path) -> No
 
     with pytest.raises(ConnectionError):
         SessionHooks(host.book, host.references, offline).on_fork("parent", "child")
+
     restored = Chats(path)
     restored.copied = host.copied
     [saved] = restored.book("child").versions()
@@ -120,20 +127,28 @@ def test_invalid_fork_never_publishes_partial_cards(tmp_path: Path) -> None:
     one, two = host.propose(), host.propose()
     host.hooks.on_message("parent", "a", [one])
     host.copied = [(one, "a"), (two, "missing")]
+
     with pytest.raises(ValueError, match="checkpoint"):
         host.hooks.on_fork("parent", "child")
+
     assert not host.book("child").versions()
+
     with pytest.raises(PermissionError):
         host.hooks.on_fork("parent", "unrelated")
+
     with pytest.raises(ValueError):
         host.hooks.on_fork("parent", "parent")
+
     with pytest.raises(ValueError):
         SessionHooks(lambda _: host.book("parent"), host.references, host.publish).on_fork(
             "parent", "child"
         )
+
     host.allowed = False
+
     with pytest.raises(PermissionError):
         host.hooks.on_fork("parent", "child")
+
     assert host.cards is None and not host.driver.executed
 
 

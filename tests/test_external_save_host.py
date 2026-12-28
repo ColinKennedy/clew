@@ -49,16 +49,20 @@ class ExternalSaveHostTest(TestCase):
         for mode in ("button", "poll", "sse"):
             with self.subTest(mode=mode), TemporaryDirectory() as temporary:
                 workflow = Workflow(Path(temporary), {})
+
                 with make_server(workflow) as server:
                     thread = threading.Thread(target=server.serve_forever)
                     thread.start()
+
                     try:
                         self.check_workflow(server.server_port, mode)
                     finally:
                         server.shutdown()
                         thread.join()
+
                 with closing(sqlite3.connect(workflow.root / "assets.sqlite3")) as db:
                     rows = db.execute("SELECT asset, model, texture FROM versions").fetchall()
+
                 expected = ("chair", str(workflow.path("model")), str(workflow.path("texture")))
                 self.assertEqual(rows, [expected])
 
@@ -75,6 +79,7 @@ class ExternalSaveHostTest(TestCase):
                 response = client.getresponse()
                 body = response.read()
                 self.assertEqual(response.status, 200, body)
+
                 return record(json.loads(body))
 
             started = post("/start?asset=chair")
@@ -85,12 +90,14 @@ class ExternalSaveHostTest(TestCase):
             old.parent.mkdir()
             old.write_text("old model", encoding="utf-8")
             self.assertEqual(post("/refresh?auto=true")["phase"], "waiting")
+
             if mode == "button":
                 self.assertTrue(started["can_skip_wait"])
                 skipped = post("/skip")
                 self.assertEqual(skipped["phase"], "waiting")
                 self.assertFalse(skipped["can_skip_wait"])
                 self.assertEqual(skipped["actions"], started["actions"])
+
             with closing(http.client.HTTPConnection("127.0.0.1", port, timeout=5)) as events:
                 if mode == "sse":
                     events.request("GET", "/events")
@@ -99,16 +106,21 @@ class ExternalSaveHostTest(TestCase):
                     self.assertEqual(stream.readline(), b"event: save\n")
                     self.assertEqual(stream.readline(), b"data: refresh\n")
                     self.assertEqual(stream.readline(), b"\n")
+
                 for kind in ("model", "texture"):
                     saved = post(f"/save?kind={kind}")
                     self.assertEqual(saved["phase"], "waiting")
+
                     if mode == "sse":
                         self.assertEqual(stream.readline(), b"event: save\n")
                         self.assertEqual(stream.readline(), b"data: refresh\n")
                         self.assertEqual(stream.readline(), b"\n")
+
                     refreshed = post(f"/refresh?auto={str(mode != 'button').lower()}")
+
                     if mode == "button":
                         self.assertEqual(refreshed["phase"], "offered")
+
                         if kind == "model":
                             path.unlink()
                             self.assertEqual(post("/continue")["phase"], "waiting")
@@ -123,6 +135,7 @@ class ExternalSaveHostTest(TestCase):
                             self.assertNotIn("register", actions)
                             post("/save?kind=model")
                             refreshed = post("/continue")
+
                 self.assertEqual(refreshed["phase"], "done")
                 self.assertEqual(
                     refreshed["actions"], ["navigate", "blender", "photoshop", "register"]

@@ -34,6 +34,7 @@ class RulesParser:
         from ..e2e.matchers._core import parse_intent
 
         got = parse_intent(text)
+
         return dict(
             verb=got.verb,
             object_words=got.object_words,

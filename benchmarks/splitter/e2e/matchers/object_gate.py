@@ -20,6 +20,7 @@ class ObjectGate(Matcher):
         cands = self.core.candidates(intent, self.p)
         out = run_gates(self.core, intent, cands, self.p, verb=True, obj=True)
         out.ms = self.core.feat(intent).ms
+
         return out
 
 

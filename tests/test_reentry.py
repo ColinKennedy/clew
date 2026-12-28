@@ -49,11 +49,13 @@ class Host:
 
     def _hook(self, name: str) -> None:
         self.calls.append(name)
+
         if name == self.where and self.during is not None and self.calls.count(name) == 1:
             self.during()
 
     def observe(self) -> ObservedState:
         self._hook("observe")
+
         return ObservedState(visible=frozenset({"shots"}), facts=frozenset(self.facts))
 
     def execute(self, step: Step) -> None:
@@ -62,14 +64,17 @@ class Host:
 
     def itemize(self, request: str) -> list[str]:
         self._hook("itemize")
+
         return ["open the shot"]
 
     def classify(self, message: str, plan: str) -> Turn:
         self._hook("classify")
+
         return Turn.CONTINUE
 
     def fill(self, facts: object, intent: str, pins: object) -> GapFillResult:
         self._hook("fill")
+
         return GapFillResult(True)
 
 
@@ -78,6 +83,7 @@ def make_session(host: Host) -> Session:
     planner = Planner(
         library, SearchIndex.build(library), RankingConfig(use_meaning=False), itemizer=host
     )
+
     return Session(planner, PlanTracker(host, library=planner.lib), host, classifier=host)
 
 
@@ -103,6 +109,7 @@ def in_thread(call: Callable[[], object]) -> object:
     thread.start()
     thread.join(5)
     assert out, "the call is still waiting for the session"
+
     return out[0]
 
 
@@ -137,6 +144,7 @@ def test_a_plugin_cannot_start_planning_again(where: str, threaded: bool) -> Non
         else:
             with pytest.raises(PlanningBusy) as error:
                 call()
+
             caught.append(error.value)
 
     host.during = recurse

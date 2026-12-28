@@ -56,23 +56,29 @@ NOTES = {
 def wording_checks() -> Iterator[Fixture]:
     screens = {i: name for name, numbers in SCREENS.items() for i in numbers}
     fields = {i: name for name, numbers in FIELDS.items() for i in numbers}
+
     for request in cases():
         if not all(request.accept):
             continue
+
         number = int(request.id.split("-")[-1])
         screen = screens.pop(number)
         accepted = request.accept
+
         if number in (11, 36, 191):
             # The text score counts only the final action. A real run must
             # also select the newest version on the way there.
             latest = ("review_version/open-latest", "read_notes/select-latest-version")
             accepted = (latest, *accepted)
+
         expected = tuple(group[0] for group in accepted)
         case = Case(request.id, request.text, (), expected, start(screen))
+
         yield Fixture(
             "archive", case, accepted, target=TARGETS.get(number, ""),
             answer=fields.get(number, ""), note=NOTES.get(number, ""),
             job=screen if screen in ("pass", "fail") else "",
         )
+
     if screens:
         raise ValueError(f"Unused screen assignments: {screens}")

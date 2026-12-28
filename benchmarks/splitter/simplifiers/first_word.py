@@ -8,6 +8,7 @@ from ..simplify_gold import Simplified
 
 def simplify(intent: str) -> Simplified:
     parts = intent.split()
+
     return {
         "verb": parts[0].lower() if parts else "",
         "object": " ".join(parts[1:]).lower(),

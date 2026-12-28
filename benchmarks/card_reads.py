@@ -28,6 +28,7 @@ def run(folder: Path, count: int) -> None:
     saved = store.load(replace(CHAT, slot=original))
     assert saved is not None
     raw = saved.document
+
     with store.connection() as db:
         seed = [
             (table, name, inflate(payload))
@@ -36,17 +37,20 @@ def run(folder: Path, count: int) -> None:
                 f"SELECT name,payload FROM {table} WHERE slot=?", (original,)
             )
         ]
+
         for i in range(count - 1):
             slot = f"{i:032x}"
             db.execute(
                 "INSERT INTO conversations VALUES (?,?,?,?)", (CHAT.owner, CHAT.chat, slot, slot)
             )
+
             for table, name, data in seed:
                 updated = data.replace(original.encode(), slot.encode())
                 db.execute(
                     f"INSERT INTO {table} VALUES(?,?,?,?,?)",
                     (CHAT.owner, CHAT.chat, slot, name, compress(updated)),
                 )
+
     tracemalloc.start()
     start = perf_counter()
     book = durable_book(SQLitePlanStore(store.path), FakeDriver())
@@ -58,11 +62,13 @@ def run(folder: Path, count: int) -> None:
     assert len(cards) == 5
     file_bytes = store.path.stat().st_size
     sparse = hasattr(store, "summaries")
+
     with store.connection() as db:
         table = "summaries" if sparse else "plans"
         records = db.execute(
             f"SELECT payload FROM {table} WHERE name='current' ORDER BY slot LIMIT 5"
         ).fetchall()
+
     print(
         json.dumps(
             dict(

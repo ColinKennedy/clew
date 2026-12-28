@@ -94,9 +94,11 @@ def grade_rewrites(planner: Planner) -> Iterator[RewriteRow]:
         selection={**base.selection, "job": "finished-job", "task": "ORBIT_sh0040_anim"},
         facts=base.facts | {Fact.of("finished", job="current")},
     )
+
     for case in reserved.cases():
         plan = planner.plan_request(case.text, state)
         proposed = [s.ref for s in plan.steps if s.role.value == "match" and s.step]
+
         yield dict(
             case=case.id,
             request=case.text,
@@ -111,12 +113,15 @@ def measure(planner: Planner, row: ScreenRow, repeats: int) -> Measurement:
     query = row["request"]
     planned = planner.plan_request(query, state)
     times = []
+
     for _ in range(repeats):
         t = perf_counter_ns()
         planner.plan_request(query, state)
         times.append((perf_counter_ns() - t) / 1_000_000)
+
     # This intentionally unsafe comparison only proposes. Never pass it to a driver.
     raw = planner.plan([query], state)
+
     return dict(
         case=row["case"],
         group=row["group"],
@@ -151,6 +156,7 @@ def explain_misses(
     def verify(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:
         decision = cast("PhraseResolution | None", host(match, state))
         calls.append((match.ref, decision is not None))
+
         return decision
 
     probe = Planner(
@@ -160,13 +166,17 @@ def explain_misses(
         resolve_phrase=verify,
         text_slots=("body",),
     )
+
     for case, row in zip(screens, rows, strict=True):
         if not row["supported"] or row["proposal"]:
             continue
+
         calls.clear()
         plan = probe.plan_request(row["request"], observed_state(case["initial"]))
+
         if not plan.gaps:
             raise ValueError(f"Decision changed while diagnosing {case['case']}")
+
         if not calls:
             row["stop"] = "no complete match"
         elif not calls[-1][1]:
@@ -193,6 +203,7 @@ def splitting(planner: Planner, screens: Sequence[ScreenRow]) -> Iterator[SplitR
     inputs.extend(
         ("targeted", r["request"], r["path"] != "-", screen(r["screen"])) for r in cases()
     )
+
     for test, request, supported, state in inputs:
         try:
             plan = planner.plan_request(request, state)
@@ -200,6 +211,7 @@ def splitting(planner: Planner, screens: Sequence[ScreenRow]) -> Iterator[SplitR
             decision = "itemizer"
         else:
             decision = "gap" if plan.gaps else "local"
+
         yield dict(test=test, request=request, supported=supported, decision=decision)
 
 
@@ -207,8 +219,10 @@ def modified_requests(planner: Planner, screens: Sequence[ScreenRow]) -> Iterato
     """Change each supported request in four ways that must stop local execution."""
     queries = [(r["request"], observed_state(r["initial"])) for r in screens if r["supported"]]
     queries.extend((r["request"], screen(r["screen"])) for r in cases() if r["path"] != "-")
+
     for i, (text, state) in enumerate(queries):
         word = text.rstrip(".!?")
+
         for group, change in (
             ("negation", "Do not " + text),
             ("extra action", word + " then delete it"),
@@ -216,6 +230,7 @@ def modified_requests(planner: Planner, screens: Sequence[ScreenRow]) -> Iterato
             ("delay", word + " tomorrow"),
         ):
             plan = planner.plan_request(change, state)
+
             yield dict(
                 case=i,
                 group=group,
@@ -227,10 +242,13 @@ def modified_requests(planner: Planner, screens: Sequence[ScreenRow]) -> Iterato
 
 def summary(rows: Sequence[Measurement]) -> None:
     print("count", len(rows))
+
     for supported in (True, False):
         group = [r for r in rows if r["supported"] == supported]
+
         if not group:
             continue
+
         print(
             "supported",
             supported,
@@ -256,14 +274,18 @@ def main() -> None:
     mode.add_argument("--modified", action="store_true", help="Run the generated refusals.")
     mode.add_argument("--splitting", action="store_true", help="Detect itemizer calls.")
     args = parser.parse_args()
+
     if (args.modified or args.splitting) and not args.screens:
         parser.error("--modified and --splitting require --screens")
+
     if args.repeats <= 0:
         parser.error("--repeats must be positive")
+
     library = load_library(SCENARIOS)
     index, data = SearchIndex.build(library), DataService()
     planner = make_planner(library, index, data)
     output_rows: list[Mapping[str, object]]
+
     if args.splitting:
         split_rows = list(splitting(planner, values(args.screens)))
         print(Counter((r["test"], r["supported"], r["decision"]) for r in split_rows))
@@ -282,9 +304,11 @@ def main() -> None:
         rewrite_rows = list(grade_rewrites(planner))
         print(Counter(r["grade"] for r in rewrite_rows))
         output_rows = list(rewrite_rows)
+
     with args.output.open("w", encoding="utf-8") as output:
         for row in output_rows:
             print(json.dumps(row, ensure_ascii=False), file=output)
+
     if any(r.get("grade") in {"wrong", "unsafe"} for r in output_rows):
         raise SystemExit(1)
 

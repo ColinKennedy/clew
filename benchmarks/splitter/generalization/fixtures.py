@@ -36,6 +36,7 @@ def reference_cases() -> Iterator[Fixture]:
 
     for group, case in study.cases(phrases=True):
         yield Fixture("prior", case, tuple((s,) for s in case.expected), suite=group)
+
     for case in study_cases(study.DIR / "accuracy-pairs.feature"):
         yield Fixture("prior", case, tuple((s,) for s in case.expected), suite="new")
 
@@ -43,6 +44,7 @@ def reference_cases() -> Iterator[Fixture]:
 def start(screen: str) -> ObservedState:
     facts = []
     selected = {}
+
     if screen in ("project", "ember", "halcyon"):
         selected = {"project": "ORBIT" if screen == "project" else screen.upper()}
         visible = "project_picker shot_list"
@@ -64,6 +66,7 @@ def start(screen: str) -> ObservedState:
         selected = {
             "version": {"version": TASK + "_v002", "approved": "ORBIT_sh0110_comp_v002"}[screen]
         }
+
     return ObservedState(
         visible=frozenset(visible.split()), selection=selected, facts=frozenset(facts)
     )
@@ -120,8 +123,10 @@ def archive_cases() -> Iterator[Fixture]:
         74: "the framing",
         75: "the lighting",
     }
+
     for c in load_set("paraphrase-holdout"):
         n = int(c.id.split("_")[-1])
+
         if n <= 4 or n in (67, 68, 81):
             screen = "empty"
         elif n <= 16 or n in (69, 70, 82, 120, 124):
@@ -136,8 +141,10 @@ def archive_cases() -> Iterator[Fixture]:
             screen = "shot"
         else:
             screen = "version"
+
         expected = tuple(options[0] for options in c.accept) if all(c.accept) else ()
         case = Case(c.id, c.text, (), expected, start(screen))
+
         yield Fixture(
             "archive",
             case,
@@ -297,13 +304,16 @@ PAIRS = (
 def paired_cases() -> Iterator[Fixture]:
     for i, (screen, text, step, target, field, negative) in enumerate(PAIRS, 1):
         job = screen if screen in ("pass", "fail") else ""
+
         for positive, request in ((True, text), (False, negative)):
             expected = (step,) if positive else ()
             case = Case(
                 f"pair{i:02}-{'yes' if positive else 'no'}", request, (), expected, start(screen)
             )
             note = "Move it real quick" if step.endswith("/write-note") and positive else ""
+
             yield Fixture("pairs", case, tuple((s,) for s in expected), target, field, note, job)
+
     for i, (screen, request) in enumerate(
         (
             ("empty", "Pull up sh0030"),

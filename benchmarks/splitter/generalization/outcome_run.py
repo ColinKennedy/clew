@@ -30,8 +30,10 @@ def main() -> None:
         help="Verify two JSONL runs and write a paired TSV without starting QML.",
     )
     args = parser.parse_args()
+
     if args.compare:
         compare_runs(args.compare[0], args.compare[1], args.output)
+
         return
 
     from .fixtures import archive_cases, paired_cases, reference_cases
@@ -58,19 +60,24 @@ def compare_runs(before: Path, after: Path, output: Path) -> None:
         identity = ("dataset", "group", "suite", "case")
         effects = ("planned", "executed", "skipped", "selection", "reply", "added")
         seen = set()
+
         for old, new in pairs:
             key = tuple(old[k] for k in identity)
+
             if key in seen or any(
                 old[k] != new[k] for k in (*identity, "request", "supported", "initial")
             ):
                 raise ValueError(f"Repeated case or different request or screen {key}")
+
             seen.add(key)
+
             for row in (old, new):
                 if row["supported"]:
                     if row["result"] not in {"automatic", "review", "deferred"}:
                         raise ValueError(f"Incorrect result {key}")
                 elif row["result"] != "stopped" or row["suggested"] or row["executed"]:
                     raise ValueError(f"Unsupported suggestion or action {key}")
+
             if old["result"] == "automatic" and (
                 new["result"] != "automatic" or any(old.get(k) != new.get(k) for k in effects)
             ):
@@ -91,6 +98,7 @@ def compare_runs(before: Path, after: Path, output: Path) -> None:
                     "total_after_ms",
                 ]
             )
+
             for old, new in pairs:
                 writer.writerow(
                     [
@@ -104,8 +112,10 @@ def compare_runs(before: Path, after: Path, output: Path) -> None:
         for name in dict.fromkeys(old["dataset"] for old, _ in pairs):
             rows = [(a, b) for a, b in pairs if a["dataset"] == name]
             shared = [(a, b) for a, b in rows if a["result"] == "automatic"]
+
             for i, label in enumerate(("before", "after")):
                 print(name, label, dict(Counter(pair[i]["result"] for pair in rows)))
+
                 if shared:
                     print(
                         "same successes",
@@ -130,22 +140,29 @@ def save_trials(output: Path, sets: dict[str, list[Fixture]], trial: Trial) -> N
         output.open("x", encoding="utf-8") as stream,
     ):
         state_change("outcome report", None, str(output))
+
         for name, cases in sets.items():
             counts: Counter[str] = Counter()
             elapsed: list[float] = []
+
             for i, case in enumerate(cases, 1):
                 row = trial(case, with_session=True, include_start=True)
                 outcome = row.get("outcome", row["grade"])
+
                 if outcome in {"exact", "satisfied"}:
                     outcome = "review" if row["review"] else "automatic"
+
                 row["dataset"] = name
                 row["result"] = outcome
                 print(json.dumps(row, ensure_ascii=False), file=stream, flush=True)
                 counts[outcome] += 1
                 elapsed.append(row["ms"])
+
                 if i % 50 == 0:
                     print(name, i, dict(counts), flush=True)
+
             print(name, dict(counts), "median ms", round(median(elapsed), 3), flush=True)
+
             if set(counts) - {"automatic", "review", "deferred", "stopped"}:
                 raise SystemExit(f"Unexpected result in {name}")
 

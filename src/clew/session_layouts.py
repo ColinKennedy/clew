@@ -56,25 +56,30 @@ class SessionLayouts:
         """The open review. It closes when the plan moves on."""
         if self._review is None or self._review[0] != self._moment():
             return None
+
         return self._review[1]
 
     def refresh(self) -> None:
         """Read the saved layouts again. A damaged file never stops the plan."""
         if self._store is None:
             return
+
         try:
             layouts = self._store.load()
         except (OSError, ValueError) as error:
             annotate(clew_layout_error=str(error))
             _log.warning("saved step layouts were ignored: %s", error)
             layouts = {}
+
         self._session.planner.use_layouts(layouts)
 
     def at(self, steps: Sequence[PlannedStep], index: int) -> list[WidgetChange]:
         """The saved changes that cover this step."""
         if self._store is None:
             return []
+
         held = self._session.planner.lib.layouts_at(steps, index)
+
         return [change for _, change in held.values()]
 
     def outdated(self, planned: PlannedStep) -> bool:
@@ -85,11 +90,14 @@ class SessionLayouts:
     def open_review(self) -> LayoutReview:
         """List what the user changed by hand during this plan and the step where it started."""
         session = self._session
+
         with session.lock:
             self._required()
             state = session.state
+
             if state is None or session.proposal is not None:
                 raise ValueError("Start a plan before saving a layout.")
+
             observed = session._observe()
             session.tracker.look(state, observed)
             screen, notes = state.layout.screen, state.layout
@@ -102,31 +110,42 @@ class SessionLayouts:
             pinned = {pin.target.widget for pin in observed.pins}
             changes: dict[int, list[WidgetChange]] = {}
             messages: list[str] = []
+
             for widget, note in sorted(notes.panels.items()):
                 if not notes.by_user(widget):
                     continue
+
                 now = panel_state(widget, screen)
                 start = position.get(note.step, 0)
                 before = [i for i in guided if i <= start]
+
                 if not before or (note.planned is None and now != "open"):
                     continue
+
                 step = steps[before[-1]].step
                 assert step is not None
                 change = panel_change(widget, now, observed.placed.get(widget))
+
                 if change.kind in (WidgetChangeKind.HIDE, WidgetChangeKind.COLLAPSE) and any(
                     target is not None and target.widget == widget
                     for target in (step.action_target, step.explanation_target)
                 ):
                     messages.append(f"{widget} stays open because step {before[-1] + 1} uses it.")
+
                     continue
+
                 if not session.planner.accepts_layout(steps[before[-1]].ref):
                     messages.append(
                         f"{widget} is not saved: the app sets the layout of step {before[-1] + 1}."
                     )
+
                     continue
+
                 if widget in pinned:
                     messages.append(f"The pin on {widget} is not saved.")
+
                 changes.setdefault(before[-1], []).append(change)
+
             review = LayoutReview(
                 {i: tuple(found) for i, found in sorted(changes.items())},
                 tuple(i for i in guided if session.planner.accepts_layout(steps[i].ref)),
@@ -134,6 +153,7 @@ class SessionLayouts:
             )
             annotate(clew_layout_changes=sum(map(len, review.changes.values())))
             self._review = self._moment(), review
+
             return review
 
     @traced("clew.layout.prefer")
@@ -144,53 +164,69 @@ class SessionLayouts:
         saved.
         """
         session = self._session
+
         with session.lock:
             store, review = self._required(), self.review
+
             if review is None or session.state is None:
                 raise ValueError("The plan moved on. Review the layout again before saving.")
+
             reviewed = {c.widget: c for found in review.changes.values() for c in found}
+
             if unknown := starts.keys() - reviewed.keys():
                 raise ValueError(f"Not in the reviewed layout: {', '.join(sorted(unknown))}")
+
             if wrong := {i for i in starts.values() if i not in review.steps}:
                 raise ValueError(f"A layout cannot start at step {min(wrong) + 1}.")
+
             if starts:
                 saved = dict(store.load())
                 steps = [s.planned for s in session.state.steps]
                 # A panel has one saved place per plan, so an earlier choice gives way.
                 self._drop(saved, starts.keys(), steps)
+
                 for widget, index in sorted(starts.items()):
                     template = session.planner.lib.steps[_key(steps[index])]
                     mark = step_fingerprint(template)
                     old = saved.get(steps[index].ref)
                     kept = old.changes if old is not None and old.saved_for == mark else ()
                     saved[steps[index].ref] = StepLayout((*kept, reviewed[widget]), mark)
+
                 self._save(store, saved)
                 session.state.layout.settle(starts)
                 # The screen already looks like this, so the running plan has used them.
                 session.state.layout.applied.update(
                     session.state.steps[i].key for i in starts.values()
                 )
+
             self._review = None
+
             return len(starts)
 
     @traced("clew.layout.forget")
     def forget(self, index: int) -> int:
         """Return this step to its original layout. Returns how many panels that covered."""
         session = self._session
+
         with session.lock:
             store = self._required()
             steps = session.views._steps()
+
             if not 0 <= index < len(steps):
                 raise ValueError("No step exists with that number.")
+
             widgets = [change.widget for change in self.at(steps, index)]
             saved = dict(store.load())
+
             if self.outdated(steps[index]):
                 for ref in self._copies(steps[index]):
                     saved.pop(ref, None)
             elif not widgets:
                 raise ValueError("This step already uses its original layout.")
+
             self._drop(saved, widgets, steps[: index + 1])
             self._save(store, saved)
+
             return len(widgets)
 
     # ------------------------------------------------------------------ helpers
@@ -198,11 +234,13 @@ class SessionLayouts:
     def _required(self) -> StepLayoutStore:
         if self._store is None:
             raise ValueError("This host does not save layouts.")
+
         return self._store
 
     def _moment(self) -> object:
         """Changes when the plan moves on, which makes an open review out of date."""
         state = self._session.state
+
         return id(state), state.current if state else None, self._session.proposal is None
 
     def _copies(self, planned: PlannedStep) -> set[str]:
@@ -214,6 +252,7 @@ class SessionLayouts:
         for ref in {ref for planned in steps for ref in self._copies(planned)}:
             if ref in saved:
                 kept = tuple(c for c in saved[ref].changes if c.widget not in widgets)
+
                 if kept:
                     saved[ref] = StepLayout(kept, saved[ref].saved_for)
                 else:
@@ -228,4 +267,5 @@ class SessionLayouts:
 
 def _key(planned: PlannedStep) -> tuple[str, str]:
     scenario, _, step = planned.ref.rpartition("/")
+
     return scenario, step

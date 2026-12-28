@@ -9,6 +9,7 @@ def _run(model: str, mode: str, list_seconds: float, *, passed: bool = True) -> 
         "last_ui_s": 0.5,
         "ai_usage": [{"usage": {"total_tokens": 500}}],
     }
+
     return {
         "model": model,
         "mode": mode,

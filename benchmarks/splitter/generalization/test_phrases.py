@@ -85,6 +85,7 @@ def fake_library() -> SimpleNamespace:
         action=None,
         explanation_target=NS(element="status_badge"),
     )
+
     return NS(steps={"read": reads})
 
 
@@ -92,16 +93,19 @@ def match(
     text: str, flags: frozenset[str] | set[str] = ALL, selected: dict[str, str] | None = None
 ) -> Decision:
     engine = Matcher(fake_library(), {}, flags, sources())
+
     return engine.match(text, catalog(), selected or {"project": "A"})
 
 
 def test_lookup_reads_the_current_project_every_time() -> None:
     """Resolve records against the currently selected project on each lookup."""
     app = catalog()
+
     for project in ("A", "B", "A"):
         found = resolve(app, {"project": project}, "shot", "sh0080")
         assert found is not None
         assert found.identifier == project + "_sh0080"
+
     assert resolve(app, {}, "shot", "sh0080") is None
     assert resolve(app, {"project": "A"}, "shot", "B_sh0080") is None
     assert resolve(app, {"project": "A"}, "project", "C") is None

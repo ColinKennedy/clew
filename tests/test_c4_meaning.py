@@ -40,10 +40,13 @@ def artifact(tmp_path_factory: pytest.TempPathFactory) -> Path:
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         embedder = Embedder(DEFAULT_MODEL, cache_dir=CACHE, download="CI" in os.environ)
+
         if not embedder.available:
             pytest.skip(f"embedding model unavailable: {embedder.failure}")
+
     path = tmp_path_factory.mktemp("meaning") / "index"
     SearchIndex.build(load_library(SCENARIOS), embedder=embedder).save(path)
+
     return path
 
 
@@ -104,6 +107,7 @@ def test_ranking_under_50ms_with_meaning(planner: Planner) -> None:
     intents = ["pick version v003", "check its status", "play it", "write a note", "send it"]
     planner.plan(intents, SHOT_OPEN)  # loads the model once
     embed_ms, rank_ms = [], []
+
     for _ in range(20):
         start = time.perf_counter()
         vectors = planner.index.embed_queries(intents)
@@ -111,6 +115,7 @@ def test_ranking_under_50ms_with_meaning(planner: Planner) -> None:
         start = time.perf_counter()
         planner._plan(intents, SHOT_OPEN, query_vectors=vectors)
         rank_ms.append((time.perf_counter() - start) * 1000)
+
     embedder = planner.index.embedder
     assert embedder is not None
     print(

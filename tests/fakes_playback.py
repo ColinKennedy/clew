@@ -67,7 +67,9 @@ class FakeAnimator:
     def begin(self, step: Step) -> FakeAnimation | None:
         if step.id in self.skip:
             return None
+
         self.began.append(step.id)
+
         return FakeAnimation(step)
 
     def complete(self, handle: AnimationHandle) -> None:

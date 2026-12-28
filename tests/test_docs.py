@@ -32,14 +32,18 @@ class Example:
 
 def examples() -> dict[str, Example]:
     files: dict[str, Example] = {}
+
     for page in sorted(DOCS.rglob("*.md")):
         if "design" in page.relative_to(DOCS).parts:
             continue  # design notes: prose only, no runnable examples
+
         lines = iter(enumerate(page.read_text(encoding="utf-8").splitlines(keepends=True), 1))
         count = 0
+
         for number, line in lines:
             if not line.strip().startswith(("```", "~~~")):
                 continue
+
             relative = page.relative_to(ROOT).as_posix()
             origin = f"{relative}:{number}"
             language, _, name = line.strip()[3:].partition(" ")
@@ -47,17 +51,23 @@ def examples() -> dict[str, Example]:
             assert name.endswith(SUFFIXES[language]) and name not in files, origin
             assert not Path(name).anchor and ".." not in Path(name).parts, origin
             body = []
+
             for _, code in lines:
                 if code.strip() == "```":
                     break
+
                 body.append(code)
             else:
                 pytest.fail(f"Unclosed example at {origin}")
+
             assert body, origin
             files[name] = Example(relative, number, "".join(body))
             count += 1
+
         assert count, f"No executable examples in {page}"
+
     assert files
+
     return files
 
 
@@ -68,6 +78,7 @@ FILES = examples()
 def test_tutorial_data(name: str) -> None:
     """Validate tutorial data extracted from the documentation."""
     example = FILES[name]
+
     try:
         if name.endswith(".feature"):
             feature = Parser().parse(example.source).get("feature")
@@ -84,8 +95,10 @@ def test_tutorial_data(name: str) -> None:
             lambda m: f"{example.location(int(m[1]))}:{m[2]}",
             str(error),
         )
+
         if not count:
             message = f"{example.location(1)}: {message}"
+
         pytest.fail(message, pytrace=False)
 
 
@@ -95,6 +108,7 @@ def project(tmp_path: Path) -> Path:
         path = tmp_path / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(example.source, encoding="utf-8")
+
     return tmp_path
 
 
@@ -105,6 +119,7 @@ def markdown_locations(output: str, project: Path) -> str:
         filenames = "|".join(re.escape(path) for path in paths)
         pattern = rf'(?<![\w./\\-])(?:File ")?(?:{filenames})(?::|", line )(\d+)'
         output = re.sub(pattern, example.replace_location, output)
+
     return output
 
 
@@ -130,6 +145,7 @@ def run(project: Path, *args: str) -> None:
     result = subprocess.run(
         [sys.executable, *args], cwd=project, env=env, capture_output=True, text=True, timeout=90
     )
+
     if result.returncode:
         output = markdown_locations(result.stdout + "\n" + result.stderr, project)
         pytest.fail(f"{args}\n{output}", pytrace=False)
@@ -139,6 +155,7 @@ def run(project: Path, *args: str) -> None:
 def test_tutorial_quality(project: Path, tool: str) -> None:
     """Check extracted tutorial scripts for lint and type errors."""
     config = str(ROOT / "pyproject.toml")
+
     if tool == "ruff":
         run(project, "-m", tool, "check", "--output-format=concise", "--config", config, ".")
     else:
@@ -155,8 +172,10 @@ def test_tutorial_script(project: Path, script: str) -> None:
         "test_agents.py",
     }:
         run(project, "build_index.py")
+
     if script.startswith("test_"):
         run(project, "-m", "pytest", "-q", script)
+
         if script == "test_replay.py":
             run(project, "-m", "unittest", "test_replay")
     else:

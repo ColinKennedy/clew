@@ -37,6 +37,7 @@ def measure(count: int, database: Path | None, *, only_last: bool) -> tuple[floa
     repeated = session.reconcile(screen)
     end = perf_counter()
     assert len(changes) == len(visible) and not repeated and not driver.executed
+
     return (middle - start) * 1000, (end - middle) * 1000
 
 

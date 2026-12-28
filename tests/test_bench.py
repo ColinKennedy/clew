@@ -45,6 +45,7 @@ def library() -> dict[str, Scenario]:
 def index(library: dict[str, Scenario], tmp_path_factory: pytest.TempPathFactory) -> SearchIndex:
     path = tmp_path_factory.mktemp("bench-index") / "idx"
     SearchIndex.build(library).save(path)
+
     return SearchIndex.load(path)
 
 
@@ -52,6 +53,7 @@ def index(library: dict[str, Scenario], tmp_path_factory: pytest.TempPathFactory
 def cases_file(tmp_path: Path) -> Path:
     path = tmp_path / "bench.feature"
     path.write_text(CASES, encoding="utf-8")
+
     return path
 
 

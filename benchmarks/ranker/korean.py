@@ -209,12 +209,14 @@ _original = clew.index.tokenize
 def bigrams(text: str) -> list[str]:
     text = unicodedata.normalize("NFC", text)
     pairs = [w[i : i + 2] for w in HANGUL.findall(text) for i in range(max(len(w) - 1, 1))]
+
     return _original(text) + pairs
 
 
 def translated(library: Mapping[str, Scenario]) -> dict[str, Scenario]:
     def step(key: str, old: Step) -> Step:
         action, look, action_tip, explanation_tip = STEPS[f"{key}/{old.id}"]
+
         return replace(
             old, action=action, look=look, action_tip=action_tip, explanation_tip=explanation_tip
         )
@@ -228,15 +230,19 @@ def translated(library: Mapping[str, Scenario]) -> dict[str, Scenario]:
 def measure(planner: Planner, column: int) -> tuple[dict[str, int], dict[str, list[str]]]:
     counts = {"right": 0, "no_match": 0, "wrong": 0, "unsupported_matched": 0}
     paths: dict[str, list[str]] = {}
+
     for row in SUPPORTED:
         path = paths[row[column]] = planner.plan([row[column]], STATE).path
+
         if row[2] in {ref.rpartition("/")[2] for ref in path}:
             counts["right"] += 1
         else:
             counts["no_match" if "GAP" in path else "wrong"] += 1
+
     for unsupported in UNSUPPORTED:
         path = paths[unsupported[column]] = planner.plan([unsupported[column]], STATE).path
         counts["unsupported_matched"] += path != ["GAP"]
+
     return counts, paths
 
 
@@ -250,6 +256,7 @@ def meaning(index: SearchIndex, column: int, strip_ending: bool) -> dict[str, in
         assert vectors is not None
         scores = index.meaning_scores(vectors)[:, steps]
         found = [index.docs[steps[i]].step_ids[0] for i in scores.argmax(axis=1)]
+
         return [
             (row, step, float(score))
             for row, step, score in zip(rows, found, scores.max(axis=1), strict=True)
@@ -261,6 +268,7 @@ def meaning(index: SearchIndex, column: int, strip_ending: bool) -> dict[str, in
         for rows in (SUPPORTED, DIFFERENT_WORDS)
     )
     clear = sum(bool(score > ceiling) for score in same + different)
+
     return {"same_words": len(same), "different_words": len(different), "clear": clear}
 
 
@@ -271,18 +279,24 @@ def main() -> None:
     parser.add_argument("--meaning", action="store_true")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
+
     if args.bigrams:
         clew.index.tokenize = bigrams
+
     cache = os.environ.get("CLEW_TEST_MODEL_CACHE") or f"{tempfile.gettempdir()}/fastembed_cache"
     english = load_library(SCENARIOS)
     rows: list[dict[str, object]] = []
+
     for name in args.model or MODELS:
         model = MODELS[name]
         embedder = Embedder(model, cache_dir=cache) if model else None
+
         if embedder and not embedder.available:
             raise SystemExit(f"{name}: {embedder.failure}")
+
         for language, library in (("en", english), ("ko", translated(english))):
             index = SearchIndex.build(library, embedder=embedder)
+
             if args.meaning:
                 for column, asked, strip in ((0, "en", False), (1, "ko", False), (1, "ko", True)):
                     if embedder:
@@ -294,13 +308,17 @@ def main() -> None:
                         row |= {"ending_removed": strip, **meaning(index, column, strip)}
                         print(row, flush=True)
                         rows.append(row)
+
                 continue
+
             planner = Planner(library, index, RankingConfig(use_meaning=embedder is not None))
+
             for column, asked in enumerate(("en", "ko")):
                 counts, paths = measure(planner, column)
                 row = {"model": name, "library": language, "request": asked, **counts}
                 print(row, flush=True)
                 rows.append({**row, "paths": paths})
+
     if args.output:
         write_json(args.output, {"bigrams": args.bigrams, "rows": rows})
 

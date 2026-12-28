@@ -26,11 +26,13 @@ def build(prefix: str, rows: Sequence[CaseRow]) -> list[Case]:
     """rows: (tier, text, expected[, note]); ids are prefix + tier + running number."""
     counts: dict[int, int] = {}
     out: list[Case] = []
+
     for row in rows:
         tier, text, expected = row[0], row[1], row[2]
         note = row[3] if len(row) > 3 else ""
         counts[tier] = counts.get(tier, 0) + 1
         out.append(Case(f"{prefix}{tier}_{counts[tier]:03d}", tier, text, expected, note))
+
     return out
 
 

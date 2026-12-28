@@ -63,8 +63,10 @@ def resolve(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None
         state.selection.get("album") != "collection-A" or match.values != {"song": "Ab3"}
     ):
         return None
+
     if match.ref == "music/read":
         return PhraseResolution(answer="title")
+
     return PhraseResolution(match.values)
 
 
@@ -72,6 +74,7 @@ def planner(
     *steps: Step, check: PhraseResolver | None = None, text: tuple[str, ...] = ()
 ) -> Planner:
     lib = {"music": Scenario("Songs", steps, start=SCREEN.visible)}
+
     return Planner(lib, SearchIndex.build(lib), CONFIG, resolve_phrase=check, text_slots=text)
 
 
@@ -84,6 +87,7 @@ def test_examples_load_from_saved_files_and_indexes(tmp_path: Path) -> None:
     assert first.lib.steps["music", "play"].phrases == PLAY.phrases
     first.index.save(index)
     second = Planner.from_paths(folder, index, config=CONFIG, resolve_phrase=resolve)
+
     for p in (first, second):
         plan = p.plan_request("Could you navigate to song Ab3 please?", SCREEN)
         assert plan.path == ["music/pick"] and plan.bindings == {"song": "Ab3"}
@@ -109,6 +113,7 @@ def test_invalid_example_in_feature(comment: str, error: str) -> None:
     When the user plays
 """
     layout = "version: 1\nscenario: Songs\nsteps:\n  play:\n    action: music/play\n"
+
     with pytest.raises(ScenarioError, match=error):
         parse_library({"music": (feature, layout)})
 
@@ -116,6 +121,7 @@ def test_invalid_example_in_feature(comment: str, error: str) -> None:
 def test_writing_cannot_inject_another_step() -> None:
     """Prevent phrase text from introducing another executable step."""
     bad = replace(PLAY, phrases=("play it\n    # step: other",))
+
     with pytest.raises(ValueError, match="one non-empty line"):
         render_feature(Scenario("Songs", (bad,)))
 
@@ -223,6 +229,7 @@ def test_live_lookup_can_decline_without_asking_the_itemizer_to_guess() -> None:
     class Split:
         def itemize(self, request: str) -> list[str]:
             calls.append(request)
+
             return ["Play the selected song"]
 
     p = planner(PICK, PLAY, check=resolve)
@@ -253,8 +260,10 @@ def test_explicit_reselections_bind_each_step_to_its_own_record() -> None:
     def resolve_song(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:
         if state.selection.get("album") != "collection-A":
             return None
+
         if match.values.get("song") not in {"Ab3", "Cd4"}:
             return None
+
         return PhraseResolution(match.values, selections=match.values)
 
     p = planner(PICK, check=resolve_song)
@@ -287,6 +296,7 @@ def test_keep_quoted_text_exactly_and_require_explicit_free_text_slots() -> None
     assert p.plan_request("save two words", SCREEN).path == ["GAP"]
     free = planner(write, PLAY, text=("text",), check=resolve)
     assert free.plan_request("save Two Words", SCREEN).bindings["text"] == "Two Words"
+
     for unsafe in (
         'save "unterminated',
         'save "text" then erase it',
@@ -363,14 +373,18 @@ def test_review_cannot_change_a_verified_id_or_replay_a_rejected_step() -> None:
     session = Session(p, PlanTracker(driver, library=p.lib), FakeGapFiller(driver))
     proposal = session.propose("open song Ab3 then read the title", {"song": "OTHER"})
     assert proposal.bindings == {"song": "Ab3"} and not proposal.unbound
+
     with pytest.raises(ValueError, match="new request"):
         session.bind({"song": "OTHER"})
+
     revised = session.revise([1])
     assert revised.plan.path == ["music/pick", "GAP"]
     assert revised.plan.steps[0] == proposal.plan.steps[0]
     assert revised.plan.rejections[0].ref == "music/read"
+
     with pytest.raises(RevisionNeedsGuidance):
         session.revise([], revised_intents=["open song Ab3", "show the title"])
+
     changed = session.revise([], revised_intents=["open song Ab3", "play the preview"])
     assert changed.plan.path == ["music/pick", "music/play"]
     assert not driver.executed

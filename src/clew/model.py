@@ -69,19 +69,26 @@ class Fact:
         text = text.strip()
         name, sep, rest = text.partition("(")
         name = name.strip()
+
         if not name or (sep and not rest.endswith(")")) or "=" in name or ")" in name:
             raise ValueError(f"Not a fact: {text!r} (expected name(key=value, ...))")
+
         inner = rest[:-1].strip() if sep else ""
         args: list[tuple[str, str]] = []
+
         if inner:
             for part in inner.split(","):
                 key, eq, value = part.partition("=")
                 key, value = key.strip(), value.strip()
+
                 if not eq or not key or not value or "(" in part or ")" in part:
                     raise ValueError(f"Not a fact: {text!r} (bad argument {part.strip()!r})")
+
                 args.append((key, value))
+
         if len({key for key, _ in args}) != len(args):
             raise ValueError(f"Not a fact: {text!r} (repeated argument)")
+
         return cls(name, tuple(args))
 
     @property
@@ -95,6 +102,7 @@ class Fact:
         """
         if self.name != other.name or len(self.args) != len(other.args):
             return False
+
         return all(
             mine_key == their_key and mine in (WILDCARD, theirs)
             for (mine_key, mine), (their_key, theirs) in zip(self.args, other.args, strict=True)
@@ -102,6 +110,7 @@ class Fact:
 
     def __str__(self) -> str:
         inner = ", ".join(f"{key}={value}" for key, value in self.args)
+
         return f"{self.name}({inner})"
 
 
@@ -125,9 +134,12 @@ class Target:
     def parse(cls, text: str) -> Target:
         if not text or text.startswith(("/", "#")):
             raise ValueError(f"Target has no widget id: {text!r}")
+
         ref = parse_reference(text)
+
         if not ref.widget:
             raise ValueError(f"Target has no widget id: {text!r}")
+
         return cls(ref.widget, ref.element, ref.source)
 
     @property
@@ -135,6 +147,7 @@ class Target:
         """The scheme-qualified text ``clew lint`` checks, or ``None`` for a catalog id."""
         if self.source is None:
             return None
+
         return self.source if self.element is None else f"{self.source}/{self.element}"
 
     @classmethod
@@ -144,6 +157,7 @@ class Target:
             raise ValueError(
                 f"bad target {text!r}: use 'widget', 'widget/element' or 'widget/element[key]'"
             )
+
         return cls.parse(text.strip())
 
     @property
@@ -151,8 +165,10 @@ class Target:
         """Return the top-level element name and optional row key."""
         if self.element is None:
             return None, None
+
         name, bracket, key = self.element.partition("[")
         top_level = name.split("/", 1)[0]
+
         return top_level, key[:-1] if name == top_level and bracket and key.endswith("]") else None
 
     def __str__(self) -> str:
@@ -201,6 +217,7 @@ class Screen:
     def apply(self, changes: Iterable[WidgetChange]) -> Screen:
         """The screen after the given widget changes."""
         visible, collapsed = set(self.visible), set(self.collapsed)
+
         for change in changes:
             match change.kind:
                 case WidgetChangeKind.SHOW | WidgetChangeKind.EXPAND:
@@ -212,6 +229,7 @@ class Screen:
                 case WidgetChangeKind.COLLAPSE:
                     visible.add(change.widget)
                     collapsed.add(change.widget)
+
         return Screen(frozenset(visible), frozenset(collapsed))
 
 
@@ -273,6 +291,7 @@ class Step:
             if c.kind is WidgetChangeKind.SHOW and c.next_to
         )
         plain = tuple(WidgetChange(c.kind, c.widget) for c in self.changes)
+
         return replace(self, changes=plain, placements=self.placements or hints)
 
     @property
@@ -313,6 +332,7 @@ class Scenario:
         for step in self.steps:
             if step.id == step_id:
                 return step
+
         raise KeyError(step_id)
 
     def screens(self) -> tuple[Screen, ...]:
@@ -323,9 +343,11 @@ class Scenario:
         """
         screen = Screen(self.start)
         out = [screen]
+
         for step in self.steps:
             screen = screen.apply(step.changes)
             out.append(screen)
+
         return tuple(out)
 
 
@@ -348,12 +370,16 @@ class Pin:
         """Whether a content change could touch the pinned widget, element, or row."""
         if self.scope is not PinScope.ALL or self.target.widget != target.widget:
             return False
+
         pinned_element, pinned_key = self.target.element_address
         element, key = target.element_address
+
         if pinned_element is None or element is None:
             return True
+
         if pinned_element != element:
             return False
+
         # An unbound row could still resolve to the pinned row.
         return pinned_key is None or key is None or key == pinned_key or ("<" in key and ">" in key)
 

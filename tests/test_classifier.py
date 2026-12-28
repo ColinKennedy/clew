@@ -20,8 +20,10 @@ class Recorder:
 
     def classify(self, message: str, plan: str) -> Turn:
         self.calls.append((message, plan))
+
         if isinstance(self.answer, Exception):
             raise self.answer
+
         return cast(Turn, self.answer)
 
 
@@ -35,6 +37,7 @@ def make(classifier: Recorder | None = None) -> Session:
         classifier=classifier,
     )
     session.start_plan(Plan(("open it", "read it"), (), 0))
+
     return session
 
 

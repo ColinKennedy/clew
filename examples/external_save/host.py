@@ -58,15 +58,19 @@ class Workflow:
     def start(self, asset: str) -> None:
         if self.session.state and self.session.state.status is not PlanStatus.DONE:
             raise ValueError("Finish the current edit before starting another.")
+
         if asset not in {"chair", "table"}:
             raise ValueError("Choose chair or table.")
+
         self.asset, self.edit = asset, secrets.token_hex(8)
         self.actions.clear()
         self.facts = frozenset()
         self.readiness = None
         self.revision += 1
+
         with span("clew.example.create_edit", clew_asset=asset):
             self.directory.mkdir(parents=True)
+
         self.session.start_plan(self.plan, {"asset": self.asset, "edit": self.edit})
         self.waits.register(self.asset, self.revision, self.session)
         self.waits.focus(self.asset)
@@ -82,6 +86,7 @@ class Workflow:
         with span("clew.example.execute", clew_step=step.id):
             if command := self.commands.get(step.id):
                 subprocess.Popen([str(command)], cwd=self.directory)
+
             if step.id == "register":
                 with closing(sqlite3.connect(self.root / "assets.sqlite3")) as db, db:
                     db.execute(
@@ -92,6 +97,7 @@ class Workflow:
                         "INSERT OR IGNORE INTO versions VALUES (?, ?, ?, ?)",
                         (self.edit, self.asset, str(self.path("model")), str(self.path("texture"))),
                     )
+
             self.actions.append(step.id)
 
     def observe(self) -> ObservedState:
@@ -116,13 +122,17 @@ class Workflow:
     def refresh(self, auto: bool = False, peers: tuple[Workflow, ...] = ()) -> None:
         if not self.edit:
             return
+
         self.waits.set_auto_continue(self.asset, auto)
         ticket = self.waits.refresh_ticket()
         active = (self, *peers)
+
         for workflow in active:
             workflow.scan_facts()
+
         observed = ObservedState(facts=frozenset().union(*(item.facts for item in active)))
         readiness = self.waits.refresh(ticket, observed)
+
         for workflow in active:
             workflow.publish_readiness(readiness)
 
@@ -144,6 +154,7 @@ class Workflow:
 
     def skip_wait(self) -> None:
         state = self.session.state
+
         if state and self.can_skip_wait():
             assert state.current is not None
             self.session.jump_to(state.current + 1)
@@ -151,9 +162,12 @@ class Workflow:
 
     def can_skip_wait(self) -> bool:
         state = self.session.state
+
         if state is None or state.current is None:
             return False
+
         step = state.steps[state.current].planned.step
+
         return bool(
             state.status in (PlanStatus.WAITING, PlanStatus.OFFERED)
             and step and step.wait_for_result and state.current + 1 < len(state.steps)
@@ -161,8 +175,10 @@ class Workflow:
 
     def save_fake(self, kind: str) -> None:
         launch = {"model": "blender", "texture": "photoshop"}[kind]
+
         if launch not in self.actions or launch in self.commands:
             raise ValueError("This fake editor has not been launched.")
+
         with span("clew.example.save_fake", clew_kind=kind, clew_edit=self.edit):
             temporary = self.path(kind).with_suffix(".tmp")
             temporary.write_text(f"Example {kind} for {self.asset}\n", encoding="utf-8")
@@ -172,9 +188,11 @@ class Workflow:
         state = self.session.state
         phase = state.status.value if state else "idle"
         message = state.question.text if state and state.question else ""
+
         if self.readiness is not None:
             phase = "offered"
             message = "The save is ready. Continue the workflow?"
+
         return {
             "asset": self.asset,
             "phase": phase,
@@ -210,6 +228,7 @@ def make_server(workflow: Workflow, port: int = 0) -> ThreadingHTTPServer:
             if self.path == "/":
                 with span("clew.example.read_page"):
                     page = (HERE / "index.html").read_text(encoding="utf-8")
+
                 self.send("text/html; charset=utf-8", page.replace("__TOKEN__", token).encode())
             elif self.path == "/events":
                 self.send_response(200)
@@ -217,16 +236,19 @@ def make_server(workflow: Workflow, port: int = 0) -> ThreadingHTTPServer:
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()
                 previous = None
+
                 try:
                     for _ in range(120):
                         with lock:
                             current = tuple(
                                 (plan.edit, plan.signature()) for plan in plans.values()
                             )
+
                         if previous != current:
                             self.wfile.write(b"event: save\ndata: refresh\n\n")
                             self.wfile.flush()
                             previous = current
+
                         time.sleep(0.25)
                 except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
                     return
@@ -235,20 +257,26 @@ def make_server(workflow: Workflow, port: int = 0) -> ThreadingHTTPServer:
 
         def do_POST(self) -> None:
             nonlocal workflow
+
             if self.headers.get("X-Workflow-Token") != token:
                 self.send_error(403)
+
                 return
+
             route = urlsplit(self.path)
             query = parse_qs(route.query)
+
             try:
                 with lock, span("clew.example.request", clew_path=route.path):
                     if route.path == "/start":
                         asset = query.get("asset", [""])[0]
                         candidate = plans.get(asset)
+
                         if candidate is None:
                             candidate = workflow if not plans else Workflow(
                                 workflow.root, workflow.commands, workflow.waits,
                             )
+
                         candidate.start(asset)
                         plans[asset] = workflow = candidate
                     elif route.path == "/focus":
@@ -269,11 +297,14 @@ def make_server(workflow: Workflow, port: int = 0) -> ThreadingHTTPServer:
                         workflow.save_fake(query.get("kind", [""])[0])
                     else:
                         self.send_error(404)
+
                         return
+
                     payload = json.dumps({
                         **workflow.status(),
                         "plans": {asset: p.status()["phase"] for asset, p in plans.items()},
                     }).encode()
+
                 self.send("application/json", payload)
             except (KeyError, ValueError, OSError) as error:
                 self.send("text/plain; charset=utf-8", str(error).encode(), 400)
@@ -293,6 +324,7 @@ if __name__ == "__main__":
         for name in ("blender", "photoshop")
         if (path := getattr(args, name)) is not None
     }
+
     with make_server(Workflow(args.workspace.resolve(), commands), args.port) as server:
         print(f"http://127.0.0.1:{server.server_port}/", flush=True)
         server.serve_forever()

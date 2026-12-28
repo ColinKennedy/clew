@@ -31,6 +31,7 @@ class CaseFileSanity(unittest.TestCase):
         for c in EVERYTHING:
             with self.subTest(c.id):
                 self.assertIn(c.tier, range(5))
+
                 if c.tier == 4:
                     self.assertIsNone(c.expected)
                 else:
@@ -41,7 +42,9 @@ class CaseFileSanity(unittest.TestCase):
         for c in EVERYTHING:
             if c.expected is None:
                 continue
+
             allowed = set(harness.words(c.text))
+
             for intent in c.expected:
                 with self.subTest(c.id, intent=intent):
                     self.assertTrue(intent.strip())
@@ -72,18 +75,22 @@ class TypoSets(unittest.TestCase):
                 with self.subTest(c.id):
                     self.assertIn(level_of(c), levels)
                     self.assertIn(c.id.split("~")[0], ORIGINALS)
+
         self.assertEqual(level_of(CASES[0]), "")
 
     def test_tier4_stays_none_and_others_keep_shape(self) -> None:
         """Preserve the original split structure and refusal labels after mutation."""
         for c in GENERATED:
             orig = ORIGINALS[c.id.split("~")[0]]
+
             with self.subTest(c.id):
                 self.assertEqual(c.tier, orig.tier)
                 self.assertEqual(c.expected is None, orig.expected is None)
+
                 if orig.expected is not None:
                     assert c.expected is not None
                     self.assertLessEqual(len(c.expected), len(orig.expected))
+
                     if c.expected:
                         self.assertTrue(all(s.strip() for s in c.expected))
 
@@ -98,11 +105,14 @@ class TypoSets(unittest.TestCase):
         import re
 
         kinds = re.compile(r"[A-Za-z]+_[A-Za-z0-9_]+|\bsh\d+\b|\bv\d+\b|\bORBIT\b|\bNOVA\b|\bPDF\b")
+
         for c in TYPO_DEV + TYPO_HOLDOUT + SCRAMBLE_DEV + SCRAMBLE_HOLDOUT:
             orig = ORIGINALS[c.id.split("~")[0]]
+
             with self.subTest(c.id):
                 for ident in kinds.findall(orig.text):
                     self.assertIn(ident, c.text)
+
                 for phrase in ("pending review", "in progress"):
                     if phrase in orig.text.lower():
                         self.assertIn(phrase, c.text.lower())
@@ -111,6 +121,7 @@ class TypoSets(unittest.TestCase):
         """Limit identifier-specific mutations to the identifiers themselves."""
         for c in ID_TYPOS:
             orig = ORIGINALS[c.id.split("~")[0]]
+
             with self.subTest(c.id):
                 before, after = orig.text.split(), c.text.split()
                 self.assertEqual(len(before), len(after))
@@ -140,19 +151,24 @@ class TypoSets(unittest.TestCase):
             {w for c in ALL for w in c.text.replace(",", " ").split()} | set(typos.MISSPELLINGS)
         )
         gaps = [", ", " , ", ". ", "; ", ",", "!", "", " ", ".", ", then ", "?!"]
+
         for seed in range(6):
             rng = random.Random(seed)
+
             for name, (fn, _) in typos.WORD_DAMAGES.items():
                 for w in words:
                     got = fn(w, rng)
                     self.assertTrue(got is None or got != w, (name, w, got))
+
             for name, (punct_fn, _) in typos.PUNCT_DAMAGES.items():
                 for g in gaps:
                     got = punct_fn(g, rng)
                     self.assertTrue(got is None or got != g, (name, g, got))
+
             for name, stray_fn in typos.STRAY_DAMAGES.items():
                 for g in gaps:
                     self.assertNotEqual(stray_fn(g, rng), g, name)
+
             for name, id_fn in typos.ID_DAMAGES.items():
                 for w in ("sh0040", "ORBIT", "NOVA", "sh0100", "anim", "v002", "PDF"):
                     got = id_fn(w, rng)
@@ -170,8 +186,10 @@ class TypoSets(unittest.TestCase):
         """Model neighboring keyboard keys consistently in both directions."""
         for a, near in typos.QWERTY.items():
             self.assertNotIn(a, near)
+
             for b in near:
                 self.assertIn(a, typos.QWERTY[b], (a, b))
+
         self.assertIn("s", typos.QWERTY["a"])
         self.assertIn("a", typos.QWERTY["q"])
         self.assertIn("w", typos.QWERTY["s"])
@@ -183,10 +201,13 @@ class SplitterInvariants(unittest.TestCase):
         """Run every eligible splitter and validate the shape of its answers."""
         splitters = harness.discover()
         self.assertTrue(splitters)
+
         for name, fn in splitters.items():
             if harness.measured_only(name):
                 continue
+
             results = harness.run(fn, ALL + TYPO_DEV)
+
             for r in results:
                 with self.subTest(splitter=name, case=r.case.id):
                     self.assertIsNone(r.error, "raised")
@@ -236,16 +257,21 @@ class SimplificationGold(unittest.TestCase):
         """Keep simplified words and identifiers grounded in the original intent."""
         for key, s in self.gold.items():
             allowed = set(harness.words(key))
+
             with self.subTest(key):
                 for field in (s.verb, s.object, s.value):
                     for w in harness.words(field):
                         self.assertIn(w, allowed)
+
                 for i in s.ids:
                     self.assertIn(i, key)
                     self.assertIn(i.strip('"'), s.object)
+
                 if s.value:
                     self.assertNotEqual(s.object, "")
+
                 self.assertEqual(s.object, " ".join(s.object.split()))
+
                 # object keeps typed case only for identifiers
                 for w in s.object.split():
                     if w.strip('"') not in {i.strip('"') for i in s.ids}:
@@ -255,6 +281,7 @@ class SimplificationGold(unittest.TestCase):
         """Preserve the order of action words during simplification."""
         for key, s in self.gold.items():
             toks = harness.words(key)
+
             with self.subTest(key):
                 v = [w for w in harness.words(s.verb)]
                 it = iter(toks)
@@ -271,12 +298,15 @@ class SimplificationGold(unittest.TestCase):
             carry_simple_gold(HOLDOUT, TYPO_HOLDOUT, 2, self.gold), SIMPLE_TYPO_HOLDOUT
         )
         clean_verbs = {s.verb for s in self.gold.values()}
+
         for text, s in SIMPLE_TYPO_DEV + SIMPLE_TYPO_HOLDOUT:
             with self.subTest(text):
                 self.assertIn(s.verb, clean_verbs)  # verb stays the clean canonical verb
                 allowed = set(harness.words(text))
+
                 for w in harness.words(s.object + " " + s.value):
                     self.assertIn(w, allowed)
+
                 for i in s.ids:
                     self.assertIn(i, text)
 
@@ -308,6 +338,7 @@ class SimplifierScorer(unittest.TestCase):
         from . import simplify_report as sr
 
         sr.all_gold()
+
         for text, g in sr.load_sets()["clean-dev"] + sr.load_sets()["clean-holdout"]:
             self.assertTrue(sr.score_pair(text, g, g.as_dict())["exact"], text)
 

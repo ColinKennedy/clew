@@ -65,9 +65,11 @@ def _save(
     feature: Callable[[str], str] = str,
 ) -> Path:
     folder.mkdir(parents=True)
+
     for name, change in (("open_shot.feature", feature), ("open_shot.layout.yaml", layout)):
         text = (SHIPPED / name).read_text(encoding="utf-8")
         (folder / name).write_text(change(text), encoding="utf-8")
+
     return folder
 
 
@@ -83,6 +85,7 @@ def _shown(planner: Planner, state: ObservedState = START) -> set[str]:
     """Widgets that the planned open-shot step changes."""
     steps = [s.step for s in planner.plan(ACTION, state).steps if s.step]
     (step,) = [step for step in steps if step.id == "open-shot"]
+
     return {change.widget for change in step.changes}
 
 
@@ -130,6 +133,7 @@ def test_a_planner_with_a_user_folder_can_be_sent_to_another_process(tmp_path: P
     )
     copy = pickle.loads(pickle.dumps(planner))
     pinned = replace(START, pins=frozenset({Pin(Target("notes_panel"))}))
+
     for state in (START, pinned):
         assert copy.plan(ACTION, state) == planner.plan(ACTION, state)
 
@@ -184,10 +188,13 @@ def test_rejecting_a_step_also_rejects_its_copies(tmp_path: Path, name: str) -> 
 def test_the_user_cannot_change_their_priority(tmp_path: Path) -> None:
     """Keep scenario priority under host control."""
     mine = _save(tmp_path / "mine")
+
     for ref in ("mine/open_shot", "mine/open_shot/open-shot"):
         with pytest.raises(ValueError, match="in the user's folder"):
             _planner(SHIPPED, mine, priorities={ref: 1000})
+
     assert not [name for name in RankingConfig.numeric_settings() if "priority" in name]
+
     for settings in ({"user_priority": 1000}, {"weights": {"priority": 1000}}):
         with pytest.raises(ValueError, match="unknown"):
             RankingConfig.from_mapping(settings)
@@ -217,6 +224,7 @@ def test_changing_the_ranking_over_mcp_keeps_priorities(tmp_path: Path) -> None:
         tools.configure_ranking(["keyword"], {"keyword": 1.0})
         assert session.planner is not planner
         assert _shown(session.planner) == expected
+
         with pytest.raises(ToolFailure):
             tools.configure_ranking(["keyword"], {"keyword": 1.0, "priority": 1000.0})
 
@@ -225,9 +233,12 @@ def test_bad_priorities_are_reported(tmp_path: Path) -> None:
     """Explain invalid source priorities at configuration time."""
     with pytest.raises(ValueError, match="no such scenario or step"):
         _planner(SHIPPED, None, priorities={"open_shto": 1})
+
     with pytest.raises(ValueError, match="whole number"):
         _planner(SHIPPED, None, priorities={"open_shot": True})
+
     mine = _save(tmp_path / "mine")
+
     with pytest.raises(ValueError, match="only as user_folder"):
         load_libraries(SHIPPED, mine, user_folder=mine)
 
@@ -252,8 +263,10 @@ def test_known_requests_are_unaffected_by_a_full_copy(tmp_path: Path, raised: bo
         resolve_phrase=resolve, text_slots=("body",),
         priorities=dict.fromkeys(names, USER_PRIORITY + 1),
     )
+
     for case in SUCCESSES:
         check_answer(planner, case)
+
     for case in REFUSALS:
         check_refusal(planner, case["request"], initial(case))
 
@@ -266,6 +279,7 @@ def test_priority_settles_a_tie_between_different_steps(tmp_path: Path, name: st
         return layout.replace("action: shot_list/row[<shot>]", "action: chat/row[<shot>]")
 
     mine = _save(tmp_path / name, layout=moved)
+
     for priorities, widget in (({}, "chat"), ({"open_shot": USER_PRIORITY + 1}, "shot_list")):
         plan = _planner(SHIPPED, mine, priorities=priorities).plan(ACTION, START)
         (step,) = [s.step for s in plan.steps if s.step and s.step.id == "open-shot"]

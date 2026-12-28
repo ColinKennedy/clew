@@ -193,6 +193,7 @@ class PlannedStep:
         """``scenario/step-id`` for guided steps, ``GAP`` for gaps."""
         if self.step is None:
             return "GAP"
+
         return f"{self.scenario}/{self.step.id}"
 
 
@@ -365,7 +366,9 @@ def _blocking_pin(
             for target in (step.action_target, step.explanation_target):
                 if target and target.widget == pin.target.widget:
                     return PinBlock(pin, target, ref)
+
             return PinBlock(pin, pin.target, ref)
+
     return None
 
 
@@ -411,8 +414,10 @@ class Plan:
         """Return the whole request for the host only when no guided intent matched."""
         if self.cancelled or any(s.step is not None for s in self.steps):
             return None
+
         reason = self.handoff_reason or "no_match"
         pins = {(str(p.target), p.scope.value) for s in self.steps for p in s.pins}
+
         return {
             "request": self.request or " then ".join(self.intents),
             **(self.target_check.evidence() if self.target_check and reason == "unverified_target"
@@ -441,6 +446,7 @@ class Plan:
     def trace_json(self, indent: int | None = None) -> str:  # noqa: DC04 - trace output for planned C7 cache
         if self.trace is None:
             raise ValueError("plan was made without trace=True")
+
         return json.dumps(self.trace, indent=indent)
 
 
@@ -537,14 +543,17 @@ class _ExtraScores:
         if "ui_disruption" in self.config.categories:
             for change in changes:
                 self.cost += getattr(self.config, f"ui_{change.kind.value}_cost")
+
         if self.selections is not None:
             for kind, value in _selections(step.results_in).items():
                 if kind in self.selections and self.selections[kind] != value:
                     self.switches += 1
+
                 self.selections[kind] = value
 
     def scores(self, steps: int) -> dict[str, float]:
         values = {}
+
         for name in self.config.categories:
             if name == "ui_disruption":
                 values[name] = 1 / (1 + self.cost / max(1, steps) / self.config.ui_scale)
@@ -554,6 +563,7 @@ class _ExtraScores:
                 values[name] = self.ready / self.required if self.required else 1.0
             elif name == "chunk_continuity":
                 values[name] = self.consecutive / max(1, steps)
+
         return values
 
 
@@ -571,9 +581,12 @@ def _preferences(values: Sequence[str] | None) -> tuple[str, ...]:
         or any(not isinstance(surface, str) or not surface.strip() for surface in values)
     ):
         raise ValueError("ui_preferences must be a list of non-empty surface names")
+
     result = tuple(values or ())
+
     if len(set(result)) != len(result):
         raise ValueError("ui_preferences must not repeat surface names")
+
     return result
 
 
@@ -588,6 +601,7 @@ def _step_preference(
     step: Step, surfaces: Mapping[str, str], scores: Mapping[str, float]
 ) -> float:
     targets = [t for t in (step.action_target, step.explanation_target) if t is not None]
+
     return sum(scores.get(surfaces.get(t.widget, ""), 0.0) for t in targets) / max(len(targets), 1)
 
 
@@ -662,8 +676,10 @@ class Planner:
         self.itemizer = itemizer
         self.judge = judge
         self.batch_judge = batch_judge
+
         if self.batch_judge is None and isinstance(self.judge, BatchJudge):
             self.batch_judge = self.judge
+
         self._sources = library, frozenset(user_scenarios), dict(priorities or {})
         self._settled = apply_priorities(*self._sources)
         self.lib = Library(
@@ -691,12 +707,14 @@ class Planner:
             if any(step.phrases or step.examples for step in self._search_steps.values())
             else None
         )
+
         if problems := index.verify(library):
             warnings.warn(
                 "clew: index is out of sync with the library: " + "; ".join(problems),
                 RuntimeWarning,
                 stacklevel=2,
             )
+
         # Docs whose steps all exist in the library, and the step doc of each step.
         self._usable = np.array(
             [
@@ -726,11 +744,15 @@ class Planner:
         """
         if not self.config.refused_requests:
             return None
+
         name, vectors = self.config.example_model, None
+
         if name:
             vectors = self.index.examples
+
             if vectors is None or vectors.embedder.model_name != name:
                 vectors = ExampleVectors(Embedder(name, cache_dir=self.config.model_cache_dir))
+
         return Nearest(
             self._search_steps, self.lib.scenarios, self.text_slots, self.config, vectors
         ).match
@@ -767,10 +789,13 @@ class Planner:
             model_cache_dir=config.model_cache_dir,
             model_path=config.model_path,
         )
+
         if libraries.index is None:
             if libraries.scenarios:
                 raise ValueError("no scenarios are visible to search in the given paths")
+
             raise ValueError("no scenarios found in the given paths")
+
         return cls(
             libraries.scenarios,
             libraries.index,
@@ -790,33 +815,40 @@ class Planner:
     def copies(self, ref: str) -> set[str]:
         """``scenario/step`` of the steps that do the same as this one, itself included."""
         scenario, _, step = ref.rpartition("/")
+
         return {"/".join(key) for key in self._settled.copies.get((scenario, step), ())} | {ref}
 
     def accepts_layout(self, ref: str) -> bool:
         """False if the host ranked this step above the user's own scenarios."""
         scenario, _, step = ref.rpartition("/")
+
         return (scenario, step) not in self._settled.fixed
 
     def use_layouts(self, layouts: Mapping[str, StepLayout]) -> None:
         """Use the screens the user saved. This never changes which steps are planned."""
         active: dict[StepKey, StepLayout] = {}
         outdated = set()
+
         for saved_ref, layout in layouts.items():
             for ref in sorted(self.copies(saved_ref), key=lambda ref: ref == saved_ref):
                 scenario, _, step_id = ref.rpartition("/")
                 step = self.lib.steps.get((scenario, step_id))
+
                 if step is None or not self.accepts_layout(ref):
                     continue
+
                 if layout.saved_for == step_fingerprint(step):
                     active[scenario, step_id] = layout
                 else:
                     outdated.add(ref)
+
         self.lib.step_layouts = active
         self.lib.outdated_layouts = frozenset(outdated)
 
     def with_config(self, config: RankingConfig) -> Planner:
         """The same planner with other ranking settings. Priorities stay as the host set them."""
         library, user_scenarios, priorities = self._sources
+
         return Planner(
             library, self.index, config, itemizer=self.itemizer, judge=self.judge,
             batch_judge=self.batch_judge, resolve_phrase=self.resolve_phrase,
@@ -828,10 +860,13 @@ class Planner:
         """Check a session default or a one-call override before changing any state."""
         if matching == "classic":
             return
+
         if matching not in get_args(Matching):
             raise ValueError("matching must be classic, batched or ai")
+
         if self.batch_judge is None:
             raise ValueError("This host needs a BatchJudge for batched or ai matching")
+
         if (
             self.config.max_judge_calls < 1 or self.config.weights.judge <= 0
             or self.config.judge_top_k < 1
@@ -841,6 +876,7 @@ class Planner:
     def _ask_batch(self, batch: JudgeBatch) -> tuple[int, ...] | None:
         """Validate all answers before using even one. There is no retry or partial approval."""
         assert self.batch_judge is not None and batch.questions
+
         try:
             with outside(
                 "clew.plugin.judge_batch",
@@ -848,26 +884,36 @@ class Planner:
                 clew_candidate_count=sum(len(q.candidates) for q in batch.questions),
             ):
                 response = self.batch_judge.judge_batch(batch)
+
                 if not isinstance(response, Sequence) or isinstance(
                     response, str | bytes | bytearray
                 ):
                     annotate(clew_batch_result="invalid")
+
                     return None
+
                 answers = tuple(response)
+
                 if len(answers) != len(batch.questions) or any(
                     type(i) is not int or not -1 <= i < len(q.candidates)
                     for i, q in zip(answers, batch.questions, strict=True)
                 ):
                     annotate(clew_batch_result="invalid")
+
                     return None
+
                 if -1 in answers:
                     annotate(clew_batch_result="declined")
+
                     return None
+
                 annotate(clew_batch_result="accepted")
+
                 return answers
         except Exception:
             # The plugin span records the exception. Never try a second provider on failure.
             annotate(clew_batch_result="failed")
+
             return None
 
     def _phrase_options(
@@ -878,20 +924,26 @@ class Planner:
             intents, self.config.judge_top_k, lambda text: self._rank_steps(text, state),
             banned=banned,
         )
+
         if not preferences or not self.ui_surfaces or not self.config.weights.ui_preference:
             return groups
+
         scores = _surface_scores(preferences)
 
         def preferred(group: tuple[PhraseMatch, ...]) -> tuple[PhraseMatch, ...]:
             if len(group) < 2 or any(m.approximate for m in group):
                 return group
+
             # A display preference may decide between exact actions, never qualify a guess.
             values = []
+
             for match in group:
                 scenario, _, name = match.ref.rpartition("/")
                 step = self.lib.steps[scenario, name]
                 values.append(_step_preference(step, self.ui_surfaces, scores))
+
             best = max(values)
+
             return tuple(m for m, v in zip(group, values, strict=True) if v == best)
 
         return tuple(map(preferred, groups))
@@ -902,9 +954,11 @@ class Planner:
     ) -> tuple[PhraseMatch, ...]:
         def candidate(match: PhraseMatch) -> tuple[Step, ...]:
             steps = []
+
             for part in phrase_components(match):
                 scenario, _, step = part.ref.rpartition("/")
                 steps.append(self.lib.steps[scenario, step])
+
             return tuple(steps)
 
         questions = tuple(
@@ -921,8 +975,10 @@ class Planner:
             for group in groups
         )
         answers = self._ask_batch(JudgeBatch(request, questions, feedback))
+
         if answers is None:
             return ()
+
         return tuple(group[i] for group, i in zip(groups, answers, strict=True))
 
     def _batch_phrases(
@@ -933,31 +989,39 @@ class Planner:
     ) -> Plan:
         """Verify a complete route once and ask only questions that remain open."""
         groups: tuple[tuple[PhraseMatch, ...], ...]
+
         if matches and not any(p.ref in banned for m in matches for p in phrase_components(m)):
             groups = tuple((m,) for m in matches)
         else:
             groups = self._phrase_options(
                 intents or split_clauses(request), state, preferences, banned=banned,
             )
+
         check_all = matching == "ai" or bool(feedback and feedback.note)
         pending = [
             i for i, g in enumerate(groups) if check_all or len(g) > 1 or g[0].approximate
         ]
         local = None
+
         if all(len(g) == 1 for g in groups):
             # Reject invalid IDs and blocked steps before sending even a forced AI check.
             local = self._local(tuple(g[0] for g in groups), state, request, trace, intents)
+
             if local.gaps or not pending:
                 return replace(local, matching=matching)
+
         choices = self._judge_phrases(request, tuple(groups[i] for i in pending), feedback)
+
         if local and choices:
             result = local
         else:
             chosen = dict(zip(pending, choices, strict=True)) if choices else {}
             route = tuple(chosen.get(i, g[0]) for i, g in enumerate(groups)) if choices else ()
             result = self._local(route, state, request, trace, intents)
+
         if result.trace is not None:
             result.trace["judge_calls"] = 1
+
         return replace(result, matching=matching, batch_called=True)
 
     @traced("clew.planner.phrase_search")
@@ -970,6 +1034,7 @@ class Planner:
             f"{s.scenario}/{s.step_ids[0]}" for s in run.specs[0] if len(s.step_ids) == 1
         )
         annotate(clew_candidates=len(refs))
+
         return refs
 
     @traced("clew.planner.request")
@@ -992,54 +1057,70 @@ class Planner:
         """
         self.check_matching(matching)
         annotate(clew_request=request, clew_matching=matching)
+
         if withdrawn(request):
             annotate(clew_cancelled=True)
+
             return Plan(
                 (), (), 0.0, request=request, cancelled=True, matching=matching,
                 ui_preferences=_preferences(ui_preferences),
                 trace=self._empty_trace(()) if trace else None,
             )
+
         # A similarity score or an itemizer can lose the named owner. Only
         # complete phrases with checked records can authorize that request.
         owned = has_named_owner(request)
         phrases = self._phrase_index if owned else self._phrases
         checked = phrases if isinstance(phrases, CommandIndex) else None
+
         if phrases is not None and (
             owned or checked or matching != "classic" or not ui_preferences
         ):
             matches = phrases.match(
                 request, state=state, rank=lambda text: self._rank_steps(text, state)
             )
+
             if owned and not matches:
                 return replace(
                     self._local((), state, request, trace), matching=matching,
                     ui_preferences=_preferences(ui_preferences),
                 )
+
             if matching != "classic":
                 preferences = _preferences(ui_preferences)
                 result = self._batch_phrases(request, state, trace, matching, matches, preferences)
+
                 if preferences and result.trace is not None:
                     result.trace["ui_preferences"] = list(preferences)
+
                 return replace(result, ui_preferences=preferences) if preferences else result
+
             if checked and ui_preferences and matches == ():
                 options = self._phrase_options(
                     split_clauses(request), state, _preferences(ui_preferences),
                 )
+
                 if all(len(g) == 1 and not g[0].approximate for g in options):
                     matches = tuple(g[0] for g in options)
+
             if checked and matches is None and (unbound := checked.missing_selection(request)):
                 return self._review_route(unbound, state, request, trace, ui_preferences)
+
             if checked and matches is None and (inspection := checked.named_read(request)):
                 selection, read = inspection
+
                 if self._needs_context((selection,), state):
                     start = self._review_route((selection,), state, request, trace, ui_preferences)
+
                     if not start.gaps:
                         gap = PlannedStep(
                             StepKind.GAP, StepRole.INTENT, read, (1,), pins=state.pins,
                         )
+
                         return replace(
                             start, intents=(selection.text, read), steps=(*start.steps, gap),
                         )
+
             if (
                 checked and matches is None and self.itemizer is not None
                 and (
@@ -1052,19 +1133,24 @@ class Planner:
                 # If every step requires this check, splitting can never add
                 # an eligible step, even for completely unfamiliar wording.
                 annotate(clew_unverified_request=True)
+
                 return replace(
                     self._local((), state, request, trace),
                     ui_preferences=_preferences(ui_preferences),
                 )
+
             if matches is not None or self.itemizer is None:
                 local = self._local(matches or (), state, request, trace)
+
                 if local.target_check and local.target_check.choice_required:
                     return replace(local, ui_preferences=_preferences(ui_preferences))
+
                 if (
                     checked and matches and local.gaps and not owned
                     and self._needs_context(matches, state)
                 ):
                     return self._review_route(matches, state, request, trace, ui_preferences)
+
                 if (
                     not local.gaps
                     or not matches
@@ -1076,33 +1162,42 @@ class Planner:
                 ):
                     if ui_preferences:
                         return replace(local, ui_preferences=_preferences(ui_preferences))
+
                     return local
                 # There is no parent selection yet. Let the configured
                 # itemizer plan the missing context from the whole request.
+
         if matching != "classic":
             clauses = split_clauses(request)
+
             if not clauses:
                 return replace(self._local((), state, request, trace), matching=matching)
+
             intents: Sequence[str] = clauses
         elif self.itemizer is None:
             if not ui_preferences:
                 raise ValueError(
                     "plan_request needs an itemizer to split the request"
                 )
+
             intents = (request,)
         else:
             with outside("clew.plugin.itemizer", clew_request=request):
                 intents = self.itemizer.itemize(request)
                 annotate(clew_intent_count=len(intents))
+
         result = self.plan(
             intents, state, trace=trace,
             ui_preferences=ui_preferences, matching=matching, request=request,
         )
+
         if checked and any(s.step and _has_lines(s.step, request) for s in result.steps):
             annotate(clew_unverified_request=True)
+
             return replace(
                 self._local((), state, request, trace), ui_preferences=_preferences(ui_preferences),
             )
+
         return replace(result, request=request)
 
     def _needs_context(self, matches: tuple[PhraseMatch, ...], state: ObservedState) -> bool:
@@ -1111,13 +1206,17 @@ class Planner:
             m.qualifier or m.choice or isinstance(m, (Inspection, ShortSelection)) for m in matches
         ):
             return False
+
         keys: list[StepKey] = []
+
         for match in matches:
             owner, _, name = match.ref.rpartition("/")
             keys.append((owner, name))
+
         steps = [self.lib.steps[key] for key in keys]
         first = steps[0]
         parent = selection_kind(first.requires)
+
         if parent and not selected_ids(state, parent):
             # Until a parent is selected, offer only a chain of selections.
             # In particular, never change data on an unverified record.
@@ -1127,9 +1226,12 @@ class Planner:
                 and (not match.values or set(match.values) == {selection_kind(step.results_in)})
                 for match, step in zip(matches, steps, strict=True)
             )
+
         if len(steps) != 2 or self.lib.followed(keys[0], keys[1]) != 1:
             return False
+
         last = steps[-1]
+
         # A result such as a completed job cannot yet be observed when
         # approving its submission. Keep the read behind the declared wait.
         return bool(
@@ -1151,10 +1253,12 @@ class Planner:
             or tuple(m.ref.rsplit("/", 1)) not in self._step_doc for m in matches
         ):
             return self._local((), state, request, trace)
+
         plan = self._plan(
             tuple(m.text for m in matches), state, trace=trace, request=request,
             ui_preferences=ui_preferences, requested=matches,
         )
+
         # A review cannot stand in for the missing parent. Require an actual
         # curated prerequisite before offering to select one of its records.
         if (
@@ -1162,11 +1266,14 @@ class Planner:
             or [s.ref for s in plan.steps if s.role == StepRole.MATCH] != [m.ref for m in matches]
         ):
             return self._local((), state, request, trace)
+
         bindings: dict[str, str] = {}
+
         for match in matches:
             for key, value in match.values.items():
                 if bindings.setdefault(key, value) != value:
                     return self._local((), state, request, trace)
+
         return replace(plan, request=request, requires_review=True, bindings=bindings)
 
     def plan(
@@ -1227,14 +1334,18 @@ class Planner:
         intents = tuple(intents)
         preferences = _preferences(ui_preferences)
         annotate(clew_intent_count=len(intents), clew_intents=" | ".join(intents))
+
         if preferences:
             annotate(clew_ui_preferences=" | ".join(preferences))
+
         index = self._phrases
+
         if isinstance(index, CommandIndex) and not locks:
             # Check the original text first. A caller's split may have already
             # lost the restriction, leaving a perfectly good but wrong match.
             source = split_clauses(request) if request else ()
             original_scoped = any(map(index.qualified, source))
+
             if original_scoped or any(map(index.qualified, intents)):
                 parts = source if original_scoped else intents
                 original = request or " then ".join(parts)
@@ -1243,6 +1354,7 @@ class Planner:
                     rank=lambda text: self._rank_steps(text, state),
                 )
                 blocked = set(ran) | {ban.ref for ban in rejections}
+
                 if (
                     not scoped or len(scoped) != len(parts) or not any(m.qualifier for m in scoped)
                     or any(p.ref in blocked for m in scoped for p in phrase_components(m))
@@ -1255,31 +1367,40 @@ class Planner:
                         original, state, trace, matching, scoped, preferences,
                         intents=parts, feedback=feedback,
                     )
+
                 return replace(
                     result, rejections=tuple(rejections), ui_preferences=preferences,
                     matching=matching,
                 )
+
         config = self.config
         timing: dict[str, float] = {"query_embedding_ms": 0.0}
         meaning_note = None
         use_meaning = (
             "meaning" in config.categories and config.use_meaning and config.weights.meaning > 0
         )
+
         if not intents:
             result = Plan(intents, (), 0.0, self._empty_trace(intents) if trace else None)
+
             return replace(result, ui_preferences=preferences, matching=matching)
+
         if use_meaning and query_vectors is None:
             if self.index.embeddings is None:
                 use_meaning, meaning_note = False, "index has no embeddings"
             else:
                 t0 = time.perf_counter()
+
                 with otel_span("clew.index.embed_queries", clew_query_count=len(intents)):
                     query_vectors = self.index.embed_queries(intents)
+
                 timing["query_embedding_ms"] = (time.perf_counter() - t0) * 1000
+
                 if query_vectors is None:
                     use_meaning, meaning_note = False, "embedding model unavailable"
         elif use_meaning and self.index.embeddings is None:
             use_meaning, meaning_note = False, "index has no embeddings"
+
         if not use_meaning:
             query_vectors = None
             meaning_note = meaning_note or "disabled by config"
@@ -1290,52 +1411,68 @@ class Planner:
             ui_preferences=preferences, keep_authored_intents=keep_authored_intents,
             requested=requested,
         )
+
         if matching == "classic":
             result = run.search(previous)
+
             if len(intents) == 1 and not locks and not rejections and not feedback:
                 result = self._check_selection(result, state, request or intents[0])
         else:
             result = run.batch_search(previous, matching, request or " then ".join(intents))
+
         result = replace(result, rejections=tuple(rejections), ui_preferences=preferences)
         timing["ranking_ms"] = (time.perf_counter() - t0) * 1000
         annotate(clew_plan_steps=len(result.steps), clew_plan_gaps=len(result.gaps))
+
         if result.trace is not None:
             result.trace["timing"] = timing
             result.trace["meaning"] = {"enabled": use_meaning, "note": meaning_note}
+
         return result
 
     def _check_selection(self, plan: Plan, state: ObservedState, request: str) -> Plan:
         """Recover a literal name only after ranking has chosen a single selection."""
         if len(plan.steps) != 1 or plan.typed_values or plan.bindings or plan.unsafe_samples:
             return plan
+
         planned = plan.steps[0]
         step = planned.step
+
         if step is None or step.user_input or not (kind := selection_kind(step.results_in)):
             return plan
+
         if (
             kind in self.text_slots or slots_of(step) != {kind}
             or step.results_in != {Fact.of("selected", **{kind: f"<{kind}>"})}
         ):
             return plan
+
         match = ranked_selection(planned.ref, step, kind, request)
+
         if match is None:
             return plan
+
         if match.values and self.resolve_phrase:
             route = _PhraseRoute(self, state)
+
             if route.add(0, match, self.resolve_phrase, final=True) and len(route.steps) == 1:
                 checked = route.steps[0]
                 bound = replace(
                     planned, step=checked.step, facts=checked.facts, guard=checked.guard
                 )
+
                 return replace(plan, steps=(bound,), bindings=route.bindings)
+
             if route.target_check and route.target_check.choice_required:
                 gap = PlannedStep(
                     StepKind.GAP, StepRole.INTENT, request, (0,), pins=state.pins,
                 )
+
                 return replace(
                     plan, steps=(gap,), handoff_reason=route.failure,
                     target_check=route.target_check, score=self.config.gap_score,
                 )
+
         return replace(plan, unsafe_samples=frozenset({kind}))
 
     @traced("clew.planner.replan")
@@ -1373,44 +1510,59 @@ class Planner:
         """
         self.check_matching(matching)
         bad = sorted(set(rejected))
+
         if bad and not 0 <= bad[0] <= bad[-1] < len(plan.steps):
             raise IndexError(f"plan has {len(plan.steps)} steps; cannot reject step index {bad}")
+
         retargeted = False
+
         if not fresh and matching == "classic" and ui_preferences is None:
             correction = revised_intents
+
             if correction is None:
                 correction = self._owner_correction(plan, note, bad)
+
             if correction is not None:
                 affected = self._retargeted_steps(plan, correction, bad)
+
                 if affected is not None:
                     revised_intents, bad, retargeted = correction, affected, True
+
         bans = list(plan.rejections)
         described: list[str] = []
+
         for i in bad:
             planned = plan.steps[i]
             described.append(_describe(planned))
+
             if planned.step is not None:
                 served = dict.fromkeys(plan.intents[k] for k in planned.intent_indices)
                 scenario, _, step_id = planned.ref.rpartition("/")
                 key = scenario, step_id
+
                 # A copy would bring the same step straight back.
                 for copy in sorted(self._settled.copies.get(key, {key})):
                     bans.append(Rejection("/".join(copy), tuple(served)))
+
         ran = frozenset(ran)
         unlocked = set(bad)
         preferences = (
             plan.ui_preferences if ui_preferences is None else _preferences(ui_preferences)
         )
         preferences_changed = preferences != plan.ui_preferences
+
         if not fresh and preferences_changed and any(s.pending for s in plan.steps):
             raise RevisionNeedsGuidance("Resolve the choice before changing the plan's UI.")
+
         if preferences_changed:
             unlocked.update(i for i, step in enumerate(plan.steps) if step.ref not in ran)
+
         accepted = [
             step for i, step in enumerate(plan.steps) if i not in unlocked and step.step is not None
         ]
         feedback = Feedback(note, tuple(described), tuple(map(_describe, accepted)))
         annotate(clew_rejected=len(bad), clew_note=note)
+
         if (
             plan.requires_review and bad and matching == "classic" and not fresh
             and not note.strip() and revised_intents is None and not preferences_changed
@@ -1421,12 +1573,15 @@ class Planner:
                 plan, state, plan.intents, unlocked, tuple(bans), trace, completed,
                 matching, feedback, preferences,
             )
+
         intents = plan.intents
+
         if revised_intents is not None:
             if isinstance(revised_intents, str) or any(
                 not isinstance(text, str) or not text.strip() for text in revised_intents
             ):
                 raise ValueError("revised_intents must be a list of non-empty strings")
+
             intents = tuple(text.strip() for text in revised_intents)
         elif (
             matching == "classic" and (note or described) and plan.request
@@ -1443,9 +1598,11 @@ class Planner:
             except Exception as error:
                 if not require_guidance:
                     raise
+
                 raise RevisionNeedsGuidance(
                     "ClewKit could not interpret the correction."
                 ) from error
+
         if fresh:
             # A correction to a denied plan can also be a complete new task.
             direct_request = (
@@ -1455,9 +1612,12 @@ class Planner:
             result = self.plan_request(
                 request, state, trace=trace, ui_preferences=preferences, matching=matching,
             )
+
             if direct_request and require_guidance and (not result.steps or result.gaps):
                 raise RevisionNeedsGuidance("Describe the complete task for the new plan.")
+
             return result
+
         if (
             require_guidance
             and note.strip()
@@ -1467,42 +1627,54 @@ class Planner:
             and (matching == "classic" or not bad)
         ):
             raise RevisionNeedsGuidance("ClewKit needs more detail to apply the correction.")
+
         phrase_plan = any("phrase" in s.scores for s in plan.steps)
         retry_gap = matching != "classic" and all(s.step is None for s in plan.steps)
         # A presentation preference is never permission to discard the owner.
         owned = any(map(has_named_owner, intents)) or (
             isinstance(self._phrases, CommandIndex) and any(map(self._phrases.qualified, intents))
         )
+
         if owned or (
             self._phrases is not None and (phrase_plan or retry_gap)
             and (not preferences_changed or matching != "classic")
         ):
             if retry_gap and revised_intents is None:
                 intents = split_clauses(plan.request)
+
             result = self._revise_phrases(
                 plan, state, intents, set(bad) if owned else unlocked, tuple(bans),
                 trace, completed, matching, feedback, preferences,
                 retargeted=retargeted,
             )
+
             return replace(result, ui_preferences=preferences)
+
         if new_text := tuple(dict.fromkeys(text for text in intents if text not in plan.intents)):
             bans = [
                 replace(ban, intents=tuple(dict.fromkeys((*ban.intents, *new_text))))
                 if ban.intents else ban
                 for ban in bans
             ]
+
         lock_plan = plan
+
         if phrase_plan:
             # A verified prerequisite shares its owner's unit. Give each completed
             # step its own document so it can be retained when its owner changes.
             steps = []
+
             for step in plan.steps:
                 if step.scenario is not None and step.step is not None:
                     doc = self._step_doc.get((step.scenario, step.step.id))
+
                     if doc is not None:
                         step = replace(step, unit=self.index.docs[doc].id)
+
                 steps.append(step)
+
             lock_plan = replace(plan, steps=tuple(steps))
+
         result = self._plan(
             intents,
             state,
@@ -1521,12 +1693,15 @@ class Planner:
                 ))
             ),
         )
+
         if matching != "classic" and any(g.role == StepRole.INTENT for g in result.gaps):
             raise RevisionNeedsGuidance("The judge could not verify a complete revision.")
+
         if intents != plan.intents or require_guidance:
             # The splitter can reword intents, which may invalidate the planner's text-based locks.
             # Check the actual route before accepting a revision.
             revised = iter(result.path)
+
             for i, step in enumerate(plan.steps):
                 if (
                     i not in unlocked and step.step is not None and step.ref not in ran
@@ -1535,6 +1710,7 @@ class Planner:
                     raise RevisionNeedsGuidance(
                         f"ClewKit could not keep accepted step {i + 1} ({step.ref}) in order."
                     )
+
         return replace(
             result,
             request=plan.request,
@@ -1554,33 +1730,46 @@ class Planner:
             note.strip(),
             re.IGNORECASE,
         )
+
         if correction is None:
             return None
+
         new, old = correction.groups()
+
         if old is not None:
             old_word = re.compile(rf"(?<![\w-]){re.escape(old)}(?![\w-])", re.IGNORECASE)
             indices = {i for i, intent in enumerate(plan.intents) if old_word.search(intent)}
         else:
             indices = {i for step in rejected for i in plan.steps[step].intent_indices}
+
         if len(indices) != 1:
             return None
+
         index, = indices
         original = plan.intents[index]
         before = self._phrase_index.match(original, split=False)
+
         if not before or not isinstance(first := before[0], Inspection) or first.record is None:
             return None
+
         scenario, _, step_id = first.record.ref.rpartition("/")
         kind = selection_kind(self.lib.steps[scenario, step_id].results_in)
+
         if kind is None or not (record := first.record.values.get(kind)):
             return None
+
         if new.casefold() == record.casefold() or (
             old is not None and old.casefold() != record.casefold()
         ):
             return None
+
         word = re.compile(rf"(?<![\w-]){re.escape(record)}(?![\w-])", re.IGNORECASE)
+
         if len(word.findall(original)) != 1:
             return None
+
         updated = word.sub(new, original)
+
         return (*plan.intents[:index], updated, *plan.intents[index + 1 :])
 
     def _retargeted_steps(
@@ -1589,19 +1778,27 @@ class Planner:
         """Reopen the dependent actions when only their verified owner changes."""
         if isinstance(intents, str) or len(intents) != len(plan.intents):
             return None
+
         changed = [i for i, (old, new) in enumerate(zip(plan.intents, intents, strict=True))
                    if old != new]
+
         if len(changed) != 1:
             return None
+
         index, = changed
         updated = intents[index]
+
         if not isinstance(updated, str):
             return None
+
         before = self._phrase_index.match(plan.intents[index], split=False)
         after = self._phrase_index.match(updated, split=False)
+
         if not before or not after:
             return None
+
         first, second = before[0], after[0]
+
         if (
             not isinstance(first, Inspection) or first.record is None
             or not isinstance(second, Inspection) or second.record is None
@@ -1610,20 +1807,26 @@ class Planner:
             or first.values != second.values
         ):
             return None
+
         scenario, _, step_id = first.record.ref.rpartition("/")
         kind = selection_kind(self.lib.steps[scenario, step_id].results_in)
+
         if kind is None or not (new := second.record.values.get(kind)):
             return None
+
         if new == first.record.values.get(kind) or (
             second.record.values != {**first.record.values, kind: new}
         ):
             return None
+
         affected = [
             i for i, step in enumerate(plan.steps)
             if step.intent_indices == (index,) and step.ref in {first.ref, first.record.ref}
         ]
+
         if not affected or not set(rejected).issubset(affected):
             return None
+
         return affected
 
     def _revise_phrases(
@@ -1643,11 +1846,14 @@ class Planner:
     ) -> Plan:
         """Preserve verified values and selection guards across a review."""
         phrases = self._phrase_index
+
         if any(s.pending for s in plan.steps) and rejected and intents == plan.intents:
             raise RevisionNeedsGuidance("Resolve the choice before rejecting a step.")
+
         if intents == plan.intents and matching == "classic":
             if not rejected:
                 return replace(plan, matching=matching, batch_called=False)
+
             revised = tuple(
                 PlannedStep(
                     StepKind.GAP,
@@ -1661,20 +1867,25 @@ class Planner:
                 else step
                 for i, step in enumerate(plan.steps)
             )
+
             return replace(
                 plan, steps=revised, rejections=bans, trace=None, score=self.config.gap_score,
                 matching=matching, batch_called=False,
             )
+
         parts = [phrases.match(text, split=False) for text in intents]
         matches = tuple(m for part in parts if part for m in part)
+
         if any(part is None for part in parts):
             # A later clause may refer to an earlier one, or need the same
             # checked keyword search that found it in the original request.
             matches = phrases.match(
                 " then ".join(intents), state=state, rank=lambda q: self._rank_steps(q, state)
             ) or ()
+
         if not intents:
             raise RevisionNeedsGuidance("The revised request needs verified steps.")
+
         # Keep the verified choices for unchanged, fully processed leading intents.
         paired_intents = zip(plan.intents, intents, strict=False)
         unchanged = next(
@@ -1688,6 +1899,7 @@ class Planner:
         )
         cutoff = min(unchanged, cutoff)
         history = tuple(step for step in plan.steps if max(step.intent_indices) < cutoff)
+
         if cutoff == len(intents):
             return replace(plan, intents=intents, steps=history, rejections=bans, trace=None,
                            matching=matching, batch_called=False)
@@ -1711,6 +1923,7 @@ class Planner:
         if matching == "classic":
             if len(matches) != len(intents):
                 raise RevisionNeedsGuidance("The revised request needs verified steps.")
+
             result = self._local(matches[cutoff:], state, plan.request, trace, intents[cutoff:])
         else:
             result = self._batch_phrases(
@@ -1719,6 +1932,7 @@ class Planner:
                 intents=intents[cutoff:], feedback=feedback,
                 banned=frozenset(b.ref for b in bans),
             )
+
         if retargeted:
             # Reuse a selection action for the replacement record. The rejected
             # action remains banned for the original wording and its repairs.
@@ -1731,36 +1945,47 @@ class Planner:
             )
         else:
             blocked = any(s.ref == ban.ref for s in result.steps for ban in bans)
+
         if result.gaps or blocked:
             raise RevisionNeedsGuidance("The revised request needs a different verified step.")
+
         if retargeted:
             # An owner change can leave a completed container selection in
             # place. Keep it in the card when the route can use it as-is.
             prerequisites = []
             ready = observed_facts(state)
             planned_refs = frozenset(result.path)
+
             for i, step in enumerate(plan.steps):
                 if max(step.intent_indices) < cutoff:
                     continue
+
                 if (
                     i not in retained or step.intent_indices != (cutoff,)
                     or step.role is not StepRole.FILL
                 ):
                     break
+
                 if (
                     step.ref not in planned_refs and step.facts
                     and not missing_facts(step.facts, ready)
                 ):
                     prerequisites.append(replace(step, intent_indices=(0,)))
+
             if prerequisites:
                 result = replace(result, steps=(*prerequisites, *result.steps), trace=None)
+
         if any(s.pending for s in plan.steps) and any(s.pending for s in result.steps):
             supplied = {**plan.bindings, **plan.pending_values}
+
             if supplied:
                 kept = self.bind_choice(result, state, supplied, allow_partial=True)
+
                 if kept is None:
                     raise RevisionNeedsGuidance("The supplied record no longer fits the revision.")
+
                 result = kept
+
         if history:
             replacements = tuple(
                 replace(step, intent_indices=tuple(i + cutoff for i in step.intent_indices))
@@ -1770,10 +1995,13 @@ class Planner:
                 result, intents=intents, steps=(*history, *replacements), trace=None,
                 bindings={**plan.bindings, **result.bindings},
             )
+
         remaining = iter(result.steps)
+
         for i, step in enumerate(plan.steps):
             if i in rejected or step.step is None:
                 continue
+
             if not any(
                 s.ref == step.ref
                 and s.step == step.step
@@ -1782,6 +2010,7 @@ class Planner:
                 for s in remaining
             ):
                 raise RevisionNeedsGuidance("A retained step would change its target or order.")
+
         return replace(result, rejections=bans)
 
     @traced("clew.planner.bind_choice")
@@ -1796,40 +2025,53 @@ class Planner:
         """Check the reviewed selections. During review a user can fill either field first."""
         if not plan.steps or not all(s.pending for s in plan.steps):
             return None
+
         if any(
             not isinstance(v, str) or not v.strip() or v == WILDCARD
             or any(c in v for c in "<>\n\r")
             for v in values.values()
         ):
             return None
+
         if any(values.get(k, v) != v for k, v in plan.bindings.items()):
             return None
+
         supplied = plan.pending_values
+
         if not allow_partial and any(values.get(k, v) != v for k, v in supplied.items()):
             return None
+
         bound = {**plan.bindings, **supplied, **values}
         guard = dict(plan.steps[0].guard)
+
         for kind, value in guard.items():
             ids = selected_ids(state, kind)
+
             # A user or legacy fill() may already have selected a previously
             # absent parent. It must equal the answer being verified.
             if value is None and ids and kind in bound:
                 guard[kind] = value = bound[kind]
+
             if ids != ({value} if value is not None else set()):
                 return None
+
         if allow_partial and plan.steps[0].role == StepRole.FILL:
             parent, child, *rest = plan.steps
             assert parent.pending and child.pending
             name = child.pending.choice or next(iter(supplied), None)
             owner = next((k for k, v in guard.items() if v is None), None)
+
             if owner and name and bound.keys() == {name}:
                 # A child supplied first is still unverified. Keep it in the
                 # pending match, never in verified bindings. Only the parent
                 # may now be chosen by the host.
                 parent = replace(parent, pending=replace(parent.pending, choice=owner))
                 child = replace(child, pending=replace(child.pending, choice=None, values=bound))
+
                 return replace(plan, steps=(parent, child, *rest))
+
         route = _PhraseRoute(self, state)
+
         for i, step in enumerate(plan.steps):
             match = step.pending
             assert match is not None
@@ -1840,31 +2082,41 @@ class Planner:
                 for token in match.phrase.split()
                 if is_slot(token) and (key := token[1:-1]) in bound
             }
+
             if match.choice and match.choice not in captures:
                 if allow_partial and i == 1 and bound and route.bindings == bound:
                     # Keep every step pending. Recheck the parent as well when
                     # the child arrives, even if the library changed meanwhile.
                     return replace(plan, bindings=bound)
+
                 return None
+
             if not captures and step.role == StepRole.FILL:
                 return None
+
             concrete = replace(match, values=captures, choice=None)
+
             if not route.add(
                 step.intent_indices[0], concrete, self.resolve_phrase,
                 final=i == len(plan.steps) - 1,
             ):
                 return None
+
             if len(route.steps) != i + 1 or route.steps[-1].ref != step.ref:
                 return None
+
             concrete_step = route.steps[-1]
             route.steps[-1] = replace(
                 concrete_step,
                 role=step.role,
                 guard={**(guard if i == 0 else step.guard), **concrete_step.guard},
             )
+
         if any(route.bindings.get(k) != v for k, v in bound.items()):
             return None
+
         annotate(clew_choice_steps=len(route.steps))
+
         return replace(plan, steps=tuple(route.steps), bindings=route.bindings)
 
     @traced("clew.planner.phrases")
@@ -1877,6 +2129,7 @@ class Planner:
         intents: tuple[str, ...] = (),
     ) -> Plan:
         route = _PhraseRoute(self, state)
+
         if any(m.choice for m in matches):
             complete = (
                 not any(isinstance(m, Inspection) for m in matches) and route.delegate(matches)
@@ -1890,6 +2143,7 @@ class Planner:
                 for i, match in enumerate(matches)
                 for part in phrase_components(match)
             )
+
         if complete:
             intents = intents or tuple(m.text for m in matches)
             steps = tuple(route.steps)
@@ -1907,7 +2161,9 @@ class Planner:
                 ),
             )
             score = self.config.gap_score
+
         detail = self._empty_trace(intents) if trace else None
+
         if detail is not None:
             detail["judge_calls"] = 0
             detail["chosen"] = {
@@ -1923,11 +2179,15 @@ class Planner:
                     for s in steps
                 ],
             }
+
         reason = None
+
         if not complete:
             reason = route.failure if matches else "unverified_request"
             annotate(clew_verification_failure=reason)
+
         annotate(clew_plan_steps=len(steps), clew_complete=complete)
+
         return Plan(
             intents,
             steps,
@@ -1972,23 +2232,31 @@ class _PhraseRoute:
         first = matches[0]
         slot = first.choice
         index = self.planner._phrases
+
         if not slot or not index or not self.planner.resolve_phrase:
             return False
+
         scenario, _, name = first.ref.rpartition("/")
         pick = self.lib.steps[scenario, name]
         guard: dict[str, str | None] = {}
         parent = None
+
         for requirement in pick.requires:
             if requirement.name != "selected":
                 if missing_facts([requirement], observed_facts(self.state)):
                     return False
+
                 continue
+
             for kind, value in requirement.args:
                 ids = selected_ids(self.state, kind)
+
                 if ids:
                     if len(ids) != 1 or WILDCARD in ids:
                         return False
+
                     guard[kind] = record = next(iter(ids))
+
                     if is_slot(value):
                         self.bindings[value[1:-1]] = record
                     elif value != WILDCARD and value != record:
@@ -1996,23 +2264,31 @@ class _PhraseRoute:
                 else:
                     if parent or value != f"<{kind}>":
                         return False
+
                     parent = index.selection(kind, scenario)
+
                     if not parent or not self.lib.scenarios[scenario].visibility.allows(
                         Feature.FILL
                     ):
                         return False
+
                     guard[kind] = None
+
         if parent:
             key = parent.ref.rsplit("/", 1)
             template = self.lib.steps[key[0], key[1]]
+
             if missing_facts(template.requires, observed_facts(self.state)):
                 return False
+
         ordered = ([parent] if parent else []) + list(matches)
         view = Screen(self.state.visible, self.state.collapsed)
         subject = slot
+
         for i, match in enumerate(ordered):
             owner, _, sid = match.ref.rpartition("/")
             step = self.lib.steps[owner, sid]
+
             if match is not parent and match is not first:
                 # The next action must select a child of the preceding record
                 # or inspect it. A delegated selection never authorizes a write.
@@ -2022,19 +2298,24 @@ class _PhraseRoute:
                     or step.requires != {Fact.of("selected", **{subject: WILDCARD})}
                 ):
                     return False
+
                 if step.results_in:
                     result = next(iter(step.results_in))
                     subject = result.args[0][0]
                 elif i != len(ordered) - 1:
                     return False
+
             lib = self.lib
             changes = screen_changes(view, step, lib.targets[owner, sid], frozenset())
             self.block = _blocking_pin(
                 match.ref, step, changes, self.state.pins, lib, self.planner.config
             )
+
             if self.block:
                 self.failure = "blocked_by_pin"
+
                 return False
+
             self.steps.append(
                 PlannedStep(
                     StepKind.GUIDED, StepRole.FILL if match is parent else StepRole.MATCH,
@@ -2045,12 +2326,14 @@ class _PhraseRoute:
                 )
             )
             view = view.apply(changes)
+
         return True
 
     def add(
         self, i: int, match: PhraseMatch, resolve: PhraseResolver | None, *, final: bool
     ) -> bool:
         checked: PhraseResolution | None = PhraseResolution()
+
         if resolve is not None:
             # A bare number could already be a distinct record. A host
             # accepting both spellings must ask for an explicit selection.
@@ -2058,49 +2341,63 @@ class _PhraseRoute:
                 with outside("clew.plugin.resolve_phrase", clew_step=match.ref):
                     literal = resolve(match.literal, self.state)
                     annotate(clew_resolved=literal is not None)
+
                 if literal is not None:
                     return self._refuse_target(match.literal, literal)
+
             with outside("clew.plugin.resolve_phrase", clew_step=match.ref):
                 checked = resolve(match, self.state)
                 annotate(clew_resolved=checked is not None)
+
         if (
             checked is None or checked.display_choices or checked.qualifier != match.qualifier
             or any(checked.bindings.get(k) != v for k, v in match.values.items())
         ):
             return self._refuse_target(match, checked)
+
         if checked.answer is not None and not final:
             return False
+
         if match.qualifier:
             # A row is also a binding. Replace any stale value the caller
             # supplied as context, even when the template has no slot for it.
             scenario, _, name = match.ref.rpartition("/")
             template = self.lib.steps[scenario, name]
             kind = selection_kind(template.results_in)
+
             if not kind or not template.action_target or not selection_only(template):
                 return False
+
             element, relative = template.action_target.element_address
             row = checked.selections.get(kind)
+
             if (
                 not element or not relative or not row or row in {relative, WILDCARD}
                 or row.strip() != row or any(c in row for c in "[]<>/\r\n")
                 or checked.bindings.get(kind, row) != row
             ):
                 return False
+
             checked = replace(checked, bindings={**checked.bindings, kind: row})
+
         if len(checked.before) > self.planner.config.max_fill_depth:
             return False
+
         conflicts = {
             name for name, value in checked.bindings.items()
             if name in self._current_bindings and self._current_bindings[name] != value
         }
         repeated = any(previous.ref == match.ref for previous in self.steps)
+
         if conflicts:
             if not repeated or not self._can_reselect(match, checked, conflicts):
                 return False
         elif repeated and not self._new_owner(match, checked):
             return False
+
         if any(not v or v == WILDCARD or "<" in v or ">" in v for v in checked.bindings.values()):
             return False
+
         self._current_bindings.update(checked.bindings)
         self._varying_slots.update(conflicts)
         # The steps have their own resolved targets. A value that changes along
@@ -2109,26 +2406,36 @@ class _PhraseRoute:
             k: v for k, v in self._current_bindings.items() if k not in self._varying_slots
         }
         self.deferred_slots.update(checked.deferred_slots)
+
         if self.deferred_slots & self._current_bindings.keys():
             return False
+
         start = len(self.steps)
+
         for ref in checked.before:
             if ref == match.ref or any(previous.ref == ref for previous in self.steps):
                 return False
+
             if not self._append(i, match, ref, checked):
                 return False
+
         if not self._append(i, match, match.ref, checked):
             return False
+
         # A prerequisite must actually supply something a later step needs.
         needed: set[Fact] = set()
+
         for planned in reversed(self.steps[start:]):
             assert planned.step is not None
             step = planned.step
+
             if planned.role == StepRole.FILL and not any(
                 want.matches(result) for want in needed for result in step.results_in
             ):
                 return False
+
             needed.update(step.requires)
+
         return True
 
     def _refuse_target(self, match: PhraseMatch, checked: PhraseResolution | None) -> bool:
@@ -2138,6 +2445,7 @@ class _PhraseRoute:
         self.target_check = failed_check(
             self.lib.steps[scenario, name], match, self.state, checked, self.planner.text_slots,
         )
+
         return False
 
     def _new_owner(self, match: PhraseMatch, checked: PhraseResolution) -> bool:
@@ -2147,27 +2455,38 @@ class _PhraseRoute:
             or checked.before or checked.deferred_slots or checked.bindings
         ):
             return False
+
         scenario, _, step_id = match.ref.rpartition("/")
         step = self.lib.steps[scenario, step_id]
         owner = selection_kind(step.requires)
+
         if (
             not owner or not selection_only(step)
             or step.requires != {Fact.of("selected", **{owner: WILDCARD})}
             or selection_kind(self.steps[-1].facts) != owner
         ):
             return False
+
         ids = selected_ids(self.state, owner)
+
         if len(ids) != 1 or WILDCARD in ids:
             return False
+
         previous = [s for s in self.steps if s.ref == match.ref]
+
         if any(owner not in s.guard or s.guard[owner] in ids for s in previous):
             return False
+
         if not step.results_in:
             return True
+
         child = selection_kind(step.results_in)
+
         if not child or not (value := checked.selections.get(child)):
             return False
+
         result = Fact.of("selected", **{child: value})
+
         return all(result not in s.facts for s in previous)
 
     def _can_reselect(
@@ -2176,9 +2495,11 @@ class _PhraseRoute:
         """Repeat a pure selection when the host resolved a different, explicitly named record."""
         if len(conflicts) != 1 or match.approximate or checked.before or checked.deferred_slots:
             return False
+
         name = next(iter(conflicts))
         scenario, _, step_id = match.ref.rpartition("/")
         step = self.lib.steps[scenario, step_id]
+
         return (
             name in match.values and name in checked.selections and not step.user_input
             and step.results_in == {Fact.of("selected", **{name: f"<{name}>"})}
@@ -2189,19 +2510,25 @@ class _PhraseRoute:
         key = scenario, name
         lib, state = self.lib, self.state
         template = lib.steps.get(key)
+
         if template is None:
             return False
+
         unbound = slots_of(template) - self._current_bindings.keys()
         generated = {slot for p in self.steps if p.step for slot in p.step.output_slots}
+
         if unbound - self.deferred_slots - generated - template.output_slots:
             return False
+
         step = replace(
             bind_step(template, {**self._current_bindings, **{s: f"<{s}>" for s in unbound}}),
             slots=unbound,
         )
         primary = ref == match.ref
+
         if not primary and not lib.scenarios[scenario].visibility.allows(Feature.FILL):
             return False
+
         if primary and match.qualifier:
             # Never leave the generic relative key on a scoped selection.
             # Match the actual row in both the action and the observed result.
@@ -2218,11 +2545,14 @@ class _PhraseRoute:
                 if step.explanation_target == step.action_target
                 else step.explanation_target,
             )
+
         answer = checked.answer if primary else None
+
         if answer is not None and (
             not step.look or step.action or step.action_target or step.user_input
         ):
             return False
+
         # A wildcard result (e.g. selecting the newest row) needs the actual
         # destination. Otherwise the tracker could skip it for any current row.
         step = replace(
@@ -2241,28 +2571,38 @@ class _PhraseRoute:
             ),
         )
         facts = observed_facts(state)
+
         if missing_facts(step.requires, facts):
             return False
+
         guard = dict(checked.guard) if primary else {}
+
         for fact in step.requires:
             if fact.name == "selected":
                 for kind, _ in fact.args:
                     ids = selected_ids(state, kind)
+
                     if len(ids) != 1 or WILDCARD in ids:
                         return False
+
                     guard.setdefault(kind, next(iter(ids)))
+
         if any(
             selected_ids(state, k) != ({v} if v is not None else set()) for k, v in guard.items()
         ):
             return False
+
         screen = Screen(state.visible, state.collapsed)
         changes = screen_changes(
             screen, step, lib.targets[key], frozenset(pin.target.widget for pin in state.pins)
         )
         self.block = _blocking_pin(ref, step, changes, state.pins, lib, self.planner.config)
+
         if self.block:
             self.failure = "blocked_by_pin"
+
             return False
+
         self.steps.append(
             PlannedStep(
                 StepKind.GUIDED,
@@ -2289,9 +2629,11 @@ class _PhraseRoute:
             if f.name == "selected"
             for k, v in f.args
         }
+
         if updated:
             if WILDCARD in updated.values() and not checked.deferred_slots:
                 return False
+
             # Keep required parents and any selections the host confirmed survive
             # the action. A changed parent cannot authorize using a stale child.
             keep = guard.keys() | (checked.preserve_selections if primary else frozenset())
@@ -2302,6 +2644,7 @@ class _PhraseRoute:
                 for f in facts
                 if f.name != "selected" or all(k in keep and k not in updated for k, _ in f.args)
             )
+
         self.state = replace(
             state,
             visible=view.visible,
@@ -2309,6 +2652,7 @@ class _PhraseRoute:
             selection=selected,
             facts=facts | step.results_in,
         )
+
         return True
 
 
@@ -2337,11 +2681,13 @@ class _Run:
         self.ran = frozenset((s, k) for s, _, k in (ref.rpartition("/") for ref in ran))
         # ref -> intents it may not serve; None means every intent.
         self.banned: dict[str, set[str] | None] = {}
+
         for rejection in rejections:
             if not rejection.intents:
                 self.banned[rejection.ref] = None
             elif (texts := self.banned.get(rejection.ref, set())) is not None:
                 self.banned[rejection.ref] = texts | set(rejection.intents)
+
         self.rejections = tuple(rejections)
         self.feedback = feedback
         self.locks = tuple(locks)
@@ -2352,22 +2698,27 @@ class _Run:
         self.intents = intents
         self.authored: dict[int, PhraseMatch] = dict(enumerate(requested))
         self._other_records: dict[tuple[StepKey, int], bool] = {}
+
         if keep_authored_intents and planner._phrases is not None:
             # A revised clause can match one authored command even when the whole
             # route needs ranked search to fill missing prerequisites.
             for i, intent in enumerate(intents):
                 matches = planner._phrases.match(intent, split=False)
+
                 if matches and not matches[0].choice:
                     ref = matches[0].ref
                     scenario, _, step = ref.rpartition("/")
                     key = (scenario, step)
+
                     if key in planner._step_doc and not self._rejected(key, i):
                         self.authored[i] = matches[0]
+
         self.state = state
         self.pins = state.pins
         self.pinned = frozenset(pin.target.widget for pin in state.pins)
         self.meaning = query_vectors is not None
         self.trace: RankingTrace | None = None
+
         if trace:
             trace_data: RankingTrace = {
                 "version": TRACE_VERSION,
@@ -2390,8 +2741,10 @@ class _Run:
                 "expansions": [],
             }
             self.trace = trace_data
+
             if ui_preferences:
                 self.trace["ui_preferences"] = list(ui_preferences)
+
         self.judge_calls = 0
         self.judge_cache: dict[_JudgeKey, list[int]] = {}
         self._matching: Matching = "classic"
@@ -2404,6 +2757,7 @@ class _Run:
             _step_preference(self.lib.steps[key], self.p.ui_surfaces, self.surface_scores)
             for key in keys
         ]
+
         return sum(scores) / max(len(scores), 1)
 
     # ------------------------------------------------------------------ retrieval
@@ -2417,6 +2771,7 @@ class _Run:
         accepted = (kw >= cfg.min_keyword) & (coverage >= cfg.min_coverage)
         sem: npt.NDArray[np.float32] | None = None
         sem_norm: npt.NDArray[np.float32] | None = None
+
         if query_vectors is not None:
             sem = index.meaning_scores(query_vectors)
             sem_norm = np.clip((sem - cfg.meaning_floor) / (1 - cfg.meaning_floor), 0.0, 1.0)
@@ -2426,6 +2781,7 @@ class _Run:
             strength = (w_kw * kw_norm + w_sem * sem_norm) / ((w_kw + w_sem) or 1.0)
         else:
             strength = kw_norm
+
         accepted &= self.p._usable
         self.kw, self.kw_norm, self.sem, self.sem_norm = kw, kw_norm, sem, sem_norm
         self.coverage = coverage
@@ -2438,6 +2794,7 @@ class _Run:
 
         def add(spec: _Spec) -> None:
             key = (spec.scenario, spec.step_ids, spec.start, spec.span)
+
             if key not in seen or seen[key].strength < spec.strength:
                 seen[key] = spec
 
@@ -2445,21 +2802,27 @@ class _Run:
             for level in ("step", "chunk", "scenario"):
                 candidates = np.flatnonzero(accepted[i] & (self.p._level == level))
                 scores = strength[i, candidates]
+
                 if self.surface_scores and cfg.weights.ui_preference > 0:
                     preference = np.array([
                         self._ui_preference((docs[d].scenario, s) for s in docs[d].step_ids)
                         for d in candidates
                     ])
                     scores = scores + cfg.weights.ui_preference * preference
+
                 top = candidates[np.argsort(-scores, kind="stable")]
                 chosen: set[tuple[Step, ...]] = set()
+
                 for d in top:
                     doc = docs[d]
                     template = self.lib.template(doc.scenario, doc.step_ids)
+
                     if template not in chosen and len(chosen) == cfg.retrieve_top_k:
                         continue
+
                     chosen.add(template)
                     add(self._spec(i, 1, int(d), None, [int(d)]))
+
             if self.trace is not None:
                 self._trace_retrieval(i)
 
@@ -2467,26 +2830,35 @@ class _Run:
         for d, doc in enumerate(docs):
             if doc.level == "step" or not self.p._usable[d] or len(doc.step_ids) < 2:
                 continue
+
             step_docs = [self.p._step_doc[(doc.scenario, s)] for s in doc.step_ids]
+
             for start in range(n - 1):
                 for span in range(2, min(cfg.max_span, len(step_docs), n - start) + 1):
                     found = self._align(start, span, step_docs)
+
                     if found is None:
                         break  # a longer span can't align either
+
                     aligned, used = found
                     add(self._spec(start, span, d, aligned, used))
+
         for spec in sorted(seen.values(), key=lambda s: (-s.strength, s.doc, s.span)):
             specs[spec.start].append(spec)
+
         if isinstance(self.p._phrases, CommandIndex) and not self.authored:
             # A complete field, selection or change rules out competing actions
             # at every level. A whole scenario can otherwise add a contradictory
             # write to the preceding selection, even before reaching the judge.
             for i, intent in enumerate(self.intents):
                 refs = {f"{s.scenario}/{s.step_ids[0]}" for s in specs[i] if len(s.step_ids) == 1}
+
                 if match := self.p._phrases.outcome(intent, refs):
                     scenario, _, step = match.ref.rpartition("/")
+
                     if (scenario, step) in self.p._step_doc:
                         self.authored[i] = match
+
         if self.authored:
             for i, choices in enumerate(specs):
                 if i in self.authored:
@@ -2498,6 +2870,7 @@ class _Run:
                         spec for spec in choices
                         if self.authored.keys().isdisjoint(range(i, i + spec.span))
                     ]
+
         self.specs = specs
 
     def _align(
@@ -2509,28 +2882,42 @@ class _Run:
         # best[j][pos] = best total for the first j intents with intent j-1 at step pos.
         best = [[neg] * m for _ in range(span)]
         back = [[-1] * m for _ in range(span)]
+
         for j in range(span):
             i = start + j
+
             for pos in range(j, m):
                 d = step_docs[pos]
+
                 if not self.accepted[i, d]:
                     continue
+
                 gain = float(self.strength[i, d])
+
                 if j == 0:
                     best[j][pos] = gain
+
                     continue
+
                 prev = max(range(pos), key=lambda q: best[j - 1][q], default=-1)
+
                 if prev >= 0 and best[j - 1][prev] > neg:
                     best[j][pos] = best[j - 1][prev] + gain
                     back[j][pos] = prev
+
         last = max(range(m), key=lambda q: best[span - 1][q])
+
         if best[span - 1][last] <= neg:
             return None
+
         positions = [last]
+
         for j in range(span - 1, 0, -1):
             positions.append(back[j][positions[-1]])
+
         positions.reverse()
         aligned = {pos: start + j for j, pos in enumerate(positions)}
+
         return aligned, [step_docs[pos] for pos in positions]
 
     def _spec(
@@ -2546,9 +2933,11 @@ class _Run:
         docs = match_docs if len(match_docs) == span else match_docs * span
         pairs = list(zip(rows, docs, strict=True))
         sem_raw = sem_norm = None
+
         if self.sem is not None and self.sem_norm is not None:
             sem_raw = tuple(float(self.sem[i, d]) for i, d in pairs)
             sem_norm = tuple(float(self.sem_norm[i, d]) for i, d in pairs)
+
         return _Spec(
             doc=doc.id,
             level=doc.level,
@@ -2596,6 +2985,7 @@ class _Run:
         self._matching = matching
         result = self.search(previous)
         declined = False
+
         if self._options:
             questions = tuple(
                 JudgeQuestion(
@@ -2607,6 +2997,7 @@ class _Run:
             batch = JudgeBatch(request, questions, self.feedback)
             answers = self.p._ask_batch(batch)
             self.judge_calls = 1
+
             if answers is None:
                 declined = True
             else:
@@ -2614,17 +3005,23 @@ class _Run:
                     pos: self._options[pos][i]
                     for pos, i in zip(self._options, answers, strict=True)
                 }
+
                 if self.trace is not None:
                     self.trace["expansions"].clear()
+
                 result = self.search(previous)
+
         if declined or any(g.role == StepRole.INTENT for g in result.gaps):
             # A later unsupported clause invalidates the entire route, including its prefix.
             block = result._pin_block if not declined else None
             result = self.p._local((), self.state, request, self.trace is not None, self.intents)
+
             if block:
                 result = replace(result, handoff_reason="blocked_by_pin", _pin_block=block)
+
         if result.trace is not None:
             result.trace["judge_calls"] = self.judge_calls
+
         return replace(result, matching=matching, batch_called=bool(self.judge_calls))
 
     def search(self, previous: StepKey | None = None) -> Plan:
@@ -2638,13 +3035,17 @@ class _Run:
         )
         frontier: list[list[_Beam]] = [[] for _ in range(n + 1)]
         frontier[0].append(start)
+
         for position in range(n):
             beams = self._prune(frontier[position])
+
             for beam in beams:
                 for child in self._expand(beam):
                     frontier[child.covered].append(child)
+
         best = self._prune(frontier[n])[0]
         plan = self._to_plan(best)
+
         if self.trace is not None:
             self.trace["chosen"] = {
                 "path": plan.path,
@@ -2660,7 +3061,9 @@ class _Run:
                 ],
             }
             self.trace["judge_calls"] = self.judge_calls
+
             return replace(plan, trace=self.trace)
+
         return plan
 
     def _prune(self, beams: list[_Beam]) -> list[_Beam]:
@@ -2668,14 +3071,19 @@ class _Run:
         ordered = sorted(beams, key=lambda b: (-b.score, self._beam_key(b)))
         kept: list[_Beam] = []
         signatures = set()
+
         for beam in ordered:
             signature = (beam.facts, beam.screen, beam.prev)
+
             if signature in signatures:
                 continue
+
             signatures.add(signature)
             kept.append(beam)
+
             if len(kept) == self.cfg.beam_width:
                 break
+
         return kept
 
     def _beam_key(self, beam: _Beam) -> str:
@@ -2686,44 +3094,59 @@ class _Run:
         position = beam.covered
         specs = self.specs[position]
         lock = self._lock_at(position)
+
         if lock is not None:
             if lock.retained:
                 retained = self._retained_spec(position, lock)
                 held = [retained] if retained is not None else []
             else:
                 held = [s for s in specs if s.doc == lock.doc and s.span == lock.span]
+
             specs = held or specs
             lock = lock if held else None
+
         evaluations = [self._evaluate(spec, beam, held=lock is not None) for spec in specs]
         valid = [e for e in evaluations if not e.pinned]
         block = self._check_alternatives(evaluations) if self.pins else None
+
         if block:
             valid = [e for e in valid if not e.goal_mismatch]
+
         active = [f for f in cfg.categories if f != "meaning" or self.meaning]
+
         if self.surface_scores:
             active.append("ui_preference")
+
         for e in valid:
             spec = e.spec
+
             if "keyword" in active:
                 e.values["keyword"] = float(np.mean(spec.kw_norm))
+
             if "ui" in active:
                 e.values["ui"] = 1.0 / (1.0 + (e.changes / max(e.steps, 1)) / cfg.ui_scale)
+
             if "followed" in active:
                 e.values["followed"] = float(np.mean(e.transitions)) if e.transitions else 0.0
+
             if e.extra is not None:
                 e.values.update(e.extra.scores(e.steps))
+
             if self.meaning and spec.sem_norm is not None:
                 e.values["meaning"] = float(np.mean(spec.sem_norm))
+
             if self.surface_scores:
                 e.values["ui_preference"] = self._ui_preference(
                     item.step for item in e.items if item.step is not None
                 )
+
         bases, ranks = fuse(
             [e.values for e in valid],
             active,
             cfg,
             templates=[e.spec.template_key(self.lib) for e in valid],
         )
+
         for e, base, rank in zip(valid, bases, ranks, strict=True):
             e.base, e.ranks = base, rank
             e.adjust = {
@@ -2733,12 +3156,16 @@ class _Run:
                 "requirement_gaps": -cfg.requirement_gap_penalty * len(e.gaps),
                 "repeats": -cfg.repeat_penalty * e.repeats,
             }
+
             if levels := self.p._settled.levels:
                 e.adjust["priority"] = _PRIORITY_BONUS * float(
                     np.mean([levels[e.spec.scenario, s] for s in e.spec.step_ids])
                 )
+
             e.fused = base + sum(e.adjust.values())
+
         valid.sort(key=lambda e: (-e.fused, e.spec.doc, e.spec.span))
+
         if lock is None or self._matching == "classic":
             self._maybe_judge(position, valid)
 
@@ -2767,6 +3194,7 @@ class _Run:
             position, 1, cfg.gap_score, (_Item(StepRole.INTENT, position),),
             block=block if not valid else None,
         )
+
         # An accepted step that still works is never swapped for a gap.
         if lock is None or not valid:
             children.append(
@@ -2779,8 +3207,10 @@ class _Run:
                     (*beam.segments, gap),
                 )
             )
+
         if self.trace is not None:
             self._trace_expansion(beam, position, evaluations)
+
         return children
 
     def _check_alternatives(self, evaluations: list[_Evaluation]) -> PinBlock | None:
@@ -2790,25 +3220,35 @@ class _Run:
         Compare the final matched action, never a shared prerequisite or a repair step.
         """
         eligible = [e for e in evaluations if e.spec.span == 1 and (e.block or not e.pinned)]
+
         if not eligible:
             return None
+
         best = max(eligible, key=lambda e: e.spec.strength)
+
         if not best.block:
             return None
+
         goal = self.lib.steps[best.spec.scenario, best.spec.step_ids[-1]]
+
         for alternative in evaluations:
             if alternative.pinned:
                 continue
+
             # A multi-intent unit cannot escape the check by matching a later action.
             matched = [
                 item.step for item in alternative.items
                 if item.role == StepRole.MATCH and item.intent == best.spec.start
                 and item.step is not None
             ]
+
             if not matched:
                 alternative.goal_mismatch = True
+
                 continue
+
             step = self.lib.steps[matched[-1]]
+
             if goal.results_in:
                 alternative.goal_mismatch = step.results_in != goal.results_in
             else:
@@ -2817,64 +3257,83 @@ class _Run:
                     or (step.action, step.look, step.results_in)
                     != (goal.action, goal.look, goal.results_in)
                 )
+
         return best.block
 
     def _maybe_judge(self, position: int, ranked: list[_Evaluation]) -> None:
         cfg = self.cfg
+
         if not ranked:
             return
+
         if self._answers is not None and position in self._answers:
             template = self._answers[position]
             ranked[:] = [e for e in ranked if e.spec.template_key(self.lib) == template]
+
             for e in ranked:
                 e.judge_rank = 0
+
             return
+
         if self._matching == "classic" and (
             self.p.judge is None
             or cfg.weights.judge <= 0
         ):
             return
+
         if self._matching != "ai" and (
             len(ranked) < 2 or ranked[0].fused - ranked[1].fused > cfg.judge_margin
         ):
             return
+
         top = ranked[0].fused
         choices: dict[tuple[int, tuple[Step, ...]], list[_Evaluation]] = {}
+
         for e in ranked:
             if top - e.fused > cfg.judge_margin:
                 break
+
             template = e.spec.template_key(self.lib)
+
             if template in choices:
                 choices[template].append(e)
             elif len(choices) < cfg.judge_top_k:
                 choices[template] = [e]
+
         if len(choices) < 2 and self._matching != "ai":
             return
+
         if self._matching != "classic":
             if self._answers is None:
                 # Different paths can encounter the same tie. Ask once per position and
                 # preserve the strongest path's order even if another path ranks it differently.
                 options = self._options.setdefault(position, [])
+
                 for template in choices:
                     if template not in options and len(options) < cfg.judge_top_k:
                         options.append(template)
             else:
                 # A different earlier choice exposed a new tie. Never silently decide it.
                 ranked.clear()
+
             return
+
         assert self.p.judge is not None
         occurrences = list(choices.values())
         group = [copies[0] for copies in occurrences]
         key = (position, tuple((e.spec.doc, e.spec.span) for e in group))
         order = self.judge_cache.get(key)
+
         if order is None:
             if self.judge_calls >= cfg.max_judge_calls:
                 return
+
             self.judge_calls += 1
             best = ranked[0].spec
             intent = " then ".join(self.intents[best.start : best.start + best.span])
             runs = [[self.lib.steps[(e.spec.scenario, s)] for s in e.spec.step_ids] for e in group]
             guided = self.feedback is not None and isinstance(self.p.judge, GuidedJudge)
+
             with outside(
                 "clew.plugin.judge",
                 clew_intent=intent,
@@ -2885,14 +3344,18 @@ class _Run:
                     answer = self.p.judge.judge_guided(intent, runs, self.feedback)
                 else:
                     answer = self.p.judge.judge(intent, runs)
+
             order = [i for i in dict.fromkeys(answer) if 0 <= i < len(group)]
             order += [i for i in range(len(group)) if i not in order]
             self.judge_cache[key] = order
+
         last = len(group) - 1
+
         for rank, i in enumerate(order):
             for e in occurrences[i]:
                 e.judge_rank = rank
                 e.fused += cfg.weights.judge * (last - rank) / last
+
         ranked.sort(key=lambda e: (-e.fused, e.spec.doc, e.spec.span))
 
     # ------------------------------------------------------------------ evaluation
@@ -2900,46 +3363,66 @@ class _Run:
     def _evaluate(self, spec: _Spec, beam: _Beam, held: bool = False) -> _Evaluation:
         lib, cfg = self.lib, self.cfg
         e = _Evaluation(spec)
+
         if self.p._experimental:
             e.extra = _ExtraScores(cfg)
+
             if "selection_continuity" in cfg.categories:
                 # Beam facts accumulate. Replay selection results in order so the latest wins.
                 selected = _selections(observed_facts(self.state))
+
                 for segment in beam.segments:
                     for item in segment.items:
                         selected.update(_selections(item.facts))
+
                 e.extra.selections = selected
+
         facts, screen, prev = beam.facts, beam.screen, beam.prev
         items: list[_Item] = []
         done = beam.done
         intent = spec.start
         dropped = 0
+
         for pos, step_id in enumerate(spec.step_ids):
             key = (spec.scenario, step_id)
             step = lib.steps[key]
+
             if spec.aligned is not None and pos in spec.aligned:
                 intent = spec.aligned[pos]
+
             single = len(spec.step_ids) == 1 or (spec.aligned is not None and pos in spec.aligned)
+
             if key in self.ran and not held:  # it already ran: never do the work twice
                 if single:
                     e.pinned = [f"{step_id}: already ran in this plan"]
+
                     return e
+
                 dropped += 1
+
                 continue
+
             if self._rejected(key, intent, tag_along=not single):
                 if single:  # the step an intent was matched to is the bad one: pick another match
                     e.pinned = [f"{step_id}: rejected by the user"]
+
                     return e
+
                 dropped += 1  # a step that only came along: drop it, keep the rest of the unit
+
                 continue
+
             # A supporting step belongs to the whole match, including the names later in it.
             if self._other_record(key, intent if single else spec.start + spec.span - 1):
                 e.pinned = [f"{step_id}: written for a different record than the user named"]
+
                 return e
+
             again = bool(self.authored) and single and key in done and self._for_another(
                 beam, key, intent
             )
             authored = self.authored.get(intent)
+
             if authored and authored.values and authored.ref == f"{key[0]}/{key[1]}" and any(
                 fact.name == "selected" for fact in step.results_in
             ):
@@ -2951,20 +3434,26 @@ class _Run:
                     f for f in facts
                     if f.name != "selected" or all(k in required for k, _ in f.args)
                 )
+
             missing = missing_facts(step.requires, facts)
+
             if e.extra is not None and "prerequisite_readiness" in cfg.categories:
                 for fact in step.requires:
                     if fact.name not in cfg.async_facts:
                         e.extra.required += 1
                         e.extra.ready += int(fact not in missing)
+
             if missing:
                 chain = self._fill(missing, facts, screen, cfg.max_fill_depth, intent)
+
                 if chain is not None:
                     for fill_key in chain:
                         fill = lib.steps[fill_key]
                         changes = screen_changes(screen, fill, lib.targets[fill_key], self.pinned)
+
                         if e.extra is not None:
                             e.extra.observe(fill, changes)
+
                         screen = screen.apply(changes)
                         facts = facts | fill.results_in
                         e.changes += len(changes)
@@ -2975,50 +3464,66 @@ class _Run:
                     items.append(_Item(StepRole.REQUIREMENT, intent, None, missing))
                     e.gaps.extend(sorted(str(f) for f in missing))
                     facts = facts | missing
+
             changes = screen_changes(screen, step, lib.targets[key], self.pinned)
             reasons = pin_violations(
                 self._bind_authored(step, intent),
                 changes, self.pins, lib.content_widgets, cfg.pin_content_facts,
             )
+
             if reasons:
                 e.block = _blocking_pin(
                     f"{spec.scenario}/{step_id}", self._bind_authored(step, intent),
                     changes, self.pins, lib, cfg,
                 )
                 e.pinned = [f"{step_id}: {r}" for r in reasons]
+
                 return e
+
             e.changes += len(changes)
             e.steps += 1
+
             if e.extra is not None:
                 e.extra.observe(step, changes)
+
                 if prev is not None and (prev, key) in self.p._chunk_pairs:
                     e.extra.consecutive += 1
+
             screen = screen.apply(changes)
             facts = facts | step.results_in
+
             if "followed" in cfg.categories:
                 e.transitions.append(lib.followed(prev, key))
+
             if key in done and not again:
                 e.repeats += 1
+
             prev = key
             matched = spec.aligned is None or pos in spec.aligned
             role = StepRole.MATCH if matched else StepRole.CONTEXT
             items.append(_Item(role, intent, key, step.results_in))
+
         if dropped == len(spec.step_ids):
             e.pinned = ["every step of this match was rejected by the user"]
+
             return e
+
         e.items, e.facts, e.screen, e.prev = tuple(items), facts, screen, prev
+
         return e
 
     def _samples(self, key: StepKey) -> dict[str, str]:
         """The sample value of each slot in the step that has one."""
         examples = self.lib.scenarios[key[0]].examples
         row = examples[0] if examples else {}
+
         return {slot: row[slot] for slot in sorted(slots_of(self.lib.steps[key])) if slot in row}
 
     def _other_record(self, key: StepKey, intent: int) -> bool:
         """The step acts on a fixed record, or needs one now, that is not the one the user named."""
         if (known := self._other_records.get((key, intent))) is not None:
             return known
+
         before, after = self.intents[: intent + 1], self.intents[intent + 1 :]
         result = any(
             contradicts(name, kind, before, after)
@@ -3028,6 +3533,7 @@ class _Run:
             for slot, sample in self._samples(key).items() if slot not in self.p.text_slots
         )
         self._other_records[key, intent] = result
+
         return result
 
     def _use_typed_names(self, plan: Plan) -> Plan:
@@ -3035,34 +3541,49 @@ class _Run:
         that changes along the route is filled inside each step."""
         found: list[dict[str, tuple[str, ...]]] = []
         unsafe: set[str] = set()
+
         for planned in plan.steps:
             names: dict[str, tuple[str, ...]] = {}
+
             if planned.step is not None and planned.scenario is not None:
                 before = self.intents[: max(planned.intent_indices) + 1]
                 open_slots = slots_of(planned.step)
+
                 for slot, sample in self._samples((planned.scenario, planned.step.id)).items():
                     if slot not in open_slots:
                         continue
+
                     if slot in self.p.text_slots:
                         unsafe.add(slot)  # never write sample text on the user's behalf
+
                         continue
+
                     names[slot] = typed_names(before, sample, slot)
+
                     if len(names[slot]) > 1 or contradicts(sample, slot, before):
                         unsafe.add(slot)
+
             found.append(names)
+
         values: dict[str, set[str]] = {}
+
         for names in found:
             for slot, typed in names.items():
                 values.setdefault(slot, set()).update(typed)
+
         steps = []
+
         for planned, names in zip(plan.steps, found, strict=True):
             own = {s: t[0] for s, t in names.items() if len(values[s]) > 1 and len(t) == 1}
+
             if own and planned.step is not None:
                 slots = slots_of(planned.step)
                 step = bind_step(planned.step, {**{s: f"<{s}>" for s in slots}, **own})
                 step = replace(step, slots=slots - own.keys())
                 planned = replace(planned, step=step, facts=step.results_in)
+
             steps.append(planned)
+
         return replace(
             plan, steps=tuple(steps), unsafe_samples=frozenset(unsafe),
             typed_values={slot: next(iter(v)) for slot, v in values.items() if len(v) == 1},
@@ -3071,26 +3592,34 @@ class _Run:
     def _for_another(self, beam: _Beam, key: StepKey, intent: int) -> bool:
         """The user named another record since this step last ran, so it is not a duplicate."""
         last = max(i.intent for seg in beam.segments for i in seg.items if i.step == key)
+
         return self._authored_values(last) != self._authored_values(intent)
 
     def _authored_values(self, upto: int) -> dict[str, str]:
         values: dict[str, str] = {}
+
         for position, match in self.authored.items():
             if position > upto:
                 break
+
             values.update(match.values)
+
         return values
 
     def _bind_authored(self, step: Step, intent: int) -> Step:
         """Carry captured values forward to the steps that depend on that selection."""
         if not self.authored:
             return step
+
         captures = self._authored_values(intent)
         slots = slots_of(step)
         unbound = slots - captures.keys()
+
         if unbound == slots:
             return step
+
         values = {slot: captures.get(slot, f"<{slot}>") for slot in slots}
+
         return replace(bind_step(step, values), slots=unbound)
 
     def _rejected(self, key: StepKey, intent: int, *, tag_along: bool = False) -> bool:
@@ -3100,9 +3629,12 @@ class _Run:
         refused when it was rejected for any intent: the user already said they do not want it.
         """
         ref = f"{key[0]}/{key[1]}"
+
         if tag_along:
             return ref in self.banned
+
         texts = self.banned.get(ref, set())
+
         return texts is None or self.intents[intent] in texts
 
     def _lock_at(self, position: int) -> _Lock | None:
@@ -3110,6 +3642,7 @@ class _Run:
         for lock in self.locks:
             if self.intents[position : position + lock.span] == lock.intents:
                 return lock
+
         return None
 
     def _retained_spec(self, position: int, lock: _Lock) -> _Spec | None:
@@ -3119,10 +3652,13 @@ class _Run:
         anchor = members[next(iter(matched))]
         assert anchor.scenario is not None and anchor.step is not None
         step_ids = tuple(step.step.id for step in members if step.step is not None)
+
         if any((anchor.scenario, step_id) not in self.p._step_doc for step_id in step_ids):
             return None
+
         doc = self.p._step_doc[(anchor.scenario, anchor.step.id)]
         spec = self._spec(position, 1, doc, matched, [doc])
+
         return replace(spec, doc=lock.doc, step_ids=step_ids)
 
     def _fill(
@@ -3152,11 +3688,14 @@ class _Run:
     def _to_plan(self, beam: _Beam) -> Plan:
         steps: list[PlannedStep] = []
         pins = frozenset(self.pins)
+
         for seg in beam.segments:
             for item in seg.items:
                 text = self.intents[item.intent]
+
                 if item.role is StepRole.INTENT:
                     previous = steps[-1] if steps else None
+
                     if previous is not None and previous.role is StepRole.INTENT:
                         steps[-1] = PlannedStep(
                             StepKind.GAP,
@@ -3201,8 +3740,10 @@ class _Run:
                             scores=dict(seg.factors),
                         )
                     )
+
         n = len(self.intents)
         block = next((seg.block for seg in beam.segments if seg.block), None)
+
         return self._use_typed_names(
             Plan(
                 self.intents, tuple(steps), beam.score / n if n else 0.0,
@@ -3214,6 +3755,7 @@ class _Run:
         assert self.trace is not None
         rows: list[TraceCandidate] = []
         groups: dict[tuple[int, tuple[Step, ...]], int] = {}
+
         for e in sorted(evaluations, key=lambda e: (-e.fused, e.spec.doc, e.spec.span)):
             spec = e.spec
             row: TraceCandidate = {
@@ -3234,6 +3776,7 @@ class _Run:
                     "followed": list(e.transitions),
                 },
             }
+
             if e.pinned:
                 row["pin_reasons"] = e.pinned
             elif e.goal_mismatch:
@@ -3264,7 +3807,9 @@ class _Run:
                         "path": [f"{i.step[0]}/{i.step[1]}" if i.step else "GAP" for i in e.items],
                     }
                 )
+
             rows.append(row)
+
         rows.append(
             {
                 "unit": "gap",
@@ -3298,7 +3843,9 @@ def _describe(planned: PlannedStep) -> str:
     """A rejected step in plain words for the AI jobs: ``ref: what the user does``."""
     if planned.step is None:
         return f"free-AI step for: {planned.intent}"
+
     what = planned.step.action or planned.step.look or planned.step.id
+
     return f"{planned.ref}: {what}"
 
 
@@ -3307,25 +3854,33 @@ def _locks(plan: Plan, rejected: set[int]) -> list[_Lock]:
     locks: list[_Lock] = []
     steps = plan.steps
     i = 0
+
     while i < len(steps):
         unit = steps[i].unit
         j = i + 1
+
         while unit is not None and j < len(steps) and steps[j].unit == unit:
             j += 1
+
         if unit is not None and not rejected.intersection(range(i, j)):
             served = [k for step in steps[i:j] for k in step.intent_indices]
             low, high = min(served), max(served)
             locks.append(_Lock(plan.intents[low : high + 1], unit, high - low + 1))
         elif unit is not None:
             retained: dict[str, list[PlannedStep]] = {}
+
             for k in range(i, j):
                 step = steps[k]
+
                 if k not in rejected and step.role in {StepRole.MATCH, StepRole.CONTEXT}:
                     retained.setdefault(step.intent, []).append(step)
+
             for text, members in retained.items():
                 if sum(step.role is StepRole.MATCH for step in members) == 1:
                     locks.append(_Lock((text,), unit, 1, tuple(members)))
+
         i = j
+
     return locks
 
 

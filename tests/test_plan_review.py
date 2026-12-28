@@ -86,6 +86,7 @@ class Splitter:
         self, request: str, previous: Sequence[str], feedback: Feedback
     ) -> list[str]:
         self.calls.append((request, tuple(previous), feedback))
+
         return list(previous[:2])
 
 
@@ -144,6 +145,7 @@ def test_bad_index_is_an_error(library: dict[str, Scenario], index: SearchIndex)
     """Reject out-of-range step numbers before replanning."""
     planner = make_planner(library, index)
     plan = planner.plan(INTENTS, START)
+
     with pytest.raises(IndexError):
         planner.replan(plan, [len(plan.steps)], START)
 
@@ -215,6 +217,7 @@ def test_guided_judge_is_used_for_ties_when_feedback_exists(
             self, intent: str, candidates: Sequence[Sequence[Step]], feedback: Feedback
         ) -> list[int]:
             seen.append(feedback)
+
             return list(range(len(candidates)))
 
     planner = make_planner(library, index, judge=Judge())
@@ -238,6 +241,7 @@ def make_session(
     planner = make_planner(library, index, itemizer=SimpleNamespace(itemize=lambda r: INTENTS))
     driver = driver or FakeDriver(START)
     filler = SimpleNamespace(fill=lambda facts, intent, pins: GapFillResult(True))
+
     return Session(
         planner, PlanTracker(driver, library=planner.lib), filler, use_example_defaults=defaults
     )
@@ -280,8 +284,10 @@ def test_approve_or_revise_without_a_proposal_fails(
 ) -> None:
     """Reject approval or revision without a pending proposal."""
     session = make_session(library, index)
+
     with pytest.raises(ValueError):
         session.approve()
+
     with pytest.raises(ValueError):
         session.revise([0])
 
@@ -297,16 +303,19 @@ def facts_driver(facts: set[Fact]) -> tuple[SimpleNamespace, list[str]]:
         facts.update(step.results_in)
 
     observe = lambda: ObservedState(facts=frozenset(facts))  # noqa: E731
+
     return SimpleNamespace(execute=execute, observe=observe), ran
 
 
 def chain_plan() -> Plan:
     names = ["a", "b", "c", "d"]
     steps = []
+
     for i, name in enumerate(names):
         requires = frozenset({Fact.of(names[i - 1])}) if i else frozenset()
         step = Step(f"s{name}", requires=requires, results_in=frozenset({Fact.of(name)}))
         steps.append(PlannedStep(StepKind.GUIDED, StepRole.MATCH, name, (i,), "chain", step))
+
     return Plan(tuple(names), tuple(steps), 0.0)
 
 
@@ -332,8 +341,10 @@ def test_stepwise_user_action_survives_pause_and_round_trip() -> None:
     facts.add(Fact.of("unrelated"))
     session.turn(Turn.RESUME)
     assert session.state.current == 1
+
     with pytest.raises(ValueError, match="required user action"):
         session.jump_to(2)
+
     session.advance()
     assert ran == ["sa"]
     facts.add(Fact.of("b"))
@@ -417,6 +428,7 @@ def test_continue_at_step_after_a_pause_repairs_only_what_the_step_needs() -> No
     def fill(wanted: frozenset[Fact], intent: str, pins: object) -> GapFillResult:
         asked.append(frozenset(wanted))
         facts.update(wanted)
+
         return GapFillResult(True)
 
     session = Session(
@@ -443,9 +455,12 @@ def test_continue_at_step_rejects_a_bad_number() -> None:
     """Reject invalid continuation positions."""
     driver, _ = facts_driver(set())
     session = Session(cast(Planner, SimpleNamespace()), PlanTracker(driver), SimpleNamespace())
+
     with pytest.raises(ValueError):
         session.jump_to(0)  # no plan yet
+
     session.start_plan(chain_plan())
+
     with pytest.raises(IndexError):
         session.jump_to(9)
 
@@ -490,14 +505,17 @@ def test_pending_rejection_uses_original_numbers_until_corrected(
     note = "Open the task list instead of playing the version."
     result = tools.revise_plan(rejected, note)
     assert session.proposal is original
+
     for reply in [result, tools.show_plan(), tools.plan_status(), tools.set_slots({"shot": "sh1"})]:
         assert reply["revision_applied"] is False
         issue = records(reply["issues"])[0]
         assert issue["code"] == "step_rejected" and issue["next"] == "revise"
         assert issue["rejected_steps"] == rejected
         assert "revised_intents" in issue["guidance"]
+
     with pytest.raises(ValueError, match="pending correction"):
         session.approve()
+
     revised = tools.revise_plan(rejected, note, [*INTENTS[:2], "open the task list"])
     assert revised["revision_applied"] is True
     assert not any(i["code"] == "step_rejected" for i in records(tools.show_plan()["issues"]))
@@ -541,12 +559,14 @@ def test_revision_reports_the_corrected_intent_when_no_scenario_covers_it(
     assert result["revision"] == 1
     assert result["uncovered_intents"] == [replacement]
     assert isinstance(result["guidance"], str) and replacement in str(result["guidance"])
+
     for reply in (result, tools.show_plan(), tools.plan_status()):
         assert reply["revision_applied"] is True
         issue = records(reply["issues"])[0]
         assert issue["code"] == "step_rejected" and "rejected_steps" not in issue
         assert issue["previous_rejected_steps"] == rejected
         assert issue["uncovered_intents"] == [replacement]
+
     tools.approve_plan()
     assert not any(i["code"] == "step_rejected" for i in records(tools.show_plan()["issues"]))
 
@@ -556,10 +576,13 @@ def test_tool_errors_are_tool_failures(library: dict[str, Scenario], index: Sear
     from clew import ToolFailure
 
     tools = PlanTools(make_session(library, index), response_version=1)
+
     with pytest.raises(ToolFailure):
         tools.approve_plan()
+
     with pytest.raises(ToolFailure):
         tools.revise_plan([1])
+
     assert {d.name for d in tools.definitions()} >= {"propose_plan", "continue_at_step"}
 
 
@@ -581,6 +604,7 @@ def test_planning_guide_says_when_to_plan_and_lists_what_scenarios_cover() -> No
             )
             for i in range(count)
         }
+
         return planning_guide(make_planner(scenarios, SearchIndex.build(scenarios)))
 
     text = guide(2)
@@ -611,6 +635,7 @@ def test_mcp_server_serves_the_plan_tools(library: dict[str, Scenario], index: S
         listed = {tool.name for tool in await server.list_tools()}
         await server.call_tool("propose_plan", {"request": "open a shot"})
         revised = await server.call_tool("revise_plan", {"rejected_steps": [1], "note": "no"})
+
         return listed, revised
 
     listed, revised = asyncio.run(run())
@@ -687,6 +712,7 @@ class Flaky(FakeDriver):
             from clew import DriverError
 
             raise DriverError("not ready")
+
         super().execute(step)
 
 
@@ -705,6 +731,7 @@ def running_session(library: dict[str, Scenario], index: SearchIndex) -> tuple[S
     driver = Flaky(START, bad="read-status")
     filler = SimpleNamespace(fill=lambda facts, intent, pins: GapFillResult(True))
     session = Session(planner, PlanTracker(driver, library=planner.lib), filler)
+
     return session, driver
 
 
@@ -842,6 +869,7 @@ def _mini_library() -> tuple[dict[str, Scenario], Library]:
         "a_helper": Scenario(name="a_helper", steps=(Step("prep-a", results_in=ready),)),
         "b_helper": Scenario(name="b_helper", steps=(Step("prep-b", results_in=ready),)),
     }
+
     return scenarios, Library(scenarios)
 
 
@@ -859,6 +887,7 @@ def test_rejected_steps_are_not_used_as_automatic_repair_steps() -> None:
         state = tracker.start(Plan(("do it",), (planned,), 0.0, rejections=rejections))
         tracker.run(state)
         assert state.status is PlanStatus.DONE
+
         return [s.id for s in driver.executed]
 
     assert run(())[0] == "prep-a"  # the cheapest repair, by default
@@ -918,6 +947,7 @@ def test_an_uncovered_request_is_rejected_with_guidance_not_a_dead_end(
     assert proposed["uncovered_intents"] == ["reticulate the splines"]
     guidance = str(proposed["guidance"])
     assert "not a dead end" in guidance and "ask the user" in guidance
+
     with pytest.raises(ToolFailure, match="not a dead end"):
         tools.approve_plan()
 
@@ -1070,6 +1100,7 @@ def test_mcp_rejection_and_correction_replace_the_selected_steps(
             assert feedback.note == note
             assert any("play-version" in step for step in feedback.rejected)
             assert any("open-shot" in step for step in feedback.accepted)
+
             return replacement
 
     driver = FakeDriver(START)
@@ -1095,9 +1126,11 @@ def test_mcp_rejection_and_correction_replace_the_selected_steps(
             assert not response.is_error
             assert hasattr(response, "structured_content")
             assert response.structured_content is not None
+
             return cast("dict[str, object]", response.structured_content)
 
         result = await revise(args)
+
         if not guided:
             assert result["revision_status"] == "needs_guidance"
             assert result["revision_applied"] is False
@@ -1113,6 +1146,7 @@ def test_mcp_rejection_and_correction_replace_the_selected_steps(
             assert session.proposal is first
             assert len(published) == 1
             result = await revise({**args, "revised_intents": replacement})
+
         assert result["revision_status"] == "revised"
         assert result["revision_applied"] is True
         assert result["intents"] == replacement

@@ -51,6 +51,7 @@ WIDGETS = {
 @pytest.fixture
 def project(tmp_path: Path) -> Path:
     _write(tmp_path, WIDGETS)
+
     return tmp_path
 
 
@@ -189,6 +190,7 @@ def _scenario_dir(root: Path, layout: str) -> Path:
             "scenarios/open.layout.yaml": layout,
         },
     )
+
     return scenarios
 
 

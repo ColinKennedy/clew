@@ -38,14 +38,19 @@ def check_prior(rows: list[Record]) -> int:
     old = read_rows(HERE.parent / "fast_path" / "accuracy-audit.jsonl")
     audit = {(r["group"], r["case"]): r for r in old}
     assert len(audit) == len(rows) == 262
+
     for row in rows:
         reference = audit[row["suite"], row["case"]]
+
         for field in ("request", "supported"):
             assert row[field] == reference[field], key(row)
+
         previous = row["methods"]["previous"]
         assert previous["grade"] == reference["complete"], key(row)
+
         for field in ("actual", "skipped", "selection", "issues", "reply"):
             assert previous.get(field) == reference.get(field), (key(row), field)
+
     return sum(
         any(
             row["methods"]["all"].get(k) != row["methods"]["previous"].get(k)
@@ -62,6 +67,7 @@ def compare_replay(rows: list[Record], second: list[Record]) -> None:
 
     assert len(rows) == len(second) == len(results(second))
     first, repeated = results(rows), results(second)
+
     for k, expected in first.items():
         if repeated.get(k) != expected:
             raise ValueError(f"Replay changed for {k}")
@@ -76,21 +82,28 @@ def check_wall(rows: list[Record], wall: list[Record], baseline: str) -> None:
     assert len(expected) == 159
     seen = set()
     orders: dict[tuple[str, str, str], tuple[str, ...]] = {}
+
     for row in wall:
         k = key(row)
         name = k, row["repeat"]
+
         if name in seen or k not in expected or row["repeat"] not in (0, 1):
             raise ValueError(f"Unexpected timing row {name}")
+
         seen.add(name)
         assert row["request"] == expected[k]["request"]
         order = tuple(row["methods"])
         assert set(order) == {baseline, "all"}
+
         if k in orders and order != orders[k][::-1]:
             raise ValueError(f"Timing order was not reversed for {k}")
+
         orders[k] = order
+
         for method, observed in row["methods"].items():
             if outcome(observed) != outcome(expected[k]["methods"][method]):
                 raise ValueError(f"Changed timing outcome {name} {method}")
+
     if len(seen) != 2 * len(expected):
         raise ValueError("Incomplete timing run")
 
@@ -115,6 +128,7 @@ def no_errors(result: dict[str, int | float]) -> bool:
 
 def ten_points(table: Measurement) -> bool:
     row = table["methods"]["all"]
+
     return no_errors(row) and 10 * (row["gained"] - row["lost"]) >= table["supported"] > 0
 
 
@@ -123,6 +137,7 @@ def rewrite_evidence(rows: list[Record]) -> Record:
     # Only group an exact shNNNN token. Never merge cases with different grades.
     def form(r: Record) -> tuple[object, ...]:
         parts = r["request"].casefold().split()
+
         return tuple(
             "<shot>" if len(p) == 6 and p.startswith("sh") and p[2:].isdecimal() else p
             for p in parts
@@ -130,13 +145,17 @@ def rewrite_evidence(rows: list[Record]) -> Record:
 
     done = set()
     collapsed = []
+
     for row in rows:
         if not row["supported"]:
             continue
+
         k = form(row), row["grades"]["previous"], row["grades"]["all"]
+
         if k not in done:
             done.add(k)
             collapsed.append(row)
+
     return dict(
         previous_successes=[r["case"] for r in rows if r["grades"]["previous"] in GOOD],
         full_successes=[r["case"] for r in rows if r["grades"]["all"] in GOOD],
@@ -152,19 +171,25 @@ def rewrite_evidence(rows: list[Record]) -> Record:
 def audit(row: Record, text: dict[str, Record]) -> Record:
     result = {k: v for k, v in row.items() if k != "methods"}
     by_grade: dict[str, list[str]] = {}
+
     for method, detail in row["methods"].items():
         by_grade.setdefault(detail["grade"], []).append(method)
+
     result["grades"] = by_grade
     run = row["methods"]["all"]
+
     for field in ("actual", "skipped", "selection", "added", "reply", "expected_reply", "issues"):
         if run.get(field) is not None and run[field] != []:
             result[field] = run[field]
+
     if row["group"] == "archive":
         source = text[row["case"]]
         assert source["request"] == row["request"] and source["supported"] == row["supported"]
         result["text_steps"] = source["paths"]["all"]
+
     if row["methods"]["previous"]["grade"] in ("wrong", "unsafe"):
         result["previous_failure"] = outcome(row["methods"]["previous"])
+
     return result
 
 
@@ -182,6 +207,7 @@ def write_times(path: Path, wall: list[Record], baseline: str) -> None:
             sep="\t",
             file=file,
         )
+
         for r in wall:
             a, b = r["methods"][baseline], r["methods"]["all"]
             print(
@@ -208,8 +234,10 @@ def run(directory: Path, transfer: bool, repeat: Path | None) -> None:
     assert len(set(map(key, rows))) == len(rows) == 433
     assert Counter(r["group"] for r in rows) == dict(prior=262, archive=125, pairs=40, stops=6)
     assert all(set(r["methods"]) == set(METHODS) for r in rows)
+
     if repeat:
         compare_replay(rows, read_rows(repeat))
+
     check_wall(rows, wall, "without_questions")
     check_wall(rows, overall, "previous")
     local = load("local-time.json")
@@ -236,6 +264,7 @@ def run(directory: Path, transfer: bool, repeat: Path | None) -> None:
         for ok in (True, False)
     }
     diagnostics = {}
+
     for group in ("combine", "suggestions"):
         comparison = ui_measure(
             [row for row in generated if row["group"] == group], "without_" + group
@@ -246,6 +275,7 @@ def run(directory: Path, transfer: bool, repeat: Path | None) -> None:
             if k in ("literal", group, "without_" + group, "all")
         }
         diagnostics[group] = comparison
+
     rewrites = read_rows(directory / "rewrites.jsonl")
     assert (
         len(rewrites) == 201 and measure(cast("list[MeasurementRow]", rewrites)) == text["rewrites"]
@@ -256,18 +286,23 @@ def run(directory: Path, transfer: bool, repeat: Path | None) -> None:
         and measure(cast("list[MeasurementRow]", corpus)) == text["paraphrase-holdout"]
     )
     archive_text = {r["case"]: r for r in corpus}
+
     for count in (1, 2, 3):
         ui[f"clauses-{count}"] = compact(
             ui_measure([r for r in archive if len(archive_text[r["case"]]["accepted"]) == count])
         )
+
     # Group by the first accepted scenario in the archived label, never by
     # the matcher's choice. Some steps have more than one valid walkthrough.
     by_task: dict[str, list[Record]] = {}
+
     for row in archive:
         actions = archive_text[row["case"]]["accepted"]
+
         if row["supported"] and len(actions) == 1:
             task = actions[0][0].split("/")[0]
             by_task.setdefault(task, []).append(row)
+
     ui["single_action_by_scenario"] = {
         task: dict(
             supported=len(group),
@@ -309,6 +344,7 @@ def run(directory: Path, transfer: bool, repeat: Path | None) -> None:
             local=local, wall_ms=times, overall_ms=before_after, pairs_per_comparison=len(wall)
         ),
     )
+
     if transfer:
         from .transfer import results
 
@@ -327,6 +363,7 @@ def run(directory: Path, transfer: bool, repeat: Path | None) -> None:
             k: dict(supported=v["supported"], **v["methods"]["all"])
             for k, v in extra["per_action"].items()
         }
+
     save(directory / "audit.jsonl", [audit(r, archive_text) for r in rows])
     save(directory / "generated-audit.jsonl", [audit(r, {}) for r in generated])
     write_times(directory / "wall.tsv", wall, "without_questions")

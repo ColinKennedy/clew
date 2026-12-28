@@ -144,6 +144,7 @@ RankSteps = Callable[[str], Collection[str]]
 
 def normal(text: str) -> str:
     words = text.strip().rstrip(".?!").split()
+
     return " ".join(word if slot(word) else word.casefold() for word in words)
 
 
@@ -155,11 +156,14 @@ def tokens(text: str) -> list[str]:
     """Keep quoted text, including its original spaces and conjunctions, in one token."""
     tokens: list[str] = []
     i = 0
+
     while i < len(text):
         c = text[i]
+
         if c in "\r\n":
             if tokens and tokens[-1] != ";":
                 tokens.append(";")
+
             i += 1
         elif c.isspace():
             i += 1
@@ -167,24 +171,33 @@ def tokens(text: str) -> list[str]:
             if c == "`":
                 if not (match := BACKTICKS.match(text, i)):
                     return []
+
                 end = match.end()
+
                 if text[end:end + 2].casefold() in ("'s", "\u2019s"):
                     end += 2
             else:
                 end = text.find(QUOTES[c], i + 1) + 1
+
                 if not end:
                     return []
+
             tokens.append(text[i:end])
             i = end
+
             if i < len(text) and not text[i].isspace() and text[i] not in ",.;?!":
                 return []
         else:
             start = i
+
             while i < len(text) and not text[i].isspace():
                 if text[i] in '"“”\u2018`':
                     return []
+
                 i += 1
+
             tokens.append(text[start:i])
+
     return tokens
 
 
@@ -195,25 +208,34 @@ def withdrawn(request: str) -> bool:
     followed by new words may be a correction. Leave both for matching.
     """
     text = request.strip().rstrip(".!").casefold()
+
     if text in {"cancel", "stop"}:
         return True
+
     if not text.endswith(("mind", "that", "stop", "cancel")):
         return False
+
     words = tokens(text)
     # Keep punctuation inside literal values. A final "then never mind"
     # can follow a quoted value, even after the normal clause limit.
     tail: list[str] = []
+
     for word in reversed(words):
         if word.endswith((",", ".", ";", "!", "?")) or word == "then":
             if tail in (["stop"], ["cancel"]) and (
                 word.endswith((".", ";", "!", "?")) or word == "actually,"
             ):
                 return True
+
             break
+
         tail.append(word)
+
         if len(tail) > 5:
             return False
+
     clause = " ".join(reversed(tail)).replace("\u2019", "'")
+
     return clause in {"actually stop", "actually cancel"} or clause.removeprefix("actually ") in {
         "never mind", "never mind that", "cancel that", "don't do that", "do not do that",
     }
@@ -230,18 +252,24 @@ def literals(words: list[str]) -> tuple[str, ...]:
 def trim(tokens: list[str], phrases: tuple[str, ...], *, start: bool) -> list[str]:
     for phrase in phrases:
         size = len(phrase.split())
+
         if len(tokens) <= size:
             continue
+
         edge = tokens[:size] if start else tokens[-size:]
+
         if " ".join(edge).casefold().rstrip(",") == phrase:
             if start:
                 return tokens[size:]
+
             if (
                 len(tokens) > size + 1 and tokens[-size - 1] == ","
                 and tokens[-size - 2].startswith("`")
             ):
                 return tokens[:-size - 1]
+
             return [*tokens[: -size - 1], tokens[-size - 1].rstrip(",")]
+
     return tokens
 
 
@@ -253,37 +281,55 @@ def instructions(step: Step) -> Iterator[str]:
     """Read only the explicit action or look target. Tips and titles are not commands."""
     if read_only(step):
         target = normal(step.look or "").removeprefix("the user looks at ")
+
         if target:
             for verb in READ:
                 yield f"{verb} {target}"
+
         return
+
     action = normal(step.action or "").removeprefix("the user ")
     verb, _, tail = action.partition(" ")
+
     if not tail:
         return
+
     # Convert only an evidenced verb, never stem arbitrary request words.
     heads = {p.casefold().split()[0] for p in step.phrases if p.strip()} or set(OPEN + READ)
+
     if verb.endswith("s") and verb[:-1] in (heads | {"click", "select", "pick", "choose"}):
         verb = verb[:-1]
+
     tail = " ".join(t[1:-1] if t.startswith('"') and t.endswith('"') else t for t in tail.split())
+
     if verb in heads:
         yield f"{verb} {tail}"
+
     if verb not in {"click", "pick", "select", "choose", "open"}:
         return
+
     if len(step.results_in) != 1:
         return
+
     result = next(iter(step.results_in))
+
     if result.name != "selected" or len(result.args) != 1:
         return
+
     kind, value = result.args[0]
+
     if value != f"<{kind}>" or value not in tail.split():
         return
+
     # A selection needs an explicit noun or the entire authored location.
     # Do not turn an unqualified name into an action.
     target = f"{kind} {value}"
+
     if tail != target and not tail.startswith((target + " in ", value + " in ")):
         return
+
     for head in ("click", "click on", "choose", "select", "pick", "go to", "grab"):
         yield f"{head} {tail}"
+
         if tail.startswith(target + " in "):
             yield f"{head} {target}"

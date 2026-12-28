@@ -54,13 +54,16 @@ steps:
 @pytest.fixture(scope="module")
 def index() -> PhraseIndex:
     scenario = parse_library({"shots": (FEATURE, LAYOUT)})["shots"]
+
     return PhraseIndex({("shots", s.id): s for s in scenario.steps}, frozenset({"body"}))
 
 
 def found(index: PhraseIndex, request: str) -> list[tuple[str, dict[str, str]]] | None:
     matches = index.match(request)
+
     if matches is None:
         return None
+
     return [(m.ref.removeprefix("shots/"), dict(m.values)) for m in matches]
 
 

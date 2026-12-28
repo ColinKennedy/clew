@@ -17,6 +17,7 @@ else:
         raise ModuleNotFoundError(
             "This experiment requires the capability study checkout of ClewKit."
         ) from exc
+
     FlexGateMatcher = gates_module.FlexGateMatcher
     FlexPick = gates_module.FlexPick
     _ID_LIKE = gates_module._ID_LIKE
@@ -57,12 +58,15 @@ class ConfFlex(FlexGateMatcher):
     def _pick(self, intent: str) -> FlexPick:
         p = self.params
         parsed = self._flex_parsed.get(intent)
+
         if parsed is None:
             parsed = self._flex_parsed[intent] = self.parser.parse(intent)
+
         words = tuple(str(w) for w in parsed["object_words"])
         verb = str(parsed["verb"])
         ids = [t for t in _TOKEN.findall(intent) if _ID_LIKE.fullmatch(t)]
         cands = self._candidates(intent)
+
         if ids:
             cands = [(s, st) for s, st in cands if self._id_relation(ids, s) != "clash"]
             have = {s.key for s, _ in cands}
@@ -71,17 +75,25 @@ class ConfFlex(FlexGateMatcher):
                 for s in self.steps
                 if s.key not in have and self._id_relation(ids, s) == "hit"
             ]
+
         why = "" if cands else "no accepted step"
         best: dict[int, tuple[tuple[float, float, bool, bool, float], tuple[str, str], float]] = {}
+
         for step, strength in cands:
             level, fit = self._verb_level(parsed, step)
+
             if level == 0:
                 why = f"verb {verb!r} vs {step.verb!r} ({step.key[0]}/{step.key[1]})"
+
                 continue
+
             obj = self._object_fit(words, step, bool(parsed["question"]))
+
             if obj < p.tau_obj:
                 why = f"object does not fit {step.key[0]}/{step.key[1]}: {obj:.2f}"
+
                 continue
+
             rank = (
                 round(min(fit, obj), 1),
                 round(self._cover(words, step), 1),
@@ -89,13 +101,18 @@ class ConfFlex(FlexGateMatcher):
                 self._id_relation(ids, step) == "hit",
                 strength,
             )
+
             if level not in best or rank > best[level][0]:
                 best[level] = (rank, step.key, min(fit, obj))
+
         if 2 in best:
             self.conf[intent] = float(best[2][2])
+
             return FlexPick(best[2][1])
+
         if 1 in best:
             return FlexPick(best[1][1], ask=True, why="verb not close, object fits")
+
         return FlexPick(None, why=why)
 
 
@@ -115,6 +132,7 @@ def make_router(scenarios: Path | None = None, index: Path | None = None) -> Con
     gates.__class__ = ConfFlex
     adapted = cast(ConfFlex, gates)
     adapted.conf = {}
+
     return adapted
 
 
@@ -122,12 +140,18 @@ def route(gates: ConfFlex, intents: list[str]) -> tuple[str, float]:
     """('pass', min confidence) when every intent is a flex PASS; else ('ask'|'refuse', 0)."""
     if not intents:
         return "none", 0.0
+
     confs = []
+
     for intent in intents:
         pick = gates.pick(intent)
+
         if pick.key is None:
             return "refuse", 0.0
+
         if pick.ask:
             return "ask", 0.0
+
         confs.append(gates.conf[intent])
+
     return "pass", min(confs)

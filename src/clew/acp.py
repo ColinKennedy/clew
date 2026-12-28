@@ -44,10 +44,13 @@ def _session_reader(
 
     def read(args: tuple[object, ...], kwargs: Mapping[str, object]) -> str:
         session = kwargs.get("session_id")
+
         if signature is not None and "session_id" in signature.parameters:
             session = signature.bind(*args, **kwargs).arguments.get("session_id")
+
         if not isinstance(session, str) or not session.strip():
             raise ValueError("Supply session_id explicitly for an opaque ACP method.")
+
         return session
 
     return read
@@ -64,13 +67,17 @@ def wrap_fork(
     async def fork(*args: _P.args, **kwargs: _P.kwargs) -> _F:
         with span("clew.acp.fork"):
             source = session_id(args, kwargs)
+
             with span("clew.acp.fork_request"):
                 response = await method(*args, **kwargs)
+
             child = response.session_id
+
             try:
                 await asyncio.to_thread(hooks.on_fork, source, child)
             except Exception as error:
                 raise ForkPending(source, child) from error
+
             return response
 
     return fork
@@ -90,13 +97,18 @@ def wrap_resume(
     async def resume(*args: _P.args, **kwargs: _P.kwargs) -> _R:
         with span("clew.acp.resume"):
             chat = session_id(args, kwargs)
+
             with span("clew.acp.resume_request"):
                 response = await method(*args, **kwargs)
+
             with span("clew.acp.visible"):
                 slots = tuple(visible(chat))
+
             cards = await asyncio.to_thread(hooks.on_resume, chat, slots)
+
             with span("clew.acp.display", clew_plans=len(cards)):
                 display(chat, cards)
+
             return response
 
     return resume
@@ -113,11 +125,15 @@ async def ask_plan_input(
     """
     with span("clew.acp.input"):
         support = capabilities.get("elicitation")
+
         if not isinstance(support, Mapping) or not isinstance(support.get("form"), Mapping):
             return await asyncio.to_thread(forms.tools.show_plan)
+
         if not session_id.strip():
             raise ValueError("Supply the authorized ACP session ID.")
+
         pending = await asyncio.to_thread(forms.begin, field, "acp")
+
         try:
             with span("clew.acp.elicit"):
                 reply = await send("elicitation/create", {
@@ -126,8 +142,11 @@ async def ask_plan_input(
                 })
         except BaseException:
             await asyncio.to_thread(forms.finish, field, "acp", pending.token, None)
+
             raise
+
         content = reply.get("content") if reply.get("action") == "accept" else None
+
         return await asyncio.to_thread(
             forms.finish, field, "acp", pending.token,
             content if isinstance(content, Mapping) else None,

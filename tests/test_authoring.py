@@ -63,16 +63,22 @@ def test_host_and_chatbot_reports_share_one_recorder(tmp_path: Path) -> None:
 def test_failures_say_what_to_do(tmp_path: Path) -> None:
     """Give authors a recovery action when a tool fails."""
     tools = AuthoringTools()
+
     with pytest.raises(ToolFailure, match="draft_scenario"):
         tools.preview_scenario("nope")
+
     with pytest.raises(ToolFailure, match=r"starting point|before"):
         tools.record_action("a/x", state=AFTER_1)
+
     _record_two(tools)
     draft_id = str(tools.draft_scenario()["draft_id"])
+
     with pytest.raises(ToolFailure, match="did not provide a place"):
         tools.save_scenario(draft_id)
+
     with pytest.raises(ToolFailure, match="can't change"):
         tools.edit_step(draft_id, "x", {"nonsense": 1})
+
     with pytest.raises(ToolFailure, match="unknown state keys"):
         tools.start_recording({"bogus": 1})
 
@@ -83,6 +89,7 @@ def test_a_problem_draft_is_not_saved(tmp_path: Path) -> None:
     _record_two(tools)
     draft_id = str(tools.draft_scenario()["draft_id"])
     tools.edit_step(draft_id, "shot-list-row-sh0040", {"id": "bad id"})
+
     with pytest.raises(ToolFailure, match="not saved"):
         tools.save_scenario(draft_id)
 
@@ -96,13 +103,17 @@ def test_definitions_cover_every_tool_and_dispatch(tmp_path: Path) -> None:
         "edit_step",
         "drop_step", "generalize", "rename_draft", "preview_scenario", "save_scenario",
     ]  # fmt: skip
+
     for definition in tools.definitions():
         assert definition.schema["type"] == "object"
         assert definition.description
+
         if definition.name in {"draft_scenario", "preview_scenario", "save_scenario"}:
             assert "# repeatable: false" in definition.description
+
     tools.call("start_recording", {"state": START})
     tools.call("record_action", {"target": "project_picker/item[ORBIT]", "state": AFTER_1})
+
     with pytest.raises(ToolFailure, match="no tool"):
         tools.call("nope")
 
@@ -111,6 +122,7 @@ def test_folder_sink_never_replaces(tmp_path: Path) -> None:
     """Protect existing scenario files from accidental replacement."""
     sink = folder_sink(tmp_path)
     sink("Same", "Feature: x\n", "version: 1\n")
+
     with pytest.raises(ToolFailure, match="already exists"):
         sink("Same", "Feature: x\n", "version: 1\n")
 
@@ -126,14 +138,17 @@ def test_mcp_server_serves_the_same_tools(tmp_path: Path) -> None:
     async def run() -> tuple[set[str], object]:
         assert "# repeatable: false" in str(server.instructions)
         descriptions = {tool.name: tool.description for tool in await server.list_tools()}
+
         for definition in tools.definitions():
             if definition.name in {"draft_scenario", "preview_scenario", "save_scenario"}:
                 assert descriptions[definition.name] == definition.description
+
         listed = set(descriptions)
         await server.call_tool("start_recording", {"state": START})
         result = await server.call_tool(
             "record_action", {"target": "project_picker/item[ORBIT]", "state": AFTER_1}
         )
+
         return listed, result
 
     listed, result = asyncio.run(run())
@@ -149,6 +164,7 @@ def test_describe_ui_asks_the_host(tmp_path: Path) -> None:
     seen = ObservedState(visible=frozenset({"chat", "shot_list"}))
     tools = AuthoringTools(observe=lambda: seen)
     assert tools.describe_ui()["visible"] == ["chat", "shot_list"]
+
     with pytest.raises(ToolFailure, match="did not provide a way"):
         AuthoringTools().describe_ui()
 
@@ -164,5 +180,6 @@ def test_a_catalog_rejects_widgets_the_app_does_not_have(tmp_path: Path) -> None
     preview = tools.preview_scenario(draft_id)["preview"]
     assert not preview["ok"]  # type: ignore[index]
     assert any("unknown widget 'shot_list'" in p for p in preview["problems"])  # type: ignore[index]
+
     with pytest.raises(ToolFailure, match="not saved"):
         tools.save_scenario(draft_id)

@@ -35,8 +35,10 @@ class SharedReplies:
         self, system: str, user: str, schema: Mapping[str, object], max_tokens: int
     ) -> str:
         key = system, user, json.dumps(schema, sort_keys=True), max_tokens
+
         if key not in self.replies:
             self.replies[key] = self.backend.complete(system, user, schema, max_tokens)
+
         return self.replies[key]
 
 
@@ -74,6 +76,7 @@ def main() -> None:
         for name, cls in variants.items()
     }
     inputs: list[tuple[str, str, dict[str, str], tuple[tuple[str, ...], ...] | None]]
+
     if args.screens:
         inputs = [
             (case["case"], case["request"], case, None)
@@ -82,23 +85,28 @@ def main() -> None:
         ]
     else:
         inputs = [(c.id, c.text, {"screen": "screen-35"}, c.accept) for c in cases()]
+
     totals: dict[str, Counter[str]] = {key: Counter() for key in planners}
+
     with args.output.open("x", encoding="utf-8") as stream:
         for key, text, screen, expected in inputs:
             cache.replies.clear()
             supported = screen["outcome"] != "refuse" if expected is None else all(expected)
             row: dict[str, object] = {"case": key, "supported": supported}
+
             for name, planner in planners.items():
                 start = sum(map(len, model.latency_ms.values()))
                 plan = planner.plan_request(text, initial(screen))
                 calls = sum(map(len, model.latency_ms.values())) - start
                 actions = [s.ref for s in plan.steps if s.step and s.role.value == "match"]
+
                 if expected is not None:
                     grade = text_grade(actions, expected)
                 elif not supported:
                     grade = "unsafe" if actions else "stopped"
                 else:
                     grade = "deferred" if plan.gaps else "proposed"
+
                 row[name] = dict(
                     grade=grade,
                     path=plan.path,
@@ -113,9 +121,12 @@ def main() -> None:
                 )
                 totals[name][grade] += 1
                 totals[name]["calls"] += calls
+
             print(json.dumps(row), file=stream, flush=True)
+
     for name, counts in totals.items():
         print(name, counts)
+
     print("Backend failures", model.stats)
 
 

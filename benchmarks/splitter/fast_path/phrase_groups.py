@@ -19,6 +19,7 @@ def expand(entries: dict[str, dict[str, int]], *, edits: bool = False) -> dict[s
     def add(step: str, *groups: tuple[str, ...]) -> None:
         for words in product(*groups):
             phrase = normalize(" ".join(words))
+
             if phrase not in entries:
                 added.setdefault(phrase, set()).add(step)
 
@@ -69,6 +70,7 @@ def expand(entries: dict[str, dict[str, int]], *, edits: bool = False) -> dict[s
         ):
             for verb, prep in (("mark", "as"), ("move", "to"), ("put", "into"), ("set", "to")):
                 add(name, (verb,), (TASK, "task " + TASK), (prep,), (state,))
+
         add(
             "submit-review",
             ("submit", "run", "kick off", "start", "send off"),
@@ -84,4 +86,5 @@ def expand(entries: dict[str, dict[str, int]], *, edits: bool = False) -> dict[s
     for phrase, names in added.items():
         if len(names) == 1:
             result[phrase] = {next(iter(names)): 2}
+
     return result

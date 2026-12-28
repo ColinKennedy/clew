@@ -44,32 +44,41 @@ NOUNS = {
 def suggestions(authored: list[tuple[str, str]]) -> list[tuple[str, str]]:
     proposed = set()
     existing = {p for _, p in authored}
+
     for step, phrase in authored:
         for starts, choices in ALTERNATIVES:
             for option in choices:
                 alternate = replace_beginning(phrase, option, starts)
+
                 if alternate and alternate not in existing:
                     proposed.add((step, alternate))
+
         for noun, forms in NOUNS.items():
             if phrase.endswith(" " + noun):
                 for form in forms:
                     alternate = phrase.removesuffix(noun) + form
+
                     if alternate not in existing:
                         proposed.add((step, alternate))
+
     return sorted((step, p) for p, step in unique(proposed).items())
 
 
 def approved(authored: list[tuple[str, str]]) -> list[tuple[str, str]]:
     pairs = list(examples((DIR / "reviewed.feature").read_text(encoding="utf-8")))
+
     if not set(pairs).issubset(suggestions(authored)):
         raise ValueError("An accepted phrase needs a matching source suggestion")
+
     return pairs
 
 
 if __name__ == "__main__":
     previous = ""
+
     for step, phrase in suggestions(source()):
         if step != previous:
             print(f"    # step: {step}")
             previous = step
+
         print(f"    # example: {phrase}")

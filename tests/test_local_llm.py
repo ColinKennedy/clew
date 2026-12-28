@@ -27,8 +27,10 @@ class ScriptedBackend:
     ) -> str:
         self.calls.append((system, user, schema))
         reply = self.replies.pop(0)
+
         if isinstance(reply, Exception):
             raise reply
+
         return reply
 
 
@@ -120,6 +122,7 @@ def server() -> Iterator[str]:
     httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     thread.start()
+
     yield f"http://127.0.0.1:{httpd.server_port}"
     httpd.shutdown()
     httpd.server_close()

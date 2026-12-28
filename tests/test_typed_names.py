@@ -53,6 +53,7 @@ def make_session(*, defaults: bool = True) -> Session:
         text_slots=("body",),
     )
     driver = SimpleNamespace(observe=lambda: STATE, execute=lambda step: None)
+
     return Session(
         planner, PlanTracker(driver, library=planner.lib, stepwise=True), SimpleNamespace(),
         use_example_defaults=defaults,
@@ -63,11 +64,13 @@ def songs(session: Session, request: str) -> list[str]:
     """The song each step of the proposal would open."""
     proposal = session.propose(request)
     found = []
+
     for planned in proposal.plan.steps:
         for fact in planned.step.results_in if planned.step else ():
             for kind, value in fact.args:
                 if kind == "song":
                     found.append(proposal.bindings.get("song", value) if "<" in value else value)
+
     return found
 
 
@@ -160,6 +163,7 @@ def test_quoted_or_short_id_keeps_its_spelling(name: str) -> None:
 def test_no_named_record_still_offers_a_marked_sample() -> None:
     """Label the fallback example when no record is named."""
     proposal = make_session().propose("open song")
+
     if "open/song" in proposal.plan.path:
         assert proposal.defaults >= {"song"}
 

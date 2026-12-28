@@ -30,12 +30,16 @@ def test_discovery_expands_each_row_and_matrix() -> None:
     assert selected[-1].condition == cells[-1]
     assert "model=B" in selected[-1].id and "prompt=second" in selected[-1].id
     assert selected[-1].repeat == 2
+
     with pytest.raises(ValueError):
         discover_agent_tests(FIXTURES, guidance=[])
+
     with pytest.raises(ValueError):
         discover_agent_tests(FIXTURES, repeats=0)
+
     with pytest.raises(ValueError):
         discover_agent_tests(FIXTURES, guidance=["action", "action"])
+
     with pytest.raises(ValueError):
         discover_agent_tests(FIXTURES, cells=cells, guidance=["action"])
 

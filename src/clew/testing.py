@@ -86,8 +86,10 @@ def discover_scenario_tests(
     )
     hidden = sum(len(scenario.examples) or 1 for scenario in raw.values()) - len(cases)
     annotate(clew_feature=visible_to or "", clew_kept_count=len(cases), clew_hidden_count=hidden)
+
     if hidden:
         _LOG.debug("Visibility omitted %d cases from %s discovery", hidden, visible_to)
+
     return cases
 
 

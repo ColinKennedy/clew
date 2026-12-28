@@ -51,6 +51,7 @@ class AuthoredWaitTest(TestCase):
             ),
             0,
         )
+
         for skip in (False, True):
             with self.subTest(skip=skip):
                 facts: set[Fact] = set()
@@ -66,6 +67,7 @@ class AuthoredWaitTest(TestCase):
                 self.assertEqual(state.waiting_for, {SAVED, THUMBNAIL})
                 self.assertEqual(executed, [])
                 state = TrackerState.from_dict(state.to_dict())
+
                 if skip:
                     events = tracker.jump(state, 1)
                     self.assertEqual(events[0].kind, EventKind.SKIPPED)
@@ -86,6 +88,7 @@ class AuthoredWaitTest(TestCase):
                     facts.add(SAVED)
                     self.assertEqual(tracker.tick(state)[0].kind, EventKind.RESUME_OFFERED)
                     tracker.answer(state, True)
+
                 tracker.run(state)
                 self.assertEqual(executed, ["register"])
                 self.assertEqual(state.status, PlanStatus.DONE)

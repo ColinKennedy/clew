@@ -154,6 +154,7 @@ class IndexFormatError(RuntimeError):
 def tokenize(text: str) -> list[str]:
     """Lowercase words, English stopwords removed, Snowball-stemmed. Used for docs and queries."""
     words = [w for w in _WORD.findall(text.lower()) if w not in _STOPWORDS and len(w) > 1]
+
     return list(_stemmer.stem_words(words)) if words else []
 
 
@@ -226,16 +227,20 @@ def _words(name: str) -> str:
 def _fact_words(fact: Fact) -> str:
     """``status(task=<task>, status=WIP)`` -> ``"status task status WIP"`` (slots dropped)."""
     parts = [_words(fact.name)]
+
     for key, value in fact.args:
         parts.append(_words(key))
+
         if value != "*" and not _SLOT.match(value):
             parts.append(value)
+
     return " ".join(parts)
 
 
 def _step_text(step: Step) -> str:
     parts = [_words(step.id), step.action, step.look, step.action_tip, step.explanation_tip]
     parts += [_fact_words(f) for f in sorted(step.results_in)]
+
     return ". ".join(p for p in parts if p)
 
 
@@ -246,6 +251,7 @@ def _summary(steps: Iterable[Step]) -> str:
 def build_docs(library: Mapping[str, Scenario]) -> list[Doc]:
     """The documents for a library, in a stable order (scenario, then its chunks, then steps)."""
     docs: list[Doc] = []
+
     for key in sorted(library):
         scenario = library[key]
         title = scenario.name + ". " + (_words(key.rsplit("/", 1)[-1]))
@@ -258,6 +264,7 @@ def build_docs(library: Mapping[str, Scenario]) -> list[Doc]:
                 f"{title}. {title}. {_summary(scenario.steps)}",
             )
         )
+
         for chunk in scenario.chunks:
             title = _words(chunk.name)
             steps = [scenario.step(step_id) for step_id in chunk.step_ids]
@@ -271,8 +278,10 @@ def build_docs(library: Mapping[str, Scenario]) -> list[Doc]:
                     chunk=chunk.name,
                 )
             )
+
         for step in scenario.steps:
             docs.append(Doc(f"step:{key}/{step.id}", "step", key, (step.id,), _step_text(step)))
+
     return docs
 
 
@@ -302,6 +311,7 @@ def scenario_fingerprint(scenario: Scenario) -> str:
         ],
     }
     blob = json.dumps(data, sort_keys=True, separators=(",", ":")).encode("utf-8")
+
     return hashlib.sha256(blob).hexdigest()
 
 
@@ -342,11 +352,13 @@ class Embedder:
     def _ensure(self) -> TextEmbedding | None:
         if self._model is not None or self._failed is not None:
             return self._model
+
         try:
             from fastembed import TextEmbedding
 
             if self.model_name == EXAMPLE_MODEL:
                 _register_example_model()
+
             self._model = TextEmbedding(
                 self.model_name,
                 cache_dir=self.cache_dir,
@@ -361,7 +373,9 @@ class Embedder:
                 RuntimeWarning,
                 stacklevel=3,
             )
+
             return None
+
         return self._model
 
     def embed_documents(self, texts: Sequence[str]) -> NDArray[np.float32]:
@@ -370,15 +384,19 @@ class Embedder:
 
     def _embed_documents(self, texts: Sequence[str]) -> NDArray[np.float32]:
         model = self._ensure()
+
         if model is None:
             raise RuntimeError(f"embedding model unavailable: {self._failed}")
+
         return _normalize(np.asarray(list(model.passage_embed(list(texts))), dtype=np.float32))
 
     def embed_queries(self, texts: Sequence[str]) -> NDArray[np.float32] | None:
         """Unit vectors for the queries, or None if the model is unavailable."""
         model = self._ensure()
+
         if model is None:
             return None
+
         return _normalize(np.asarray(list(model.query_embed(list(texts))), dtype=np.float32))
 
     def embed_similar(self, texts: Sequence[str]) -> NDArray[np.float32] | None:
@@ -387,10 +405,13 @@ class Embedder:
             "clew.index.embed_similar", clew_text_count=len(texts), clew_model=self.model_name
         ):
             model = self._ensure()
+
             if model is None:
                 return None
+
             prompt = _SIMILARITY_PROMPTS.get(self.model_name, "")
             vectors = list(model.embed([prompt + text for text in texts]))
+
             return _normalize(np.asarray(vectors, dtype=np.float32))
 
     def __getstate__(self) -> dict[str, object]:
@@ -404,6 +425,7 @@ def _register_example_model() -> None:
 
     if any(model["model"] == EXAMPLE_MODEL for model in TextEmbedding.list_supported_models()):
         return
+
     TextEmbedding.add_custom_model(
         model=EXAMPLE_MODEL, pooling=PoolingType.DISABLED, normalization=True,
         sources=ModelSource(hf="onnx-community/embeddinggemma-300m-ONNX"), dim=768,
@@ -428,30 +450,39 @@ class ExampleVectors:
         """One row per text, or None if the model is unavailable."""
         if not self._add(texts, self.saved):
             return None
+
         rows = [self.saved[text] for text in texts]
+
         return np.stack(rows) if rows else np.zeros((0, 0), dtype=np.float32)
 
     def requests(self, texts: Sequence[str]) -> NDArray[np.float32] | None:
         """Like ``lines``, for text a user typed. Only recent ones are kept."""
         if len(self._requests) > self._MAX_REQUESTS:
             self._requests.clear()
+
         if not self._add([text for text in texts if text not in self.saved], self._requests):
             return None
+
         return np.stack([self.saved.get(t, self._requests.get(t)) for t in texts])
 
     def _add(self, texts: Sequence[str], store: dict[str, NDArray[np.float32]]) -> bool:
         missing = [text for text in dict.fromkeys(texts) if text not in store]
+
         if missing:
             found = self.embedder.embed_similar(missing)
+
             if found is None:
                 return False
+
             store.update(zip(missing, found, strict=True))
+
         return True
 
 
 def _normalize(matrix: NDArray[np.float32]) -> NDArray[np.float32]:
     norms = np.linalg.norm(matrix, axis=1, keepdims=True)
     norms[norms == 0] = 1.0
+
     return np.asarray(matrix / norms, dtype=np.float32)
 
 
@@ -480,6 +511,7 @@ class SearchIndex:
     @property
     def model_name(self) -> str | None:
         model = self.manifest.get("model")
+
         return model["name"] if model else None
 
     # ------------------------------------------------------------------ build
@@ -498,10 +530,13 @@ class SearchIndex:
         """
         with span("clew.index.build", clew_scenario_count=len(library)):
             searchable = visible_to(library, Feature.SEARCH)
+
             if library and not searchable:
                 raise ValueError("cannot index a library with no scenarios visible to search")
+
             index = cls._build(searchable, embedder)
             index.examples = examples
+
             return index
 
     @classmethod
@@ -510,13 +545,17 @@ class SearchIndex:
     ) -> SearchIndex:
         docs = build_docs(library)
         annotate(clew_doc_count=len(docs))
+
         if not docs:
             raise ValueError("cannot index an empty scenario library")
+
         bm25: _BM25 = bm25s.BM25()
         bm25.index([tokenize(doc.text) or ["_"] for doc in docs], show_progress=False)
         embeddings = None
+
         if embedder is not None and embedder.available:
             embeddings = embedder.embed_documents([doc.text for doc in docs])
+
         from clew import __version__
 
         manifest: _Manifest = {
@@ -533,6 +572,7 @@ class SearchIndex:
             "doc_count": len(docs),
             "scenarios": {key: scenario_fingerprint(library[key]) for key in sorted(library)},
         }
+
         return cls(docs, bm25, embeddings, manifest, embedder)
 
     @classmethod
@@ -544,8 +584,10 @@ class SearchIndex:
         """
         if not indexes:
             raise ValueError("nothing to combine")
+
         if len(indexes) == 1:
             return indexes[0]
+
         docs = [doc for index in indexes for doc in index.docs]
         bm25: _BM25 = bm25s.BM25()
         bm25.index([tokenize(doc.text) or ["_"] for doc in docs], show_progress=False)
@@ -553,19 +595,23 @@ class SearchIndex:
         embeddings = None
         embedder = None
         same_model = None not in models and len(models) == 1
+
         if same_model and all(i.embeddings is not None for i in indexes):
             embeddings = np.vstack([i.embeddings for i in indexes if i.embeddings is not None])
             embedder = next((i.embedder for i in indexes if i.embedder is not None), None)
+
         manifest = indexes[0].manifest.copy()
         manifest["doc_count"] = len(docs)
         manifest["scenarios"] = {k: v for i in indexes for k, v in i.manifest["scenarios"].items()}
         manifest["model"] = indexes[0].manifest["model"] if embeddings is not None else None
         combined = cls(docs, bm25, embeddings, manifest, embedder)
         examples = [i.examples for i in indexes if i.examples is not None]
+
         if len({e.embedder.model_name for e in examples}) == 1:
             combined.examples = ExampleVectors(
                 examples[0].embedder, {t: v for e in examples for t, v in e.saved.items()}
             )
+
         return combined
 
     @staticmethod
@@ -578,19 +624,24 @@ class SearchIndex:
         """Write the artifact directory (replacing an existing one)."""
         path = Path(path)
         annotate(clew_path=path.as_posix(), clew_doc_count=len(self.docs))
+
         if path.exists():
             if not (path / "manifest.json").exists() and any(path.iterdir()):
                 raise IndexFormatError(
                     f"{path} exists and is not a clew index; refusing to replace"
                 )
+
             shutil.rmtree(path)
+
         path.mkdir(parents=True)
         self.bm25.save(str(path / "bm25"))
         (path / "docs.json").write_text(
             json.dumps([doc.to_json() for doc in self.docs], indent=1), encoding="utf-8"
         )
+
         if self.embeddings is not None:
             np.save(path / "embeddings.npy", self.embeddings)
+
         if self.examples is not None and (saved := self.examples.saved):
             vectors = np.stack(list(saved.values()))
             np.save(path / "examples.npy", vectors)
@@ -600,7 +651,9 @@ class SearchIndex:
             self.manifest["examples"] = {
                 "name": self.examples.embedder.model_name, "dim": int(vectors.shape[1]),
             }
+
         (path / "manifest.json").write_text(json.dumps(self.manifest, indent=2), encoding="utf-8")
+
         return path
 
     # ------------------------------------------------------------------ load
@@ -621,21 +674,26 @@ class SearchIndex:
         """
         path = Path(path)
         annotate(clew_path=path.as_posix(), clew_use_meaning=use_meaning)
+
         try:
             manifest = cast(
                 _Manifest, json.loads((path / "manifest.json").read_text(encoding="utf-8"))
             )
         except (OSError, json.JSONDecodeError) as exc:
             raise IndexFormatError(f"{path}: not a clew index ({exc})") from exc
+
         if manifest.get("format") != FORMAT_NAME:
             raise IndexFormatError(f"{path}: not a clew index (format {manifest.get('format')!r})")
+
         if manifest.get("format_version") != FORMAT_VERSION:
             raise IndexFormatError(
                 f"{path}: index format version {manifest.get('format_version')} is not "
                 f"supported (expected {FORMAT_VERSION}); rebuild it with 'clew index'"
             )
+
         if manifest.get("tokenizer") != _TOKENIZER:
             raise IndexFormatError(f"{path}: index tokenizer {manifest.get('tokenizer')!r} differs")
+
         docs = [
             Doc.from_json(d) for d in json.loads((path / "docs.json").read_text(encoding="utf-8"))
         ]
@@ -643,16 +701,20 @@ class SearchIndex:
         embeddings = None
         embedder = None
         model = manifest.get("model")
+
         if use_meaning and model and (path / "embeddings.npy").exists():
             embeddings = np.load(path / "embeddings.npy")
             embedder = Embedder(model["name"], cache_dir=model_cache_dir, model_path=model_path)
+
         index = cls(docs, bm25, embeddings, manifest, embedder)
+
         if examples := manifest.get("examples"):
             texts = json.loads((path / "examples.json").read_text(encoding="utf-8"))
             index.examples = ExampleVectors(
                 Embedder(examples["name"], cache_dir=model_cache_dir),
                 dict(zip(texts, np.load(path / "examples.npy"), strict=True)),
             )
+
         return index
 
     def verify(self, library: Mapping[str, Scenario]) -> list[str]:
@@ -660,6 +722,7 @@ class SearchIndex:
         searchable = visible_to(library, Feature.SEARCH)
         problems = []
         indexed: Mapping[str, str] = self.manifest.get("scenarios", {})
+
         for key in sorted(set(indexed) | set(searchable)):
             if key in library and key not in searchable:
                 problems.append(f"scenario {key!r} is indexed but hidden from search")
@@ -669,6 +732,7 @@ class SearchIndex:
                 problems.append(f"scenario {key!r} is not indexed")
             elif indexed[key] != scenario_fingerprint(library[key]):
                 problems.append(f"scenario {key!r} changed since the index was built")
+
         return problems
 
     # ------------------------------------------------------------------ queries
@@ -676,8 +740,10 @@ class SearchIndex:
     def keyword_scores(self, query: str) -> NDArray[np.float32]:
         """Raw BM25 score of every doc for one query (0 where nothing matches)."""
         tokens = [t for t in tokenize(query) if t in self.bm25.vocab_dict]
+
         if not tokens:
             return np.zeros(len(self.docs), dtype=np.float32)
+
         return np.asarray(self.bm25.get_scores(tokens), dtype=np.float32)
 
     def keyword_coverage(self, query: str, scores: NDArray[np.float32]) -> NDArray[np.float32]:
@@ -689,20 +755,26 @@ class SearchIndex:
         tokens = set(tokenize(query))
         words = [t for t in tokens if not any(c.isdigit() for c in t)]
         out = np.zeros(len(self.docs), dtype=np.float32)
+
         if not tokens:
             return out
+
         denominator = max(len(words), 1)
+
         for d in np.flatnonzero(scores > 0):
             out[d] = min(1.0, len(tokens & self._doc_tokens[d]) / denominator)
+
         return out
 
     def embed_queries(self, queries: Sequence[str]) -> NDArray[np.float32] | None:
         """Query unit vectors, or None when the meaning factor is unavailable."""
         if self.embeddings is None or self.embedder is None:
             return None
+
         return self.embedder.embed_queries(queries)
 
     def meaning_scores(self, query_vectors: NDArray[np.float32]) -> NDArray[np.float32]:
         """Cosine similarity, ``[queries x docs]``."""
         assert self.embeddings is not None
+
         return np.asarray(query_vectors @ self.embeddings.T, dtype=np.float32)

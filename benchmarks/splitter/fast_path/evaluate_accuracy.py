@@ -73,6 +73,7 @@ def summary(rows: Sequence[AuditRow]) -> Summary:
         [r["control"] in CORRECT for r in supported],
         [r["complete"] in CORRECT for r in supported],
     )
+
     return dict(total=len(rows), supported=len(supported), methods=counts, **changes)
 
 
@@ -100,28 +101,39 @@ def audit(row: StudyRow) -> AuditRow:
             for name, decision in row["decisions"].items()
         },
     )
+
     for method in METHODS:
         cast("dict[str, object]", result)[method] = grade(grade_row, method)
+
     d = row["decisions"]["complete"]
+
     if not d["plans"]:
         result["stage"] = d["stage"]
+
         return result
+
     run = d["runs"][0]
     obs = run["observed"]
     result["actual"] = run["actual"]
     result["skipped"] = run["skipped"]
     result["issues"] = run["issues"]
+
     if obs.get("added"):
         result["added"] = obs["added"]
+
     if d["answer"]:
         result["answer"] = d["answer"]
         result["reply"] = run.get("reply")
         result["shown"] = obs.get("shown")
+
     if obs.get("task_status"):
         result["task_status"] = obs["task_status"]
+
     if obs.get("jobs"):
         result["jobs"] = obs["jobs"]
+
     result["selection"] = obs["selection"]
+
     return result
 
 
@@ -130,6 +142,7 @@ def predict(
 ) -> list[str]:
     """Interpret the complete request, without providing the reference split or screen."""
     clauses, _ = interpret(text, entries, METHODS[method])
+
     return [refs[max(options, key=lambda goal: goal.strength).name] for options in clauses]
 
 
@@ -143,8 +156,10 @@ def text_cases(jobs: Sequence[tuple[str, Case]], name: str) -> Iterator[AuditRow
         return " ".join(text.casefold().split()).rstrip(".?!")
 
     known = {norm(case.request) for _, case in jobs}
+
     for dev in ("dev", "near-miss", "paraphrase"):
         known.update(norm(c.text) for c in load_set(dev))
+
     for case in load_set(name):
         predictions = {m: predict(case.text, entries, refs, m) for m in METHODS}
         record: AuditRow = dict(
@@ -155,8 +170,10 @@ def text_cases(jobs: Sequence[tuple[str, Case]], name: str) -> Iterator[AuditRow
             novel=norm(case.text) not in known,
             actual=predictions["complete"],
         )
+
         for method, steps in predictions.items():
             cast("dict[str, object]", record)[method] = text_grade(steps, case.accept)
+
         yield record
 
 
@@ -173,8 +190,10 @@ def replay(output: Path, jobs: list[tuple[str, Case]], workers: int) -> Iterator
     ):
         for i, row in enumerate(pool.map(partial(attempt, compare=True), jobs), 1):
             print(json.dumps(row), file=stream, flush=True)
+
             if not i % 25:
                 print(f"Replayed {i}/{len(jobs)}", flush=True)
+
             yield audit(row)
 
 
@@ -210,23 +229,28 @@ def main() -> None:
         and done(results["new"]) == 16
         and results["new"]["methods"]["complete"]["stopped"] == 16,
     )
+
     if args.holdout:
         archive = list(text_cases(jobs, "paraphrase-holdout"))
         save(output / "accuracy-text.jsonl", archive)
         results["archive"] = s = summary(archive)
         results["archive_novel"] = summary([row for row in archive if row["novel"]])
+
         for name, multi in (("archive_single", False), ("archive_multiple", True)):
             results[name] = summary([r for r in archive if (len(r["expected"]) > 1) == multi])
+
         checks["archive"] = (
             s["supported"] > 0
             and 10 * (done(s) - done(s, "control")) >= s["supported"]
             and errors(s) <= errors(s, "control")
         )
+
         # Supplementary stress tests. Do not pool variants with the primary score.
         for name in ("holdout", "near-miss-holdout", "typo-holdout"):
             stress = list(text_cases(jobs, name))
             save(output / f"accuracy-{name}.jsonl", stress)
             results[name] = summary(stress)
+
     for name, s in results.items():
         print(
             name,
@@ -241,10 +265,12 @@ def main() -> None:
             "lost",
             s["lost"],
         )
+
     print(checks)
     output_results: dict[str, object] = dict(results)
     output_results["checks"] = checks
     (output / "accuracy-summary.json").write_text(json.dumps(output_results, indent=2) + "\n")
+
     if not all(checks.values()):
         raise SystemExit("Accuracy checks failed. See the audit before drawing conclusions.")
 

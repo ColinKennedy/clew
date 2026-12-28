@@ -33,10 +33,12 @@ def test_evaluation_repeats_information_levels_and_judges_only_gaps(tmp_path: Pa
 
     def agent(case: Case, guidance: Sequence[object]) -> AgentRun:
         received.append(tuple(guidance))
+
         return AgentRun(case.expected, ("Rendered an extra summary",))
 
     def judge(_case: Case, text: str) -> float:
         judged.append(text)
+
         return 1
 
     results = evaluate(cases, planner, repeats=2, levels=(1, 5), agent=agent, gap_judge=judge)

@@ -27,15 +27,19 @@ def _parts(values: Iterable[str]) -> tuple[tuple[int, int | str], ...]:
 def _sort_key(tag: str | None) -> tuple[object, ...]:
     if tag is None:
         return (3,)
+
     if _DATE.fullmatch(tag):
         try:
             return (0, date.fromisoformat(tag))
         except ValueError:
             pass
+
     version = _VERSION.fullmatch(tag)
+
     if version is not None:
         major, minor, patch, prerelease = version.groups()
         identifiers = prerelease.split(".") if prerelease is not None else []
+
         if not any(
             part.isdecimal() and len(part) > 1 and part.startswith("0") for part in identifiers
         ):
@@ -43,6 +47,7 @@ def _sort_key(tag: str | None) -> tuple[object, ...]:
                 1, int(major), int(minor), int(patch), prerelease is None,
                 _parts(identifiers), tag,
             )
+
     return (2, _parts(_NUMBER.split(tag.casefold())), tag)
 
 

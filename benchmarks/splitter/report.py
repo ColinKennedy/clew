@@ -32,8 +32,10 @@ def main(argv: list[str] | None=None) -> int:
     cases = harness.load_cases(set_name)
     levels = harness.level_order(cases)
     splitters = harness.discover()
+
     if args.splitter:
         splitters = {k: v for k, v in splitters.items() if k == args.splitter}
+
         if not splitters:
             ap.error(f"no splitter named {args.splitter!r}")
 
@@ -43,11 +45,15 @@ def main(argv: list[str] | None=None) -> int:
     )
     all_results = {}
     skipped = {}
+
     for name, fn in sorted(splitters.items()):
         results = harness.run(fn, cases)
+
         if harness.no_answers(results):
             skipped[name] = harness.no_answers(results)
+
             continue
+
         all_results[name] = results
         s = harness.score(results)
         tiers = "".join(f"{_p(s[t]['exact']):>6}" if t in s else f"{'-':>6}" for t in range(5))
@@ -56,14 +62,17 @@ def main(argv: list[str] | None=None) -> int:
             f"{name:<14}{tiers}{_p(tot['exact']):>7}{_p(tot['words']):>7}{_p(tot['ids']):>6}"
             f"{_p(tot['deterministic']):>6}{tot['p50_ms']:>8.3f}"
         )
+
     for name, n in skipped.items():
         print(f"{name:<14} skipped: no recorded answer for {n} of {len(cases)} cases in this set")
+
     if levels:
         print(
             "\nexact by level (percent), n per level: "
             + ", ".join(f"{lv}={sum(1 for c in cases if harness_level(c) == lv)}" for lv in levels)
         )
         print(f"{'splitter':<14}" + "".join(f"{lv[:14]:>16}" for lv in levels))
+
         for name, results in all_results.items():
             groups = harness.by_level(results)
             print(
@@ -73,14 +82,17 @@ def main(argv: list[str] | None=None) -> int:
                     for lv in levels
                 )
             )
+
     if args.failures:
         for name, results in all_results.items():
             print(f"\n== {name}: first {args.failures} failures ==")
+
             for f in harness.failures(results, args.failures):
                 print(
                     f"[{f['id']}] input:    {f['input']!r}\n        expected: "
                     f"{f['expected']!r}\n        got:      {f['got']!r}"
                 )
+
     return 0
 
 

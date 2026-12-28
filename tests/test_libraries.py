@@ -25,6 +25,7 @@ def _user_folder(tmp_path: Path, name: str = "mine") -> Path:
         "Archive the old notes", library["add_note"].steps, start=library["add_note"].start
     )
     write_scenario(renamed, folder, name="archive_notes")
+
     return folder
 
 
@@ -90,8 +91,10 @@ def test_bad_paths_are_reported(tmp_path: Path) -> None:
     """Identify invalid library paths at load time."""
     with pytest.raises(ValueError, match="neither"):
         load_libraries(tmp_path / "missing")
+
     index_dir = SearchIndex.build(load_library(FIXTURES)).save(tmp_path / "db")
     mine = _user_folder(tmp_path)
+
     with pytest.raises(IndexFormatError, match="no scenario folder"):
         load_libraries(mine, index_dir)
 

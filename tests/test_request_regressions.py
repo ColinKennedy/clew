@@ -91,28 +91,39 @@ def answer_field(step: str, phrase: str) -> str | None:
         ):
             if word in phrase:
                 return field
+
         return "range"
+
     if step == "read-status":
         if "approved" in phrase:
             return "approved"
+
         return "review" if "pending review" in phrase else "status"
+
     if step == "check-review":
         if "pass" in phrase:
             return "passed"
+
         return "done" if "done" in phrase or "finish" in phrase else "job"
+
     if step == "inspect-shot-list":
         return "shots"
+
     return None
 
 
 def valid_note(match: PhraseMatch) -> bool:
     """Quoted text is literal. A bare topic must not contain another instruction."""
     body = match.values.get("body", "")
+
     if not body or body != body.strip() or any(c in body for c in "[]<>\r\n"):
         return False
+
     if any(a + body + b in match.text for a, b in ('""', "''", "\u201c\u201d", "\u2018\u2019")):
         return True
+
     words = body.casefold().split()
+
     return (
         "about <body>" in match.phrase
         and len(words) <= 6
@@ -132,62 +143,82 @@ def resolve(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None
     targets: dict[str, str] = {}
     guard: dict[str, str | None] = {}
     before: list[str] = []
+
     if step == "pick-project":
         if values.get("project") not in VERSIONS:
             return None
     elif step == "pick-shot":
         code = values.get("shot")
+
         if project is None or code not in VERSIONS.get(project, {}):
             return None
+
         values["project"] = project
         targets["shot"] = f"{project}_{code}"
     elif step in ("pick-task", "start-task"):
         task = values.get("task") or selected.get("task")
         known = {dict(f.args).get("task") for f in state.facts if f.name == "status"}
+
         if not shot or not task or (task not in known and task != f"{shot}_anim"):
             return None
+
         guard["shot"] = shot
         values["task"] = task
+
         if step == "start-task" and task != selected.get("task"):
             before.append("update_task/pick-task")
     elif step in ("choose-animation-task", "send-task-for-review"):
         if shot != "ORBIT_sh0040":
             return None
+
         guard["shot"] = shot
+
         if "orbit_sh0040_anim" in phrase and selected.get("task") != "ORBIT_sh0040_anim":
             before.append("submit_task/choose-animation-task")
     elif step in ("submit-review", "simulate-review-failure"):
         if not shot or selected.get("version"):
             return None
+
         guard["version"] = None
     elif step in ("check-review", "inspect-failed-review"):
         if "job" not in selected:
             return None
+
         guard["job"] = selected["job"]
     else:
         if "sh0040" in phrase:
             if project != "ORBIT":
                 return None
+
             targets["shot"] = "ORBIT_sh0040"
+
             if step != "open-orbit-shot" and shot != targets["shot"]:
                 before.append("inspect_shot/open-orbit-shot")
+
             shot = targets["shot"]
+
         if step == "read-shot-frames" and shot != "ORBIT_sh0040":
             return None
+
         if step == "write-note" and not valid_note(match):
             return None
+
         if any(word in phrase for word in ("latest", "newest", "most recent")):
             code = shot.removeprefix(f"{project}_") if shot else None
             latest = VERSIONS.get(project, {}).get(code)
+
             if not latest:
                 return None
+
             targets["version"] = latest
+
             if step != "open-latest" and latest != selected.get("version"):
                 before.append(
                     "read_notes/select-latest-version"
                     if step == "read-version-notes"
                     else "review_version/open-latest"
                 )
+
     return PhraseResolution(values, tuple(before), answer_field(step, phrase), targets, guard)
 
 
@@ -225,6 +256,7 @@ def test_frozen_coverage() -> None:
 def check_answer(planner: Planner, case: dict[str, str]) -> None:
     expected = OUTCOMES[case["outcome"]]
     state = initial(case)
+
     if "choice" in expected:
         # A future engine must ask for a real record. It cannot guess an Examples value.
         driver = FakeDriver(state)
@@ -236,8 +268,10 @@ def check_answer(planner: Planner, case: dict[str, str]) -> None:
         )
         proposal = session.propose(case["request"])
         values = {expected["choice"]: "sh0010"}
+
         if "project" not in state.selection:
             values["project"] = "ORBIT"
+
         assert proposal.unbound.keys() == values.keys()
         assert not proposal.defaults and not driver.executed
         assert expected["choice"] not in proposal.bindings
@@ -246,6 +280,7 @@ def check_answer(planner: Planner, case: dict[str, str]) -> None:
         plan = bound.plan
     else:
         plan = planner.plan_request(case["request"], state)
+
     assert not plan.gaps, case["request"]
     assert plan.bindings == expected.get("bindings", {})
     check_steps(plan.steps, expected)
@@ -272,6 +307,7 @@ def test_local_improvement_inventory() -> None:
 def test_automatic_results_without_a_sibling_or_model(local: Planners, case: MeasuredCase) -> None:
     """Run local matches without a sibling checkout or model."""
     expected = EXPECTED[case["outcome"]]
+
     for planner in (local.success, local.refusal):
         plan = planner.plan_request(case["request"], initial(case))
         assert plan.requires_review is case["review"]
@@ -285,6 +321,7 @@ def test_preserve_changed_instructions_in_short_requests(
 ) -> None:
     """Preserve meaningful instruction changes even in very short requests."""
     text = case["request"].rstrip(".!?")
+
     for changed in (
         *modifiers(text),
         f"{text} actually stop",

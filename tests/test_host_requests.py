@@ -60,6 +60,7 @@ def app() -> Iterator[tuple[object, Planners]]:
         # mutable tables, its own selections, and an empty job queue.
         dataset = generate()
         resolver = ResolvePhrase(DataService(dataset))
+
         # Keep the same authored vocabulary even when the app adds new examples.
         yield dataset, planners(FIXTURES / "scenarios", resolver)
 
@@ -75,18 +76,25 @@ def prepare(dataset: object, state: ObservedState) -> UI:
 
     clock = FakeClock()
     ui = WorkflowController(MemoryShell(ELEMENTS, PinSet()), DataService(dataset), clock)
+
     for widget in state.visible:
         ui.shell.show_panel(widget)
+
     ui.selection.update(state.selection)
+
     for fact in state.facts:
         if fact.name != "status":
             continue
+
         args = dict(fact.args)
+
         if "task" in args:
             ui.data.set_task_status(args["task"], TaskStatus(args["status"]))
+
         if "job" in args:
             ui.submit_job(args["status"] == "passed")
             clock.run_all()
+
     return cast("UI", ui)
 
 
@@ -108,6 +116,7 @@ def check_effects(
     ]
     assert added == expected.get("added", [])
     wanted_tasks = before.tasks.copy()
+
     for step, status in (
         ("start-task", TaskStatus.IN_PROGRESS),
         ("send-task-for-review", TaskStatus.PENDING_REVIEW),
@@ -115,12 +124,15 @@ def check_effects(
         if step in actions:
             task = record(expected["selection"])["task"]
             wanted_tasks[task] = replace(wanted_tasks[task], status=status)
+
     assert after.tasks == wanted_tasks
     assert ui.playing == ("play-preview" in actions)
     wanted_jobs = [(job.target_id, job.will_pass) for job in jobs]
+
     for action in ("submit-review", "simulate-review-failure"):
         if action in actions:
             wanted_jobs.append((record(expected["selection"])["shot"], action == "submit-review"))
+
     assert [(job.target_id, job.will_pass) for job in ui.jobs.jobs()] == wanted_jobs
 
 
@@ -128,6 +140,7 @@ def check_screen(ui: UI, observed: ObservedState, state: ObservedState, *, repla
     assert observed.selection == state.selection
     assert observed.visible == state.visible
     assert state.facts <= observed.facts
+
     if not replay or observed.facts == state.facts:
         return
 
@@ -181,8 +194,10 @@ def test_request_executes(app: tuple[object, Planners], case: dict[str, str]) ->
     assert executed == expected.get("executed", planned)
     assert ui.selection == expected["selection"]
     field = session.state.steps[-1].planned.answer
+
     if field:
         assert read_answer(ui, field) == expected["reply"]
+
     check_effects(ui, before, jobs, expected, executed)
 
 
@@ -199,6 +214,7 @@ def test_modifiers_stop_before_execution(
 ) -> None:
     """Prevent unsupported qualifiers from being dropped during execution."""
     _, engines = app
+
     for unsafe in modifiers(case["request"]):
         check_refusal(engines.refusal, unsafe, initial(case))
 
@@ -229,6 +245,7 @@ def test_live_scenarios_open_latest_for_the_chosen_shot(
             assert request.slots == {"shot"}
             assert request.observed.selection["project"] == "ORBIT"
             self.calls.append("shot")
+
             return SlotFillResult({"shot": "ORBIT_sh0010"})
 
     dataset, _ = app
@@ -257,8 +274,10 @@ def test_first_request_for_a_named_shots_latest_version_uses_the_right_record(
     dataset, _ = app
     data = DataService(dataset)
     planner = planners(HOST_ROOT / "scenarios", ResolvePhrase(data)).success
+
     for project in data.projects():
         shots = data.shots(project_id=project.id)
+
         for i, shot in enumerate(shots):
             state = ObservedState(
                 visible=frozenset({"project_picker", "shot_list"}),
@@ -268,10 +287,12 @@ def test_first_request_for_a_named_shots_latest_version_uses_the_right_record(
             driver = UiDriver(partial(call_workflow, ui))
             tracker = PlanTracker(driver, library=planner.lib)
             tools = PlanTools(Session(planner, tracker, UnexpectedAI()), response_version=1)
+
             for invalid in ("Bob's latest shot version", "sh9999's latest version"):
                 reply = tools.propose_plan("Open " + invalid)
                 assert not reply["covered"] and records(reply["gaps"])[0]["needs_agent"]
                 assert "owner" in str(reply["guidance"]) and ui.selection == state.selection
+
             text = f"Open {shot.code}'s latest version"
             proposal = tools.propose_plan(text)
             assert proposal["covered"] and not proposal["gaps"] and ui.selection == state.selection
@@ -304,6 +325,7 @@ def run_numbered_shots(
         def execute(self, step: Step) -> None:
             self.delegate.execute(step)
             history.append((step.id, ui.selection.get("shot"), ui.selection.get("version")))
+
             if step.id == "read-version-notes":
                 assert "notes" in self.observe().visible
                 expected = ui.data.notes(ui.selection["version"])
@@ -322,21 +344,27 @@ def run_numbered_shots(
         f"Open {first} from {project}, show the latest version then open {second}{field} "
         f"and then {third[2:]} and {fourth[2:]}"
     )
+
     for code in (third, fourth):
         assert not tools.propose_plan(text.replace(code[2:], "9999"))["covered"]
+
     proposal = tools.propose_plan(text)
     assert proposal["request"] == text and not proposal["gaps"] and not history, text
     tools.approve_plan()
     expected: list[tuple[str, str | None, str | None]] = [("pick-project", None, None)]
+
     for code in codes:
         shot = f"{project}_{code}"
         expected.append(("pick-shot", shot, None))
+
         if code == first or with_notes:
             version = ui.data.latest_shot_version(shot)
             assert version
             expected.append(("open-latest", shot, version.id))
+
             if code != first:
                 expected.append(("read-version-notes", shot, version.id))
+
     assert history == expected, text
 
 
@@ -358,10 +386,12 @@ def test_raw_numbered_shots_reach_the_app_without_chat_rewriting(
         ("sh0060", "sh0150", "sh0130", "sh0010"),
         with_notes,
     )
+
     # Rotate through every shot, including sh0040 whose literal example is
     # specific to ORBIT even though each project has a shot with that code.
     for project in data.projects():
         shots = data.shots(project_id=project.id)
+
         for start in range(len(shots)):
             codes = [shots[(start + i) % len(shots)].code for i in (0, 3, 6, 9)]
             run_numbered_shots(dataset, planner, project.id, codes, with_notes)

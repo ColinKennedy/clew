@@ -77,11 +77,14 @@ class StepOutcome:
 
     def __str__(self) -> str:
         text = f"{self.status.value:<19} {self.step.id}"
+
         if self.missing:
             what = "missing" if self.status is StepStatus.REQUIREMENT_MISSING else "not reached"
             text += f": {what} " + ", ".join(sorted(str(fact) for fact in self.missing))
+
         if self.error:
             text += f": {self.error}"
+
         return text
 
 
@@ -108,6 +111,7 @@ class ReplayReport:
         for outcome in self.outcomes:
             if outcome.step.id == step_id:
                 return outcome
+
         raise KeyError(step_id)
 
     def __str__(self) -> str:
@@ -116,12 +120,16 @@ class ReplayReport:
         passed = sum(outcome.ok for outcome in self.outcomes)
         verdict = "ok" if self.ok else "FAILED"
         head = f"Replay {self.scenario.name!r}"
+
         if bound:
             head += f" with {bound}"
+
         lines = [f"{head}: {verdict} ({passed}/{total} steps ok)"]
         lines += [f"  {outcome}" for outcome in self.outcomes]
+
         if self.not_run:
             lines.append(f"  {'not run':<19} {', '.join(self.not_run)}")
+
         return "\n".join(lines)
 
 
@@ -135,18 +143,26 @@ def _observe(driver: Driver) -> tuple[ObservedState | None, str | None]:
 
 def _run_step(step: Step, driver: Driver, on_missing: MissingRequirementHook | None) -> StepOutcome:
     before, error = _observe(driver)
+
     if before is None:
         return StepOutcome(step, StepStatus.DRIVER_ERROR, error=error)
+
     if step.wait_for_result:
         missing = before.missing(step.results_in)
         status = StepStatus.RESULT_NOT_REACHED if missing else StepStatus.OK
+
         return StepOutcome(step, status, missing, before=before, after=before)
+
     missing = before.missing(step.requires)
+
     if missing and on_missing is not None and on_missing(step, missing, before):
         before, error = _observe(driver)
+
         if before is None:
             return StepOutcome(step, StepStatus.DRIVER_ERROR, error=error)
+
         missing = before.missing(step.requires)
+
     if missing:
         return StepOutcome(step, StepStatus.REQUIREMENT_MISSING, missing, before=before)
 
@@ -157,12 +173,15 @@ def _run_step(step: Step, driver: Driver, on_missing: MissingRequirementHook | N
         return StepOutcome(step, StepStatus.DRIVER_ERROR, error=str(exc), before=before)
 
     after, error = _observe(driver)
+
     if after is None:
         return StepOutcome(step, StepStatus.DRIVER_ERROR, error=error, before=before)
+
     if not_reached := after.missing(step.results_in):
         return StepOutcome(
             step, StepStatus.RESULT_NOT_REACHED, not_reached, before=before, after=after
         )
+
     return StepOutcome(step, StepStatus.OK, before=before, after=after)
 
 
@@ -187,10 +206,14 @@ def replay(
 
     outcomes: list[StepOutcome] = []
     not_run: tuple[str, ...] = ()
+
     for index, step in enumerate(bound.steps):
         outcome = _run_step(step, driver, on_missing)
         outcomes.append(outcome)
+
         if not outcome.ok and on_problem is OnProblem.STOP:
             not_run = tuple(s.id for s in bound.steps[index + 1 :])
+
             break
+
     return ReplayReport(bound, values, tuple(outcomes), not_run, on_problem)

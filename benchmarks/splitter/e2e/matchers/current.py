@@ -17,9 +17,12 @@ class Current(Matcher):
     def pick(self, intent: str) -> Pick:
         cands = self.core.candidates(intent, self.p)
         f = self.core.feat(intent)
+
         if not cands:
             return Pick(None, "no accepted step", f.ms)
+
         step, strength = cands[0]
+
         return Pick(step.ref, f"strength {strength:.2f}", f.ms)
 
 

@@ -30,6 +30,7 @@ def mixed_tools() -> tuple[PlanTools, FakeDriver]:
         lib=SimpleNamespace(scenarios={"demo": None}),
     )
     filler = SimpleNamespace(fill=lambda *a: GapFillResult(False, "Choose a destination"))
+
     return PlanTools(Session(planner, PlanTracker(driver), filler)), driver
 
 

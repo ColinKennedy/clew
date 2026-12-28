@@ -16,6 +16,7 @@ from .routes import FRAMES, NOTES
 def one(text: str) -> Goal:
     choices, stage = interpret(text, {})
     assert stage == "matched" and len(choices) == 1
+
     return choices[0][0]
 
 
@@ -79,6 +80,7 @@ def test_frame_numbering() -> None:
     assert frame_answer("count", 1001, 1008) == 8
     assert frame_answer("count", 1001, 1001) == 1
     assert frame_answer("range", 1001, 1008) == [1001, 1008]
+
     with pytest.raises(ValueError):
         frame_answer("count", 1001, 1000)
 

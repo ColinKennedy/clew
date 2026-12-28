@@ -125,8 +125,10 @@ class ExternalSaveTest(TestCase):
         def refresh(trigger: str) -> None:
             if trigger != source:
                 return
+
             host.refresh()
             events = tracker.tick(state)
+
             if auto_continue and any(event.kind is EventKind.RESUME_OFFERED for event in events):
                 tracker.answer(state, True)
                 tracker.run(state)
@@ -141,11 +143,13 @@ class ExternalSaveTest(TestCase):
         self.assertEqual(state.status, PlanStatus.WAITING)
         self.assertEqual(host.registered, [])
         refresh(source)
+
         if not auto_continue:
             self.assertEqual(state.status, PlanStatus.OFFERED)
             self.assertEqual(host.registered, [])
             tracker.answer(state, True)
             tracker.run(state)
+
         refresh(source)
         self.assertEqual(state.status, PlanStatus.DONE)
         self.assertEqual(host.launched, ["chair-edit"])
@@ -181,16 +185,23 @@ class ExternalSaveTest(TestCase):
 
         def fill(facts: frozenset[Fact], intent: str, pins: object) -> GapFillResult:
             requests.append(facts)
+
             if outcome == "recover":
                 host.indexed["chair-edit"] = "chair-v2-from-catalog"
+
                 return GapFillResult(True)
+
             if outcome == "unverified":
                 return GapFillResult(True)
+
             if outcome == "defer":
                 if "chair-edit" not in host.versions:
                     return GapFillResult(False, defer_until=frozenset({saved}))
+
                 host.indexed["chair-edit"] = host.versions["chair-edit"]
+
                 return GapFillResult(True)
+
             return GapFillResult(False, detail="Supply a texture version from the catalog.")
 
         planner_library = {"example": Scenario("example", (Step("open", action="Open it"),))}
@@ -199,12 +210,14 @@ class ExternalSaveTest(TestCase):
             tracker,
             SimpleNamespace(fill=fill),
         )
+
         if outcome == "independent":
             downstream = Step("check-instructions")
         elif outcome == "wait":
             downstream = Step("register-texture", requires=frozenset({saved}))
         else:
             downstream = Step("register-texture", requires=frozenset({indexed}))
+
         session.start_plan(
             texture_plan(
                 Step("open-photoshop"),
@@ -220,8 +233,10 @@ class ExternalSaveTest(TestCase):
         assert state is not None
         self.assertEqual(state.status, PlanStatus.WAITING)
         self.assertEqual(requests, [])
+
         if outcome == "already-indexed":
             host.indexed["chair-edit"] = "chair-v2-already-visible"
+
         if outcome == "recover":
             tracker.pause(state, "user opened a different view")
 
@@ -229,6 +244,7 @@ class ExternalSaveTest(TestCase):
         skipped = [event.step for event in events if event.kind is EventKind.SKIPPED]
         self.assertIn(1, skipped)
         self.assertEqual(host.launched, ["chair-edit"])
+
         if outcome == "independent":
             self.assertTrue(host.completed_independent_work)
             self.assertEqual(requests, [])
@@ -238,18 +254,22 @@ class ExternalSaveTest(TestCase):
         elif outcome in ("wait", "defer"):
             self.assertEqual(requests, [{indexed}] if outcome == "defer" else [])
             self.assertEqual(state.status, PlanStatus.WAITING)
+
             if outcome == "defer":
                 self.assertEqual(state.deferred[state.steps[2].key], {saved})
             else:
                 self.assertEqual(state.waiting_for, {saved})
+
             self.assertEqual(host.registered, [])
             (directory / "chair-edit.saved").write_text("chair-v2", encoding="utf-8")
             host.refresh()
             session.advance()
+
             if outcome == "wait":
                 session.answer(True)
             else:
                 self.assertEqual(requests, [{indexed}, {indexed}])
+
             self.assertEqual(host.registered, ["chair-v2"])
         else:
             self.assertEqual(requests, [{indexed}])
@@ -257,10 +277,13 @@ class ExternalSaveTest(TestCase):
             assert state.question is not None
             self.assertEqual(state.question.kind, QuestionKind.GAP_UNVERIFIED)
             self.assertIn(str(indexed), state.question.text)
+
             if outcome == "ask":
                 self.assertIn("Supply a texture version", state.question.text)
+
             self.assertEqual(host.registered, [])
             host.indexed["chair-edit"] = "chair-v2-supplied-by-user"
             session.recheck_gap()
             self.assertEqual(host.registered, ["chair-v2-supplied-by-user"])
+
         self.assertEqual(state.status, PlanStatus.DONE)
