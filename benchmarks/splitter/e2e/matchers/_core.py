@@ -183,6 +183,7 @@ def _lemma(word: str) -> str:
         if got:
             return got[0]
     except Exception:
+        # NOTE: lemminflect is not a required dependency, so fall back to the rule-based lemmatizer.
         pass
 
     return base_verb(word) or word
