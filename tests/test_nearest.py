@@ -65,6 +65,8 @@ LIBRARY = parse_library({"shots": (FEATURE, LAYOUT)})
 REFUSED = ("샷 삭제해줘", "샷 이름 바꿔줘")
 STATE = ObservedState(visible=frozenset({"shots"}), selection={"shot": "sh0010"})
 
+"""Cutoffs that accept any score, so that only the fixed rules can stop a request."""
+
 
 class Settings(TypedDict, total=False):
     near_run: float
@@ -74,14 +76,14 @@ class Settings(TypedDict, total=False):
     refused_requests: tuple[str, ...]
 
 
-ANYTHING: Settings = {
+# Stays here because it needs Settings at import.
+ANYTHING: Settings = {  # colint: ignore[STY-004]
     "near_run": 0.0,
     "near_run_lead": 0.0,
     "near_ask": 0.0,
     "near_ask_lead": 0.0,
     "refused_requests": ("날씨",),
 }
-"""Cutoffs that accept any score, so that only the fixed rules can stop a request."""
 
 
 def resolve(match: PhraseMatch, state: ObservedState) -> PhraseResolution:

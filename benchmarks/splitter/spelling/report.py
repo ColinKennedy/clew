@@ -37,31 +37,9 @@ from .fixer import Fixed, Fixer
 
 _TOKEN = re.compile(r"[A-Za-z0-9_]+(?:'[A-Za-z]+)*")
 
-
-def _region_result(text: str, fixed: Fixed, s: int, e: int) -> tuple[str, bool]:
-    res, pos, cross = [], s, False
-
-    for a, b, _, new in fixed.changes:
-        if b <= s or a >= e:
-            continue
-
-        if a < s or b > e:
-            cross = True
-
-        res.append(text[pos : max(a, s)])
-        res.append(new)
-        pos = min(b, e)
-
-    res.append(text[pos:e])
-
-    return "".join(res), cross
-
-
-def _flag_in(fixed: Fixed, s: int, e: int) -> list[tuple[int, int, str, str, tuple[str, ...]]]:
-    return [f for f in fixed.flags if f[1] > s and f[0] < e]
-
-
 _FIXER: Fixer | None = None
+
+Region = tuple[int, int, str, str, bool]
 
 
 class Tally:
@@ -87,7 +65,22 @@ class Tally:
         self.ambiguous: list[str] = []
 
 
-Region = tuple[int, int, str, str, bool]
+def _region_result(text: str, fixed: Fixed, s: int, e: int) -> tuple[str, bool]:
+    res, pos, cross = [], s, False
+    for a, b, _, new in fixed.changes:
+        if b <= s or a >= e:
+            continue
+        if a < s or b > e:
+            cross = True
+        res.append(text[pos : max(a, s)])
+        res.append(new)
+        pos = min(b, e)
+    res.append(text[pos:e])
+    return "".join(res), cross
+
+
+def _flag_in(fixed: Fixed, s: int, e: int) -> list[tuple[int, int, str, str, tuple[str, ...]]]:
+    return [f for f in fixed.flags if f[1] > s and f[0] < e]
 
 
 def _score_text(
@@ -101,11 +94,9 @@ def _score_text(
     """regions: (start, end, original, kind) with kind 'word' | 'gap'; every region of the
     damaged text."""
     tally.n["texts"] += 1
-
     for s, e, original, kind, was_damaged in regions:
         got, cross = _region_result(damaged, fixed, s, e)
         before = damaged[s:e]
-
         if kind == "gap":
             if was_damaged:
                 tally.n["punct"] += 1
@@ -113,21 +104,15 @@ def _score_text(
             elif got != before:
                 tally.n["undamaged_changed"] += 1
                 tally.wrong.append(f"{case_id}: punctuation {before!r} -> {got!r} in {damaged!r}")
-
             continue
-
         if not was_damaged:
             tally.n["undamaged"] += 1
-
             if got != before or cross:
                 tally.n["undamaged_changed"] += 1
                 tally.wrong.append(f"{case_id}: undamaged {before!r} -> {got!r} in {damaged!r}")
-
             continue
-
         tally.n["damaged"] += 1
         flags = _flag_in(fixed, s, e)
-
         if got == before and not cross:
             if before.lower() == original.lower():
                 tally.n["benign"] += 1
@@ -156,15 +141,11 @@ def _regions_from_replay(doc: Doc, out: list[str]) -> list[Region]:
     regions: list[Region] = []
     pos, k = 0, 0
     pieces = doc.pieces
-
     while k < len(pieces):
         p, o = pieces[k], out[k]
-
         if p.word and o == "" and k > 0:  # swallowed by a merge
             k += 1
-
             continue
-
         merge = (
             p.word
             and k + 2 < len(pieces)
@@ -172,22 +153,17 @@ def _regions_from_replay(doc: Doc, out: list[str]) -> list[Region]:
             and out[k + 2] == ""
             and pieces[k + 1].text == " "
         )
-
         if merge:
             original = p.text + " " + pieces[k + 2].text
             regions.append((pos, pos + len(o), original, "word", True))
             pos += len(o)
             k += 3
-
             continue
-
         if o:
             kind = "word" if p.word else "gap"
             regions.append((pos, pos + len(o), p.text, kind, o != p.text))
-
         pos += len(o)
         k += 1
-
     return regions
 
 
@@ -196,29 +172,22 @@ def _replay(
 ) -> Iterator[tuple[Case, list[Region] | None]]:
     by_id = {c.id: c for c in originals}
     docs = {}
-
     for v in variants:
         orig = by_id[v.id.split("~")[0]]
-
         if orig.id not in docs:
             docs[orig.id] = parse(orig)
-
         doc = docs[orig.id]
         if doc is None:
             raise RuntimeError("No document for the case.")
         level = level_of(v)
         out = None
-
         for attempt in range(200):
             got, pieces = typos._replay_damage(
                 doc, level, random.Random(f"{seed}|{orig.id}|{level}|{attempt}")
             )
-
             if got is not None and got[0] == v.text and got[1] == v.expected:
                 out = pieces
-
                 break
-
         if out is None:
             yield v, None
         else:
@@ -228,10 +197,8 @@ def _replay(
 def _id_regions(clean: str, damaged: str) -> list[Region] | None:
     a = list(_TOKEN.finditer(clean))
     b = list(_TOKEN.finditer(damaged))
-
     if len(a) != len(b):
         return None
-
     return [
         (y.start(), y.end(), x.group(), "word", x.group() != y.group())
         for x, y in zip(a, b, strict=False)
@@ -243,7 +210,6 @@ def run(
 ) -> tuple[dict[str, Tally], float, int, int]:
     tallies: dict[str, Tally] = defaultdict(Tally)
     elapsed, calls, skipped = 0.0, 0, 0
-
     if ids:
         by_id = {c.id: c for c in originals}
         work: Iterator[tuple[Case, list[Region] | None]] = (
@@ -251,21 +217,16 @@ def run(
         )
     else:
         work = _replay(originals, variants, seed)
-
     for v, regions in work:
         if regions is None:
             skipped += 1
-
             continue
-
         t0 = time.perf_counter()
         fixed = fixer.fix(v.text)
         elapsed += time.perf_counter() - t0
         calls += 1
-
         for key in (level_of(v), "all"):
             _score_text(tallies[key], v.id, None, v.text, regions, fixed)
-
     return tallies, elapsed, calls, skipped
 
 
@@ -286,7 +247,6 @@ def show(
     )
     print(head)
     order = [lv for lv in (*typos.LEVELS, "id", "all") if lv in tallies]
-
     for lv in order:
         n = tallies[lv].n
         wrong = n["wrong"] + n["undamaged_changed"]
@@ -296,26 +256,18 @@ def show(
             f"{n['realword']:8}{n['missed']:8}{n['wrong']:7}{n['undamaged']:8}{n['undamaged_changed']:10}"
             f"{_pct(wrong, n['damaged']):>10}{n['punct_restored']:6}/{n['punct']:<5}"
         )
-
     t = tallies["all"]
     print(f"WRONG changes ({len(t.wrong)}):")
-
     for line in t.wrong:
         print("  ", line)
-
     if verbose:
         print(f"REAL-WORD ({len(t.realword)}):")
-
         for line in t.realword:
             print("  ", line)
-
         print(f"MISSED ({len(t.missed)}):")
-
         for line in t.missed:
             print("  ", line)
-
         print(f"AMBIGUOUS/FLAGGED ({len(t.ambiguous)}):")
-
         for line in t.ambiguous:
             print("  ", line)
 
@@ -344,15 +296,11 @@ def main() -> None:
     show("ID_TYPOS", *run(fixer, CASES, id_typos, 3, ids=True), args.failures)
 
     false = []
-
     for c in CASES:
         r = fixer.fix(c.text)
-
         if r.changes:
             false.append(f"{c.id}: {c.text!r} -> {r.text!r}")
-
     print(f"\n== clean CASES: {len(CASES)} texts, false fixes: {len(false)}")
-
     for line in false:
         print("  ", line)
 
@@ -368,7 +316,6 @@ def main() -> None:
             if fixer.fix(c.text).changes
         ]
         print(f"\n== clean HOLDOUT: {len(HOLDOUT)} texts, false fixes: {len(false)}")
-
         for line in false:
             print("  ", line)
 

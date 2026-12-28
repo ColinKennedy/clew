@@ -138,6 +138,17 @@ _PRIORITY_BONUS = 0.005
 """Added for the highest priority in the library. It settles near ties and no more: 0.01 already
 moved a request to the wrong scenario. It is fixed here since users can edit the ranking config."""
 
+_HANDOFF_REASONS = {
+    "unverified_request": "ClewKit could not match the complete wording to one safe plan.",
+    "unverified_target": "The app could not confirm the exact record or restriction.",
+    "unverified_route": "ClewKit could not verify all the steps against the current screen.",
+    "blocked_by_pin": "A step would change a pinned control. Respect the pin.",
+    "no_match": "No complete guided plan was found.",
+}
+
+_JudgeKey = tuple[int, tuple[tuple[str, int], ...]]
+_Template = tuple[int, tuple[Step, ...]]
+
 
 class StepKind(enum.StrEnum):
     GUIDED = "guided"
@@ -335,15 +346,6 @@ class RevisionNeedsGuidance(ValueError):
     """The host needs to clarify the replacement intents before a revision can be proposed."""
 
 
-_HANDOFF_REASONS = {
-    "unverified_request": "ClewKit could not match the complete wording to one safe plan.",
-    "unverified_target": "The app could not confirm the exact record or restriction.",
-    "unverified_route": "ClewKit could not verify all the steps against the current screen.",
-    "blocked_by_pin": "A step would change a pinned control. Respect the pin.",
-    "no_match": "No complete guided plan was found.",
-}
-
-
 @dataclass(frozen=True)
 class PinBlock:
     """The actual lock that stopped a specific action or layout change."""
@@ -354,20 +356,6 @@ class PinBlock:
 
     def evidence(self) -> dict[str, object]:
         return {"pin": self.pin.to_json(), "target": target_details(self.target), "ref": self.ref}
-
-
-def _blocking_pin(
-    ref: str, step: Step, changes: Sequence[WidgetChange], pins: Iterable[Pin],
-    lib: Library, cfg: RankingConfig,
-) -> PinBlock | None:
-    """Keep provenance at the failed check, before trace reasons are flattened to text."""
-    for pin in sorted(pins, key=lambda p: (str(p.target), p.scope.value)):
-        if pin_violations(step, changes, (pin,), lib.content_widgets, cfg.pin_content_facts):
-            for target in (step.action_target, step.explanation_target):
-                if target and target.widget == pin.target.widget:
-                    return PinBlock(pin, target, ref)
-            return PinBlock(pin, pin.target, ref)
-    return None
 
 
 @dataclass(frozen=True)
@@ -558,40 +546,6 @@ class _ExtraScores:
         return values
 
 
-def _selections(facts: frozenset[Fact]) -> dict[str, str]:
-    return {
-        key: value
-        for fact in sorted(facts, key=str) if fact.name == "selected"
-        for key, value in fact.args if value != WILDCARD and not is_slot(value)
-    }
-
-
-def _preferences(values: Sequence[str] | None) -> tuple[str, ...]:
-    if values is not None and (  # colint: ignore[API-006] - empty is not None
-        not isinstance(values, Sequence) or isinstance(values, str)
-        or any(not isinstance(surface, str) or not surface.strip() for surface in values)
-    ):
-        raise ValueError("ui_preferences must be a list of non-empty surface names")
-    result = tuple(values or ())
-    if len(set(result)) != len(result):
-        raise ValueError("ui_preferences must not repeat surface names")
-    return result
-
-
-def _surface_scores(preferences: tuple[str, ...]) -> dict[str, float]:
-    return {
-        surface: (len(preferences) - i) / len(preferences)
-        for i, surface in enumerate(preferences)
-    }
-
-
-def _step_preference(
-    step: Step, surfaces: Mapping[str, str], scores: Mapping[str, float]
-) -> float:
-    targets = [t for t in (step.action_target, step.explanation_target) if t is not None]
-    return sum(scores.get(surfaces.get(t.widget, ""), 0.0) for t in targets) / max(len(targets), 1)
-
-
 @dataclass
 class _Evaluation:
     spec: _Spec
@@ -615,20 +569,6 @@ class _Evaluation:
     adjust: dict[str, float] = field(default_factory=dict)
     judge_rank: int | None = None
     fused: float = 0.0
-
-
-def _without_preferred(
-    sources: tuple[Mapping[str, Scenario], frozenset[str], Mapping[str, int]],
-    pinned: frozenset[str],
-) -> Mapping[str, Scenario]:
-    return apply_priorities(*sources, pinned=pinned).scenarios
-
-
-def _has_lines(step: Step, request: str) -> bool:
-    """The step has example lines in the request's language, so only one of them may run it."""
-    return bool(step.phrases) or (
-        is_korean(request) and any(language == "ko" for language, _ in step.examples)
-    )
 
 
 class Planner:
@@ -2325,10 +2265,6 @@ class _PhraseRoute:
         return True
 
 
-_JudgeKey = tuple[int, tuple[tuple[str, int], ...]]
-_Template = tuple[int, tuple[Step, ...]]
-
-
 class _Run:
     """One planning run: precomputed retrieval for the intents, then the beam search."""
 
@@ -3301,6 +3237,68 @@ class _Run:
                 "candidates": rows,
             }
         )
+
+
+def _blocking_pin(
+    ref: str, step: Step, changes: Sequence[WidgetChange], pins: Iterable[Pin],
+    lib: Library, cfg: RankingConfig,
+) -> PinBlock | None:
+    """Keep provenance at the failed check, before trace reasons are flattened to text."""
+    for pin in sorted(pins, key=lambda p: (str(p.target), p.scope.value)):
+        if pin_violations(step, changes, (pin,), lib.content_widgets, cfg.pin_content_facts):
+            for target in (step.action_target, step.explanation_target):
+                if target and target.widget == pin.target.widget:
+                    return PinBlock(pin, target, ref)
+            return PinBlock(pin, pin.target, ref)
+    return None
+
+
+def _selections(facts: frozenset[Fact]) -> dict[str, str]:
+    return {
+        key: value
+        for fact in sorted(facts, key=str) if fact.name == "selected"
+        for key, value in fact.args if value != WILDCARD and not is_slot(value)
+    }
+
+
+def _preferences(values: Sequence[str] | None) -> tuple[str, ...]:
+    if values is not None and (  # colint: ignore[API-006] - empty is not None
+        not isinstance(values, Sequence) or isinstance(values, str)
+        or any(not isinstance(surface, str) or not surface.strip() for surface in values)
+    ):
+        raise ValueError("ui_preferences must be a list of non-empty surface names")
+    result = tuple(values or ())
+    if len(set(result)) != len(result):
+        raise ValueError("ui_preferences must not repeat surface names")
+    return result
+
+
+def _surface_scores(preferences: tuple[str, ...]) -> dict[str, float]:
+    return {
+        surface: (len(preferences) - i) / len(preferences)
+        for i, surface in enumerate(preferences)
+    }
+
+
+def _step_preference(
+    step: Step, surfaces: Mapping[str, str], scores: Mapping[str, float]
+) -> float:
+    targets = [t for t in (step.action_target, step.explanation_target) if t is not None]
+    return sum(scores.get(surfaces.get(t.widget, ""), 0.0) for t in targets) / max(len(targets), 1)
+
+
+def _without_preferred(
+    sources: tuple[Mapping[str, Scenario], frozenset[str], Mapping[str, int]],
+    pinned: frozenset[str],
+) -> Mapping[str, Scenario]:
+    return apply_priorities(*sources, pinned=pinned).scenarios
+
+
+def _has_lines(step: Step, request: str) -> bool:
+    """The step has example lines in the request's language, so only one of them may run it."""
+    return bool(step.phrases) or (
+        is_korean(request) and any(language == "ko" for language, _ in step.examples)
+    )
 
 
 def banned_keys(rejections: Iterable[Rejection], intent: str) -> frozenset[StepKey]:

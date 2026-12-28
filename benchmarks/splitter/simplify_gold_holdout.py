@@ -3,17 +3,14 @@
 
 from __future__ import annotations
 
-from .simplify_gold import Simple
+from functools import partial
+
+from .simplify_gold_builders import Simple, add_simple
 
 HOLDOUT_GOLD: dict[str, Simple] = {}
 
 
-def g(
-    key: str, verb: str, obj: str = "", value: str = "", ids: tuple[str, ...] | list[str] = ()
-) -> None:
-    if key in HOLDOUT_GOLD:
-        raise ValueError(f"Duplicate holdout gold label for {key!r}.")
-    HOLDOUT_GOLD[key] = Simple(verb, obj, value, tuple(ids))
+g = partial(add_simple, HOLDOUT_GOLD)
 
 
 g("Display the shot list", "display", "shot list")

@@ -164,6 +164,33 @@ class _Collector:
         self.diagnostics.append(Diagnostic(path, line, message))
 
 
+# --------------------------------------------------------------------------- sidecar parsing
+
+
+@dataclass
+class _LayoutStep:
+    line: int
+    user_input: bool = False
+    wait_for_result: bool = False
+    action_target: tuple[str, int] | None = None
+    explanation_target: tuple[str, int] | None = None
+    changes: list[tuple[WidgetChange, int]] = field(default_factory=list)
+
+
+@dataclass
+class _Layout:
+    version: tuple[str, int] | None = None
+    legacy_version_line: int | None = None
+    feature: tuple[str, int] | None = None
+    scenario: tuple[str, int] | None = None
+    chunks: list[tuple[str, int, list[tuple[str, int]]]] = field(default_factory=list)
+    start: list[tuple[str, int]] = field(default_factory=list)
+    steps: dict[str, _LayoutStep] = field(default_factory=dict)
+    widgets: dict[str, tuple[str, int]] = field(default_factory=dict)
+    # (short id, scheme-qualified source or None, line) for every widget named outside targets.
+    refs: list[tuple[str, str | None, int]] = field(default_factory=list)
+
+
 def _visibility(
     tags: list[Tag], path: Path, out: _Collector, *, example: bool = False
 ) -> Visibility:
@@ -455,33 +482,6 @@ def _add_line(
     for slot in slots:
         step.inputs.setdefault(slot, line)
     (step.requires if kind == "Context" else step.results_in).append(fact)
-
-
-# --------------------------------------------------------------------------- sidecar parsing
-
-
-@dataclass
-class _LayoutStep:
-    line: int
-    user_input: bool = False
-    wait_for_result: bool = False
-    action_target: tuple[str, int] | None = None
-    explanation_target: tuple[str, int] | None = None
-    changes: list[tuple[WidgetChange, int]] = field(default_factory=list)
-
-
-@dataclass
-class _Layout:
-    version: tuple[str, int] | None = None
-    legacy_version_line: int | None = None
-    feature: tuple[str, int] | None = None
-    scenario: tuple[str, int] | None = None
-    chunks: list[tuple[str, int, list[tuple[str, int]]]] = field(default_factory=list)
-    start: list[tuple[str, int]] = field(default_factory=list)
-    steps: dict[str, _LayoutStep] = field(default_factory=dict)
-    widgets: dict[str, tuple[str, int]] = field(default_factory=dict)
-    # (short id, scheme-qualified source or None, line) for every widget named outside targets.
-    refs: list[tuple[str, str | None, int]] = field(default_factory=list)
 
 
 def _line(node: yaml.Node) -> int:

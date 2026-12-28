@@ -14,6 +14,10 @@ from clew.bridge import BridgeServer
 from clew.playback import Player
 from fakes_playback import FakeHost
 
+# --------------------------------------------------------------------- real Player
+
+AUTH = {"Authorization": "Bearer t0k"}
+
 
 class FakePlayer:
     def __init__(self) -> None:
@@ -130,11 +134,6 @@ def test_cors_only_for_allowed_origin(tmp_path: Path) -> None:
         conn.request("OPTIONS", "/command", headers={"Origin": "http://evil"})
         assert conn.getresponse().getheader("Access-Control-Allow-Origin") is None
         conn.close()
-
-
-# --------------------------------------------------------------------- real Player
-
-AUTH = {"Authorization": "Bearer t0k"}
 
 
 def _cmd(b: BridgeServer, cmd: dict[str, object]) -> dict[str, object]:

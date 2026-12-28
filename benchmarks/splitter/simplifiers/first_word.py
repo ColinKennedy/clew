@@ -3,7 +3,9 @@ works."""
 
 from __future__ import annotations
 
-from ..simplify_gold import Simplified
+from ..simplify_gold_builders import (
+    Simplified,
+)
 
 
 def simplify(intent: str) -> Simplified:

@@ -71,7 +71,8 @@ def examples() -> dict[str, Example]:
     return files
 
 
-FILES = examples()
+# Stays here because it needs Example and examples at import.
+FILES = examples()  # colint: ignore[STY-004]
 
 
 @pytest.mark.parametrize("name", [name for name in FILES if not name.endswith(".py")])

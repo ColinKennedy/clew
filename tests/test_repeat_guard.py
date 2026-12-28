@@ -47,21 +47,6 @@ INSPECT = Step(
 )
 
 
-def plan(*steps: Step) -> Plan:
-    return Plan(
-        tuple(step.id for step in steps),
-        tuple(
-            PlannedStep(StepKind.GUIDED, StepRole.MATCH, step.id, (i,), "jobs", step)
-            for i, step in enumerate(steps)
-        ),
-        1.0,
-    )
-
-
-def restore(state: TrackerState) -> TrackerState:
-    return TrackerState.from_dict(json.loads(json.dumps(state.to_dict())))
-
-
 class Jobs(FakeDriver):
     """Only the driver knows which job belongs to the original click."""
 
@@ -86,6 +71,21 @@ class Jobs(FakeDriver):
         self, attempt_id: str, step: Step, bindings: dict[str, str]
     ) -> StepReceipt | None:
         return self.receipt
+
+
+def plan(*steps: Step) -> Plan:
+    return Plan(
+        tuple(step.id for step in steps),
+        tuple(
+            PlannedStep(StepKind.GUIDED, StepRole.MATCH, step.id, (i,), "jobs", step)
+            for i, step in enumerate(steps)
+        ),
+        1.0,
+    )
+
+
+def restore(state: TrackerState) -> TrackerState:
+    return TrackerState.from_dict(json.loads(json.dumps(state.to_dict())))
 
 
 @pytest.mark.parametrize("stepwise", [False, True])

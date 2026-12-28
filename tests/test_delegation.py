@@ -52,6 +52,20 @@ READ = Step(
     phrases=("show the title",),
 )
 
+SCREEN = ObservedState(visible=frozenset({"songs"}), selection={"album": "A"})
+REQUEST = "pick a song, any song, and show the title"
+
+
+class Chooser(FakeGapFiller):
+    def __init__(self, driver: FakeDriver, value: str | None = "B") -> None:
+        super().__init__(driver)
+        self.picks: list[tuple[str, str]] = []
+        self.value = value
+
+    def choose(self, slot: str, intent: str, state: ObservedState) -> dict[str, str] | None:
+        self.picks.append((slot, intent))
+        return {slot: self.value} if self.value else None
+
 
 def index(*steps: Step, text_slots: tuple[str, ...] = ()) -> PhraseIndex:
     return PhraseIndex({("library", s.id): s for s in steps}, frozenset(text_slots))
@@ -107,21 +121,6 @@ def test_only_a_unique_selection_may_offer_a_choice() -> None:
     modified = replace(PICK, results_in=PICK.results_in | {Fact.of("bought", song="<song>")})
     assert not index(modified).match("pick a song")
     assert not index(replace(PICK, phrases=("delete song <song>",))).match("pick a song")
-
-
-SCREEN = ObservedState(visible=frozenset({"songs"}), selection={"album": "A"})
-REQUEST = "pick a song, any song, and show the title"
-
-
-class Chooser(FakeGapFiller):
-    def __init__(self, driver: FakeDriver, value: str | None = "B") -> None:
-        super().__init__(driver)
-        self.picks: list[tuple[str, str]] = []
-        self.value = value
-
-    def choose(self, slot: str, intent: str, state: ObservedState) -> dict[str, str] | None:
-        self.picks.append((slot, intent))
-        return {slot: self.value} if self.value else None
 
 
 def resolve(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:

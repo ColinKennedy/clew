@@ -63,6 +63,8 @@ __all__ = [
 _SESSION_QUESTIONS = 8
 """Questions asked in one plugin session. Short sessions limit how much one answer sways another."""
 
+_worker: tuple[_Lab, ThresholdHost] | None = None
+
 
 @dataclass(frozen=True)
 class ThresholdHost:
@@ -168,24 +170,6 @@ class _Reply(TypedDict):
     seconds: float  # noqa: DC06 - key of a saved reply
 
 
-def _mapping(data: Mapping[str, object], key: str) -> dict[str, object]:
-    value = data.get(key) or {}
-    if not isinstance(value, dict) or not all(isinstance(name, str) for name in value):
-        raise ValueError(f"{key} must map names to values")
-    return value
-
-
-def _strings(data: Mapping[str, object], key: str, default: tuple[str, ...]) -> tuple[str, ...]:
-    value = data.get(key)
-    if value is None:
-        return default
-    if not isinstance(value, list) or not value or not all(isinstance(v, str) for v in value):
-        raise ValueError(f"{key} must be a nonempty list of text")
-    if len(set(value)) != len(value):
-        raise ValueError(f"{key} holds a duplicate")
-    return tuple(value)
-
-
 @dataclass(frozen=True)
 class ThresholdTest:
     """A parsed test file. Paths are relative to the file."""
@@ -284,19 +268,6 @@ class ThresholdTest:
         for setup in found:
             self.config(setup.changes)  # report a bad value before any work starts
         return found
-
-
-def _load_host(spec: str | None) -> ThresholdHost:
-    if spec is None:  # colint: ignore[API-006] - "" is not None
-        return ThresholdHost()
-    module, sep, name = spec.partition(":")
-    if not sep:
-        raise ValueError(f"host {spec!r} must be MODULE:ATTR")
-    hook: object = getattr(importlib.import_module(module), name)
-    host = hook() if callable(hook) else hook
-    if not isinstance(host, ThresholdHost):
-        raise ValueError(f"{spec} did not give a ThresholdHost")
-    return host
 
 
 class _SavedPlugin:
@@ -413,6 +384,37 @@ class _Lab:
         return row, saved.missing
 
 
+def _mapping(data: Mapping[str, object], key: str) -> dict[str, object]:
+    value = data.get(key) or {}
+    if not isinstance(value, dict) or not all(isinstance(name, str) for name in value):
+        raise ValueError(f"{key} must map names to values")
+    return value
+
+
+def _strings(data: Mapping[str, object], key: str, default: tuple[str, ...]) -> tuple[str, ...]:
+    value = data.get(key)
+    if value is None:
+        return default
+    if not isinstance(value, list) or not value or not all(isinstance(v, str) for v in value):
+        raise ValueError(f"{key} must be a nonempty list of text")
+    if len(set(value)) != len(value):
+        raise ValueError(f"{key} holds a duplicate")
+    return tuple(value)
+
+
+def _load_host(spec: str | None) -> ThresholdHost:
+    if spec is None:  # colint: ignore[API-006] - "" is not None
+        return ThresholdHost()
+    module, sep, name = spec.partition(":")
+    if not sep:
+        raise ValueError(f"host {spec!r} must be MODULE:ATTR")
+    hook: object = getattr(importlib.import_module(module), name)
+    host = hook() if callable(hook) else hook
+    if not isinstance(host, ThresholdHost):
+        raise ValueError(f"{spec} did not give a ThresholdHost")
+    return host
+
+
 def _count(results: Iterable[ThresholdCase]) -> ThresholdCounts:
     count = Counter(result["outcome"] for result in results)
     return ThresholdCounts(
@@ -446,9 +448,6 @@ def _grade(planner: Planner, case: Case, matching: Matching) -> ThresholdCase:
     stray = bool(actions - Counter(wanted))
     row["outcome"] = "right" if right else "wrong" if stray else "missed"
     return row
-
-
-_worker: tuple[_Lab, ThresholdHost] | None = None
 
 
 def _start_worker(lab: _Lab) -> None:

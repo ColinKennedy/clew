@@ -10,16 +10,20 @@ from clew.model import Scenario
 from clew.run_scoring import ExpectedEnd, RunEvent, RunRecord, RunState, record_state
 from clew.turn_scoring import assess, reference_steps
 
+ROUTE = ("shots/pick",)
+
 
 def shot(value: str) -> Fact:
     return Fact.of("selected", shot=value)
 
 
-STEP = Step(
+# Stays here because it needs shot at import.
+STEP = Step(  # colint: ignore[STY-004]
     "pick", action_target=Target.parse("shots/row[sh0010]"), results_in=frozenset({shot("sh0010")})
 )
-ROUTE = ("shots/pick",)
-END = ExpectedEnd(facts=STEP.results_in)
+
+# Stays here because it needs STEP at import.
+END = ExpectedEnd(facts=STEP.results_in)  # colint: ignore[STY-004]
 
 
 def recorded(selected: Sequence[str]) -> RunRecord:

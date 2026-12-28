@@ -24,11 +24,6 @@ from clew import Fact, ObservedState, Planner, RankingConfig, SearchIndex, load_
 FIXTURES = Path(__file__).parent / "fixtures" / "text_requests"
 
 
-def read_cases(name: str) -> list[dict[str, str]]:
-    with (FIXTURES / name).open(encoding="utf-8", newline="") as src:
-        return list(csv.DictReader(src, delimiter="\t", quoting=csv.QUOTE_NONE))
-
-
 class ExpectedStep(TypedDict, total=False):
     ref: str
     target: str
@@ -56,71 +51,6 @@ class Screen(TypedDict):
     facts: list[tuple[str, dict[str, str]]]
 
 
-def outcomes(name: str) -> dict[str, Outcome]:
-    lines = (FIXTURES / name).read_text(encoding="utf-8").splitlines()
-    items: list[Outcome] = [json.loads(line) for line in lines]
-    result = {row["name"]: row for row in items}
-    assert len(result) == len(items), f"Duplicate key in {name}"
-
-    return result
-
-
-def screens(name: str) -> dict[str, Screen]:
-    lines = (FIXTURES / name).read_text(encoding="utf-8").splitlines()
-    items: list[Screen] = [json.loads(line) for line in lines]
-    result = {row["name"]: row for row in items}
-    assert len(result) == len(items), f"Duplicate key in {name}"
-
-    return result
-
-
-REQUESTS = read_cases("requests.tsv")
-EXAMPLES = read_cases("examples.tsv")
-OUTCOMES = outcomes("outcomes.jsonl")
-SCREENS = screens("screens.jsonl")
-SUCCESSES = [r for r in REQUESTS if r["outcome"] in OUTCOMES]
-REFUSALS = [r for r in REQUESTS if r["outcome"] == "refuse"]
-WITHDRAWALS = {
-    r["request"]
-    for r in REFUSALS
-    if r["case"]
-    in {
-        "prior-challenge-Retract playback",
-        "prior-reserved-Reserved 5",
-        "prior-new-Quote and play requires stopping",
-        "rewrite-056",
-    }
-}
-SUPPORTED = [
-    r for r in REQUESTS if r["suite"] in ("replay", "targeted") and r["outcome"] != "refuse"
-]
-
-
-def modifiers(request: str) -> tuple[str, str, str, str]:
-    """Keep the original objects but change permission, scope, conditions or timing."""
-    command = request.rstrip(".!?")
-
-    return (
-        "Do not " + request,
-        command + " then delete it",
-        command + " unless I approve",
-        command + " tomorrow",
-    )
-
-
-def initial(case: Mapping[str, object]) -> ObservedState:
-    """Return a fresh observation. Never let one test change the next one's selection."""
-    screen = case["screen"]
-    assert isinstance(screen, str)
-    row = SCREENS[screen]
-
-    return ObservedState(
-        visible=frozenset(row["visible"]),
-        selection=dict(row["selection"]),
-        facts=frozenset(Fact.of(name, **args) for name, args in row["facts"]),
-    )
-
-
 class UnexpectedAI:
     """A success must still take the local route when a host has installed AI plugins."""
 
@@ -142,8 +72,92 @@ class Choice(UnexpectedAI):
 
     def choose(self, slot: str, intent: str, state: ObservedState) -> dict[str, str]:
         self.calls.append(slot)
-
         return {"project": state.selection.get("project", "ORBIT"), "shot": "sh0010"}
+
+
+@dataclass(frozen=True)
+class Planners:
+    success: Planner
+    refusal: Planner
+
+
+def read_cases(name: str) -> list[dict[str, str]]:
+    with (FIXTURES / name).open(encoding="utf-8", newline="") as src:
+        return list(csv.DictReader(src, delimiter="\t", quoting=csv.QUOTE_NONE))
+
+
+# Stays here because it needs read_cases at import.
+REQUESTS = read_cases("requests.tsv")  # colint: ignore[STY-004]
+# Stays here because it needs read_cases at import.
+EXAMPLES = read_cases("examples.tsv")  # colint: ignore[STY-004]
+
+
+def outcomes(name: str) -> dict[str, Outcome]:
+    lines = (FIXTURES / name).read_text(encoding="utf-8").splitlines()
+    items: list[Outcome] = [json.loads(line) for line in lines]
+    result = {row["name"]: row for row in items}
+    assert len(result) == len(items), f"Duplicate key in {name}"
+    return result
+
+
+# Stays here because it needs ExpectedStep and Outcome at import.
+OUTCOMES = outcomes("outcomes.jsonl")  # colint: ignore[STY-004]
+
+# Stays here because it needs OUTCOMES and REQUESTS at import.
+SUCCESSES = [r for r in REQUESTS if r["outcome"] in OUTCOMES]  # colint: ignore[STY-004]
+# Stays here because it needs REQUESTS at import.
+REFUSALS = [r for r in REQUESTS if r["outcome"] == "refuse"]  # colint: ignore[STY-004]
+# Stays here because it needs REFUSALS at import.
+WITHDRAWALS = {  # colint: ignore[STY-004]
+    r["request"]
+    for r in REFUSALS
+    if r["case"]
+    in {
+        "prior-challenge-Retract playback",
+        "prior-reserved-Reserved 5",
+        "prior-new-Quote and play requires stopping",
+        "rewrite-056",
+    }
+}
+# Stays here because it needs REQUESTS at import.
+SUPPORTED = [  # colint: ignore[STY-004]
+    r for r in REQUESTS if r["suite"] in ("replay", "targeted") and r["outcome"] != "refuse"
+]
+
+
+def screens(name: str) -> dict[str, Screen]:
+    lines = (FIXTURES / name).read_text(encoding="utf-8").splitlines()
+    items: list[Screen] = [json.loads(line) for line in lines]
+    result = {row["name"]: row for row in items}
+    assert len(result) == len(items), f"Duplicate key in {name}"
+    return result
+
+
+# Stays here because it needs Screen and screens at import.
+SCREENS = screens("screens.jsonl")  # colint: ignore[STY-004]
+
+
+def modifiers(request: str) -> tuple[str, str, str, str]:
+    """Keep the original objects but change permission, scope, conditions or timing."""
+    command = request.rstrip(".!?")
+    return (
+        "Do not " + request,
+        command + " then delete it",
+        command + " unless I approve",
+        command + " tomorrow",
+    )
+
+
+def initial(case: Mapping[str, object]) -> ObservedState:
+    """Return a fresh observation. Never let one test change the next one's selection."""
+    screen = case["screen"]
+    assert isinstance(screen, str)
+    row = SCREENS[screen]
+    return ObservedState(
+        visible=frozenset(row["visible"]),
+        selection=dict(row["selection"]),
+        facts=frozenset(Fact.of(name, **args) for name, args in row["facts"]),
+    )
 
 
 def make_planner(
@@ -166,16 +180,9 @@ def make_planner(
     )
 
 
-@dataclass(frozen=True)
-class Planners:
-    success: Planner
-    refusal: Planner
-
-
 def planners(directory: Path, resolve: PhraseResolver) -> Planners:
     library = load_library(directory)
     index = SearchIndex.build(library)
-
     return Planners(
         make_planner(library, index, resolve),
         make_planner(library, index, resolve, with_itemizer=False),
@@ -187,7 +194,6 @@ def check_steps(steps: Sequence[PlannedStep], expected: Outcome) -> None:
     refs = [item.ref for item in steps]
     wanted = [s["ref"] for s in expected["steps"]]
     assert refs == wanted, f"Planned {refs}, expected {wanted}"
-
     for item, want in zip(steps, expected["steps"], strict=True):
         assert item.step is not None, item.ref
         look = item.step.look_target
@@ -199,7 +205,6 @@ def check_steps(steps: Sequence[PlannedStep], expected: Outcome) -> None:
             "results": sorted(map(str, item.facts)),
         }
         expected_fields = {"guard": {}, "results": [], **want}
-
         for name, value in fields.items():
             required = expected_fields.get(name)
             assert value == required, f"{item.ref} {name} was {value!r}, expected {required!r}"
@@ -214,6 +219,5 @@ def assert_refusal(plan: Plan, text: str) -> None:
     assert plan.cancelled == withdrawn, text
     assert plan.path == ([] if withdrawn else ["GAP"]), f"Proposed {plan.path} for {text!r}"
     assert not plan.bindings, f"Bound {plan.bindings} for {text!r}"
-
     if withdrawn:
         assert not plan.handoff and not plan.batch_called

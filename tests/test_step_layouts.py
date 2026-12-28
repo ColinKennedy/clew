@@ -47,22 +47,6 @@ PANELS = ["projects", "shot", "versions", "player", "publisher"]
 START = ObservedState(visible=frozenset({"projects", "chat"}))
 
 
-def _step(i: int, *changes: WidgetChange, requires: frozenset[Fact] = frozenset()) -> Step:
-    return Step(
-        f"s{i + 1}",
-        action=VERBS[i],
-        action_target=Target(PANELS[i]),
-        requires=requires,
-        results_in=frozenset({Fact.of("selected", stage=str(i + 1))}),
-        changes=(WidgetChange(SHOW, PANELS[i]), *changes) if i else changes,
-    )
-
-
-def _library(**extra: tuple[WidgetChange, ...]) -> dict[str, Scenario]:
-    steps = tuple(_step(i, *extra.get(f"s{i + 1}", ())) for i in range(len(VERBS)))
-    return {"review": Scenario("Review a shot", steps, start=frozenset({"projects", "chat"}))}
-
-
 class Driver(FakeDriver):
     """Also moves panels, and can run out of room."""
 
@@ -153,6 +137,22 @@ class Run:
         found = self.review()
         self.session.layouts.prefer({c.widget: i for i, group in found.items() for c in group})
         return self
+
+
+def _step(i: int, *changes: WidgetChange, requires: frozenset[Fact] = frozenset()) -> Step:
+    return Step(
+        f"s{i + 1}",
+        action=VERBS[i],
+        action_target=Target(PANELS[i]),
+        requires=requires,
+        results_in=frozenset({Fact.of("selected", stage=str(i + 1))}),
+        changes=(WidgetChange(SHOW, PANELS[i]), *changes) if i else changes,
+    )
+
+
+def _library(**extra: tuple[WidgetChange, ...]) -> dict[str, Scenario]:
+    steps = tuple(_step(i, *extra.get(f"s{i + 1}", ())) for i in range(len(VERBS)))
+    return {"review": Scenario("Review a shot", steps, start=frozenset({"projects", "chat"}))}
 
 
 def _save_notes_from_step_3(folder: Path, **options: object) -> None:

@@ -35,6 +35,11 @@ steps:
 GENERIC = "\n".join(line for line in FEATURE.splitlines() if "# repeat-" not in line)
 PLAIN = GENERIC.replace("    # repeatable: false\n", "")
 
+OUTPUT = FEATURE.replace(
+    "# step: inspect", 'Then render job "<job>" is created\n    # step: inspect'
+).replace("the monitor", 'job "<job>"')
+JOB_LAYOUT = LAYOUT.replace("panel/jobs", "'panel/jobs[<job>]'")
+
 
 @pytest.mark.parametrize("path", ["render.feature", "render.layout.yaml", "."])
 def test_strict_lint_is_per_invocation(
@@ -124,12 +129,6 @@ def test_roundtrip_keeps_policy_out_of_action_and_request_phrases() -> None:
     layout = render_layout(scenario, "scenario.feature")
     assert "repeat" not in layout
     assert parse_scenario(render_feature(scenario), layout) == scenario
-
-
-OUTPUT = FEATURE.replace(
-    "# step: inspect", 'Then render job "<job>" is created\n    # step: inspect'
-).replace("the monitor", 'job "<job>"')
-JOB_LAYOUT = LAYOUT.replace("panel/jobs", "'panel/jobs[<job>]'")
 
 
 def job_vocabulary() -> Vocabulary:

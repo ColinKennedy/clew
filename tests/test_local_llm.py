@@ -34,6 +34,29 @@ class ScriptedBackend:
         return reply
 
 
+class _Handler(http.server.BaseHTTPRequestHandler):
+    seen: ClassVar[list[dict[str, object]]] = []
+    headers_seen: ClassVar[list[str | None]] = []
+
+    def do_POST(self) -> None:
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        type(self).seen.append({"path": self.path, **body})
+        type(self).headers_seen.append(self.headers.get("Authorization"))
+        reply = {
+            "choices": [{"message": {"content": '["one"]'}}],
+            "usage": {"prompt_tokens": 10, "completion_tokens": 2},
+        }
+        data = json.dumps(reply).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def log_message(self, *args: object) -> None:
+        pass
+
+
 def step(step_id: str, action: str | None = None) -> Step:
     return Step(id=step_id, action=action)
 
@@ -91,29 +114,6 @@ def test_judge_fallback_keeps_local_order() -> None:
     """Preserve local ranking when model judgment is unavailable."""
     llm = LocalLLM(ScriptedBackend("nope", "nope"))
     assert [] == llm.judge("x", [[step("a")], [step("b")]])
-
-
-class _Handler(http.server.BaseHTTPRequestHandler):
-    seen: ClassVar[list[dict[str, object]]] = []
-    headers_seen: ClassVar[list[str | None]] = []
-
-    def do_POST(self) -> None:
-        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        type(self).seen.append({"path": self.path, **body})
-        type(self).headers_seen.append(self.headers.get("Authorization"))
-        reply = {
-            "choices": [{"message": {"content": '["one"]'}}],
-            "usage": {"prompt_tokens": 10, "completion_tokens": 2},
-        }
-        data = json.dumps(reply).encode()
-        self.send_response(200)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(data)))
-        self.end_headers()
-        self.wfile.write(data)
-
-    def log_message(self, *args: object) -> None:
-        pass
 
 
 @pytest.fixture

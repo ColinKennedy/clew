@@ -41,7 +41,8 @@ class _Held(threading.local):
         self.locks: list[SessionLock] = []
 
 
-_held = _Held()
+# Stays here because it needs PlanningBusy and _Held at import.
+_held = _Held()  # colint: ignore[STY-004]
 
 
 class SessionLock:

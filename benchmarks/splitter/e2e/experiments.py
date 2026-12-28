@@ -48,6 +48,12 @@ OpenPair = tuple[str, tuple[str, ...], str, StepInfo, Parsed]
 Memory = tuple[str, str, str, str]
 Summary = dict[str, int | float]
 
+PAIRS_FILE = "pairs.json"
+
+_WN: _WordNet | None = None
+
+FAIL: set[str] = set()
+
 
 def fixed_intents(sets: Sequence[str] = pipeline.SET_NAMES) -> list[Intent]:
     """Unique (spell-fixed intent, accept, set) of the gold intents of each dev set."""
@@ -72,9 +78,6 @@ def auc(pos: Sequence[float], neg: Sequence[float]) -> float:
             + 0.5 * (positives[:, None] == negatives[None, :])
         ).mean()
     )
-
-
-PAIRS_FILE = "pairs.json"
 
 
 def fixed_pairs(path: str, intents: Sequence[Intent]) -> list[tuple[str, tuple[str, ...], str]]:
@@ -145,9 +148,6 @@ def phrasings(core: Core, step: StepInfo) -> list[str]:
 def sim_max(core: Core, text: str, extra: list[str], step: StepInfo) -> float:
     a = masked(text)
     return max(core.cos(a, ph) for ph in [*phrasings(core, step), *extra])
-
-
-_WN: _WordNet | None = None
 
 
 def _wn() -> _WordNet:
@@ -299,9 +299,6 @@ def memory_pool(core: Core, matcher: Flex, mode: str) -> list[Memory]:
                     steps = list(acc)
                 out += [(grp, masked(f), parse_intent(f).verb, st) for st in steps]
     return out
-
-
-FAIL: set[str] = set()
 
 
 def run_config(

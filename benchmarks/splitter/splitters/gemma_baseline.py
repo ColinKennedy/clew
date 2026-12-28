@@ -18,9 +18,11 @@ class _Row(TypedDict):
     ms: float
 
 
-_ROWS: dict[str, _Row] = {}
+# Stays here because it needs _Row at import.
+_ROWS: dict[str, _Row] = {}  # colint: ignore[STY-004]
 
-if _CACHE.exists():
+# Stays here because it needs _ROWS at import.
+if _CACHE.exists():  # colint: ignore[STY-004]
     _ROWS = json.loads(_CACHE.read_text(encoding="utf-8"))["rows"]
 else:
     SKIP_REASON = "run record_baseline.py first"

@@ -21,6 +21,19 @@ if TYPE_CHECKING:
     from clew.evaluation import Result
 
 
+class _HelpMapAction(argparse.Action):
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,
+        namespace: argparse.Namespace,
+        values: str | Sequence[str] | None,
+        option_string: str | None = None,
+    ) -> None:
+        with span("clew.cli.help_map", clew_cli_command=parser.prog):
+            print("\n".join(_help_map_lines(parser, parser.prog, summary=self.const)))
+        parser.exit()
+
+
 def _read_results(path: Path) -> list[Result]:
     with span("clew.load.results", clew_path=path.as_posix()):
         return cast("list[Result]", json.loads(path.read_text(encoding="utf-8-sig")))
@@ -30,14 +43,12 @@ def _subcommands(
     parser: argparse.ArgumentParser,
 ) -> dict[str, tuple[argparse.ArgumentParser, str | None]]:
     children: dict[str, tuple[argparse.ArgumentParser, str | None]] = {}
-
     for action in parser._actions:
         if isinstance(action, argparse._SubParsersAction):
             summaries = {choice.dest: choice.help for choice in action._choices_actions}
             children.update(
                 (name, (child, summaries.get(name))) for name, child in action.choices.items()
             )
-
     return children
 
 
@@ -56,33 +67,15 @@ def _help_map_lines(
     usage = " ".join(formatter.format_help().split())
     description = " ".join((parser.description or summary or "").split())
     line = f"{'    ' * depth}- {name}"
-
     if usage:
         line += f" {usage}"
-
     if description:
         line += f"  {{{description}}}"
 
     lines = [line]
-
     for child_name, (child, child_summary) in sorted(_subcommands(parser).items()):
         lines.extend(_help_map_lines(child, child_name, depth + 1, child_summary))
-
     return lines
-
-
-class _HelpMapAction(argparse.Action):
-    def __call__(
-        self,
-        parser: argparse.ArgumentParser,
-        namespace: argparse.Namespace,
-        values: str | Sequence[str] | None,
-        option_string: str | None = None,
-    ) -> None:
-        with span("clew.cli.help_map", clew_cli_command=parser.prog):
-            print("\n".join(_help_map_lines(parser, parser.prog, summary=self.const)))
-
-        parser.exit()
 
 
 def _add_help_options(parser: argparse.ArgumentParser, summary: str | None = None) -> None:
@@ -95,7 +88,6 @@ def _add_help_options(parser: argparse.ArgumentParser, summary: str | None = Non
         default=argparse.SUPPRESS,
         help="show this command and its subcommands as a tree",
     )
-
     for child, child_summary in _subcommands(parser).values():
         if "--help-map" not in child._option_string_actions:
             _add_help_options(child, child_summary)
@@ -151,7 +143,6 @@ def _build_parser() -> argparse.ArgumentParser:
         "refine", add_help=False, help="evaluate isolated edits to a scenario library"
     )
     operations = refine.add_subparsers(dest="operation", required=True)
-
     for name, description in (
         ("tutor", "print the authoring tutor"), ("start", "evaluate the baseline"),
         ("iterate", "evaluate a JSON map of edits"), ("run", "run an agent-driven loop"),
@@ -160,7 +151,6 @@ def _build_parser() -> argparse.ArgumentParser:
     ):
         operation = operations.add_parser(name, add_help=False, help=description)
         operation.add_argument("config", type=Path, help="refinement configuration (JSON)")
-
         if name in {"report", "apply"}:
             operation.add_argument("run_id", metavar="RUN", help="saved run ID")
         elif name == "compare":
@@ -346,7 +336,6 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     thresholds_parser.add_argument("--jobs", type=int, help="scoring processes")
     _add_help_options(parser)
-
     return parser
 
 
@@ -365,22 +354,17 @@ def _evaluate(args: argparse.Namespace) -> int:
     from clew.planning import Planner
 
     label = _parse_labels(args.label, args.model)
-
     for key, value in label.items():
         os.environ[f"CLEW_LABEL_{key.upper()}"] = value
-
     config = RankingConfig.load(args.config) if args.config else None
     planner = Planner.from_paths(args.directory, args.index, config=config)
     agent = cast(Agent, _load_hook(args.agent)) if args.agent else None
     gap_judge = cast(GapJudge, _load_hook(args.gap_judge)) if args.gap_judge else None
     cases = load_cases(args.cases)
-
     if args.case:
         if unknown := set(args.case).difference(case.name for case in cases):
             raise ValueError(f"unknown evaluation case: {', '.join(sorted(unknown))}")
-
         cases = [case for case in cases if case.name in args.case]
-
     report = evaluate(
         cases,
         planner,
@@ -394,17 +378,14 @@ def _evaluate(args: argparse.Namespace) -> int:
         tag=args.tag,
     )
     write_json(args.output, report)
-
     if args.route_judge:
         review_routes(report, cast(RouteJudge, _load_hook(args.route_judge)))
         write_json(args.output, report)
-
     if args.chart:
         # NOTE: each subcommand imports only what it runs, which keeps `clew` startup fast.
         from clew.plotting import try_plot
 
         try_plot(args.output, args.chart)
-
     return int(any(
         "error" in row or ("grade" in row and not row["grade"]["passed"]) for row in report
     ))
@@ -419,10 +400,8 @@ def _grade(args: argparse.Namespace) -> int:
 
     cases = {case.name: case for case in load_cases(args.cases)}
     rows = _read_results(args.results)
-
     for row in rows:
         reference = row.get("reference")
-
         if reference is None:
             case = cases[row["case"]]
             expected, actual, end = case.expected, case.graded_path(row["actual"]), case.end
@@ -430,7 +409,6 @@ def _grade(args: argparse.Namespace) -> int:
             expected = tuple(row["expected"])
             actual = [ref for ref in row["actual"] if not reference["reject"] or ref != "GAP"]
             end = thaw_end(reference["end"])
-
         row["grade"] = grade_run(
             expected,
             actual,
@@ -439,36 +417,27 @@ def _grade(args: argparse.Namespace) -> int:
             expected_end=end,
             allowed_widgets=row.get("allowed_widgets", ()),
         )
-
         if "record" in row and "reference" in row:
             row["assessment"] = assess(
                 row["record"], row["reference"]["steps"], expected,
                 actual, end, row.get("allowed_widgets", ()),
             )
-
     write_json(args.output, rows)
-
     if args.route_judge:
         review_routes(rows, cast(RouteJudge, _load_hook(args.route_judge)))
         write_json(args.output, rows)
-
     return int(any("error" in row or not row["grade"]["passed"] for row in rows))
 
 
 def _parse_labels(pairs: Sequence[str], model: str | None) -> dict[str, str]:
     label: dict[str, str] = {}
-
     for pair in pairs:
         key, sep, value = pair.partition("=")
-
         if not sep or not key:
             raise ValueError(f"--label must be KEY=VALUE, got {pair!r}")
-
         label[key] = value
-
     if model:
         label["model"] = model
-
     return label
 
 
@@ -482,7 +451,6 @@ def _bench(args: argparse.Namespace) -> int:
 
     if not (args.itemizer or args.judge):
         raise ValueError("give --itemizer, --judge, or both")
-
     config = RankingConfig.load(args.config) if args.config else RankingConfig()
 
     def make(cfg: RankingConfig, itemizer: Itemizer | None, judge: Judge | None) -> Planner:
@@ -493,12 +461,9 @@ def _bench(args: argparse.Namespace) -> int:
     def plugin(spec: str | None) -> object | None:
         if not spec:
             return None
-
         hook = _load_hook(spec)
-
         if hasattr(hook, "itemize") or hasattr(hook, "judge"):
             return hook
-
         return cast("Callable[[], object]", hook)()
 
     report = bench(
@@ -511,16 +476,13 @@ def _bench(args: argparse.Namespace) -> int:
     )
     write_json(args.output, report)
     print(markdown(report))
-
     return 0
 
 
 def _load_hook(spec: str) -> object:
     module, sep, member = spec.partition(":")
-
     if not sep:
         raise ValueError(f"hook {spec!r} must be MODULE:ATTR")
-
     return getattr(importlib.import_module(module), member)
 
 
@@ -532,31 +494,23 @@ def _sweep(args: argparse.Namespace) -> int:
 
     if not args.configs and args.grid is None:
         raise ValueError("give ranking config files, --grid STEP, or both")
-
     if args.effects and args.grid is None:
         raise ValueError("--effects requires --grid")
-
     if args.grid is None and (args.factors or args.base):
         raise ValueError("--factors and --base only apply with --grid")
-
     report = _read_results(args.results)
     configs = [RankingConfig.load(path) for path in args.configs]
-
     if args.grid is not None:
         base = RankingConfig.load(args.base) if args.base else RankingConfig()
         configs = list(dict.fromkeys([base, *configs, *weight_grid(base, args.factors, args.grid)]))
-
         if args.effects:
             write_json(args.effects, factor_effects(report, base, args.factors, args.grid))
-
     write_json(args.output, sweep(report, configs))
-
     if args.chart:
         # NOTE: each subcommand imports only what it runs, which keeps `clew` startup fast.
         from clew.plotting import try_plot
 
         try_plot(args.output, args.chart)
-
     return 0
 
 
@@ -567,7 +521,6 @@ def _thresholds(args: argparse.Namespace) -> int:
 
     if min(args.max_calls, args.sessions, args.jobs or 1) < 1:
         raise ValueError("--max-calls, --sessions and --jobs must be positive")
-
     try:
         report = run_thresholds(
             ThresholdTest.load(args.test), args.output, only=args.only, live=args.live,
@@ -575,11 +528,8 @@ def _thresholds(args: argparse.Namespace) -> int:
         )
     except RuntimeError as error:
         print(f"clew thresholds: {error}", file=sys.stderr)
-
         return 2
-
     print((args.output / "thresholds.md").read_text(encoding="utf-8"))
-
     return int(bool(report.problems))
 
 
@@ -589,37 +539,25 @@ def _plot(args: argparse.Namespace) -> int:
 
     paths = args.results
     tagged = args.tagged or []
-
     if not paths and not tagged:
         raise ValueError("supply at least one report or --tagged TAG REPORT")
-
     html = args.output.suffix.lower() == ".html"
-
     if args.agentic and not html:
         raise ValueError("--agentic requires an .html output")
-
     if not html and len(paths) == 1 and not tagged:
         plot(paths[0], args.output, case=args.case)
-
         return 0
-
     rows = [row for path in paths for row in _read_results(path)]
-
     for tag, path in tagged:
         if not tag.strip():
             raise ValueError("run tag cannot be blank")
-
         for row in _read_results(Path(path)):
             rows.append({**row, "label": {**row.get("label", {}), "tag": tag}})
-
     if any(not {"case", "expected", "actual"} <= row.keys() for row in rows):
         raise ValueError("combined reports must contain evaluation attempts")
-
     selected = [row for row in rows if args.case is None or row["case"] == args.case]
-
     if not selected:
         raise ValueError("no matching evaluation attempts")
-
     if args.agentic:
         # NOTE: each subcommand imports only what it runs, which keeps `clew` startup fast.
         from clew.agentic_report import write_agentic_html
@@ -632,7 +570,6 @@ def _plot(args: argparse.Namespace) -> int:
         write_matrix_html(args.output, selected)
     else:
         plot(selected, args.output)
-
     return 0
 
 
@@ -650,25 +587,18 @@ def _index(args: argparse.Namespace) -> int:
         library = visible_to(load_library(args.directory, vocabulary=vocabulary), Feature.SEARCH)
     except ScenarioError as exc:
         print(f"clew index: scenarios don't load, run 'clew lint':\n{exc}", file=sys.stderr)
-
         return 1
     except (OSError, ValueError, ImportError, AttributeError) as exc:
         print(f"clew index: {exc}", file=sys.stderr)
-
         return 2
-
     if not library:
         print(f"clew index: no scenarios visible to search in {args.directory}", file=sys.stderr)
-
         return 1
-
     embedder = None
-
     if args.model and not args.no_embeddings:
         embedder = Embedder(
             args.model, cache_dir=args.model_cache_dir, download=args.download
         )
-
         if not embedder.available:
             print(
                 f"clew index: model {args.model} is unavailable ({embedder.failure}). Leave out "
@@ -676,17 +606,13 @@ def _index(args: argparse.Namespace) -> int:
                 "with internet access.",
                 file=sys.stderr,
             )
-
             return 2
-
     examples = None
-
     if config.example_model:
         examples = ExampleVectors(Embedder(
             config.example_model, cache_dir=args.model_cache_dir or config.model_cache_dir,
             download=args.download,
         ))
-
         if not prepare(library, config, examples):
             print(
                 f"clew index: example_model {config.example_model} is unavailable "
@@ -694,54 +620,41 @@ def _index(args: argparse.Namespace) -> int:
                 "model, or add --download on a computer with internet access.",
                 file=sys.stderr,
             )
-
             return 2
-
     index = SearchIndex.build(library, embedder=embedder, examples=examples)
-
     try:
         path = index.save(args.output)
     except (OSError, IndexFormatError) as exc:
         print(f"clew index: {exc}", file=sys.stderr)
-
         return 2
-
     model = index.model_name or "none (keyword only)"
-
     if index.model_name:
         print(
             f"clew index: every computer that uses this index needs the files of {model}. "
             "Without them, meaning search is off.",
             file=sys.stderr,
         )
-
     if config.example_model:
         print(
             f"clew index: Korean requests use {config.example_model} on computers that have its "
             "files. On others, they are matched without a model.",
             file=sys.stderr,
         )
-
     print(
         f"{len(library)} scenario(s), {len(index.docs)} doc(s), model {model} -> {path}",
         file=sys.stderr,
     )
-
     return 0
 
 
 def _load_vocabulary(spec: str) -> Vocabulary:
     module_name, _, attr = spec.partition(":")
-
     if not module_name or not attr:
         raise ValueError(f"--vocabulary must be MODULE:ATTR, got {spec!r}")
-
     value = getattr(importlib.import_module(module_name), attr)
     vocab = value() if callable(value) and not isinstance(value, Vocabulary) else value
-
     if not isinstance(vocab, Vocabulary):
         raise ValueError(f"{spec} is not a Vocabulary")
-
     return vocab
 
 
@@ -751,11 +664,8 @@ def _lint(args: argparse.Namespace) -> int:
         vocabulary = _load_vocabulary(args.vocabulary) if args.vocabulary else None
     except (OSError, ValueError, ImportError, AttributeError) as exc:
         print(f"clew lint: {exc}", file=sys.stderr)
-
         return 2
-
     checked = errors = 0
-
     for path in args.paths:
         report = lint(
             path, catalog, vocabulary=vocabulary, root=args.root,
@@ -764,20 +674,14 @@ def _lint(args: argparse.Namespace) -> int:
         )
         checked += report.scenario_count
         errors += len(report.diagnostics)
-
         for diagnostic in report.diagnostics:
             print(diagnostic)
-
         for diagnostic in report.warnings:
             print(diagnostic, file=sys.stderr)
-
     summary = f"{checked} scenario(s), {errors} error(s)"
-
     if catalog is None:
         summary += " (widget ids not checked: no --catalog)"
-
     print(summary, file=sys.stderr)
-
     return int(errors > 0)
 
 
@@ -787,43 +691,34 @@ def _compare(args: argparse.Namespace) -> int:
     from clew.loader import ScenarioError, load_library
 
     vocabulary = _load_vocabulary(args.vocabulary) if args.vocabulary else None
-
     for directory in (args.before, args.after):
         if not directory.is_dir():
             raise ValueError(f"expected a scenario directory: {directory}")
-
     try:
         before = load_library(args.before, vocabulary=vocabulary)
         after = load_library(args.after, vocabulary=vocabulary)
     except ScenarioError as exc:
         raise ValueError(str(exc)) from exc
-
     report = changes(before, after)
     print(json.dumps(report, indent=2, sort_keys=True))
-
     return int(bool(report))
 
 
 def _audit_duplicates(args: argparse.Namespace) -> int:
     paths: list[Path] = args.paths
     scopes: dict[Path, str] = {}
-
     for raw in paths:
         path = raw.resolve()
-
         if path.is_dir():
             scopes[path] = "directory, recursive"
         elif path.is_file() and path.name.endswith((".feature", ".layout.yaml")):
             scopes[path] = "scenario"
         else:
             raise ValueError(f"expected a directory, .feature or .layout.yaml file: {raw}")
-
     print("Audit ClewKit scenarios for equivalent steps or chunks with different wording.")
     print("\nReview these scopes together. Paths are JSON strings:")
-
     for path, kind in scopes.items():
         print(f"- {json.dumps(path.as_posix(), ensure_ascii=False)} ({kind})")
-
     print("""
 Read each scenario's .feature and matching .layout.yaml together. Either file
 in the scope includes its scenario pair. Read the project's fact vocabulary
@@ -849,7 +744,6 @@ cases unchanged and report why.
 
 Review the diff, run the project's scenario validation for the affected files,
 and report the edited locations and any unresolved cases.""")
-
     return 0
 
 
@@ -858,18 +752,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         if isinstance(stream, io.TextIOWrapper):
             # A Windows console may be unable to print the text of a scenario, such as Korean.
             stream.reconfigure(errors="backslashreplace")
-
     arguments = sys.argv[1:] if argv is None else argv
-
     if arguments and arguments[0] == "storage":
         # NOTE: each subcommand imports only what it runs, which keeps `clew` startup fast.
         from clew.storage_cli import storage_main
 
         return storage_main(arguments[1:])
-
     parser = _build_parser()
     args = parser.parse_args(argv)
-
     with span(f"clew.cli.{args.command}", clew_cli_command=args.command):
         return _dispatch(parser, args)
 
@@ -879,7 +769,6 @@ def _refine(args: argparse.Namespace) -> int:
     from clew.refinement import Refinement
 
     refinement = Refinement.from_config(args.config)
-
     if args.operation == "tutor":
         report = refinement.tutor()
     elif args.operation == "start":
@@ -887,41 +776,32 @@ def _refine(args: argparse.Namespace) -> int:
     elif args.operation == "iterate":
         with span("clew.refinement.read_edits", clew_path=str(args.edits)):
             edits = json.loads(args.edits.read_text(encoding="utf-8"))
-
             if not isinstance(edits, dict):
                 raise ValueError("expected a JSON map of scenario edits")
-
         report = refinement.iterate(args.parent, edits, tag=args.tag)
     elif args.operation == "report":
         report = refinement.report(args.run_id)
     elif args.operation == "compare":
         selections = [(run, None) for run in args.runs]
-
         if args.before_tag is not None or args.after_tag is not None:
             if len(selections) != 2 or args.tagged:
                 raise ValueError("tag overrides require exactly two positional runs")
-
             selections = list(zip(args.runs, (args.before_tag, args.after_tag), strict=True))
-
         selections.extend((run, tag) for tag, run in args.tagged or [])
         report = refinement.compare(selections)
     elif args.operation == "apply":
         report = refinement.apply(args.run_id)
     else:
         report = refinement.run_loop(args.iterations, tag_prefix=args.tag_prefix)
-
     print(json.dumps(report, ensure_ascii=True, indent=2))
-
     return int(bool(report.get("diagnostics")))
 
 
 def _dispatch(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
     if args.command == "lint":
         return _lint(args)
-
     if args.command == "index":
         return _index(args)
-
     local_commands: dict[str, Callable[[argparse.Namespace], int]] = {
         "audit-duplicates": _audit_duplicates,
         "compare": _compare,
@@ -933,7 +813,6 @@ def _dispatch(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
         "thresholds": _thresholds,
         "refine": _refine,
     }
-
     if command := local_commands.get(args.command):
         # NOTE: each subcommand imports only what it runs, which keeps `clew` startup fast.
         from clew.index import IndexFormatError
@@ -944,11 +823,8 @@ def _dispatch(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
             OSError, ValueError, ImportError, KeyError, AttributeError, IndexFormatError
         ) as exc:
             print(f"clew {args.command}: {exc}", file=sys.stderr)
-
             return 2
-
     parser.print_help()
-
     return 0
 
 

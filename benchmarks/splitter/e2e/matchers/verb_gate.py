@@ -24,4 +24,5 @@ class VerbGate(Matcher):
         return out
 
 
-Matcher_ = VerbGate
+# Stays here because it needs VerbGate at import.
+Matcher_ = VerbGate  # colint: ignore[STY-004]

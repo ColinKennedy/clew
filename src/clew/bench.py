@@ -102,23 +102,6 @@ class BenchReport(TypedDict):
     rows: list[Row]
 
 
-def _stats(values: Sequence[float]) -> Stats:
-    if not values:
-        return {}
-    ordered = sorted(values)
-    return {
-        "n": len(ordered),
-        "mean": statistics.fmean(ordered),
-        "median": statistics.median(ordered),
-        "p95": ordered[min(len(ordered) - 1, math.ceil(0.95 * len(ordered)) - 1)],
-        "max": ordered[-1],
-    }
-
-
-def _rate(flags: Sequence[bool]) -> float | None:
-    return sum(flags) / len(flags) if flags else None
-
-
 class _TimedItemizer:
     def __init__(self, inner: Itemizer) -> None:
         self.inner = inner
@@ -150,6 +133,23 @@ class _TimedJudge:
                 return self.inner.judge(intent, candidates)
         finally:
             self.ms.append((time.perf_counter() - t0) * 1000)
+
+
+def _stats(values: Sequence[float]) -> Stats:
+    if not values:
+        return {}
+    ordered = sorted(values)
+    return {
+        "n": len(ordered),
+        "mean": statistics.fmean(ordered),
+        "median": statistics.median(ordered),
+        "p95": ordered[min(len(ordered) - 1, math.ceil(0.95 * len(ordered)) - 1)],
+        "max": ordered[-1],
+    }
+
+
+def _rate(flags: Sequence[bool]) -> float | None:
+    return sum(flags) / len(flags) if flags else None
 
 
 def bench(

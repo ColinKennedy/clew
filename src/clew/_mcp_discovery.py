@@ -31,6 +31,29 @@ _STEP = {
 _STEPS = {"type": "array", "items": _STEP}
 
 
+class Discovery(MethodMiddleware):
+    """A book and a planning session can share one server."""
+
+    def __init__(self, version: int | None = None) -> None:
+        self.version = version
+
+    def _describe(self, tool: Tool) -> Tool:
+        if self.version is None:
+            return _commands(tool) if tool.name == "plan_command" else tool
+        if tool.name in wire.COMMANDS:
+            return tool.model_copy(update={"output_schema": _output(tool.name, self.version)})
+        return tool
+
+    async def on_list_tools(  # type: ignore[explicit-any]  # noqa: DC04
+        self,
+        ctx: ServerRequestContext,
+        params: PaginatedRequestParams,
+        call_next: MethodHandler[PaginatedRequestParams, ListToolsResult],
+    ) -> ListToolsResult:
+        result = await call_next(ctx, params)
+        return result.model_copy(update={"tools": [self._describe(t) for t in result.tools]})
+
+
 def _output(name: str, version: int) -> dict[str, object]:
     if version == 1:
         return {
@@ -43,7 +66,6 @@ def _output(name: str, version: int) -> dict[str, object]:
                 "issues": {"type": "array"},
             },
         }
-
     fields: dict[str, object] = {
         "id": _TEXT,
         "phase": _TEXT,
@@ -61,7 +83,6 @@ def _output(name: str, version: int) -> dict[str, object]:
             },
         },
     }
-
     if name == "plan_status":
         fields.update(step_count={"type": "integer"}, step={"anyOf": [_STEP, {"type": "null"}]})
     else:
@@ -70,7 +91,6 @@ def _output(name: str, version: int) -> dict[str, object]:
             bindings=_OBJECT,
             inputs={"type": "object", "properties": {"unbound": _OBJECT}},
         )
-
     return {
         "type": "object",
         "required": ["outcome", "plan", "issues", "events", "result"],
@@ -121,11 +141,9 @@ def _commands(tool: Tool) -> Tool:
     properties = schema["properties"].copy()
     actions = []
     branches = []
-
     for name, required, props in action_specs(None):
         if name == "propose_plan":
             continue
-
         actions.append(name)
         args = {
             "type": "object",
@@ -139,39 +157,9 @@ def _commands(tool: Tool) -> Tool:
         then: dict[str, object] = {
             "properties": {"arguments": args if required else {"anyOf": [args, {"type": "null"}]}}
         }
-
         if required:
             then["required"] = ["arguments"]
-
         branches.append({"if": {"properties": {"action": {"const": name}}}, "then": then})
-
     properties["action"] = {**properties["action"], "enum": actions}
     schema.update(properties=properties, allOf=branches)
-
     return tool.model_copy(update={"input_schema": schema})
-
-
-class Discovery(MethodMiddleware):
-    """A book and a planning session can share one server."""
-
-    def __init__(self, version: int | None = None) -> None:
-        self.version = version
-
-    def _describe(self, tool: Tool) -> Tool:
-        if self.version is None:
-            return _commands(tool) if tool.name == "plan_command" else tool
-
-        if tool.name in wire.COMMANDS:
-            return tool.model_copy(update={"output_schema": _output(tool.name, self.version)})
-
-        return tool
-
-    async def on_list_tools(  # type: ignore[explicit-any]  # noqa: DC04
-        self,
-        ctx: ServerRequestContext,
-        params: PaginatedRequestParams,
-        call_next: MethodHandler[PaginatedRequestParams, ListToolsResult],
-    ) -> ListToolsResult:
-        result = await call_next(ctx, params)
-
-        return result.model_copy(update={"tools": [self._describe(t) for t in result.tools]})

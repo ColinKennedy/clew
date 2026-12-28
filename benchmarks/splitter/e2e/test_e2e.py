@@ -77,14 +77,6 @@ CASES: list[tuple[str, list[tuple[str, ...] | None]]] = [
 ]
 
 
-def _pipe(splitter: str = "rules", matcher: str = "tuned", spelling: str = "none") -> Pipeline:
-    return pipeline.Pipeline(splitter, registry()[matcher](), spelling)
-
-
-def answers(text: str, pipe: Pipeline | None = None) -> list[str | None]:
-    return [i.step for i in (pipe or _pipe()).run(text).intents]
-
-
 class RawInputToSteps(unittest.TestCase):
     pipe: ClassVar[Pipeline]
 
@@ -307,10 +299,6 @@ class Pluggable(unittest.TestCase):
         self.assertEqual(pipe.splitter_name, "naive")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class FlexGates(unittest.TestCase):
     """The `flex` matcher: paraphrases pass or are asked about, different actions are refused
     (dev data only)."""
@@ -401,3 +389,15 @@ class FlexGates(unittest.TestCase):
         cases = pipeline.load_set("paraphrase")
         self.assertGreaterEqual(len(cases), 90)
         self.assertTrue(any(not c.accept[0] for c in cases) and any(c.accept[0] for c in cases))
+
+
+def _pipe(splitter: str = "rules", matcher: str = "tuned", spelling: str = "none") -> Pipeline:
+    return pipeline.Pipeline(splitter, registry()[matcher](), spelling)
+
+
+def answers(text: str, pipe: Pipeline | None = None) -> list[str | None]:
+    return [i.step for i in (pipe or _pipe()).run(text).intents]
+
+
+if __name__ == "__main__":
+    unittest.main()

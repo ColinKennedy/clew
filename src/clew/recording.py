@@ -44,6 +44,8 @@ from clew.writer import WriteError, render_feature, render_layout, scenario_file
 
 __all__ = ["Draft", "DraftStep", "Preview", "Record", "Recorder"]
 
+_WORDS = re.compile(r"[^\w]+")
+
 
 @dataclass(frozen=True)
 class Record:
@@ -82,34 +84,6 @@ class Record:
             "widgets": [f"{c.kind.value} {c.widget}" for c in self.widget_changes()],
             "selection": dict(self.after.selection),
         }
-
-
-def _screen_changes(before: Screen, after: Screen) -> tuple[WidgetChange, ...]:
-    kind = WidgetChangeKind
-    changes = [WidgetChange(kind.SHOW, w) for w in sorted(after.visible - before.visible)]
-    changes += [WidgetChange(kind.HIDE, w) for w in sorted(before.visible - after.visible)]
-    both = before.visible & after.visible
-    changes += [
-        WidgetChange(kind.COLLAPSE, w) for w in sorted((after.collapsed - before.collapsed) & both)
-    ]
-    changes += [
-        WidgetChange(kind.EXPAND, w) for w in sorted((before.collapsed - after.collapsed) & both)
-    ]
-    return tuple(changes)
-
-
-def _field(target: str) -> str:
-    """``shot_list/filter[abc]`` -> ``shot_list/filter``."""
-    return target.split("[", 1)[0]
-
-
-def _same_state(a: ObservedState, b: ObservedState) -> bool:
-    return (a.visible, a.collapsed, a.facts, dict(a.selection)) == (
-        b.visible,
-        b.collapsed,
-        b.facts,
-        dict(b.selection),
-    )
 
 
 class Recorder:
@@ -408,11 +382,36 @@ class Draft:
         raise KeyError(step_id)
 
 
+def _screen_changes(before: Screen, after: Screen) -> tuple[WidgetChange, ...]:
+    kind = WidgetChangeKind
+    changes = [WidgetChange(kind.SHOW, w) for w in sorted(after.visible - before.visible)]
+    changes += [WidgetChange(kind.HIDE, w) for w in sorted(before.visible - after.visible)]
+    both = before.visible & after.visible
+    changes += [
+        WidgetChange(kind.COLLAPSE, w) for w in sorted((after.collapsed - before.collapsed) & both)
+    ]
+    changes += [
+        WidgetChange(kind.EXPAND, w) for w in sorted((before.collapsed - after.collapsed) & both)
+    ]
+    return tuple(changes)
+
+
+def _field(target: str) -> str:
+    """``shot_list/filter[abc]`` -> ``shot_list/filter``."""
+    return target.split("[", 1)[0]
+
+
+def _same_state(a: ObservedState, b: ObservedState) -> bool:
+    return (a.visible, a.collapsed, a.facts, dict(a.selection)) == (
+        b.visible,
+        b.collapsed,
+        b.facts,
+        dict(b.selection),
+    )
+
+
 def _text(diagnostic: Diagnostic) -> str:
     return str(diagnostic)
-
-
-_WORDS = re.compile(r"[^\w]+")
 
 
 def _words(text: str) -> str:

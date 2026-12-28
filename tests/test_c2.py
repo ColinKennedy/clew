@@ -24,15 +24,6 @@ LOGGED_IN = Fact.of("logged_in")
 REAL = {"project": "ORBIT", "shot": "sh0040"}
 
 
-@pytest.fixture
-def open_shot() -> Scenario:
-    return load_scenario(HOST_SCENARIOS / "open_shot.feature")
-
-
-def start_driver(scenario: Scenario, *facts: Fact) -> FakeDriver:
-    return FakeDriver(ObservedState(visible=scenario.start, facts=frozenset(facts)))
-
-
 class LazyDriver(FakeDriver):
     """Applies widget changes but never makes the listed facts true."""
 
@@ -43,6 +34,15 @@ class LazyDriver(FakeDriver):
     def execute(self, step: Step) -> None:
         kept = frozenset(f for f in step.results_in if f.name not in self.withheld)
         super().execute(Step(step.id, results_in=kept, changes=step.changes))
+
+
+@pytest.fixture
+def open_shot() -> Scenario:
+    return load_scenario(HOST_SCENARIOS / "open_shot.feature")
+
+
+def start_driver(scenario: Scenario, *facts: Fact) -> FakeDriver:
+    return FakeDriver(ObservedState(visible=scenario.start, facts=frozenset(facts)))
 
 
 # --------------------------------------------------------------------------- binding

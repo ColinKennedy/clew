@@ -23,4 +23,5 @@ class Tuned(Matcher):
         return out
 
 
-Matcher_ = Tuned
+# Stays here because it needs Tuned at import.
+Matcher_ = Tuned  # colint: ignore[STY-004]

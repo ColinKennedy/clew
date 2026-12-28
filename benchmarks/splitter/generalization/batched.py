@@ -30,6 +30,13 @@ MODES: tuple[Matching, ...] = ("classic", "batched")
 SUCCESS = {"exact", "satisfied"}
 
 
+class Timing(TypedDict):
+    count: int
+    median_ms: float
+    p90_ms: float
+    total_s: float
+
+
 def delegated_cases() -> Iterator[Fixture]:
     """Keep the reported wording and its controls separate from the existing 433."""
     for screen in ("empty", "project", "ember"):
@@ -66,13 +73,6 @@ def measure(fixture: Fixture, mode: Matching, judge: LocalLLM) -> ProductionResu
             f"Unexpected batched calls: {row['splits']} splits, {row['judgments']} judgments."
         )
     return row
-
-
-class Timing(TypedDict):
-    count: int
-    median_ms: float
-    p90_ms: float
-    total_s: float
 
 
 def timing(rows: Iterable[Mapping[str, object]]) -> Timing | None:

@@ -24,6 +24,23 @@ from request_suite import FIXTURES, REQUESTS, UnexpectedAI, initial
 from test_batch_matching import Recorder
 from test_request_regressions import resolve
 
+START = ["submit_task/choose-animation-task", "update_task/start-task"]
+LIST = ["browse_project/inspect-shot-list"]
+TIES = [
+    ("079", ["go to the animation task", "set it to in progress"], START),
+    ("010", ["show all the shots for this project"], LIST),
+]
+
+PUMP = Step(
+    "engage",
+    action="the user engages the pump",
+    action_target=Target("pumps", "engage"),
+    requires=frozenset({Fact.of("selected", pump="P7")}),
+    results_in=frozenset({Fact.of("mode", pump="P7", mode="active")}),
+    phrases=("start the pump", "begin flow on the pump", "set the pump mode to active"),
+)
+SELECTED = ObservedState(selection={"pump": "P7"})
+
 
 @pytest.fixture(scope="module")
 def catalog() -> tuple[dict[str, Scenario], SearchIndex]:
@@ -43,14 +60,6 @@ def build(
         resolve_phrase=resolve,
         text_slots=("body",),
     )
-
-
-START = ["submit_task/choose-animation-task", "update_task/start-task"]
-LIST = ["browse_project/inspect-shot-list"]
-TIES = [
-    ("079", ["go to the animation task", "set it to in progress"], START),
-    ("010", ["show all the shots for this project"], LIST),
-]
 
 
 @pytest.mark.parametrize("number,clauses,expected", TIES)
@@ -145,17 +154,6 @@ def test_authored_operation_and_result_agree(
         wording + " and remove the shot",
     ):
         assert ["GAP"] == planner.plan_request(changed, state).path
-
-
-PUMP = Step(
-    "engage",
-    action="the user engages the pump",
-    action_target=Target("pumps", "engage"),
-    requires=frozenset({Fact.of("selected", pump="P7")}),
-    results_in=frozenset({Fact.of("mode", pump="P7", mode="active")}),
-    phrases=("start the pump", "begin flow on the pump", "set the pump mode to active"),
-)
-SELECTED = ObservedState(selection={"pump": "P7"})
 
 
 def workshop(*steps: Step) -> Planner:

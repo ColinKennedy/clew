@@ -24,9 +24,52 @@ from test_request_regressions import check_answer, resolve
 BENCHMARKS = Path(__file__).resolve().parents[1] / "benchmarks"
 REPLAY = {r["case"]: r for r in REQUESTS if r["suite"] == "replay"}
 
+SHOTS = ["browse_project/choose-project", "browse_project/inspect-shot-list"]
+FAIL = ["inspect_failed_job/simulate-review-failure"]
+REVIEW = ["submit_task/choose-animation-task", "submit_task/send-task-for-review"]
+START = [REVIEW[0], "update_task/pick-task", "update_task/start-task"]
+
 
 class PlannerFactory(Protocol):
     def __call__(self, name: str, reasoner: UnexpectedAI | Recorded | SplitRecorder) -> Planner: ...
+
+
+class Recorded(UnexpectedAI):
+    """Return only the recorded model replies. A second call is a failure."""
+
+    def __init__(
+        self, request: str, intents: list[str] | None = None, choice: int | None = None
+    ) -> None:
+        self.request = request
+        self.intents = intents
+        self.choice = choice
+
+    def itemize(self, request: str) -> list[str]:
+        assert request == self.request and self.intents is not None
+        intents, self.intents = self.intents, None
+        return intents
+
+    def judge(self, intent: str, candidates: Sequence[Sequence[Step]]) -> list[int]:
+        assert self.choice is not None and self.choice < len(candidates)
+        choice, self.choice = self.choice, None
+        return [choice]
+
+
+class SplitRecorder:
+    def __init__(self) -> None:
+        self.requests: list[str] = []
+        self.batches: list[JudgeBatch] = []
+
+    def itemize(self, request: str) -> list[str]:
+        self.requests.append(request)
+        return [request]
+
+    def judge(self, intent: str, candidates: Sequence[Sequence[Step]]) -> list[int]:
+        return []
+
+    def judge_batch(self, batch: JudgeBatch) -> list[int]:
+        self.batches.append(batch)
+        return [0] * len(batch.questions)
 
 
 @pytest.fixture(scope="module")
@@ -57,33 +100,6 @@ def test_local_successes_need_no_split_or_judgment(planners: PlannerFactory) -> 
     planner = planners("HybridPlanner", UnexpectedAI())
     for case in SUCCESSES:
         check_answer(planner, case)
-
-
-class Recorded(UnexpectedAI):
-    """Return only the recorded model replies. A second call is a failure."""
-
-    def __init__(
-        self, request: str, intents: list[str] | None = None, choice: int | None = None
-    ) -> None:
-        self.request = request
-        self.intents = intents
-        self.choice = choice
-
-    def itemize(self, request: str) -> list[str]:
-        assert request == self.request and self.intents is not None
-        intents, self.intents = self.intents, None
-        return intents
-
-    def judge(self, intent: str, candidates: Sequence[Sequence[Step]]) -> list[int]:
-        assert self.choice is not None and self.choice < len(candidates)
-        choice, self.choice = self.choice, None
-        return [choice]
-
-
-SHOTS = ["browse_project/choose-project", "browse_project/inspect-shot-list"]
-FAIL = ["inspect_failed_job/simulate-review-failure"]
-REVIEW = ["submit_task/choose-animation-task", "submit_task/send-task-for-review"]
-START = [REVIEW[0], "update_task/pick-task", "update_task/start-task"]
 
 
 @pytest.mark.parametrize(
@@ -135,23 +151,6 @@ def test_do_not_read_another_shots_frames(planners: PlannerFactory, shot: str) -
         f"read frame range of {shot}", state
     )
     assert ["GAP"] == plan.path
-
-
-class SplitRecorder:
-    def __init__(self) -> None:
-        self.requests: list[str] = []
-        self.batches: list[JudgeBatch] = []
-
-    def itemize(self, request: str) -> list[str]:
-        self.requests.append(request)
-        return [request]
-
-    def judge(self, intent: str, candidates: Sequence[Sequence[Step]]) -> list[int]:
-        return []
-
-    def judge_batch(self, batch: JudgeBatch) -> list[int]:
-        self.batches.append(batch)
-        return [0] * len(batch.questions)
 
 
 def test_filter_preserves_every_successful_fallback(planners: PlannerFactory) -> None:

@@ -26,6 +26,15 @@ from ..generalization.phrases import examples
 from ..generalization.selective import CautiousPlanner, HybridPlanner
 
 
+class DisplayRow(TypedDict):
+    case: str
+    expected: str
+    found: list[str | None]
+    grade: str
+    batch_called: NotRequired[bool]
+    review: NotRequired[bool]
+
+
 def display(
     *, judge: Itemizer | Judge | BatchJudge | None=None
 ) -> tuple[Planner, set[str]]:
@@ -54,15 +63,6 @@ def display(
         batch_judge=judge if isinstance(judge, BatchJudge) else None
     )
     return planner, {s.id for s in steps}
-
-
-class DisplayRow(TypedDict):
-    case: str
-    expected: str
-    found: list[str | None]
-    grade: str
-    batch_called: NotRequired[bool]
-    review: NotRequired[bool]
 
 
 def rows(

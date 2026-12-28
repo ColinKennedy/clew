@@ -22,6 +22,27 @@ _ID_PATTERNS = [
 ]
 _PHRASES = ["pending review", "in progress"]
 
+SKIPPED: dict[str, str] = {}
+
+SET_NAMES = (
+    "dev",
+    "holdout",
+    "typo-dev",
+    "typo-holdout",
+    "id-typos",
+    "scramble-dev",
+    "scramble-holdout",
+)
+
+
+@dataclass
+class Result:
+    case: Case
+    got: object
+    error: str | None
+    ms: float
+    deterministic: bool
+
 
 def words(text: str) -> list[str]:
     return [w.lower() for w in _WORD.findall(text)]
@@ -35,19 +56,6 @@ def identifiers(text: str) -> list[tuple[str, bool]]:
     low = text.lower()
     found += [(p, False) for p in _PHRASES if p in low]
     return found
-
-
-SKIPPED: dict[str, str] = {}
-
-SET_NAMES = (
-    "dev",
-    "holdout",
-    "typo-dev",
-    "typo-holdout",
-    "id-typos",
-    "scramble-dev",
-    "scramble-holdout",
-)
 
 
 def load_cases(name: str) -> list[Case]:
@@ -113,15 +121,6 @@ def discover() -> dict[str, Callable[[str], object]]:
 
 def measured_only(name: str) -> bool:
     return bool(getattr(importlib.import_module(f"{_pkg.__name__}.{name}"), "MEASURED_ONLY", False))
-
-
-@dataclass
-class Result:
-    case: Case
-    got: object
-    error: str | None
-    ms: float
-    deterministic: bool
 
 
 def run(split: Callable[[str], object], cases: list[Case]) -> list[Result]:

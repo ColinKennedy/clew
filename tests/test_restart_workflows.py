@@ -45,6 +45,47 @@ from test_repeat_guard import SUBMIT, Jobs, plan
 from test_short_plan_auto_run import CONFIRM, OPEN, OPENED
 
 
+class Review(Protocol):
+    def __call__(self, *, defaults: bool = False) -> Session: ...
+
+
+class SavedViews:
+    def __init__(self) -> None:
+        self.current: object = "start"
+        self.saved: dict[str, object] = {}
+        self.pinned = False
+        self.count = 0
+
+    def current_view(self) -> object:
+        return self.current
+
+    def capture_view(self) -> str:
+        self.count += 1
+        handle = f"private-{self.count}"
+        self.saved[handle] = self.current
+        return handle
+
+    def restore_view(self, handle: str) -> None:
+        if self.pinned:
+            raise ValueError("View is pinned")
+        if handle not in self.saved:
+            raise ValueError("Expired view")
+        self.current = self.saved[handle]
+
+    def release_view(self, handle: str) -> None:
+        del self.saved[handle]
+
+    def capture(self) -> dict[str, object]:
+        return {"views": dict(self.saved), "count": self.count}
+
+    def reopen(self, data: dict[str, object]) -> None:
+        if data:
+            self.saved = record(data["views"])
+            count = data["count"]
+            assert isinstance(count, int)
+            self.count = count
+
+
 def fake_driver(session: Session) -> FakeDriver:
     driver = session.tracker.driver
     assert isinstance(driver, FakeDriver)
@@ -55,10 +96,6 @@ def fake_filler(session: Session) -> FakeGapFiller:
     filler = session.filler
     assert isinstance(filler, FakeGapFiller)
     return filler
-
-
-class Review(Protocol):
-    def __call__(self, *, defaults: bool = False) -> Session: ...
 
 
 @pytest.fixture
@@ -214,43 +251,6 @@ def test_jump_after_pause_fills_only_missing_prerequisite(
     assert [frozenset({Fact.of("c")})] == [call[0] for call in fake_filler(worker).calls]
     assert ["sd"] == [s.id for s in fake_driver(worker).executed]
     assert "done" == present(fresh(store).session.state).status
-
-
-class SavedViews:
-    def __init__(self) -> None:
-        self.current: object = "start"
-        self.saved: dict[str, object] = {}
-        self.pinned = False
-        self.count = 0
-
-    def current_view(self) -> object:
-        return self.current
-
-    def capture_view(self) -> str:
-        self.count += 1
-        handle = f"private-{self.count}"
-        self.saved[handle] = self.current
-        return handle
-
-    def restore_view(self, handle: str) -> None:
-        if self.pinned:
-            raise ValueError("View is pinned")
-        if handle not in self.saved:
-            raise ValueError("Expired view")
-        self.current = self.saved[handle]
-
-    def release_view(self, handle: str) -> None:
-        del self.saved[handle]
-
-    def capture(self) -> dict[str, object]:
-        return {"views": dict(self.saved), "count": self.count}
-
-    def reopen(self, data: dict[str, object]) -> None:
-        if data:
-            self.saved = record(data["views"])
-            count = data["count"]
-            assert isinstance(count, int)
-            self.count = count
 
 
 def test_previous_view_respects_current_pin(store: SQLitePlanStore | Backend) -> None:

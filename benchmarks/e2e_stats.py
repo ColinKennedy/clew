@@ -14,12 +14,6 @@ from pathlib import Path
 from typing import NotRequired, TypedDict, cast
 
 
-def _p95(xs: list[float]) -> float:
-    s = sorted(xs)
-
-    return s[min(len(s) - 1, round(0.95 * (len(s) - 1) + 0.4999))]
-
-
 class Phases(TypedDict, total=False):
     plan_total_ms: float
 
@@ -49,10 +43,14 @@ class StatsRow(TypedDict):
     ok: int
 
 
+def _p95(xs: list[float]) -> float:
+    s = sorted(xs)
+    return s[min(len(s) - 1, round(0.95 * (len(s) - 1) + 0.4999))]
+
+
 def _row(label: str, runs: list[Run]) -> StatsRow:
     w = [r["wall_s"] for r in runs]
     ph = [r.get("phases_ms", {}).get("plan_total_ms", 0) / 1000 for r in runs]
-
     return {
         "label": label,
         "n": len(w),
@@ -76,13 +74,11 @@ def rows(folder: Path) -> list[StatsRow]:
     live = load(folder / "live.json")["runs"]
     out.append(_row("Agent with A2UI tools", [r for r in live if r["mode"] == "a2ui"]))
     out.append(_row("clewkit + Claude splitter", [r for r in live if r["mode"] == "clew"]))
-
     for dev in ("cpu", "gpu"):
         runs = load(folder / f"live-localsplit-{dev}.json")["runs"]
         out.append(_row(f"clewkit + local 2B, {dev.upper()}, all", runs))
         out.append(_row(f"  first request ({dev.upper()})", [r for r in runs if r["repeat"] == 0]))
         out.append(_row(f"  steady state ({dev.upper()})", [r for r in runs if r["repeat"] > 0]))
-
     return out
 
 
@@ -97,7 +93,6 @@ def markdown(table: list[StatsRow]) -> str:
         f"{r['p95']:.2f} | {r['max']:.2f} | {r['plan_median']:.2f} | {r['ok']} / {r['n']} |\n"
         for r in table
     )
-
     return head + body
 
 
@@ -109,7 +104,6 @@ if __name__ == "__main__":
     t = rows(a.folder)
     md = markdown(t)
     print(md)
-
     if a.output:
         a.output.write_text(md, encoding="utf-8")
         a.output.with_suffix(".json").write_text(json.dumps(t, indent=1), encoding="utf-8")

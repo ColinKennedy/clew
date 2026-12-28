@@ -39,6 +39,8 @@ from clew.vocabulary import default_vocabulary
 
 ROOT = Path(__file__).parent / "fixtures" / "outcomes"
 
+AUTOMATIC = frozenset((ROOT / "automatic.txt").read_text(encoding="utf-8").split())
+
 
 @dataclass(frozen=True)
 class Project:
@@ -75,7 +77,8 @@ class Project:
         )
 
 
-PROJECTS = (
+# Stays here because it needs Project at import.
+PROJECTS = (  # colint: ignore[STY-004]
     Project("newsroom", "story", "stage", "deadline", ("S31", "S32")),
     Project("dispatch", "parcel", "status", "locker", ("P40", "P41")),
     Project("helpdesk", "ticket", "status", "assignee", ("T19", "T20")),
@@ -184,6 +187,16 @@ class Case:
         assert not plan.bindings
 
 
+class Echo:
+    """Reproduce the accidental authorization that a literal split used to allow."""
+
+    def itemize(self, text: str) -> list[str]:
+        return [text]
+
+    def judge(self, text: str, candidates: Sequence[Sequence[Step]]) -> list[int]:
+        return [0]
+
+
 def load_cases() -> Iterator[Case]:
     for project in PROJECTS:
         with (ROOT / project.name / "requests.tsv").open(encoding="utf-8", newline="") as f:
@@ -191,8 +204,8 @@ def load_cases() -> Iterator[Case]:
                 yield Case(project, **row)
 
 
-CASES = tuple(load_cases())
-AUTOMATIC = frozenset((ROOT / "automatic.txt").read_text(encoding="utf-8").split())
+# Stays here because it needs Case and Driver at import.
+CASES = tuple(load_cases())  # colint: ignore[STY-004]
 
 
 def test_case_inventory() -> None:
@@ -216,16 +229,6 @@ def test_outcome_project(case: Case) -> None:
     success = case.run()
     if case.case in AUTOMATIC:
         assert success, case.request
-
-
-class Echo:
-    """Reproduce the accidental authorization that a literal split used to allow."""
-
-    def itemize(self, text: str) -> list[str]:
-        return [text]
-
-    def judge(self, text: str, candidates: Sequence[Sequence[Step]]) -> list[int]:
-        return [0]
 
 
 @pytest.mark.parametrize("case", CASES, ids=lambda case: case.case)

@@ -40,6 +40,15 @@ _FILE_NAME = "step-layouts.yaml"
 _KINDS = {kind.value: kind for kind in WidgetChangeKind}
 _HEADER = "# Screen preferences saved with \"Prefer layout\". Delete an entry to undo it.\n"
 
+# --------------------------------------------------------------------------- while a plan runs
+
+
+_CHANGES = {
+    "open": WidgetChangeKind.SHOW,
+    "collapsed": WidgetChangeKind.COLLAPSE,
+    "hidden": WidgetChangeKind.HIDE,
+}
+
 
 @dataclass(frozen=True)
 class StepLayout:
@@ -55,15 +64,6 @@ class StepLayoutStore(Protocol):
     def load(self) -> Mapping[str, StepLayout]: ...
 
     def save(self, layouts: Mapping[str, StepLayout]) -> None: ...
-
-
-def step_fingerprint(step: Step) -> str:
-    """Identify what a saved layout depends on: the step's targets and its own layout."""
-    data = [
-        str(step.action_target), str(step.explanation_target),
-        [[c.kind.value, c.widget, c.next_to] for c in step.changes],
-    ]
-    return hashlib.sha256(json.dumps(data).encode("utf-8")).hexdigest()[:16]
 
 
 class StepLayoutFile:
@@ -96,77 +96,6 @@ class StepLayoutFile:
             draft = self.path.with_suffix(".tmp")
             draft.write_text(_render(layouts), encoding="utf-8")
             os.replace(draft, self.path)
-
-
-def _render(layouts: Mapping[str, StepLayout]) -> str:
-    steps: dict[str, dict[str, object]] = {}
-    for ref, layout in sorted(layouts.items()):
-        body: dict[str, object] = {"saved_for": layout.saved_for}
-        for name, kind in _KINDS.items():
-            chosen = sorted((c for c in layout.changes if c.kind is kind), key=lambda c: c.widget)
-            if chosen and any(c.next_to for c in chosen):
-                body[name] = {
-                    c.widget: {"next_to": c.next_to} if c.next_to else None for c in chosen
-                }
-            elif chosen:
-                body[name] = [c.widget for c in chosen]
-        steps[ref] = body
-    document = {"__version__": _VERSION, "steps": steps}
-    return _HEADER + yaml.safe_dump(document, sort_keys=False, allow_unicode=True)
-
-
-def _parse(document: object) -> dict[str, StepLayout]:
-    if document is None:
-        return {}
-    if not isinstance(document, dict) or document.keys() - {"__version__", "steps"}:
-        raise ValueError("expected only __version__ and steps")
-    if document.get("__version__") != _VERSION:
-        raise ValueError(f"unsupported version {document.get('__version__')!r}")
-    steps = document.get("steps") or {}
-    if not isinstance(steps, dict):
-        raise ValueError("steps must be a mapping")
-    return {str(ref): _parse_step(str(ref), body) for ref, body in steps.items()}
-
-
-def _parse_step(ref: str, body: object) -> StepLayout:
-    if not isinstance(body, dict) or not isinstance(body.get("saved_for"), str):
-        raise ValueError(f"{ref}: saved_for is missing")
-    if unknown := body.keys() - {"saved_for", *_KINDS}:
-        raise ValueError(f"{ref}: unknown keys {sorted(map(str, unknown))}")
-    changes: list[WidgetChange] = []
-    for name, kind in _KINDS.items():
-        listed = body.get(name) or []
-        if not isinstance(listed, list | dict):
-            raise ValueError(f"{ref}: {name} must list panels")
-        for widget in listed:
-            hint = listed[widget] if isinstance(listed, dict) else None
-            if hint is not None and (not isinstance(hint, dict) or hint.keys() != {"next_to"}):
-                raise ValueError(f"{ref}: {widget} accepts only next_to")
-            changes.append(WidgetChange(kind, str(widget), str(hint["next_to"]) if hint else None))
-    if len({c.widget for c in changes}) != len(changes):
-        raise ValueError(f"{ref}: a panel is listed twice")
-    return StepLayout(tuple(changes), body["saved_for"])
-
-
-# --------------------------------------------------------------------------- while a plan runs
-
-
-_CHANGES = {
-    "open": WidgetChangeKind.SHOW,
-    "collapsed": WidgetChangeKind.COLLAPSE,
-    "hidden": WidgetChangeKind.HIDE,
-}
-
-
-def panel_state(widget: str, screen: Screen) -> str:
-    if widget not in screen.visible:
-        return "hidden"
-    return "collapsed" if widget in screen.collapsed else "open"
-
-
-def panel_change(widget: str, state: str, next_to: str | None) -> WidgetChange:
-    """The change that brings ``widget`` to ``state``. Only an open panel has a neighbour."""
-    return WidgetChange(_CHANGES[state], widget, next_to if state == "open" else None)
 
 
 class _PanelData(TypedDict):
@@ -286,3 +215,73 @@ class LayoutNotes:
             None if visible is None else Screen(frozenset(visible), frozenset(data["collapsed"])),
             dict(data["placed"]), set(data["applied"]), data["automated"],
         )
+
+
+def step_fingerprint(step: Step) -> str:
+    """Identify what a saved layout depends on: the step's targets and its own layout."""
+    data = [
+        str(step.action_target), str(step.explanation_target),
+        [[c.kind.value, c.widget, c.next_to] for c in step.changes],
+    ]
+    return hashlib.sha256(json.dumps(data).encode("utf-8")).hexdigest()[:16]
+
+
+def _render(layouts: Mapping[str, StepLayout]) -> str:
+    steps: dict[str, dict[str, object]] = {}
+    for ref, layout in sorted(layouts.items()):
+        body: dict[str, object] = {"saved_for": layout.saved_for}
+        for name, kind in _KINDS.items():
+            chosen = sorted((c for c in layout.changes if c.kind is kind), key=lambda c: c.widget)
+            if chosen and any(c.next_to for c in chosen):
+                body[name] = {
+                    c.widget: {"next_to": c.next_to} if c.next_to else None for c in chosen
+                }
+            elif chosen:
+                body[name] = [c.widget for c in chosen]
+        steps[ref] = body
+    document = {"__version__": _VERSION, "steps": steps}
+    return _HEADER + yaml.safe_dump(document, sort_keys=False, allow_unicode=True)
+
+
+def _parse(document: object) -> dict[str, StepLayout]:
+    if document is None:
+        return {}
+    if not isinstance(document, dict) or document.keys() - {"__version__", "steps"}:
+        raise ValueError("expected only __version__ and steps")
+    if document.get("__version__") != _VERSION:
+        raise ValueError(f"unsupported version {document.get('__version__')!r}")
+    steps = document.get("steps") or {}
+    if not isinstance(steps, dict):
+        raise ValueError("steps must be a mapping")
+    return {str(ref): _parse_step(str(ref), body) for ref, body in steps.items()}
+
+
+def _parse_step(ref: str, body: object) -> StepLayout:
+    if not isinstance(body, dict) or not isinstance(body.get("saved_for"), str):
+        raise ValueError(f"{ref}: saved_for is missing")
+    if unknown := body.keys() - {"saved_for", *_KINDS}:
+        raise ValueError(f"{ref}: unknown keys {sorted(map(str, unknown))}")
+    changes: list[WidgetChange] = []
+    for name, kind in _KINDS.items():
+        listed = body.get(name) or []
+        if not isinstance(listed, list | dict):
+            raise ValueError(f"{ref}: {name} must list panels")
+        for widget in listed:
+            hint = listed[widget] if isinstance(listed, dict) else None
+            if hint is not None and (not isinstance(hint, dict) or hint.keys() != {"next_to"}):
+                raise ValueError(f"{ref}: {widget} accepts only next_to")
+            changes.append(WidgetChange(kind, str(widget), str(hint["next_to"]) if hint else None))
+    if len({c.widget for c in changes}) != len(changes):
+        raise ValueError(f"{ref}: a panel is listed twice")
+    return StepLayout(tuple(changes), body["saved_for"])
+
+
+def panel_state(widget: str, screen: Screen) -> str:
+    if widget not in screen.visible:
+        return "hidden"
+    return "collapsed" if widget in screen.collapsed else "open"
+
+
+def panel_change(widget: str, state: str, next_to: str | None) -> WidgetChange:
+    """The change that brings ``widget`` to ``state``. Only an open panel has a neighbour."""
+    return WidgetChange(_CHANGES[state], widget, next_to if state == "open" else None)

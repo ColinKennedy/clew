@@ -19,21 +19,6 @@ ALL_GOLD = {**GOLD, **HOLDOUT_GOLD}
 NEAR = NEAR_MISS + NEAR_MISS_HOLDOUT
 
 
-def _library_path() -> Path:
-    env = os.environ.get("CLEW_HOST_SCENARIOS")
-
-    if env:
-        return Path(env)
-
-    return HOST_ROOT / "scenarios"
-
-
-def _step_ids() -> set[str]:
-    lib = load_library(str(_library_path()))
-
-    return {f"{key}/{step.id}" for key, sc in lib.items() for step in sc.steps}
-
-
 class StepGoldLabels(unittest.TestCase):
     def test_every_expected_intent_is_labelled(self) -> None:
         """Require a step or refusal label for every expected intent."""
@@ -41,7 +26,6 @@ class StepGoldLabels(unittest.TestCase):
             for intent in c.expected or []:
                 with self.subTest(c.id, intent=intent):
                     self.assertIn(intent, GOLD)
-
         for c in HOLDOUT + NEAR_MISS_HOLDOUT:
             for intent in c.expected or []:
                 with self.subTest(c.id, intent=intent):
@@ -50,7 +34,6 @@ class StepGoldLabels(unittest.TestCase):
     def test_no_label_for_unused_intent(self) -> None:
         """Reject stale labels for intents no longer used."""
         used = {i for c in CASES + HOLDOUT + NEAR for i in c.expected or []}
-
         for key in ALL_GOLD:
             with self.subTest(key):
                 self.assertIn(key, used)
@@ -62,12 +45,9 @@ class StepGoldLabels(unittest.TestCase):
     def test_accepted_steps_exist(self) -> None:
         """Resolve each accepted step ID against the current library."""
         path = _library_path()
-
         if not path.is_dir():
             self.skipTest(f"scenario library not found at {path}")
-
         ids = _step_ids()
-
         for key, gold in ALL_GOLD.items():
             for step in gold.accept:
                 with self.subTest(key, step=step):
@@ -104,16 +84,12 @@ class NearMissCases(unittest.TestCase):
             with self.subTest(c.id):
                 assert c.expected is not None
                 self.assertIn(c.tier, (0, 1))
-
                 if c.tier == 0:
                     self.assertEqual(len(c.expected), 1)
-
                 if c.tier == 1:
                     self.assertGreaterEqual(len(c.expected), 2)
-
                 allowed = set(harness.words(c.text))
                 pos = 0
-
                 for intent in c.expected:
                     self.assertTrue(intent.strip())
                     self.assertTrue(set(harness.words(intent)) <= allowed)
@@ -129,6 +105,18 @@ class NearMissCases(unittest.TestCase):
             c for c in NEAR if len({bool(ALL_GOLD[i].accept) for i in (c.expected or [])}) == 2
         ]
         self.assertGreaterEqual(len(mixed), 30)
+
+
+def _library_path() -> Path:
+    env = os.environ.get("CLEW_HOST_SCENARIOS")
+    if env:
+        return Path(env)
+    return HOST_ROOT / "scenarios"
+
+
+def _step_ids() -> set[str]:
+    lib = load_library(str(_library_path()))
+    return {f"{key}/{step.id}" for key, sc in lib.items() for step in sc.steps}
 
 
 if __name__ == "__main__":

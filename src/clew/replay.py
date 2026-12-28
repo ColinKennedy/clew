@@ -29,6 +29,10 @@ __all__ = [
     "replay",
 ]
 
+MissingRequirementHook = Callable[[Step, frozenset[Fact], ObservedState], bool]
+"""``(step, missing_facts, observed) -> handled``. Return True if it tried to make the missing
+facts true; the replay then observes again and re-checks. Seam for C5 gap filling."""
+
 
 class StepStatus(enum.StrEnum):
     OK = "ok"
@@ -47,11 +51,6 @@ class OnProblem(enum.StrEnum):
 
     STOP = "stop"
     CONTINUE = "continue"
-
-
-MissingRequirementHook = Callable[[Step, frozenset[Fact], ObservedState], bool]
-"""``(step, missing_facts, observed) -> handled``. Return True if it tried to make the missing
-facts true; the replay then observes again and re-checks. Seam for C5 gap filling."""
 
 
 @dataclass(frozen=True)

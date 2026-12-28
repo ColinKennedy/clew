@@ -32,6 +32,45 @@ GOOD, BROKEN = FIXTURES / "good", FIXTURES / "broken"
 CATALOG = FIXTURES / "catalog.yaml"
 HOST_SCENARIOS = HOST_ROOT / "scenarios"
 
+# --------------------------------------------------------------------------- lint
+
+
+EXPECTED_BROKEN = [
+    ("anchors.feature", 7, "duplicate step anchor 'one'"),
+    ("anchors.feature", 4, "Gherkin step before the first '# step:' anchor"),
+    ("anchors.layout.yaml", 4, "step 'ghost' has no '# step: ghost' anchor"),
+    ("anchors.feature", 8, "step 'two' has no entry under 'steps:'"),
+    ("chunks.layout.yaml", 2, "chunk 'gappy' steps ['a', 'c'] are not consecutive"),
+    ("chunks.layout.yaml", 3, "chunk 'backwards' steps ['b', 'a'] are not consecutive"),
+    ("chunks.layout.yaml", 4, "chunk 'unknown' names unknown step(s) ['nope']"),
+    ("facts.feature", 5, "unknown fact phrasing: 'the moon is full'"),
+    ("facts.feature", 7, "unknown fact phrasing: 'everything is great'"),
+    ("facts.feature", 10, "doc strings (tips) belong on When"),
+    ("no_sidecar.feature", None, "missing layout sidecar no_sidecar.layout.yaml"),
+    ("slots.layout.yaml", 3, "slot <take> is not in the Examples columns"),
+    ("slots.feature", 9, "Examples column 'unused' is not used"),
+    ("syntax.feature", 6, "Gherkin syntax error"),
+    ("targets.feature", 18, "step 'two-whens' has more than one When line"),
+    ("targets.feature", 5, "step 'when-no-action' has a When but no 'action' target"),
+    ("targets.layout.yaml", 3, "step 'when-no-action' has 'explanation' but no 'looks at' line"),
+    ("targets.layout.yaml", 5, "step 'action-no-when' has 'action' but no When line"),
+    (
+        "targets.feature",
+        11,
+        "step 'look-no-explanation' has a 'looks at' line but no 'explanation'",
+    ),
+    (
+        "targets.layout.yaml",
+        9,
+        "step 'explanation-no-look' has 'explanation' but no 'looks at' line",
+    ),
+    ("widgets.layout.yaml", 7, "unknown key 'sideways' in step 'only'"),
+    ("widgets.layout.yaml", 1, "unknown widget 'gizmo_panel'"),
+    ("widgets.layout.yaml", 4, "widget 'shot_list' has no element 'cell'"),
+    ("widgets.layout.yaml", 6, "unknown widget 'nowhere'"),
+    ("orphan.layout.yaml", None, "layout sidecar has no matching orphan.feature"),
+]
+
 
 # --------------------------------------------------------------------------- facts and vocabulary
 
@@ -196,46 +235,6 @@ def test_slot_in_plain_scenario_is_an_error(tmp_path: Path) -> None:
     messages = [str(d) for d in check_scenario(tmp_path / "x.feature").diagnostics]
     assert len(messages) == 1 and "slot <shot> is not in Examples" in messages[0]
     assert messages[0].startswith(f"{tmp_path / 'x.feature'}:3:")
-
-
-# --------------------------------------------------------------------------- lint
-
-
-EXPECTED_BROKEN = [
-    ("anchors.feature", 7, "duplicate step anchor 'one'"),
-    ("anchors.feature", 4, "Gherkin step before the first '# step:' anchor"),
-    ("anchors.layout.yaml", 4, "step 'ghost' has no '# step: ghost' anchor"),
-    ("anchors.feature", 8, "step 'two' has no entry under 'steps:'"),
-    ("chunks.layout.yaml", 2, "chunk 'gappy' steps ['a', 'c'] are not consecutive"),
-    ("chunks.layout.yaml", 3, "chunk 'backwards' steps ['b', 'a'] are not consecutive"),
-    ("chunks.layout.yaml", 4, "chunk 'unknown' names unknown step(s) ['nope']"),
-    ("facts.feature", 5, "unknown fact phrasing: 'the moon is full'"),
-    ("facts.feature", 7, "unknown fact phrasing: 'everything is great'"),
-    ("facts.feature", 10, "doc strings (tips) belong on When"),
-    ("no_sidecar.feature", None, "missing layout sidecar no_sidecar.layout.yaml"),
-    ("slots.layout.yaml", 3, "slot <take> is not in the Examples columns"),
-    ("slots.feature", 9, "Examples column 'unused' is not used"),
-    ("syntax.feature", 6, "Gherkin syntax error"),
-    ("targets.feature", 18, "step 'two-whens' has more than one When line"),
-    ("targets.feature", 5, "step 'when-no-action' has a When but no 'action' target"),
-    ("targets.layout.yaml", 3, "step 'when-no-action' has 'explanation' but no 'looks at' line"),
-    ("targets.layout.yaml", 5, "step 'action-no-when' has 'action' but no When line"),
-    (
-        "targets.feature",
-        11,
-        "step 'look-no-explanation' has a 'looks at' line but no 'explanation'",
-    ),
-    (
-        "targets.layout.yaml",
-        9,
-        "step 'explanation-no-look' has 'explanation' but no 'looks at' line",
-    ),
-    ("widgets.layout.yaml", 7, "unknown key 'sideways' in step 'only'"),
-    ("widgets.layout.yaml", 1, "unknown widget 'gizmo_panel'"),
-    ("widgets.layout.yaml", 4, "widget 'shot_list' has no element 'cell'"),
-    ("widgets.layout.yaml", 6, "unknown widget 'nowhere'"),
-    ("orphan.layout.yaml", None, "layout sidecar has no matching orphan.feature"),
-]
 
 
 def test_lint_broken_fixtures_report_each_error() -> None:

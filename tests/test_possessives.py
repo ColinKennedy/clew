@@ -45,6 +45,13 @@ VERSION = Step(
     phrases=("open the latest shot version by <artist>",),
 )
 
+PODCASTS = "open POD11, show the newest episode then open POD13's transcript and then 15 and 18"
+
+
+class ProposalOptions(TypedDict, total=False):
+    matching: Literal["classic", "batched", "ai"]
+    ui_preferences: list[str]
+
 
 def make_planner(
     *steps: Step,
@@ -74,11 +81,6 @@ def verify(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:
         return None
 
     return PhraseResolution(match.values, selections={"version": versions[artist]})
-
-
-class ProposalOptions(TypedDict, total=False):
-    matching: Literal["classic", "batched", "ai"]
-    ui_preferences: list[str]
 
 
 def proposal_for(
@@ -346,9 +348,6 @@ def podcast(phrase: str, *others: Step) -> Planner:
         return PhraseResolution()
 
     return make_planner(station, episode, view, *others, resolve=verify_audio)
-
-
-PODCASTS = "open POD11, show the newest episode then open POD13's transcript and then 15 and 18"
 
 
 @pytest.mark.parametrize(

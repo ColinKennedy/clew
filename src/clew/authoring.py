@@ -36,6 +36,16 @@ Handler = Callable[..., dict[str, object]]  # type: ignore[explicit-any]
 Sink = Callable[[str, str, str], str]
 """``(name, feature_text, layout_text) -> where it was stored`` (a path, a URL, an id...)."""
 
+_REPEAT_REVIEW = (
+    "Review actions that could duplicate work, such as a third-party write, asynchronous "
+    "job submission or subprocess that publishes files. For these actions, flag the draft "
+    "before saving. Add # repeatable: false under the step anchor in the feature and use "
+    "schema 1.1.0 in both files. For strict lint include # repeat-message:, "
+    "# repeat-confirm: and # repeat-confirm-tip: to explain what repeating does. "
+    "edit_step cannot set this policy. Read-only checks and "
+    "waits need no protection."
+)
+
 
 class ToolFailure(ValueError):
     """A tool call that can't be done. Structured issues apply only to this call."""
@@ -62,79 +72,6 @@ class ToolDef:
     schema: dict[str, object]
     """JSON Schema for the arguments."""
     handler: Handler
-
-
-def state_from_json(data: Mapping[str, object]) -> ObservedState:
-    """``{"visible": [...], "collapsed": [...], "selection": {...}, "facts": ["name(k=v)"]}``."""
-    known = {"visible", "collapsed", "selection", "facts", "kept_open"}
-    if unknown := set(data) - known:
-        raise ToolFailure(f"unknown state keys {sorted(unknown)}; use {sorted(known)}")
-    try:
-        return ObservedState(
-            visible=frozenset(_strings(data, "visible")),
-            collapsed=frozenset(_strings(data, "collapsed")),
-            selection=_mapping(data, "selection"),
-            facts=frozenset(Fact.parse(text) for text in _strings(data, "facts")),
-            kept_open=frozenset(_strings(data, "kept_open")),
-        )
-    except (ValueError, TypeError) as error:
-        raise ToolFailure(f"bad state: {error}") from error
-
-
-def _state_to_json(state: ObservedState) -> dict[str, object]:
-    """The inverse of ``state_from_json``."""
-    return {
-        "visible": sorted(state.visible),
-        "collapsed": sorted(state.collapsed),
-        "kept_open": sorted(state.kept_open),
-        "selection": dict(state.selection),
-        "facts": sorted(str(fact) for fact in state.facts),
-        "pins": sorted(f"{pin.target} ({pin.scope.value})" for pin in state.pins),
-    }
-
-
-def _strings(data: Mapping[str, object], key: str) -> list[str]:
-    value = data.get(key, [])
-    if not isinstance(value, list | tuple | set | frozenset):
-        raise ToolFailure(f"state.{key} must be a list")
-    return [str(item) for item in value]
-
-
-def _mapping(data: Mapping[str, object], key: str) -> dict[str, str]:
-    value = data.get(key, {})
-    if not isinstance(value, Mapping):
-        raise ToolFailure(f"state.{key} must be an object")
-    return {str(k): str(v) for k, v in value.items()}
-
-
-def folder_sink(directory: Path | str, *, vocabulary: Vocabulary | None = None) -> Sink:
-    """A sink that writes ``name.feature`` + ``name.layout.yaml`` into a folder (never replaces)."""
-    folder = Path(directory)
-
-    def save(name: str, feature: str, layout: str) -> str:
-        stem = scenario_filename(name)
-        target = folder / f"{stem}.feature"
-        with span("clew.write.scenario", clew_path=target.as_posix(), clew_scenario_name=name):
-            if target.exists():
-                raise ToolFailure(f"{target.name} already exists; choose another name")
-            folder.mkdir(parents=True, exist_ok=True)
-            target.write_text(feature, encoding="utf-8")
-            (folder / f"{stem}.layout.yaml").write_text(layout, encoding="utf-8")
-            state_change("scenario.file", None, target.name)
-        return str(target)
-
-    return save
-
-
-_REPEAT_REVIEW = (
-    "Review actions that could duplicate work, such as a third-party write, asynchronous "
-    "job submission or subprocess that publishes files. For these actions, flag the draft "
-    "before saving. Add # repeatable: false under the step anchor in the feature and use "
-    "schema 1.1.0 in both files. For strict lint include # repeat-message:, "
-    "# repeat-confirm: and # repeat-confirm-tip: to explain what repeating does. "
-    "edit_step cannot set this policy. Read-only checks and "
-    "waits need no protection."
-)
 
 
 class AuthoringTools:
@@ -375,3 +312,65 @@ class AuthoringTools:
                 except TypeError as error:
                     raise ToolFailure(f"{name}: {error}") from error
         raise ToolFailure(f"no tool {name!r}")
+
+
+def state_from_json(data: Mapping[str, object]) -> ObservedState:
+    """``{"visible": [...], "collapsed": [...], "selection": {...}, "facts": ["name(k=v)"]}``."""
+    known = {"visible", "collapsed", "selection", "facts", "kept_open"}
+    if unknown := set(data) - known:
+        raise ToolFailure(f"unknown state keys {sorted(unknown)}; use {sorted(known)}")
+    try:
+        return ObservedState(
+            visible=frozenset(_strings(data, "visible")),
+            collapsed=frozenset(_strings(data, "collapsed")),
+            selection=_mapping(data, "selection"),
+            facts=frozenset(Fact.parse(text) for text in _strings(data, "facts")),
+            kept_open=frozenset(_strings(data, "kept_open")),
+        )
+    except (ValueError, TypeError) as error:
+        raise ToolFailure(f"bad state: {error}") from error
+
+
+def _state_to_json(state: ObservedState) -> dict[str, object]:
+    """The inverse of ``state_from_json``."""
+    return {
+        "visible": sorted(state.visible),
+        "collapsed": sorted(state.collapsed),
+        "kept_open": sorted(state.kept_open),
+        "selection": dict(state.selection),
+        "facts": sorted(str(fact) for fact in state.facts),
+        "pins": sorted(f"{pin.target} ({pin.scope.value})" for pin in state.pins),
+    }
+
+
+def _strings(data: Mapping[str, object], key: str) -> list[str]:
+    value = data.get(key, [])
+    if not isinstance(value, list | tuple | set | frozenset):
+        raise ToolFailure(f"state.{key} must be a list")
+    return [str(item) for item in value]
+
+
+def _mapping(data: Mapping[str, object], key: str) -> dict[str, str]:
+    value = data.get(key, {})
+    if not isinstance(value, Mapping):
+        raise ToolFailure(f"state.{key} must be an object")
+    return {str(k): str(v) for k, v in value.items()}
+
+
+def folder_sink(directory: Path | str, *, vocabulary: Vocabulary | None = None) -> Sink:
+    """A sink that writes ``name.feature`` + ``name.layout.yaml`` into a folder (never replaces)."""
+    folder = Path(directory)
+
+    def save(name: str, feature: str, layout: str) -> str:
+        stem = scenario_filename(name)
+        target = folder / f"{stem}.feature"
+        with span("clew.write.scenario", clew_path=target.as_posix(), clew_scenario_name=name):
+            if target.exists():
+                raise ToolFailure(f"{target.name} already exists; choose another name")
+            folder.mkdir(parents=True, exist_ok=True)
+            target.write_text(feature, encoding="utf-8")
+            (folder / f"{stem}.layout.yaml").write_text(layout, encoding="utf-8")
+            state_change("scenario.file", None, target.name)
+        return str(target)
+
+    return save

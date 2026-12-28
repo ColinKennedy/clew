@@ -49,11 +49,6 @@ class First:
         return [0] * len(batch.questions)
 
 
-def read(path: Path) -> list[Record]:
-    with path.open(encoding="utf-8") as source:
-        return [json.loads(line) for line in source]
-
-
 class Comparison(TypedDict):
     case: str
     supported: bool
@@ -62,6 +57,11 @@ class Comparison(TypedDict):
     model_ms: float
     ms: float
     outcome: str
+
+
+def read(path: Path) -> list[Record]:
+    with path.open(encoding="utf-8") as source:
+        return [json.loads(line) for line in source]
 
 
 def compare(pairs: list[Record]) -> Iterator[Comparison]:

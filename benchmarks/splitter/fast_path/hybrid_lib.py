@@ -28,6 +28,8 @@ from clew.planning import Planner
 
 from .clew_parser import RulesParser
 
+HERE = Path(__file__).resolve().parent
+
 
 class StudyConfigFactory(Protocol):
     def __call__(
@@ -43,9 +45,6 @@ class StudyPlannerFactory(Protocol):
     def from_paths(
         self, scenarios: Path, index: Path, *, config: object, itemizer: None, intent_parser: object
     ) -> StudyPlanner: ...
-
-
-HERE = Path(__file__).resolve().parent
 
 
 class ConfFlex(FlexGateMatcher):

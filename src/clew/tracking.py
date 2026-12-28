@@ -119,6 +119,10 @@ __all__ = [
 
 _STATE_VERSION = 2
 
+"""``(request) -> handled``. Seam for C5: try to fill the gap now and return True; the tracker
+then observes and verifies the facts. Return False (or pass no hook) to surface the gap as a
+``needs_gap_fill`` event instead. A result with ``defer_until`` postpones a fact gap."""
+
 
 # --------------------------------------------------------------------------- config
 
@@ -282,10 +286,8 @@ class GapRequest:
         return f"make true {what}" + (f" (pins: {_pins_text(self.pins)})" if self.pins else "")
 
 
-GapHook = Callable[[GapRequest], bool | GapFillResult]
-"""``(request) -> handled``. Seam for C5: try to fill the gap now and return True; the tracker
-then observes and verifies the facts. Return False (or pass no hook) to surface the gap as a
-``needs_gap_fill`` event instead. A result with ``defer_until`` postpones a fact gap."""
+# Stays here because it needs GapRequest at import.
+GapHook = Callable[[GapRequest], bool | GapFillResult]  # colint: ignore[STY-004]
 
 
 @dataclass(frozen=True)
@@ -2103,6 +2105,120 @@ class PlanTracker:
             return None
 
 
+# --------------------------------------------------------------------------- serialization
+
+
+class _FactData(TypedDict):
+    name: str
+    args: list[list[str]]
+
+
+class _ChangeData(TypedDict):
+    kind: str
+    widget: str
+    next_to: str | None
+
+
+class _PinData(TypedDict):
+    target: list[str | None] | None
+    scope: str
+
+
+class _StepData(TypedDict):
+    repeatable: NotRequired[bool]
+    repeat_message: NotRequired[str | None]
+    repeat_confirm: NotRequired[str | None]
+    repeat_confirm_tip: NotRequired[str | None]
+    output_slots: NotRequired[list[str]]
+    phrases: NotRequired[list[str]]
+    user_input: bool
+    wait_for_result: NotRequired[bool]
+    id: str
+    requires: list[_FactData]
+    results_in: list[_FactData]
+    action: str | None
+    look: str | None
+    action_target: list[str | None] | None
+    explanation_target: list[str | None] | None
+    action_tip: str | None
+    explanation_tip: str | None
+    changes: list[_ChangeData]
+    slots: list[str]
+
+
+class _PendingPhrase(TypedDict):
+    ref: str
+    text: str
+    phrase: str
+    values: dict[str, str]
+    choice: str | None
+
+
+class _TrackedData(TypedDict):
+    occurrence_id: NotRequired[str]
+    pending: NotRequired[_PendingPhrase | None]
+    guard: NotRequired[dict[str, str | None]]
+    answer: NotRequired[str | None]
+    progress: str
+    key: int
+    fill_for: int | None
+    kind: str
+    role: str
+    intent: str
+    intent_indices: list[int]
+    scenario: str | None
+    step: _StepData | None
+    facts: list[_FactData]
+    pins: list[_PinData]
+    unit: str | None
+    scores: dict[str, float]
+
+
+class _QuestionData(TypedDict):
+    question_id: NotRequired[str | None]
+    confirm_label: NotRequired[str | None]
+    confirm_tip: NotRequired[str | None]
+    bindings: NotRequired[dict[str, str]]
+    kind: str
+    step: int
+    key: int
+    text: str
+    pins: list[_PinData]
+    changes: list[_ChangeData]
+
+
+class _RejectionData(TypedDict):
+    ref: str
+    intents: list[str]
+
+
+class _ScreenData(TypedDict):
+    visible: list[str]
+    collapsed: list[str]
+
+
+class _TrackerData(TypedDict):
+    revision: NotRequired[int]  # noqa: DC06 - optional in earlier saved states
+    attempts: NotRequired[dict[str, _Attempt]]
+    issue: NotRequired[dict[str, object] | None]
+    version: int
+    intents: list[str]
+    steps: list[_TrackedData]
+    bindings: dict[str, str]
+    status: str
+    question: _QuestionData | None
+    waiting_for: list[_FactData]
+    screen: _ScreenData | None
+    seen: list[_FactData]
+    approved: int | None
+    next_key: int
+    rejections: NotRequired[list[_RejectionData]]
+    deferred: NotRequired[dict[str, list[_FactData]]]
+    deferred_slots: NotRequired[list[str]]
+    require_user_input: NotRequired[bool]
+    layout: NotRequired[LayoutNotesData]
+
+
 # --------------------------------------------------------------------------- functions
 
 
@@ -2275,120 +2391,6 @@ def _event(
         gap,
         outputs=outputs or {},
     )
-
-
-# --------------------------------------------------------------------------- serialization
-
-
-class _FactData(TypedDict):
-    name: str
-    args: list[list[str]]
-
-
-class _ChangeData(TypedDict):
-    kind: str
-    widget: str
-    next_to: str | None
-
-
-class _PinData(TypedDict):
-    target: list[str | None] | None
-    scope: str
-
-
-class _StepData(TypedDict):
-    repeatable: NotRequired[bool]
-    repeat_message: NotRequired[str | None]
-    repeat_confirm: NotRequired[str | None]
-    repeat_confirm_tip: NotRequired[str | None]
-    output_slots: NotRequired[list[str]]
-    phrases: NotRequired[list[str]]
-    user_input: bool
-    wait_for_result: NotRequired[bool]
-    id: str
-    requires: list[_FactData]
-    results_in: list[_FactData]
-    action: str | None
-    look: str | None
-    action_target: list[str | None] | None
-    explanation_target: list[str | None] | None
-    action_tip: str | None
-    explanation_tip: str | None
-    changes: list[_ChangeData]
-    slots: list[str]
-
-
-class _PendingPhrase(TypedDict):
-    ref: str
-    text: str
-    phrase: str
-    values: dict[str, str]
-    choice: str | None
-
-
-class _TrackedData(TypedDict):
-    occurrence_id: NotRequired[str]
-    pending: NotRequired[_PendingPhrase | None]
-    guard: NotRequired[dict[str, str | None]]
-    answer: NotRequired[str | None]
-    progress: str
-    key: int
-    fill_for: int | None
-    kind: str
-    role: str
-    intent: str
-    intent_indices: list[int]
-    scenario: str | None
-    step: _StepData | None
-    facts: list[_FactData]
-    pins: list[_PinData]
-    unit: str | None
-    scores: dict[str, float]
-
-
-class _QuestionData(TypedDict):
-    question_id: NotRequired[str | None]
-    confirm_label: NotRequired[str | None]
-    confirm_tip: NotRequired[str | None]
-    bindings: NotRequired[dict[str, str]]
-    kind: str
-    step: int
-    key: int
-    text: str
-    pins: list[_PinData]
-    changes: list[_ChangeData]
-
-
-class _RejectionData(TypedDict):
-    ref: str
-    intents: list[str]
-
-
-class _ScreenData(TypedDict):
-    visible: list[str]
-    collapsed: list[str]
-
-
-class _TrackerData(TypedDict):
-    revision: NotRequired[int]  # noqa: DC06 - optional in earlier saved states
-    attempts: NotRequired[dict[str, _Attempt]]
-    issue: NotRequired[dict[str, object] | None]
-    version: int
-    intents: list[str]
-    steps: list[_TrackedData]
-    bindings: dict[str, str]
-    status: str
-    question: _QuestionData | None
-    waiting_for: list[_FactData]
-    screen: _ScreenData | None
-    seen: list[_FactData]
-    approved: int | None
-    next_key: int
-    rejections: NotRequired[list[_RejectionData]]
-    deferred: NotRequired[dict[str, list[_FactData]]]
-    deferred_slots: NotRequired[list[str]]
-    require_user_input: NotRequired[bool]
-    layout: NotRequired[LayoutNotesData]
 
 
 def _screen_to(screen: Screen | None) -> _ScreenData | None:

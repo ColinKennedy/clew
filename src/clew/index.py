@@ -131,6 +131,8 @@ _STOPWORDS = frozenset(
     ]
 )
 
+_stemmer: _Stemmer = SnowballStemmer("english")
+
 
 class _Stemmer(Protocol):
     def stem_words(self, words: list[str]) -> list[str]: ...
@@ -144,17 +146,8 @@ class _BM25(Protocol):
     def get_scores(self, tokens: list[str]) -> NDArray[np.float32]: ...
 
 
-_stemmer: _Stemmer = SnowballStemmer("english")
-
-
 class IndexFormatError(RuntimeError):
     """The index artifact is missing, malformed, or from an unsupported format version."""
-
-
-def tokenize(text: str) -> list[str]:
-    """Lowercase words, English stopwords removed, Snowball-stemmed. Used for docs and queries."""
-    words = [w for w in _WORD.findall(text.lower()) if w not in _STOPWORDS and len(w) > 1]
-    return list(_stemmer.stem_words(words)) if words else []
 
 
 # --------------------------------------------------------------------------- documents
@@ -217,92 +210,6 @@ class Doc:
             text=data["text"],
             chunk=data.get("chunk"),
         )
-
-
-def _words(name: str) -> str:
-    return re.sub(r"[-_.]+", " ", name)
-
-
-def _fact_words(fact: Fact) -> str:
-    """``status(task=<task>, status=WIP)`` -> ``"status task status WIP"`` (slots dropped)."""
-    parts = [_words(fact.name)]
-    for key, value in fact.args:
-        parts.append(_words(key))
-        if value != "*" and not _SLOT.match(value):
-            parts.append(value)
-    return " ".join(parts)
-
-
-def _step_text(step: Step) -> str:
-    parts = [_words(step.id), step.action, step.look, step.action_tip, step.explanation_tip]
-    parts += [_fact_words(f) for f in sorted(step.results_in)]
-    return ". ".join(p for p in parts if p)
-
-
-def _summary(steps: Iterable[Step]) -> str:
-    return ". ".join(p for s in steps for p in (s.action, s.look) if p)
-
-
-def build_docs(library: Mapping[str, Scenario]) -> list[Doc]:
-    """The documents for a library, in a stable order (scenario, then its chunks, then steps)."""
-    docs: list[Doc] = []
-    for key in sorted(library):
-        scenario = library[key]
-        title = scenario.name + ". " + (_words(key.rsplit("/", 1)[-1]))
-        docs.append(
-            Doc(
-                f"scenario:{key}",
-                "scenario",
-                key,
-                tuple(s.id for s in scenario.steps),
-                f"{title}. {title}. {_summary(scenario.steps)}",
-            )
-        )
-        for chunk in scenario.chunks:
-            title = _words(chunk.name)
-            steps = [scenario.step(step_id) for step_id in chunk.step_ids]
-            docs.append(
-                Doc(
-                    f"chunk:{key}#{chunk.name}",
-                    "chunk",
-                    key,
-                    chunk.step_ids,
-                    f"{title}. {title}. {_summary(steps)}",
-                    chunk=chunk.name,
-                )
-            )
-        for step in scenario.steps:
-            docs.append(Doc(f"step:{key}/{step.id}", "step", key, (step.id,), _step_text(step)))
-    return docs
-
-
-def scenario_fingerprint(scenario: Scenario) -> str:
-    """A stable hash of a loaded scenario's content (order-independent for sets)."""
-
-    def fact_list(facts: Iterable[Fact]) -> list[str]:
-        return sorted(str(f) for f in facts)
-
-    data = {
-        "name": scenario.name,
-        "start": sorted(scenario.start),
-        "chunks": [[c.name, list(c.step_ids)] for c in scenario.chunks],
-        "steps": [
-            {
-                "id": s.id,
-                "requires": fact_list(s.requires),
-                "results_in": fact_list(s.results_in),
-                "text": [s.action, s.look, s.action_tip, s.explanation_tip],
-                "targets": [
-                    str(s.action_target) if s.action_target else None,
-                    str(s.explanation_target) if s.explanation_target else None,
-                ],
-                "changes": [[c.kind.value, c.widget, c.next_to] for c in s.changes],
-            }
-            for s in scenario.steps
-        ],
-    }
-    blob = json.dumps(data, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    return hashlib.sha256(blob).hexdigest()
 
 
 # --------------------------------------------------------------------------- embeddings
@@ -400,21 +307,6 @@ class Embedder:
         return {**self.__dict__, "_model": None}
 
 
-def _register_example_model() -> None:
-    # NOTE: `fastembed` loads ONNX Runtime, which is slow; only embedding with a model needs it.
-    from fastembed import TextEmbedding
-    from fastembed.common.model_description import ModelSource, PoolingType
-
-    if any(model["model"] == EXAMPLE_MODEL for model in TextEmbedding.list_supported_models()):
-        return
-    TextEmbedding.add_custom_model(
-        model=EXAMPLE_MODEL, pooling=PoolingType.DISABLED, normalization=True,
-        sources=ModelSource(hf="onnx-community/embeddinggemma-300m-ONNX"), dim=768,
-        model_file="onnx/model_q4.onnx", additional_files=["onnx/model_q4.onnx_data"],
-        output_name="sentence_embedding", license="gemma", size_in_gb=0.2,
-    )
-
-
 class ExampleVectors:
     """Vectors of example lines and recent requests, by text. Missing ones are computed once."""
 
@@ -450,12 +342,6 @@ class ExampleVectors:
                 return False
             store.update(zip(missing, found, strict=True))
         return True
-
-
-def _normalize(matrix: NDArray[np.float32]) -> NDArray[np.float32]:
-    norms = np.linalg.norm(matrix, axis=1, keepdims=True)
-    norms[norms == 0] = 1.0
-    return np.asarray(matrix / norms, dtype=np.float32)
 
 
 # --------------------------------------------------------------------------- the index
@@ -711,3 +597,116 @@ class SearchIndex:
         if self.embeddings is None:
             raise RuntimeError("The index was built without embeddings.")
         return np.asarray(query_vectors @ self.embeddings.T, dtype=np.float32)
+
+
+def tokenize(text: str) -> list[str]:
+    """Lowercase words, English stopwords removed, Snowball-stemmed. Used for docs and queries."""
+    words = [w for w in _WORD.findall(text.lower()) if w not in _STOPWORDS and len(w) > 1]
+    return list(_stemmer.stem_words(words)) if words else []
+
+
+def _words(name: str) -> str:
+    return re.sub(r"[-_.]+", " ", name)
+
+
+def _fact_words(fact: Fact) -> str:
+    """``status(task=<task>, status=WIP)`` -> ``"status task status WIP"`` (slots dropped)."""
+    parts = [_words(fact.name)]
+    for key, value in fact.args:
+        parts.append(_words(key))
+        if value != "*" and not _SLOT.match(value):
+            parts.append(value)
+    return " ".join(parts)
+
+
+def _step_text(step: Step) -> str:
+    parts = [_words(step.id), step.action, step.look, step.action_tip, step.explanation_tip]
+    parts += [_fact_words(f) for f in sorted(step.results_in)]
+    return ". ".join(p for p in parts if p)
+
+
+def _summary(steps: Iterable[Step]) -> str:
+    return ". ".join(p for s in steps for p in (s.action, s.look) if p)
+
+
+def build_docs(library: Mapping[str, Scenario]) -> list[Doc]:
+    """The documents for a library, in a stable order (scenario, then its chunks, then steps)."""
+    docs: list[Doc] = []
+    for key in sorted(library):
+        scenario = library[key]
+        title = scenario.name + ". " + (_words(key.rsplit("/", 1)[-1]))
+        docs.append(
+            Doc(
+                f"scenario:{key}",
+                "scenario",
+                key,
+                tuple(s.id for s in scenario.steps),
+                f"{title}. {title}. {_summary(scenario.steps)}",
+            )
+        )
+        for chunk in scenario.chunks:
+            title = _words(chunk.name)
+            steps = [scenario.step(step_id) for step_id in chunk.step_ids]
+            docs.append(
+                Doc(
+                    f"chunk:{key}#{chunk.name}",
+                    "chunk",
+                    key,
+                    chunk.step_ids,
+                    f"{title}. {title}. {_summary(steps)}",
+                    chunk=chunk.name,
+                )
+            )
+        for step in scenario.steps:
+            docs.append(Doc(f"step:{key}/{step.id}", "step", key, (step.id,), _step_text(step)))
+    return docs
+
+
+def scenario_fingerprint(scenario: Scenario) -> str:
+    """A stable hash of a loaded scenario's content (order-independent for sets)."""
+
+    def fact_list(facts: Iterable[Fact]) -> list[str]:
+        return sorted(str(f) for f in facts)
+
+    data = {
+        "name": scenario.name,
+        "start": sorted(scenario.start),
+        "chunks": [[c.name, list(c.step_ids)] for c in scenario.chunks],
+        "steps": [
+            {
+                "id": s.id,
+                "requires": fact_list(s.requires),
+                "results_in": fact_list(s.results_in),
+                "text": [s.action, s.look, s.action_tip, s.explanation_tip],
+                "targets": [
+                    str(s.action_target) if s.action_target else None,
+                    str(s.explanation_target) if s.explanation_target else None,
+                ],
+                "changes": [[c.kind.value, c.widget, c.next_to] for c in s.changes],
+            }
+            for s in scenario.steps
+        ],
+    }
+    blob = json.dumps(data, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(blob).hexdigest()
+
+
+def _register_example_model() -> None:
+    # NOTE: `fastembed` loads ONNX Runtime, which is slow; only embedding with a model needs it.
+    from fastembed import TextEmbedding
+    from fastembed.common.model_description import ModelSource, PoolingType
+
+    if any(model["model"] == EXAMPLE_MODEL for model in TextEmbedding.list_supported_models()):
+        return
+    TextEmbedding.add_custom_model(
+        model=EXAMPLE_MODEL, pooling=PoolingType.DISABLED, normalization=True,
+        sources=ModelSource(hf="onnx-community/embeddinggemma-300m-ONNX"), dim=768,
+        model_file="onnx/model_q4.onnx", additional_files=["onnx/model_q4.onnx_data"],
+        output_name="sentence_embedding", license="gemma", size_in_gb=0.2,
+    )
+
+
+def _normalize(matrix: NDArray[np.float32]) -> NDArray[np.float32]:
+    norms = np.linalg.norm(matrix, axis=1, keepdims=True)
+    norms[norms == 0] = 1.0
+    return np.asarray(matrix / norms, dtype=np.float32)
