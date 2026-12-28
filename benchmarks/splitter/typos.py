@@ -563,7 +563,7 @@ def _bounded(text: str, a: int, b: int) -> bool:
 
 def align(text: str, expected: list[str] | None) -> list[tuple[int, int]] | None:
     """Char span of each expected intent inside text, or None if it cannot be placed reliably."""
-    if expected is None:
+    if expected is None:  # colint: ignore[API-006] - empty is not None
         return []
 
     occurrences = []
@@ -868,7 +868,7 @@ def _assemble(doc: Doc, out: list[str]) -> tuple[str, list[str] | None]:
 
 
 def _in_order(text: str, expected: list[str] | None) -> bool:
-    if expected is None:
+    if expected is None:  # colint: ignore[API-006] - empty is not None
         return True
 
     pos = 0

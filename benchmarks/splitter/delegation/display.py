@@ -33,21 +33,17 @@ def display(
     # target on the same display, keeping its name, action, look and examples.
     heading, *groups = source.split("  Scenario: ")
     library = {}
-
     for group in groups:
         name = group.splitlines()[0]
         readings = dict(transfer.read_only(group))
         keys = dict(examples(group))
         layout = ["version: 1", f"scenario: {name}", "start: [display]", "steps:"]
-
         for key in keys:
             role = "explanation" if key in readings else "action"
             layout.extend((f"  {key}:", f"    {role}: display/{key}"))
-
         library[name] = parse_scenario(
             heading + "  Scenario: " + group, "\n".join(layout), name=name
         )
-
     steps = [step for scenario in library.values() for step in scenario.steps]
     assert len(steps) == 11 and sum(len(s.phrases) for s in steps) == 51
     planner = Planner(
@@ -55,7 +51,6 @@ def display(
         judge=judge if isinstance(judge, Judge) else None,
         batch_judge=judge if isinstance(judge, BatchJudge) else None
     )
-
     return planner, {s.id for s in steps}
 
 
@@ -74,7 +69,6 @@ def rows(
 ) -> Iterator[DisplayRow]:
     """The two original configurations have no splitter. Experiments explicitly opt in."""
     planner, supported = display(judge=judge)
-
     if variant:
         from ..generalization.selective import CautiousPlanner, HybridPlanner
 
@@ -85,35 +79,27 @@ def rows(
             judge=judge if isinstance(judge, Judge) else None,
             batch_judge=judge if isinstance(judge, BatchJudge) else None
         )
-
     screen = ObservedState(visible=frozenset({"display"}))
     test = transfer.test_partition(archive)
     assert len(test) == 2974
-
     for case in test:
         expected = case["intent"]
-
-        if judge is None or variant:
+        if not judge or variant:
             # This harness also measures older checkouts that predate the matching option.
             plan = planner.plan_request(case["utt"], screen)
         else:
             plan = planner.plan_request(case["utt"], screen, matching="batched")
-
         found = [s.step_id for s in plan.steps if s.step]
-
         if not found:
             grade = "deferred" if expected in supported else "stopped"
         elif found == [expected] and not plan.gaps:
             grade = "exact"
         else:
             grade = "wrong" if expected in supported else "unsafe"
-
         row: DisplayRow = dict(case=case["id"], expected=expected, found=found, grade=grade)
-
-        if judge is not None:
+        if judge:
             row["batch_called"] = plan.batch_called
             row["review"] = plan.requires_review
-
         yield row
 
 
@@ -125,29 +111,22 @@ def main() -> None:
     parser.add_argument("--url", help="Local OpenAI-compatible server for the batch judge")
     parser.add_argument("--variant", choices=("guarded", "hybrid"))
     args = parser.parse_args()
-
     if bool(args.model) != bool(args.url) or (args.variant and not args.model):
         parser.error("Supply both --model and --url to test a model")
-
     judge = (
         LocalLLM(OpenAICompatBackend(base_url=args.url, model=args.model)) if args.model else None
     )
     results = list(rows(args.archive, judge=judge, variant=args.variant))
-
     with args.output.open("w", encoding="utf-8") as out:
         for result in results:
             print(json.dumps(result), file=out)
-
     print(Counter(r["grade"] for r in results))
-
     if judge is not None:
         calls = len(judge.latency_ms["judge"])
         splits = len(judge.latency_ms["itemize"])
-
         if not args.variant:
             assert calls == sum(r["batch_called"] for r in results)
             assert not splits
-
         print("Calls", calls + splits, "splits", splits, "failures", judge.stats)
         print("Held for review", Counter(r["grade"] for r in results if r["review"]))
 

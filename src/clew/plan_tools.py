@@ -65,17 +65,13 @@ def _running_issues(state: TrackerState) -> list[dict[str, object]]:
     """Attach the relevant action to the failure without exposing the full scenario."""
     if not state.issue:
         return []
-
     issue = dict(state.issue)
     number = issue.get("step")
-
     if isinstance(number, int) and 1 <= number <= len(state.steps):
         planned = state.steps[number - 1].planned
         issue.setdefault("ref", planned.ref)
-
         if planned.step and (target := planned.step.action_target or planned.step.look_target):
             issue.setdefault("target", target_details(target, state.bindings))
-
     return [issue]
 
 
@@ -83,7 +79,6 @@ def _decision(session: Session, state: TrackerState) -> dict[str, object]:
     """Keep tool responses and both status reads consistent."""
     question = state.question
     issues = _running_issues(state)
-
     if not issues and session.pending_choice and question:
         planned = state.steps[question.step].planned
         choice: dict[str, object] = {
@@ -91,12 +86,9 @@ def _decision(session: Session, state: TrackerState) -> dict[str, object]:
             "step": question.step + 1, "ref": planned.ref, "guidance": question.text,
             "yes_effect": "recheck_only",
         }
-
         if planned.step and (target := planned.step.action_target or planned.step.look_target):
             choice["target"] = target_details(target, state.bindings)
-
         issues.append(choice)
-
     if question and question.pins and not issues:
         current = state.steps[question.step].planned
         conflict: dict[str, object] = {
@@ -104,40 +96,29 @@ def _decision(session: Session, state: TrackerState) -> dict[str, object]:
             "step": question.step + 1, "ref": current.ref, "yes_effect": "recheck_pin",
             "pins": [{"target": str(p.target), "scope": p.scope.value} for p in question.pins],
         }
-
         if current.step and (target := current.step.action_target or current.step.look_target):
             conflict["target"] = target_details(target, state.bindings)
-
         issues.append(conflict)
-
     pending = remaining(
         state.intents, [s.planned for s in state.steps],
         frozenset(i for i, s in enumerate(state.steps) if s.done),
     )
     gap = session.pending_gap
-
     if gap and not gap.choice:
         issue = gap_issue(state, gap, stepwise=session.tracker.stepwise)
         step = state.steps[gap.step].planned.step
-
         if step and (target := step.action_target or step.look_target):
             issue["target"] = target_details(target, state.bindings)
-
         issues.append(issue)
-
     if not issues:
         issues = _waiting_issues(state)
-
     effect = issues[0].get("yes_effect") if issues and question else None
-
     if question and not effect:
         effect = {
             "resume_offer": "resume", "resume": "approve_changes",
             "no_room": "allow_temporary_move",
         }.get(question.kind.value)
-
     issues.extend(p for p in pending if not gap or p["step"] != gap.step + 1)
-
     return {
         "issues": issues,
         "uncovered_intents": [p["intent"] for p in pending],
@@ -165,15 +146,12 @@ def planning_guide(planner: Planner) -> str:
     """
     scenarios = list(visible_to(planner.lib.scenarios, Feature.GUIDE).values())
     lines = []
-
     for scenario in scenarios[:_GUIDE_TASKS]:
         examples = [step.phrases[0] for step in scenario.steps if step.phrases][:_GUIDE_EXAMPLES]
         said = "; ".join(f'"{text}"' for text in examples)
         lines.append(f"- {scenario.name}" + (f" (for example {said})" if said else ""))
-
     if len(scenarios) > _GUIDE_TASKS:
         lines.append(f"- and {len(scenarios) - _GUIDE_TASKS} more")
-
     return (
         "When to use guided plans: call propose_plan before any other tool when the user asks to"
         " open, find, review or change something in the app, even if only part of the request is"
@@ -224,7 +202,6 @@ def _step_json(
 def _uncovered_intents(plan: Plan) -> list[str]:
     """Intents that no curated scenario step serves (only free AI could do them)."""
     covered = {i for step in plan.steps if step.step is not None for i in step.intent_indices}
-
     return [text for i, text in enumerate(plan.intents) if i not in covered]
 
 
@@ -238,12 +215,9 @@ def _guidance(
 ) -> str | None:
     if plan.cancelled:
         return "The request was cancelled. Stop without executing or delegating it."
-
     owner = f" {_OWNER_GUIDANCE}" if any(map(has_named_owner, missing)) else ""
-
     if packet and packet["reason"] == "blocked_by_pin":
         return f"{packet['detail']} {route_issues(plan)[0]['guidance']}"
-
     if packet:
         return (
             f"{packet['detail']}{owner} This is not a dead end. Interpret the whole request "
@@ -252,12 +226,9 @@ def _guidance(
             "Retry once if the meaning is clear, or use your own tools. Only ask the user if "
             f"uncertainty remains. The original request was “{packet['request']}”."
         )
-
     if not missing:
         return None
-
     listed = ", ".join(f"'{text}'" for text in missing)
-
     return (
         f"No scenario covers {listed}. ClewKit can guide only the other steps.{owner}"
         " Check the missing part in context and ask the user only if it remains unclear."
@@ -267,7 +238,6 @@ def _guidance(
 def _plan_json(plan: Plan, values: Mapping[str, object] | None = None) -> dict[str, object]:
     missing = _uncovered_intents(plan)
     packet = plan.handoff
-
     return {
         "issues": [{
             "code": "cancelled", "next": "stop",
@@ -290,9 +260,8 @@ def _plan_json(plan: Plan, values: Mapping[str, object] | None = None) -> dict[s
 
 
 def _stopped(denied: int | None) -> dict[str, object]:
-    if denied is None:
+    if denied is None:  # colint: ignore[API-006] - zero differs from None
         return {"issues": []}
-
     return {
         "denied_plan": denied,
         "issues": [{
@@ -306,12 +275,10 @@ def _revision_result(
     result: dict[str, object], feedback: RevisionFeedback | None,
 ) -> dict[str, object]:
     """Attach corrections to fresh snapshots without mutating the plan or its numbering."""
-    if feedback is None or result.get("cancelled"):
+    if not feedback or result.get("cancelled"):
         return result
-
     numbers = [i + 1 for i in feedback.rejected]
     issue: dict[str, object] = {"code": "step_rejected", "next": "revise"}
-
     if feedback.reason is not None:
         guidance = (
             f"{feedback.reason} Ask what should replace the rejected steps, or call revise_plan "
@@ -327,12 +294,10 @@ def _revision_result(
         )
     else:
         return result
-
     issues = result["issues"]
     assert isinstance(issues, list)
     issues.insert(0, issue)
     result.update(revision_status="needs_guidance", revision_applied=feedback.reason is None)
-
     return result
 
 
@@ -340,7 +305,6 @@ def _proposal_json(proposal: Proposal) -> dict[str, object]:
     supplied = {
         name: value for name, value in proposal.bindings.items() if name not in proposal.defaults
     }
-
     return {
         "revision": proposal.revision,
         **_plan_json(proposal.plan, proposal.bindings),
@@ -358,17 +322,12 @@ def _proposal_json(proposal: Proposal) -> dict[str, object]:
 def _proposal_coverage(proposal: Proposal) -> dict[str, object]:
     """Keep whole-request handoffs intact and report unresolved parts of a mixed plan."""
     plan = proposal.plan
-
     if not any(p.step for p in plan.steps):
         return {}
-
     pending = remaining(plan.intents, plan.steps, proposal.done)
-
     if not pending and not proposal.done:
         return {}
-
     missing = [str(p["intent"]) for p in pending]
-
     return {
         "uncovered_intents": missing,
         "issues": [*request_issues(plan), *pending],
@@ -392,59 +351,41 @@ def _gaps_json(
     readiness = readiness or {}
     waiting_choice = next((i for i in readiness if steps[i].pending), None)
     choice_origin = pending.step if pending and choice else waiting_choice
-
     for i, planned in enumerate(steps):
         if i in done:
             continue
-
         active = pending if pending and pending.step == i else None
-
         if planned.pending and choice_origin is not None and i != choice_origin:
             continue
-
         used = slots_of(planned.step or Step("gap", requires=planned.facts)) - bindings.keys()
-
         if i == waiting_choice:
             used = frozenset(
                 slot for step in steps if step.pending and step.step for slot in slots_of(step.step)
             ) - bindings.keys()
-
         waiting_for = readiness.get(i, frozenset())
         slots = used - seen
-
         if pending:
             slots -= pending.slots
-
         if active:
             slots |= active.slots - bindings.keys()
-
             if choice:
                 slots = frozenset({choice})
-
         seen.update(used)
         facts = active.facts if active and not choice else (
             planned.facts if planned.step is None else frozenset()
         )
         agent = planned.step is None and (not facts or bool(facts - seen_facts))
-
         if used and not slots and not (active or waiting_for):
             agent = False
-
         seen_facts.update(facts)
-
         if not (slots or waiting_for or agent or active):
             continue
-
         deferred = slots if i == waiting_choice else slots & deferred_slots
-
         if active:
             deferred = frozenset()
-
         detail = active.detail if active else ""
-
         if not active and agent and not facts and has_named_owner(planned.intent):
             detail = _OWNER_GUIDANCE
-
         gaps.append({
             "step": i + 1,
             "slots": sorted(slots - deferred),
@@ -455,7 +396,6 @@ def _gaps_json(
             "awaiting_reply": active is not None,
             "detail": detail,
         })
-
     return gaps
 
 
@@ -464,26 +404,21 @@ def _waiting_issues(state: TrackerState) -> list[dict[str, object]]:
     def location(index: int) -> dict[str, object]:
         planned = state.steps[index].planned
         details: dict[str, object] = {"step": index + 1, "ref": planned.ref}
-
         if planned.step and (target := planned.step.action_target or planned.step.look_target):
             details["target"] = target_details(target, state.bindings)
-
         return details
 
     if state.current is not None and state.status in (PlanStatus.ACTIVE, PlanStatus.PAUSED):
         tracked = state.steps[state.current]
         attempt = state.attempts.get(tracked.key)
-
         if attempt and attempt.get("manual"):
             return [{
                 "code": "waiting", "next": "wait", **location(state.current),
                 "attempt_id": attempt["id"],
                 "guidance": "Wait for the user's action and check its receipt. Do not run it.",
             }]
-
     if not state.waiting_for or state.status not in (PlanStatus.WAITING, PlanStatus.PAUSED):
         return []
-
     issue: dict[str, object] = {
         "code": "waiting",
         "waiting_for": sorted(map(str, state.waiting_for)),
@@ -492,14 +427,11 @@ def _waiting_issues(state: TrackerState) -> list[dict[str, object]]:
     }
     # A final asynchronous action can finish dispatch before its results arrive.
     index = state.current
-
     if index is None:
         key = state.last_done
         index = next((i for i, step in enumerate(state.steps) if step.key == key), None)
-
     if index is not None:
         issue.update(location(index))
-
     return [issue]
 
 
@@ -517,19 +449,16 @@ def _step_number(
     """Keep one-based numbers at the tool boundary. Never coerce booleans or floats."""
     if type(value) is not int:
         raise _invalid_input(tool, f"{argument} must be an integer.", argument=argument)
-
     if count == 0:
         raise _invalid_input(tool, "There are no steps to choose. Refresh the plan.")
-
-    if value < 1 or (count is not None and value > count):
+    # Kept explicit: zero differs from None
+    if value < 1 or (count is not None and value > count):  # colint: ignore[API-006]
         bounds = {"allowed_range": [1, count]} if count is not None else {}
         guidance = (
             f"Refresh the plan and choose a step from 1 to {count}."
             if count is not None else f"{argument} must be at least 1."
         )
-
         raise _invalid_input(tool, guidance, argument=argument, received=value, **bounds)
-
     return value
 
 
@@ -545,19 +474,14 @@ def _validate_call(
         supplied = signature(handler).bind(*args, **kwargs)
     except TypeError as error:
         raise _invalid_input(name, f"{name}: {error}") from error
-
     types = {
         "integer": int, "boolean": bool, "string": str, "object": Mapping, "array": Sequence,
     }
-
     for key, value in supplied.arguments.items():
         schema = props.get(key)
-
         if not isinstance(schema, Mapping) or (value is None and key not in required):
             continue
-
         kind = schema.get("type")
-
         if kind in types and (
             not isinstance(value, types[kind])
             or (kind == "integer" and isinstance(value, bool))
@@ -579,12 +503,9 @@ def _plan_call(
     def invoke(self: PlanTools, /, *args: _P.args, **kwargs: _P.kwargs) -> dict[str, object]:
         if self.response_version == 1:
             return method(self, *args, **kwargs)
-
         lock = self.session.lock
-
         try:
             reading = name in wire.READS
-
             with (
                 lock.reading() if reading else lock,
                 nullcontext() if reading else self._watch_status(),
@@ -593,11 +514,9 @@ def _plan_call(
                     "advance_plan", "recheck_plan", "set_slots",
                 } else None
                 raw = method(self, *args, **kwargs)
-
                 return self._response(name, raw, before)
         except (ToolFailure, PlanningBusy) as error:
             error.response = dict(wire.refusal(error.issues))
-
             raise
 
     return invoke
@@ -624,10 +543,8 @@ class PlanTools:
     ) -> None:
         if type(response_version) is not int or response_version not in (1, 2):
             raise ValueError("response_version must be 1 or 2")
-
-        if response_version == 1 and on_status is not None:
+        if response_version == 1 and on_status:
             raise ValueError("on_status requires response_version=2")
-
         self._on_status = on_status
         self._listeners: dict[Callable[[str], None], frozenset[str]] = {}
         self._listener_lock = Lock()
@@ -645,7 +562,6 @@ class PlanTools:
         """Watch selected reads for the lifetime of one client stream."""
         with self._listener_lock:
             self._listeners[changed] = reads
-
         try:
             yield
         finally:
@@ -656,34 +572,25 @@ class PlanTools:
     def _watch_status(self) -> Iterator[None]:
         """Compare the live plan, even when a command addresses a different archive."""
         notify = self._on_status
-
         with self._listener_lock:
             listeners = self._listeners.copy()
-
         if notify is None and not listeners:
             yield
-
             return
-
         status = notify is not None or any("plan_status" in v for v in listeners.values())
         full = any("show_plan" in v for v in listeners.values())
         before = self.plan_status() if status else None
         previous = self.show_plan() if full else None
-
         yield
         after = self.plan_status() if status else None
         changed = set()
-
         if full and self.show_plan() != previous:
             changed.add("show_plan")
-
         if after != before:
             changed.add("plan_status")
-
         for send, reads in listeners.items():
             for name in reads & changed:
                 send(name)
-
         if notify is not None and after is not None and after != before:
             try:
                 with outside("clew.plugin.on_status"):
@@ -702,7 +609,6 @@ class PlanTools:
         changed = before != current
         session = self.session
         plan = None
-
         if raw.get("cancelled"):
             current = raw
         elif isinstance(denied, int) or isinstance(current.get("denied_plan"), int):
@@ -735,21 +641,18 @@ class PlanTools:
             )
         elif session.state is not None:
             state = session.state
-
             if not progress_only and session._plan is not None:
                 current = {
                     **current, "matching": session._plan.matching,
                     "batch_called": session._plan.batch_called,
                     "ui_preferences": list(session._plan.ui_preferences),
                 }
-
             plan = wire.snapshot(
                 current, state.revision, [step.key for step in state.steps],
                 wire.coverage(state.intents, [step.planned for step in state.steps
                                               if step.fill_for is None]),
                 progress_only=progress_only,
             )
-
         if plan is not None:
             if plan["phase"] == "denied":
                 source, run = session._denied_plan(int(str(plan["denied_plan"])))
@@ -761,24 +664,17 @@ class PlanTools:
                 assert session.state and session._plan
                 source = session._plan
                 occurrences = [item.planned for item in session.state.steps]
-
             plan["id"] = source.plan_id
-
             if progress_only and isinstance(plan.get("step"), dict):
                 selected = cast(dict[str, object], plan["step"])
                 selected["id"] = occurrences[cast(int, selected["number"]) - 1].occurrence_id
-
             if not progress_only:
                 rows = cast(list[dict[str, object]], plan["steps"])
-
                 for row, item in zip(rows, occurrences, strict=True):
                     row["id"] = item.occurrence_id
-
         issues = cast(list[dict[str, object]], current.get("issues", []))
-
         if name == "reapprove_plan":
             raw = {**raw, "reapproved_plan": session.reapproved_plan}
-
         return dict(wire.response(name, raw, plan, issues, changed=changed))
 
     @traced("clew.planning.configure_auto_continue")
@@ -787,7 +683,6 @@ class PlanTools:
         """Set whether external results automatically resume an approved wait unless paused."""
         if type(auto_continue_after_wait) is not bool:
             raise ToolFailure("auto_continue_after_wait must be a boolean")
-
         with self.session.lock:
             state_change(
                 "planning.auto_continue_after_wait", self._auto_continue_after_wait,
@@ -796,7 +691,6 @@ class PlanTools:
             self._auto_continue_after_wait = auto_continue_after_wait
             self.session._settings["continue"] = auto_continue_after_wait
             self.session.checkpoint("configure_auto_continue_after_wait")
-
         return {"auto_continue_after_wait": auto_continue_after_wait}
 
     def external_update(self) -> list[TrackerEvent]:
@@ -809,7 +703,6 @@ class PlanTools:
         """Set this session's inclusive step limit for auto-run. Zero disables it."""
         if type(auto_run_max_steps) is not int or auto_run_max_steps < 0:
             raise ToolFailure("auto_run_max_steps must be a non-negative integer")
-
         with self.session.lock:
             state_change(
                 "planning.auto_run_max_steps", self._auto_run_max_steps, auto_run_max_steps,
@@ -817,7 +710,6 @@ class PlanTools:
             self._auto_run_max_steps = auto_run_max_steps
             self.session._settings["limit"] = auto_run_max_steps
             self.session.checkpoint("configure_auto_run_max_steps")
-
         return {"auto_run_max_steps": auto_run_max_steps}
 
     @traced("clew.planning.configure_run_on_approve")
@@ -825,13 +717,11 @@ class PlanTools:
         """Set whether approvals run until completion or the first blocker in this session."""
         if type(run_on_approve) is not bool:
             raise ToolFailure("run_on_approve must be a boolean")
-
         with self.session.lock:
             state_change("planning.run_on_approve", self._run_on_approve, run_on_approve)
             self._run_on_approve = run_on_approve
             self.session._settings["run_on_approve"] = run_on_approve
             self.session.checkpoint("configure_run_on_approve")
-
         return {"run_on_approve": run_on_approve}
 
     def configure_matching(self, default_matching: Matching) -> dict[str, object]:
@@ -840,7 +730,6 @@ class PlanTools:
             self.session.configure_matching(default_matching)
         except ValueError as error:
             raise ToolFailure(str(error)) from error
-
         return {"default_matching": default_matching}
 
     @traced("clew.planning.configure_ranking")
@@ -855,19 +744,18 @@ class PlanTools:
         with self.session.lock:
             if not self.session.idle or self.session.proposal is not None:
                 raise ToolFailure("Configure ranking before proposing or starting a plan")
-
             old = self.session.planner
             base = old.config
-
-            if weights is not None and not isinstance(weights, Mapping):
+            # Kept explicit: empty is not None
+            if weights is not None and not isinstance(weights, Mapping):  # colint: ignore[API-006]
                 raise ToolFailure("weights must be a mapping")
-
-            if ui_costs is not None and not isinstance(ui_costs, Mapping):
+            # Kept explicit: empty is not None
+            if (
+                ui_costs is not None and not isinstance(ui_costs, Mapping)  # colint: ignore[API-006]  # noqa: E501
+            ):
                 raise ToolFailure("ui_costs must be a mapping")
-
             if invalid := set(ui_costs or {}).difference(base.ui_costs):
                 raise ToolFailure(f"Unknown widget operations: {invalid}")
-
             try:
                 config = RankingConfig.from_mapping({
                     **base.to_dict(), "categories": categories,
@@ -877,21 +765,15 @@ class PlanTools:
                 })
             except (ValueError, OverflowError) as error:
                 raise ToolFailure(str(error)) from error
-
             if unknown := set(weights or {}).difference(config.categories, {"ui_preference"}):
                 raise ToolFailure(f"Weights must name selected categories. Invalid: {unknown}")
-
             if ui_costs and "ui_disruption" not in config.categories:
                 raise ToolFailure("ui_costs requires the ui_disruption category")
-
             chosen = {name: getattr(config.weights, name) for name in config.categories}
             meaning = config.use_meaning and old.index.embeddings is not None
-
             if not any(w > 0 for name, w in chosen.items() if name != "meaning" or meaning):
                 raise ToolFailure("Select at least one available category with a positive weight")
-
             self.session.use_planner(old.with_config(config))
-
             return {
                 "categories": list(config.categories),
                 "weights": {**chosen, "ui_preference": config.weights.ui_preference},
@@ -912,7 +794,6 @@ class PlanTools:
                     request, bindings, ui_preferences=ui_preferences, matching=matching,
                 )
                 plan = proposal.plan
-
                 if (
                     0 < len(plan.steps) <= self._auto_run_max_steps
                     and not plan.requires_review
@@ -920,7 +801,6 @@ class PlanTools:
                             for step in plan.steps)
                 ):
                     events = self.session.approve(auto_run=True)
-
                     return {
                         **self._run(events), **self._show_plan(), "auto_started": True,
                         "matching": plan.matching, "batch_called": plan.batch_called,
@@ -928,9 +808,7 @@ class PlanTools:
                     }
             except ValueError as error:
                 raise ToolFailure(str(error)) from error
-
             phase = "none" if plan.cancelled else "proposal"
-
             return {"phase": phase, **_proposal_json(proposal), "auto_started": False}
 
     @_plan_call
@@ -948,23 +826,19 @@ class PlanTools:
         correction, send rejected_steps=[] and replacement ui_preferences. Send [] to clear them."""
         with self.session.lock:
             count = None
-
-            if denied_plan is None:
+            if denied_plan is None:  # colint: ignore[API-006] - zero differs from None
                 if self.session.proposal is not None:
                     count = len(self.session.proposal.plan.steps)
                 elif self.session.state is not None:
                     count = len(self.session.state.steps)
-
             if isinstance(rejected_steps, str | bytes) or not isinstance(rejected_steps, Sequence):
                 raise _invalid_input(
                     "revise_plan", "Send a list of step numbers.", argument="rejected_steps"
                 )
-
             indexes = tuple(
                 _step_number("revise_plan", n, argument="rejected_steps", count=count) - 1
                 for n in rejected_steps
             )
-
             try:
                 proposal = self.session.revise(
                     indexes, note,
@@ -972,21 +846,20 @@ class PlanTools:
                     ui_preferences=ui_preferences, matching=matching, denied_plan=denied_plan,
                 )
             except RevisionNeedsGuidance as error:
-                if denied_plan is None and (self.session.proposal or self.session.state):
+                # Kept explicit: zero differs from None
+                if (
+                    denied_plan is None and (self.session.proposal or self.session.state)  # colint: ignore[API-006]  # noqa: E501
+                ):
                     return self._read_snapshot()
-
                 # An archived correction must never attach to a different active request.
                 denied = self.session.latest_denied_plan if denied_plan is None else denied_plan
-
                 return _revision_result(
                     {"phase": "none", "steps": [], **_stopped(denied)},
                     RevisionFeedback(indexes, str(error)),
                 )
             except (ValueError, IndexError) as error:
                 raise ToolFailure(str(error)) from error
-
             result = _revision_result(_proposal_json(proposal), self.session.revision_feedback)
-
             return {
                 **result,
                 "revision_status": "needs_guidance" if result["guidance"] else "revised",
@@ -1001,31 +874,25 @@ class PlanTools:
                 proposal = self.session.bind(values)
             except ValueError as error:
                 raise ToolFailure(str(error)) from error
-
             if proposal is not None:
                 return _revision_result(_proposal_json(proposal), self.session.revision_feedback)
-
             return self._run(self.session.recheck_gap())
 
     @_plan_call
     def approve_plan(self, run_through: bool | None = None) -> dict[str, object]:
         """Accept the plan. Override run-on-approve for this approval with run_through."""
-        if run_through is not None and type(run_through) is not bool:
+        # Kept explicit: False differs from None
+        if run_through is not None and type(run_through) is not bool:  # colint: ignore[API-006]
             raise ToolFailure("run_through must be a boolean")
-
         with self.session.lock:
             proposal = self.session.proposal
-
             if proposal is not None:
                 plan = proposal.plan
                 missing = _uncovered_intents(plan)
-
                 if len(missing) == len(plan.intents):
                     raise ToolFailure(_guidance(plan, missing, plan.handoff) or "nothing to run")
-
             try:
                 auto_run = self._run_on_approve if run_through is None else run_through
-
                 return self._run(self.session.approve(auto_run=auto_run))
             except ValueError as error:
                 raise ToolFailure(str(error)) from error
@@ -1035,7 +902,6 @@ class PlanTools:
         """Advance once when the user requests it. Never perform a personal action for them."""
         if self.session.proposal is not None or self.session.state is None:
             raise ToolFailure("Approve the proposal before advancing.")
-
         return self._run(self.session.advance())
 
     @_plan_call
@@ -1047,7 +913,6 @@ class PlanTools:
                 state = self.session.state
                 count = len(state.steps) if state is not None else None
                 number = _step_number("continue_at_step", step, count=count)
-
                 return self._run(self.session.jump_to(number - 1))
         except ToolFailure as error:
             issues = error.issues
@@ -1056,7 +921,6 @@ class PlanTools:
                 step if type(step) is int else "<invalid>",
                 issues[0].get("code", "tool_failure") if issues else "tool_failure",
             )
-
             raise
         except (ValueError, IndexError) as error:
             raise ToolFailure(str(error)) from error
@@ -1068,7 +932,6 @@ class PlanTools:
             self.session.views.restore(step)
         except ValueError as error:
             raise ToolFailure(str(error)) from error
-
         return {"restored": step, **self._read_snapshot()}
 
     @_plan_call
@@ -1078,7 +941,6 @@ class PlanTools:
             self.session.views.show(_step_number("view_plan_step", step))
         except (ValueError, RuntimeError) as error:
             raise ToolFailure(str(error)) from error
-
         return self._read_snapshot()
 
     @_plan_call
@@ -1088,7 +950,6 @@ class PlanTools:
             self.session.views.restore_preview(_step_number("restore_step_view", step))
         except ValueError as error:
             raise ToolFailure(str(error)) from error
-
         return self._read_snapshot()
 
     @_plan_call
@@ -1098,7 +959,6 @@ class PlanTools:
             self.session.set_explanation_mode(enabled)
         except (ValueError, RuntimeError) as error:
             raise ToolFailure(str(error)) from error
-
         return self._read_snapshot()
 
     @_view_change
@@ -1108,7 +968,6 @@ class PlanTools:
             self.session.configure_navigation(previous_step_action)
         except ValueError as error:
             raise ToolFailure(str(error)) from error
-
         return {"previous_step_action": previous_step_action}
 
     @_plan_call
@@ -1124,7 +983,6 @@ class PlanTools:
         """Answer the displayed question. Repeat decisions require its current question_id."""
         if type(yes) is not bool:
             raise ToolFailure("yes must be a boolean")
-
         try:
             with self.session.lock:
                 return self._run(self.session.answer(yes, question_id=question_id))
@@ -1147,7 +1005,6 @@ class PlanTools:
                 self.session.deny()
             except ValueError as error:
                 raise ToolFailure(str(error)) from error
-
             return self._show_plan()
 
     @_plan_call
@@ -1163,7 +1020,6 @@ class PlanTools:
     def discard_plan(self) -> dict[str, object]:
         """Discard the proposal currently under review."""
         self.session.discard()
-
         return self._read_snapshot()
 
     @_plan_call
@@ -1171,27 +1027,22 @@ class PlanTools:
         """Check progress and open questions. Use show_plan for all steps."""
         with self.session.lock.reading():
             state = self.session.state
-
             if self.response_version == 2 and state is not None and self.session.proposal is None:
                 current = state.current
                 step = None
-
                 if current is not None:
                     tracked = state.steps[current]
                     step = _step_json(current + 1, tracked.planned, state.bindings)
                     step.update(key=tracked.key, progress=tracked.progress.value)
-
                 return _revision_result({
                     "phase": "running", "status": state.status.value,
                     "current_step": current + 1 if current is not None else None,
                     "step": step, "requires_user_input": bool(step and step["user_input"]),
                     **_decision(self.session, state),
                 }, self.session.revision_feedback)
-
             if (self.response_version == 2 or self.session.proposal
                     or self.session.revision_feedback):
                 return {**self._show_plan(), "events": []}
-
             return self._run([])
 
     @_view_change
@@ -1201,7 +1052,6 @@ class PlanTools:
             self.session.layouts.open_review()
         except ValueError as error:
             raise ToolFailure(str(error)) from error
-
         return self._layout_review() or {}
 
     @_view_change
@@ -1210,28 +1060,19 @@ class PlanTools:
     ) -> dict[str, object]:
         """Save the reviewed panels for the next time. Pass [] to close the review unsaved."""
         review = self.session.layouts.review
-
         if review is None:
             raise ToolFailure("Call review_layout first.")
-
         starts = {c.widget: i for i, found in review.changes.items() for c in found}
-
-        if changes is not None:
+        if changes is not None:  # colint: ignore[API-006] - empty is not None
             chosen: dict[str, int] = {}
-
             for item in changes:
                 if not isinstance(item, Mapping) or item.get("widget") not in starts:
                     raise ToolFailure(f"Not in the reviewed layout: {item!r}")
-
                 widget, step = str(item["widget"]), item.get("step")
-
                 if step is not None and type(step) is not int:
                     raise ToolFailure("step must be a step number")
-
                 chosen[widget] = starts[widget] if step is None else step - 1
-
             starts = chosen
-
         try:
             return {"saved": self.session.layouts.prefer(starts)}
         except (OSError, ValueError) as error:
@@ -1247,10 +1088,8 @@ class PlanTools:
 
     def _layout_review(self) -> dict[str, object] | None:
         review = self.session.layouts.review
-
         if review is None:
             return None
-
         return {
             "changes": [
                 {
@@ -1266,10 +1105,8 @@ class PlanTools:
     def _mark_layouts(self, items: list[dict[str, object]], steps: Sequence[PlannedStep]) -> None:
         """Say which steps use a saved layout, and which have one that no longer fits."""
         layouts = self.session.layouts
-
         if not layouts.supported:
             return
-
         for i, (item, planned) in enumerate(zip(items, steps, strict=True)):
             item["preferred_panels"] = sorted(c.widget for c in layouts.at(steps, i))
             item["layout_outdated"] = layouts.outdated(planned)
@@ -1299,41 +1136,31 @@ class PlanTools:
             "auto_continue_after_wait": self._auto_continue_after_wait,
             "supports_layouts": session.layouts.supported,
         }
-
         if proposal is not None:
             result = _proposal_json(proposal)
-
             for step in result["steps"]:  # type: ignore[attr-defined]
                 i = step["number"] - 1
                 default = StepProgress.RAN if i in proposal.done else StepProgress.PENDING
                 step["progress"] = proposal.progress.get(i, default).value
-
             self._mark_layouts(result["steps"], proposal.plan.steps)  # type: ignore[arg-type]
-
             return {
                 "phase": "proposal", **previews, **result,
                 "status": state.status.value if state else None,
             }
-
         if state is None:
             return {"phase": "none", "steps": [], **_stopped(session.latest_denied_plan)}
-
         choice = session.pending_choice
         reapproved = session.reapproved_plan
         plan_steps = []
-
         for i, tracked in enumerate(state.steps):
             item = _step_json(i + 1, tracked.planned, state.bindings)
             item["progress"] = tracked.progress.value
             plan_steps.append(item)
-
         self._mark_layouts(plan_steps, [tracked.planned for tracked in state.steps])
         readiness = {i: state.deferred[step.key] for i, step in enumerate(state.steps)
                      if step.key in state.deferred}
-
         if state.current is not None and state.waiting_for:
             readiness[state.current] = readiness.get(state.current, frozenset()) | state.waiting_for
-
         return {
             "phase": "running",
             **previews,
@@ -1364,13 +1191,10 @@ class PlanTools:
 
     def _position(self) -> dict[str, object]:
         state = self.session.state
-
         if state is None or not (self.session.tracker.stepwise or state.require_user_input):
             return {}
-
         i = state.current
         step = state.steps[i].planned.step if i is not None else None
-
         return {
             "stepwise": self.session.tracker.stepwise,
             "current_step": i + 1 if i is not None else None,
@@ -1394,13 +1218,11 @@ class PlanTools:
                 for e in events
             ]
         }
-
         if state is None:
             return {
                 **result, "status": "none", "steps": [],
                 **_stopped(self.session.latest_denied_plan),
             }
-
         return {
             **result,
             **self._position(),
@@ -1418,19 +1240,15 @@ class PlanTools:
         """Run one tool by name (for hosts that dispatch tool calls themselves)."""
         for tool in self.definitions():
             if tool.name == name:
-                if arguments is not None and (
+                if arguments is not None and (  # colint: ignore[API-006] - empty is not None
                     not isinstance(arguments, Mapping)
                     or any(not isinstance(key, str) for key in arguments)
                 ):
                     error = _invalid_input(name, "Send a mapping of named arguments.")
-
                     if self.response_version == 2 and name in wire.COMMANDS:
                         error.response = dict(wire.refusal(error.issues))
-
                     raise error
-
                 return tool.handler(**dict(arguments or {}))
-
         raise _invalid_input(name, f"no tool {name!r}")
 
     def definitions(self) -> list[ToolDef]:
@@ -1440,7 +1258,6 @@ class PlanTools:
         ) -> ToolDef:
             handler: Handler = getattr(self, name)
             doc = (handler.__doc__ or name).strip().splitlines()[0]
-
             if self.response_version == 2 and name == "propose_plan":
                 doc += " " + wire.GUIDE
 
@@ -1448,17 +1265,14 @@ class PlanTools:
                 with span(f"clew.tool.{name}", clew_tool_name=name):
                     try:
                         _validate_call(name, handler, args, kwargs, props, required)
-
                         return handler(*args, **kwargs)
                     except ToolFailure as error:
                         if self.response_version == 2 and name in wire.COMMANDS:
                             error.response = dict(wire.refusal(error.issues))
-
                         raise
                     except PlanningBusy as error:
                         failure = ToolFailure(str(error))
                         failure.response = error.response
-
                         raise failure from error
 
             traced_handler.__doc__ = handler.__doc__
@@ -1467,7 +1281,6 @@ class PlanTools:
                 "properties": dict(props),
                 "required": required,
             }
-
             return ToolDef(name, doc, schema, traced_handler)
 
         return [tool(*spec) for spec in action_specs(self.session)]

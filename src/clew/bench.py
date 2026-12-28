@@ -105,9 +105,7 @@ class BenchReport(TypedDict):
 def _stats(values: Sequence[float]) -> Stats:
     if not values:
         return {}
-
     ordered = sorted(values)
-
     return {
         "n": len(ordered),
         "mean": statistics.fmean(ordered),
@@ -129,12 +127,9 @@ class _TimedItemizer:
 
     def itemize(self, request: str) -> list[str]:
         t0 = time.perf_counter()
-
         with span("clew.plugin.itemizer", clew_request=request, clew_bench=True):
             self.last = self.inner.itemize(request)
-
         self.last_ms = (time.perf_counter() - t0) * 1000
-
         return self.last
 
 
@@ -145,7 +140,6 @@ class _TimedJudge:
 
     def judge(self, intent: str, candidates: Sequence[Sequence[Step]]) -> list[int]:
         t0 = time.perf_counter()
-
         try:
             with span(
                 "clew.plugin.judge",
@@ -174,17 +168,14 @@ def bench(
     ref_whole: list[bool] = []
     ref_gold: list[bool] = []
     local = make_planner(base, None, None)
-
     for case in cases:
         whole = local.plan([case.request], case.state).path
         gold = local.plan(case.intents, case.state).path
         ref_whole.append(list(whole) == list(case.expected))
         ref_gold.append(list(gold) == list(case.expected))
-
         for repeat in range(repeats):
             row: Row = {"case": case.name, "repeat": repeat + 1}
-
-            if itemizer is not None:
+            if itemizer:
                 timed = _TimedItemizer(itemizer)
                 intents = timed.itemize(case.request)
                 path = make_planner(base, None, None).plan(intents, case.state).path
@@ -197,8 +188,7 @@ def bench(
                     "plan_ok": list(path) == list(case.expected),
                     "distance": path_distance(path, case.expected),
                 }
-
-            if judge is not None:
+            if judge:
                 timed_judge = _TimedJudge(judge)
                 path = make_planner(forced, None, timed_judge).plan(case.intents, case.state).path
                 row["judge"] = {
@@ -208,34 +198,29 @@ def bench(
                     "distance": path_distance(path, case.expected),
                     "gold_plan_ok": list(gold) == list(case.expected),
                 }
-
             rows.append(row)
 
     item_rows = [r["itemize"] for r in rows if "itemize" in r]
     judge_rows = [r["judge"] for r in rows if "judge" in r]
     report: BenchReport = {"itemizer": {}, "judge": {}, "reference": {}, "rows": rows}
-
-    if itemizer is not None:
+    if itemizer:
         report["itemizer"] = {
             "latency_ms": _stats([r["ms"] for r in item_rows]),
             "plan_ok_rate": _rate([r["plan_ok"] for r in item_rows]),
             "count_ok_rate": _rate([r["count_ok"] for r in item_rows]),
             "ids_kept_rate": _rate([r["ids_kept"] for r in item_rows]),
         }
-
-    if judge is not None:
+    if judge:
         report["judge"] = {
             "latency_ms": _stats([ms for r in judge_rows for ms in r["ms"]]),
             "calls_per_case": _stats([float(r["calls"]) for r in judge_rows]),
             "plan_ok_rate": _rate([r["plan_ok"] for r in judge_rows]),
         }
-
     report["reference"] = {
         "cases": len(cases),
         "whole_request_plan_ok_rate": _rate(ref_whole),
         "gold_intents_plan_ok_rate": _rate(ref_gold),
     }
-
     return report
 
 
@@ -254,16 +239,13 @@ def markdown(report: BenchReport) -> str:
     lines.append(
         f"| gold intents (no AI) | - | {pct(ref.get('gold_intents_plan_ok_rate'))} | - | - |"
     )
-
     for job, entry in (("itemizer", report["itemizer"]), ("judge", report["judge"])):
         if not entry:
             continue
-
         lat = entry.get("latency_ms", {})
         lines.append(
             f"| {job} | {lat.get('median', 0):.0f} ({lat.get('p95', 0):.0f}) "
             f"| {pct(entry.get('plan_ok_rate'))} | {pct(entry.get('count_ok_rate'))} "
             f"| {pct(entry.get('ids_kept_rate'))} |"
         )
-
     return "\n".join(lines)

@@ -86,14 +86,11 @@ def _carrier(ctx: Context | None) -> dict[str, str]:
         meta = ctx.request_context.meta if ctx is not None else None
     except ValueError:  # called outside a request
         return {}
-
     if meta is None:
         return {}
-
     items = (
         dict(meta) if isinstance(meta, Mapping) else dict(getattr(meta, "model_extra", None) or {})
     )
-
     return {
         k: v for k, v in items.items() if k in ("traceparent", "tracestate") and isinstance(v, str)
     }
@@ -115,10 +112,8 @@ def _run(name: str, ctx: Context | None, call: Callable[[], _Result]) -> _Result
         except (ToolFailure, PlanningBusy) as error:
             if error.response is not None:
                 raise _IssueError(json.dumps(error.response, ensure_ascii=False)) from error
-
             if error.issues:
                 raise _IssueError(json.dumps({"issues": error.issues}, ensure_ascii=False)) from error
-
             raise ToolError(str(error)) from error
 
 
@@ -358,10 +353,8 @@ class _PlanSubscriptions(MethodMiddleware):
     ) -> SubscriptionsListenResult:
         requested = params.notifications.resource_subscriptions or ()
         reads = frozenset(name for name, uri in _PLAN_URIS.items() if uri in requested)
-
         if not reads or ctx.request_id is None:
             return await call_next(ctx, params)
-
         loop = asyncio.get_running_loop()
         wake = asyncio.Event()
         pending: set[str] = set()
@@ -382,10 +375,8 @@ class _PlanSubscriptions(MethodMiddleware):
             while True:
                 await wake.wait()
                 wake.clear()
-
                 while pending:
                     uri = _PLAN_URIS[pending.pop()]
-
                     with span("clew.mcp.plan_updated", resource_uri=uri):
                         notification = event_to_notification(
                             ResourceUpdated(uri=uri), {SUBSCRIPTION_ID_META_KEY: request_id},
@@ -395,7 +386,6 @@ class _PlanSubscriptions(MethodMiddleware):
         with self.tools._listen(reads, changed):
             async with asyncio.TaskGroup() as group:
                 sender = group.create_task(publish())
-
                 try:
                     return await call_next(ctx, params)
                 finally:
@@ -408,7 +398,6 @@ def _plan_resources(mcp: MCPServer[None], tools: PlanTools) -> None:
     async def read(name: str, call: Callable[[], _Result]) -> str:
         with span("clew.mcp.plan_read", resource_uri=_PLAN_URIS[name]):
             result = await asyncio.to_thread(call)
-
             return json.dumps(result, ensure_ascii=False, separators=(",", ":"))
 
     @mcp.resource(_PLAN_URIS["plan_status"], mime_type="application/json")
@@ -435,7 +424,6 @@ class _BookSubscriptions(MethodMiddleware):
     ) -> SubscriptionsListenResult:
         if _VERSIONS not in (params.notifications.resource_subscriptions or ()) or ctx.request_id is None:
             return await call_next(ctx, params)
-
         request = ctx.request_id
         known = await asyncio.to_thread(self.book.versions)
 
@@ -449,7 +437,6 @@ class _BookSubscriptions(MethodMiddleware):
 
         async with asyncio.TaskGroup() as group:
             task = group.create_task(publish())
-
             try:
                 return await call_next(ctx, params)
             finally:
@@ -464,7 +451,7 @@ def register_book(
     mcp.middleware.append(Discovery())
     mcp.middleware.append(_BookSubscriptions(book))
 
-    if session_hooks is not None:
+    if session_hooks:
         @mcp.tool(annotations=_WRITE, description="Finish linking plans to a child chat already confirmed by the host.")
         async def complete_session_fork(  # noqa: DC02
             child_session_id: Annotated[str, Field(min_length=1, description="Existing child chat ID confirmed by the host for this conversation. Reuse it to retry.")],
@@ -489,7 +476,6 @@ def register_book(
                         "code": "fork_pending", "next": "retry",
                         "guidance": "Keep child cards inactive. Retry linking the same child chat.",
                     }]))
-
                 return {
                     "outcome": "applied", "plan": None, "events": [],
                     "result": {"plans": copies}, "issues": [],
@@ -642,18 +628,14 @@ def register_planning(
     plugin or driver is refused (see ``clew.handoff``). ``on_change`` is called, in that thread,
     after each tool finishes, except when a revision was declined and left the plan unchanged."""
 
-    if forms is not None:
+    if forms:
         if forms.tools is not tools:
             raise ValueError("Forms must belong to this planning session.")
-
         _register_forms(mcp, forms, on_change)
-
     mcp.middleware.append(Discovery(tools.response_version))
     versioned = tools.response_version == 2
-
     if versioned:
         _plan_resources(mcp, tools)
-
     if isinstance(mcp, _ClewServer):
         mcp.versioned_plans = versioned
 
@@ -662,11 +644,9 @@ def register_planning(
             def locked() -> _Result:
                 with tools.session.lock:
                     result = call()
-
                     if (on_change is not None and result.get("revision_applied") is not False
                             and result.get("outcome") not in ("read", "rejected", "unchanged")):
                         on_change()
-
                     return result
 
             # Lock inside the tool's span, so a refused nested call is reported and traced.
@@ -676,14 +656,12 @@ def register_planning(
                 except (ToolFailure, PlanningBusy) as error:
                     if versioned and name in wire.COMMANDS:
                         error.response = dict(wire.refusal(error.issues))
-
                     raise
 
             return _run(name, ctx, guarded)
 
         if name in {"propose_plan", "revise_plan"} and ctx.protocol_version:
             await ctx.report_progress(0, message="Matching the request against scenarios")
-
         return await asyncio.to_thread(work)
 
     @mcp.tool(annotations=_WRITE,
@@ -1186,7 +1164,6 @@ def register_planning(
                 ctx: Request context supplied by the MCP server.
             """
             chosen = None if changes is None else [c.model_dump() for c in changes]
-
             return await run("prefer_layout", ctx, lambda: tools.prefer_layout(chosen))
 
         @mcp.tool(annotations=_WRITE,
@@ -1278,29 +1255,21 @@ def _register_forms(
         def handle() -> CallToolResult | InputRequiredResult:
             if ctx.request_state is not None or ctx.input_responses is not None:
                 answer = (ctx.input_responses or {}).get("plan")
-
                 if not isinstance(answer, ElicitResult) or not ctx.request_state:
                     raise ToolFailure("Refresh the plan before answering.")
-
                 result = forms.finish(
                     field, "mcp", ctx.request_state,
                     answer.content if answer.action == "accept" else None,
                 )
-
                 if on_change and result.get("outcome") != "cancelled":
                     on_change()
-
                 return complete(result)
-
             caps = ctx.client_capabilities
             support = caps.elicitation if caps else None
-
             if (ctx.protocol_version is None or ctx.protocol_version < "2026-07-28"
                     or support is None or (support.form is None and support.url is not None)):
                 return complete(forms.tools.show_plan())
-
             pending = forms.begin(field, "mcp")
-
             return InputRequiredResult(
                 input_requests={"plan": ElicitRequest(params=ElicitRequestFormParams(
                     message=pending.request.message, requested_schema=pending.request.schema(),
@@ -1328,19 +1297,15 @@ def _register_refinement(
     def study(refinement_id: str | None) -> Refinement:
         with lock:
             lookup = active_id if refinement_id is None else refinement_id
-
             if lookup is None:
                 raise ValueError("call configure_refinement before starting a refinement")
-
             if lookup not in studies:
                 raise ValueError(f"unknown refinement_id {lookup!r}")
-
             return studies[lookup]
 
     async def run(name: str, ctx: Context, call: Callable[[], _Result]) -> _Result:
         if name in {"start_refinement", "refine_scenarios"} and ctx.protocol_version:
             await ctx.report_progress(0, message="Evaluating scenarios")
-
         try:
             return await asyncio.to_thread(_run, name, ctx, call)
         except (OSError, ValueError, KeyError, ImportError, AttributeError) as error:
@@ -1379,12 +1344,10 @@ def _register_refinement(
                 configured = Refinement.from_settings(config, directory=base)
                 tutor = configured.tutor()
                 refinement_id = uuid4().hex
-
                 with lock:
                     studies[refinement_id] = configured
                     state_change("refinement.active_id", active_id, refinement_id)
                     active_id = refinement_id
-
                 return {"refinement_id": refinement_id, "clewkit-tutor": tutor}
 
             return await run("configure_refinement", ctx, configure)
@@ -1501,13 +1464,11 @@ def _register_refinement(
             if runs is not None:
                 if any(value is not None for value in (before, after, before_tag, after_tag)):
                     raise ValueError("use runs or the before/after pair")
-
                 selections = [(entry.id, entry.tag) for entry in runs]
             elif before is not None and after is not None:
                 selections = [(before, before_tag), (after, after_tag)]
             else:
                 raise ValueError("supply at least two entries in runs")
-
             return study(refinement_id).compare(selections)
 
         return await run("compare_refinement", ctx, compare)
@@ -1568,10 +1529,8 @@ class _ClewServer(MCPServer[None]):
             # The SDK adds a prose prefix around handler errors. Keep our JSON parseable.
             if isinstance(error.__cause__, _IssueError):
                 raise ToolError(str(error.__cause__)) from error
-
             if not isinstance(error.__cause__, ValidationError):
                 raise
-
             # Only the field path is safe to return. The SDK message can echo rejected values.
             problem = error.__cause__.errors(include_input=False)[0]
             argument = ".".join(map(str, problem["loc"]))
@@ -1580,10 +1539,8 @@ class _ClewServer(MCPServer[None]):
                 "next": "correct_input",
                 "guidance": f"Check {argument} against the {name} input schema.",
             }
-
             if self.versioned_plans and name in wire.COMMANDS:
                 raise ToolError(json.dumps(wire.refusal([issue]))) from error
-
             raise ToolError(json.dumps({"issues": [issue]})) from error
 
 
@@ -1626,13 +1583,10 @@ def build_server(
         log_level="WARNING",
     )
     register(mcp, tools)
-
-    if plan is not None:
+    if plan:
         register_planning(mcp, plan)
-
-    if refinement is not None or allow_inline_refinement:
+    if refinement or allow_inline_refinement:
         _register_refinement(mcp, refinement, allow_inline=allow_inline_refinement)
-
     return mcp
 
 

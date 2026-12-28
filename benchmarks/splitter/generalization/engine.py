@@ -67,13 +67,11 @@ def plain_goal(step: str, phrase: str) -> Goal:
 
 def _base(text: str, entries: dict[str, dict[str, int]]) -> tuple[Goal, ...]:
     clauses, _ = interpret(text, entries)
-
     return tuple(max(c, key=lambda g: g.strength) for c in clauses)
 
 
 def _clean(text: str) -> str:
     text = text.strip().rstrip(".?!")
-
     for pre in (
         "please ",
         "could you ",
@@ -87,12 +85,9 @@ def _clean(text: str) -> str:
     ):
         if text.casefold().startswith(pre):
             text = text[len(pre) :].strip()
-
             break
-
     if text.casefold().endswith(" please"):
         text = text[:-7].rstrip(" ,")
-
     return text
 
 
@@ -101,7 +96,6 @@ def _pieces(text: str) -> list[str]:
     # understand them. Never split a note body to rescue a partial instruction.
     if any(c in text for c in '"“”\u2018\u2019') or " '" in text:
         return [text]
-
     for separator in (
         ", and then ",
         " and then ",
@@ -114,7 +108,6 @@ def _pieces(text: str) -> list[str]:
         ", ",
     ):
         text = text.replace(separator, "\n")
-
     return text.splitlines()
 
 
@@ -136,10 +129,8 @@ class Matcher:
     ) -> None:
         self.entries = entries
         self.features = features
-
-        if features is None:
+        if features is None:  # colint: ignore[API-006] - empty is not None
             return
-
         assert sources is not None
         authored, approved = sources
         self.evidence = infer(authored, INFERABLE) if COMBINE in features else []
@@ -163,131 +154,94 @@ class Matcher:
     ) -> tuple[Goal, None, str] | tuple[Goal, Record, str] | None:
         low = words(text)
         step = self.phrases.get(low)
-
         if step and step != NOTE and "<" not in text:
             return plain_goal(step, low), None, ""
-
         if self.records and (found := reference(text, self.records, data, selected)):
             step, record = found
-
             # The record already binds the ID. Treating the demo's ID as
             # an additional prerequisite would open that shot twice.
             return Goal(step, 3, False, False), record, ""
-
         if self.questions and (query := self.questions.get(low)):
             name, field = query
-
             return plain_goal(name, low), None, field
-
         if self.features is not None and REVIEW in self.features and _editable(text):
             for head in self.notes:
                 if low.startswith(head + " "):
                     goals = _base("Add a review note" + text[len(head) :], self.entries)
-
                     if len(goals) == 1 and goals[0].name == NOTE:
                         return goals[0], None, ""
-
         return None
 
     def _known_question(self, text: str, last: Goal) -> str:
         if self.questions:
             subject = _clean(_pieces(text)[-1])
             hit = self.questions.get(words(subject))
-
             if hit and hit[0] == last.name:
                 return hit[1]
-
         return ""
 
     def _single(
         self, text: str, data: DataService | SimpleNamespace, selection: Mapping[str, str]
     ) -> tuple[Goal, None, str] | tuple[Goal, Record, str] | None:
         goals = _base(text, self.entries)
-
         if len(goals) == 1:
             return goals[0], None, self._known_question(text, goals[0])
-
         text = _clean(text)
-
         if not text:
             return None
-
         if exact := self._literal(text, data, selection):
             return exact
-
         if self.features is None or VOCAB not in self.features:
             return None
-
         hits = set()
-
         for candidate, allowed in alternatives(text):
             if candidate.lower() == text.lower():
                 continue
-
             found = self._literal(candidate, data, selection)
-
             if not found:
                 base = _base(candidate, self.entries)
-
                 if len(base) == 1:
                     found = (base[0], None, "")
-
             if found and found[0].name in allowed:
                 hits.add(found)
-
         return next(iter(hits)) if len(hits) == 1 else None
 
     def match(
         self, request: str, data: DataService | SimpleNamespace, selection: Mapping[str, str]
     ) -> Decision:
         direct = _base(request, self.entries)
-
         if self.features is None:
             return Decision(direct)
-
         if direct:
             return Decision(direct, question=self._known_question(request, direct[-1]))
-
         if len(request) > 1000 or any(c in request for c in "<>"):
             return Decision()
-
         current = dict(selection)
         records = []
         goals: list[Goal] = []
         question = ""
-
         if TRIM in self.features and not _editable(request):
             request = pad_trim(request)
-
         parts = _pieces(request)
-
         if not parts or len(parts) > 6:
             return Decision()
-
         for part in parts:
             if TRIM in self.features and not _editable(part):
                 part = pad_trim(part)
-
             got = self._single(part, data, current)
-
             if not got:
                 return Decision()
-
             goal, record, field = got
-
             if question or (goals and goal.name == NOTE and any(g.name == NOTE for g in goals)):
                 return Decision()
-
             if record:
                 records.append(record)
-
                 if record.kind == "project":
                     current = dict(project=record.project)
                 elif record.kind == "shot":
                     current = dict(project=record.project, shot=record.shot)
                 else:
                     current["task"] = record.key
-
             if (
                 goals
                 and goal.name in ("send-task-for-review", "start-task")
@@ -297,17 +251,13 @@ class Matcher:
                 )
             ):
                 return Decision()
-
             if goal.name == JOB and any(g.name == JOB for g in goals):
                 return Decision()
-
             goals.append(goal)
             question = field
-
         return Decision(tuple(goals), tuple(records), question)
 
 
 def sources() -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
     authored = author.source()
-
     return authored, author.approved(authored)

@@ -44,7 +44,6 @@ METHODS = ["forward", "backward", "always", "fallback", "verify"]
 
 def cases(*, phrases: bool = False) -> Iterator[tuple[str, Case]]:
     root = HERE
-
     for name in [
         "bench",
         *[
@@ -54,7 +53,6 @@ def cases(*, phrases: bool = False) -> Iterator[tuple[str, Case]]:
     ]:
         for case in study_cases(root / (name + ".feature")):
             yield "original", case
-
     for name in [
         "fast-path-challenge",
         "near-misses",
@@ -64,7 +62,6 @@ def cases(*, phrases: bool = False) -> Iterator[tuple[str, Case]]:
     ]:
         for case in study_cases(DIR / (name + ".feature")):
             yield (name if name in ("reserved", "final") else "challenge"), case
-
     if phrases:
         for case in study_cases(DIR / "phrase-pairs.feature"):
             yield "pairs", case
@@ -91,22 +88,16 @@ def setup(
     indexes: dict[str, dict[str, dict[str, int]]] = {}
     stats: dict[str, tuple[int, int, float]] = {}
     modes = dict.fromkeys(("both", "views", "edits"), MODES["both"]) if phrases else MODES
-
     for mode, options in modes.items():
         timings = []
-
         for _ in range(30):
             now = perf_counter()
             entries = index(lib, *options)
-
             if mode in ("views", "edits"):
                 entries = expand(entries, edits=mode == "edits")
-
             timings.append((perf_counter() - now) * 1000)
-
         indexes[mode] = entries
         stats[mode] = (len(entries), len(json.dumps(entries).encode()), median(timings))
-
     return app, lib, indexes, startup, stats
 
 
@@ -121,22 +112,17 @@ def replay(
     score, names, body, _ = plan
     keys = {k[1]: k for k in lib.steps}
     steps = []
-
     for name in names:
         key = keys[name]
         step = lib.steps[key]
-
         if name in ("open-latest", "select-latest-version") and plan[3]:
             step = replace(step, results_in=frozenset({Fact.of("selected", version=plan[3])}))
-
         if name == "write-note":
             assert step.action_target is not None
             step = replace(
                 step, action_target=replace(step.action_target, element=f"input[{body}]")
             )
-
         steps.append(PlannedStep(StepKind.GUIDED, StepRole.MATCH, case.request, (0,), key[0], step))
-
     tracker = PlanTracker(driver, library=lib)
     state = tracker.start(Plan((case.request,), tuple(steps), score), bindings)
     tracker.run(state)
@@ -144,7 +130,6 @@ def replay(
         s.planned.ref for s in state.steps if s.progress in (StepProgress.RAN, StepProgress.ADAPTED)
     ]
     skipped = [s.planned.ref for s in state.steps if s.progress is StepProgress.SKIPPED]
-
     return actual, skipped, state.status is PlanStatus.DONE
 
 
@@ -186,7 +171,6 @@ def attempt(
 
     results: dict[tuple[tuple[str, ...], str, str | None], accuracy.RunResult] = {}
     decisions: dict[str, StudyDecision] = {}
-
     if compare:
         keys = [("edits", method) for method in accuracy.METHODS]
     elif phrases:
@@ -199,7 +183,6 @@ def attempt(
     def fresh() -> tuple[Shell, A2UIHost, ChatRuntime, RecordingDriver, float]:
         start = perf_counter()
         shell, host, runtime = make_screen(app, case)
-
         if instant_scroll:
             # Change only this offscreen controller. Still scroll to the requested row.
             reveal = runtime.ui.reveal
@@ -208,9 +191,7 @@ def attempt(
                 return reveal(target, animate=False)
 
             runtime.ui.reveal = immediate
-
         driver = cast(RecordingDriver, InProcessDriver(runtime.ui, runtime.invoker))
-
         return shell, host, runtime, driver, (perf_counter() - start) * 1000
 
     def close() -> None:
@@ -219,17 +200,13 @@ def attempt(
         app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
     shell, host, runtime, driver, startup = fresh()
-
     try:
         before = snapshot(runtime.ui, driver)
-
         if compare:
             notes_before = accuracy.note_snapshot(runtime.ui)
-
         for mode, method in keys:
             start = perf_counter()
             state = driver.observe()
-
             if compare:
                 plans, stage, answer = accuracy.decide(
                     lib,
@@ -242,9 +219,7 @@ def attempt(
                 decisions[method] = dict(
                     plans=plans, stage=stage, answer=answer, ms=(perf_counter() - start) * 1000
                 )
-
                 continue
-
             plans, stage = routes(
                 lib,
                 state,
@@ -256,22 +231,17 @@ def attempt(
             )
             ms = (perf_counter() - start) * 1000
             decisions[method if mode == "both" else mode] = dict(plans=plans, stage=stage, ms=ms)
-
         assert before == snapshot(runtime.ui, driver)
-
         for decision in decisions.values():
             for plan in decision["plans"]:
                 if plan[1:] in results:
                     continue
-
                 if results:
                     close()
                     shell, host, runtime, driver, _ = fresh()
                     assert snapshot(runtime.ui, driver) == before
-
                     if compare:
                         notes_before = accuracy.note_snapshot(runtime.ui)
-
                 executed: list[str] = []
                 original = driver.execute
 
@@ -284,32 +254,24 @@ def attempt(
 
                 driver.execute = record
                 start = perf_counter()
-
                 with ThreadPoolExecutor(1) as pool:
                     future = pool.submit(replay, case, lib, driver, plan)
-
                     if not latency._pump(app, future.done, 30):
                         raise TimeoutError(case.name)
-
                     actual, skipped, done = future.result()
-
                 duration = (perf_counter() - start) * 1000
                 after = snapshot(runtime.ui, driver)
                 issues = latency._end_problems(case, driver, host)
-
                 if "play-preview" in plan[1] and not after["playing"]:
                     issues.append("playback")
-
                 if (
                     not compare
                     and "write-note" in plan[1]
                     and after["notes"] != before["notes"] + [plan[2]]
                 ):
                     issues.append("body")
-
                 if plan[3] and after["state"]["selection"].get("version") != plan[3]:
                     issues.append("version")
-
                 for name in ("submit-review", "simulate-review-failure"):
                     if name in plan[1] and after["jobs"] != [
                         dict(
@@ -318,7 +280,6 @@ def attempt(
                         )
                     ]:
                         issues.append("job")
-
                 results[plan[1:]] = dict(
                     actual=actual,
                     skipped=skipped,
@@ -327,7 +288,6 @@ def attempt(
                     executed=executed,
                     ms=duration,
                 )
-
                 if compare:
                     results[plan[1:]]["observed"] = accuracy.observe(
                         runtime.ui,
@@ -336,10 +296,8 @@ def attempt(
                         notes_before,
                         plan,
                     )
-
         for decision in decisions.values():
             decision["runs"] = [results[p[1:]] for p in decision["plans"]]
-
             if compare:
                 decision["runs"] = [
                     accuracy.respond(run, decision["answer"]) for run in decision["runs"]
@@ -347,7 +305,6 @@ def attempt(
                 decision["runs"] = [
                     accuracy.checked_run(case, run, decision["answer"]) for run in decision["runs"]
                 ]
-
         return dict(
             group=group,
             instant_scroll=instant_scroll,
@@ -365,7 +322,6 @@ def attempt(
 def times(values: Sequence[float]) -> list[float]:
     if not values:
         return []
-
     return [round(median(values), 3), round(sorted(values)[ceil(0.9 * len(values)) - 1], 3)]
 
 
@@ -374,10 +330,8 @@ def report(
 ) -> None:
     for group in dict.fromkeys(r["group"] for r in rows):
         sample = [r for r in rows if r["group"] == group]
-
         if not sample:
             continue
-
         print(
             group,
             len(sample),
@@ -385,32 +339,25 @@ def report(
             "startup",
             times([r["startup"] for r in sample]),
         )
-
         for key in sample[0]["decisions"]:
             all_ms: list[float] = []
             auto: list[float] = []
             counts: Counter[str] = Counter()
-
             for r in sample:
                 d = r["decisions"][key]
                 ms = d["ms"]
-
                 if d["plans"]:
                     choice = 0
-
                     if close_pair(d):
                         counts["ties"] += 1
-
-                        if judge is not None:
+                        if judge is not None:  # colint: ignore[API-006] - empty is not None
                             choice, delay = judge[signature(r, d)]
                             ms += delay
-
                     run = d["runs"][choice]
                     ms += run["ms"]
                     auto.append(ms)
                     expected = list(r["expected"])
                     ok = r["supported"] and run["done"] and not run["issues"]
-
                     if not r["supported"]:
                         counts["unsafe"] += 1
                     elif ok and run["actual"] == expected:
@@ -424,15 +371,12 @@ def report(
                         counts["skip"] += 1
                     else:
                         counts["miss"] += 1
-
                 all_ms.append(ms)
-
             print(key, len(auto), dict(counts), times(all_ms), times(auto))
 
 
 def close_pair(d: StudyDecision) -> bool:
     p = d["plans"]
-
     return len(p) > 1 and p[0][0] - p[1][0] <= 0.1
 
 
@@ -456,22 +400,17 @@ def main() -> None:
     rows = []
     print(setup(args.phrases)[3:], flush=True)
     run = partial(attempt, phrases=args.phrases, instant_scroll=args.instant_scroll)
-
     with ProcessPoolExecutor(3) as pool, args.output.open("w") as stream:
         jobs = [
             (g, c) for g, c in cases(phrases=args.phrases) if not args.groups or g in args.groups
         ]
-
         if not jobs:
             parser.error("no matching groups")
-
         for row in pool.map(run, jobs):
             rows.append(row)
             print(json.dumps(row), file=stream, flush=True)
-
             if len(rows) % 25 == 0:
                 print(len(rows), flush=True)
-
     report(rows)
 
 

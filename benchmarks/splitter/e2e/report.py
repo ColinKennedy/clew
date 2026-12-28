@@ -69,7 +69,7 @@ def _pct(n: int | float, d: int | float) -> str:
 
 
 def cells(sm: Summary | None) -> list[str]:
-    if sm is None:
+    if sm is None:  # colint: ignore[API-006] - empty is not None
         return ["n/a"] * 8
 
     return [

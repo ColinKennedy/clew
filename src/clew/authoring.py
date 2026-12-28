@@ -50,10 +50,8 @@ class ToolFailure(ValueError):
         """Preserve a refusal raised by a nested session even through a tool wrapper."""
         if self._issue:
             return [dict(self._issue)]
-
         if isinstance(self.__cause__, PlanningBusy | ToolFailure):
             return self.__cause__.issues
-
         return []
 
 
@@ -69,10 +67,8 @@ class ToolDef:
 def state_from_json(data: Mapping[str, object]) -> ObservedState:
     """``{"visible": [...], "collapsed": [...], "selection": {...}, "facts": ["name(k=v)"]}``."""
     known = {"visible", "collapsed", "selection", "facts", "kept_open"}
-
     if unknown := set(data) - known:
         raise ToolFailure(f"unknown state keys {sorted(unknown)}; use {sorted(known)}")
-
     try:
         return ObservedState(
             visible=frozenset(_strings(data, "visible")),
@@ -99,19 +95,15 @@ def _state_to_json(state: ObservedState) -> dict[str, object]:
 
 def _strings(data: Mapping[str, object], key: str) -> list[str]:
     value = data.get(key, [])
-
     if not isinstance(value, list | tuple | set | frozenset):
         raise ToolFailure(f"state.{key} must be a list")
-
     return [str(item) for item in value]
 
 
 def _mapping(data: Mapping[str, object], key: str) -> dict[str, str]:
     value = data.get(key, {})
-
     if not isinstance(value, Mapping):
         raise ToolFailure(f"state.{key} must be an object")
-
     return {str(k): str(v) for k, v in value.items()}
 
 
@@ -122,16 +114,13 @@ def folder_sink(directory: Path | str, *, vocabulary: Vocabulary | None = None) 
     def save(name: str, feature: str, layout: str) -> str:
         stem = scenario_filename(name)
         target = folder / f"{stem}.feature"
-
         with span("clew.write.scenario", clew_path=target.as_posix(), clew_scenario_name=name):
             if target.exists():
                 raise ToolFailure(f"{target.name} already exists; choose another name")
-
             folder.mkdir(parents=True, exist_ok=True)
             target.write_text(feature, encoding="utf-8")
             (folder / f"{stem}.layout.yaml").write_text(layout, encoding="utf-8")
             state_change("scenario.file", None, target.name)
-
         return str(target)
 
     return save
@@ -179,7 +168,6 @@ class AuthoringTools:
             self.recorder.start(state_from_json(state) if state is not None else None)
         except ValueError as error:
             raise ToolFailure(str(error)) from error
-
         return {"ok": True}
 
     def record_action(
@@ -199,14 +187,12 @@ class AuthoringTools:
             )
         except ValueError as error:
             raise ToolFailure(str(error)) from error
-
         return record.to_json()
 
     def describe_ui(self) -> dict[str, object]:
         """What is open and selected right now, as the host sees it (the host decides how)."""
         if self._observe is None:
             raise ToolFailure("this host did not provide a way to look at the UI")
-
         return _state_to_json(self._observe())
 
     def list_records(self, last: int | None = None) -> dict[str, object]:
@@ -222,11 +208,9 @@ class AuthoringTools:
             draft = self.recorder.draft(record_ids, name=name)
         except ValueError as error:
             raise ToolFailure(str(error)) from error
-
         self._count += 1
         draft_id = f"draft{self._count}"
         self._drafts[draft_id] = draft
-
         return {"draft_id": draft_id, **self._show(draft)}
 
     def edit_step(
@@ -238,10 +222,8 @@ class AuthoringTools:
         ``id``.
         """
         allowed = {"action", "look", "explanation_target", "action_tip", "explanation_tip", "id"}
-
         if unknown := set(changes) - allowed:
             raise ToolFailure(f"can't change {sorted(unknown)}; choose from {sorted(allowed)}")
-
         return self._update(draft_id, lambda d: d.edit(step_id, **changes), step_id)
 
     def drop_step(self, draft_id: str, step_id: str) -> dict[str, object]:
@@ -261,20 +243,14 @@ class AuthoringTools:
     def save_scenario(self, draft_id: str, name: str | None = None) -> dict[str, object]:
         """Save through the host's sink. Refuses a draft that has problems."""
         draft = self._draft(draft_id)
-
-        if name is not None:
+        if name is not None:  # colint: ignore[API-006] - "" is not None
             draft = draft.rename(name)
-
         preview = draft.preview(self.vocabulary, self.catalog)
-
         if not preview.ok:
             raise ToolFailure("not saved: " + "; ".join(preview.problems))
-
         if self.sink is None:
             raise ToolFailure("this host did not provide a place to save scenarios")
-
         location = self.sink(draft.name, preview.feature, preview.layout)
-
         return {"saved": True, "location": location, "preview": preview.to_json()}
 
     # -- plumbing ---------------------------------------------------------------------------------
@@ -286,7 +262,6 @@ class AuthoringTools:
 
     def _show(self, draft: Draft) -> dict[str, object]:
         preview = draft.preview(self.vocabulary, self.catalog)
-
         return {
             "name": draft.name,
             "steps": [
@@ -300,7 +275,6 @@ class AuthoringTools:
         self, draft_id: str, change: Callable[[Draft], Draft], step_id: str | None = None
     ) -> dict[str, object]:
         draft = self._draft(draft_id)
-
         try:
             self._drafts[draft_id] = change(draft)
             state_change(f"draft[{draft_id}]", len(draft.steps), len(self._drafts[draft_id].steps))
@@ -308,7 +282,6 @@ class AuthoringTools:
             raise ToolFailure(f"no step {step_id or error}") from None
         except ValueError as error:
             raise ToolFailure(str(error)) from error
-
         return {"draft_id": draft_id, **self._show(self._drafts[draft_id])}
 
     # -- definitions for hosts ---------------------------------------------------------------------
@@ -344,7 +317,6 @@ class AuthoringTools:
                 "properties": dict(props or {}),
                 "required": required,
             }
-
             return ToolDef(tool_name, doc, schema, traced_handler)
 
         draft_id = {"draft_id": text}
@@ -353,7 +325,6 @@ class AuthoringTools:
             "type": "string",
             "description": "widget/element[key], e.g. shot_list/row[sh0040]",
         }
-
         return [
             tool("start_recording", self.start_recording, [], {"state": state}),
             tool(
@@ -403,5 +374,4 @@ class AuthoringTools:
                     return tool.handler(**dict(arguments or {}))
                 except TypeError as error:
                     raise ToolFailure(f"{name}: {error}") from error
-
         raise ToolFailure(f"no tool {name!r}")

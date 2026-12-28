@@ -59,23 +59,17 @@ def step_texts(step: Step) -> Iterable[str]:
     """Every piece of text in a step that can hold a slot or a name."""
     for fact in (*step.requires, *step.results_in):
         yield fact.name
-
         for key, value in fact.args:
             yield key
-
             yield value
-
     for text in (step.action, step.look, step.action_tip, step.explanation_tip):
         if text is not None:
             yield text
-
     for target in (step.action_target, step.explanation_target):
         if target is not None:
             yield str(target)
-
     for change in step.changes:
         yield change.widget
-
         if change.next_to is not None:
             yield change.next_to
 
@@ -84,13 +78,10 @@ def slots_of(steps: Step | Iterable[Step]) -> frozenset[str]:
     """Every slot name used by the given step(s): declared ``slots`` plus any ``<x>`` in text."""
     steps = (steps,) if isinstance(steps, Step) else steps
     found: set[str] = set()
-
     for step in steps:
         found |= step.slots
-
         for text in step_texts(step):
             found.update(_SLOT.findall(text))
-
     return frozenset(found)
 
 
@@ -116,9 +107,8 @@ def bind_fact(fact: Fact, values: Mapping[str, str]) -> Fact:
 
 
 def _fill_target(target: Target | None, values: Mapping[str, str]) -> Target | None:
-    if target is None:
+    if not target:
         return None
-
     return Target(_fill(target.widget, values), _fill_opt(target.element, values), target.source)
 
 
@@ -127,7 +117,6 @@ def bind_step(step: Step, values: Mapping[str, str]) -> Step:
     slot the step uses has no value."""
     if missing := slots_of(step) - values.keys():
         raise UnboundSlots(missing, f"step {step.id!r}")
-
     return replace(
         step,
         requires=frozenset(bind_fact(f, values) for f in step.requires),
@@ -149,7 +138,6 @@ def bind_step(step: Step, values: Mapping[str, str]) -> Step:
 def _example_row(scenario: Scenario, example: int | Mapping[str, str]) -> Mapping[str, str]:
     if not isinstance(example, int):
         return example
-
     try:
         return scenario.examples[example]
     except IndexError:
@@ -170,18 +158,14 @@ def resolve_bindings(
     precedence). Returns only the slots the scenario uses. Raises ``UnboundSlots``."""
     needed = slots_of(scenario.steps)
     bound = {k: str(v) for k, v in (values or {}).items() if k in needed}
-
-    if resolver is not None and (unbound := needed - bound.keys()):
+    if resolver and (unbound := needed - bound.keys()):
         resolved = resolver(frozenset(unbound), scenario)
         bound.update({k: str(v) for k, v in resolved.items() if k in unbound})
-
-    if example is not None:
+    if example is not None:  # colint: ignore[API-006] - row 0 differs from None
         row = _example_row(scenario, example)
         bound.update({k: str(v) for k, v in row.items() if k in needed and k not in bound})
-
     if missing := needed - bound.keys():
         raise UnboundSlots(missing, f"scenario {scenario.name!r}")
-
     return bound
 
 
@@ -194,5 +178,4 @@ def bind_scenario(
 ) -> Scenario:
     """A copy of ``scenario`` whose steps are concrete. Raises ``UnboundSlots``."""
     bound = resolve_bindings(scenario, values, resolver=resolver, example=example)
-
     return replace(scenario, steps=tuple(bind_step(step, bound) for step in scenario.steps))

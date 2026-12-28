@@ -29,13 +29,10 @@ def words(text: str) -> list[str]:
 def identifiers(text: str) -> list[tuple[str, bool]]:
     """(identifier, case_sensitive) pairs found in text."""
     found: list[tuple[str, bool]] = []
-
     for pat in _ID_PATTERNS:
         found += [(m, True) for m in pat.findall(text)]
-
     low = text.lower()
     found += [(p, False) for p in _PHRASES if p in low]
-
     return found
 
 
@@ -58,12 +55,10 @@ def load_cases(name: str) -> list[Case]:
         from .cases import CASES
 
         return CASES
-
     if name == "holdout":
         from .cases_holdout import HOLDOUT
 
         return HOLDOUT
-
     from . import cases_typos
 
     table = {
@@ -73,10 +68,8 @@ def load_cases(name: str) -> list[Case]:
         "scramble-dev": "SCRAMBLE_DEV",
         "scramble-holdout": "SCRAMBLE_HOLDOUT",
     }
-
     if name not in table:
         raise ValueError(f"unknown set {name!r}; choose from {', '.join(SET_NAMES)}")
-
     return cast(list[Case], getattr(cases_typos, table[name]))
 
 
@@ -86,7 +79,6 @@ def level_order(cases: list[Case]) -> list[str]:
 
     present = {level_of(c) for c in cases} - {""}
     known = list(LEVELS) + list(SCRAMBLE_LEVELS) + ["id"]
-
     return [lv for lv in known if lv in present] + sorted(present - set(known))
 
 
@@ -94,10 +86,8 @@ def by_level(results: list[Result]) -> dict[str, list[Result]]:
     from .typos import level_of
 
     out: dict[str, list[Result]] = {}
-
     for r in results:
         out.setdefault(level_of(r.case), []).append(r)
-
     return out
 
 
@@ -114,18 +104,13 @@ def discover() -> dict[str, Callable[[str], object]]:
     baseline) is scored but exempt from the hard rules in test_splitters.
     """
     out: dict[str, Callable[[str], object]] = {}
-
     for info in pkgutil.iter_modules(_pkg.__path__):
         mod = importlib.import_module(f"{_pkg.__name__}.{info.name}")
-
         if getattr(mod, "SKIP_REASON", None):
             SKIPPED[info.name] = mod.SKIP_REASON
-
             continue
-
         if callable(getattr(mod, "split", None)):
             out[info.name] = mod.split
-
     return out
 
 
@@ -144,26 +129,20 @@ class Result:
 
 def run(split: Callable[[str], object], cases: list[Case]) -> list[Result]:
     results = []
-
     for case in cases:
         error = None
         got = None
         t0 = time.perf_counter()
-
         try:
             got = split(case.text)
         except Exception as exc:
             error = f"{type(exc).__name__}: {exc}"
-
         ms = (time.perf_counter() - t0) * 1000
-
         try:
             again = split(case.text)
         except Exception:
             again = "<raised>"
-
         results.append(Result(case, got, error, ms, error is None and again == got))
-
     return results
 
 
@@ -178,22 +157,17 @@ def is_exact(r: Result) -> bool:
 def count_match(r: Result) -> bool:
     if r.error or not valid_shape(r.got):
         return False
-
     if r.case.expected is None or r.got is None:
         return r.got is None and r.case.expected is None
-
     return len(r.got) == len(r.case.expected)
 
 
 def words_from_input(r: Result) -> bool:
     if r.error or not valid_shape(r.got):
         return False
-
     if r.got is None:
         return True
-
     allowed = set(words(r.case.text))
-
     return all(w in allowed for s in r.got for w in words(s))
 
 
@@ -201,39 +175,30 @@ def ids_kept(r: Result) -> bool | None:
     """None when the case has no identifiers."""
     if r.case.expected is None:
         return None
-
     ids = identifiers("\n".join(r.case.expected))
-
     if not ids:
         return None
-
     if r.error or not valid_shape(r.got) or r.got is None:
         return False
-
     blob = "\n".join(r.got)
     low = blob.lower()
-
     return all((i in blob) if cs else (i in low) for i, cs in ids)
 
 
 def _rate(flags: list[bool | None]) -> float | None:
     present = [f for f in flags if f is not None]
-
     return sum(present) / len(present) if present else None
 
 
 def _pct(values: list[float], q: float) -> float:
     if not values:
         return 0.0
-
     s = sorted(values)
-
     return s[min(len(s) - 1, round(q * (len(s) - 1)))]
 
 
 def _summ(rs: list[Result]) -> dict[str, int | float | None]:
     ms = [r.ms for r in rs]
-
     return {
         "n": len(rs),
         "exact": _rate([is_exact(r) for r in rs]),
@@ -250,19 +215,15 @@ def _summ(rs: list[Result]) -> dict[str, int | float | None]:
 def score(results: list[Result]) -> dict[str | int, dict[str, int | float | None]]:
     """{'total': {...}, 0: {...}, ..., 4: {...}}"""
     out: dict[str | int, dict[str, int | float | None]] = {"total": _summ(results)}
-
     for tier in sorted({r.case.tier for r in results}):
         out[tier] = _summ([r for r in results if r.case.tier == tier])
-
     return out
 
 
 def failures(results: list[Result], limit: int | None = None) -> list[dict[str, object]]:
     bad = [r for r in results if not is_exact(r)]
-
-    if limit is not None:
+    if limit is not None:  # colint: ignore[API-006] - zero differs from None
         bad = bad[:limit]
-
     return [
         {
             "id": r.case.id,

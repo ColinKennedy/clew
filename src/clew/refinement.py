@@ -27,32 +27,25 @@ Edits = Mapping[str, tuple[str, str] | list[str] | None]
 def _object(value: object) -> dict[str, object]:
     if not isinstance(value, dict):
         raise ValueError("expected a JSON object")
-
     return cast(dict[str, object], value)
 
 
 def _command(settings: Mapping[str, object], key: str) -> list[str]:
     value = settings.get(key, [])
-
     if not isinstance(value, list) or not all(isinstance(arg, str) for arg in value):
         raise ValueError(f"{key} must be an argv list")
-
     return list(value)
 
 
 def _path(root: Path, relative: str) -> Path:
     name = PurePosixPath(relative)
-
     if not name.parts or name.is_absolute() or ".." in name.parts or ":" in relative or (
         "\\" in relative or name.as_posix() != relative
     ):
         raise ValueError(f"expected a relative POSIX path, got {relative!r}")
-
     path = root / name
-
     if not path.resolve().is_relative_to(root):
         raise ValueError(f"path escapes {root}: {relative}")
-
     return path
 
 
@@ -64,26 +57,21 @@ def _paths(root: Path, key: str) -> tuple[Path, Path]:
 def _inventory(root: Path) -> _Files:
     if not root.is_dir():
         raise ValueError(f"scenario directory does not exist: {root}")
-
     features, orphans = find_scenarios(root)
-
     if orphans:
         raise ValueError("\n".join(map(str, orphans)))
-
     files: _Files = {}
-
     for feature in features:
         key = feature.relative_to(root).with_suffix("").as_posix()
         feature_path, layout_path = _paths(root, key)
         files[key] = feature_path.read_bytes(), layout_path.read_bytes()
-
     return files
 
 
 @traced("clew.refinement.write_pair")
 def _write_pair(root: Path, key: str, pair: _Pair | None) -> None:
     for index, path in enumerate(_paths(root, key)):
-        if pair is None:
+        if not pair:
             path.unlink(missing_ok=True)
         else:
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -93,37 +81,28 @@ def _write_pair(root: Path, key: str, pair: _Pair | None) -> None:
 def _attempts(rows: object) -> dict[str, dict[str, object]]:
     if not isinstance(rows, list):
         raise ValueError("evaluator must return an array of evaluation results")
-
     attempts = {}
-
     for value in rows:
         row = _object(value)
-
         if not isinstance(row.get("case"), str) or not isinstance(row.get("expected"), list):
             raise ValueError("evaluator rows require case and expected route")
-
         label = dict(_object(row.get("label", {})))
         label.pop("tag", None)
         identity = json.dumps(
             [*(row.get(key) for key in ("case", "repeat", "guidance", "level")), label],
             sort_keys=True,
         )
-
         if identity in attempts:
             raise ValueError(f"duplicate evaluator attempt: {identity}")
-
         attempts[identity] = row
-
     return attempts
 
 
 def _tag(tag: str | None) -> str | None:
-    if tag is None:
+    if tag is None:  # colint: ignore[API-006] - "" is not None
         return None
-
     if not tag.strip():
         raise ValueError("run tag cannot be blank")
-
     return tag.strip()
 
 
@@ -135,35 +114,26 @@ def _comparison(baseline: object, candidate: object) -> dict[str, object]:
     }
     changes = []
     improved = regressions = unsupported_before = unsupported_after = 0
-
     for identity, old in before.items():
         if (new := after.get(identity)) is None:
             continue
-
         if old["expected"] != new["expected"] or old.get("holdout") != new.get("holdout"):
             raise ValueError(f"evaluator changed the expected route or holdout: {old['case']}")
-
         old_reference = _object(old.get("reference", {}))
         new_reference = _object(new.get("reference", {}))
-
         if old_reference and new_reference and any(
             old_reference.get(key) != new_reference.get(key) for key in ("request", "end", "reject")
         ):
             raise ValueError(f"evaluator changed the request or expected outcome: {old['case']}")
-
         old_record, new_record = _object(old.get("record", {})), _object(new.get("record", {}))
-
         if "start" in old_record and "start" in new_record and (
             old_record["start"] != new_record["start"]
         ):
             raise ValueError(f"evaluator changed the starting state: {old['case']}")
-
         old_grade = _object(old.get("grade", {}))
         new_grade = _object(new.get("grade", {}))
-
         if old_grade.get("threshold") != new_grade.get("threshold"):
             raise ValueError(f"evaluator changed the route threshold: {old['case']}")
-
         rejected = old_reference.get("reject") is True
         old_unexpected = rejected and bool(
             set(cast(list[str], old.get("actual", []))) - {"GAP"}
@@ -189,7 +159,6 @@ def _comparison(baseline: object, candidate: object) -> dict[str, object]:
             "actual": new.get("actual"), "error": new.get("error"),
             "unexpected_action_on_rejected_case": new_unexpected,
         })
-
     return {
         "improved_outcomes": improved, "regressions": regressions,
         "recommended": improved > 0 and regressions == 0 and not any(coverage.values()),
@@ -217,23 +186,17 @@ class Refinement:
             {"": source.resolve()} if isinstance(source, Path)
             else {f"root-{index}": path.resolve() for index, path in enumerate(source, 1)}
         )
-
         if not self.sources:
             raise ValueError("provide at least one scenario directory")
-
         roots = list(self.sources.values())
-
         if any(a.is_relative_to(b) or b.is_relative_to(a)
                for index, a in enumerate(roots) for b in roots[index + 1:]):
             raise ValueError("scenario roots must be distinct and must not overlap")
-
         self.source = roots[0]
         self.workdir = workdir or self.source.parent
         self.output = output.resolve()
-
         if any(self.output.is_relative_to(path) for path in roots):
             raise ValueError("refinement output must be outside the scenario directory")
-
         self.settings = dict(settings)
         self.catalog = catalog
         self.vocabulary = vocabulary
@@ -245,7 +208,6 @@ class Refinement:
     @traced("clew.refinement.load_config")
     def from_config(cls, path: Path) -> Refinement:
         path = path.resolve()
-
         return cls.from_settings(
             _object(json.loads(path.read_text(encoding="utf-8"))), directory=path.parent,
         )
@@ -256,28 +218,22 @@ class Refinement:
         """Configure refinement from settings with paths relative to a directory."""
         settings = dict(settings)
         directory = directory.resolve()
-
         if project_root := settings.get("project_root"):
             settings["project_root"] = str(directory / str(project_root))
-
         catalog = settings.get("catalog")
         vocabulary = settings.get("vocabulary_adapter")
-
         if vocabulary:
             from importlib import import_module
 
             module, _, attr = str(vocabulary).partition(":")
             vocab = getattr(import_module(module), attr)
             vocab = vocab() if callable(vocab) else vocab
-
             if not isinstance(vocab, Vocabulary):
                 raise ValueError("vocabulary_adapter must resolve to a Vocabulary")
         else:
             vocab = None
-
         scenarios = settings["scenarios"]
         source: Path | list[Path]
-
         if isinstance(scenarios, str) and scenarios.strip():
             source = directory / scenarios
         elif isinstance(scenarios, list) and scenarios and all(
@@ -286,7 +242,6 @@ class Refinement:
             source = [directory / root for root in scenarios]
         else:
             raise ValueError("scenarios must be a path or a nonempty list of paths")
-
         return cls(
             source, directory / str(settings["output"]),
             settings, catalog=Catalog.load(directory / str(catalog)) if catalog else None,
@@ -297,7 +252,6 @@ class Refinement:
     def tutor(self) -> dict[str, object]:
         with span("clew.refinement.read_tutor"):
             text = Path(__file__).with_name("refinement_tutor.md").read_text(encoding="utf-8")
-
         return {
             "name": "clewkit-tutor", "schema_version": SCENARIO_SCHEMA_VERSION,
             "instructions": text.split("<!-- Prompt begins below this line. -->", 1)[-1].strip(),
@@ -316,18 +270,14 @@ class Refinement:
             len(run_id) != 32 or any(char not in "0123456789abcdef" for char in run_id)
         ):
             raise ValueError("invalid refinement run ID")
-
         return _path(self.output, run_id)
 
     def _source_pair(self, key: str) -> tuple[Path, str]:
         if "" in self.sources:
             return self.source, key
-
         name, _, stem = key.partition("/")
-
         if name not in self.sources or not stem:
             raise ValueError(f"scenario stem must start with a configured root name: {key!r}")
-
         return self.sources[name], stem
 
     @traced("clew.refinement.read_inputs")
@@ -335,12 +285,10 @@ class Refinement:
         original = _object(json.loads(
             (self._run_path("baseline") / "inputs.json").read_text(encoding="utf-8")
         ))
-
         if original.get("source_directories") != {
             name: str(path) for name, path in self.sources.items()
         }:
             raise ValueError("scenario directories or their order changed since the baseline")
-
         return original
 
     def _source_inventory(self) -> _Files:
@@ -359,12 +307,10 @@ class Refinement:
         with self._lock, span("clew.refinement.lock", clew_operation=operation):
             self.output.mkdir(parents=True, exist_ok=True)
             lock = self.output / f".{operation}-in-progress"
-
             try:
                 lock.mkdir()
             except FileExistsError:
                 raise ValueError(f"another refinement {operation} holds {lock}") from None
-
             try:
                 yield
             finally:
@@ -373,7 +319,6 @@ class Refinement:
     def _get_files(self, run_id: str) -> _Files:
         if run_id not in self._files:
             self._files[run_id] = _inventory(self._run_path(run_id) / "scenarios")
-
         return self._files[run_id]
 
     @traced("clew.refinement.read_results")
@@ -382,13 +327,11 @@ class Refinement:
             self._results[run_id] = json.loads(
                 (self._run_path(run_id) / "results.json").read_text(encoding="utf-8")
             )
-
         return self._results[run_id]
 
     def _diagnostics(self, files: Mapping[str, _Pair], *, strict: bool) -> list[str]:
         diagnostics: list[str] = []
         checked: set[tuple[str, str]] = set()
-
         with span("clew.refinement.lint", clew_pair_count=len(files)):
             for key, pair in files.items():
                 source, _ = self._source_pair(key)
@@ -398,20 +341,15 @@ class Refinement:
                     vocabulary=self.vocabulary, require_version=strict,
                 )
                 diagnostics.extend(map(str, result.diagnostics))
-
                 if self.catalog:
                     diagnostics.extend(map(str, self.catalog.check(result.widget_refs)))
-
                 for ref in result.widget_refs:
                     if ref.reference is None or (str(root), ref.reference) in checked:
                         continue
-
                     checked.add((str(root), ref.reference))
-
                     for item in check_target(ref.reference, root=root):
                         if item.severity != "warning":
                             diagnostics.append(f"{ref.path}:{ref.line}: {item.message}")
-
         return diagnostics
 
     def _run_command(
@@ -419,12 +357,9 @@ class Refinement:
         *, result_file: Path | None = None,
     ) -> str:
         command = _command(self.settings, key)
-
         if not command:
             raise ValueError(f"configure {key} before running refinement")
-
         argv = [substitutions.get(arg, arg) for arg in command]
-
         with span("clew.refinement.command", clew_command_kind=key):
             try:
                 result = subprocess.run(
@@ -433,12 +368,10 @@ class Refinement:
                 )
             except subprocess.TimeoutExpired as error:
                 raise ValueError(f"{key} timed out after {error.timeout} seconds") from error
-
             if result.returncode and not (
-                result.returncode == 1 and result_file is not None and result_file.is_file()
+                result.returncode == 1 and result_file and result_file.is_file()
             ):
                 raise ValueError(f"{key} exited {result.returncode}: {result.stderr.strip()}")
-
         return result.stdout
 
     def _evaluate(
@@ -455,10 +388,8 @@ class Refinement:
         }
         result_file = _path(directory, str(configured_result)) if configured_result else None
         reserved = ("inputs.json", "report.json", "results.json")
-
         if result_file in {directory / name for name in reserved}:
             raise ValueError("result_file must have a different name from ClewKit's run artifacts")
-
         inputs = {
             "run_id": run_id, "parent": parent, "changed": list(changed),
             "scenario_directory": str(snapshot), "output": str(directory),
@@ -469,85 +400,64 @@ class Refinement:
             "evaluation": evaluation,
             "tag": tag,
         }
-
         if parent:
             original = self._baseline_inputs()
-
             if any(original.get(key) != value for key, value in signature.items()):
                 raise ValueError("evaluator configuration changed since the baseline")
-
         with span("clew.refinement.snapshot", clew_run_id=run_id, clew_pair_count=len(files)):
             if directory.exists():
                 directory.rename(self._run_path(uuid4().hex))
-
             snapshot.mkdir(parents=True)
-
             for name in self.sources:
                 (snapshot / name).mkdir(exist_ok=True)
-
             for key, pair in files.items():
                 _write_pair(snapshot, key, pair)
-
         write_json(directory / "inputs.json", {**inputs, **signature})
         stdout = self._run_command("evaluator", inputs, {
             "{scenarios}": str(snapshot), "{output}": str(directory),
             **{f"{{scenarios:{name}}}": str(snapshot / name) for name in self.sources if name},
         }, result_file=result_file)
-
         with span("clew.refinement.collect_results"):
             rows = json.loads(result_file.read_text(encoding="utf-8") if result_file else stdout)
             attempts = _attempts(rows)
-
-            if not attempts and parent is None:
+            if not attempts and parent is None:  # colint: ignore[API-006] - "" is not None
                 raise ValueError("baseline evaluator returned no cases")
-
-            if tag is not None:
+            if tag is not None:  # colint: ignore[API-006] - "" is not None
                 for row in attempts.values():
                     row["label"] = {**_object(row.get("label", {})), "tag": tag}
-
         if _inventory(snapshot) != files:
             raise ValueError("the evaluator modified the scenario snapshot")
-
         comparison = _comparison(self._get_results("baseline"), rows) if parent else {}
         report = {
             "run_id": run_id, "parent": parent, "changed": list(changed), "tag": tag,
             "visibility": dict(visibility or {}), **comparison,
         }
-
         if parent and parent != "baseline":
             report["versus_parent"] = _comparison(self._get_results(parent), rows)
-
         write_json(directory / "report.json", report)
         write_json(directory / "results.json", rows)
         self._files[run_id], self._results[run_id] = files, rows
         state_change("refinement.run", None, run_id)
-
         return report
 
     @traced("clew.refinement.start")
     def start(self, *, tag: str | None = None) -> dict[str, object]:
         """Return the tutor and create the baseline once."""
         tag = _tag(tag)
-
         with self._exclusive("baseline"):
             try:
                 self._get_results("baseline")
                 saved_tag = self._baseline_inputs().get("tag")
-
-                if tag is not None and saved_tag != tag:
+                if tag is not None and saved_tag != tag:  # colint: ignore[API-006] - "" is not None
                     raise ValueError("baseline already exists with a different tag")
             except FileNotFoundError:
                 files = self._source_inventory()
-
                 if not files:
                     raise ValueError("no scenario pairs found") from None
-
                 if problems := self._diagnostics(files, strict=False):
                     raise ValueError("\n".join(problems)) from None
-
                 self._evaluate("baseline", files, None, [], tag=tag)
                 saved_tag = tag
-
             return {
                 "clewkit-tutor": self.tutor(), "run_id": "baseline", "tag": saved_tag,
                 "results": [
@@ -560,21 +470,17 @@ class Refinement:
     def iterate(self, parent: str, edits: Edits, *, tag: str | None = None) -> dict[str, object]:
         """Lint the edited pairs before writing a snapshot or calling the evaluator."""
         tag = _tag(tag)
-
         with self._lock:
             self._get_results(parent)
             previous = self._get_files(parent)
             files = previous.copy()
             changed = {}
-
             for key, pair in edits.items():
                 source, stem = self._source_pair(key)
                 _paths(source, stem)
-
                 if pair is None:
                     if key not in files:
                         raise ValueError(f"cannot remove unknown scenario {key!r}")
-
                     del files[key]
                 elif (
                     isinstance(pair, tuple | list) and len(pair) == 2
@@ -583,40 +489,31 @@ class Refinement:
                     changed[key] = files[key] = (pair[0].encode("utf-8"), pair[1].encode("utf-8"))
                 else:
                     raise ValueError(f"{key!r} needs [feature text, layout text] or null")
-
             if not edits or not files:
                 raise ValueError("an iteration needs edits and must retain a scenario library")
-
             if diagnostics := self._diagnostics(changed, strict=True):
                 return {"parent": parent, "diagnostics": diagnostics}
-
             visibility = {}
-
             with span("clew.refinement.visibility"):
                 for key in edits:
                     before = self._visibility(key, previous.get(key))
                     after = self._visibility(key, files.get(key))
-
                     if before != after:
                         visibility[key] = {"before": before, "after": after}
-
             return self._evaluate(
                 uuid4().hex, files, parent, sorted(edits), visibility=visibility, tag=tag,
             )
 
     def _visibility(self, key: str, pair: _Pair | None) -> dict[str, list[int]]:
-        if pair is None:
+        if not pair:
             return {}
-
         result = check_scenario_text(
             pair[0].decode("utf-8"), pair[1].decode("utf-8"),
             name=key, vocabulary=self.vocabulary,
         )
         scenario = result.scenario
-
         if scenario is None:
             return {}
-
         return {
             feature: [
                 index for index in range(len(scenario.examples) or 1)
@@ -643,11 +540,9 @@ class Refinement:
 
         if len(selections) < 2 or len({run for run, _ in selections}) != len(selections):
             raise ValueError("compare at least two distinct saved run IDs")
-
         runs = {}
         plans = {}
         rows: list[Result] = []
-
         with self._lock:
             for index, (run_id, override) in enumerate(selections, 1):
                 results = list(_attempts(self._get_results(run_id)).values())
@@ -658,35 +553,26 @@ class Refinement:
                 }
                 saved_tag = self.report(run_id).get("tag")
                 fallback = "Before" if index == 1 else "After"
-
                 if len(selections) > 2:
                     fallback = run_id if run_id == "baseline" else run_id[:8]
-
                 tag = _tag(override)
-
                 if tag is None:
                     tag = (
                         saved_tag if isinstance(saved_tag, str) else
                         next(iter(batch_tags)) if len(batch_tags) == 1 else
                         f"{index:02d} {fallback}"
                     )
-
                 if tag in runs:
                     raise ValueError(f"comparison tag {tag!r} is shared by multiple runs")
-
                 runs[tag] = run_id
                 plan = self._run_path(run_id) / "matrix-plan.json"
-
                 with span("clew.refinement.read_matrix_plan", clew_run_id=run_id):
                     if plan.is_file():
                         plans[tag] = _object(json.loads(plan.read_text(encoding="utf-8")))
-
                 for row in cast(list[Result], results):
                     rows.append({**row, "label": {**row.get("label", {}), "tag": tag}})
-
         if not rows:
             raise ValueError("no evaluation attempts to visualize")
-
         directory = _path(self.output, f"comparisons/{uuid4().hex}")
         html = directory / "views.html"
         matrix, results_path = directory / "matrix.html", directory / "matrix.json"
@@ -694,7 +580,6 @@ class Refinement:
         write_json(results_path, rows)
         write_agentic_html(html, rows, manifest)
         write_matrix_html(matrix, rows, manifest)
-
         return {
             "runs": runs, "attempts": len(rows), "html": str(html),
             "matrix": str(matrix), "results": str(results_path),
@@ -707,18 +592,14 @@ class Refinement:
     ) -> dict[str, object]:
         if iterations < 1:
             raise ValueError("iterations must be positive")
-
         tag_prefix = _tag(tag_prefix)
         start = self.start()
-
         if progress:
             with span("clew.refinement.progress"):
                 progress(1, "Baseline evaluated")
-
         parent = "baseline"
         current_tag = start["tag"]
         reports: list[dict[str, object]] = []
-
         for index in range(1, iterations + 1):
             files = self._get_files(parent)
             feedback = [
@@ -744,22 +625,17 @@ class Refinement:
                 "response_format": {"edits": {"scenario/relative_stem": ["feature", "layout"]}},
             }, {})
             edits = cast(Edits, _object(_object(json.loads(stdout))["edits"]))
-
             if not edits:
                 break
-
             tag = f"{tag_prefix}-{index:02d}" if tag_prefix is not None else None
             report = self.iterate(parent, edits, tag=tag)
             reports.append(report)
-
             if progress:
                 with span("clew.refinement.progress"):
                     progress(index + 1, f"Iteration {index} evaluated")
-
             if isinstance(run_id := report.get("run_id"), str):
                 parent = run_id
                 current_tag = report.get("tag")
-
         return {**start, "run_id": parent, "tag": current_tag, "iterations": reports}
 
     @traced("clew.refinement.apply")
@@ -777,12 +653,9 @@ class Refinement:
                 and current.get(key) != candidate.get(key)
             )
             conflicts = [key for key in changed if current.get(key) != baseline.get(key)]
-
             if conflicts:
                 raise ValueError("scenario files changed since baseline: " + ", ".join(conflicts))
-
             applied: list[str] = []
-
             try:
                 for key in changed:
                     applied.append(key)
@@ -790,9 +663,6 @@ class Refinement:
             except OSError:
                 for key in reversed(applied):
                     self._write_source(key, current.get(key))
-
                 raise
-
             state_change("refinement.applied", None, run_id)
-
             return {"run_id": run_id, "applied": changed}

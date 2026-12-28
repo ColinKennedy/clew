@@ -84,7 +84,7 @@ def encoder(
 ) -> Callable[[Sequence[str]], Iterable[NDArray[Numeric]]]:
     from fastembed import TextEmbedding
 
-    if prompt is None:
+    if prompt is None:  # colint: ignore[API-006] - "" is not None
         prompt = PROMPT if name == MODEL else ""
 
     if name in {model["model"] for model in TextEmbedding.list_supported_models()}:

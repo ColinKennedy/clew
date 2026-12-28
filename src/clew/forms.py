@@ -26,13 +26,10 @@ class _Input:
 
     def schema(self) -> dict[str, object]:
         field: dict[str, object] = {"type": "string", "minLength": 1}
-
         if self.choices:
             field["enum"] = list(self.choices)
-
         if self.kind == "resume":
             field = {"type": "boolean"}
-
         return {"type": "object", "required": ["value"], "properties": {"value": field}}
 
 
@@ -71,13 +68,11 @@ class PlanForms:
         session = self.tools.session
         proposal = session.proposal
         source: object
-
         if proposal and field in proposal.unbound:
             kind, source, message = "slot", proposal, f"Choose {field} for the proposed plan."
         elif self.allow_running and not proposal and session.state and session.state.question:
             question = session.state.question
             source, message = question, question.text
-
             if field == "resume" and question.kind in {
                 QuestionKind.RESUME,
                 QuestionKind.RESUME_OFFER,
@@ -89,30 +84,21 @@ class PlanForms:
                 raise ToolFailure("Use the current plan's explicit decision controls.")
         else:
             raise ToolFailure("Refresh the plan and choose an unresolved field.")
-
         with span("clew.forms.choices"):
             choices = self.choices(field)
-
             if choices is None or isinstance(choices, str):
                 raise ToolFailure("The host did not authorize this field.")
-
             allowed = tuple(choices)
-
         snapshot = self.tools.show_plan()
         version = None
-
         if self.book:
             plan = snapshot.get("plan")
             plan_id = plan.get("id") if isinstance(plan, dict) else None
-
             if not isinstance(plan_id, str) or self.book.open(plan_id) is not self.tools:
                 raise ToolFailure("Reopen the current plan before answering.")
-
             version = self.book.versions().get(plan_id)
-
             if not version:
                 raise ToolFailure("No current state token for this plan.")
-
         return _Input(field, message, allowed, source, snapshot, kind, version)
 
     def begin(self, field: str, presenter: str) -> _Pending:
@@ -120,13 +106,11 @@ class PlanForms:
         with span("clew.forms.begin"), self.tools.session.lock:
             if self._pending and self._pending.expires > monotonic():
                 raise ToolFailure("An input request is already open for this session.")
-
             request = self._input(field)
             self._pending = _Pending(
                 request, uuid4().hex, presenter, monotonic() + 300, uuid4().hex
             )
             state_change("form.pending", False, True)
-
             return self._pending
 
     def finish(
@@ -135,29 +119,23 @@ class PlanForms:
         """Consume the handle once, then check the same live decision and choices."""
         with span("clew.forms.finish"), self.tools.session.lock:
             pending = self._pending
-
             if not pending or (pending.token, pending.presenter, pending.request.field) != (
                 token,
                 presenter,
                 field,
             ):
                 raise ToolFailure("Unknown form. Refresh the card.")
-
             self._pending = None
             state_change("form.pending", True, False)
-
-            if content is None:
+            if content is None:  # colint: ignore[API-006] - empty is not None
                 return {"outcome": "cancelled"}
-
             current = self._input(field)
-
             if (
                 monotonic() >= pending.expires
                 or current.source is not pending.request.source
                 or current != pending.request
             ):
                 raise ToolFailure("The form expired or changed. Refresh the card.")
-
             if set(content) != {"value"}:
                 raise ToolFailure("Supply just the requested value.")
 
@@ -165,7 +143,6 @@ class PlanForms:
                 if self.book:
                     plan = current.snapshot["plan"]
                     assert isinstance(plan, dict)
-
                     return self.book.command(
                         plan["id"],
                         plan["revision"],
@@ -174,25 +151,19 @@ class PlanForms:
                         current.version,
                         pending.operation,
                     )
-
                 return self.tools.call(action, arguments)
 
             value = content["value"]
-
             if current.kind == "resume":
                 if not isinstance(value, bool):
                     raise ToolFailure("A resume decision must be a boolean.")
-
                 return apply("answer_plan", {"yes": value})
-
             if (
                 not isinstance(value, str)
                 or not value.strip()
                 or (current.choices and value not in current.choices)
             ):
                 raise ToolFailure("Choose an available value.")
-
             if current.kind == "gap":
                 return apply("supply_gap_input", {"text": value})
-
             return apply("set_slots", {"values": {field: value}})

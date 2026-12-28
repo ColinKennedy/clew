@@ -63,7 +63,6 @@ class RunRecord(TypedDict):
 
 def record_state(state: ObservedState, *, surfaces: Collection[str] = ()) -> RunState:
     pins = sorted(state.pins, key=lambda pin: (str(pin.target), pin.scope.value))
-
     return {
         "visible": sorted(state.visible),
         "collapsed": sorted(state.collapsed),
@@ -98,7 +97,6 @@ class ExpectedEnd:
         missing = frozenset(
             fact for fact in self.facts if not any(fact.matches(actual) for actual in facts)
         )
-
         return ExpectedEnd(
             self.open - (visible - collapsed),
             self.collapsed - (visible & collapsed),
@@ -135,15 +133,11 @@ def route_widgets(steps: Sequence[Step]) -> frozenset[str]:
 def path_distance(actual: Sequence[str], expected: Sequence[str]) -> int:
     """Count edits needed to change the recorded step sequence into the expected one."""
     previous = list(range(len(expected) + 1))
-
     for i, ref in enumerate(actual, 1):
         row = [i]
-
         for j, wanted in enumerate(expected, 1):
             row.append(min(previous[j] + 1, row[j - 1] + 1, previous[j - 1] + (ref != wanted)))
-
         previous = row
-
     return previous[-1]
 
 
@@ -159,12 +153,9 @@ def grade_run(
     """Score the route and enforce the optional end-state requirements independently."""
     if not 0 <= threshold <= 1:
         raise ValueError("route threshold must be between 0 and 1")
-
     off_route: list[int] = []
-
-    if record is not None:
+    if record:
         before = record["start"]
-
         for index, event in enumerate(record["events"]):
             before = event.get("before", before)
             after = event["after"]
@@ -177,26 +168,20 @@ def grade_run(
                 and event["action"] in {"select", "show", "move", "expand", "collapse", "hide"}
                 and widget not in allowed_widgets
             )
-
             if opened or unrelated_action or (new_surfaces and "GAP" not in expected_path):
                 off_route.append(index)
-
             before = after
-
     distance = path_distance(actual_path, expected_path)
     score = 1 - (distance + len(off_route)) / (
         max(len(actual_path), len(expected_path), 1) + len(off_route)
     )
     problems: list[str] = []
-
-    if expected_end is not None:
+    if expected_end:
         problems = (
             expected_end.missing(record["end"])
             if record is not None else ["No end state was recorded"]
         )
-
     end_ok = None if expected_end is None else not problems
-
     return {
         "route_score": score,
         "threshold": threshold,

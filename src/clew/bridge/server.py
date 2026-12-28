@@ -111,7 +111,7 @@ class BridgeServer:
         allowed_origins: tuple[str, ...] = (),
         tick_interval: float | None = None,
     ) -> None:
-        if tick_interval is not None:
+        if tick_interval is not None:  # colint: ignore[API-006] - zero differs from None
             if tick_interval <= 0:
                 raise ValueError("tick_interval must be > 0")
 
