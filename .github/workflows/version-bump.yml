@@ -1,0 +1,63 @@
+name: Version bump
+
+# Every merge into master is released, so every pull request needs its own version.
+on:
+  pull_request:
+    branches: [master]
+    # "edited" reruns the check when the destination branch changes.
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: Version bump
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.12.5"
+      - name: Require a version higher than the destination's
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          uv run --no-project --with packaging python - <<'PY'
+          import os
+          import subprocess
+          import tomllib
+
+          from packaging.version import Version
+
+
+          def git(*args):
+              return subprocess.run(["git", *args], capture_output=True, text=True, check=False)
+
+
+          def version(text):
+              return Version(tomllib.loads(text)["project"]["version"])
+
+
+          # The branch tip, not the commit the pull request was opened against.
+          base = version(git("show", f"origin/{os.environ['BASE_REF']}:pyproject.toml").stdout)
+          with open("pyproject.toml", encoding="utf-8") as manifest:
+              new = version(manifest.read())
+
+          problem = None
+          if new <= base:
+              problem = f"Raise the version in pyproject.toml above {base}, then run `uv lock`."
+          elif new.local is not None:
+              problem = f"PyPI cannot publish the local version label in {new}."
+          elif git("rev-parse", "--verify", "--quiet", f"refs/tags/v{new}").returncode == 0:
+              problem = f"Tag v{new} already exists. Choose a higher version."
+
+          if problem:
+              raise SystemExit(f"::error file=pyproject.toml::{problem}")
+          print(f"Version {base} -> {new}")
+          PY
+      - name: Require an up-to-date lockfile
+        run: uv lock --check

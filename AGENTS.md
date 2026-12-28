@@ -16,6 +16,9 @@ pitfalls. It does this by stitching together **human-written scenarios** instead
 
 ## Contribution guidelines
 
+Every pull request into `master` raises the version in `pyproject.toml` and runs `uv lock`,
+because each merge is [released](docs/design/releases.md).
+
 Use everyday examples throughout the documentation, such as choosing a file or opening a folder.
 Avoid industry-specific terms in prose, sample data and runnable examples.
 
