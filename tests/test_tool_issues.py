@@ -129,7 +129,7 @@ def test_continue_logs_the_refusal_without_echoing_invalid_text(
         PlanTools(session).continue_at_step(cast(int, step))
 
     assert caught.value.issues[0]["code"] == "invalid_input"
-    assert f"continue_at_step rejected step {shown} (invalid_input)" in caplog.messages
+    assert f'continue_at_step rejected step "{shown}" ("invalid_input")' in caplog.messages
     assert "private input" not in caplog.text
 
 

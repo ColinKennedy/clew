@@ -68,7 +68,7 @@ class SessionLayouts:
             layouts = self._store.load()
         except (OSError, ValueError) as error:
             annotate(clew_layout_error=str(error))
-            _log.warning("saved step layouts were ignored: %s", error)
+            _log.warning('saved step layouts were ignored: "%s"', error)
             layouts = {}
 
         self._session.planner.use_layouts(layouts)

@@ -122,7 +122,7 @@ def state_change(what: str, before: object, after: object, **attributes: object)
     if before == after:
         return
 
-    _log.info("%s: %s -> %s", what, before, after)
+    _log.info('"%s": "%s" -> "%s"', what, before, after)
     current = trace.get_current_span()
 
     if current.is_recording():
