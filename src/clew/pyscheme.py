@@ -208,7 +208,7 @@ class PythonScheme:
                 if parts and parts[-1] == "__init__":
                     return ".".join(parts[:-1])
                 return ".".join(parts[:-1])
-        return ""
+        return ""  # noqa: API-004 - a top-level module's package name
 
     def _shown(self, path: Path) -> str:
         try:

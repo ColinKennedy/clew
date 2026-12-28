@@ -68,21 +68,21 @@ def _echo(word: str, known: str) -> bool:
     )
 
 
-def _repeated_field(field: str) -> str:
+def _repeated_field(field: str) -> str | None:
     """A complete descriptive label followed by a second copy."""
     words = field.split()
     size = len(words) // 2
     if size < 2 or _literals(words) or _PROTECTED.intersection(words[:size]):
-        return ""
+        return None
     if len(words) % 2 and not _echo(words[size], "the"):
-        return ""
+        return None
     differences = [(a, b) for a, b in zip(words[-size:], words[:size], strict=True) if a != b]
     if len(differences) > 1 or not all(_echo(a, b) for a, b in differences):
-        return ""
+        return None
     return " ".join(words[:size])
 
 
-def _operation(phrase: str, owner: str, record: str) -> str:
+def _operation(phrase: str, owner: str, record: str) -> str | None:
     """A verb explicitly applied to the owner, without a second object or condition."""
     verb, _, tail = phrase.partition(" ")
     if (
@@ -90,7 +90,7 @@ def _operation(phrase: str, owner: str, record: str) -> str:
         and tail.removeprefix("the ") in (owner, f"{owner} {record.casefold()}")
     ):
         return verb
-    return ""
+    return None
 
 
 def _sets_value(phrase: str, label: str, kind: str, record: str, field: str) -> bool:
@@ -290,11 +290,11 @@ class _Change:
         }
 
 
-def _field(text: str) -> str:
+def _field(text: str) -> str | None:
     for head in _READ_HEADS:
         if text.startswith(head + " "):
             return text[len(head) + 1 :].removeprefix("the ")
-    return ""
+    return None
 
 
 def _fields(step: Step, phrase: str) -> Iterator[str]:
@@ -401,7 +401,7 @@ def _short_fields(
     Still require review unless it also names the exact display to inspect.
     """
     owner = _single_owner(step)
-    content = _field(phrase).split()
+    content = (_field(phrase) or "").split()
     if not owner or "<" in phrase or _literals(content):
         return
     panel = _normal(step.look or "").removeprefix("the user looks at ").removeprefix("the ")
@@ -512,7 +512,8 @@ class CommandIndex(PhraseIndex):
         if not candidates:
             simple = field.removesuffix(" rn").removesuffix(" right now").removesuffix(" the")
             label = simple if simple != field else _repeated_field(field)
-            candidates = self._commands.get(("read", label))
+            if label is not None:
+                candidates = self._commands.get(("read", label))
         if not candidates:
             return ()
         return tuple(replace(hit, text=text, values={}) for hit in candidates.values())

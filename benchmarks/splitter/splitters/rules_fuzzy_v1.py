@@ -1790,11 +1790,11 @@ def _kind_of(tok: _Tok) -> str | None:
     return None
 
 
-def _first_word(toks: list[_Tok], idx: list[int]) -> str:
+def _first_word(toks: list[_Tok], idx: list[int]) -> str | None:
     for i in idx:
         if _is_word(toks[i]):
             return toks[i].low
-    return ""
+    return None
 
 
 def _has_verb(toks: list[_Tok], idx: list[int]) -> bool:
