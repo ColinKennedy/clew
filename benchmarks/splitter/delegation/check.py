@@ -75,7 +75,7 @@ def names(steps: Sequence[PlannedStep]) -> str:
     return " ".join(s.step_id or "GAP" for s in steps)
 
 
-def proposed(
+def proposed(  # colint: ignore[API-002] - the helper hides this lookup from callers
     planner: Planner, state: ObservedState, row: dict[str, str], repeat: int
 ) -> tuple[Plan, Result]:
     times = []

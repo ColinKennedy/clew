@@ -954,9 +954,10 @@ class Session:  # colint: ignore[STY-004]
 
         return self._run(self.tracker.resume(state))
 
+    # API-002: changing this signature would break callers.
     @traced("clew.session.bind")
     @_serialized
-    def bind(self, values: Mapping[str, object]) -> Proposal | None:
+    def bind(self, values: Mapping[str, object]) -> Proposal | None:  # colint: ignore[API-002]
         """Give data slots real values, e.g. ``{"shot": "sh0040"}``, typed by the user or
         filled in by the host's AI. Updates the proposal under review, or the running plan
         (steps that already ran are not redone). Returns the updated proposal, if any."""

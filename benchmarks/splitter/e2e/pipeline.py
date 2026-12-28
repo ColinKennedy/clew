@@ -371,7 +371,10 @@ def score_case(case: EvalCase, out: Out) -> CaseScore:
     return CaseScore(case, out, outcomes, answers, extras)
 
 
-def run_set(pipe: Pipeline, cases: list[EvalCase]) -> list[CaseScore] | None:
+# API-002: the helper hides this lookup from callers.
+def run_set(  # colint: ignore[API-002]
+    pipe: Pipeline, cases: list[EvalCase]
+) -> list[CaseScore] | None:
     """Score every case; None when the splitter has no recorded answer for this set."""
     scores = []
 

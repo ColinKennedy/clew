@@ -129,7 +129,8 @@ def project(tmp_path: Path) -> ProjectWriter:
     return write
 
 
-def test_command_needs_no_ai_and_checks_limits(
+# API-002: pytest passes the fixture.
+def test_command_needs_no_ai_and_checks_limits(  # colint: ignore[API-002]
     project: ProjectWriter,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -162,7 +163,8 @@ def test_command_needs_no_ai_and_checks_limits(
     assert "below min_right" in capsys.readouterr().out
 
 
-def test_replies_are_asked_once_then_replayed(
+# API-002: pytest passes the fixture.
+def test_replies_are_asked_once_then_replayed(  # colint: ignore[API-002]
     project: ProjectWriter, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Collect each answer once and reuse it on replay."""

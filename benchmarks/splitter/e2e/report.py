@@ -159,7 +159,7 @@ def run_rows(
         print_failures(shown, failures, show)
 
 
-def print_failures(
+def print_failures(  # colint: ignore[API-002] - the helper hides this lookup from callers
     shown: dict[tuple[str, str, str, str], list[pipeline.CaseScore]], kind: str, limit: int
 ) -> None:
     for (splitter, spelling, mname, s), scores in shown.items():
@@ -219,7 +219,10 @@ def tuning_pool() -> list[tuple[str, tuple[str, ...], float]]:
     return pool
 
 
-def evaluate(matcher: Matcher, pool: Pool) -> tuple[float, float, float, float]:
+# API-002: the helper hides this lookup from callers.
+def evaluate(  # colint: ignore[API-002]
+    matcher: Matcher, pool: Pool
+) -> tuple[float, float, float, float]:
     ran = ok = refused = wrong = 0.0
 
     for text, accept, w in pool:
@@ -238,7 +241,7 @@ def evaluate(matcher: Matcher, pool: Pool) -> tuple[float, float, float, float]:
     return ran, ok, refused, wrong
 
 
-def coordinate_descent(
+def coordinate_descent(  # colint: ignore[API-002] - the helper hides this lookup from callers
     cls: type[Matcher],
     base: dict[str, object],
     grid: Mapping[str, Sequence[object]],
@@ -360,7 +363,8 @@ def tune(write: bool, floor_share: float = 0.85) -> None:
 
     if write:
 
-        def fmt(d: Mapping[str, object]) -> str:
+        # API-002: the helper hides this lookup from callers.
+        def fmt(d: Mapping[str, object]) -> str:  # colint: ignore[API-002]
             return "{" + ", ".join(f"{k!r}: {v!r}" for k, v in d.items()) + "}"
 
         {

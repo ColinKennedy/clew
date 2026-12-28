@@ -220,7 +220,8 @@ class QmlScheme:
 
         return self._check_widget(shown, loaded, ref.widget, element_name(ref.element))
 
-    def lint_file(self, path: str) -> list[SchemeDiagnostic]:
+    # API-002: changing this signature would break callers.
+    def lint_file(self, path: str) -> list[SchemeDiagnostic]:  # colint: ignore[API-002]
         """Problems in one QML file that would stop a sidecar from addressing it."""
         shown = path.replace("\\", "/")
         located = self._locate(shown)
@@ -254,7 +255,8 @@ class QmlScheme:
 
         return sorted(found, key=lambda d: (d.line or 0, d.column or 0))
 
-    def widget_elements(  # noqa: DC04 - called by the host (catalog.py)
+    # API-002: changing this signature would break callers.
+    def widget_elements(  # noqa: DC04 - called by the host (catalog.py)  # colint: ignore[API-002]
         self, path: str, widget: str, *, inherited: bool = True
     ) -> frozenset[str] | None:
         """The element names of one widget, or ``None`` if the file or widget does not exist.

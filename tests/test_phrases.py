@@ -58,7 +58,10 @@ READ = Step(
 )
 
 
-def resolve(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:
+# API-002: the planner sets this signature.
+def resolve(  # colint: ignore[API-002]
+    match: PhraseMatch, state: ObservedState
+) -> PhraseResolution | None:
     if match.ref == "music/pick" and (
         state.selection.get("album") != "collection-A" or match.values != {"song": "Ab3"}
     ):
@@ -267,7 +270,10 @@ def _propose_on_screen(p: Planner, request: str) -> Proposal:
 def test_explicit_reselections_bind_each_step_to_its_own_record() -> None:
     """Bind each explicit reselection to its own record."""
 
-    def resolve_song(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:
+    # API-002: the planner sets this signature.
+    def resolve_song(  # colint: ignore[API-002]
+        match: PhraseMatch, state: ObservedState
+    ) -> PhraseResolution | None:
         if state.selection.get("album") != "collection-A":
             return None
 

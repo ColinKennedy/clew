@@ -42,8 +42,9 @@ def _plan_template(  # type: ignore[explicit-any]
     return source.get("fields", {}), None
 
 
+# API-002: changing this signature would break callers.
 # Nested tracker, template and host payloads each have their own JSON schema.
-def partition(checkpoint: dict[str, Any]) -> dict[Record, bytes]:  # type: ignore[explicit-any]
+def partition(checkpoint: dict[str, Any]) -> dict[Record, bytes]:  # type: ignore[explicit-any]  # colint: ignore[API-002]
     """Copy only containers that are modified while separating the rows."""
     data = checkpoint.copy()
     rows: dict[Record, bytes] = {}

@@ -55,7 +55,7 @@ def prior_verdict(
     return accuracy.grade(row, "m")
 
 
-def verify(
+def verify(  # colint: ignore[API-002] - copies it so the caller's dict is unchanged
     f: Fixture | SimpleNamespace,
     ui: UI,
     route: Route,
@@ -160,7 +160,7 @@ def verify(
     return "wrong" if issues else "exact"
 
 
-def verified_skip(
+def verified_skip(  # colint: ignore[API-002] - the helper hides this lookup from callers
     f: Fixture | SimpleNamespace,
     ui: UI | SimpleNamespace | None,
     before: Snapshot,

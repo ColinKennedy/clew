@@ -378,8 +378,11 @@ def catalog() -> dict[str, Scenario]:
     return load_library(FIXTURES / "scenarios")
 
 
+# API-002: pytest passes the fixture.
 @pytest.mark.parametrize("case", RECOVERED, ids=itemgetter("case"))
-def test_recovered_without_its_example(catalog: dict[str, Scenario], case: dict[str, str]) -> None:
+def test_recovered_without_its_example(  # colint: ignore[API-002]
+    catalog: dict[str, Scenario], case: dict[str, str]
+) -> None:
     """Recover the route after removing its exact example from the library."""
     phrase = case["example"]
     reduced = {

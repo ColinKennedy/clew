@@ -77,11 +77,13 @@ def summary(rows: Sequence[AuditRow]) -> Summary:
     return dict(total=len(rows), supported=len(supported), methods=counts, **changes)
 
 
-def done(s: Summary, method: str = "complete") -> int:
+# API-002: the helper hides this lookup from callers.
+def done(s: Summary, method: str = "complete") -> int:  # colint: ignore[API-002]
     return sum(s["methods"][method][k] for k in CORRECT)
 
 
-def errors(s: Summary, method: str = "complete") -> int:
+# API-002: the helper hides this lookup from callers.
+def errors(s: Summary, method: str = "complete") -> int:  # colint: ignore[API-002]
     return sum(s["methods"][method][k] for k in ("unsafe", "wrong"))
 
 
@@ -162,7 +164,7 @@ def text_cases(jobs: Sequence[tuple[str, Case]], name: str) -> Iterator[AuditRow
 
     entries = expand(index(lib, *MODES["both"]), edits=True)
 
-    def norm(text: str) -> str:
+    def norm(text: str) -> str:  # colint: ignore[API-002] - normalizing is this function's job
         return " ".join(text.casefold().split()).rstrip(".?!")
 
     known = {norm(case.request) for _, case in jobs}
@@ -187,7 +189,8 @@ def text_cases(jobs: Sequence[tuple[str, Case]], name: str) -> Iterator[AuditRow
         yield record
 
 
-def save(path: Path, rows: Sequence[AuditRow]) -> None:
+# API-002: writing the file is this function's job.
+def save(path: Path, rows: Sequence[AuditRow]) -> None:  # colint: ignore[API-002]
     with path.open("w", encoding="utf-8") as stream:
         for r in rows:
             print(json.dumps(r, ensure_ascii=False), file=stream)

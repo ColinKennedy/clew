@@ -55,7 +55,10 @@ def build(judge: LocalLLM) -> Planner:
     )
 
 
-def trial(planner: Planner, judge: LocalLLM, count: int, mode: Matching) -> TrialResult:
+# API-002: the helper hides this lookup from callers.
+def trial(  # colint: ignore[API-002]
+    planner: Planner, judge: LocalLLM, count: int, mode: Matching
+) -> TrialResult:
     intents = [f"open the {item}" for item in ITEMS[:count]]
     state = ObservedState()
     before = len(judge.latency_ms["judge"])

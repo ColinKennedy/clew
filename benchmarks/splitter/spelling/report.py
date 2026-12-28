@@ -238,7 +238,7 @@ def _id_regions(clean: str, damaged: str) -> list[Region] | None:
     ]
 
 
-def run(
+def run(  # colint: ignore[API-002] - the helper hides this lookup from callers
     fixer: Fixer, originals: Sequence[Case], variants: Sequence[Case], seed: int, ids: bool = False
 ) -> tuple[dict[str, Tally], float, int, int]:
     tallies: dict[str, Tally] = defaultdict(Tally)

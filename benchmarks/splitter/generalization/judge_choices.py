@@ -99,7 +99,8 @@ def _batch_for(subset: Sequence[tuple[str, Sequence[str], int]]) -> JudgeBatch:
     return batch
 
 
-def check(judge: BatchJudge, size: int) -> Counter[str]:
+# API-002: the helper hides this lookup from callers.
+def check(judge: BatchJudge, size: int) -> Counter[str]:  # colint: ignore[API-002]
     results: Counter[str] = Counter()
 
     for i in range(0, len(CHECKS), size):

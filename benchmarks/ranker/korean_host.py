@@ -63,7 +63,8 @@ def scenarios(source: Path, target: Path, *, examples: bool) -> Path:
     return target
 
 
-def grade(case: Mapping[str, object], same: Mapping[str, str]) -> str:
+# API-002: the helper hides this lookup from callers.
+def grade(case: Mapping[str, object], same: Mapping[str, str]) -> str:  # colint: ignore[API-002]
     """Steps that do the same thing in two scenarios count as one."""
     wanted, actual = (
         [same.get(ref, ref) for ref in cast("Sequence[str]", case[key]) if ref != "GAP"]

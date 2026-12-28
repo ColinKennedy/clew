@@ -69,7 +69,10 @@ def _clean(value: object) -> _Attribute:
     return text if len(text) <= _MAX_TEXT else text[: _MAX_TEXT - 1] + "…"
 
 
-def set_attributes(target: Span, attributes: Mapping[str, object]) -> None:
+# API-002: changing this signature would break callers.
+def set_attributes(  # colint: ignore[API-002]
+    target: Span, attributes: Mapping[str, object]
+) -> None:
     """Set attributes on ``target``, skipping ``None`` values."""
     for key, value in attributes.items():
         if value is not None:

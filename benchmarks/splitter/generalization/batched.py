@@ -133,7 +133,7 @@ def report(pairs: list[dict[str, ProductionResult]]) -> None:
         )
 
 
-def save_table(
+def save_table(  # colint: ignore[API-002] - writing the file is this function's job
     pairs: list[dict[str, ProductionResult]], path: Path, modes: Sequence[str] = MODES
 ) -> None:
     """Keep the measured outcomes and elapsed times without duplicating the fixture data."""

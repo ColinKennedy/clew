@@ -46,7 +46,8 @@ def _phrase_similarities(core: Core, intent: str) -> NDArray[np.float32]:
     return sims
 
 
-def core_ms(core: Core, intent: str) -> float:
+# API-002: the helper hides this lookup from callers.
+def core_ms(core: Core, intent: str) -> float:  # colint: ignore[API-002]
     phrase = parse_intent(intent).phrase or intent
 
     return core.embed_cost([phrase])

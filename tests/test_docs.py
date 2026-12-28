@@ -26,7 +26,8 @@ class Example:
     def location(self, line: int) -> str:
         return f"{self.page}:{self.fence + line}"
 
-    def replace_location(self, match: re.Match[str]) -> str:
+    # API-002: re.sub passes the match.
+    def replace_location(self, match: re.Match[str]) -> str:  # colint: ignore[API-002]
         return self.location(int(match[1]))
 
 

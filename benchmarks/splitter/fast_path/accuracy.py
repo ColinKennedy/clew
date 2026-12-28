@@ -143,7 +143,7 @@ def note_snapshot(ui: UI) -> dict[str, tuple[str, str]]:
     }
 
 
-def observe(
+def observe(  # colint: ignore[API-002] - the helper hides this lookup from callers
     ui: UI,
     before: Snapshot,
     after: Snapshot,

@@ -560,7 +560,10 @@ def _album_track_library() -> dict[str, Scenario]:
 def empty_session(driver: FakeDriver, filler: FakeGapFiller) -> Session:
     lib = _album_track_library()
 
-    def check(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:
+    # API-002: the planner sets this signature.
+    def check(  # colint: ignore[API-002]
+        match: PhraseMatch, state: ObservedState
+    ) -> PhraseResolution | None:
         if match.ref == "library/album":
             return PhraseResolution(match.values) if match.values == {"album": "A"} else None
 

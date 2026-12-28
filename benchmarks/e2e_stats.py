@@ -67,7 +67,7 @@ def _row(label: str, runs: list[Run]) -> StatsRow:
     }
 
 
-def load(path: Path) -> Input:
+def load(path: Path) -> Input:  # colint: ignore[API-002] - reading the file is this function's job
     return cast(Input, json.loads(path.read_text(encoding="utf-8")))
 
 

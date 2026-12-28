@@ -142,7 +142,7 @@ QUOTES = {'"': '"', "'": "'", "“": "”", "\u2018": "\u2019", "`": "`"}
 RankSteps = Callable[[str], Collection[str]]
 
 
-def normal(text: str) -> str:
+def normal(text: str) -> str:  # colint: ignore[API-002] - normalizing is this function's job
     words = text.strip().rstrip(".?!").split()
 
     return " ".join(word if slot(word) else word.casefold() for word in words)
@@ -201,7 +201,8 @@ def tokens(text: str) -> list[str]:
     return tokens
 
 
-def withdrawn(request: str) -> bool:
+# API-002: changing this signature would break callers.
+def withdrawn(request: str) -> bool:  # colint: ignore[API-002]
     """A standalone stop or a final retraction, outside quoted data.
 
     A verb with an object can be an app command. An earlier retraction

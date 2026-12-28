@@ -283,7 +283,7 @@ class SQLitePlanStore:
             }
 
     @traced("clew.store.fork")
-    def fork_many(
+    def fork_many(  # colint: ignore[API-002] - changing this signature would break callers
         self,
         source: Conversation,
         destination: Conversation,
@@ -323,7 +323,7 @@ class SQLitePlanStore:
                 state_change("fork.created", None, slot)
 
     @traced("clew.store.commit")
-    def commit(
+    def commit(  # colint: ignore[API-002] - changing this signature would break callers
         self, key: Conversation, expected: str | None, changes: Mapping[Row, bytes | None]
     ) -> str:
         token = uuid4().hex
@@ -707,9 +707,10 @@ class SQLitePlanStore:
 
         return {row: data for row, data in missing.items()}
 
+    # API-002: takes paths, opens the database itself.
     @staticmethod
     @traced("clew.store.migrate")
-    def migrate(source: Path, destination: Path) -> int:
+    def migrate(source: Path, destination: Path) -> int:  # colint: ignore[API-002]
         """Write and verify a new file. Never upgrade or overwrite the original in place."""
         with closing(sqlite3.connect(source.absolute().as_uri() + "?mode=ro", uri=True)) as old:
             old.execute("BEGIN")

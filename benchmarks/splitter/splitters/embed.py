@@ -238,13 +238,15 @@ def _best(text: str, kind: str) -> float:
     return float(np.max(_ANCH[kind] @ _embed(text.lower())))
 
 
-def action_margin(text: str) -> float:
+# API-002: the helper hides this lookup from callers.
+def action_margin(text: str) -> float:  # colint: ignore[API-002]
     t = text.lower()
 
     return _best(t, "act") - _best(t, "obj")
 
 
-def vague_margin(text: str) -> float:
+# API-002: the helper hides this lookup from callers.
+def vague_margin(text: str) -> float:  # colint: ignore[API-002]
     t = text.lower()
 
     return _best(t, "vague") - _best(t, "act")

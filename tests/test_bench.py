@@ -41,8 +41,11 @@ def library() -> dict[str, Scenario]:
     return load_library(SCENARIOS)
 
 
+# API-002: pytest passes the fixture.
 @pytest.fixture(scope="module")
-def index(library: dict[str, Scenario], tmp_path_factory: pytest.TempPathFactory) -> SearchIndex:
+def index(  # colint: ignore[API-002]
+    library: dict[str, Scenario], tmp_path_factory: pytest.TempPathFactory
+) -> SearchIndex:
     path = tmp_path_factory.mktemp("bench-index") / "idx"
     SearchIndex.build(library).save(path)
 
@@ -98,7 +101,7 @@ def test_bench_with_one_plugin_only(
     assert "judge |" not in markdown(report)
 
 
-def test_cli_bench(
+def test_cli_bench(  # colint: ignore[API-002] - pytest passes the fixture
     tmp_path: Path,
     library: dict[str, Scenario],
     index: SearchIndex,

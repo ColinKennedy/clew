@@ -80,8 +80,9 @@ def display() -> Iterator[DisplayModule]:
         yield display
 
 
+# API-002: pytest passes the fixture.
 # wanna-split: ignore[WS201]  # the per-phrase check is the point of the test.
-def test_display_vocabulary(display: DisplayModule) -> None:
+def test_display_vocabulary(display: DisplayModule) -> None:  # colint: ignore[API-002]
     """Recognize the supported vocabulary for requests to display information."""
     planner, supported = display.display()
     planner.itemizer = planner.judge = UnexpectedAI()
@@ -98,7 +99,8 @@ def test_display_vocabulary(display: DisplayModule) -> None:
     assert 51 == checked.total()
 
 
-def test_massive_english_partition(display: DisplayModule) -> None:
+# API-002: pytest passes the fixture.
+def test_massive_english_partition(display: DisplayModule) -> None:  # colint: ignore[API-002]
     """Exercise English display requests on the held-out MASSIVE partition."""
     path = os.environ.get("CLEW_MASSIVE_ARCHIVE")
 
@@ -120,7 +122,8 @@ def test_massive_english_partition(display: DisplayModule) -> None:
     assert MASSIVE.keys() <= {row["case"] for row in rows}
 
 
-def test_massive_batch_keeps_known_matches_and_holds_mistakes_for_review(
+# API-002: pytest passes the fixture.
+def test_massive_batch_keeps_known_matches_and_holds_mistakes_for_review(  # colint: ignore[API-002]
     display: DisplayModule,
 ) -> None:
     """Retain known batch matches and send mistakes to review."""

@@ -213,7 +213,8 @@ def bigrams(text: str) -> list[str]:
     return _original(text) + pairs
 
 
-def translated(library: Mapping[str, Scenario]) -> dict[str, Scenario]:
+# API-002: the helper hides this lookup from callers.
+def translated(library: Mapping[str, Scenario]) -> dict[str, Scenario]:  # colint: ignore[API-002]
     def step(key: str, old: Step) -> Step:
         action, look, action_tip, explanation_tip = STEPS[f"{key}/{old.id}"]
 

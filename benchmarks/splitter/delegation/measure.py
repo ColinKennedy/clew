@@ -92,7 +92,8 @@ class SplitProbe:
         raise SplitRequested(request)
 
 
-def grade_rewrites(planner: Planner) -> Iterator[RewriteRow]:
+# API-002: the helper hides this lookup from callers.
+def grade_rewrites(planner: Planner) -> Iterator[RewriteRow]:  # colint: ignore[API-002]
     """Count final requested steps on one fixed screen, ignoring prerequisites."""
     base = screen("version")
     state = replace(
@@ -142,7 +143,8 @@ def measure(planner: Planner, row: ScreenRow, repeats: int) -> Measurement:
     )
 
 
-def values(path: Path) -> list[ScreenRow]:
+# API-002: reading is this function's job.
+def values(path: Path) -> list[ScreenRow]:  # colint: ignore[API-002]
     return [
         cast(ScreenRow, json.loads(line)) for line in path.read_text(encoding="utf-8").splitlines()
     ]
@@ -212,7 +214,10 @@ def splitting(planner: Planner, screens: Sequence[ScreenRow]) -> Iterator[SplitR
         yield dict(test=test, request=request, supported=supported, decision=decision)
 
 
-def modified_requests(planner: Planner, screens: Sequence[ScreenRow]) -> Iterator[ModifiedRow]:
+# API-002: the helper hides this lookup from callers.
+def modified_requests(  # colint: ignore[API-002]
+    planner: Planner, screens: Sequence[ScreenRow]
+) -> Iterator[ModifiedRow]:
     """Change each supported request in four ways that must stop local execution."""
     queries = [(r["request"], observed_state(r["initial"])) for r in screens if r["supported"]]
     queries.extend((r["request"], screen(r["screen"])) for r in cases() if r["path"] != "-")

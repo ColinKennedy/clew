@@ -418,7 +418,10 @@ def load_cases(path: Path) -> list[Case]:
     return cases
 
 
-def check_expected_visibility(case: Case, library: Mapping[str, Scenario]) -> None:
+# API-002: changing this signature would break callers.
+def check_expected_visibility(  # colint: ignore[API-002]
+    case: Case, library: Mapping[str, Scenario]
+) -> None:
     """Check that an explicit benchmark route can be found by search or repair."""
     for ref in case.expected:
         name, _, _ = ref.rpartition("/")

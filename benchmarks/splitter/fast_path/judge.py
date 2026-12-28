@@ -52,7 +52,7 @@ async def main() -> None:
         signature(row, d) in votes
         for row in rows
         for d in row["decisions"].values()
-        if close_pair(d)
+        if close_pair(d["plans"])
     ):
         report(rows, votes)
 
@@ -67,7 +67,7 @@ async def main() -> None:
             for d in row["decisions"].values():
                 key = signature(row, d)
 
-                if not close_pair(d) or key in votes:
+                if not close_pair(d["plans"]) or key in votes:
                     continue
 
                 candidates = [[steps[n] for n in p[1]] for p in d["plans"]]

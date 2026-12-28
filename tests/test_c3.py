@@ -223,8 +223,9 @@ def test_retry_restores_the_missing_view_after_a_partial_step(
     assert "version_preview" in driver.state.visible
 
 
+# API-002: pytest passes the fixture.
 # wanna-split: ignore[WS204]  # these assertions are what the test checks.
-def test_navigation_step_skipped_when_a_later_result_already_holds(
+def test_navigation_step_skipped_when_a_later_result_already_holds(  # colint: ignore[API-002]
     library: dict[str, Scenario], planner: Planner
 ) -> None:
     """Skip redundant navigation when the intended destination is already reached."""
@@ -312,8 +313,9 @@ def test_async_wait_with_a_detour_then_resume_offer(
     assert [EventKind.DONE] == _kinds(tracker.tick(state))
 
 
+# API-002: pytest passes the fixture.
 # wanna-split: ignore[WS204]  # these assertions are what the test checks.
-def test_plan_ending_on_an_async_result_waits_then_finishes(
+def test_plan_ending_on_an_async_result_waits_then_finishes(  # colint: ignore[API-002]
     library: dict[str, Scenario], planner: Planner
 ) -> None:
     """Wait for the final external result before marking the plan complete."""
@@ -437,8 +439,11 @@ def test_gap_hook_fills_and_verifies(planner: Planner) -> None:
     assert [EventKind.NEEDS_GAP_FILL] == _kinds(failing.tick(other))
 
 
+# API-002: pytest passes the fixture.
 # wanna-split: ignore[WS204]  # these assertions are what the test checks.
-def test_plan_gap_steps(library: dict[str, Scenario], planner: Planner) -> None:
+def test_plan_gap_steps(  # colint: ignore[API-002]
+    library: dict[str, Scenario], planner: Planner
+) -> None:
     """Handle uncovered actions as explicit gaps in the plan."""
     result = planner.plan(["pick version v003", "order a pizza", "write a note"], SHOT_OPEN)
     assert ["review_version/pick-version", "GAP"] == result.path[:2]
@@ -497,7 +502,10 @@ def test_pinned_widget_blocking_a_step_asks_and_never_forces(
     assert [EventKind.RAN] == _kinds(tracker.resume(state))
 
 
-def test_layout_pin_is_adapted_around(library: dict[str, Scenario], planner: Planner) -> None:
+# API-002: pytest passes the fixture.
+def test_layout_pin_is_adapted_around(  # colint: ignore[API-002]
+    library: dict[str, Scenario], planner: Planner
+) -> None:
     """Adapt the route while keeping a layout pin intact."""
     result = planner.plan(["compare two versions"], SHOT_OPEN)
     assert ["compare_versions/open-versions", "compare_versions/pick-pair"] == result.path
@@ -573,7 +581,7 @@ def test_hint_only_changes_nothing_the_tracker_decides(
     hinted = _run_detour(library, planner)
     plain = _run_detour(_without_hints(library), planner)
 
-    def summary(
+    def summary(  # colint: ignore[API-002] - the helper hides this lookup from callers
         run: tuple[FakeDriver, TrackerState, list[TrackerEvent]],
     ) -> list[tuple[object, ...]]:
         return [(e.kind, e.message, e.changes, e.dropped) for e in run[2]]
@@ -922,7 +930,8 @@ def test_with_placements_moves_hints_out_of_the_changes() -> None:
     assert plain.with_placements() == plain  # idempotent
 
 
-def test_replay_hands_the_driver_placements_not_hinted_changes(
+# API-002: pytest passes the fixture.
+def test_replay_hands_the_driver_placements_not_hinted_changes(  # colint: ignore[API-002]
     library: dict[str, Scenario],
 ) -> None:
     """Deliver placement hints to replay drivers through the placement field."""

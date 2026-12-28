@@ -27,7 +27,8 @@ class FakePlayer:
     def state(self) -> dict[str, object]:
         return {"scenarios": ["a"], "index": self.index, "status": "idle"}
 
-    def command(self, cmd: dict[str, object]) -> dict[str, object]:
+    # API-002: the helper hides this lookup from callers.
+    def command(self, cmd: dict[str, object]) -> dict[str, object]:  # colint: ignore[API-002]
         if cmd["op"] == "boom":
             raise RuntimeError("bad")
 

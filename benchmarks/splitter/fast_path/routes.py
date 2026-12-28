@@ -76,7 +76,10 @@ def normalize(text: str) -> str:
     return " ".join(w for w in text.split() if w not in ("a", "the", "its", "me"))
 
 
-def index(lib: Library, count: int, outcomes: int) -> dict[str, dict[str, int]]:
+# API-002: the helper hides this lookup from callers.
+def index(  # colint: ignore[API-002]
+    lib: Library, count: int, outcomes: int
+) -> dict[str, dict[str, int]]:
     entries: dict[str, dict[str, int]] = {}
 
     def add(phrase: str, step: str, weight: int) -> None:

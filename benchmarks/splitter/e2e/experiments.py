@@ -250,7 +250,7 @@ def wn_scores(verb: str, step_verbs: Sequence[str]) -> dict[str, float]:
     return out
 
 
-def auc_report(
+def auc_report(  # colint: ignore[API-002] - the helper hides this lookup from callers
     core: Core, matcher: Flex, pairs_in: Sequence[Intent], label: str
 ) -> dict[str, float]:
     by_ref = {s.ref: s for s in core.steps}

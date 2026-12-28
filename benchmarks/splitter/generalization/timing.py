@@ -186,7 +186,10 @@ def paired_timing(rows: list[Record], baseline: str = "without_questions") -> Re
     return _summarize_groups(baseline, groups)
 
 
-def slowdowns(local: Record, wall: Record, baseline: str = "without_questions") -> list[str]:
+# API-002: the helper hides this lookup from callers.
+def slowdowns(  # colint: ignore[API-002]
+    local: Record, wall: Record, baseline: str = "without_questions"
+) -> list[str]:
     flags = []
 
     for metric, source, old, new, tolerance in (

@@ -412,7 +412,7 @@ def report(
                 if d["plans"]:
                     choice = 0
 
-                    if close_pair(d):
+                    if close_pair(d["plans"]):
                         counts["ties"] += 1
 
                         if judge is not None:  # colint: ignore[API-006] - empty is not None
@@ -444,13 +444,12 @@ def report(
             print(key, len(auto), dict(counts), times(all_ms), times(auto))
 
 
-def close_pair(d: StudyDecision) -> bool:
-    p = d["plans"]
-
-    return len(p) > 1 and p[0][0] - p[1][0] <= 0.1
+def close_pair(plans: list[RoutePlan]) -> bool:
+    return len(plans) > 1 and plans[0][0] - plans[1][0] <= 0.1
 
 
-def signature(row: StudyRow, d: StudyDecision) -> str:
+# API-002: the helper hides this lookup from callers.
+def signature(row: StudyRow, d: StudyDecision) -> str:  # colint: ignore[API-002]
     return json.dumps([row["request"], [p[1] for p in d["plans"]]])
 
 

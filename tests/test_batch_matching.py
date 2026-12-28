@@ -734,7 +734,10 @@ def test_local_backend_uses_one_call_and_preserves_repeated_indices(
     """Keep repeated positions distinct within a single local model request."""
     calls = []
 
-    def complete(system: str, user: str, schema: dict[str, object], max_tokens: int) -> str:
+    # API-002: the model backend sets this signature.
+    def complete(  # colint: ignore[API-002]
+        system: str, user: str, schema: dict[str, object], max_tokens: int
+    ) -> str:
         calls.append(json.loads(user.split("\n", 1)[1]))
         assert schema["minItems"] == schema["maxItems"] == 2
 

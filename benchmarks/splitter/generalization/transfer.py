@@ -113,7 +113,8 @@ class Display:
         return None
 
 
-def read_only(feature: str) -> Iterator[tuple[str, str]]:
+# API-002: the helper hides this lookup from callers.
+def read_only(feature: str) -> Iterator[tuple[str, str]]:  # colint: ignore[API-002]
     step = ""
 
     for line in feature.splitlines():

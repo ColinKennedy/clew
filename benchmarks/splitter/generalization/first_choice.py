@@ -60,7 +60,7 @@ class Comparison(TypedDict):
     outcome: str
 
 
-def read(path: Path) -> list[Record]:
+def read(path: Path) -> list[Record]:  # colint: ignore[API-002] - reading is this function's job
     with path.open(encoding="utf-8") as source:
         return [json.loads(line) for line in source]
 

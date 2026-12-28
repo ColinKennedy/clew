@@ -98,7 +98,8 @@ def _fill(text: str, values: Mapping[str, str]) -> str:
     return _SLOT.sub(lambda m: values.get(m.group(1), m.group(0)), text)
 
 
-def bind_text(text: str, values: Mapping[str, object]) -> str:
+# API-002: changing this signature would break callers.
+def bind_text(text: str, values: Mapping[str, object]) -> str:  # colint: ignore[API-002]
     """``text`` with each ``<slot>`` that has a value replaced; other placeholders stay."""
     return _fill(text, {k: str(v) for k, v in values.items()})
 

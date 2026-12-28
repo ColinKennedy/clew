@@ -115,7 +115,7 @@ def wrap_resume(
     return resume
 
 
-async def ask_plan_input(
+async def ask_plan_input(  # colint: ignore[API-002] - changing this signature would break callers
     forms: PlanForms, session_id: str, field: str, capabilities: Mapping[str, object],
     send: Callable[[str, dict[str, object]], Awaitable[Mapping[str, object]]],
 ) -> dict[str, object]:

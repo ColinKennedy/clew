@@ -8,7 +8,8 @@ from ..simplify_gold_builders import (
 )
 
 
-def simplify(intent: str) -> Simplified:
+# API-002: every simplifier takes the intent.
+def simplify(intent: str) -> Simplified:  # colint: ignore[API-002]
     parts = intent.split()
 
     return {

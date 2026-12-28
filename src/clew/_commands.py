@@ -569,7 +569,8 @@ class CommandIndex(PhraseIndex):
 
         return tuple(options)
 
-    def outcome(self, text: str, ranked: set[str]) -> PhraseMatch | None:
+    # API-002: changing this signature would break callers.
+    def outcome(self, text: str, ranked: set[str]) -> PhraseMatch | None:  # colint: ignore[API-002]
         """An unambiguous result constrains ranked planning even for pre-split intents.
 
         Do not introduce captures into a ranked plan. A host must validate

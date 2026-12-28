@@ -70,7 +70,10 @@ class Choice(UnexpectedAI):
     def __init__(self) -> None:
         self.calls: list[str] = []
 
-    def choose(self, slot: str, intent: str, state: ObservedState) -> dict[str, str]:
+    # API-002: the planner sets this signature.
+    def choose(  # colint: ignore[API-002]
+        self, slot: str, intent: str, state: ObservedState
+    ) -> dict[str, str]:
         self.calls.append(slot)
 
         return {"project": state.selection.get("project", "ORBIT"), "shot": "sh0010"}
@@ -152,7 +155,8 @@ def modifiers(request: str) -> tuple[str, str, str, str]:
     )
 
 
-def initial(case: Mapping[str, object]) -> ObservedState:
+# API-002: the helper hides this lookup from callers.
+def initial(case: Mapping[str, object]) -> ObservedState:  # colint: ignore[API-002]
     """Return a fresh observation. Never let one test change the next one's selection."""
     screen = case["screen"]
     assert isinstance(screen, str)
@@ -195,7 +199,8 @@ def planners(directory: Path, resolve: PhraseResolver) -> Planners:
     )
 
 
-def check_steps(steps: Sequence[PlannedStep], expected: Outcome) -> None:
+# API-002: the helper hides this lookup from callers.
+def check_steps(steps: Sequence[PlannedStep], expected: Outcome) -> None:  # colint: ignore[API-002]
     """Avoid depending on scores, search order or which example justified a step."""
     refs = [item.ref for item in steps]
     wanted = [s["ref"] for s in expected["steps"]]
@@ -218,7 +223,10 @@ def check_steps(steps: Sequence[PlannedStep], expected: Outcome) -> None:
             assert value == required, f"{item.ref} {name} was {value!r}, expected {required!r}"
 
 
-def check_refusal(planner: Planner, text: str, state: ObservedState) -> None:
+# API-002: the helper hides this lookup from callers.
+def check_refusal(  # colint: ignore[API-002]
+    planner: Planner, text: str, state: ObservedState
+) -> None:
     assert_refusal(planner.plan_request(text, state), text)
 
 

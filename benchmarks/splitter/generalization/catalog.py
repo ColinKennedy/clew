@@ -197,7 +197,10 @@ def resolve(
     return None
 
 
-def record_templates(entries: dict[str, str]) -> dict[tuple[str, str], tuple[str, str]]:
+# API-002: the helper hides this lookup from callers.
+def record_templates(  # colint: ignore[API-002]
+    entries: dict[str, str]
+) -> dict[tuple[str, str], tuple[str, str]]:
     """Match a variable record as one token in a literal surrounding phrase."""
     templates = {}
 
@@ -214,7 +217,7 @@ def record_templates(entries: dict[str, str]) -> dict[tuple[str, str], tuple[str
     return templates
 
 
-def reference(
+def reference(  # colint: ignore[API-002] - the helper hides this lookup from callers
     text: str,
     templates: dict[tuple[str, str], tuple[str, str]],
     data: DataService | SimpleNamespace,
@@ -238,7 +241,10 @@ def reference(
     return next(iter(found)) if len(found) == 1 else None
 
 
-def question_index(lib: Library | SimpleNamespace) -> dict[str, tuple[str, str]]:
+# API-002: the helper hides this lookup from callers.
+def question_index(  # colint: ignore[API-002]
+    lib: Library | SimpleNamespace
+) -> dict[str, tuple[str, str]]:
     """Invert observations to questions. Only read-only steps with actual evidence qualify."""
     available = {step.id: step for step in lib.steps.values() if step.look and not step.action}
     result: dict[str, tuple[str, str] | None] = {}

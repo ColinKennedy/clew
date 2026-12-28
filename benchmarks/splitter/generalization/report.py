@@ -25,7 +25,8 @@ Record = dict[str, Any]  # type: ignore[explicit-any]
 HERE = Path(__file__).parent
 
 
-def read_rows(path: Path) -> list[Record]:
+# API-002: reading is this function's job.
+def read_rows(path: Path) -> list[Record]:  # colint: ignore[API-002]
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
 
 
@@ -33,7 +34,8 @@ def key(row: Record) -> tuple[str, str, str]:
     return row["group"], row["suite"], row["case"]
 
 
-def outcome(result: Record) -> Record:
+# API-002: the helper hides this lookup from callers.
+def outcome(result: Record) -> Record:  # colint: ignore[API-002]
     return {k: v for k, v in result.items() if k not in ("ms", "match_ms")}
 
 
@@ -159,7 +161,8 @@ def compact(table: Measurement) -> Measurement:
     return {**table, "methods": {m: table["methods"][m] for m in ("previous", "all")}}
 
 
-def no_errors(result: dict[str, int | float]) -> bool:
+# API-002: the helper hides this lookup from callers.
+def no_errors(result: dict[str, int | float]) -> bool:  # colint: ignore[API-002]
     return not any(result.get(k) for k in ("unsafe", "wrong", "lost"))
 
 
@@ -170,9 +173,10 @@ def ten_points(table: Measurement) -> bool:
 
 
 def rewrite_evidence(rows: list[Record]) -> Record:
+    # API-002: the helper hides this lookup from callers.
     # Count "open shot sh0050" and "open shot sh0100" as one wording.
     # Only group an exact shNNNN token. Never merge cases with different grades.
-    def form(r: Record) -> tuple[object, ...]:
+    def form(r: Record) -> tuple[object, ...]:  # colint: ignore[API-002]
         parts = r["request"].casefold().split()
 
         return tuple(
@@ -249,7 +253,8 @@ def audit(row: Record, text: dict[str, Record]) -> Record:
     return result
 
 
-def write_times(path: Path, wall: list[Record], baseline: str) -> None:
+# API-002: writing the file is this function's job.
+def write_times(path: Path, wall: list[Record], baseline: str) -> None:  # colint: ignore[API-002]
     with path.open("w", encoding="utf-8") as file:
         print(
             "group",

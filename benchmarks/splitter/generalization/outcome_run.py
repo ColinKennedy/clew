@@ -156,7 +156,10 @@ def compare_runs(before: Path, after: Path, output: Path) -> None:
         _print_totals(pairs)
 
 
-def save_trials(output: Path, sets: dict[str, list[Fixture]], trial: Trial) -> None:
+# API-002: writing the file is this function's job.
+def save_trials(  # colint: ignore[API-002]
+    output: Path, sets: dict[str, list[Fixture]], trial: Trial
+) -> None:
     with (
         span("clew.bench.outcomes", clew_path=str(output)),
         output.open("x", encoding="utf-8") as stream,

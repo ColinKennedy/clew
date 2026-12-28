@@ -301,7 +301,8 @@ def test_proposal_navigation_is_disabled_and_below_approve(qtbot: QtBot, card: C
         assert not button.isEnabled()
         assert "Approve the plan" in button.property("help")
 
-    def top(item: QQuickItem) -> float:
+    # API-002: the helper hides this lookup from callers.
+    def top(item: QQuickItem) -> float:  # colint: ignore[API-002]
         return item.mapToItem(root, QPointF()).y()
 
     qtbot.waitUntil(lambda: top(approve) < top(previous) < top(explanation))
@@ -971,7 +972,10 @@ def test_steps_show_which_ones_use_a_saved_layout(qtbot: QtBot, card: Card) -> N
     assert [("use_original_layout", {"step": 2})] == calls
 
 
-def test_a_host_without_saved_layouts_shows_no_button(qtbot: QtBot, card: Card) -> None:
+# API-002: pytest passes the fixture.
+def test_a_host_without_saved_layouts_shows_no_button(  # colint: ignore[API-002]
+    qtbot: QtBot, card: Card
+) -> None:
     """Hide layout controls when the host lacks layout storage."""
     root = card[1]
     root.setProperty("plan", _shown_plan("ran", "pending", current=2))

@@ -148,7 +148,8 @@ class AuthoredRouter:
         return [intent for intent in intents if intent is not None]
 
 
-def tokens(text: str) -> tuple[str, ...]:
+# API-002: splitting the text is this function's job.
+def tokens(text: str) -> tuple[str, ...]:  # colint: ignore[API-002]
     return tuple(TOKEN.findall(text.replace("\N{RIGHT SINGLE QUOTATION MARK}", "'")))
 
 

@@ -375,7 +375,7 @@ class Matcher:
         raise NotImplementedError
 
 
-def stem(word: str) -> str:
+def stem(word: str) -> str:  # colint: ignore[API-002] - stemming rules stay in one place
     return _snowball.stem_words([word.lower()])[0]
 
 

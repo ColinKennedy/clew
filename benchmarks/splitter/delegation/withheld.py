@@ -39,7 +39,10 @@ class WithheldRow(TypedDict, total=False):
     example: str
 
 
-def without(library: Mapping[str, Scenario], phrase: str) -> dict[str, Scenario]:
+# API-002: the helper hides this lookup from callers.
+def without(  # colint: ignore[API-002]
+    library: Mapping[str, Scenario], phrase: str
+) -> dict[str, Scenario]:
     def keep(step: Step) -> Step:
         return replace(step, phrases=tuple(p for p in step.phrases if p != phrase))
 

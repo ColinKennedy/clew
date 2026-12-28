@@ -1157,7 +1157,10 @@ def test_two_mcp_clients_reconnect_in_reverse_order(tmp_path: Path, mode: str) -
 
         return endpoint
 
-    async def call(client: Client, name: str, **arguments: object) -> dict[str, object]:
+    # API-002: the helper hides this lookup from callers.
+    async def call(  # colint: ignore[API-002]
+        client: Client, name: str, **arguments: object
+    ) -> dict[str, object]:
         result = await client.call_tool(name, arguments)
         assert not result.is_error, result.content
 

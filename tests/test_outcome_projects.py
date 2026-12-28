@@ -65,7 +65,10 @@ class Project:
             resolve_phrase=self.resolve,
         )
 
-    def resolve(self, match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:
+    # API-002: the planner sets this signature.
+    def resolve(  # colint: ignore[API-002]
+        self, match: PhraseMatch, state: ObservedState
+    ) -> PhraseResolution | None:
         selected = state.selection.get(self.kind)
         record = match.values.get(self.kind, selected)
 

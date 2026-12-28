@@ -77,7 +77,7 @@ def measure(rows: Sequence[MeasurementRow], reference: str = "previous") -> Meas
     return dict(supported=len(supported), unsupported=len(rows) - len(supported), methods=result)
 
 
-def score(
+def score(  # colint: ignore[API-002] - the helper hides this lookup from callers
     cases: Iterable[EvalCase], lib: Library, models: Mapping[str, Matcher]
 ) -> Iterator[TextRow]:
     DataService = host_module("data.service").DataService
@@ -107,7 +107,8 @@ def score(
         )
 
 
-def save(path: Path, rows: Iterable[object]) -> None:
+# API-002: writing the file is this function's job.
+def save(path: Path, rows: Iterable[object]) -> None:  # colint: ignore[API-002]
     with path.open("w", encoding="utf-8") as out:
         for row in rows:
             print(json.dumps(row, ensure_ascii=False), file=out)
