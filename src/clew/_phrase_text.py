@@ -201,7 +201,7 @@ def tokens(text: str) -> list[str]:
     return tokens
 
 
-# API-002: changing this signature would break callers.
+# API-002: callers pass the raw message.
 def withdrawn(request: str) -> bool:  # colint: ignore[API-002]
     """A standalone stop or a final retraction, outside quoted data.
 

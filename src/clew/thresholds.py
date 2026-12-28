@@ -488,7 +488,7 @@ def _count(results: Iterable[ThresholdCase]) -> ThresholdCounts:
 
 
 def _grade(planner: Planner, case: Case, matching: Matching) -> ThresholdCase:
-    # API-002: changing this signature would break callers.
+    # API-002: splitting the ref in one place.
     def template(ref: str) -> tuple[Step, ...]:  # colint: ignore[API-002]
         scenario, _, step_id = ref.rpartition("/")
 

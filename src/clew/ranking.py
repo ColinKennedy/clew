@@ -285,7 +285,7 @@ def screen_changes(
     return tuple(changes)
 
 
-def pin_violations(  # colint: ignore[API-002] - changing this signature would break callers
+def pin_violations(  # colint: ignore[API-002] - each fact looks up its own widgets
     step: Step,
     changes: Sequence[WidgetChange],
     pins: Iterable[Pin],

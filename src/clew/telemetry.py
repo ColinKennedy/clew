@@ -69,7 +69,7 @@ def _clean(value: object) -> _Attribute:
     return text if len(text) <= _MAX_TEXT else text[: _MAX_TEXT - 1] + "…"
 
 
-# API-002: changing this signature would break callers.
+# API-002: it reads every attribute.
 def set_attributes(  # colint: ignore[API-002]
     target: Span, attributes: Mapping[str, object]
 ) -> None:

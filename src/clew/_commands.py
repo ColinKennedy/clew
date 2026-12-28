@@ -569,7 +569,7 @@ class CommandIndex(PhraseIndex):
 
         return tuple(options)
 
-    # API-002: changing this signature would break callers.
+    # API-002: cleaning the raw request is this method's job.
     def outcome(self, text: str, ranked: set[str]) -> PhraseMatch | None:  # colint: ignore[API-002]
         """An unambiguous result constrains ranked planning even for pre-split intents.
 

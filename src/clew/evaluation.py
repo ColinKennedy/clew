@@ -418,7 +418,7 @@ def load_cases(path: Path) -> list[Case]:
     return cases
 
 
-# API-002: changing this signature would break callers.
+# API-002: each step looks up its own scenario.
 def check_expected_visibility(  # colint: ignore[API-002]
     case: Case, library: Mapping[str, Scenario]
 ) -> None:
