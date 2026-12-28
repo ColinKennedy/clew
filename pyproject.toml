@@ -79,7 +79,7 @@ external = ["DC"]
 warnings-as-errors = true
 
 [tool.colint.lint]
-select = ["DOC-001", "DOC-002", "GUI-002", "STY-003", "GUI-001", "STY-002", "API-003", "API-007", "API-009", "API-008", "API-006", "API-005", "API-004", "API-002", "API-002", "API-002"]
+select = ["DOC-001", "DOC-002", "GUI-002", "STY-003", "GUI-001", "STY-002", "API-003", "API-007", "API-009", "API-008", "API-006", "API-005", "API-004", "API-002"]
 
 [tool.mypy]
 files = ["."]
