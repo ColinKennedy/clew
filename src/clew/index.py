@@ -426,7 +426,7 @@ class ExampleVectors:
 
     def lines(self, texts: Sequence[str]) -> NDArray[np.float32] | None:
         """One row per text, or None if the model is unavailable."""
-        if not self._add(texts, self.saved):  # colint: ignore[API-001]  # noqa: E501 - None means there is no result
+        if not self._add(texts, self.saved):  # colint: ignore[API-001]
             return None
         rows = [self.saved[text] for text in texts]
         return np.stack(rows) if rows else np.zeros((0, 0), dtype=np.float32)
@@ -698,7 +698,7 @@ class SearchIndex:
 
     def embed_queries(self, queries: Sequence[str]) -> NDArray[np.float32] | None:
         """Query unit vectors, or None when the meaning factor is unavailable."""
-        if self.embeddings is None or self.embedder is None:  # colint: ignore[API-001]  # noqa: E501 - None means the meaning factor is unavailable
+        if self.embeddings is None or self.embedder is None:  # colint: ignore[API-001]
             return None
         return self.embedder.embed_queries(queries)
 

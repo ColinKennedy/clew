@@ -54,13 +54,13 @@ class SessionLayouts:
     @property
     def review(self) -> LayoutReview | None:
         """The open review. It closes when the plan moves on."""
-        if self._review is None or self._review[0] != self._moment():  # colint: ignore[API-001]  # noqa: E501 - None means there is no open review
+        if self._review is None or self._review[0] != self._moment():  # colint: ignore[API-001]
             return None
         return self._review[1]
 
     def refresh(self) -> None:
         """Read the saved layouts again. A damaged file never stops the plan."""
-        if self._store is None:  # colint: ignore[API-001]  # noqa: E501 - the layout store is optional and private to this class
+        if self._store is None:  # colint: ignore[API-001]
             return
         try:
             layouts = self._store.load()

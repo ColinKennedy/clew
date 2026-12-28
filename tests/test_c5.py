@@ -335,7 +335,7 @@ def test_external_save_refresh_and_continuation(refresh_source: str, auto_contin
     session = Session(unused_planner(), PlanTracker(driver), SimpleNamespace(fill=fill))
 
     def refresh(changed_asset: str | None) -> None:
-        if refresh_source == "sse" and changed_asset != asset:  # colint: ignore[API-001]  # noqa: E501 - fake host event handler filters its own events
+        if refresh_source == "sse" and changed_asset != asset:  # colint: ignore[API-001]
             return
         facts.update(Fact.of("exists", ref=version) for version in versions[asset])
         if auto_continue and ready in facts:

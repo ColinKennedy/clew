@@ -114,7 +114,7 @@ class Workflow:
         )
 
     def refresh(self, auto: bool = False, peers: tuple[Workflow, ...] = ()) -> None:
-        if not self.edit:  # colint: ignore[API-001]  # noqa: E501 - several request routes call this before a workflow starts
+        if not self.edit:  # colint: ignore[API-001]
             return
         self.waits.set_auto_continue(self.asset, auto)
         ticket = self.waits.refresh_ticket()
@@ -138,7 +138,7 @@ class Workflow:
         )
 
     def continue_plan(self) -> None:
-        if self.readiness is not None:  # colint: ignore[API-001]  # noqa: E501 - a continue request may arrive when nothing is ready
+        if self.readiness is not None:  # colint: ignore[API-001]
             self.waits.continue_plan(self.readiness)
             self.readiness = None
 

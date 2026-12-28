@@ -162,7 +162,7 @@ class AuthoredRouter:
         return next(iter(matched.values())) if len(matched) == 1 else None
 
     def route(self, request: str, spans: Sequence[str]) -> list[str] | None:
-        if not spans or not covers_request(request, spans):  # colint: ignore[API-001]  # noqa: E501 - None means there is no result
+        if not spans or not covers_request(request, spans):  # colint: ignore[API-001]
             return None
         intents = [self.intent(span) for span in spans]
         if any(intent is None for intent in intents):

@@ -503,7 +503,7 @@ def _ask(
         )
 
     def session(batch: list[_Question]) -> None:
-        if stop.is_set():  # colint: ignore[API-001]  # noqa: E501 - the worker must check for a stop when it starts, not when submitted
+        if stop.is_set():  # colint: ignore[API-001]
             return
         try:
             with (

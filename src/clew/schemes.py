@@ -116,7 +116,7 @@ def parse_reference(text: str) -> Reference:
 
 def element_name(element: str | None) -> str | None:
     """The first element segment, keys removed: ``row[<shot>]/x`` is ``row``."""
-    if not element:  # colint: ignore[API-001]  # noqa: E501 - public helper that accepts a reference with no element
+    if not element:  # colint: ignore[API-001]
         return None
     return _KEY.sub("", element).split("/", 1)[0] or None
 

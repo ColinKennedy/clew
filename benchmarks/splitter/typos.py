@@ -218,7 +218,7 @@ def _match_case(src: str, new: str) -> str:
 
 
 def d_neighbor(word: str, rng: random.Random) -> str | None:
-    if len(word) < 3 or not _plain(word):  # colint: ignore[API-001]  # noqa: E501 - typo operator: None means this word cannot take this typo
+    if len(word) < 3 or not _plain(word):  # colint: ignore[API-001]
         return None
     i = rng.randrange(len(word))
     ch = word[i]
@@ -227,7 +227,7 @@ def d_neighbor(word: str, rng: random.Random) -> str | None:
 
 
 def d_swap(word: str, rng: random.Random) -> str | None:
-    if len(word) < 3 or not _plain(word):  # colint: ignore[API-001]  # noqa: E501 - typo operator: None means this word cannot take this typo
+    if len(word) < 3 or not _plain(word):  # colint: ignore[API-001]
         return None
     spots = [i for i in range(1, len(word) - 1) if word[i].lower() != word[i + 1].lower()]
     if not spots:
@@ -237,14 +237,14 @@ def d_swap(word: str, rng: random.Random) -> str | None:
 
 
 def d_drop(word: str, rng: random.Random) -> str | None:
-    if len(word) < 4 or not _plain(word):  # colint: ignore[API-001]  # noqa: E501 - typo operator: None means this word cannot take this typo
+    if len(word) < 4 or not _plain(word):  # colint: ignore[API-001]
         return None
     i = rng.randrange(1, len(word))
     return word[:i] + word[i + 1 :]
 
 
 def d_double(word: str, rng: random.Random) -> str | None:
-    if len(word) < 3 or not _plain(word):  # colint: ignore[API-001]  # noqa: E501 - typo operator: None means this word cannot take this typo
+    if len(word) < 3 or not _plain(word):  # colint: ignore[API-001]
         return None
     spots = [
         i
@@ -259,7 +259,7 @@ def d_double(word: str, rng: random.Random) -> str | None:
 
 
 def d_extra_key(word: str, rng: random.Random) -> str | None:
-    if len(word) < 3 or not _plain(word):  # colint: ignore[API-001]  # noqa: E501 - typo operator: None means this word cannot take this typo
+    if len(word) < 3 or not _plain(word):  # colint: ignore[API-001]
         return None
     i = rng.randrange(len(word))
     ch = word[i]
@@ -268,7 +268,7 @@ def d_extra_key(word: str, rng: random.Random) -> str | None:
 
 
 def d_case(word: str, rng: random.Random) -> str | None:
-    if len(word) < 2 or not _plain(word):  # colint: ignore[API-001]  # noqa: E501 - typo operator: None means this word cannot take this typo
+    if len(word) < 2 or not _plain(word):  # colint: ignore[API-001]
         return None
     options = []
     if not word.isupper():
@@ -294,7 +294,7 @@ def d_misspell(word: str, rng: random.Random) -> str | None:
 
 
 def d_extra_space(word: str, rng: random.Random) -> str | None:
-    if len(word) < 5 or not _plain(word):  # colint: ignore[API-001]  # noqa: E501 - typo operator: None means this word cannot take this typo
+    if len(word) < 5 or not _plain(word):  # colint: ignore[API-001]
         return None
     i = rng.randrange(2, len(word) - 1)
     return word[:i] + " " + word[i:]
