@@ -142,7 +142,7 @@ QUOTES = {'"': '"', "'": "'", "“": "”", "\u2018": "\u2019", "`": "`"}
 RankSteps = Callable[[str], Collection[str]]
 
 
-def normal(text: str) -> str:  # colint: ignore[API-002] - normalizing is this function's job
+def normal(text: str) -> str:
     words = text.strip().rstrip(".?!").split()
 
     return " ".join(word if slot(word) else word.casefold() for word in words)
@@ -201,18 +201,13 @@ def tokens(text: str) -> list[str]:
     return tokens
 
 
-def _lowercase_without_end_punctuation(request: str) -> str:
-    """So that " Never mind! " and "never mind" read the same."""
-    return request.strip().rstrip(".!").casefold()
-
-
 def withdrawn(request: str) -> bool:
     """A standalone stop or a final retraction, outside quoted data.
 
     A verb with an object can be an app command. An earlier retraction
     followed by new words may be a correction. Leave both for matching.
     """
-    text = _lowercase_without_end_punctuation(request)
+    text = request.strip().rstrip(".!").casefold()
 
     if text in {"cancel", "stop"}:
         return True

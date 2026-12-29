@@ -35,7 +35,7 @@ def source() -> list[tuple[str, str]]:
         dict.fromkeys(
             entry
             for file in (OLD / "wording.feature", DIR / "examples.feature")
-            for entry in examples(file.read_text(encoding="utf-8").splitlines())
+            for entry in examples(file.read_text(encoding="utf-8"))
         )
     )
 
@@ -71,7 +71,7 @@ def suggestions(authored: list[tuple[str, str]]) -> list[tuple[str, str]]:
 
 
 def approved(authored: list[tuple[str, str]]) -> list[tuple[str, str]]:
-    pairs = list(examples((DIR / "reviewed.feature").read_text(encoding="utf-8").splitlines()))
+    pairs = list(examples((DIR / "reviewed.feature").read_text(encoding="utf-8")))
 
     if not set(pairs).issubset(suggestions(authored)):
         raise ValueError("An accepted phrase needs a matching source suggestion")

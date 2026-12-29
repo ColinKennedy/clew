@@ -5,13 +5,12 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Never, TypedDict, cast
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator, Mapping, Sequence
+    from collections.abc import Iterator, Mapping, Sequence
 
     from latency import DataService as HostDataService
 
     from clew.model import ObservedState, Scenario
     from clew.phrases import PhraseMatch, PhraseResolution
-    from clew.planning import Plan
     from clew.run_scoring import RunState
 
 
@@ -93,7 +92,7 @@ class SplitProbe:
         raise SplitRequested(request)
 
 
-def grade_rewrites(plan_request: Callable[[str, ObservedState], Plan]) -> Iterator[RewriteRow]:
+def grade_rewrites(planner: Planner) -> Iterator[RewriteRow]:
     """Count final requested steps on one fixed screen, ignoring prerequisites."""
     base = screen("version")
     state = replace(
@@ -103,7 +102,7 @@ def grade_rewrites(plan_request: Callable[[str, ObservedState], Plan]) -> Iterat
     )
 
     for case in reserved.cases():
-        plan = plan_request(case.text, state)
+        plan = planner.plan_request(case.text, state)
         proposed = [s.ref for s in plan.steps if s.role.value == "match" and s.step]
 
         yield dict(
@@ -143,8 +142,7 @@ def measure(planner: Planner, row: ScreenRow, repeats: int) -> Measurement:
     )
 
 
-# API-002: reading is this function's job.
-def values(path: Path) -> list[ScreenRow]:  # colint: ignore[API-002]
+def _values(path: Path) -> list[ScreenRow]:
     return [
         cast(ScreenRow, json.loads(line)) for line in path.read_text(encoding="utf-8").splitlines()
     ]
@@ -214,9 +212,7 @@ def splitting(planner: Planner, screens: Sequence[ScreenRow]) -> Iterator[SplitR
         yield dict(test=test, request=request, supported=supported, decision=decision)
 
 
-def modified_requests(
-    plan_request: Callable[[str, ObservedState], Plan], screens: Sequence[ScreenRow]
-) -> Iterator[ModifiedRow]:
+def modified_requests(planner: Planner, screens: Sequence[ScreenRow]) -> Iterator[ModifiedRow]:
     """Change each supported request in four ways that must stop local execution."""
     queries = [(r["request"], observed_state(r["initial"])) for r in screens if r["supported"]]
     queries.extend((r["request"], screen(r["screen"])) for r in cases() if r["path"] != "-")
@@ -230,7 +226,7 @@ def modified_requests(
             ("condition", word + " unless I approve"),
             ("delay", word + " tomorrow"),
         ):
-            plan = plan_request(change, state)
+            plan = planner.plan_request(change, state)
 
             yield dict(
                 case=i,
@@ -274,21 +270,21 @@ def _measure_rows(args: argparse.Namespace) -> list[Mapping[str, object]]:
     output_rows: list[Mapping[str, object]]
 
     if args.splitting:
-        split_rows = list(splitting(planner, values(args.screens)))
+        split_rows = list(splitting(planner, _values(args.screens)))
         print(Counter((r["test"], r["supported"], r["decision"]) for r in split_rows))
         output_rows = list(split_rows)
     elif args.modified:
-        modified_rows = list(modified_requests(planner.plan_request, values(args.screens)))
+        modified_rows = list(modified_requests(planner, _values(args.screens)))
         print(Counter((r["group"], r["grade"]) for r in modified_rows))
         output_rows = list(modified_rows)
     elif args.screens:
-        screens = values(args.screens)
+        screens = _values(args.screens)
         measured_rows = [measure(planner, row, args.repeats) for row in screens]
         explain_misses(library, index, data, screens, measured_rows)
         summary(measured_rows)
         output_rows = list(measured_rows)
     else:
-        rewrite_rows = list(grade_rewrites(planner.plan_request))
+        rewrite_rows = list(grade_rewrites(planner))
         print(Counter(r["grade"] for r in rewrite_rows))
         output_rows = list(rewrite_rows)
 

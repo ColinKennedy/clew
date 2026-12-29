@@ -343,7 +343,7 @@ def _podcast(phrase: str, *others: Step) -> Planner:
     )
     episodes = {"POD11": "eu-657", "POD13": "uk-793", "POD15": "ca-165", "POD18": "us-215"}
 
-    def verify_audio(  # colint: ignore[API-002] - the helper hides this lookup from callers
+    def _verify_audio(
         match: PhraseMatch | Inspection | ShortSelection, state: ObservedState
     ) -> PhraseResolution | None:
         if match.ref == "app/station":
@@ -357,7 +357,7 @@ def _podcast(phrase: str, *others: Step) -> Planner:
 
         return PhraseResolution()
 
-    return _make_planner(station, episode, view, *others, resolve=verify_audio)
+    return _make_planner(station, episode, view, *others, resolve=_verify_audio)
 
 
 @pytest.mark.parametrize(

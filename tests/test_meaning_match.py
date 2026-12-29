@@ -226,10 +226,7 @@ def test_structural_rules_on_an_unrelated_library(matching: MeaningMatcher) -> N
     assert ["GAP"] == _proposal(match, planner, ObservedState(), "set temporarily frozen").path
 
 
-# API-002: pytest passes the fixture.
-def test_conflicting_owners_cannot_be_resolved_by_iteration_order(  # colint: ignore[API-002]
-    matching: MeaningMatcher
-) -> None:
+def test_conflicting_owners_cannot_be_resolved_by_iteration_order(matching: MeaningMatcher) -> None:
     """Reject conflicting owners regardless of candidate order."""
     planner, state = _card_library(duplicate=True)
 

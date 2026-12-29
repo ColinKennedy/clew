@@ -298,8 +298,7 @@ def d_neighbor(word: str, rng: random.Random) -> str | None:
     return word[:i] + (nb.upper() if ch.isupper() else nb) + word[i + 1 :]
 
 
-# API-002: every damage takes the same arguments.
-def d_swap(word: str, rng: random.Random) -> str | None:  # colint: ignore[API-002]
+def d_swap(word: str, rng: random.Random) -> str | None:
     if len(word) < 3 or not _plain(word):
         return None
 
@@ -313,8 +312,7 @@ def d_swap(word: str, rng: random.Random) -> str | None:  # colint: ignore[API-0
     return word[:i] + word[i + 1] + word[i] + word[i + 2 :]
 
 
-# API-002: every damage takes the same arguments.
-def d_drop(word: str, rng: random.Random) -> str | None:  # colint: ignore[API-002]
+def _d_drop(word: str, rng: random.Random) -> str | None:
     if len(word) < 4 or not _plain(word):
         return None
 
@@ -323,8 +321,7 @@ def d_drop(word: str, rng: random.Random) -> str | None:  # colint: ignore[API-0
     return word[:i] + word[i + 1 :]
 
 
-# API-002: every damage takes the same arguments.
-def d_double(word: str, rng: random.Random) -> str | None:  # colint: ignore[API-002]
+def d_double(word: str, rng: random.Random) -> str | None:
     if len(word) < 3 or not _plain(word):
         return None
 
@@ -385,8 +382,7 @@ def d_apostrophe(word: str, rng: random.Random) -> str | None:
     return word.replace("'", "", 1) if "'" in word else None
 
 
-# API-002: every damage takes the same arguments.
-def d_misspell(word: str, rng: random.Random) -> str | None:  # colint: ignore[API-002]
+def d_misspell(word: str, rng: random.Random) -> str | None:
     table = MISSPELLINGS.get(word.lower())
 
     if not table:
@@ -395,8 +391,7 @@ def d_misspell(word: str, rng: random.Random) -> str | None:  # colint: ignore[A
     return _match_case(word, rng.choice(table))
 
 
-# API-002: every damage takes the same arguments.
-def d_extra_space(word: str, rng: random.Random) -> str | None:  # colint: ignore[API-002]
+def _d_extra_space(word: str, rng: random.Random) -> str | None:
     if len(word) < 5 or not _plain(word):
         return None
 
@@ -410,13 +405,13 @@ def d_extra_space(word: str, rng: random.Random) -> str | None:  # colint: ignor
 WORD_DAMAGES = {  # colint: ignore[STY-004]
     "neighbor": (d_neighbor, 3.0),
     "swap": (d_swap, 3.0),
-    "drop": (d_drop, 2.0),
+    "drop": (_d_drop, 2.0),
     "double": (d_double, 2.0),
     "extra_key": (d_extra_key, 1.5),
     "case": (d_case, 2.0),
     "apostrophe": (d_apostrophe, 4.0),
     "misspell": (d_misspell, 5.0),
-    "extra_space": (d_extra_space, 0.3),  # low rate on purpose
+    "extra_space": (_d_extra_space, 0.3),  # low rate on purpose
 }
 
 
@@ -432,8 +427,7 @@ def p_repeat(gap: str, rng: random.Random) -> str | None:
     return gap[:i] + rng.choice(rep) + gap[i + 1 :]
 
 
-# API-002: every damage takes the same arguments.
-def p_no_space(gap: str, rng: random.Random) -> str | None:  # colint: ignore[API-002]
+def p_no_space(gap: str, rng: random.Random) -> str | None:
     spots = [m for m in re.finditer(r"([,;.!?])[ \t]+", gap)]
 
     if not spots:
@@ -444,8 +438,7 @@ def p_no_space(gap: str, rng: random.Random) -> str | None:  # colint: ignore[AP
     return gap[: m.start()] + m.group(1) + gap[m.end() :]
 
 
-# API-002: every damage takes the same arguments.
-def p_space_before(gap: str, rng: random.Random) -> str | None:  # colint: ignore[API-002]
+def p_space_before(gap: str, rng: random.Random) -> str | None:
     spots = [i for i, c in enumerate(gap) if c in PUNCT and (i == 0 or gap[i - 1] != " ")]
 
     if not spots:
@@ -477,20 +470,18 @@ PUNCT_DAMAGES = {  # colint: ignore[STY-004]
 }
 
 
-# API-002: every damage takes the same arguments.
-def p_stray_lead(gap: str, rng: random.Random) -> str | None:  # colint: ignore[API-002]
+def _p_stray_lead(gap: str, rng: random.Random) -> str | None:
     return rng.choice([",", ";", ".", ".."]) + gap
 
 
-# API-002: every damage takes the same arguments.
-def p_stray_trail(gap: str, rng: random.Random) -> str | None:  # colint: ignore[API-002]
+def _p_stray_trail(gap: str, rng: random.Random) -> str | None:
     return gap + rng.choice(["..", "...", "!!", "?!", ",", ";", "!"])
 
 
-# Stays here because it needs p_stray_lead and p_stray_trail at import.
+# Stays here because it needs _p_stray_lead and _p_stray_trail at import.
 STRAY_DAMAGES = {  # colint: ignore[STY-004]
-    "stray_lead": p_stray_lead,
-    "stray_trail": p_stray_trail,
+    "stray_lead": _p_stray_lead,
+    "stray_trail": _p_stray_trail,
 }
 
 
@@ -513,8 +504,7 @@ def i_digit_drop(word: str, rng: random.Random) -> str | None:
     return word[:i] + word[i + 1 :]
 
 
-# API-002: every damage takes the same arguments.
-def i_digit_swap(word: str, rng: random.Random) -> str | None:  # colint: ignore[API-002]
+def i_digit_swap(word: str, rng: random.Random) -> str | None:
     spots = [i for a, b in _digit_runs(word) for i in range(a, b - 1) if word[i] != word[i + 1]]
 
     if not spots:
@@ -525,8 +515,7 @@ def i_digit_swap(word: str, rng: random.Random) -> str | None:  # colint: ignore
     return word[:i] + word[i + 1] + word[i] + word[i + 2 :]
 
 
-# API-002: every damage takes the same arguments.
-def i_digit_double(word: str, rng: random.Random) -> str | None:  # colint: ignore[API-002]
+def i_digit_double(word: str, rng: random.Random) -> str | None:
     spots = [i for a, b in _digit_runs(word) for i in range(a, b)]
 
     if not spots:
@@ -553,8 +542,7 @@ def _letter_segments(word: str) -> list[tuple[int, int]]:
     return [m.span() for m in re.finditer(r"[A-Za-z]{3,}", word)]
 
 
-# API-002: every damage takes the same arguments.
-def i_letter_swap(word: str, rng: random.Random) -> str | None:  # colint: ignore[API-002]
+def i_letter_swap(word: str, rng: random.Random) -> str | None:
     spots = [
         i for a, b in _letter_segments(word) for i in range(a, b - 1) if word[i] != word[i + 1]
     ]
@@ -567,8 +555,7 @@ def i_letter_swap(word: str, rng: random.Random) -> str | None:  # colint: ignor
     return word[:i] + word[i + 1] + word[i] + word[i + 2 :]
 
 
-# API-002: every damage takes the same arguments.
-def i_letter_drop(word: str, rng: random.Random) -> str | None:  # colint: ignore[API-002]
+def i_letter_drop(word: str, rng: random.Random) -> str | None:
     spots = [i for a, b in _letter_segments(word) if b - a >= 4 for i in range(a + 1, b)]
 
     if not spots:
@@ -777,8 +764,7 @@ def _mark_protected(pieces: list[Piece]) -> None:
         p.alpha = not p.protected and bool(_ALPHA.fullmatch(p.text))
 
 
-# API-002: parse the identifier format in one place for every caller.
-def level_of(case_id: str) -> str:  # colint: ignore[API-002]
+def level_of(case_id: str) -> str:
     """Level of a generated variant ('' for a clean case). Ids look like '<orig>~<level>~<n>'."""
     parts = case_id.split("~")
 
@@ -1261,7 +1247,7 @@ def _carry_intent(doc: Doc, out: list[str], k: int, simple: Simple) -> Simple | 
     return Simple(simple.verb, " ".join(words["obj"]), " ".join(words["val"]), simple.ids)
 
 
-def carry_simple_gold(  # colint: ignore[API-002] - each case is looked up separately
+def carry_simple_gold(
     originals: list[Case], variants: list[Case], seed: int, gold: dict[str, Simple]
 ) -> list[tuple[str, Simple]]:
     """(damaged intent text, Simple) for every intent of every variant whose gold can be carried

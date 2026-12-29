@@ -418,10 +418,7 @@ def load_cases(path: Path) -> list[Case]:
     return cases
 
 
-# API-002: each step looks up its own scenario.
-def check_expected_visibility(  # colint: ignore[API-002]
-    case: Case, library: Mapping[str, Scenario]
-) -> None:
+def check_expected_visibility(case: Case, library: Mapping[str, Scenario]) -> None:
     """Check that an explicit benchmark route can be found by search or repair."""
     for ref in case.expected:
         name, _, _ = ref.rpartition("/")

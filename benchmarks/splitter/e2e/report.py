@@ -21,9 +21,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection, Iterable, Sequence
+    from collections.abc import Collection, Iterable, Sequence
 
-    from .matchers._core import Core, Matcher, Pick
+    from .matchers._core import Core, Matcher
 
 from . import pipeline
 from .matchers import ORDER, _params, registry
@@ -136,7 +136,7 @@ def run_rows(
         pipe = pipeline.Pipeline(splitter, matchers[mname], spelling)
 
         for s in sets:
-            scores = pipeline.run_set(pipe.run, case_sets[s])
+            scores = pipeline.run_set(pipe, case_sets[s])
             results[s].append(
                 ((splitter, spelling, mname), pipeline.summarize(scores) if scores else None)
             )
@@ -221,11 +221,11 @@ def tuning_pool() -> list[tuple[str, tuple[str, ...], float]]:
     return pool
 
 
-def evaluate(pick: Callable[[str], Pick], pool: Pool) -> tuple[float, float, float, float]:
+def evaluate(matcher: Matcher, pool: Pool) -> tuple[float, float, float, float]:
     ran = ok = refused = wrong = 0.0
 
     for text, accept, w in pool:
-        ans = pick(text).step
+        ans = matcher.pick(text).step
 
         if accept:
             if ans in accept:
@@ -252,7 +252,7 @@ def coordinate_descent(
     cur = dict(base)
 
     def key(params: dict[str, object]) -> tuple[float, float, float]:
-        ran, ok, refused, wrong = evaluate(cls(None, **params).pick, pool)
+        ran, ok, refused, wrong = evaluate(cls(None, **params), pool)
 
         return (
             round(ran, 9) if ok >= floor else 99.0 + (floor - ok),
@@ -295,7 +295,7 @@ def tune(write: bool, floor_share: float = 0.85) -> None:
         f"tuning on {len(pool)} unique dev intents (dev, near-miss, typo-dev; equal weight per set)"
     )
     cur = reg["current"]()
-    ran0, ok0, _ref0, _wrong0 = evaluate(cur.pick, pool)
+    ran0, ok0, _ref0, _wrong0 = evaluate(cur, pool)
     floor = floor_share * ok0
     print(
         f"current: wrongly ran {ran0:.3f}, step ok {ok0:.3f}"

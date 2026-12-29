@@ -331,7 +331,7 @@ def test_preserve_changed_instructions_in_short_requests(
         f"{text} only if I say yes",
         f"{text} but wait until Friday",
     ):
-        check_refusal(local.refusal, changed, initial(case["screen"]))
+        check_refusal(local.refusal.plan_request, changed, initial(case["screen"]))
 
 
 @pytest.mark.parametrize("case", CHOICES, ids=itemgetter("case"))
@@ -357,14 +357,14 @@ def test_gap_filler_only_chooses_the_record_on_approval(
 @pytest.mark.parametrize("case", REFUSALS, ids=itemgetter("case"))
 def test_known_refusal(local: Planners, case: dict[str, str]) -> None:
     """Keep unsupported examples from silently acquiring a route."""
-    check_refusal(local.refusal, case["request"], initial(case["screen"]))
+    check_refusal(local.refusal.plan_request, case["request"], initial(case["screen"]))
 
 
 @pytest.mark.parametrize("case", SUPPORTED, ids=itemgetter("case"))
 def test_modifiers_block_the_whole_request(local: Planners, case: dict[str, str]) -> None:
     """Reject the whole instruction when modifiers invalidate part of it."""
     for unsafe in modifiers(case["request"]):
-        check_refusal(local.refusal, unsafe, initial(case["screen"]))
+        check_refusal(local.refusal.plan_request, unsafe, initial(case["screen"]))
 
 
 @pytest.mark.parametrize("case", EXAMPLES, ids=itemgetter("case"))
@@ -378,11 +378,8 @@ def catalog() -> dict[str, Scenario]:
     return load_library(FIXTURES / "scenarios")
 
 
-# API-002: pytest passes the fixture.
 @pytest.mark.parametrize("case", RECOVERED, ids=itemgetter("case"))
-def test_recovered_without_its_example(  # colint: ignore[API-002]
-    catalog: dict[str, Scenario], case: dict[str, str]
-) -> None:
+def test_recovered_without_its_example(catalog: dict[str, Scenario], case: dict[str, str]) -> None:
     """Recover the route after removing its exact example from the library."""
     phrase = case["example"]
     reduced = {

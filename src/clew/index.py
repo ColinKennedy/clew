@@ -690,8 +690,7 @@ def _sync_problems(
     return problems
 
 
-# API-002: normalizing is this function's job.
-def tokenize(text: str) -> list[str]:  # colint: ignore[API-002]
+def tokenize(text: str) -> list[str]:
     """Lowercase words, English stopwords removed, Snowball-stemmed. Used for docs and queries."""
     words = [w for w in _WORD.findall(text.lower()) if w not in _STOPWORDS and len(w) > 1]
 

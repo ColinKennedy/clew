@@ -278,15 +278,14 @@ def test_known_requests_are_unaffected_by_a_full_copy(tmp_path: Path, raised: bo
         check_answer(planner, case)
 
     for case in REFUSALS:
-        check_refusal(planner, case["request"], initial(case["screen"]))
+        check_refusal(planner.plan_request, case["request"], initial(case["screen"]))
 
 
 @pytest.mark.parametrize("name", ["aaa", "zzz"])
 def test_priority_settles_a_tie_between_different_steps(tmp_path: Path, name: str) -> None:
     """The user's step reads the same but opens the shot from another widget, so it is no copy."""
 
-    # API-002: the helper hides this lookup from callers.
-    def moved(layout: str) -> str:  # colint: ignore[API-002]
+    def moved(layout: str) -> str:
         return layout.replace("action: shot_list/row[<shot>]", "action: chat/row[<shot>]")
 
     mine = _save(tmp_path / name, layout=moved)

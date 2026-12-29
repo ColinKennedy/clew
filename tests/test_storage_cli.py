@@ -50,10 +50,7 @@ def test_plugin() -> None:
     assert [("local", "R-1234", True)] == calls
 
 
-# API-002: pytest passes the fixture.
-def test_storage(  # colint: ignore[API-002]
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_storage(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """Reject invalid storage edits and protect private record contents."""
     path = str(tmp_path / "test.db")
     store = SQLitePlanStore(path)
@@ -109,10 +106,7 @@ def test_plugin_boundaries(monkeypatch: pytest.MonkeyPatch) -> None:
         storage_main(["missing"])
 
 
-# API-002: pytest passes the fixture.
-def test_scoped_desktop_inspection(  # colint: ignore[API-002]
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_scoped_desktop_inspection(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """Limit desktop inspection to the selected storage scope."""
     path = tmp_path / "mixed.db"
     store = SQLitePlanStore(path)
@@ -139,10 +133,7 @@ def test_scoped_desktop_inspection(  # colint: ignore[API-002]
         assert json.loads(capsys.readouterr().out)["id"] == expected
 
 
-# API-002: pytest passes the fixture.
-def test_provider_failure_does_not_print_credentials(  # colint: ignore[API-002]
-    capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_provider_failure_does_not_print_credentials(capsys: pytest.CaptureFixture[str]) -> None:
     """Keep credentials out of provider failure messages."""
 
     def fail(args: Namespace) -> None:

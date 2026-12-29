@@ -33,8 +33,7 @@ class WriteError(ValueError):
         super().__init__("; ".join(self.problems))
 
 
-# API-002: cleaning the name is this function's job.
-def scenario_filename(name: str) -> str:  # colint: ignore[API-002]
+def scenario_filename(name: str) -> str:
     """A safe file stem for a scenario name (``"Open a shot!"`` -> ``open_a_shot``)."""
     stem = re.sub(r"[^\w]+", "_", name.strip().lower()).strip("_")
 

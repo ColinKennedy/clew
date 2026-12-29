@@ -304,10 +304,7 @@ def test_cli_lint(capsys: pytest.CaptureFixture[str]) -> None:
     assert 1 == main(["lint", str(FIXTURES / "nope")])
 
 
-# API-002: pytest passes the fixture.
-def test_cli_lint_custom_vocabulary(  # colint: ignore[API-002]
-    capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_cli_lint_custom_vocabulary(capsys: pytest.CaptureFixture[str]) -> None:
     """Honor host vocabulary when linting from the command line."""
     assert 1 == main(["lint", str(GOOD), "--vocabulary", "clew.vocabulary:Vocabulary"])
     assert "unknown fact phrasing: 'the user is logged in'" in capsys.readouterr().out

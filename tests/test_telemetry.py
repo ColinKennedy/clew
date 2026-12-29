@@ -167,8 +167,7 @@ def test_compiling_field_names_is_nested_in_matching() -> None:
     assert any(s.name == "clew.phrases.match" and compiled.parent == s.context for s in _finished())
 
 
-# API-002: pytest passes the fixture.
-def test_conversation_benchmark_checks_the_original_data_and_retries(  # colint: ignore[API-002]
+def test_conversation_benchmark_checks_the_original_data_and_retries(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Check conversation benchmark input and retry behavior."""
@@ -197,8 +196,7 @@ def test_outcome_report_records_creation(tmp_path: Path, monkeypatch: pytest.Mon
     from benchmarks.splitter.generalization.fixtures import Fixture
     from benchmarks.splitter.generalization.outcome_run import save_trials
 
-    # API-002: the benchmark sets this signature.
-    def trial(  # colint: ignore[API-002]
+    def _trial(
         f: Fixture, *, with_session: bool, include_start: bool
     ) -> ProductionResult:
         return {"case": f.case.name, "grade": "stopped", "ms": 0}
@@ -206,7 +204,7 @@ def test_outcome_report_records_creation(tmp_path: Path, monkeypatch: pytest.Mon
     _EXPORTER.clear()
     output = tmp_path / "report.jsonl"
     save_trials(
-        output, {"example": [Fixture("example", Case("one", "one", (), ()), ())]}.items(), trial
+        output, {"example": [Fixture("example", Case("one", "one", (), ()), ())]}.items(), _trial
     )
     [written] = [s for s in _finished() if s.name == "clew.bench.outcomes"]
     assert written.attributes["clew.path"] == str(output)
@@ -392,8 +390,7 @@ def test_loading_a_library_spans_the_file_reads(tmp_path: Path) -> None:
     assert "clew.load.find" in _names()
 
 
-# API-002: pytest passes the fixture.
-def test_threshold_run_traces_observations_and_replies(  # colint: ignore[API-002]
+def test_threshold_run_traces_observations_and_replies(
     request: pytest.FixtureRequest,
     tmp_path: Path,
 ) -> None:

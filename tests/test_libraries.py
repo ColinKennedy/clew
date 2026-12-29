@@ -117,7 +117,7 @@ def _stale_index_arguments(tmp_path: Path) -> list[str]:
     return ["evaluate", str(cases), str(folder), "--index", str(index_dir), "--output", output]
 
 
-def test_a_stale_index_says_how_to_fix_it(  # colint: ignore[API-002] - pytest passes the fixture
+def test_a_stale_index_says_how_to_fix_it(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Explain how to rebuild an outdated search index."""

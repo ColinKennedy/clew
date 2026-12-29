@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Collection, Sequence
+from collections.abc import Callable, Collection, Sequence
 from typing import TYPE_CHECKING, TypedDict
 
 if TYPE_CHECKING:
@@ -219,11 +219,10 @@ def check_steps(steps: Sequence[PlannedStep], expected: Sequence[ExpectedStep]) 
             assert value == required, f"{item.ref} {name} was {value!r}, expected {required!r}"
 
 
-# API-002: the helper hides this lookup from callers.
-def check_refusal(  # colint: ignore[API-002]
-    planner: Planner, text: str, state: ObservedState
+def check_refusal(
+    plan_request: Callable[[str, ObservedState], Plan], text: str, state: ObservedState
 ) -> None:
-    assert_refusal(planner.plan_request(text, state), text)
+    assert_refusal(plan_request(text, state), text)
 
 
 def assert_refusal(plan: Plan, text: str) -> None:

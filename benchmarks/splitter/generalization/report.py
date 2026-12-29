@@ -25,8 +25,7 @@ Record = dict[str, Any]  # type: ignore[explicit-any]
 HERE = Path(__file__).parent
 
 
-# API-002: reading is this function's job.
-def read_rows(path: Path) -> list[Record]:  # colint: ignore[API-002]
+def _read_rows(path: Path) -> list[Record]:
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
 
 
@@ -39,7 +38,7 @@ def outcome(items: Iterable[tuple[str, object]]) -> Record:
 
 
 def check_prior(rows: list[Record]) -> int:
-    old = read_rows(HERE.parent / "fast_path" / "accuracy-audit.jsonl")
+    old = _read_rows(HERE.parent / "fast_path" / "accuracy-audit.jsonl")
     audit = {(r["group"], r["case"]): r for r in old}
 
     if not (len(audit) == len(rows) == 262):
@@ -160,8 +159,7 @@ def compact(table: Measurement) -> Measurement:
     return {**table, "methods": {m: table["methods"][m] for m in ("previous", "all")}}
 
 
-# API-002: each key is looked up separately.
-def no_errors(result: dict[str, int | float]) -> bool:  # colint: ignore[API-002]
+def no_errors(result: dict[str, int | float]) -> bool:
     return not any(result.get(k) for k in ("unsafe", "wrong", "lost"))
 
 
@@ -174,8 +172,7 @@ def ten_points(table: Measurement) -> bool:
 def rewrite_evidence(rows: list[Record]) -> Record:
     # Count "open shot sh0050" and "open shot sh0100" as one wording.
     # Only group an exact shNNNN token. Never merge cases with different grades.
-    # API-002: cleaning the request is this function's job.
-    def form(request: str) -> tuple[object, ...]:  # colint: ignore[API-002]
+    def form(request: str) -> tuple[object, ...]:
         parts = request.casefold().split()
 
         return tuple(
@@ -252,8 +249,7 @@ def audit(row: Record, text: dict[str, Record]) -> Record:
     return result
 
 
-# API-002: writing the file is this function's job.
-def write_times(path: Path, wall: list[Record], baseline: str) -> None:  # colint: ignore[API-002]
+def _write_times(path: Path, wall: list[Record], baseline: str) -> None:
     with path.open("w", encoding="utf-8") as file:
         print(
             "group",
@@ -288,9 +284,9 @@ def run(directory: Path, transfer: bool, repeat: Path | None) -> None:
     def load(file: str) -> Record:
         return cast("Record", json.loads((directory / file).read_text(encoding="utf-8")))
 
-    rows = read_rows(directory / "check.jsonl")
-    wall = read_rows(directory / "wall.jsonl")
-    overall = read_rows(directory / "overall.jsonl")
+    rows = _read_rows(directory / "check.jsonl")
+    wall = _read_rows(directory / "wall.jsonl")
+    overall = _read_rows(directory / "overall.jsonl")
 
     if not (len(set(map(key, rows))) == len(rows) == 433):
         raise ValueError("check.jsonl must have 433 distinct rows.")
@@ -302,7 +298,7 @@ def run(directory: Path, transfer: bool, repeat: Path | None) -> None:
         raise ValueError("Some rows in check.jsonl are missing methods.")
 
     if repeat:
-        compare_replay(rows, read_rows(repeat))
+        compare_replay(rows, _read_rows(repeat))
 
     check_wall(rows, wall, "without_questions")
     check_wall(rows, overall, "previous")
@@ -322,7 +318,7 @@ def run(directory: Path, transfer: bool, repeat: Path | None) -> None:
         overall=ui_measure(rows),
     )
     text = load("text.json")
-    generated = read_rows(directory / "generated.jsonl")
+    generated = _read_rows(directory / "generated.jsonl")
 
     if len(set(map(key, generated))) != len(generated):
         raise ValueError("generated.jsonl has repeated cases.")
@@ -349,14 +345,14 @@ def run(directory: Path, transfer: bool, repeat: Path | None) -> None:
         }
         diagnostics[group] = comparison
 
-    rewrites = read_rows(directory / "rewrites.jsonl")
+    rewrites = _read_rows(directory / "rewrites.jsonl")
 
     if not (
         len(rewrites) == 201 and measure(cast("list[MeasurementRow]", rewrites)) == text["rewrites"]
     ):
         raise ValueError("rewrites.jsonl does not match the rewrites in text.json.")
 
-    corpus = read_rows(directory / "paraphrase-holdout.jsonl")
+    corpus = _read_rows(directory / "paraphrase-holdout.jsonl")
 
     if not (
         len(corpus) == 125
@@ -426,7 +422,7 @@ def run(directory: Path, transfer: bool, repeat: Path | None) -> None:
 
     if transfer:
         extra = load("transfer.json")
-        public_rows = cast("list[TransferRow]", read_rows(directory / "transfer-audit.jsonl"))
+        public_rows = cast("list[TransferRow]", _read_rows(directory / "transfer-audit.jsonl"))
 
         if not (len(public_rows) == 2974 and results(public_rows) == extra["total"]):
             raise ValueError("transfer-audit.jsonl does not match the totals in transfer.json.")
@@ -448,8 +444,8 @@ def run(directory: Path, transfer: bool, repeat: Path | None) -> None:
 
     save(directory / "audit.jsonl", [audit(r, archive_text) for r in rows])
     save(directory / "generated-audit.jsonl", [audit(r, {}) for r in generated])
-    write_times(directory / "wall.tsv", wall, "without_questions")
-    write_times(directory / "overall.tsv", overall, "previous")
+    _write_times(directory / "wall.tsv", wall, "without_questions")
+    _write_times(directory / "overall.tsv", overall, "previous")
     (directory / "results.json").write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     print(checks)
     print("Reference app", ui["archive"]["methods"]["all"])

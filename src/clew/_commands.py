@@ -569,8 +569,7 @@ class CommandIndex(PhraseIndex):
 
         return tuple(options)
 
-    # API-002: cleaning the raw request is this method's job.
-    def outcome(self, text: str, ranked: set[str]) -> PhraseMatch | None:  # colint: ignore[API-002]
+    def outcome(self, text: str, ranked: set[str]) -> PhraseMatch | None:
         """An unambiguous result constrains ranked planning even for pre-split intents.
 
         Do not introduce captures into a ranked plan. A host must validate

@@ -109,7 +109,7 @@ def test_stale_backup_cannot_erase_a_later_decision(tmp_path: Path) -> None:
     assert record(fresh(store).show_plan()["plan"])["question"]
 
 
-def test_restore_missing_receipt_via_cli(  # colint: ignore[API-002] - pytest passes the fixture
+def test_restore_missing_receipt_via_cli(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Restore missing receipt evidence into a separate file through the CLI."""

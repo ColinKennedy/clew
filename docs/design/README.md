@@ -1,6 +1,7 @@
 # Clew design
 
-[Private helpers in tests](test-helpers.md) explains which names pytest needs to discover.
+[Private helpers in tests](test-helpers.md) covers pytest discovery and how
+the privacy check affects Colint API-002.
 
 [Python spacing](python-spacing.md) explains the CI check and how to fix missing blank lines.
 

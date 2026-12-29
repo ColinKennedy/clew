@@ -82,15 +82,15 @@ class Evidence:
     result: str
 
 
-def words(text: str) -> str:  # colint: ignore[API-002] - normalizing is this function's job
+def words(text: str) -> str:
     return " ".join(text.casefold().split()).rstrip(".?!")
 
 
-def examples(lines: Iterable[str]) -> Iterator[tuple[str, str]]:
+def examples(feature: str) -> Iterator[tuple[str, str]]:
     """Read the existing convention. Historical '=> ...' annotations are optional."""
     step = None
 
-    for line in lines:
+    for line in feature.splitlines():
         tag, _, value = line.strip().partition(": ")
 
         if tag == "# step":
@@ -198,8 +198,7 @@ def replace_beginning(phrase: str, replacement: str, beginnings: tuple[str, ...]
     return None
 
 
-# API-002: cleaning the text is this function's job.
-def pad_trim(text: str) -> str:  # colint: ignore[API-002]
+def pad_trim(text: str) -> str:
     """Conservative edge edits. Keep the original case and all interior characters."""
     prefix = (
         "if you have a moment",

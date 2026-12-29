@@ -31,7 +31,7 @@ MODES = (
 JsonRow = dict[str, Any]  # type: ignore[explicit-any]  # experiment-specific JSON payloads
 
 
-def read(path: Path) -> list[JsonRow]:  # colint: ignore[API-002] - reading is this function's job
+def _read(path: Path) -> list[JsonRow]:
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
 
 
@@ -72,9 +72,9 @@ def rows(directory: Path, *, rewrites: bool) -> Iterator[dict[str, str | float |
     # separately chosen QML screens can legitimately produce different plans.
     prefix = "all-" if rewrites else ""
     source = "rewrites" if rewrites else "screens"
-    plans = read(directory / f"{source}.jsonl")
-    before = read(directory / f"{prefix}hybrid.jsonl")
-    after = read(directory / f"{prefix}combined.jsonl")
+    plans = _read(directory / f"{source}.jsonl")
+    before = _read(directory / f"{prefix}hybrid.jsonl")
+    after = _read(directory / f"{prefix}combined.jsonl")
     runs = iter(zip(before, after, strict=True))
     seen = set()
 

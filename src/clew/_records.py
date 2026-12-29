@@ -1,6 +1,7 @@
 """Partition the portable JSON document into independently addressable records."""
 
 import json
+from collections.abc import Mapping
 from hashlib import sha256
 from typing import Any
 
@@ -42,11 +43,10 @@ def _plan_template(  # type: ignore[explicit-any]
     return source.get("fields", {}), None
 
 
-# API-002: it copies so the caller's checkpoint stays unchanged.
 # Nested tracker, template and host payloads each have their own JSON schema.
-def partition(checkpoint: dict[str, Any]) -> dict[Record, bytes]:  # type: ignore[explicit-any]  # colint: ignore[API-002]
+def partition(checkpoint: Mapping[str, Any]) -> dict[Record, bytes]:  # type: ignore[explicit-any]
     """Copy only containers that are modified while separating the rows."""
-    data = checkpoint.copy()
+    data = dict(checkpoint)
     rows: dict[Record, bytes] = {}
     events = data.pop("events")
 

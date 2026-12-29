@@ -62,11 +62,10 @@ class Project:
             ROOT / self.name,
             vocabulary=vocabulary,
             config=RankingConfig(use_meaning=False),
-            resolve_phrase=self.resolve,
+            resolve_phrase=self._resolve,
         )
 
-    # API-002: the planner sets this signature.
-    def resolve(  # colint: ignore[API-002]
+    def _resolve(
         self, match: PhraseMatch, state: ObservedState
     ) -> PhraseResolution | None:
         selected = state.selection.get(self.kind)

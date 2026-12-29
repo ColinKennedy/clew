@@ -118,7 +118,7 @@ def _table(title: str, models: tuple[str, ...], cell: Callable[[str, str], str])
     return "\n".join(lines) + "\n"
 
 
-def load(path: Path) -> Report:  # colint: ignore[API-002] - reading the file is this function's job
+def _load(path: Path) -> Report:
     return cast(Report, json.loads(path.read_text(encoding="utf-8")))
 
 
@@ -157,7 +157,7 @@ if __name__ == "__main__":
     parser.add_argument("report", type=Path)
     parser.add_argument("-o", "--output", type=Path)
     args = parser.parse_args()
-    text = markdown(load(args.report)["runs"])
+    text = markdown(_load(args.report)["runs"])
     print(text)
 
     if args.output:

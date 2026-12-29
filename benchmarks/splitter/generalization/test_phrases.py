@@ -29,7 +29,7 @@ def test_three_examples_are_enough_without_annotations() -> None:
     # example: watch the selected version
     # example: play the latest take
     When the user plays something
-    """.splitlines())
+    """)
     )
     assert not infer([pairs[0], pairs[2]], {"play"})
     (evidence,) = infer(pairs, {"play"})

@@ -207,7 +207,7 @@ def test_request_executes(app: tuple[object, Planners], case: dict[str, str]) ->
 def test_request_stops_before_execution(app: tuple[object, Planners], case: dict[str, str]) -> None:
     """Stop unsupported requests before the host performs any action."""
     _, engines = app
-    check_refusal(engines.refusal, case["request"], initial(case["screen"]))
+    check_refusal(engines.refusal.plan_request, case["request"], initial(case["screen"]))
 
 
 @pytest.mark.parametrize("case", SUPPORTED, ids=itemgetter("case"))
@@ -218,7 +218,7 @@ def test_modifiers_stop_before_execution(
     _, engines = app
 
     for unsafe in modifiers(case["request"]):
-        check_refusal(engines.refusal, unsafe, initial(case["screen"]))
+        check_refusal(engines.refusal.plan_request, unsafe, initial(case["screen"]))
 
 
 @pytest.mark.parametrize("case", REWRITES, ids=itemgetter("case"))

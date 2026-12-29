@@ -300,7 +300,7 @@ def test_pinning_one_row_allows_actions_on_other_rows() -> None:
         (SHOT_OPEN, ["write a note", "send it"], ["add_note/write-note", "add_note/send-note"]),
     ],
 )
-def test_expected_step_paths(  # colint: ignore[API-002] - pytest passes the fixture
+def test_expected_step_paths(
     planner: Planner, state: ObservedState, intents: list[str], expected: list[str]
 ) -> None:
     """Select the expected ordered step path for each ranking fixture."""
@@ -359,10 +359,7 @@ def test_beam_search_beats_greedy(library: dict[str, Scenario], index: SearchInd
     assert fused[("quick_play/play-latest",)] > fused[("review_version/pick-version",)]
 
 
-# API-002: pytest passes the fixture.
-def test_curated_step_fills_missing_requirement(  # colint: ignore[API-002]
-    planner: Planner
-) -> None:
+def test_curated_step_fills_missing_requirement(planner: Planner) -> None:
     """Insert a known prerequisite before the dependent action."""
     result = planner.plan(["add a note to version v003"], SHOT_OPEN)
     assert [
@@ -378,10 +375,7 @@ def test_curated_step_fills_missing_requirement(  # colint: ignore[API-002]
     assert not result.gaps
 
 
-# API-002: pytest passes the fixture.
-def test_requirement_gap_when_no_curated_step_supplies_it(  # colint: ignore[API-002]
-    planner: Planner
-) -> None:
+def test_requirement_gap_when_no_curated_step_supplies_it(planner: Planner) -> None:
     """Isolate a missing prerequisite when no curated repair exists."""
     pins = frozenset({Pin(Target("chat"), PinScope.LAYOUT)})
     result = planner.plan(["set my task status to WIP"], replace(SHOT_OPEN, pins=pins))
@@ -425,7 +419,7 @@ def test_no_usable_match_is_one_gap(planner: Planner) -> None:
     assert () == planner.plan([], SHOT_OPEN).steps
 
 
-def test_weak_matches_rejected_on_raw_scores(  # colint: ignore[API-002] - pytest passes the fixture
+def test_weak_matches_rejected_on_raw_scores(
     library: dict[str, Scenario], index: SearchIndex, planner: Planner
 ) -> None:
     """Reject weak candidates before combining their ranks."""

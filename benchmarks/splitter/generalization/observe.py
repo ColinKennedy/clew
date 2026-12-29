@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, cast
 from benchmarks.host_fixture import host_module
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from types import SimpleNamespace
 
     from fast_path_fixtures import Snapshot
@@ -57,7 +58,7 @@ def prior_verdict(
     return accuracy.grade(row, "m")
 
 
-def verify(  # colint: ignore[API-002] - copies it so the caller's dict is unchanged
+def verify(
     f: Fixture | SimpleNamespace,
     ui: UI,
     route: Route,
@@ -65,7 +66,7 @@ def verify(  # colint: ignore[API-002] - copies it so the caller's dict is uncha
     after: Snapshot,
     notes_before: dict[str, tuple[str, str]],
     run: RunResult,
-    task_before: dict[str, str],
+    task_before: Mapping[str, str],
 ) -> str:
     initial = before["state"]["selection"]
     selected = after["state"]["selection"]
@@ -119,7 +120,7 @@ def verify(  # colint: ignore[API-002] - copies it so the caller's dict is uncha
         issues.append("extra review")
 
     tasks = {t.id: str(t.status) for t in ui.data.tasks()}
-    expected_tasks = task_before.copy()
+    expected_tasks = dict(task_before)
 
     for step, status in (("start-task", "in_progress"), ("send-task-for-review", "pending_review")):
         if step in names:

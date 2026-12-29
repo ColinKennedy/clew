@@ -115,8 +115,7 @@ def test_refusals_and_scope_changes_never_produce_a_partial_plan(
         ("archive-ph0_080", ["pick-task", "send-task-for-review"], False),
     ],
 )
-# API-002: pytest passes the fixture.
-def test_whole_requests_recovered_without_an_ai_call(  # colint: ignore[API-002]
+def test_whole_requests_recovered_without_an_ai_call(
     local: Combined, key: str, steps: list[str], review: bool
 ) -> None:
     """Recover complete requests without invoking an AI plugin."""
@@ -127,10 +126,7 @@ def test_whole_requests_recovered_without_an_ai_call(  # colint: ignore[API-002]
     assert plan.requires_review is review
 
 
-# API-002: pytest passes the fixture.
-def test_abbreviated_playback_checks_the_actual_version(  # colint: ignore[API-002]
-    local: Combined
-) -> None:
+def test_abbreviated_playback_checks_the_actual_version(local: Combined) -> None:
     """Resolve abbreviated playback against the actual version."""
     state = initial("screen-35")
     plan = local.plan_request("play version latest", state)
@@ -149,10 +145,7 @@ def test_abbreviated_playback_checks_the_actual_version(  # colint: ignore[API-0
         "read frame range frame range",
     ],
 )
-# API-002: pytest passes the fixture.
-def test_ranked_look_returns_the_requested_answer(  # colint: ignore[API-002]
-    local: Combined, text: str
-) -> None:
+def test_ranked_look_returns_the_requested_answer(local: Combined, text: str) -> None:
     """Return the requested value when ranking an inspection step."""
     state = initial("screen-35")
     plan = local.plan_request(text, state)
@@ -173,8 +166,7 @@ def _measured_cases(root: Path) -> dict[str, dict[str, str]]:
     return cases
 
 
-# API-002: pytest passes the fixture.
-def test_replay_every_measured_plan_and_target(  # colint: ignore[API-002]
+def test_replay_every_measured_plan_and_target(
     planners: Callable[[UnexpectedAI | SplitRecorder | Recorded], Combined], local: Combined
 ) -> None:
     """Reproduce each measured route and its exact UI targets."""

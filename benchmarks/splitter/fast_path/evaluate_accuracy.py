@@ -162,7 +162,7 @@ def text_cases(jobs: Sequence[tuple[str, Case]], name: str) -> Iterator[AuditRow
 
     entries = expand(index(lib.steps.items(), *MODES["both"]), edits=True)
 
-    def norm(text: str) -> str:  # colint: ignore[API-002] - normalizing is this function's job
+    def norm(text: str) -> str:
         return " ".join(text.casefold().split()).rstrip(".?!")
 
     known = {norm(case.request) for _, case in jobs}
@@ -187,8 +187,7 @@ def text_cases(jobs: Sequence[tuple[str, Case]], name: str) -> Iterator[AuditRow
         yield record
 
 
-# API-002: writing the file is this function's job.
-def save(path: Path, rows: Sequence[AuditRow]) -> None:  # colint: ignore[API-002]
+def _save(path: Path, rows: Sequence[AuditRow]) -> None:
     with path.open("w", encoding="utf-8") as stream:
         for r in rows:
             print(json.dumps(r, ensure_ascii=False), file=stream)
@@ -226,7 +225,7 @@ def main() -> None:
     jobs = list(cases(phrases=True))
     jobs.extend(("new", c) for c in study_cases(DIR / "accuracy-pairs.feature"))
     rows = list(replay(output, jobs, args.workers))
-    save(output / "accuracy-audit.jsonl", rows)
+    _save(output / "accuracy-audit.jsonl", rows)
     results = {
         key: summary([r for r in rows if r["group"] == key])
         for key in dict.fromkeys(g for g, _ in jobs)
@@ -250,7 +249,7 @@ def main() -> None:
 
     if args.holdout:
         archive = list(text_cases(jobs, "paraphrase-holdout"))
-        save(output / "accuracy-text.jsonl", archive)
+        _save(output / "accuracy-text.jsonl", archive)
         results["archive"] = s = summary(archive)
         results["archive_novel"] = summary([row for row in archive if row["novel"]])
 
@@ -266,7 +265,7 @@ def main() -> None:
         # Supplementary stress tests. Do not pool variants with the primary score.
         for name in ("holdout", "near-miss-holdout", "typo-holdout"):
             stress = list(text_cases(jobs, name))
-            save(output / f"accuracy-{name}.jsonl", stress)
+            _save(output / f"accuracy-{name}.jsonl", stress)
             results[name] = summary(stress)
 
     for name, s in results.items():

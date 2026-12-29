@@ -97,7 +97,7 @@ def test_meaning_catches_other_words(planner: Planner, artifact: Path) -> None:
         ),
     ],
 )
-def test_expected_paths_with_meaning(  # colint: ignore[API-002] - pytest passes the fixture
+def test_expected_paths_with_meaning(
     planner: Planner, intents: list[str], expected: list[str]
 ) -> None:
     """Preserve expected routes when semantic ranking is enabled."""

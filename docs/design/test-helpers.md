@@ -21,3 +21,18 @@ so their module references in the test data use the new names too.
 On Windows with Python 3.12, `pytest --collect-only -q` with the MCP and
 pytest extras collected the same 4,552 IDs before and after the renames.
 The sibling host was unavailable in both runs.
+
+## API-002 and test helpers
+
+CI runs `privata` before `colint .`. A helper used only in one test
+module, such as `_restore`, can take a tracker state without exposing
+that choice to callers outside the module. Colint skips private functions
+and pytest test functions. Shared fixtures and callbacks can still need
+a local API-002 exception when the caller determines their parameters.
+
+To check the exceptions, remove just the API-002 comments in a temporary
+checkout and run `uv run --locked colint .`. On the rebased branch before
+the Colint upgrade (da09a94), the same source produces 125 warnings with
+0.13.0 and 42 with 0.21.0. Making local helpers private and narrowing
+other inputs leaves 17 warnings across the repository without the
+exceptions. Each remaining exception matches one warning by file and line.

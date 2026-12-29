@@ -560,8 +560,7 @@ def _album_track_library() -> dict[str, Scenario]:
 def empty_session(driver: FakeDriver, filler: FakeGapFiller) -> Session:
     lib = _album_track_library()
 
-    # API-002: the planner sets this signature.
-    def check(  # colint: ignore[API-002]
+    def _check(
         match: PhraseMatch, state: ObservedState
     ) -> PhraseResolution | None:
         if match.ref == "library/album":
@@ -575,7 +574,7 @@ def empty_session(driver: FakeDriver, filler: FakeGapFiller) -> Session:
 
         return PhraseResolution(answer="title")
 
-    planner = Planner(lib, SearchIndex.build(lib), resolve_phrase=check)
+    planner = Planner(lib, SearchIndex.build(lib), resolve_phrase=_check)
 
     return Session(
         planner, PlanTracker(driver, library=planner.lib), filler, use_example_defaults=True
