@@ -68,15 +68,11 @@ class TextureHost:
 class ExternalSaveTest(TestCase):
     def test_authored_requirement_waits_for_photoshop_save(self) -> None:
         """Wait for the Photoshop save required by the scenario."""
-        for source in ("poll", "sse", "button"):
-            for auto_continue in (False, True):
-                with (
-                    self.subTest(source=source, auto_continue=auto_continue),
-                    TemporaryDirectory() as temp,
-                ):
-                    self.check_workflow(Path(temp), source, auto_continue)
+        for auto_continue in (False, True):
+            with self.subTest(auto_continue=auto_continue), TemporaryDirectory() as temp:
+                self.check_workflow(Path(temp), auto_continue)
 
-    def check_workflow(self, directory: Path, source: str, auto_continue: bool) -> None:
+    def check_workflow(self, directory: Path, auto_continue: bool) -> None:
         scenario = _load_texture_scenario(directory)
         host = TextureHost(directory)
         tracker = PlanTracker(host, config=TrackingConfig(async_facts=("texture_saved",)))
@@ -86,10 +82,7 @@ class ExternalSaveTest(TestCase):
         self.assertEqual(state.waiting_for, {Fact.of("texture_saved", edit="chair-edit")})
         self.assertEqual(host.launched, ["chair-edit"])
 
-        def refresh(trigger: str) -> None:
-            if trigger != source:
-                return
-
+        def refresh() -> None:
             host.refresh()
             events = tracker.tick(state)
 
@@ -98,7 +91,7 @@ class ExternalSaveTest(TestCase):
                 tracker.run(state)
 
         (directory / "chair-older-edit.saved").write_text("chair-v1", encoding="utf-8")
-        refresh(source)
+        refresh()
         self.assertEqual(state.status, PlanStatus.WAITING)
         self.assertEqual(host.registered, [])
 
@@ -106,7 +99,7 @@ class ExternalSaveTest(TestCase):
         tracker.tick(state)
         self.assertEqual(state.status, PlanStatus.WAITING)
         self.assertEqual(host.registered, [])
-        refresh(source)
+        refresh()
 
         if not auto_continue:
             self.assertEqual(state.status, PlanStatus.OFFERED)
@@ -114,7 +107,7 @@ class ExternalSaveTest(TestCase):
             tracker.answer(state, True)
             tracker.run(state)
 
-        refresh(source)
+        refresh()
         self.assertEqual(state.status, PlanStatus.DONE)
         self.assertEqual(host.launched, ["chair-edit"])
         self.assertEqual(host.registered, ["chair-v2"])

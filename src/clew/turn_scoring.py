@@ -35,20 +35,14 @@ class ReferenceEnd(TypedDict):
     facts: list[RecordedFact]
 
 
-def freeze_end(end: ExpectedEnd | None) -> ReferenceEnd | None:
-    if not end:
-        return None
-
+def freeze_end(end: ExpectedEnd) -> ReferenceEnd:
     return {
         "open": sorted(end.open), "collapsed": sorted(end.collapsed), "hidden": sorted(end.hidden),
         "facts": [{"name": f.name, "args": f.kwargs} for f in sorted(end.facts)],
     }
 
 
-def thaw_end(end: ReferenceEnd | None) -> ExpectedEnd | None:
-    if not end:
-        return None
-
+def thaw_end(end: ReferenceEnd) -> ExpectedEnd:
     return ExpectedEnd(
         open=frozenset(end["open"]), collapsed=frozenset(end["collapsed"]),
         hidden=frozenset(end["hidden"]),

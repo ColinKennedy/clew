@@ -423,9 +423,6 @@ class Player:
         self._step(lambda t, s: t.answer(s, yes))
 
     def stop(self) -> None:
-        if self._tstate is None:
-            return
-
         self._discard_animation()
 
         if self._name is not None:
@@ -460,7 +457,8 @@ class Player:
 
     def animation_finished(self) -> None:
         """The host finished animating by itself: apply the action once and settle."""
-        if self._animation is not None:
+        # The host may report completion after a tick already settled the animation.
+        if self._animation is not None:  # colint: ignore[API-001]
             self._finish_animation(complete=True)
             self._changed()
 

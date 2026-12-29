@@ -30,12 +30,12 @@ class FakeAnimator:
         self.skip: set[str] = set()
 
     def begin(self, step: Step) -> FakeAnimation | None:
-        if step.id in self.skip:
-            return None
+        if step.id not in self.skip:
+            self.began.append(step.id)
 
-        self.began.append(step.id)
+            return FakeAnimation(step)
 
-        return FakeAnimation(step)
+        return None
 
     def complete(self, handle: AnimationHandle) -> None:
         assert isinstance(handle, FakeAnimation)

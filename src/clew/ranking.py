@@ -349,7 +349,8 @@ def curated_fill(
     one fact the cheapest wins: fewest chained steps, then fewest widget changes from
     ``screen``, then step key. Used by the planner (C4) and the plan tracker (C3).
     """
-    if depth <= 0:
+    # An exhausted search budget is a failed fill, including recursive calls.
+    if depth <= 0:  # colint: ignore[API-001]
         return None
 
     pins = tuple(pins)

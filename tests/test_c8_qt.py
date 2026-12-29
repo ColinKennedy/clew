@@ -212,11 +212,14 @@ def test_animated_collapse_and_expand(qtbot: QtBot) -> None:
     # Content is hidden before the window shrinks, so the layout is never squeezed.
     assert overlay.body.isHidden() and overlay.title.isHidden()
     qtbot.waitUntil(lambda: overlay.size() == overlay.handle.size(), timeout=2000)
+    overlay.collapse()  # A repeated request must not replace the saved size with the handle size.
     overlay.expand()
     # Content comes back only once the window is back at full size.
     assert overlay.body.isHidden()
     qtbot.waitUntil(lambda: overlay.geometry() == saved, timeout=2000)
     qtbot.waitUntil(lambda: not overlay.body.isHidden(), timeout=2000)
+    overlay.handle.clicked.emit()
+    assert not overlay.collapsed and overlay.geometry() == saved
 
 
 def test_restart_after_done_plays_again(

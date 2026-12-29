@@ -24,13 +24,13 @@ agent_command = host_module("acp.config").agent_command
 def _codex_client(parts: list[str]) -> Any:  # type: ignore[explicit-any]
     """Build a tool-free Codex client that appends its reply text to `parts`."""
 
-    def update(event: dict[str, str]) -> None:
+    def _update(event: dict[str, str]) -> None:
         if event["kind"] == "text":
             parts.append(event["text"])
 
     client = AcpClient(
         agent_command(agent="codex"),
-        update,
+        _update,
         system_prompt="Return the requested JSON only. Do not use tools.",
         allow_tool=lambda _: False,
         model="gpt-6.2-sol",

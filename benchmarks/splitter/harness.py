@@ -195,10 +195,7 @@ def words_from_input(r: Result) -> bool:
 
 def ids_kept(r: Result) -> bool | None:
     """None when the case has no identifiers."""
-    if r.case.expected is None:
-        return None
-
-    ids = identifiers("\n".join(r.case.expected))
+    ids = identifiers("\n".join(r.case.expected or ()))
 
     if not ids:
         return None

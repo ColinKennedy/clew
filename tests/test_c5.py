@@ -369,10 +369,7 @@ def test_external_save_refresh_and_continuation(refresh_source: str, auto_contin
     )
     session = Session(_unused_planner(), PlanTracker(driver), SimpleNamespace(fill=fill))
 
-    def refresh(changed_asset: str | None) -> None:
-        if refresh_source == "sse" and changed_asset != asset:
-            return
-
+    def refresh() -> None:
         facts.update(Fact.of("exists", ref=version) for version in versions[asset])
 
         if auto_continue and ready in facts:
@@ -381,15 +378,18 @@ def test_external_save_refresh_and_continuation(refresh_source: str, auto_contin
     session.start_plan(plan)
     assert present(session.state).status is PlanStatus.WAITING
     versions["table"].add("table-v2")
-    refresh(None if refresh_source == "button" else "table")
+
+    # Only a save for the watched asset triggers an SSE refresh.
+    if refresh_source != "sse":
+        refresh()
+
     session.advance()
     assert present(session.state).status is PlanStatus.WAITING
     assert ["open-blender"] == executed
 
     versions[asset].add("chair-v2")
     assert ready not in facts
-    changed_asset = None if refresh_source == "button" else asset
-    refresh(changed_asset)
+    refresh()
     assert ready in facts
 
     if not auto_continue:
@@ -397,7 +397,7 @@ def test_external_save_refresh_and_continuation(refresh_source: str, auto_contin
         assert ["open-blender"] == executed
         session.advance()
 
-    refresh(changed_asset)
+    refresh()
     assert present(session.state).status is PlanStatus.DONE
     assert ["open-blender", "open-photoshop"] == executed
 

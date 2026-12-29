@@ -46,10 +46,10 @@ class Visibility:
 
     def to_tag(self) -> str | None:
         """Return the canonical Gherkin tag, if a rule was specified."""
-        if not self.features:
-            return None
+        if self.features:
+            return f"@{'only' if self.only else 'hide'}:{','.join(sorted(self.features))}"
 
-        return f"@{'only' if self.only else 'hide'}:{','.join(sorted(self.features))}"
+        return None
 
 
 def _known_feature(name: str) -> bool:

@@ -287,7 +287,7 @@ def _match_case(src: str, new: str) -> str:
     return new
 
 
-def d_neighbor(word: str, rng: random.Random) -> str | None:
+def _d_neighbor(word: str, rng: random.Random) -> str | None:
     if len(word) < 3 or not _plain(word):
         return None
 
@@ -298,7 +298,7 @@ def d_neighbor(word: str, rng: random.Random) -> str | None:
     return word[:i] + (nb.upper() if ch.isupper() else nb) + word[i + 1 :]
 
 
-def d_swap(word: str, rng: random.Random) -> str | None:
+def _d_swap(word: str, rng: random.Random) -> str | None:
     if len(word) < 3 or not _plain(word):
         return None
 
@@ -321,7 +321,7 @@ def _d_drop(word: str, rng: random.Random) -> str | None:
     return word[:i] + word[i + 1 :]
 
 
-def d_double(word: str, rng: random.Random) -> str | None:
+def _d_double(word: str, rng: random.Random) -> str | None:
     if len(word) < 3 or not _plain(word):
         return None
 
@@ -340,7 +340,7 @@ def d_double(word: str, rng: random.Random) -> str | None:
     return word[: i + 1] + word[i] + word[i + 1 :]
 
 
-def d_extra_key(word: str, rng: random.Random) -> str | None:
+def _d_extra_key(word: str, rng: random.Random) -> str | None:
     if len(word) < 3 or not _plain(word):
         return None
 
@@ -369,7 +369,7 @@ def _case_options(word: str, rng: random.Random) -> list[str]:
     return options
 
 
-def d_case(word: str, rng: random.Random) -> str | None:
+def _d_case(word: str, rng: random.Random) -> str | None:
     if len(word) < 2 or not _plain(word):
         return None
 
@@ -401,14 +401,14 @@ def _d_extra_space(word: str, rng: random.Random) -> str | None:
 
 
 # name -> (function, weight). Missing-space merge is handled separately (it needs two words).
-# Stays here because it needs d_apostrophe and d_case at import.
+# Stays here because it needs d_apostrophe and _d_case at import.
 WORD_DAMAGES = {  # colint: ignore[STY-004]
-    "neighbor": (d_neighbor, 3.0),
-    "swap": (d_swap, 3.0),
+    "neighbor": (_d_neighbor, 3.0),
+    "swap": (_d_swap, 3.0),
     "drop": (_d_drop, 2.0),
-    "double": (d_double, 2.0),
-    "extra_key": (d_extra_key, 1.5),
-    "case": (d_case, 2.0),
+    "double": (_d_double, 2.0),
+    "extra_key": (_d_extra_key, 1.5),
+    "case": (_d_case, 2.0),
     "apostrophe": (d_apostrophe, 4.0),
     "misspell": (d_misspell, 5.0),
     "extra_space": (_d_extra_space, 0.3),  # low rate on purpose
@@ -649,9 +649,6 @@ def align(text: str, expected: list[str] | None) -> list[tuple[int, int]] | None
     solutions: list[list[tuple[int, int]]] = []
 
     def walk(k: int, cursor: int, acc: list[tuple[int, int]]) -> None:
-        if len(solutions) > 1:
-            return
-
         if k == len(occurrences):
             solutions.append(list(acc))
 
@@ -662,6 +659,9 @@ def align(text: str, expected: list[str] | None) -> list[tuple[int, int]] | None
                 acc.append((a, b))
                 walk(k + 1, b, acc)
                 acc.pop()
+
+                if len(solutions) > 1:
+                    break
 
     walk(0, 0, [])
 

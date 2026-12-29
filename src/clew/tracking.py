@@ -87,7 +87,15 @@ from clew.model import (
 )
 from clew.phrases import PhraseMatch, selected_ids
 from clew.planning import Plan, PlannedStep, Rejection, StepKind, StepRole, banned_keys
-from clew.plugins import Driver, DriverError, GapFillResult, NoRoom, SlotFillRequest, SlotFillResult
+from clew.plugins import (
+    Driver,
+    DriverError,
+    GapFillResult,
+    NoRoom,
+    ResultProvider,
+    SlotFillRequest,
+    SlotFillResult,
+)
 from clew.ranking import (
     Library,
     curated_fill,
@@ -1550,7 +1558,10 @@ class PlanTracker:
         if not _same_inputs(template, state, attempt):
             return False
 
-        receipt = _receipts.lookup(self.driver, attempt["id"], template, state.bindings.items())
+        receipt = (
+            _receipts.lookup(self.driver, attempt["id"], template, state.bindings.items())
+            if isinstance(self.driver, ResultProvider) else None
+        )
 
         if receipt is not None:
             facts, outputs = receipt
@@ -2138,7 +2149,10 @@ class PlanTracker:
             return
 
         after_facts = observed_facts(after)
-        receipt = _receipts.lookup(self.driver, attempt_id, template, inputs.items())
+        receipt = (
+            _receipts.lookup(self.driver, attempt_id, template, inputs.items())
+            if isinstance(self.driver, ResultProvider) else None
+        )
         outputs: dict[str, str] = {}
 
         if receipt is not None:
@@ -2285,9 +2299,6 @@ class PlanTracker:
         changes: list[WidgetChange] = []
 
         def place(widget: str, depth: int = 0) -> None:
-            if _open(widget, visible, collapsed):
-                return
-
             if widget in visible:
                 changes.append(WidgetChange(WidgetChangeKind.EXPAND, widget))
                 collapsed.discard(widget)
@@ -2296,14 +2307,18 @@ class PlanTracker:
 
             anchor = self._hint(widget, step, planned.scenario)
 
-            if anchor is not None and anchor in needed and depth < len(needed):
+            if (
+                anchor is not None and anchor in needed and depth < len(needed)
+                and not _open(anchor, visible, collapsed)
+            ):
                 place(anchor, depth + 1)  # an anchor shown by this same step goes first
 
             changes.append(WidgetChange(WidgetChangeKind.SHOW, widget))
             visible.add(widget)
 
         for widget in needed:
-            place(widget)
+            if not _open(widget, visible, collapsed):
+                place(widget)
 
         return tuple(changes)
 

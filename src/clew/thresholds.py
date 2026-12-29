@@ -589,7 +589,7 @@ def _ask(
             cast(BatchJudge, plugin).judge_batch(*cast(tuple[JudgeBatch], question.arguments))
         )
 
-    def session(batch: list[_Question]) -> None:
+    def _session(batch: list[_Question]) -> None:
         if stop.is_set():
             return
 
@@ -633,7 +633,7 @@ def _ask(
         path.parent.mkdir(parents=True, exist_ok=True)
 
     with ThreadPoolExecutor(sessions) as pool:
-        futures = [pool.submit(session, batch) for batch in batches]
+        futures = [pool.submit(_session, batch) for batch in batches]
 
     for future in futures:
         future.result()

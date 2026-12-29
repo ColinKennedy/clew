@@ -194,7 +194,7 @@ class PlayerOverlay(QWidget):
 
         self.handle = _Handle(self)
         self.handle.moved.connect(self._drag)
-        self.handle.clicked.connect(self._handle_clicked)
+        self.handle.clicked.connect(self.expand)
         self.title = QLabel("Scenario player")
 
         self.combo = QComboBox()
@@ -480,7 +480,8 @@ class PlayerOverlay(QWidget):
 
     def collapse(self) -> None:
         """Animate down to the single handle, remembering position and size."""
-        if self.collapsed:
+        # A repeated request must preserve the original window geometry.
+        if self.collapsed:  # colint: ignore[API-001]
             return
 
         self.collapsed = True
@@ -500,7 +501,8 @@ class PlayerOverlay(QWidget):
 
     def expand(self) -> None:
         """Animate back open at the saved position and size."""
-        if not self.collapsed:
+        # The handle also receives clicks while the overlay is open.
+        if not self.collapsed:  # colint: ignore[API-001]
             return
 
         self.collapsed = False
@@ -515,10 +517,6 @@ class PlayerOverlay(QWidget):
         self.grip.raise_()
         self.setMinimumSize(260, 220)
         self.grip.move(self.width() - self.grip.width(), self.height() - self.grip.height())
-
-    def _handle_clicked(self) -> None:
-        if self.collapsed:
-            self.expand()
 
     def _animate(self, target: QRect, done: Callable[[], None]) -> None:
         self._animation.stop()

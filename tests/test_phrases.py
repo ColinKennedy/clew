@@ -62,13 +62,13 @@ READ = Step(
 def resolve(  # colint: ignore[API-002]
     match: PhraseMatch, state: ObservedState
 ) -> PhraseResolution | None:
+    if match.ref == "music/read":
+        return PhraseResolution(answer="title")
+
     if match.ref == "music/pick" and (
         state.selection.get("album") != "collection-A" or match.values != {"song": "Ab3"}
     ):
         return None
-
-    if match.ref == "music/read":
-        return PhraseResolution(answer="title")
 
     return PhraseResolution(match.values)
 
@@ -271,13 +271,13 @@ def test_explicit_reselections_bind_each_step_to_its_own_record() -> None:
     """Bind each explicit reselection to its own record."""
 
     def resolve_song(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:
-        if state.selection.get("album") != "collection-A":
-            return None
+        if (
+            state.selection.get("album") == "collection-A"
+            and match.values.get("song") in {"Ab3", "Cd4"}
+        ):
+            return PhraseResolution(match.values, selections=match.values)
 
-        if match.values.get("song") not in {"Ab3", "Cd4"}:
-            return None
-
-        return PhraseResolution(match.values, selections=match.values)
+        return None
 
     p = planner(PICK, check=resolve_song)
     proposed = _propose_on_screen(p, "open song Ab3 then open song Cd4 then open song Ab3")
