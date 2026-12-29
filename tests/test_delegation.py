@@ -647,10 +647,10 @@ def test_plan_card_reports_only_the_record_needed_at_the_open_choice() -> None:
         assert gap["awaiting_reply"] and not gap["needs_agent"]
 
     input_needed("album")
-    tools.set_slots({"album": "A"})
+    tools.set_slots([("album", "A")])
     input_needed("song")
     assert not driver.executed
-    tools.set_slots({"song": "B"})
+    tools.set_slots([("song", "B")])
     assert [] == tools.show_plan()["gaps"]
     assert ["album", "pick", "title"] == [s.id for s in driver.executed]
 

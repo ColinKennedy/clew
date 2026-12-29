@@ -1,7 +1,7 @@
 # Clew design
 
 [Private helpers in tests](test-helpers.md) covers pytest discovery, nested
-functions, shared MCP helpers and which Python calls take pairs.
+functions, shared MCP helpers and how `set_slots` converts JSON to pairs.
 
 [Python spacing](python-spacing.md) explains the CI check and how to fix missing blank lines.
 

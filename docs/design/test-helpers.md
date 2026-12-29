@@ -46,16 +46,27 @@ Nested functions can keep names such as `summary` in
 already limits their scope. With the original names of seven nested
 helpers restored and API-002 ignores removed, 0.22.0 reports 14 warnings
 and [0.23.0](https://github.com/ColinKennedy/colint/pull/29) reports seven
-on the same files. The remaining exceptions cover three callbacks, three
-file operations and the `set_slots` tool.
+on the same files at fec7c8d. Converting slot values in the tool adapters
+leaves six exceptions covering three callbacks and three file operations.
 
 ## Python inputs in 0.2.0
 
-Callers with a mapping pass `values.items()` to `Session.bind`, `bind_text`,
+Callers with a mapping pass `values.items()` to `PlanTools.set_slots`,
+`Session.bind`, `bind_text`,
 `Planner.use_layouts` and `set_attributes`. Storage callers do the same for
 changes to `commit` and for both inputs to `fork_many` that pair slots with
-tokens or documents. The `set_slots` tool still accepts a JSON object and
-passes its items to the session. ACP callers pass the elicitation capability
+tokens or documents. Both MCP and `PlanTools.call` accept a JSON object
+for `set_slots`, such as `{"values": {"shot": "sh0050"}}`. Each adapter
+passes the object's items to the Python method. The [tool tests](../../tests/test_plan_review.py)
+check both paths and reject an array of pairs on the wire.
+
+In the QML host, the plan card and chat both bind a shot through this
+interface. The five cases selected by `pytest tests/test_plan_review.py
+-k "a_value_typed_on_the_card or typing_a_value_in_the_chat or slot or binding"`
+pass against the worktree. A separate gap-filling test fails on
+`Turn.DETOUR` both before and after the change.
+
+ACP callers pass the elicitation capability
 or `None` to `ask_plan_input`. See the [ACP tests](../../tests/test_acp.py)
 and [telemetry tests](../../tests/test_telemetry.py).
 
