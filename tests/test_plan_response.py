@@ -260,7 +260,7 @@ def test_same_snapshot_keys_across_lifecycle_and_archive_restore(tools: PlanTool
     proposal = tools.propose_plan(REQUEST)
     expected = set(record(proposal["plan"]))
     assert not {"cancelled", "auto_started", "revision_status", "covered"} & expected
-    bound = tools.set_slots({"shot": "sh1"})
+    bound = tools.set_slots([("shot", "sh1")])
     _check_reads(tools, bound)
     approved = tools.approve_plan()
     denied = tools.deny_plan()

@@ -86,7 +86,10 @@ ANYTHING: Settings = {  # colint: ignore[STY-004]
 }
 
 
-def resolve(match: PhraseMatch, state: ObservedState) -> PhraseResolution:
+# API-002: the planner sets this signature.
+def resolve(  # colint: ignore[API-002]
+    match: PhraseMatch, state: ObservedState
+) -> PhraseResolution:
     """Like a real host, say which record "this shot" is."""
     if match.ref == "shots/write-note":
         return PhraseResolution(match.values)

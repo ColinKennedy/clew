@@ -312,7 +312,7 @@ def d_swap(word: str, rng: random.Random) -> str | None:
     return word[:i] + word[i + 1] + word[i] + word[i + 2 :]
 
 
-def d_drop(word: str, rng: random.Random) -> str | None:
+def _d_drop(word: str, rng: random.Random) -> str | None:
     if len(word) < 4 or not _plain(word):
         return None
 
@@ -391,7 +391,7 @@ def d_misspell(word: str, rng: random.Random) -> str | None:
     return _match_case(word, rng.choice(table))
 
 
-def d_extra_space(word: str, rng: random.Random) -> str | None:
+def _d_extra_space(word: str, rng: random.Random) -> str | None:
     if len(word) < 5 or not _plain(word):
         return None
 
@@ -405,13 +405,13 @@ def d_extra_space(word: str, rng: random.Random) -> str | None:
 WORD_DAMAGES = {  # colint: ignore[STY-004]
     "neighbor": (d_neighbor, 3.0),
     "swap": (d_swap, 3.0),
-    "drop": (d_drop, 2.0),
+    "drop": (_d_drop, 2.0),
     "double": (d_double, 2.0),
     "extra_key": (d_extra_key, 1.5),
     "case": (d_case, 2.0),
     "apostrophe": (d_apostrophe, 4.0),
     "misspell": (d_misspell, 5.0),
-    "extra_space": (d_extra_space, 0.3),  # low rate on purpose
+    "extra_space": (_d_extra_space, 0.3),  # low rate on purpose
 }
 
 
@@ -470,18 +470,18 @@ PUNCT_DAMAGES = {  # colint: ignore[STY-004]
 }
 
 
-def p_stray_lead(gap: str, rng: random.Random) -> str | None:
+def _p_stray_lead(gap: str, rng: random.Random) -> str | None:
     return rng.choice([",", ";", ".", ".."]) + gap
 
 
-def p_stray_trail(gap: str, rng: random.Random) -> str | None:
+def _p_stray_trail(gap: str, rng: random.Random) -> str | None:
     return gap + rng.choice(["..", "...", "!!", "?!", ",", ";", "!"])
 
 
-# Stays here because it needs p_stray_lead and p_stray_trail at import.
+# Stays here because it needs _p_stray_lead and _p_stray_trail at import.
 STRAY_DAMAGES = {  # colint: ignore[STY-004]
-    "stray_lead": p_stray_lead,
-    "stray_trail": p_stray_trail,
+    "stray_lead": _p_stray_lead,
+    "stray_trail": _p_stray_trail,
 }
 
 
@@ -764,9 +764,9 @@ def _mark_protected(pieces: list[Piece]) -> None:
         p.alpha = not p.protected and bool(_ALPHA.fullmatch(p.text))
 
 
-def level_of(case: Case) -> str:
+def level_of(case_id: str) -> str:
     """Level of a generated variant ('' for a clean case). Ids look like '<orig>~<level>~<n>'."""
-    parts = case.id.split("~")
+    parts = case_id.split("~")
 
     return parts[1] if len(parts) >= 3 else ""
 
@@ -1275,7 +1275,7 @@ def carry_simple_gold(
         if doc is None or orig.expected is None:
             continue
 
-        level, out = level_of(v), None
+        level, out = level_of(v.id), None
 
         for attempt in range(200):
             got, pieces = _replay_damage(

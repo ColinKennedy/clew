@@ -62,10 +62,12 @@ class Project:
             ROOT / self.name,
             vocabulary=vocabulary,
             config=RankingConfig(use_meaning=False),
-            resolve_phrase=self.resolve,
+            resolve_phrase=self._resolve,
         )
 
-    def resolve(self, match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:
+    def _resolve(
+        self, match: PhraseMatch, state: ObservedState
+    ) -> PhraseResolution | None:
         selected = state.selection.get(self.kind)
         record = match.values.get(self.kind, selected)
 

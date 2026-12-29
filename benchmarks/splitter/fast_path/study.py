@@ -130,7 +130,7 @@ def setup(
 
         for _ in range(30):
             now = perf_counter()
-            entries = index(lib, *options)
+            entries = index(lib.steps.items(), *options)
 
             if mode in ("views", "edits"):
                 entries = expand(entries, edits=mode == "edits")
@@ -345,10 +345,10 @@ def attempt(
                 if compare:
                     results[plan[1:]]["observed"] = accuracy.observe(
                         runtime.ui,
-                        before,
+                        before["state"]["selection"],
                         after,
                         notes_before,
-                        plan,
+                        plan[1],
                     )
 
         for decision in decisions.values():
@@ -412,11 +412,11 @@ def report(
                 if d["plans"]:
                     choice = 0
 
-                    if close_pair(d):
+                    if close_pair(d["plans"]):
                         counts["ties"] += 1
 
                         if judge is not None:  # colint: ignore[API-006] - empty is not None
-                            choice, delay = judge[signature(r, d)]
+                            choice, delay = judge[signature(r["request"], d["plans"])]
                             ms += delay
 
                     run = d["runs"][choice]
@@ -444,14 +444,12 @@ def report(
             print(key, len(auto), dict(counts), times(all_ms), times(auto))
 
 
-def close_pair(d: StudyDecision) -> bool:
-    p = d["plans"]
-
-    return len(p) > 1 and p[0][0] - p[1][0] <= 0.1
+def close_pair(plans: list[RoutePlan]) -> bool:
+    return len(plans) > 1 and plans[0][0] - plans[1][0] <= 0.1
 
 
-def signature(row: StudyRow, d: StudyDecision) -> str:
-    return json.dumps([row["request"], [p[1] for p in d["plans"]]])
+def signature(request: str, plans: list[RoutePlan]) -> str:
+    return json.dumps([request, [p[1] for p in plans]])
 
 
 def _run_cases(parser: argparse.ArgumentParser, args: argparse.Namespace) -> list[StudyRow]:

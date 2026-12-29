@@ -142,7 +142,7 @@ def measure(planner: Planner, row: ScreenRow, repeats: int) -> Measurement:
     )
 
 
-def values(path: Path) -> list[ScreenRow]:
+def _values(path: Path) -> list[ScreenRow]:
     return [
         cast(ScreenRow, json.loads(line)) for line in path.read_text(encoding="utf-8").splitlines()
     ]
@@ -270,15 +270,15 @@ def _measure_rows(args: argparse.Namespace) -> list[Mapping[str, object]]:
     output_rows: list[Mapping[str, object]]
 
     if args.splitting:
-        split_rows = list(splitting(planner, values(args.screens)))
+        split_rows = list(splitting(planner, _values(args.screens)))
         print(Counter((r["test"], r["supported"], r["decision"]) for r in split_rows))
         output_rows = list(split_rows)
     elif args.modified:
-        modified_rows = list(modified_requests(planner, values(args.screens)))
+        modified_rows = list(modified_requests(planner, _values(args.screens)))
         print(Counter((r["group"], r["grade"]) for r in modified_rows))
         output_rows = list(modified_rows)
     elif args.screens:
-        screens = values(args.screens)
+        screens = _values(args.screens)
         measured_rows = [measure(planner, row, args.repeats) for row in screens]
         explain_misses(library, index, data, screens, measured_rows)
         summary(measured_rows)

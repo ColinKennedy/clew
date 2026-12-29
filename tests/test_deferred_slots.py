@@ -193,7 +193,7 @@ def test_delayed_lookup_after_detour_recovers_scope_and_keeps_the_chosen_shot(
     assert not reasoner.calls
 
     with pytest.raises(ToolFailure, match="change a resolved slot"):
-        tools.set_slots({"shot": "new-shot"})
+        tools.set_slots([("shot", "new-shot")])
 
 
 @pytest.mark.parametrize("bindings", [{}, {"shot": "<shot>"}, {"shot": "*"}, {"other": "value"}])
@@ -215,7 +215,7 @@ def test_failed_lookups_can_be_recovered_with_a_manual_binding(
     assert gap["step"] == 2 and gap["slots"] == ["shot"] and gap["awaiting_reply"]
     # wanna-split: ignore[WS204]  # the assertions are the test
     assert ["project"] == [s.id for s in driver.executed]
-    assert {"shot": "manual-shot"} == tools.set_slots({"shot": "manual-shot"})["bindings"]
+    assert {"shot": "manual-shot"} == tools.set_slots([("shot", "manual-shot")])["bindings"]
     assert "done" == tools.advance_plan()["status"]
     assert {Fact.of("latest_open", shot="manual-shot")} == driver.executed[-1].results_in
     filler.fill.assert_not_called()

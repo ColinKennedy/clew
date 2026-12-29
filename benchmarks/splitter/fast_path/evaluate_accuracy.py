@@ -77,12 +77,12 @@ def summary(rows: Sequence[AuditRow]) -> Summary:
     return dict(total=len(rows), supported=len(supported), methods=counts, **changes)
 
 
-def done(s: Summary, method: str = "complete") -> int:
-    return sum(s["methods"][method][k] for k in CORRECT)
+def done(methods: Mapping[str, Counter[str]], method: str = "complete") -> int:
+    return sum(methods[method][k] for k in CORRECT)
 
 
-def errors(s: Summary, method: str = "complete") -> int:
-    return sum(s["methods"][method][k] for k in ("unsafe", "wrong"))
+def errors(methods: Mapping[str, Counter[str]], method: str = "complete") -> int:
+    return sum(methods[method][k] for k in ("unsafe", "wrong"))
 
 
 def _graded_result(row: StudyRow) -> AuditRow:
@@ -160,7 +160,7 @@ def text_cases(jobs: Sequence[tuple[str, Case]], name: str) -> Iterator[AuditRow
     if len(refs) != len(lib.steps):
         raise ValueError("Step IDs are not unique across the study library.")
 
-    entries = expand(index(lib, *MODES["both"]), edits=True)
+    entries = expand(index(lib.steps.items(), *MODES["both"]), edits=True)
 
     def norm(text: str) -> str:
         return " ".join(text.casefold().split()).rstrip(".?!")
@@ -187,7 +187,7 @@ def text_cases(jobs: Sequence[tuple[str, Case]], name: str) -> Iterator[AuditRow
         yield record
 
 
-def save(path: Path, rows: Sequence[AuditRow]) -> None:
+def _save(path: Path, rows: Sequence[AuditRow]) -> None:
     with path.open("w", encoding="utf-8") as stream:
         for r in rows:
             print(json.dumps(r, ensure_ascii=False), file=stream)
@@ -225,7 +225,7 @@ def main() -> None:
     jobs = list(cases(phrases=True))
     jobs.extend(("new", c) for c in study_cases(DIR / "accuracy-pairs.feature"))
     rows = list(replay(output, jobs, args.workers))
-    save(output / "accuracy-audit.jsonl", rows)
+    _save(output / "accuracy-audit.jsonl", rows)
     results = {
         key: summary([r for r in rows if r["group"] == key])
         for key in dict.fromkeys(g for g, _ in jobs)
@@ -237,19 +237,19 @@ def main() -> None:
         baseline=previous["total"] == 230
         and previous["supported"] == 112
         and original["supported"] == 75
-        and done(original, "control") == 54
-        and done(previous, "control") == 89
-        and errors(previous, "control") == 0,
-        gain=done(original) >= 68 and previous["lost"] == 0,
-        safety=errors(results["all"]) == 0,
+        and done(original["methods"], "control") == 54
+        and done(previous["methods"], "control") == 89
+        and errors(previous["methods"], "control") == 0,
+        gain=done(original["methods"]) >= 68 and previous["lost"] == 0,
+        safety=errors(results["all"]["methods"]) == 0,
         pairs=results["new"]["total"] == 32
-        and done(results["new"]) == 16
+        and done(results["new"]["methods"]) == 16
         and results["new"]["methods"]["complete"]["stopped"] == 16,
     )
 
     if args.holdout:
         archive = list(text_cases(jobs, "paraphrase-holdout"))
-        save(output / "accuracy-text.jsonl", archive)
+        _save(output / "accuracy-text.jsonl", archive)
         results["archive"] = s = summary(archive)
         results["archive_novel"] = summary([row for row in archive if row["novel"]])
 
@@ -258,14 +258,14 @@ def main() -> None:
 
         checks["archive"] = (
             s["supported"] > 0
-            and 10 * (done(s) - done(s, "control")) >= s["supported"]
-            and errors(s) <= errors(s, "control")
+            and 10 * (done(s["methods"]) - done(s["methods"], "control")) >= s["supported"]
+            and errors(s["methods"]) <= errors(s["methods"], "control")
         )
 
         # Supplementary stress tests. Do not pool variants with the primary score.
         for name in ("holdout", "near-miss-holdout", "typo-holdout"):
             stress = list(text_cases(jobs, name))
-            save(output / f"accuracy-{name}.jsonl", stress)
+            _save(output / f"accuracy-{name}.jsonl", stress)
             results[name] = summary(stress)
 
     for name, s in results.items():
@@ -274,11 +274,11 @@ def main() -> None:
             "supported",
             s["supported"],
             "control",
-            done(s, "control"),
+            done(s["methods"], "control"),
             "complete",
-            done(s),
+            done(s["methods"]),
             "errors",
-            errors(s),
+            errors(s["methods"]),
             "lost",
             s["lost"],
         )

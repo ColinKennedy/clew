@@ -369,7 +369,7 @@ def test_retry_reopens_a_skipped_step_for_inline_input(
     field.setProperty("text", "sh0060")
     cast("QmlSignalItem", field).accepted.emit()
     assert ("set_slots", {"values": {"shot": "sh0060"}}) == calls[-1]
-    tools.set_slots({"shot": "sh0060"})
+    tools.set_slots([("shot", "sh0060")])
     shown = tools.show_plan()
     assert {"shot": "sh0060"} == shown["bindings"]
     assert "ran" == records(shown["steps"])[0]["progress"]

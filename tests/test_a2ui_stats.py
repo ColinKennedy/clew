@@ -30,14 +30,12 @@ def _attempt_tables() -> dict[str, list[str]]:
     """Render a report with passed, failed and timed-out attempts, keyed by table title."""
     failed_early: Run = {"model": "opus", "mode": "a2ui", "passed": False, "error": "timed out"}
     text = markdown(
-        {
-            "runs": [
-                _run("haiku", "a2ui", 2.0),
-                _run("haiku", "a2ui", 4.0),
-                _run("haiku", "a2ui", 90.0, passed=False),
-                failed_early,
-            ]
-        }
+        [
+            _run("haiku", "a2ui", 2.0),
+            _run("haiku", "a2ui", 4.0),
+            _run("haiku", "a2ui", 90.0, passed=False),
+            failed_early,
+        ]
     )
     tables = {part.splitlines()[0]: part.splitlines() for part in text.split("### ")[1:]}
 

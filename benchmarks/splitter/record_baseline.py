@@ -133,13 +133,13 @@ def sample_texts(set_name: str, n: int, seed: int) -> list[str]:
     load_cases()
     cases = getattr(sys.modules["_splitcases.cases_typos"], SETS[set_name])
     level_of = sys.modules["_splitcases.typos"].level_of
-    levels = sorted({level_of(c) for c in cases})
+    levels = sorted({level_of(c.id) for c in cases})
     per = n // len(levels)
     rng = random.Random(seed)
     texts = []
 
     for lv in levels:
-        ids = sorted(c.id for c in cases if level_of(c) == lv)
+        ids = sorted(c.id for c in cases if level_of(c.id) == lv)
         picked = set(rng.sample(ids, min(per, len(ids))))
         texts += [c.text for c in cases if c.id in picked]
 

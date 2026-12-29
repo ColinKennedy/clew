@@ -1,6 +1,6 @@
 """Check host-verified evidence without performing another action."""
 
-from collections.abc import Mapping
+from collections.abc import Iterable
 from dataclasses import replace
 
 from clew.binding import bind_fact, slots_of
@@ -11,13 +11,13 @@ from clew.telemetry import annotate
 
 
 def lookup(
-    driver: Driver, attempt_id: str, step: Step, bindings: Mapping[str, str],
+    driver: Driver, attempt_id: str, step: Step, bindings: Iterable[tuple[str, str]],
 ) -> tuple[frozenset[Fact], dict[str, str]] | None:
     """Accept only an unambiguous receipt for this occurrence and every declared result."""
     if not isinstance(driver, ResultProvider):
         return None
 
-    inputs = {k: v for k, v in bindings.items() if k not in step.output_slots}
+    inputs = {k: v for k, v in bindings if k not in step.output_slots}
 
     try:
         with outside("clew.driver.lookup_result", clew_step=step.id):

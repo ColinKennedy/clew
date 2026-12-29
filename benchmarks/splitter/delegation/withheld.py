@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, TypedDict, cast
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping
+    from collections.abc import Iterable, Iterator
 
     from clew.model import Scenario, Step
     from clew.planning import Plan
@@ -39,11 +39,11 @@ class WithheldRow(TypedDict, total=False):
     example: str
 
 
-def without(library: Mapping[str, Scenario], phrase: str) -> dict[str, Scenario]:
+def without(scenarios: Iterable[tuple[str, Scenario]], phrase: str) -> dict[str, Scenario]:
     def keep(step: Step) -> Step:
         return replace(step, phrases=tuple(p for p in step.phrases if p != phrase))
 
-    return {k: replace(s, steps=tuple(keep(step) for step in s.steps)) for k, s in library.items()}
+    return {k: replace(s, steps=tuple(keep(step) for step in s.steps)) for k, s in scenarios}
 
 
 def label(plan: Plan) -> Label:
@@ -88,7 +88,7 @@ def run() -> Iterator[WithheldRow]:
 
                     continue
 
-                reduced = without(library, phrase)
+                reduced = without(library.items(), phrase)
 
                 if index.verify(reduced):
                     raise ValueError(f"The library without {phrase!r} failed index verification.")

@@ -143,9 +143,10 @@ retrying actions. Never use these forms for passwords or payments.
 If your editor uses the Agent Client Protocol (ACP), the agent can ask
 the same question. Choose one place to ask so the user sees it once.
 Pass the same `forms` object to
-`await clew.acp.ask_plan_input(forms, session_id, field, capabilities, send)`.
-Here `capabilities` is the dictionary the editor sent when it connected.
-It must explicitly include `elicitation.form`. The async function
+`await clew.acp.ask_plan_input(forms, session_id, field, elicitation, send)`.
+Pass `capabilities.get("elicitation")` from the editor’s connection settings.
+Only a `form` mapping enables the prompt. If support is missing, the plan
+card stays open with its usual controls. The async function
 `send(method, params)` uses that user’s connection and returns the
 editor’s reply as a dictionary.
 

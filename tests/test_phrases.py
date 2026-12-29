@@ -58,7 +58,10 @@ READ = Step(
 )
 
 
-def resolve(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:
+# API-002: the planner sets this signature.
+def resolve(  # colint: ignore[API-002]
+    match: PhraseMatch, state: ObservedState
+) -> PhraseResolution | None:
     if match.ref == "music/pick" and (
         state.selection.get("album") != "collection-A" or match.values != {"song": "Ab3"}
     ):
@@ -388,7 +391,7 @@ def test_review_cannot_change_a_verified_id_or_replay_a_rejected_step() -> None:
     assert proposal.bindings == {"song": "Ab3"} and not proposal.unbound
 
     with pytest.raises(ValueError, match="new request"):
-        session.bind({"song": "OTHER"})
+        session.bind([("song", "OTHER")])
 
     revised = session.revise([1])
     # wanna-split: ignore[WS204]  # the assertions are the test

@@ -251,7 +251,7 @@ def wn_scores(verb: str, step_verbs: Sequence[str]) -> dict[str, float]:
 
 
 def auc_report(
-    core: Core, matcher: Flex, pairs_in: Sequence[Intent], label: str
+    core: Core, verb_template: str, pairs_in: Sequence[Intent], label: str
 ) -> dict[str, float]:
     by_ref = {s.ref: s for s in core.steps}
     pairs = [(t, a, "", by_ref[r], parse_intent(t)) for t, a, r in pairs_in]
@@ -284,7 +284,7 @@ def auc_report(
             continue
 
         vals = {}
-        vals["base"] = verb_score(core, parsed.verb, step, matcher.p["verb_template"])
+        vals["base"] = verb_score(core, parsed.verb, step, verb_template)
         t0 = time.perf_counter()
         vals["ctx"] = context_score(core, parsed.verb, step)
         t_ctx += time.perf_counter() - t0
@@ -533,7 +533,7 @@ def main() -> None:
     t1 = time.perf_counter()
     core.embedder.embed_documents(["pull up the shot list", "show the notes"] * 8)
     print(f"embed 16 short texts: {(time.perf_counter() - t1) * 1000:.0f} ms")
-    auc_report(core, m, pairs, args.model or "bge-small-en-v1.5")
+    auc_report(core, m.p["verb_template"], pairs, args.model or "bge-small-en-v1.5")
     print(f"{time.perf_counter() - t0:.0f}s")
 
 

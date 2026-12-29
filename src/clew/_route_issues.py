@@ -16,10 +16,11 @@ def target_details(
     target: Target, bindings: Mapping[str, object] | None = None,
 ) -> dict[str, str]:
     """Describe the host control and its original authored source when available."""
-    result = {"widget": bind_text(target.widget, bindings or {})}
+    pairs = (bindings or {}).items()
+    result = {"widget": bind_text(target.widget, pairs)}
 
     if target.element:
-        result["element"] = bind_text(target.element, bindings or {})
+        result["element"] = bind_text(target.element, pairs)
 
     if target.source:
         result["source"] = target.source

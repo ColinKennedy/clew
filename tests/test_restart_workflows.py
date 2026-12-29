@@ -129,7 +129,7 @@ def test_missing_values_can_be_bound_after_restart(review: Review) -> None:
     assert "shot" in initial.unbound
     worker = review()
     assert present(worker.proposal).unbound == initial.unbound
-    worker.bind({"shot": "sh0099", "project": "ORBIT"})
+    worker.bind([("shot", "sh0099"), ("project", "ORBIT")])
     restored = review()
     # wanna-split: ignore[WS204]  # these assertions are the test
     assert "sh0099" == present(restored.proposal).bindings["shot"]
@@ -330,7 +330,7 @@ def test_reopened_consent_cannot_submit_changed_input(store: SQLitePlanStore | B
     """Reject saved permission to repeat when inputs have changed."""
     question, _ = _repeat_decision(store)
     session = fresh(store, Jobs()).session
-    session.bind({"shot": "sh20"})
+    session.bind([("shot", "sh20")])
     worker = fresh(store, Jobs()).session
 
     with pytest.raises(ValueError, match="changed"):
@@ -395,7 +395,7 @@ def test_mcp_reconnect_reads_current_progress_without_replaying_events(
     from mcp.client import Client
 
     from clew.mcp_server import build_server
-    from test_mcp_plan_resources import CURRENT, STATUS, read
+    from mcp_resources import CURRENT, STATUS, read
 
     service = FakeDriver()
 
@@ -411,8 +411,8 @@ def test_mcp_reconnect_reads_current_progress_without_replaying_events(
         server = build_server(AuthoringTools(), plan=worker())
 
         async with Client(server) as client:
-            full = await read(client, CURRENT)
-            compact = await read(client, STATUS)
+            full = await read(client.read_resource, CURRENT)
+            compact = await read(client.read_resource, STATUS)
             full_plan, compact_plan = record(full["plan"]), record(compact["plan"])
             assert full_plan["id"] == compact_plan["id"] == proposal["id"]
             assert full_plan["current_step"] == compact_plan["current_step"]
@@ -438,7 +438,7 @@ def test_mcp_resubscribe_after_missing_a_change(store: SQLitePlanStore | Backend
     from mcp.server import MCPServer
 
     from clew.mcp_server import register_book
-    from test_mcp_plan_resources import next_change, read
+    from mcp_resources import next_change, read
 
     uri = "clew://plans/versions"
     service = FakeDriver()
@@ -453,7 +453,7 @@ def test_mcp_resubscribe_after_missing_a_change(store: SQLitePlanStore | Backend
 
     async def reconnect() -> None:
         async with Client(launch()) as client:
-            previous = await read(client, uri)
+            previous = await read(client.read_resource, uri)
 
         question = record(writer.open(pid).continue_at_step(1)["plan"])["question"]
 
@@ -461,11 +461,11 @@ def test_mcp_resubscribe_after_missing_a_change(store: SQLitePlanStore | Backend
             Client(launch()) as client,
             client.listen(resource_subscriptions=[uri]) as updates,
         ):
-            latest = await read(client, uri)
+            latest = await read(client.read_resource, uri)
             assert previous[pid] != latest[pid] == writer.versions()[pid]
             writer.open(pid).answer_plan(False, question["id"])
             await next_change(updates, uri)
-            current = await read(client, uri)
+            current = await read(client.read_resource, uri)
             assert latest[pid] != current[pid] == writer.versions()[pid]
 
     asyncio.run(reconnect())

@@ -141,14 +141,14 @@ def test_measured_workflow(
     experiment: tuple[object, Callable[[MeasuredCase], Planner]], case: MeasuredCase
 ) -> None:
     """Replay measured requests against the experimental matching strategy."""
-    _replay(experiment, case, initial(case))
+    _replay(experiment, case, initial(case["screen"]))
 
 
 @pytest.mark.parametrize("case", MEASURED, ids=itemgetter("case"))
 def test_installed_planner_workflow(app: tuple[object, Planners], case: MeasuredCase) -> None:
     """Verify the installed planner reproduces measured workflow outcomes."""
     dataset, planners = app
-    _replay((dataset, lambda _: planners.success), case, initial(case))
+    _replay((dataset, lambda _: planners.success), case, initial(case["screen"]))
 
 
 def test_send_for_review_also_works_when_the_task_is_still_in_progress(
@@ -157,7 +157,7 @@ def test_send_for_review_also_works_when_the_task_is_still_in_progress(
     """Submit a task for review even when it is still in progress."""
     # In the measured run, selecting the task revealed it was already pending.
     case = next(row for row in CASES if row["case"] == "archive-ph0_080")
-    state = initial(case)
+    state = initial(case["screen"])
     task = case["selection"]["task"]
     changed = frozenset(
         Fact.of("status", task=task, status="in_progress")

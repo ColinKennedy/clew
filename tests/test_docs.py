@@ -18,7 +18,7 @@ SUFFIXES = {"python": ".py", "yaml": ".yaml", "gherkin": ".feature"}
 
 
 @dataclass(frozen=True)
-class Example:
+class _Example:
     page: str
     fence: int
     source: str
@@ -30,8 +30,8 @@ class Example:
         return self.location(int(match[1]))
 
 
-def _examples() -> dict[str, Example]:
-    files: dict[str, Example] = {}
+def _examples() -> dict[str, _Example]:
+    files: dict[str, _Example] = {}
 
     for page in sorted(DOCS.rglob("*.md")):
         if "design" in page.relative_to(DOCS).parts:
@@ -61,7 +61,7 @@ def _examples() -> dict[str, Example]:
                 pytest.fail(f"Unclosed example at {origin}")
 
             assert body, origin
-            files[name] = Example(relative, number, "".join(body))
+            files[name] = _Example(relative, number, "".join(body))
             count += 1
 
         assert count, f"No executable examples in {page}"
@@ -71,7 +71,7 @@ def _examples() -> dict[str, Example]:
     return files
 
 
-# Stays here because it needs Example and examples at import.
+# Stays here because it needs _Example and _examples at import.
 FILES = _examples()  # colint: ignore[STY-004]
 
 
@@ -126,7 +126,7 @@ def _markdown_locations(output: str, project: Path) -> str:
 
 def test_failure_locations(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Point documentation failures back to the offending source location."""
-    monkeypatch.setitem(FILES, "sample.py", Example("docs/guide.md", 40, ""))
+    monkeypatch.setitem(FILES, "sample.py", _Example("docs/guide.md", 40, ""))
     output = (
         f'  File "{tmp_path / "sample.py"}", line 3, in run\n'
         "sample.py:4:8: F821 Undefined name\n"

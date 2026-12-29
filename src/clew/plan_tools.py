@@ -11,7 +11,7 @@ Step numbers in these tools start at 1, as a user sees them in a list. (``Sessio
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, nullcontext
 from functools import wraps
 from inspect import signature
@@ -219,7 +219,7 @@ def _step_json(
     values = values or {}
 
     def fill(text: str | None) -> str | None:
-        return None if text is None else bind_text(text, values)
+        return None if text is None else bind_text(text, values.items())
 
     return {
         "number": number,
@@ -473,8 +473,8 @@ def _gaps_json(
             "step": i + 1,
             "slots": sorted(slots - deferred),
             "deferred_slots": sorted(deferred),
-            "waiting_for": sorted(bind_text(str(fact), bindings) for fact in waiting_for),
-            "facts": sorted(bind_text(str(fact), bindings) for fact in facts),
+            "waiting_for": sorted(bind_text(str(fact), bindings.items()) for fact in waiting_for),
+            "facts": sorted(bind_text(str(fact), bindings.items()) for fact in facts),
             "needs_agent": agent or bool(active and not slots),
             "awaiting_reply": active is not None,
             "detail": detail,
@@ -1034,8 +1034,8 @@ class PlanTools:  # colint: ignore[STY-004]
             }
 
     @_plan_call
-    def set_slots(self, values: Mapping[str, object]) -> dict[str, object]:
-        """Give data slots real values, e.g. {"shot": "sh0040"}, before or during a plan."""
+    def set_slots(self, values: Iterable[tuple[str, object]]) -> dict[str, object]:
+        """Bind slot and value pairs before or during a plan."""
         with self.session.lock:
             try:
                 proposal = self.session.bind(values)
@@ -1469,10 +1469,14 @@ class PlanTools:  # colint: ignore[STY-004]
 
     def definitions(self) -> list[ToolDef]:
         """Plain tool definitions: add them to any MCP server or agent."""
+        def set_slots(values: Mapping[str, object]) -> dict[str, object]:
+            """Give data slots real values, e.g. {"shot": "sh0040"}, before or during a plan."""
+            return self.set_slots(values.items())
+
         def tool(
             name: str, required: list[str], props: Mapping[str, object]
         ) -> ToolDef:
-            handler: Handler = getattr(self, name)
+            handler: Handler = set_slots if name == "set_slots" else getattr(self, name)
             doc = (handler.__doc__ or name).strip().splitlines()[0]
 
             if self.response_version == 2 and name == "propose_plan":

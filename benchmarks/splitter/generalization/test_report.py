@@ -53,8 +53,10 @@ def test_skip_needs_a_real_task_in_the_expected_state() -> None:
         selection={"task": TASK},
         issues=["incomplete or extra action", "wrong path"],
     )
-    assert verified_skip(request, None, before, run, task)
-    assert not verified_skip(request, None, before, run, {TASK: "in_progress"})
+    assert verified_skip(request, None, before["state"]["selection"], run, task.get(TASK))
+    assert not verified_skip(
+        request, None, before["state"]["selection"], run, {TASK: "in_progress"}.get(TASK)
+    )
     changes_list: tuple[RunResult, ...] = (
         dict(issues=["wrong answer"]),
         dict(issues=["task changes"]),
@@ -66,10 +68,16 @@ def test_skip_needs_a_real_task_in_the_expected_state() -> None:
     )
 
     for changes in changes_list:
-        assert not verified_skip(request, None, before, {**run, **changes}, task)
+        assert not verified_skip(
+            request, None, before["state"]["selection"], {**run, **changes}, task.get(TASK)
+        )
 
     assert not verified_skip(
-        SimpleNamespace(group="archive", accepted=(("other",),)), None, before, run, task
+        SimpleNamespace(group="archive", accepted=(("other",),)),
+        None,
+        before["state"]["selection"],
+        run,
+        task.get(TASK),
     )
 
 
@@ -88,9 +96,9 @@ def test_skip_can_reuse_a_selection_made_in_the_same_request() -> None:
         selection={"task": TASK},
         issues=["incomplete or extra action"],
     )
-    assert verified_skip(request, None, before, run, {})
+    assert verified_skip(request, None, before["state"]["selection"], run, None)
     run["planned"] = [pick, select, start]
-    assert not verified_skip(request, None, before, run, {})
+    assert not verified_skip(request, None, before["state"]["selection"], run, None)
 
 
 def test_skip_checks_the_project_and_the_actual_list_of_shots() -> None:
@@ -111,12 +119,12 @@ def test_skip_checks_the_project_and_the_actual_list_of_shots() -> None:
         selection={"project": "ORBIT"},
         issues=["incomplete or extra action"],
     )
-    assert verified_skip(request, ui, before, run, {})
+    assert verified_skip(request, ui, before["state"]["selection"], run, None)
     run["selection"] = {"project": "EMBER"}
-    assert not verified_skip(request, ui, before, run, {})
+    assert not verified_skip(request, ui, before["state"]["selection"], run, None)
     run["selection"] = {"project": "ORBIT"}
     ui.rows = lambda panel: [{"key": "EMBER_sh0010"}]
-    assert not verified_skip(request, ui, before, run, {})
+    assert not verified_skip(request, ui, before["state"]["selection"], run, None)
 
 
 def test_production_comparison_does_not_trade_a_lost_case_for_a_gain() -> None:
@@ -185,7 +193,7 @@ def test_both_relative_and_absolute_time_limits_apply() -> None:
             "all_ms": dict(median=31, p90=520),
         }
     }
-    assert ["match-p90", "end_to_end-median"] == slowdowns(local, wall)
+    assert ["match-p90", "end_to_end-median"] == slowdowns(local["matcher_ms"], wall["common"])
 
 
 def test_second_comparison_requires_both_orders_and_the_same_outcome() -> None:

@@ -60,7 +60,7 @@ class Comparison(TypedDict):
     outcome: str
 
 
-def read(path: Path) -> list[Record]:
+def _read(path: Path) -> list[Record]:
     with path.open(encoding="utf-8") as source:
         return [json.loads(line) for line in source]
 
@@ -145,7 +145,7 @@ def _write_comparisons(args: argparse.Namespace) -> list[Comparison]:
     with args.output.open("x", encoding="utf-8") as out:
         rows = []
 
-        for row in compare(read(args.pairs)):
+        for row in compare(_read(args.pairs)):
             print(json.dumps(row), file=out, flush=True)
             rows.append(row)
 
@@ -159,7 +159,7 @@ def _check_display_choices(args: argparse.Namespace) -> None:
     changes = 0
 
     for actual, original in zip(
-        display_rows(args.massive, judge=judge), read(args.display), strict=True
+        display_rows(args.massive, judge=judge), _read(args.display), strict=True
     ):
         if actual["case"] != original["case"]:
             raise ValueError(f"Display rows are out of order at case {actual['case']!r}.")

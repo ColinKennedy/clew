@@ -19,7 +19,7 @@ from fakes_playback import FakeHost
 AUTH = {"Authorization": "Bearer t0k"}
 
 
-class FakePlayer:
+class _FakePlayer:
     def __init__(self) -> None:
         self.index = 0
         self.callbacks: list[Callable[[], None]] = []
@@ -47,7 +47,7 @@ class FakePlayer:
 def bridge(tmp_path: Path) -> Iterator[BridgeServer]:
     (tmp_path / "index.html").write_text("<p>hi</p>")
 
-    with BridgeServer(FakePlayer(), token="t0k", static_dir=tmp_path) as server:
+    with BridgeServer(_FakePlayer(), token="t0k", static_dir=tmp_path) as server:
         yield server
 
 
@@ -126,7 +126,7 @@ def test_static_and_traversal(bridge: BridgeServer) -> None:
 
 def test_cors_only_for_allowed_origin(tmp_path: Path) -> None:
     """Limit cross-origin access to the explicitly allowed origin."""
-    with BridgeServer(FakePlayer(), token="x", allowed_origins=("http://app",)) as b:
+    with BridgeServer(_FakePlayer(), token="x", allowed_origins=("http://app",)) as b:
         conn = http.client.HTTPConnection("127.0.0.1", b.port, timeout=5)
         conn.request("OPTIONS", "/command", headers={"Origin": "http://app"})
         assert "http://app" == conn.getresponse().getheader("Access-Control-Allow-Origin")
@@ -210,7 +210,7 @@ def test_no_ticking_without_interval() -> None:
 def test_tick_interval_validation() -> None:
     """Reject invalid tick intervals before scheduling playback."""
     with pytest.raises(ValueError):
-        BridgeServer(FakePlayer(), tick_interval=0.1)  # no tick()
+        BridgeServer(_FakePlayer(), tick_interval=0.1)  # no tick()
 
     with pytest.raises(ValueError):
         BridgeServer(Player(FakeHost()), tick_interval=0)

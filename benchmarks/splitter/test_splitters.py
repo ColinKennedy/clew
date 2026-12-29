@@ -80,10 +80,10 @@ class TypoSets(unittest.TestCase):
         ):
             for c in cases:
                 with self.subTest(c.id):
-                    self.assertIn(level_of(c), levels)
+                    self.assertIn(level_of(c.id), levels)
                     self.assertIn(c.id.split("~")[0], ORIGINALS)
 
-        self.assertEqual(level_of(CASES[0]), "")
+        self.assertEqual(level_of(CASES[0].id), "")
 
     def test_tier4_stays_none_and_others_keep_shape(self) -> None:
         """Preserve the original split structure and refusal labels after mutation."""

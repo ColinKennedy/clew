@@ -91,7 +91,7 @@ def load_cases(name: str) -> list[Case]:
 
 def level_order(cases: list[Case]) -> list[str]:
     """Levels present in a generated set, in a stable order ([] for the clean sets)."""
-    present = {level_of(c) for c in cases} - {""}
+    present = {level_of(c.id) for c in cases} - {""}
     known = list(LEVELS) + list(SCRAMBLE_LEVELS) + ["id"]
 
     return [lv for lv in known if lv in present] + sorted(present - set(known))
@@ -101,7 +101,7 @@ def by_level(results: list[Result]) -> dict[str, list[Result]]:
     out: dict[str, list[Result]] = {}
 
     for r in results:
-        out.setdefault(level_of(r.case), []).append(r)
+        out.setdefault(level_of(r.case.id), []).append(r)
 
     return out
 

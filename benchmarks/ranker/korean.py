@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Iterable, Sequence
 
     from clew.model import Scenario, Step
 
@@ -213,7 +213,7 @@ def bigrams(text: str) -> list[str]:
     return _original(text) + pairs
 
 
-def translated(library: Mapping[str, Scenario]) -> dict[str, Scenario]:
+def translated(scenarios: Iterable[tuple[str, Scenario]]) -> dict[str, Scenario]:
     def step(key: str, old: Step) -> Step:
         action, look, action_tip, explanation_tip = STEPS[f"{key}/{old.id}"]
 
@@ -223,7 +223,7 @@ def translated(library: Mapping[str, Scenario]) -> dict[str, Scenario]:
 
     return {
         key: replace(s, name=NAMES[key], steps=tuple(step(key, old) for old in s.steps))
-        for key, s in library.items()
+        for key, s in scenarios
     }
 
 
@@ -297,7 +297,7 @@ def _measure_model(
     if embedder and not embedder.available:
         raise SystemExit(f"{name}: {embedder.failure}")
 
-    for language, library in (("en", english), ("ko", translated(english))):
+    for language, library in (("en", english), ("ko", translated(english.items()))):
         index = SearchIndex.build(library, embedder=embedder)
 
         if args.meaning:

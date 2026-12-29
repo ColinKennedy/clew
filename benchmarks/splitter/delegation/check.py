@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, TypedDict, cast
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping, Sequence
+    from collections.abc import Callable, Iterator, Mapping, Sequence
 
     from latency import UI, Version
     from latency import DataService as HostDataService
@@ -76,14 +76,17 @@ def names(steps: Sequence[PlannedStep]) -> str:
 
 
 def proposed(
-    planner: Planner, state: ObservedState, row: dict[str, str], repeat: int
+    plan_request: Callable[[str, ObservedState], Plan],
+    state: ObservedState,
+    row: dict[str, str],
+    repeat: int,
 ) -> tuple[Plan, Result]:
     times = []
     plan: Plan
 
     for _ in range(repeat):
         t = perf_counter()
-        plan = planner.plan_request(row["request"], state)
+        plan = plan_request(row["request"], state)
         times.append(1000 * (perf_counter() - t))
 
     path = names(plan.steps)
@@ -165,7 +168,7 @@ def real(
         planner = make_planner(library, index, ui.data)
         before = snapshot(ui, driver)
         t = perf_counter()
-        plan, result = proposed(planner, driver.observe(), row, 1)
+        plan, result = proposed(planner.plan_request, driver.observe(), row, 1)
         result["plan_ms"] = round((perf_counter() - t) * 1000, 4)
 
         if result["grade"] != "planned":
@@ -267,7 +270,7 @@ def main() -> None:
             if args.execute:
                 result = real(row, app, library, index)
             else:
-                _, result = proposed(planner, screen(row["screen"]), row, 7)
+                _, result = proposed(planner.plan_request, screen(row["screen"]), row, 7)
 
             print(json.dumps(result, ensure_ascii=False), file=out, flush=True)
             counts[result["group"], result["grade"]] += 1

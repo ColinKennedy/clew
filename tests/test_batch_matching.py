@@ -407,7 +407,7 @@ def test_surface_preferences_do_not_bypass_record_checks_or_review(
     """Keep record validation and review mandatory across surface preferences."""
     judge = Recorder()
     tools = tools_for(_frozen_planner(frozen, judge))
-    _driver(tools).state = initial({"screen": "screen-31"})
+    _driver(tools).state = initial("screen-31")
     bad = tools.propose_plan("open shot sh9999", matching=matching, ui_preferences=["standalone"])
     assert not bad["covered"] and not bad["batch_called"]
     revision = tools.revise_plan([1], matching=matching, ui_preferences=["chat"])
@@ -483,7 +483,7 @@ def test_successes_from_the_qml_replay(
     case = next(r for r in REQUESTS if r["case"] == f"archive-ph0_{case_id}")
     judge = Recorder([0])
     planner = _frozen_planner(frozen, judge)
-    plan = planner.plan_request(case["request"], initial(case), matching="batched")
+    plan = planner.plan_request(case["request"], initial(case["screen"]), matching="batched")
     assert plan.path == expected and not plan.gaps
     assert plan.steps[-1].answer == field
     assert plan.bindings == bindings
@@ -499,7 +499,7 @@ def test_delegated_reference_uses_original_record_rules(
     """Apply the original record constraints to delegated references."""
     judge = Recorder()
     planner = _frozen_planner(frozen, judge)
-    state = initial({"screen": screen})
+    state = initial(screen)
     driver = FakeDriver(state)
     chooser = Choice()
     session = Session(planner, PlanTracker(driver, library=planner.lib, stepwise=True), chooser)
@@ -524,7 +524,7 @@ def test_weak_similarity_blocks_the_entire_request_before_calling_ai(
     """Block weak requests before spending a model call."""
     judge = Recorder()
     planner = _frozen_planner(frozen, judge)
-    state = initial({"screen": "screen-31"})
+    state = initial("screen-31")
     result = planner.plan_request(GET.replace("get", wording), state, matching="batched")
     assert result.path == ["GAP"] and not result.bindings
     assert not judge.batches
@@ -540,7 +540,7 @@ def test_selected_child_cannot_switch_to_a_literal_parent(
     """Prevent a selected child record from silently changing its parent."""
     # wanna-split: ignore[WS201]  # the act of the test, read beside its assert
     planner = _frozen_planner(frozen, Recorder())
-    state = initial({"screen": "screen-30"})
+    state = initial("screen-30")
     text = f"Open any shot and {verb} its latest version of sh0040"
     plan = planner.plan_request(text, state, matching=matching)
     assert plan.path == ["GAP"] and not plan.bindings
@@ -561,7 +561,7 @@ def test_whole_commands_with_extra_or_missing_words_are_not_substitutions(
     """Reject whole-command substitutions with extra or missing words."""
     judge = Recorder()
     planner = _frozen_planner(frozen, judge)
-    result = planner.plan_request(text, initial({"screen": "screen-21"}), matching="ai")
+    result = planner.plan_request(text, initial("screen-21"), matching="ai")
     assert result.path == ["GAP"] and not judge.batches
 
 
@@ -576,7 +576,7 @@ def test_unsupported_requests_cannot_run_even_if_judge_always_accepts(
 
     for case, text in cases:
         before = len(judge.batches)
-        result = planner.plan_request(text, initial(case), matching="batched")
+        result = planner.plan_request(text, initial(case["screen"]), matching="batched")
         assert len(judge.batches) - before == int(result.batch_called), text
 
         if text in WITHDRAWALS:
@@ -597,7 +597,7 @@ def test_an_overconfident_judge_cannot_auto_run_approximate_matches(
     """Require review for approximate matches despite high judge confidence."""
     judge = Recorder()
     planner = _frozen_planner(frozen, judge)
-    state = initial({"screen": screen})
+    state = initial(screen)
     driver = FakeDriver(state)
     chooser = Choice()
     tracker = PlanTracker(driver, library=planner.lib)
@@ -631,7 +631,7 @@ def test_reviewing_a_gap_can_ask_once_without_changing_default(
     """Allow a one-time gap review without changing the session default."""
     judge = Recorder()
     tools = tools_for(_frozen_planner(frozen, judge))
-    _driver(tools).state = initial({"screen": "screen-31"})
+    _driver(tools).state = initial("screen-31")
     assert not tools.propose_plan(GET)["covered"]
     revised = tools.revise_plan([1], matching="ai")
     # wanna-split: ignore[WS204]  # these assertions are the test
@@ -646,7 +646,7 @@ def test_forced_review_preserves_quoted_text_and_refuses_a_bad_id(
     """Preserve quoted text and reject invalid IDs during forced review."""
     judge = Recorder()
     p = _frozen_planner(frozen, judge)
-    state = initial({"screen": "screen-21"})
+    state = initial("screen-21")
     text = 'write a review note about "Light and shade, then framing"'
     plan = p.plan_request(text, state, matching="ai")
     assert "Light and shade, then framing" == plan.bindings["body"]

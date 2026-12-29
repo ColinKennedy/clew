@@ -69,7 +69,9 @@ def main(argv: list[str] | None=None) -> int:
     if levels:
         print(
             "\nexact by level (percent), n per level: "
-            + ", ".join(f"{lv}={sum(1 for c in cases if harness_level(c) == lv)}" for lv in levels)
+            + ", ".join(
+                f"{lv}={sum(1 for c in cases if harness_level(c.id) == lv)}" for lv in levels
+            )
         )
         print(f"{'splitter':<14}" + "".join(f"{lv[:14]:>16}" for lv in levels))
 

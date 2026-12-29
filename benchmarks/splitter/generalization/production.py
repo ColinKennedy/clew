@@ -37,6 +37,7 @@ from clew.session import Session
 from clew.tracking import PlanStatus, PlanTracker, StepProgress
 
 from ..fast_path import accuracy
+from ..fast_path.routes import TASK
 from .fixtures import archive_cases, paired_cases, reference_cases
 from .observe import prior_verdict, verified_skip, verify
 from .runtime import Route
@@ -308,12 +309,16 @@ def trial(
         if not case.expected:
             grade = "unsafe"
         elif f.group == "prior":
-            grade = prior_verdict(f, ui, result, before, after, notes, run)
+            grade = prior_verdict(
+                f, ui, result, before["state"]["selection"], after, notes, run
+            )
             run["added"] = run.pop("observed")["added"]
         else:
             grade = verify(f, ui, result, before, after, notes, run, tasks)
 
-        if session is not None and grade == "wrong" and verified_skip(f, ui, before, run, tasks):
+        if session is not None and grade == "wrong" and verified_skip(
+            f, ui, before["state"]["selection"], run, tasks.get(TASK)
+        ):
             summary["outcome"] = "satisfied"
 
         return {**summary, **run, "grade": grade}

@@ -165,7 +165,7 @@ def test_request_executes(app: tuple[object, Planners], case: dict[str, str]) ->
 
     dataset, engines = app
     planner = engines.success
-    state = initial(case)
+    state = initial(case["screen"])
     ui = prepare(dataset, state)
     executed = []
 
@@ -191,7 +191,7 @@ def test_request_executes(app: tuple[object, Planners], case: dict[str, str]) ->
     expected = OUTCOMES[case["outcome"]]
     assert choice.calls == ([expected["choice"]] if "choice" in expected else [])
     assert session.state.bindings == expected.get("bindings", {})
-    check_steps([s.planned for s in session.state.steps], expected)
+    check_steps([s.planned for s in session.state.steps], expected["steps"])
     planned = [s["ref"].split("/")[-1] for s in expected["steps"]]
     assert executed == expected.get("executed", planned)
     assert ui.selection == expected["selection"]
@@ -207,7 +207,7 @@ def test_request_executes(app: tuple[object, Planners], case: dict[str, str]) ->
 def test_request_stops_before_execution(app: tuple[object, Planners], case: dict[str, str]) -> None:
     """Stop unsupported requests before the host performs any action."""
     _, engines = app
-    check_refusal(engines.refusal, case["request"], initial(case))
+    check_refusal(engines.refusal.plan_request, case["request"], initial(case["screen"]))
 
 
 @pytest.mark.parametrize("case", SUPPORTED, ids=itemgetter("case"))
@@ -218,7 +218,7 @@ def test_modifiers_stop_before_execution(
     _, engines = app
 
     for unsafe in modifiers(case["request"]):
-        check_refusal(engines.refusal, unsafe, initial(case))
+        check_refusal(engines.refusal.plan_request, unsafe, initial(case["screen"]))
 
 
 @pytest.mark.parametrize("case", REWRITES, ids=itemgetter("case"))
@@ -228,10 +228,10 @@ def test_rewrite_resolves_with_app_records(
     """Resolve rewritten requests against real application records."""
     _, engines = app
     expected = OUTCOMES[case["outcome"]]
-    plan = engines.success.plan_request(case["request"], initial(case))
+    plan = engines.success.plan_request(case["request"], initial(case["screen"]))
     assert not plan.gaps, case["request"]
     assert plan.bindings == expected.get("bindings", {})
-    check_steps(plan.steps, expected)
+    check_steps(plan.steps, expected["steps"])
 
 
 def test_live_scenarios_open_latest_for_the_chosen_shot(
@@ -252,7 +252,7 @@ def test_live_scenarios_open_latest_for_the_chosen_shot(
 
     dataset, _ = app
     case = next(c for c in APP_SUCCESSES if c["case"] == "reference-11")
-    ui = prepare(dataset, initial(case))
+    ui = prepare(dataset, initial(case["screen"]))
     planner = planners(HOST_ROOT / "scenarios", ResolvePhrase(ui.data)).success
     driver = UiDriver(partial(call_workflow, ui))
     choice = LiveChoice()

@@ -115,7 +115,7 @@ def test_the_person_can_still_change_a_value_read_from_the_request() -> None:
     """Allow edits to values extracted from the request."""
     session = _make_session()
     session.propose("open song tr0060")
-    changed = session.bind({"song": "tr0070"})
+    changed = session.bind([("song", "tr0070")])
     assert changed is not None and changed.bindings["song"] == "tr0070"
 
 

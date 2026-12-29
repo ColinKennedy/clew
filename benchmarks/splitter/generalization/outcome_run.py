@@ -11,7 +11,7 @@ from statistics import median
 from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Iterable, Sequence
 
     from .fixtures import Fixture
     from .production import ProductionResult
@@ -61,7 +61,7 @@ def main() -> None:
         "short": list(wording_checks()),
     }
     print("Testing", clew.__file__, flush=True)
-    save_trials(args.output, sets, trial)
+    save_trials(args.output, sets.items(), trial)
 
 
 def _check_pairs(pairs: Sequence[tuple[Record, Record]]) -> tuple[str, ...]:
@@ -156,14 +156,14 @@ def compare_runs(before: Path, after: Path, output: Path) -> None:
         _print_totals(pairs)
 
 
-def save_trials(output: Path, sets: dict[str, list[Fixture]], trial: Trial) -> None:
+def save_trials(output: Path, sets: Iterable[tuple[str, list[Fixture]]], trial: Trial) -> None:
     with (
         span("clew.bench.outcomes", clew_path=str(output)),
         output.open("x", encoding="utf-8") as stream,
     ):
         state_change("outcome report", None, str(output))
 
-        for name, cases in sets.items():
+        for name, cases in sets:
             counts: Counter[str] = Counter()
             elapsed: list[float] = []
 

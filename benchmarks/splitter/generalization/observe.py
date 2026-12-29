@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, cast
 from benchmarks.host_fixture import host_module
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from types import SimpleNamespace
 
     from fast_path_fixtures import Snapshot
@@ -26,7 +27,7 @@ def prior_verdict(
     f: Fixture | SimpleNamespace,
     ui: UI,
     route: Route,
-    before: Snapshot,
+    initial: dict[str, str],
     after: Snapshot,
     notes_before: dict[str, tuple[str, str]],
     run: RunResult,
@@ -39,11 +40,13 @@ def prior_verdict(
 
     for step in (JOB, "simulate-review-failure"):
         if step in names and after["jobs"] != [
-            dict(target=before["state"]["selection"].get("shot"), will_pass=step == JOB)
+            dict(target=initial.get("shot"), will_pass=step == JOB)
         ]:
             run["issues"].append("job")
 
-    run["observed"] = accuracy.observe(ui, before, after, notes_before, cast("RoutePlan", plan))
+    run["observed"] = accuracy.observe(
+        ui, initial, after, notes_before, cast("RoutePlan", plan)[1]
+    )
     checked = accuracy.checked_run(f.case, run, route.field or ("range" if FRAMES in names else ""))
     row: accuracy.GradeRow = dict(
         supported=bool(f.case.expected),
@@ -63,7 +66,7 @@ def verify(
     after: Snapshot,
     notes_before: dict[str, tuple[str, str]],
     run: RunResult,
-    task_before: dict[str, str],
+    task_before: Mapping[str, str],
 ) -> str:
     initial = before["state"]["selection"]
     selected = after["state"]["selection"]
@@ -117,7 +120,7 @@ def verify(
         issues.append("extra review")
 
     tasks = {t.id: str(t.status) for t in ui.data.tasks()}
-    expected_tasks = task_before.copy()
+    expected_tasks = dict(task_before)
 
     for step, status in (("start-task", "in_progress"), ("send-task-for-review", "pending_review")):
         if step in names:
@@ -163,9 +166,9 @@ def verify(
 def verified_skip(
     f: Fixture | SimpleNamespace,
     ui: UI | SimpleNamespace | None,
-    before: Snapshot,
+    initial: dict[str, str],
     run: RunResult,
-    task_before: dict[str, str],
+    task_status: str | None,
 ) -> bool:
     """Audit an archive failure without changing the original route score.
 
@@ -197,7 +200,6 @@ def verified_skip(
     ):
         return False
 
-    initial = before["state"]["selection"]
     selected = run["selection"]
 
     if skipped == "browse_project/choose-project":
@@ -222,7 +224,7 @@ def verified_skip(
 
     if skipped == "submit_task/send-task-for-review":
         # verify() has already compared every final task status to the requested state.
-        return task_before.get(TASK) == "pending_review"
+        return task_status == "pending_review"
 
     selections = {"submit_task/choose-animation-task", "update_task/pick-task"}
     earlier = run["planned"][: run["planned"].index(skipped)]

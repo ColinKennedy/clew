@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
     from latency import Version
 
-    from clew.model import ObservedState
+    from clew.model import ObservedState, Step
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -76,7 +76,9 @@ def normalize(text: str) -> str:
     return " ".join(w for w in text.split() if w not in ("a", "the", "its", "me"))
 
 
-def index(lib: Library, count: int, outcomes: int) -> dict[str, dict[str, int]]:
+def index(
+    steps: Iterable[tuple[tuple[str, str], Step]], count: int, outcomes: int
+) -> dict[str, dict[str, int]]:
     entries: dict[str, dict[str, int]] = {}
 
     def add(phrase: str, step: str, weight: int) -> None:
@@ -90,7 +92,7 @@ def index(lib: Library, count: int, outcomes: int) -> dict[str, dict[str, int]]:
         add(phrase, step_name, 3)
 
     if outcomes:
-        for (_, name), step in lib.steps.items():
+        for (_, name), step in steps:
             if name in ("pick-project", "pick-shot", "pick-version", "check-status"):
                 continue
 

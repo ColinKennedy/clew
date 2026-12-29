@@ -116,18 +116,16 @@ def wrap_resume(
 
 
 async def ask_plan_input(
-    forms: PlanForms, session_id: str, field: str, capabilities: Mapping[str, object],
+    forms: PlanForms, session_id: str, field: str, elicitation: Mapping[str, object] | None,
     send: Callable[[str, dict[str, object]], Awaitable[Mapping[str, object]]],
 ) -> dict[str, object]:
     """Ask through an agent's authenticated ACP connection using raw wire fields.
 
-    Pass the client's capabilities and a session-scoped request function.
+    Pass the client's ``elicitation`` capability or ``None``, and a session-scoped request function.
     When form support is absent, keep the current card and its ordinary controls.
     """
     with span("clew.acp.input"):
-        support = capabilities.get("elicitation")
-
-        if not isinstance(support, Mapping) or not isinstance(support.get("form"), Mapping):
+        if not isinstance(elicitation, Mapping) or not isinstance(elicitation.get("form"), Mapping):
             return await asyncio.to_thread(forms.tools.show_plan)
 
         if not session_id.strip():

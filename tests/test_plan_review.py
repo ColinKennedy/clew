@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
 
-from checks import present, records
+from checks import present, record, records
 
 if TYPE_CHECKING:
     from clew.plugins import Itemizer, Judge
@@ -290,7 +290,7 @@ def test_propose_runs_nothing_until_approved(
     assert session.state is None
     assert "shot" in proposal.unbound  # nobody has said which shot yet
 
-    session.bind({"shot": "sh0040", "project": "ORBIT"})
+    session.bind([("shot", "sh0040"), ("project", "ORBIT")])
     session.approve()
     assert driver.executed
     assert session.proposal is None
@@ -556,7 +556,9 @@ def test_pending_rejection_uses_original_numbers_until_corrected(
     result = tools.revise_plan(rejected, note)
     assert session.proposal is original
 
-    for reply in [result, tools.show_plan(), tools.plan_status(), tools.set_slots({"shot": "sh1"})]:
+    for reply in [
+        result, tools.show_plan(), tools.plan_status(), tools.set_slots([("shot", "sh1")])
+    ]:
         assert reply["revision_applied"] is False
         issue = records(reply["issues"])[0]
         # wanna-split: ignore[WS204]  # the assertions are the test
@@ -668,6 +670,20 @@ def test_planning_guide_says_when_to_plan_and_lists_what_scenarios_cover() -> No
     assert "- and 3 more" == capped[-1]
 
 
+def test_set_slots_tool_accepts_an_object_and_rejects_pairs(
+    library: dict[str, Scenario], index: SearchIndex
+) -> None:
+    """Keep the JSON object contract when the Python method takes pairs."""
+    tools = PlanTools(make_session(library, index), response_version=1)
+    tools.propose_plan("open a shot")
+
+    with pytest.raises(ToolFailure, match="values must be object"):
+        tools.call("set_slots", {"values": [["shot", "sh0050"]]})
+
+    result = tools.call("set_slots", {"values": {"shot": "sh0050"}})
+    assert "sh0050" == record(result["bindings"])["shot"]
+
+
 def test_mcp_server_serves_the_plan_tools(library: dict[str, Scenario], index: SearchIndex) -> None:
     """Expose planning operations through a live MCP server."""
     pytest.importorskip("mcp")
@@ -682,6 +698,8 @@ def test_mcp_server_serves_the_plan_tools(library: dict[str, Scenario], index: S
     async def run() -> tuple[set[str], object]:
         listed = {tool.name for tool in await server.list_tools()}
         await server.call_tool("propose_plan", {"request": "open a shot"})
+        await server.call_tool("set_slots", {"values": {"shot": "sh0050"}})
+        assert "sh0050" == record(tools.show_plan()["bindings"])["shot"]
         revised = await server.call_tool("revise_plan", {"rejected_steps": [1], "note": "no"})
 
         return listed, revised
@@ -1046,7 +1064,7 @@ def test_steps_read_with_the_real_values_not_placeholders(
     tools = PlanTools(make_session(library, index), response_version=1)
     before = tools.propose_plan("open sh0040", {"project": "ORBIT"})
     assert any("<shot>" in s["text"] for s in records(before["steps"]))  # no shot yet
-    after = tools.set_slots({"shot": "sh0050"})
+    after = tools.set_slots([("shot", "sh0050")])
     texts = " ".join(s["text"] for s in records(after["steps"]))
     assert "sh0050" in texts and "<shot>" not in texts and "ORBIT" in texts
     assert all(

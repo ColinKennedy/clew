@@ -1550,7 +1550,7 @@ class PlanTracker:
         if not _same_inputs(template, state, attempt):
             return False
 
-        receipt = _receipts.lookup(self.driver, attempt["id"], template, state.bindings)
+        receipt = _receipts.lookup(self.driver, attempt["id"], template, state.bindings.items())
 
         if receipt is not None:
             facts, outputs = receipt
@@ -1614,13 +1614,15 @@ class PlanTracker:
             label = None
 
             if template.repeat_message and _same_inputs(template, state, attempt):
-                message = bind_text(template.repeat_message, attempt["inputs"])
+                message = bind_text(template.repeat_message, attempt["inputs"].items())
 
                 if not slots_of(Step("message", action=message)):
                     text, label = message, template.repeat_confirm
 
                     if template.repeat_confirm_tip:
-                        bound_tip = bind_text(template.repeat_confirm_tip, attempt["inputs"])
+                        bound_tip = bind_text(
+                            template.repeat_confirm_tip, attempt["inputs"].items()
+                        )
 
                         if not slots_of(Step("tip", action=bound_tip)):
                             tip = bound_tip
@@ -2136,7 +2138,7 @@ class PlanTracker:
             return
 
         after_facts = observed_facts(after)
-        receipt = _receipts.lookup(self.driver, attempt_id, template, inputs)
+        receipt = _receipts.lookup(self.driver, attempt_id, template, inputs.items())
         outputs: dict[str, str] = {}
 
         if receipt is not None:

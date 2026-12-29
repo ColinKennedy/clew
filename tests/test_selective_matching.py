@@ -135,7 +135,7 @@ def test_nine_classic_wins_and_two_failure_inspections(
     case = REPLAY[f"archive-ph0_{number:03}"]
     model = Recorded(case["request"], intents, choice)
     planner = planners("HybridPlanner", model)
-    plan = planner.plan_request(case["request"], initial(case))
+    plan = planner.plan_request(case["request"], initial(case["screen"]))
     assert plan.path == path and not plan.requires_review
     assert plan.request == case["request"]
     assert model.intents is None and model.choice is None
@@ -144,7 +144,7 @@ def test_nine_classic_wins_and_two_failure_inspections(
 @pytest.mark.parametrize("request_text", ["play version the preview", "play version IT"])
 def test_unusual_word_order_keeps_playback(planners: PlannerFactory, request_text: str) -> None:
     """Recognize playback even when the request uses unusual word order."""
-    state = initial({"screen": "screen-35"})
+    state = initial("screen-35")
     plan = planners("HybridPlanner", UnexpectedAI()).plan_request(request_text, state)
     assert ["play_version/play-preview"] == plan.path
 
@@ -152,7 +152,7 @@ def test_unusual_word_order_keeps_playback(planners: PlannerFactory, request_tex
 @pytest.mark.parametrize("shot", ["sh0010", "sh0100", "sh0050"])
 def test_do_not_read_another_shots_frames(planners: PlannerFactory, shot: str) -> None:
     """Avoid taking frame ranges from a different shot."""
-    state = initial({"screen": "screen-35"})
+    state = initial("screen-35")
     plan = planners("HybridPlanner", UnexpectedAI()).plan_request(
         f"read frame range of {shot}", state
     )
@@ -171,7 +171,7 @@ def test_filter_preserves_every_successful_fallback(planners: PlannerFactory) ->
             case = REPLAY[row["case"]]
             seen.add(row["case"])
             model.requests.clear()
-            plan = planner.plan_request(case["request"], initial(case))
+            plan = planner.plan_request(case["request"], initial(case["screen"]))
 
             if model.requests:
                 assert row["classic_splits"] == "1" and model.requests == [case["request"]]
@@ -194,7 +194,7 @@ def test_hybrid_respects_classic_refusals_and_never_returns_partial_plans(
         for row in csv.DictReader(stream, delimiter="\t"):
             case = REPLAY[row["case"]]
             count = len(model.requests)
-            plan = planner.plan_request(case["request"], initial(case))
+            plan = planner.plan_request(case["request"], initial(case["screen"]))
 
             if row["classic_splits"] == "0":
                 assert count == len(model.requests)
@@ -215,7 +215,7 @@ def test_only_offer_an_approximate_second_step_for_review(
     """Require review when only an approximate second action matches."""
     model = SplitRecorder()
     planner = planners("DelegatedPlanner", model)
-    state = initial(REPLAY["archive-ph0_008"])
+    state = initial(REPLAY["archive-ph0_008"]["screen"])
 
     for verb in ("delete", "get"):
         text = f"Open {article} shot and {verb} its latest version"

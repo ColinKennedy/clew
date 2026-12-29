@@ -234,9 +234,9 @@ retry = session.revise([0], "I do not want to pick a row")
 assert retry.revision == 1 and retry.plan.path == ["GAP"]
 
 # 3. Values can be typed by the user (or filled in by your AI) at any time.
-session.bind({"file": "doc040"})
+session.bind([("file", "doc040")])
 session.propose("open file in the file list")
-session.bind({"file": "doc050"})
+session.bind([("file", "doc050")])
 events = session.approve()
 assert session.state is not None and session.state.status == PlanStatus.DONE, events
 assert app.selected == "doc050"
@@ -455,7 +455,7 @@ selection target and the result `Then file "<file>" is selected`. The
 
 1. Call `Session.propose` to review the plan. `proposal.unbound` shows the
    first step that needs a value, starting at zero. No example row fills
-   this choice. The user can supply an ID with `session.bind({"file": "doc050"})`.
+   this choice. The user can supply an ID with `session.bind([("file", "doc050")])`.
    If both the project and file are missing, the user can enter either
    first. Clew waits for both before verifying the file in its project.
 2. On approval, or on the first advance in step-by-step mode, the session

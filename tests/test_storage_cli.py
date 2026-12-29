@@ -59,7 +59,7 @@ def test_storage(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     token = store.save(key, raw, None)
 
     with pytest.raises(ValueError):
-        store.commit(key, token, {("steps?", "a"): b"abc"})
+        store.commit(key, token, [(("steps?", "a"), b"abc")])
 
     with pytest.raises(StaleConversation):
         store.delete(key, "other")

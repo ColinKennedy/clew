@@ -71,7 +71,7 @@ class SessionLayouts:
             _log.warning('saved step layouts were ignored: "%s"', error)
             layouts = {}
 
-        self._session.planner.use_layouts(layouts)
+        self._session.planner.use_layouts(layouts.items())
 
     def at(self, steps: Sequence[PlannedStep], index: int) -> list[WidgetChange]:
         """The saved changes that cover this step."""
@@ -268,7 +268,7 @@ class SessionLayouts:
         before = len(store.load())
         store.save(saved)
         state_change("step_layouts", before, len(saved))
-        self._session.planner.use_layouts(saved)
+        self._session.planner.use_layouts(saved.items())
 
 
 def _key(planned: PlannedStep) -> tuple[str, str]:

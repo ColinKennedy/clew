@@ -95,12 +95,12 @@ def test_refusals_and_scope_changes_never_produce_a_partial_plan(
     planner = planners(SplitRecorder())
 
     for case in REFUSALS:
-        plan = planner.plan_request(case["request"], initial(case))
+        plan = planner.plan_request(case["request"], initial(case["screen"]))
         assert_refusal(plan, case["request"])
 
     for case in SUPPORTED:
         for text in modifiers(case["request"]):
-            assert ["GAP"] == planner.plan_request(text, initial(case)).path, text
+            assert ["GAP"] == planner.plan_request(text, initial(case["screen"])).path, text
 
 
 @pytest.mark.parametrize(
@@ -120,7 +120,7 @@ def test_whole_requests_recovered_without_an_ai_call(
 ) -> None:
     """Recover complete requests without invoking an AI plugin."""
     case = REPLAY[key]
-    plan = local.plan_request(case["request"], initial(case))
+    plan = local.plan_request(case["request"], initial(case["screen"]))
     assert plan.request == case["request"]
     assert [step.step_id for step in plan.steps] == steps
     assert plan.requires_review is review
@@ -128,7 +128,7 @@ def test_whole_requests_recovered_without_an_ai_call(
 
 def test_abbreviated_playback_checks_the_actual_version(local: Combined) -> None:
     """Resolve abbreviated playback against the actual version."""
-    state = initial({"screen": "screen-35"})
+    state = initial("screen-35")
     plan = local.plan_request("play version latest", state)
     # wanna-split: ignore[WS204]  # these assertions are the test
     assert ["review_version/open-latest", "play_version/play-preview"] == plan.path
@@ -147,7 +147,7 @@ def test_abbreviated_playback_checks_the_actual_version(local: Combined) -> None
 )
 def test_ranked_look_returns_the_requested_answer(local: Combined, text: str) -> None:
     """Return the requested value when ranking an inspection step."""
-    state = initial({"screen": "screen-35"})
+    state = initial("screen-35")
     plan = local.plan_request(text, state)
     # wanna-split: ignore[WS204]  # these assertions are the test
     assert ["inspect_shot/read-shot-frames"] == plan.path
@@ -186,11 +186,11 @@ def test_replay_every_measured_plan_and_target(
             if key in REPLIES:
                 intents, choice = REPLIES[key]
                 model = Recorded(text, intents, choice)
-                plan = planners(model).plan_request(text, initial(case))
+                plan = planners(model).plan_request(text, initial(case["screen"]))
                 calls = int(model.intents is None)
                 calls += int(choice is not None and model.choice is None)
             else:
-                plan = local.plan_request(text, initial(case))
+                plan = local.plan_request(text, initial(case["screen"]))
 
             if text in WITHDRAWALS:
                 # The historical run recorded a gap. Withdrawal now has

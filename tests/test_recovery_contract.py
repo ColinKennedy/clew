@@ -180,7 +180,7 @@ def _approve_until_unverified(driver: Host) -> PlanTools:
     assert proposal["unbound"] == {} and proposal["gaps"] == []
 
     with pytest.raises(ToolFailure):
-        tools.set_slots({"job": "42"})
+        tools.set_slots([("job", "42")])
 
     error = tools.approve_plan()
     # wanna-split: ignore[WS204]  # this is the assertion helper

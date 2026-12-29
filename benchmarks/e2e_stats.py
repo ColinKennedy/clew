@@ -67,18 +67,18 @@ def _row(label: str, runs: list[Run]) -> StatsRow:
     }
 
 
-def load(path: Path) -> Input:
+def _load(path: Path) -> Input:
     return cast(Input, json.loads(path.read_text(encoding="utf-8")))
 
 
 def rows(folder: Path) -> list[StatsRow]:
     out = []
-    live = load(folder / "live.json")["runs"]
+    live = _load(folder / "live.json")["runs"]
     out.append(_row("Agent with A2UI tools", [r for r in live if r["mode"] == "a2ui"]))
     out.append(_row("clewkit + Claude splitter", [r for r in live if r["mode"] == "clew"]))
 
     for dev in ("cpu", "gpu"):
-        runs = load(folder / f"live-localsplit-{dev}.json")["runs"]
+        runs = _load(folder / f"live-localsplit-{dev}.json")["runs"]
         out.append(_row(f"clewkit + local 2B, {dev.upper()}, all", runs))
         out.append(_row(f"  first request ({dev.upper()})", [r for r in runs if r["repeat"] == 0]))
         out.append(_row(f"  steady state ({dev.upper()})", [r for r in runs if r["repeat"] > 0]))

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Sequence
 from typing import TYPE_CHECKING, TypedDict
 
 if TYPE_CHECKING:
@@ -70,7 +70,10 @@ class Choice(UnexpectedAI):
     def __init__(self) -> None:
         self.calls: list[str] = []
 
-    def choose(self, slot: str, intent: str, state: ObservedState) -> dict[str, str]:
+    # API-002: the planner sets this signature.
+    def choose(  # colint: ignore[API-002]
+        self, slot: str, intent: str, state: ObservedState
+    ) -> dict[str, str]:
         self.calls.append(slot)
 
         return {"project": state.selection.get("project", "ORBIT"), "shot": "sh0010"}
@@ -152,10 +155,8 @@ def modifiers(request: str) -> tuple[str, str, str, str]:
     )
 
 
-def initial(case: Mapping[str, object]) -> ObservedState:
+def initial(screen: str) -> ObservedState:
     """Return a fresh observation. Never let one test change the next one's selection."""
-    screen = case["screen"]
-    assert isinstance(screen, str)
     row = SCREENS[screen]
 
     return ObservedState(
@@ -195,13 +196,13 @@ def planners(directory: Path, resolve: PhraseResolver) -> Planners:
     )
 
 
-def check_steps(steps: Sequence[PlannedStep], expected: Outcome) -> None:
+def check_steps(steps: Sequence[PlannedStep], expected: Sequence[ExpectedStep]) -> None:
     """Avoid depending on scores, search order or which example justified a step."""
     refs = [item.ref for item in steps]
-    wanted = [s["ref"] for s in expected["steps"]]
+    wanted = [s["ref"] for s in expected]
     assert refs == wanted, f"Planned {refs}, expected {wanted}"
 
-    for item, want in zip(steps, expected["steps"], strict=True):
+    for item, want in zip(steps, expected, strict=True):
         assert item.step is not None, item.ref
         look = item.step.look_target
         fields = {
@@ -218,8 +219,10 @@ def check_steps(steps: Sequence[PlannedStep], expected: Outcome) -> None:
             assert value == required, f"{item.ref} {name} was {value!r}, expected {required!r}"
 
 
-def check_refusal(planner: Planner, text: str, state: ObservedState) -> None:
-    assert_refusal(planner.plan_request(text, state), text)
+def check_refusal(
+    plan_request: Callable[[str, ObservedState], Plan], text: str, state: ObservedState
+) -> None:
+    assert_refusal(plan_request(text, state), text)
 
 
 def assert_refusal(plan: Plan, text: str) -> None:

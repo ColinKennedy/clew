@@ -183,13 +183,13 @@ def test_review_accepts_only_verified_records_and_can_discard() -> None:
     p = session.propose(REQUEST)
 
     with pytest.raises(ValueError):
-        session.bind({"song": "NEVER"})
+        session.bind([("song", "NEVER")])
 
     assert session.proposal is p
     session.discard()
     assert not filler.picks and not driver.executed
     session.propose(REQUEST)
-    chosen = session.bind({"song": "C"})
+    chosen = session.bind([("song", "C")])
     assert chosen and not chosen.unbound
     assert chosen.plan.bindings == {"song": "C"} and not driver.executed
     session.approve()
@@ -589,19 +589,19 @@ def test_review_can_supply_the_parent_then_the_choice_without_acting() -> None:
 
     for invalid in ({"album": "EXAMPLE"}, {"song": "*"}, {"album": "A", "track": "C"}):
         with pytest.raises(ValueError):
-            session.bind(invalid)
+            session.bind(invalid.items())
 
         assert session.proposal is initial
 
-    partial = session.bind({"album": "A"})
+    partial = session.bind([("album", "A")])
     assert partial and partial.unbound == {"song": 1}
     assert partial.bindings == {"album": "A"} and not driver.executed
 
     with pytest.raises(ValueError):
-        session.bind({"song": "C"})
+        session.bind([("song", "C")])
 
     assert session.proposal is partial
-    ready = session.bind({"song": "B"})
+    ready = session.bind([("song", "B")])
     assert ready and ready.unbound == {} and not driver.executed
     session.approve()
     assert session.state and session.state.status is PlanStatus.DONE
@@ -647,10 +647,10 @@ def test_plan_card_reports_only_the_record_needed_at_the_open_choice() -> None:
         assert gap["awaiting_reply"] and not gap["needs_agent"]
 
     input_needed("album")
-    tools.set_slots({"album": "A"})
+    tools.set_slots([("album", "A")])
     input_needed("song")
     assert not driver.executed
-    tools.set_slots({"song": "B"})
+    tools.set_slots([("song", "B")])
     assert [] == tools.show_plan()["gaps"]
     assert ["album", "pick", "title"] == [s.id for s in driver.executed]
 
@@ -689,15 +689,15 @@ def test_review_can_name_a_child_before_a_parent_but_never_substitute_either() -
     filler = Chooser(driver, "A")
     session = empty_session(driver, filler)
     session.propose(REQUEST)
-    partial = session.bind({"song": "C"})
+    partial = session.bind([("song", "C")])
     assert partial and partial.unbound == {"album": 0}
     assert partial.bindings == {"song": "C"} and not partial.plan.bindings
 
     with pytest.raises(ValueError):
-        session.bind({"album": "A"})
+        session.bind([("album", "A")])
 
     assert session.proposal is partial
-    session.bind({"song": "B"})
+    session.bind([("song", "B")])
     assert not filler.picks and not driver.executed
     session.approve()
     # wanna-split: ignore[WS204]  # these assertions are the test
@@ -731,7 +731,7 @@ def test_verified_parent_scopes_the_suggestion_before_any_ui_action() -> None:
     filler = Scoped(driver)
     session = empty_session(driver, filler)
     session.propose(REQUEST)
-    session.bind({"album": "A"})
+    session.bind([("album", "A")])
     assert not driver.state.selection and not driver.executed
     session.approve()
     assert {"album": "A"} == filler.context.selection
@@ -845,7 +845,7 @@ def test_revision_keeps_a_partly_typed_choice_after_a_detour(
     filler = Chooser(driver, None)
     session = empty_session(driver, filler)
     session.propose("pick a song and show its title")
-    entered = session.bind(first)
+    entered = session.bind(first.items())
     assert entered and entered.bindings == first
     driver.user(show=["news"])
     revised = session.revise([2], revised_intents=["pick a song"])
@@ -853,7 +853,7 @@ def test_revision_keeps_a_partly_typed_choice_after_a_detour(
     assert ["library/album", "library/pick"] == revised.plan.path
     assert revised.bindings == first and revised.unbound == entered.unbound
     assert "library/title" == revised.plan.rejections[0].ref
-    session.bind(other)
+    session.bind(other.items())
     assert not filler.picks and not driver.executed
     session.approve()
     assert session.state and session.state.status is PlanStatus.DONE

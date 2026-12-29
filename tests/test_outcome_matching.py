@@ -74,7 +74,7 @@ def test_explicit_result_breaks_false_tie(
 ) -> None:
     """Use the requested result to distinguish otherwise similar actions."""
     case = next(c for c in REQUESTS if c["case"] == f"archive-ph0_{number}")
-    state = initial(case)
+    state = initial(case["screen"])
     batch = Recorder()
     planner = _build(catalog, batch=batch)
 
@@ -108,7 +108,7 @@ def test_result_still_requires_the_correct_record_and_respects_pins(
     """Keep record validation and pins in force when matching outcomes."""
     planner = _build(catalog)
     case = next(c for c in REQUESTS if c["case"] == "archive-ph0_079")
-    state = initial(case)
+    state = initial(case["screen"])
     change = "set it to in progress"
     assert ["GAP"] == planner.plan_request(change, state, ui_preferences=preferences).path
     task = "ORBIT_sh0040_anim"
@@ -143,7 +143,7 @@ def test_authored_operation_and_result_agree(
     catalog: tuple[dict[str, Scenario], SearchIndex], wording: str
 ) -> None:
     """Require the authored action to produce the promised result."""
-    state = initial(next(c for c in REQUESTS if c["case"] == "archive-ph0_059"))
+    state = initial(next(c["screen"] for c in REQUESTS if c["case"] == "archive-ph0_059"))
     planner = _build(catalog)
     task = state.selection["task"]
     plan = planner.plan_request(wording, state)

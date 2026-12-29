@@ -374,7 +374,7 @@ wheels = [
 
 [[package]]
 name = "clewkit"
-version = "0.1.4"
+version = "0.2.0"
 source = { editable = "." }
 dependencies = [
     { name = "bm25s" },
@@ -458,7 +458,7 @@ provides-extras = ["pytest", "ci", "qt", "qtpy", "mcp", "otel", "local-llm"]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "colint", specifier = "~=0.13.0" },
+    { name = "colint", specifier = "~=0.23.0" },
     { name = "lapsed", specifier = ">=3.4.0" },
     { name = "make-space", specifier = ">=0.1.0" },
     { name = "matplotlib", specifier = ">=3.11.2" },
@@ -489,13 +489,13 @@ wheels = [
 
 [[package]]
 name = "colint"
-version = "0.13.0"
+version = "0.23.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/1c/14/419813be8c160ccb45013492d906c97aadd47a895781553dd55aebe29808/colint-0.13.0.tar.gz", hash = "sha256:72557646bef1655a21a7b36a81388d804e9ec3bf99f92fc17311d0d01e1b03e0", size = 97555, upload-time = "2026-12-28T01:10:58.124Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/3e/a0/52e39ad57596b69eb0bef067252a87c5537841fecda546e769ebc44ff759/colint-0.23.0.tar.gz", hash = "sha256:ba1908351a83bcba3f9171a9bdcc01d900fb764b0582fb0fcfa1ec984023e6ad", size = 108388, upload-time = "2026-12-29T01:38:28.469Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ec/da/39d8c2262dac0f8451244fe27d6a0b30877deb36c679323f610a8a9aac18/colint-0.13.0-py3-none-macosx_11_0_arm64.whl", hash = "sha256:97e9ce83ff383209716b3365e27be3125df8f50b543a2cb1b65ee2246b364386", size = 1360782, upload-time = "2026-12-28T01:10:53.17Z" },
-    { url = "https://files.pythonhosted.org/packages/eb/13/5aba2b97ce3bbd04b1705d8fed33788634f0154dec5c0b00ee7e5d41b600/colint-0.13.0-py3-none-manylinux_2_34_x86_64.whl", hash = "sha256:37ba0dfeeda72312cb84c5e1894dfbfc0954751db007ab61ddccdfb7395ec925", size = 1512627, upload-time = "2026-12-28T01:10:55.004Z" },
-    { url = "https://files.pythonhosted.org/packages/cf/69/317144eb25026c991c1bfbe2be4c6cfaa7f41ea565d85604dfa6857b6d8a/colint-0.13.0-py3-none-win_amd64.whl", hash = "sha256:455440a085e5482b142aca581392754f3ce4cdd6f152a7e4ed8c5cb5eeb64d46", size = 1383419, upload-time = "2026-12-28T01:10:56.602Z" },
+    { url = "https://files.pythonhosted.org/packages/82/15/60613bf8fb29c6ef8be03c95488f5181a203e0af5355491be9026d592e88/colint-0.23.0-py3-none-macosx_11_0_arm64.whl", hash = "sha256:6d843487cf32e10b42a057ca581bd1af54ec147fe38a248e01fd9b087f650a0a", size = 1373834, upload-time = "2026-12-29T01:38:23.771Z" },
+    { url = "https://files.pythonhosted.org/packages/15/e7/204490c5b10572568a713187d2d18d527a651c13c9d85cfebfdcab2dd0a4/colint-0.23.0-py3-none-manylinux_2_34_x86_64.whl", hash = "sha256:88219acefa92727e2b24b96ac183870c7a2c56180ea55ab66f2b5ae6796a9569", size = 1529939, upload-time = "2026-12-29T01:38:25.745Z" },
+    { url = "https://files.pythonhosted.org/packages/73/77/8f7709e6352750169850d1f2f5b10a0ce867a690f1acd7dfeac6963b6407/colint-0.23.0-py3-none-win_amd64.whl", hash = "sha256:41863dce039d088814a4016ad58a06d46edeccca3ab842c5e30f48f32079a6c1", size = 1401471, upload-time = "2026-12-29T01:38:27.193Z" },
 ]
 
 [[package]]

@@ -1086,7 +1086,7 @@ def register_planning(
             values: Map slot names to their real values for the plan.
             ctx: Request context supplied by the MCP server.
         """
-        return await run("set_slots", ctx, lambda: tools.set_slots(values))
+        return await run("set_slots", ctx, lambda: tools.set_slots(values.items()))
 
     @mcp.tool(annotations=_WRITE,
         description=(

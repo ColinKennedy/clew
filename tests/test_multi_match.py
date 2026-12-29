@@ -80,7 +80,7 @@ def test_delegated_follow_up_requires_review_and_defers_the_choice(
 ) -> None:
     """Defer a delegated follow-up choice until review."""
     text = f"Open {article} shot and get its latest version"
-    plan = present(match(text, initial({"screen": screen}), callback=None))
+    plan = present(match(text, initial(screen), callback=None))
     assert plan.request == text and plan.requires_review
     assert ["open_shot/pick-shot", "review_version/open-latest"] == plan.path[-2:]
     assert (f"Open {article} shot", "get its latest version") == plan.intents
@@ -109,13 +109,13 @@ def test_never_discard_unknown_modifiers_or_a_different_owner(
     match: Matcher, follow_up: str
 ) -> None:
     """Reject unknown modifiers and conflicting owners in compound requests."""
-    state = initial({"screen": "screen-31"})
+    state = initial("screen-31")
     assert match("Open any shot and " + follow_up, state) is None
 
 
 def test_delegated_reference_still_respects_pins(match: Matcher) -> None:
     """Protect pinned targets when resolving a delegated reference."""
-    state = initial({"screen": "screen-30"})
+    state = initial("screen-30")
     pinned = replace(state, pins=frozenset({Pin(Target("version_list"))}))
     assert match("Open a shot and get its latest version", pinned) is None
 
@@ -123,7 +123,7 @@ def test_delegated_reference_still_respects_pins(match: Matcher) -> None:
 def test_reviews_the_whole_note_route_preserving_quoted_text(match: Matcher) -> None:
     """Review the entire note workflow without altering quoted content."""
     case = CASES["archive-ph0_074"]
-    state = initial(case)
+    state = initial(case["screen"])
     plan = present(match(case["request"], state))
     assert plan.requires_review
     assert ["read_notes/read-version-notes", "add_review_note/write-note"] == plan.path
@@ -139,7 +139,7 @@ def test_reviews_the_whole_note_route_preserving_quoted_text(match: Matcher) -> 
 def test_two_looks_keep_the_job_and_host_field(match: Matcher) -> None:
     """Preserve both job identity and the requested field across inspections."""
     case = CASES["archive-ph0_078"]
-    state = initial(case)
+    state = initial(case["screen"])
     plan = present(match(case["request"], state))
     assert plan.requires_review
     assert ["check_job/check-review", "inspect_failed_job/inspect-failed-review"] == plan.path
@@ -153,7 +153,7 @@ def test_two_looks_keep_the_job_and_host_field(match: Matcher) -> None:
 def test_task_follow_up_needs_the_exact_named_task(match: Matcher) -> None:
     """Require an exact task identity for a dependent action."""
     case = CASES["archive-ph0_080"]
-    state = initial(case)
+    state = initial(case["screen"])
     plan = present(match(case["request"], state))
     assert not plan.requires_review
     assert ["update_task/pick-task", "submit_task/send-task-for-review"] == plan.path
@@ -164,7 +164,7 @@ def test_task_follow_up_needs_the_exact_named_task(match: Matcher) -> None:
 def _match_archive_case(match: Matcher, number: int) -> tuple[FakeDriver, Plan]:
     """Match one archived request and give a driver showing its starting screen."""
     case = CASES[f"archive-ph0_{number:03}"]
-    state = initial(case)
+    state = initial(case["screen"])
     plan = present(match(case["request"], state))
 
     return FakeDriver(state), plan
@@ -203,7 +203,7 @@ def test_wrong_order_or_owner_is_not_a_paraphrase(
     """Reject paraphrases that change action order or ownership."""
     case = CASES[f"archive-ph0_{number:03}"]
     text = case["request"].replace(before, after)
-    assert text != case["request"] and match(text, initial(case)) is None
+    assert text != case["request"] and match(text, initial(case["screen"])) is None
 
 
 @pytest.mark.parametrize("number", [74, 78, 80])
@@ -212,7 +212,7 @@ def test_changed_permission_or_timing_stops_the_entire_plan(match: Matcher, numb
     case = CASES[f"archive-ph0_{number:03}"]
 
     for text in modifiers(case["request"]):
-        assert match(text, initial(case)) is None, text
+        assert match(text, initial(case["screen"])) is None, text
 
 
 @pytest.mark.parametrize("number", [69, 75, 76, 84])
@@ -221,10 +221,10 @@ def test_missing_record_or_future_job_cannot_authorize_a_prefix(
 ) -> None:
     """Prevent early execution when a required record or job is unavailable."""
     case = CASES[f"archive-ph0_{number:03}"]
-    assert match(case["request"], initial(case)) is None
+    assert match(case["request"], initial(case["screen"])) is None
 
 
 def test_frozen_refusals_cannot_be_retried_as_partial_sequences(match: Matcher) -> None:
     """Keep previously refused sequences from being retried as partial routes."""
     for case in REFUSALS:
-        assert match(case["request"], initial(case)) is None, case["case"]
+        assert match(case["request"], initial(case["screen"])) is None, case["case"]

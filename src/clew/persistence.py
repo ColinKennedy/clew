@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import zlib
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from enum import IntEnum
@@ -145,7 +145,7 @@ class RowStore(Protocol):
 
     def read_rows(self, key: Conversation, table: str, prefix: str = "") -> dict[str, bytes]: ...  # noqa: DC04
     def commit(
-        self, key: Conversation, expected: str | None, changes: Mapping[Row, bytes | None]
+        self, key: Conversation, expected: str | None, changes: Iterable[tuple[Row, bytes | None]]
     ) -> str: ...
 
 
@@ -287,8 +287,8 @@ class SQLitePlanStore:
         self,
         source: Conversation,
         destination: Conversation,
-        expected: dict[str, str],
-        documents: dict[str, str],
+        expected: Iterable[tuple[str, str]],
+        documents: Iterable[tuple[str, str]],
     ) -> None:
         """Publish a branch atomically only if every source version still matches."""
         if source.owner != destination.owner:
@@ -298,14 +298,14 @@ class SQLitePlanStore:
             # Acquire the writer lock before validating the source snapshot.
             db.execute("UPDATE conversations SET token=token WHERE 0")
 
-            for slot, token in expected.items():
+            for slot, token in expected:
                 if not db.execute(
                     "SELECT 1 FROM conversations WHERE owner=? AND chat=? AND slot=? AND token=?",
                     (source.owner, source.chat, slot, token),
                 ).fetchone():
                     raise StaleConversation("Source changed. Refresh before forking.")
 
-            for slot, document in documents.items():
+            for slot, document in documents:
                 scope = (destination.owner, destination.chat, slot)
                 inserted = db.execute(
                     "INSERT OR IGNORE INTO conversations VALUES(?,?,?,?)", (*scope, uuid4().hex)
@@ -324,7 +324,7 @@ class SQLitePlanStore:
 
     @traced("clew.store.commit")
     def commit(
-        self, key: Conversation, expected: str | None, changes: Mapping[Row, bytes | None]
+        self, key: Conversation, expected: str | None, changes: Iterable[tuple[Row, bytes | None]]
     ) -> str:
         token = uuid4().hex
         scope = (key.owner, key.chat, key.slot)
@@ -344,7 +344,7 @@ class SQLitePlanStore:
             if result.rowcount != 1:
                 raise StaleConversation("Reopen the conversation before continuing.")
 
-            for (table, name), data in changes.items():
+            for (table, name), data in changes:
                 if table == "events" and data:
                     event = json.loads(data)
 
@@ -472,7 +472,7 @@ class SQLitePlanStore:
             row: data for row, data in rows.items() if previous.get(row) != data
         }
         changes.update({row: None for row in previous.keys() - rows.keys()})
-        token = self.commit(key, expected, changes)
+        token = self.commit(key, expected, changes.items())
         self._remember(key, token, rows)
 
         return token
@@ -662,7 +662,7 @@ class SQLitePlanStore:
             repairs = copy._damaged_rows(key, rows)
 
             if repairs:
-                copy.commit(key, saved.token, repairs)
+                copy.commit(key, saved.token, repairs.items())
 
             restored = copy.load(key)
 
@@ -707,9 +707,10 @@ class SQLitePlanStore:
 
         return {row: data for row, data in missing.items()}
 
+    # API-002: takes paths, opens the database itself.
     @staticmethod
     @traced("clew.store.migrate")
-    def migrate(source: Path, destination: Path) -> int:
+    def migrate(source: Path, destination: Path) -> int:  # colint: ignore[API-002]
         """Write and verify a new file. Never upgrade or overwrite the original in place."""
         with closing(sqlite3.connect(source.absolute().as_uri() + "?mode=ro", uri=True)) as old:
             old.execute("BEGIN")
@@ -834,7 +835,7 @@ def _verify_migrated(new: SQLitePlanStore) -> list[Conversation]:
         record = _require_saved(new, key, "Missing saved record.")
 
         if not new.read_rows(key, "summaries", "current"):
-            new.commit(key, record.token, _records.split(record.document))
+            new.commit(key, record.token, _records.split(record.document).items())
 
         check = new.load(key)
 
