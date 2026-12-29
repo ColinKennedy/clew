@@ -270,7 +270,8 @@ else:
         return m.group(0) if m else " "
 
     def split(text: str) -> list[str] | None:
-        if not text or not text.strip():
+        # The splitter protocol uses None to decline blank or hedged requests.
+        if not text or not text.strip():  # colint: ignore[API-001]
             return None
 
         if _HEDGE_RE.search(text):

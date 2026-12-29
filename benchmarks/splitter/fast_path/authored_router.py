@@ -47,7 +47,7 @@ class CapabilityStep(Protocol):
 
 
 @dataclass(frozen=True)
-class Template:
+class _Template:
     words: tuple[str, ...]
     intent: str
     ids: tuple[tuple[int, str], ...] = ()
@@ -98,7 +98,7 @@ class Template:
 
 class AuthoredRouter:
     def __init__(self, scenarios: Path, *, actions: bool = True, payloads: bool = True) -> None:
-        self.entries: defaultdict[str, set[Template]] = defaultdict(set)
+        self.entries: defaultdict[str, set[_Template]] = defaultdict(set)
 
         for scenario in load_library(scenarios).values():
             for step in scenario.steps:
@@ -110,10 +110,10 @@ class AuthoredRouter:
                 pairs = [(cap.phrase, cap.phrase), *cap.examples]
 
                 if actions:
-                    pairs.extend(action_commands(step.action, cap))
+                    pairs.extend(_action_commands(step.action, cap))
 
                 for utterance, intent in pairs:
-                    for entry in templates(utterance, intent):
+                    for entry in _templates(utterance, intent):
                         if payloads or not entry.tail:
                             self.entries[entry.words[0]].add(entry)
 
@@ -136,10 +136,8 @@ class AuthoredRouter:
 
         return next(iter(matched.values())) if len(matched) == 1 else None
 
-    def route(self, request: str, spans: Sequence[str]) -> list[str] | None:
-        if not spans or not covers_request(request, spans):
-            return None
-
+    def route(self, spans: Sequence[str]) -> list[str] | None:
+        """Map a complete sequence of request spans to authored intents."""
         intents = [self.intent(span) for span in spans]
 
         if any(intent is None for intent in intents):
@@ -160,7 +158,7 @@ def identifier_shape(word: str) -> str | None:
     return NUMBER.sub("#", word.casefold()) if references(word) else None
 
 
-def templates(utterance: str, intent: str) -> Iterator[Template]:
+def _templates(utterance: str, intent: str) -> Iterator[_Template]:
     words = normalized(tokens(utterance))
     expected = references(intent)
 
@@ -169,7 +167,7 @@ def templates(utterance: str, intent: str) -> Iterator[Template]:
 
     ids = tuple((i, word) for i, word in enumerate(words) if word in expected)
 
-    yield Template(words, intent, ids)
+    yield _Template(words, intent, ids)
     # Generalize a free-text payload only when the author explicitly supplied the same payload
     # in the example and in the canonical intent.
     prefix, has_about, payload = intent.partition(" about ")
@@ -179,7 +177,7 @@ def templates(utterance: str, intent: str) -> Iterator[Template]:
         literal = normalized(tokens(utterance[: -len(suffix)]))
 
         if literal and len(literal) < len(words):
-            yield Template(
+            yield _Template(
                 literal,
                 prefix + " about",
                 tuple((i, w) for i, w in ids if i < len(literal)),
@@ -187,7 +185,7 @@ def templates(utterance: str, intent: str) -> Iterator[Template]:
             )
 
 
-def action_commands(action: str | None, capability: Capability) -> Iterator[tuple[str, str]]:
+def _action_commands(action: str | None, capability: Capability) -> Iterator[tuple[str, str]]:
     if not action or not action.casefold().startswith(ACTOR) or "<" in action:
         return
 
