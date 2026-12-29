@@ -68,7 +68,7 @@ def main() -> None:
             ):
                 first = spans
 
-            mapped = authored.route(request, spans)
+            mapped = authored.route(spans)
 
             if mapped is None:
                 guess = []

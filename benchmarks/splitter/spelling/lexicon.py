@@ -170,11 +170,8 @@ def library_roles(directory: Path | str) -> tuple[set[str], set[str]]:
     return verbs, nouns - verbs
 
 
-def verb_gap(word: str, zipf: Callable[[str], float], lang: LanguagePack = ENGLISH) -> float | None:
-    """How much rarer the "-ing" form ("opening") is than the word.
-
-    None if the word is not a base-form English verb.
-    """
+def _gerunds(word: str) -> frozenset[str] | None:
+    """Find distinct -ing forms only for a recognized English base verb."""
     if (
         getAllLemmas is None
         or getLemma is None
@@ -192,11 +189,17 @@ def verb_gap(word: str, zipf: Callable[[str], float], lang: LanguagePack = ENGLI
     if not got or got[0] != word:
         return None
 
-    inf = getAllInflections(word, "VERB")
-    forms = set(inf.get("VBG", ())) - {
-        word
-    }  # "-ing" is the form a noun rarely has ("fame" -> "faming")
-    best = max((zipf(f) for f in forms), default=0.0)
+    return frozenset(getAllInflections(word, "VERB").get("VBG", ())) - {word}
+
+
+def verb_gap(word: str, zipf: Callable[[str], float], lang: LanguagePack = ENGLISH) -> float | None:
+    """Measure the frequency gap between a verb and its most common -ing form."""
+    forms = _gerunds(word)
+
+    if forms is None:
+        return None
+
+    best = max((zipf(form) for form in forms), default=0.0)
 
     if best < lang.verb_form_zipf:
         return None

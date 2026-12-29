@@ -55,14 +55,15 @@ class SessionLayouts:
     @property
     def review(self) -> LayoutReview | None:
         """The open review. It closes when the plan moves on."""
-        if self._review is None or self._review[0] != self._moment():
-            return None
+        if self._review and self._review[0] == self._moment():
+            return self._review[1]
 
-        return self._review[1]
+        return None
 
     def refresh(self) -> None:
         """Read the saved layouts again. A damaged file never stops the plan."""
-        if self._store is None:
+        # A session can refresh its planner with or without a saved layout store.
+        if self._store is None:  # colint: ignore[API-001]
             return
 
         try:

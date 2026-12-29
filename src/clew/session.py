@@ -469,7 +469,8 @@ class Session:  # colint: ignore[STY-004]
 
     def checkpoint(self, operation: str = "host") -> None:
         """Save host changes between commands. Session mutations save automatically."""
-        if self._journal:
+        # Hosts use the same checkpoint hook for durable and in-memory sessions.
+        if self._journal:  # colint: ignore[API-001]
             with self.lock:
                 self._journal.save(self, operation)
 

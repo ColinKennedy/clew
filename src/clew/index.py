@@ -339,12 +339,13 @@ class ExampleVectors:
 
     def lines(self, texts: Sequence[str]) -> NDArray[np.float32] | None:
         """One row per text, or None if the model is unavailable."""
+        if not texts:
+            return np.zeros((0, 0), dtype=np.float32)
+
         if not self._add(texts, self.saved):
             return None
 
-        rows = [self.saved[text] for text in texts]
-
-        return np.stack(rows) if rows else np.zeros((0, 0), dtype=np.float32)
+        return np.stack([self.saved[text] for text in texts])
 
     def requests(self, texts: Sequence[str]) -> NDArray[np.float32] | None:
         """Like ``lines``, for text a user typed. Only recent ones are kept."""
@@ -640,10 +641,10 @@ class SearchIndex:
 
     def embed_queries(self, queries: Sequence[str]) -> NDArray[np.float32] | None:
         """Query unit vectors, or None when the meaning factor is unavailable."""
-        if self.embeddings is None or self.embedder is None:
-            return None
+        if self.embeddings is not None and self.embedder is not None:
+            return self.embedder.embed_queries(queries)
 
-        return self.embedder.embed_queries(queries)
+        return None
 
     def meaning_scores(self, query_vectors: NDArray[np.float32]) -> NDArray[np.float32]:
         """Cosine similarity, ``[queries x docs]``."""

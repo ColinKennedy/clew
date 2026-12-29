@@ -186,7 +186,7 @@ def trial(f: Fixture, methods: Sequence[str], *, timed: bool = False) -> TrialRe
 
                 actual, skipped, done = future.result()
 
-            value = reply(runtime.ui, choice.field)
+            value = reply(runtime.ui, choice.field) if choice.field else None
             elapsed = (perf_counter() - start) * 1000
             after = snapshot(runtime.ui, driver)
             run: RunResult = dict(

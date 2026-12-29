@@ -271,7 +271,8 @@ else:
 
     def split(text: str) -> list[str] | None:
         """Split the text where spaCy finds a new command."""
-        if not text or not text.strip():
+        # The splitter protocol uses None to decline blank or hedged requests.
+        if not text or not text.strip():  # colint: ignore[API-001]
             return None
 
         if _HEDGE_RE.search(text):

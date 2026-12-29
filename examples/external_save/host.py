@@ -132,9 +132,6 @@ class Workflow:
 
     def refresh(self, auto: bool = False, peers: tuple[Workflow, ...] = ()) -> None:
         """Rescan this plan and its peers and publish which waits are ready."""
-        if not self.edit:
-            return
-
         self.waits.set_auto_continue(self.asset, auto)
         ticket = self.waits.refresh_ticket()
         active = (self, *peers)
@@ -160,11 +157,10 @@ class Workflow:
             None,
         )
 
-    def continue_plan(self) -> None:
+    def continue_plan(self, readiness: WaitReadiness) -> None:
         """Resume the plan whose wait became ready."""
-        if self.readiness is not None:
-            self.waits.continue_plan(self.readiness)
-            self.readiness = None
+        self.waits.continue_plan(readiness)
+        self.readiness = None
 
     def skip_wait(self) -> None:
         """Move past the current wait, when skipping is allowed."""
@@ -304,14 +300,15 @@ def make_server(workflow: Workflow, port: int = 0) -> ThreadingHTTPServer:
                         workflow = plans[query.get("asset", [""])[0]]
                         workflow.waits.focus(workflow.asset)
                         workflow.refresh(peers=peers())
-                    elif route.path == "/refresh":
-                        workflow.refresh(
-                            auto=query.get("auto") == ["true"],
-                            peers=peers(),
-                        )
-                    elif route.path == "/continue":
-                        workflow.refresh(peers=peers())
-                        workflow.continue_plan()
+                    elif route.path in {"/refresh", "/continue"}:
+                        if workflow.edit:
+                            workflow.refresh(
+                                auto=route.path == "/refresh" and query.get("auto") == ["true"],
+                                peers=peers(),
+                            )
+
+                        if route.path == "/continue" and workflow.readiness is not None:
+                            workflow.continue_plan(workflow.readiness)
                     elif route.path == "/skip":
                         workflow.skip_wait()
                     elif route.path == "/save":

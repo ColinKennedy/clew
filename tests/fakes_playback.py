@@ -36,13 +36,13 @@ class FakeAnimator:
         self.skip: set[str] = set()
 
     def begin(self, step: Step) -> FakeAnimation | None:
-        """Start an animation, unless the step is in ``skip``."""
-        if step.id in self.skip:
-            return None
+        """Start an animation unless the step is in skip."""
+        if step.id not in self.skip:
+            self.began.append(step.id)
 
-        self.began.append(step.id)
+            return FakeAnimation(step)
 
-        return FakeAnimation(step)
+        return None
 
     def complete(self, handle: AnimationHandle) -> None:
         """Record completion, asserting the step has not executed yet."""

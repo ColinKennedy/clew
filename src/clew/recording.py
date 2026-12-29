@@ -335,30 +335,30 @@ class Draft:
     def generalize(self, slots: Mapping[str, str]) -> Draft:
         """Turn values into slots: ``{"shot": "sh0040"}`` makes ``<shot>`` plus an Examples row."""
 
-        def sub(text: str | None) -> str | None:
-            if text is None:  # colint: ignore[API-006] - "" is not None
-                return None
-
+        def sub(text: str) -> str:
             for slot, value in slots.items():
                 text = re.sub(rf"(?<![\w-]){re.escape(value)}(?![\w-])", f"<{slot}>", text)
 
             return text
 
+        def sub_optional(text: str | None) -> str | None:
+            return None if text is None else sub(text)
+
         def fact(f: Fact) -> Fact:
-            return Fact(f.name, tuple((k, str(sub(v))) for k, v in f.args))
+            return Fact(f.name, tuple((k, sub(v)) for k, v in f.args))
 
         def target(t: Target | None) -> Target | None:
-            return None if t is None else Target(t.widget, sub(t.element))
+            return None if t is None else Target(t.widget, sub_optional(t.element))
 
         steps = tuple(
             replace(
                 s,
                 action_target=target(s.action_target) or s.action_target,
                 explanation_target=target(s.explanation_target),
-                action=sub(s.action),
-                look=sub(s.look),
-                action_tip=sub(s.action_tip),
-                explanation_tip=sub(s.explanation_tip),
+                action=sub_optional(s.action),
+                look=sub_optional(s.look),
+                action_tip=sub_optional(s.action_tip),
+                explanation_tip=sub_optional(s.explanation_tip),
                 requires=frozenset(map(fact, s.requires)),
                 results_in=frozenset(map(fact, s.results_in)),
             )

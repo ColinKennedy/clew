@@ -151,9 +151,6 @@ def _job_value(field: str, row: Mapping[str, str]) -> str | bool:
 
 def reply(ui: UI, field: str) -> str | bool | list[str] | list[int] | int | None:
     """No case, expected answer or data service is available to this reader."""
-    if not field:
-        return None
-
     version = field in {"status", "approved", "review"}
     job = field in {"job", "done", "passed"}
 

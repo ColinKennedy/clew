@@ -6,17 +6,14 @@ from dataclasses import replace
 from clew.binding import bind_fact, slots_of
 from clew.handoff import outside
 from clew.model import Fact, Step
-from clew.plugins import Driver, ResultProvider, StepReceipt
+from clew.plugins import ResultProvider, StepReceipt
 from clew.telemetry import annotate
 
 
 def lookup(
-    driver: Driver, attempt_id: str, step: Step, bindings: Iterable[tuple[str, str]],
+    driver: ResultProvider, attempt_id: str, step: Step, bindings: Iterable[tuple[str, str]],
 ) -> tuple[frozenset[Fact], dict[str, str]] | None:
     """Accept only an unambiguous receipt for this occurrence and every declared result."""
-    if not isinstance(driver, ResultProvider):
-        return None
-
     inputs = {k: v for k, v in bindings if k not in step.output_slots}
 
     try:

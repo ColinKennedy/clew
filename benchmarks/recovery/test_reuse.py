@@ -103,7 +103,7 @@ class RenderDriver:
             self.submissions.append(self.current.copy())
 
 
-class RepeatDecision:
+class _RepeatDecision:
     """Isolated policy model for a previously attempted action, independent of QML."""
 
     def __init__(self, known: bool, protected: bool, wording: bool, bound: bool) -> None:
@@ -480,7 +480,7 @@ def _check_sequence(
 ) -> str:
     """Run one action sequence, assert it writes at most once, and return the end status."""
     known, protected, wording, bound, blocked = flags
-    model = RepeatDecision(known, protected, wording, bound)
+    model = _RepeatDecision(known, protected, wording, bound)
 
     if not known:
         assert "unknown" == model.question

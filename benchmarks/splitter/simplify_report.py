@@ -208,11 +208,8 @@ def run_set(
     }
 
 
-def gemma_verbs(cases: Sequence[Case], gold: dict[str, Simple]) -> GemmaResult | None:
+def gemma_verbs(cases: Sequence[Case], gold: dict[str, Simple]) -> GemmaResult:
     """Gemma's verb match on cases where its split count equals the expected count."""
-    if not BASELINE.exists():
-        return None
-
     rows = json.loads(BASELINE.read_text(encoding="utf-8"))["rows"]
     total = hits = skipped = 0
     renamed: Counter[tuple[str, str]] = Counter()
@@ -293,13 +290,12 @@ def _print_gemma_verbs() -> None:
     gold_table = all_gold()
 
     for label, cases in (("clean-dev", CASES), ("clean-holdout", HOLDOUT)):
-        g = gemma_verbs(cases, gold_table)
-
-        if g is None:
+        if not BASELINE.exists():
             print(f"  {label}: no baseline cache")
 
             continue
 
+        g = gemma_verbs(cases, gold_table)
         rate = g["hits"] / g["total"] if g["total"] else 0.0
         print(
             f"  {label}: verb match {g['hits']}/{g['total']} = {_pct(rate).strip()}% "
