@@ -270,9 +270,7 @@ def _propose_on_screen(p: Planner, request: str) -> Proposal:
 def test_explicit_reselections_bind_each_step_to_its_own_record() -> None:
     """Bind each explicit reselection to its own record."""
 
-    def _resolve_song(
-        match: PhraseMatch, state: ObservedState
-    ) -> PhraseResolution | None:
+    def resolve_song(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:
         if state.selection.get("album") != "collection-A":
             return None
 
@@ -281,7 +279,7 @@ def test_explicit_reselections_bind_each_step_to_its_own_record() -> None:
 
         return PhraseResolution(match.values, selections=match.values)
 
-    p = planner(PICK, check=_resolve_song)
+    p = planner(PICK, check=resolve_song)
     proposed = _propose_on_screen(p, "open song Ab3 then open song Cd4 then open song Ab3")
     # wanna-split: ignore[WS204]  # the assertions are the test
     assert proposed.plan.path == ["music/pick"] * 3

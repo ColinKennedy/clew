@@ -1162,7 +1162,7 @@ def test_two_mcp_clients_reconnect_in_reverse_order(tmp_path: Path, mode: str) -
 
         return endpoint
 
-    async def _call(client: Client, name: str, **arguments: object) -> dict[str, object]:
+    async def call(client: Client, name: str, **arguments: object) -> dict[str, object]:
         result = await client.call_tool(name, arguments)
         assert not result.is_error, result.content
 
@@ -1172,20 +1172,20 @@ def test_two_mcp_clients_reconnect_in_reverse_order(tmp_path: Path, mode: str) -
         first = server()
 
         async with Client(first) as direct, Client(first) as assistant:
-            created = await _call(direct, "create_plan", request="submit review")
+            created = await call(direct, "create_plan", request="submit review")
             plan = record(created["plan"])
             assert "proposal" == plan["phase"]
             ref = {"plan_id": plan["id"], "revision": plan["revision"]}
-            shown = await _call(assistant, "plan_command", **ref, action="show_plan")
+            shown = await call(assistant, "plan_command", **ref, action="show_plan")
             assert shown["plan"] == plan
-            await _call(
+            await call(
                 direct,
                 "plan_command",
                 **ref,
                 action="approve_plan",
                 arguments={"run_through": True},
             )
-            repeat = await _call(
+            repeat = await call(
                 assistant, "plan_command", **ref, action="continue_at_step", arguments={"step": 1}
             )
             assert 1 == len(service.executed)
@@ -1196,7 +1196,7 @@ def test_two_mcp_clients_reconnect_in_reverse_order(tmp_path: Path, mode: str) -
         second = server()
 
         async with Client(second) as assistant, Client(second) as direct:
-            cards = records((await _call(assistant, "list_plans"))["plans"])
+            cards = records((await call(assistant, "list_plans"))["plans"])
 
             if mode == "memory":
                 assert not cards
@@ -1204,18 +1204,18 @@ def test_two_mcp_clients_reconnect_in_reverse_order(tmp_path: Path, mode: str) -
                 return
 
             assert len(cards) == 1 and cards[0]["id"] == plan["id"]
-            current = await _call(direct, "plan_command", **ref, action="show_plan")
+            current = await call(direct, "plan_command", **ref, action="show_plan")
             assert current["plan"] == repeat["plan"]
-            history = await _call(assistant, "plan_history", plan_id=plan["id"], section="attempts")
+            history = await call(assistant, "plan_history", plan_id=plan["id"], section="attempts")
             assert job_id and job_id in str(history)
             answer = dict(ref, action="answer_plan", state_version=cards[0]["state_version"])
-            await _call(
+            await call(
                 assistant,
                 "plan_command",
                 **answer,
                 arguments={"yes": False, "question_id": question},
             )
-            stale = await _call(
+            stale = await call(
                 direct, "plan_command", **answer, arguments={"yes": True, "question_id": question}
             )
             assert "stale_state" == records(stale["issues"])[0]["code"]

@@ -41,6 +41,14 @@ below, the same check finds 10 warnings with 0.21.0 and seven with
 `index` fixtures and `artifact` drop out. Each remaining exception matches
 one warning by file and line.
 
+Nested functions can keep names such as `summary` in
+[the tracker test](../../tests/test_c3.py). Their enclosing function
+already limits their scope. With the original names of seven nested
+helpers restored and API-002 ignores removed, 0.22.0 reports 14 warnings
+and [0.23.0](https://github.com/ColinKennedy/colint/pull/29) reports seven
+on the same files. The remaining exceptions cover three callbacks, three
+file operations and the `set_slots` tool.
+
 ## Python inputs in 0.2.0
 
 Callers with a mapping pass `values.items()` to `Session.bind`, `bind_text`,

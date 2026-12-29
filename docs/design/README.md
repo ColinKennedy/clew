@@ -1,8 +1,7 @@
 # Clew design
 
-[Private helpers in tests](test-helpers.md) covers pytest discovery and how
-Colint API-002 handles injected fixtures, shared MCP helpers and
-which Python calls now take pairs.
+[Private helpers in tests](test-helpers.md) covers pytest discovery, nested
+functions, shared MCP helpers and which Python calls take pairs.
 
 [Python spacing](python-spacing.md) explains the CI check and how to fix missing blank lines.
 

@@ -196,15 +196,13 @@ def test_outcome_report_records_creation(tmp_path: Path, monkeypatch: pytest.Mon
     from benchmarks.splitter.generalization.fixtures import Fixture
     from benchmarks.splitter.generalization.outcome_run import save_trials
 
-    def _trial(
-        f: Fixture, *, with_session: bool, include_start: bool
-    ) -> ProductionResult:
+    def trial(f: Fixture, *, with_session: bool, include_start: bool) -> ProductionResult:
         return {"case": f.case.name, "grade": "stopped", "ms": 0}
 
     _EXPORTER.clear()
     output = tmp_path / "report.jsonl"
     save_trials(
-        output, {"example": [Fixture("example", Case("one", "one", (), ()), ())]}.items(), _trial
+        output, {"example": [Fixture("example", Case("one", "one", (), ()), ())]}.items(), trial
     )
     [written] = [s for s in _finished() if s.name == "clew.bench.outcomes"]
     assert written.attributes["clew.path"] == str(output)

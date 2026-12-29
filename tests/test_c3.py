@@ -573,12 +573,12 @@ def test_hint_only_changes_nothing_the_tracker_decides(
     hinted = _run_detour(library, planner)
     plain = _run_detour(_without_hints(library), planner)
 
-    def _summary(
+    def summary(
         run: tuple[FakeDriver, TrackerState, list[TrackerEvent]],
     ) -> list[tuple[object, ...]]:
         return [(e.kind, e.message, e.changes, e.dropped) for e in run[2]]
 
-    assert _summary(hinted) == _summary(plain)
+    assert summary(hinted) == summary(plain)
     assert hinted[1].to_dict()["steps"] == plain[1].to_dict()["steps"]
     # Only the host-facing placements differ.
     assert (Placement("shot_detail", "shot_list"),) == hinted[0].executed[-1].placements

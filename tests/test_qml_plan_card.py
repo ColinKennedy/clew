@@ -301,10 +301,10 @@ def test_proposal_navigation_is_disabled_and_below_approve(qtbot: QtBot, card: C
         assert not button.isEnabled()
         assert "Approve the plan" in button.property("help")
 
-    def _top(item: QQuickItem) -> float:
+    def top(item: QQuickItem) -> float:
         return item.mapToItem(root, QPointF()).y()
 
-    qtbot.waitUntil(lambda: _top(approve) < _top(previous) < _top(explanation))
+    qtbot.waitUntil(lambda: top(approve) < top(previous) < top(explanation))
 
 
 def _deferred_shot_plan() -> Plan:
