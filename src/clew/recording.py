@@ -327,21 +327,24 @@ class Draft:
 
             return text
 
+        def sub_optional(text: str | None) -> str | None:
+            return None if text is None else sub(text)
+
         def fact(f: Fact) -> Fact:
             return Fact(f.name, tuple((k, sub(v)) for k, v in f.args))
 
         def target(t: Target | None) -> Target | None:
-            return None if t is None else Target(t.widget, t.element and sub(t.element))
+            return None if t is None else Target(t.widget, sub_optional(t.element))
 
         steps = tuple(
             replace(
                 s,
                 action_target=target(s.action_target) or s.action_target,
                 explanation_target=target(s.explanation_target),
-                action=s.action and sub(s.action),
-                look=s.look and sub(s.look),
-                action_tip=s.action_tip and sub(s.action_tip),
-                explanation_tip=s.explanation_tip and sub(s.explanation_tip),
+                action=sub_optional(s.action),
+                look=sub_optional(s.look),
+                action_tip=sub_optional(s.action_tip),
+                explanation_tip=sub_optional(s.explanation_tip),
                 requires=frozenset(map(fact, s.requires)),
                 results_in=frozenset(map(fact, s.results_in)),
             )

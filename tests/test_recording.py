@@ -11,9 +11,9 @@ if TYPE_CHECKING:
 
 import pytest
 
-from clew import Fact, ObservedState
+from clew import Fact, ObservedState, Target
 from clew.loader import ScenarioError, load_library, load_scenario, parse_library, parse_scenario
-from clew.recording import Recorder
+from clew.recording import Draft, DraftStep, Recorder
 from clew.vocabulary import default_vocabulary
 from clew.writer import WriteError, render_feature, render_layout, write_scenario
 
@@ -170,6 +170,35 @@ def test_generalize_makes_slots_and_examples(tmp_path: Path) -> None:
     loaded = load_scenario(feature)
     assert ({"shot": "sh0040"},) == loaded.examples
     assert "<shot>" in feature.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("text", "value", "expected"),
+    [(None, "", None), ("", "", "<name>"), ("", "shot", ""), ("shot", "shot", "<name>")],
+)
+def test_generalize_distinguishes_empty_text_from_missing_text(
+    text: str | None, value: str, expected: str | None
+) -> None:
+    """Apply substitutions to every present string, including empty target elements and tips."""
+    target = Target("widget", text)
+    step = DraftStep(
+        id="open",
+        records=(),
+        action_target=target,
+        explanation_target=target,
+        action=text,
+        look=text,
+        action_tip=text,
+        explanation_tip=text,
+    )
+    draft = Draft("Open", (step,))
+    (result,) = draft.generalize({"name": value}).steps
+    assert Target("widget", expected) == result.action_target
+    assert Target("widget", expected) == result.explanation_target
+    assert expected == result.action
+    assert expected == result.look
+    assert expected == result.action_tip
+    assert expected == result.explanation_tip
 
 
 def _preview_unrenderable_fact() -> Preview:

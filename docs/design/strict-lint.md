@@ -12,6 +12,12 @@ Likewise, the tracker checks whether the driver supports receipts before
 asking it to verify a result. Private helpers and callbacks that are local
 to one operation stay inside that operation.
 
+For draft substitutions, only `None` means a field is absent. A truthiness
+check skips empty strings and changes the result when a slot value is
+also empty. With `{"name": ""}`, both target elements and all four text
+fields should turn `""` into `"<name>"`. The [recording regression test](../../tests/test_recording.py)
+fails with the truthiness check and passes with the explicit `None` check.
+
 ## Exceptions
 
 A check stays with its implementation when callers cannot make the

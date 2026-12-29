@@ -1,6 +1,7 @@
 # Clew design
 
-[Strict linting](strict-lint.md) explains where API-001 checks belong.
+[Strict linting](strict-lint.md) explains where API-001 checks belong and
+how draft substitutions distinguish missing and empty text.
 
 [Private helpers in tests](test-helpers.md) covers pytest discovery, nested
 functions, shared MCP helpers and how `set_slots` converts JSON to pairs.
