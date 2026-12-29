@@ -19,10 +19,10 @@ def measure(size: int) -> None:
             ).encode()
             for i in range(size)
         }
-        token = store.commit(key, None, steps)
+        token = store.commit(key, None, steps.items())
         steps["revision_steps", "0"] = b'{"i":0,"title":"Open sh0000","done":true}'
         start = perf_counter()
-        store.commit(key, token, steps)
+        store.commit(key, token, steps.items())
         print(size, len(steps), sum(map(len, steps.values())), perf_counter() - start)
 
 

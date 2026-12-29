@@ -80,12 +80,12 @@ def test_only_the_next_choice_is_actionable() -> None:
     session = empty_session(driver, Chooser(driver))
     [first] = request_issues(session.propose(REQUEST).plan)
     assert (first["step"], first["slot"]) == (1, "album")
-    partial = session.bind({"album": "A"})
+    partial = session.bind([("album", "A")])
     assert partial
     [second] = request_issues(partial.plan)
     # wanna-split: ignore[WS204]  # these assertions are the test
     assert (second["step"], second["slot"]) == (2, "song")
     assert "choices" not in first and "choices" not in second
     assert "EXAMPLE" not in str(first) and "NEVER" not in str(second)
-    ready = session.bind({"song": "B"})
+    ready = session.bind([("song", "B")])
     assert ready and not request_issues(ready.plan) and not driver.executed

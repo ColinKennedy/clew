@@ -98,10 +98,9 @@ def _fill(text: str, values: Mapping[str, str]) -> str:
     return _SLOT.sub(lambda m: values.get(m.group(1), m.group(0)), text)
 
 
-# API-002: keep the same mapping argument as bind_fact and the other binding helpers.
-def bind_text(text: str, values: Mapping[str, object]) -> str:  # colint: ignore[API-002]
-    """``text`` with each ``<slot>`` that has a value replaced; other placeholders stay."""
-    return _fill(text, {k: str(v) for k, v in values.items()})
+def bind_text(text: str, values: Iterable[tuple[str, object]]) -> str:
+    """Substitute slot and value pairs in ``text``, leaving unknown placeholders intact."""
+    return _fill(text, {k: str(v) for k, v in values})
 
 
 def _fill_opt(text: str | None, values: Mapping[str, str]) -> str | None:

@@ -275,7 +275,7 @@ def check_answer(planner: Planner, case: dict[str, str]) -> None:
         assert proposal.unbound.keys() == values.keys()
         assert not proposal.defaults and not driver.executed
         assert expected["choice"] not in proposal.bindings
-        bound = session.bind(values)
+        bound = session.bind(values.items())
         assert bound is not None and not bound.unbound and not driver.executed
         plan = bound.plan
     else:

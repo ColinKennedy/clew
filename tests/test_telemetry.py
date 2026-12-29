@@ -72,7 +72,7 @@ from clew.replay import replay
 from clew.run_scoring import record_state
 from clew.session import Session, Turn
 from clew.storage_cli import storage_main
-from clew.telemetry import extract_context, span, state_change, trace_carrier
+from clew.telemetry import extract_context, set_attributes, span, state_change, trace_carrier
 from clew.testing import discover_scenario_tests
 from clew.thresholds import ThresholdTest, run_thresholds
 from clew.tracking import PlanTracker
@@ -291,6 +291,17 @@ def test_refinement_traces_validation_and_evaluation(tmp_path: Path) -> None:
         "clew.write.matrix_html",
         "clew.write.agentic_html",
     } <= set(_names())
+
+
+def test_set_attributes_accepts_an_iterator_and_skips_none() -> None:
+    """Consume attribute pairs once and leave out missing values."""
+    _EXPORTER.clear()
+
+    with span("clew.test.work") as current:
+        set_attributes(current, iter([("raw_name", 3), ("unused", None)]))
+
+    (done,) = _finished()
+    assert {"raw_name": 3} == done.attributes
 
 
 def test_span_records_attributes_and_errors() -> None:

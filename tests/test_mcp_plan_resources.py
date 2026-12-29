@@ -9,11 +9,8 @@ from checks import present, record
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from mcp.client.subscriptions import Subscription
-
 
 import asyncio
-import json
 
 import pytest
 
@@ -28,29 +25,13 @@ from dataclasses import replace
 from mcp.client import Client
 from mcp.server import MCPServer
 from mcp.shared.subscriptions import ResourceUpdated
-from mcp.types import TextResourceContents
 
 from clew.mcp_server import build_server, register_planning
 from clew.persistence import SQLitePlanStore
 from fakes import FakeDriver
+from mcp_resources import CURRENT, STATUS, next_change, read
 from test_durable_plans import CHAT, durable_book, fresh
 from test_short_plan_auto_run import CONFIRM, CONFIRMED, OPEN, OPENED
-
-STATUS = "clew://plan/status"
-CURRENT = "clew://plan/current"
-
-
-# API-002: reading is this function's job.
-async def read(client: Client, uri: str) -> dict[str, object]:  # colint: ignore[API-002]
-    (item,) = (await client.read_resource(uri)).contents
-    assert item.uri == uri and item.mime_type == "application/json"
-    assert isinstance(item, TextResourceContents)
-
-    return record(json.loads(item.text))
-
-
-async def next_change(stream: Subscription, uri: str) -> None:
-    assert await asyncio.wait_for(anext(stream), 5) == ResourceUpdated(uri=uri)
 
 
 def test_manual_progress_publishes_the_committed_card_before_the_cursor_moves(
@@ -74,13 +55,13 @@ def test_manual_progress_publishes_the_committed_card_before_the_cursor_moves(
             Client(server) as client,
             client.listen(resource_subscriptions=[CURRENT]) as changes,
         ):
-            before = await read(client, STATUS)
+            before = await read(client.read_resource, STATUS)
             attempts = reader.history(key.slot, "attempts")
             driver.user(add=[CONFIRMED])
             tools.external_update()
             await next_change(changes, CURRENT)
-            assert await read(client, STATUS) == before
-            assert await read(client, CURRENT) == reader.open(key.slot).show_plan()
+            assert await read(client.read_resource, STATUS) == before
+            assert await read(client.read_resource, CURRENT) == reader.open(key.slot).show_plan()
             assert 1 == reader.summaries()[0]["completed_count"]
             assert [
                 "pending",
@@ -122,13 +103,13 @@ def test_clients_subscribe_to_different_reads_and_disconnect() -> None:
                 first.listen(resource_subscriptions=[STATUS]) as status,
                 second.listen(resource_subscriptions=[CURRENT]) as current,
             ):
-                assert await read(first, STATUS) == tools.plan_status()
-                assert await read(second, CURRENT) == tools.show_plan()
+                assert await read(first.read_resource, STATUS) == tools.plan_status()
+                assert await read(second.read_resource, CURRENT) == tools.show_plan()
                 await first.call_tool("propose_plan", {"request": "send"})
                 await next_change(status, STATUS)
                 await next_change(current, CURRENT)
-                assert await read(first, STATUS) == updates[-1]
-                assert await read(second, CURRENT) == tools.show_plan()
+                assert await read(first.read_resource, STATUS) == updates[-1]
+                assert await read(second.read_resource, CURRENT) == tools.show_plan()
                 assert "steps" not in record(updates[-1]["plan"])
 
                 # A preference only affects the full plan. A read changes neither resource.
@@ -143,7 +124,7 @@ def test_clients_subscribe_to_different_reads_and_disconnect() -> None:
                 await first.call_tool("approve_plan", {})
                 assert await asyncio.wait_for(pending, 5) == ResourceUpdated(uri=STATUS)
                 await next_change(current, CURRENT)
-                assert "done" == record((await read(first, STATUS))["plan"])["status"]
+                assert "done" == record((await read(first.read_resource, STATUS))["plan"])["status"]
                 assert 1 == len(host.calls)
 
             await _disconnected(tools)
@@ -164,7 +145,10 @@ def test_external_update_from_another_thread_and_resubscribe() -> None:
     async def exercise() -> None:
         async with Client(server) as client:
             async with client.listen(resource_subscriptions=[STATUS]) as stream:
-                assert "waiting" == record((await read(client, STATUS))["plan"])["status"]
+                assert (
+                    "waiting"
+                    == record((await read(client.read_resource, STATUS))["plan"])["status"]
+                )
                 pending = asyncio.create_task(anext(stream))
                 await asyncio.to_thread(tools.external_update)
                 await client.call_tool("plan_status", {})
@@ -172,13 +156,13 @@ def test_external_update_from_another_thread_and_resubscribe() -> None:
                 host.facts.add(SAVED)
                 await asyncio.to_thread(tools.external_update)
                 assert await asyncio.wait_for(pending, 5) == ResourceUpdated(uri=STATUS)
-                question = record((await read(client, STATUS))["plan"])["question"]
+                question = record((await read(client.read_resource, STATUS))["plan"])["question"]
                 assert "resume_offer" == record(question)["kind"]
 
             await _disconnected(tools)
 
             async with client.listen(resource_subscriptions=[STATUS, CURRENT]) as both:
-                assert await read(client, STATUS) == tools.plan_status()
+                assert await read(client.read_resource, STATUS) == tools.plan_status()
                 await client.call_tool("answer_plan", {"yes": False})
 
                 async with asyncio.timeout(5):
@@ -208,7 +192,7 @@ def test_plain_clients_keep_tools_and_authoring_has_no_plan_resources() -> None:
             assert not present(client.server_capabilities.resources).subscribe
             result = await client.call_tool("plan_status", {})
             assert result.structured_content == tools.plan_status()
-            assert await read(client, STATUS) == tools.plan_status()
+            assert await read(client.read_resource, STATUS) == tools.plan_status()
             assert not tools._listeners
 
     asyncio.run(exercise())

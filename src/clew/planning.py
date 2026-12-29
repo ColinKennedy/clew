@@ -757,13 +757,12 @@ class Planner:
 
         return (scenario, step) not in self._settled.fixed
 
-    # API-002: changing this signature would break callers.
-    def use_layouts(self, layouts: Mapping[str, StepLayout]) -> None:  # colint: ignore[API-002]
-        """Use the screens the user saved. This never changes which steps are planned."""
+    def use_layouts(self, layouts: Iterable[tuple[str, StepLayout]]) -> None:
+        """Apply saved (step reference, layout) pairs without changing the planned steps."""
         active: dict[StepKey, StepLayout] = {}
         outdated = set()
 
-        for saved_ref, layout in layouts.items():
+        for saved_ref, layout in layouts:
             for ref in sorted(self.copies(saved_ref), key=lambda ref: ref == saved_ref):
                 scenario, _, step_id = ref.rpartition("/")
                 step = self.lib.steps.get((scenario, step_id))

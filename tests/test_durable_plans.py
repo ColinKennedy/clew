@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable
 from typing import TYPE_CHECKING
 
 from checks import present, record, records
@@ -536,6 +536,7 @@ def test_read_cards_without_hydrating_a_plan(
 
 def test_sparse_update_keeps_unrelated_rows(tmp_path: Path) -> None:
     """Write the changed step without rewriting unrelated definitions or progress."""
+
     class CountingStore(SQLitePlanStore):
         changed: set[tuple[str, str]]
 
@@ -543,9 +544,10 @@ def test_sparse_update_keeps_unrelated_rows(tmp_path: Path) -> None:
             self,
             key: Conversation,
             expected: str | None,
-            changes: Mapping[tuple[str, str], bytes | None],
+            changes: Iterable[tuple[tuple[str, str], bytes | None]],
         ) -> str:
-            self.changed.update(changes)
+            changes = tuple(changes)
+            self.changed.update(row for row, _ in changes)
 
             return super().commit(key, expected, changes)
 
@@ -558,9 +560,9 @@ def test_sparse_update_keeps_unrelated_rows(tmp_path: Path) -> None:
     store.changed.clear()
     tools.session.advance()
     assert not any(table == "plan_steps" for table, _ in store.changed)
-    assert [
-        "000000000000:000000000001"
-    ] == [key for table, key in store.changed if table == "revision_steps"]
+    assert ["000000000000:000000000001"] == [
+        key for table, key in store.changed if table == "revision_steps"
+    ]
     assert fresh(store).show_plan() == tools.show_plan()
 
 
@@ -590,7 +592,7 @@ def test_other_worker_publishes_version(tmp_path: Path) -> None:
     from mcp.server import MCPServer
 
     from clew.mcp_server import register_book
-    from test_mcp_plan_resources import next_change, read
+    from mcp_resources import next_change, read
 
     db = tmp_path / "versions.db"
     first = durable_book(SQLitePlanStore(db), FakeDriver())
@@ -606,7 +608,9 @@ def test_other_worker_publishes_version(tmp_path: Path) -> None:
         ):
             plan = record(second.propose("open project")["plan"])
             await next_change(updates, uri)
-            assert (await read(client, uri))[plan["id"]] == second.versions()[plan["id"]]
+            assert (await read(client.read_resource, uri))[plan["id"]] == second.versions()[
+                plan["id"]
+            ]
 
     asyncio.run(exercise())
 
@@ -714,6 +718,7 @@ def test_saved_wait_lookup(tmp_path: Path) -> None:
 
 def test_lazy_view(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Read one saved view without loading the entire workflow."""
+
     class Screen(Views):
         def capture(self) -> dict[str, object]:
             return {"views": self.saved.copy()}
@@ -1048,8 +1053,8 @@ def test_consistent_fork_and_delete(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     def competing_update(
         source: Conversation,
         destination: Conversation,
-        versions: dict[str, str],
-        documents: dict[str, str],
+        versions: Iterable[tuple[str, str]],
+        documents: Iterable[tuple[str, str]],
     ) -> None:
         durable_book(store, driver).open(ids[1]).continue_at_step(1)
         original(source, destination, versions, documents)
@@ -1157,9 +1162,7 @@ def test_two_mcp_clients_reconnect_in_reverse_order(tmp_path: Path, mode: str) -
 
         return endpoint
 
-    async def _call(
-        client: Client, name: str, **arguments: object
-    ) -> dict[str, object]:
+    async def _call(client: Client, name: str, **arguments: object) -> dict[str, object]:
         result = await client.call_tool(name, arguments)
         assert not result.is_error, result.content
 

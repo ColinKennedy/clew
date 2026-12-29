@@ -418,7 +418,7 @@ class PlanBook:
             documents[new] = json.dumps(data, separators=(",", ":"))
 
         with span("clew.book.publish"):
-            publish(source, dest, expected, documents)
+            publish(source, dest, expected.items(), documents.items())
 
         return mapping
 

@@ -548,7 +548,7 @@ def test_a_user_copy_and_the_shipped_step_share_a_layout(tmp_path: Path) -> None
     """Share placement between a shipped step and its user copy."""
     _save_notes_from_step_3(tmp_path)
     planner = _planner_with_user_copy()
-    planner.use_layouts(StepLayoutFile(tmp_path).load())
+    planner.use_layouts(StepLayoutFile(tmp_path).load().items())
     assert {("review", "s3"), ("mine/review", "s3")} == planner.lib.step_layouts.keys()
 
 

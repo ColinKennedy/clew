@@ -393,7 +393,7 @@ def test_review_cannot_change_a_verified_id_or_replay_a_rejected_step() -> None:
     assert proposal.bindings == {"song": "Ab3"} and not proposal.unbound
 
     with pytest.raises(ValueError, match="new request"):
-        session.bind({"song": "OTHER"})
+        session.bind([("song", "OTHER")])
 
     revised = session.revise([1])
     # wanna-split: ignore[WS204]  # the assertions are the test

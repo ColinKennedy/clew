@@ -219,7 +219,7 @@ def _step_json(
     values = values or {}
 
     def fill(text: str | None) -> str | None:
-        return None if text is None else bind_text(text, values)
+        return None if text is None else bind_text(text, values.items())
 
     return {
         "number": number,
@@ -473,8 +473,8 @@ def _gaps_json(
             "step": i + 1,
             "slots": sorted(slots - deferred),
             "deferred_slots": sorted(deferred),
-            "waiting_for": sorted(bind_text(str(fact), bindings) for fact in waiting_for),
-            "facts": sorted(bind_text(str(fact), bindings) for fact in facts),
+            "waiting_for": sorted(bind_text(str(fact), bindings.items()) for fact in waiting_for),
+            "facts": sorted(bind_text(str(fact), bindings.items()) for fact in facts),
             "needs_agent": agent or bool(active and not slots),
             "awaiting_reply": active is not None,
             "detail": detail,
@@ -1033,12 +1033,15 @@ class PlanTools:  # colint: ignore[STY-004]
                 "revision_applied": True,
             }
 
+    # The set_slots tool receives a JSON object from the host.
     @_plan_call
-    def set_slots(self, values: Mapping[str, object]) -> dict[str, object]:
+    def set_slots(  # colint: ignore[API-002]
+        self, values: Mapping[str, object]
+    ) -> dict[str, object]:
         """Give data slots real values, e.g. {"shot": "sh0040"}, before or during a plan."""
         with self.session.lock:
             try:
-                proposal = self.session.bind(values)
+                proposal = self.session.bind(values.items())
             except ValueError as error:
                 raise ToolFailure(str(error)) from error
 

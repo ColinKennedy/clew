@@ -192,9 +192,11 @@ def test_acp_forms_require_explicit_support_and_keep_review_open() -> None:
         return {"action": "accept", "content": {"value": "doc040"}}
 
     async def run() -> None:
-        await ask_plan_input(forms, "parent", "file", {"elicitation": {}}, send)
+        for capability in (None, {}, {"form": False}):
+            await ask_plan_input(forms, "parent", "file", capability, send)
+
         assert [] == requests
-        await ask_plan_input(forms, "parent", "file", {"elicitation": {"form": {}}}, send)
+        await ask_plan_input(forms, "parent", "file", {"form": {}}, send)
 
     asyncio.run(run())
     assert ["elicitation/create"] == requests

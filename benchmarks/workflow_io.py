@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping
+from collections.abc import Iterable
 from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -20,11 +20,12 @@ class CountingStore(SQLitePlanStore):
         super().__init__(path)
 
     def commit(
-        self, key: Conversation, expected: str | None, changes: Mapping[Row, bytes | None]
+        self, key: Conversation, expected: str | None, changes: Iterable[tuple[Row, bytes | None]]
     ) -> str:
-        self.counts.append((len(changes), sum(len(b or b"") for b in changes.values())))
+        rows = list(changes)
+        self.counts.append((len(rows), sum(len(b or b"") for _, b in rows)))
 
-        return super().commit(key, expected, changes)
+        return super().commit(key, expected, rows)
 
 
 def measure(folder: Path, index: int) -> None:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
@@ -954,14 +954,13 @@ class Session:  # colint: ignore[STY-004]
 
         return self._run(self.tracker.resume(state))
 
-    # API-002: changing this signature would break callers.
     @traced("clew.session.bind")
     @_serialized
-    def bind(self, values: Mapping[str, object]) -> Proposal | None:  # colint: ignore[API-002]
-        """Give data slots real values, e.g. ``{"shot": "sh0040"}``, typed by the user or
+    def bind(self, values: Iterable[tuple[str, object]]) -> Proposal | None:
+        """Bind slot and value pairs, e.g. ``[("shot", "sh0040")]``, typed by the user or
         filled in by the host's AI. Updates the proposal under review, or the running plan
         (steps that already ran are not redone). Returns the updated proposal, if any."""
-        typed = {k: str(v) for k, v in values.items()}
+        typed = {k: str(v) for k, v in values}
         annotate(clew_slots=",".join(sorted(typed)))
         plan = self.proposal.plan if self.proposal else self._plan
 
@@ -1245,7 +1244,7 @@ class Session:  # colint: ignore[STY-004]
 
         if gap.slots:
             if len(gap.slots) == 1 and text.strip():
-                self.bind({next(iter(gap.slots)): text.strip()})
+                self.bind([(next(iter(gap.slots)), text.strip())])
 
                 return self.recheck_gap()
 
@@ -1255,7 +1254,7 @@ class Session:  # colint: ignore[STY-004]
             slot = self._needed_choice(state, gap.choice)
 
             try:
-                self.bind({slot: text.strip()})
+                self.bind([(slot, text.strip())])
             except ValueError:
                 return [TrackerEvent(EventKind.ASKED, state.question.text, gap.step)]
 
@@ -1335,7 +1334,7 @@ class Session:  # colint: ignore[STY-004]
                     return []
 
                 try:
-                    self.bind(values)
+                    self.bind(values.items())
                 except ValueError:
                     return []
 

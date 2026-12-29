@@ -290,7 +290,7 @@ def test_propose_runs_nothing_until_approved(
     assert session.state is None
     assert "shot" in proposal.unbound  # nobody has said which shot yet
 
-    session.bind({"shot": "sh0040", "project": "ORBIT"})
+    session.bind([("shot", "sh0040"), ("project", "ORBIT")])
     session.approve()
     assert driver.executed
     assert session.proposal is None

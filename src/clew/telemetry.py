@@ -23,7 +23,7 @@ from __future__ import annotations
 import functools
 import logging
 import os
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from importlib.metadata import PackageNotFoundError, version
 from typing import ParamSpec, TypeVar
@@ -69,12 +69,9 @@ def _clean(value: object) -> _Attribute:
     return text if len(text) <= _MAX_TEXT else text[: _MAX_TEXT - 1] + "…"
 
 
-# API-002: it reads every attribute.
-def set_attributes(  # colint: ignore[API-002]
-    target: Span, attributes: Mapping[str, object]
-) -> None:
-    """Set attributes on ``target``, skipping ``None`` values."""
-    for key, value in attributes.items():
+def set_attributes(target: Span, attributes: Iterable[tuple[str, object]]) -> None:
+    """Set name and value pairs on ``target``, skipping ``None`` values."""
+    for key, value in attributes:
         if value is not None:
             target.set_attribute(key, _clean(value))
 
@@ -89,7 +86,9 @@ def span(name: str, **attributes: object) -> Iterator[Span]:
     tracer = trace.get_tracer("clewkit", _version())
 
     with tracer.start_as_current_span(name) as current:
-        set_attributes(current, {key.replace("_", "."): value for key, value in attributes.items()})
+        set_attributes(
+            current, ((key.replace("_", "."), value) for key, value in attributes.items())
+        )
 
         yield current
 
@@ -99,7 +98,9 @@ def annotate(**attributes: object) -> None:
     current = trace.get_current_span()
 
     if current.is_recording():
-        set_attributes(current, {key.replace("_", "."): value for key, value in attributes.items()})
+        set_attributes(
+            current, ((key.replace("_", "."), value) for key, value in attributes.items())
+        )
 
 
 def traced(name: str) -> Callable[[Callable[_P, _R]], Callable[_P, _R]]:

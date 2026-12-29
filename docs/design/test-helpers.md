@@ -34,5 +34,23 @@ To check the exceptions, remove just the API-002 comments in a temporary
 checkout and run `uv run --locked colint .`. On the rebased branch before
 the Colint upgrade (da09a94), the same source produces 125 warnings with
 0.13.0 and 42 with 0.21.0. Making local helpers private and narrowing
-other inputs leaves 17 warnings across the repository without the
-exceptions. Each remaining exception matches one warning by file and line.
+other inputs leaves 17 warnings at 9d007db. With the signature changes
+below, the same check finds 10 warnings. Each exception matches one
+warning by file and line. Running the same unsuppressed files through
+[Colint PR 28](https://github.com/ColinKennedy/colint/pull/28) at ff248e5
+finds seven. Only the two `index` fixtures and `artifact` drop out.
+
+## Python inputs in 0.2.0
+
+Callers with a mapping pass `values.items()` to `Session.bind`, `bind_text`,
+`Planner.use_layouts` and `set_attributes`. Storage callers do the same for
+changes to `commit` and for both inputs to `fork_many` that pair slots with
+tokens or documents. The `set_slots` tool still accepts a JSON object and
+passes its items to the session. ACP callers pass the elicitation capability
+or `None` to `ask_plan_input`. See the [ACP tests](../../tests/test_acp.py)
+and [telemetry tests](../../tests/test_telemetry.py).
+
+The durable plan and restart tests both import `read`. Making it private
+would hide a shared dependency. [The MCP resource helpers](../../tests/mcp_resources.py)
+let these tests share assertions without importing another test module.
+Callers pass `client.read_resource` so the helper only needs a callable.
