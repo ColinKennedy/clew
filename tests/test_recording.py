@@ -172,16 +172,11 @@ def test_generalize_makes_slots_and_examples(tmp_path: Path) -> None:
     assert "<shot>" in feature.read_text(encoding="utf-8")
 
 
-@pytest.mark.parametrize(
-    ("text", "value", "expected"),
-    [(None, "", None), ("", "", "<name>"), ("", "shot", ""), ("shot", "shot", "<name>")],
-)
-def test_generalize_distinguishes_empty_text_from_missing_text(
-    text: str | None, value: str, expected: str | None
-) -> None:
-    """Apply substitutions to every present string, including empty target elements and tips."""
+def _step_with_text(text: str | None) -> DraftStep:
+    """Use the same value in both target elements and all four optional text fields."""
     target = Target("widget", text)
-    step = DraftStep(
+
+    return DraftStep(
         id="open",
         records=(),
         action_target=target,
@@ -191,14 +186,19 @@ def test_generalize_distinguishes_empty_text_from_missing_text(
         action_tip=text,
         explanation_tip=text,
     )
-    draft = Draft("Open", (step,))
+
+
+@pytest.mark.parametrize(
+    ("text", "value", "expected"),
+    [(None, "", None), ("", "", "<name>"), ("", "shot", ""), ("shot", "shot", "<name>")],
+)
+def test_generalize_distinguishes_empty_text_from_missing_text(
+    text: str | None, value: str, expected: str | None
+) -> None:
+    """Apply substitutions to every present string, including empty target elements and tips."""
+    draft = Draft("Open", (_step_with_text(text),))
     (result,) = draft.generalize({"name": value}).steps
-    assert Target("widget", expected) == result.action_target
-    assert Target("widget", expected) == result.explanation_target
-    assert expected == result.action
-    assert expected == result.look
-    assert expected == result.action_tip
-    assert expected == result.explanation_tip
+    assert _step_with_text(expected) == result
 
 
 def _preview_unrenderable_fact() -> Preview:
