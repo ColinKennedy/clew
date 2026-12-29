@@ -57,6 +57,7 @@ def lookups(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[str]:
 
 @pytest.fixture
 def scenarios(tmp_path: Path) -> Path:
+    """Write the shot scenario files to a folder."""
     folder = tmp_path / "scenarios"
     folder.mkdir()
     (folder / "shots.feature").write_text(FEATURE, encoding="utf-8")

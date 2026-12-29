@@ -31,6 +31,8 @@ Label = tuple[
 
 
 class WithheldRow(TypedDict, total=False):
+    """One withheld phrase with the expected and actual plan labels."""
+
     ref: str
     request: str
     expected: Label
@@ -40,6 +42,7 @@ class WithheldRow(TypedDict, total=False):
 
 
 def without(scenarios: Iterable[tuple[str, Scenario]], phrase: str) -> dict[str, Scenario]:
+    """Return the library without one alternative phrase."""
     def keep(step: Step) -> Step:
         return replace(step, phrases=tuple(p for p in step.phrases if p != phrase))
 
@@ -47,6 +50,7 @@ def without(scenarios: Iterable[tuple[str, Scenario]], phrase: str) -> dict[str,
 
 
 def label(plan: Plan) -> Label:
+    """List what a plan chose for each step, for comparing two plans."""
     return [
         (s.ref, s.answer, dict(s.guard), sorted(map(str, s.facts)), str(s.step.action_target))
         for s in plan.steps
@@ -55,6 +59,7 @@ def label(plan: Plan) -> Label:
 
 
 def run() -> Iterator[WithheldRow]:
+    """Withhold each phrase in turn and grade the plan made without it."""
     data = DataService()
     library = load_library(SCENARIOS)
     # Index documents do not include examples. Check this again for each hidden phrase.
@@ -121,6 +126,7 @@ def run() -> Iterator[WithheldRow]:
 
 
 def main() -> None:
+    """Write one JSON row per withheld phrase and print the grade counts."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     args = parser.parse_args()

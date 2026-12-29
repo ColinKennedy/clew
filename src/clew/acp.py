@@ -29,6 +29,7 @@ class ForkPending(RuntimeError):
     """The provider created a child. Retry only hooks.on_fork(source, child)."""
 
     def __init__(self, source: str, child: str) -> None:
+        """Keep the source and child chat IDs so that linking can be retried."""
         super().__init__("Chat created. Retry linking its plans before enabling the cards.")
         self.source = source
         self.child = child
@@ -61,7 +62,6 @@ def wrap_fork(
     method: Callable[_P, Awaitable[_F]], hooks: SessionHooks
 ) -> Callable[_P, Awaitable[_F]]:
     """Complete the plan fork before handing the original ACP reply back to the host."""
-
     session_id = _session_reader(method)
 
     @wraps(method)
@@ -91,7 +91,6 @@ def wrap_resume(
     display: Callable[[str, list[dict[str, object]]], None],
 ) -> Callable[_P, Awaitable[_R]]:
     """Refresh visible cards after ACP load or resume, without dispatching plan actions."""
-
     session_id = _session_reader(method)
 
     @wraps(method)

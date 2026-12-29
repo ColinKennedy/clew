@@ -16,10 +16,13 @@ from clew.session import Session
 
 
 class Driver:
+    """A driver that always shows the `shots` widget and runs steps as no-ops."""
     def observe(self) -> ObservedState:
+        """Report the `shots` widget as visible."""
         return ObservedState(visible=frozenset({"shots"}))
 
     def execute(self, step: Step) -> None:
+        """Do nothing."""
         pass
 
 
@@ -44,6 +47,7 @@ def _build_plan(count: int, distinct: bool) -> Plan:
 
 
 def measure(folder: Path, count: int, distinct: bool, mode: str="sqlite") -> dict[str, object]:
+    """Time saving and reopening `count` plans with one storage mode."""
     # NOTE: `tests/` helpers are importable only once `tests/` is on the import path.
     from checks import record
     from fakes import FakeDriver, FakeGapFiller
@@ -128,6 +132,7 @@ def measure(folder: Path, count: int, distinct: bool, mode: str="sqlite") -> dic
 
 
 def revisions(folder: Path) -> None:
+    """Print the cost of revising a plan 100 times with each kind of store."""
     # NOTE: `tests/` helpers are importable only once `tests/` is on the import path.
     from checks import record
     from test_durable_plans import CHAT, Backend, fresh

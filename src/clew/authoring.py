@@ -51,6 +51,7 @@ class ToolFailure(ValueError):
     """A tool call that can't be done. Structured issues apply only to this call."""
 
     def __init__(self, message: str, *, issue: dict[str, object] | None = None) -> None:
+        """Store the message and the structured issue, if there is one."""
         super().__init__(message)
         self.response: dict[str, object] | None = None
         self._issue = issue
@@ -69,6 +70,7 @@ class ToolFailure(ValueError):
 
 @dataclass(frozen=True)
 class ToolDef:
+    """One authoring tool as offered to an agent: name, description, schema and handler."""
     name: str
     description: str
     schema: dict[str, object]
@@ -173,6 +175,7 @@ class AuthoringTools:
         return self._update(draft_id, lambda d: d.edit(step_id, **changes), step_id)
 
     def drop_step(self, draft_id: str, step_id: str) -> dict[str, object]:
+        """Remove a step from a draft and return the updated preview."""
         return self._update(draft_id, lambda d: d.drop(step_id), step_id)
 
     def generalize(self, draft_id: str, slots: Mapping[str, str]) -> dict[str, object]:
@@ -180,6 +183,7 @@ class AuthoringTools:
         return self._update(draft_id, lambda d: d.generalize(slots))
 
     def rename_draft(self, draft_id: str, name: str) -> dict[str, object]:
+        """Rename a draft and return the updated preview."""
         return self._update(draft_id, lambda d: d.rename(name))
 
     def preview_scenario(self, draft_id: str) -> dict[str, object]:

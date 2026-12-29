@@ -239,12 +239,14 @@ def _best(text: str, kind: str) -> float:
 
 
 def action_margin(text: str) -> float:
+    """How much closer the text is to action anchors than object anchors."""
     t = text.lower()
 
     return _best(t, "act") - _best(t, "obj")
 
 
 def vague_margin(text: str) -> float:
+    """How much closer the text is to vague anchors than action anchors."""
     t = text.lower()
 
     return _best(t, "vague") - _best(t, "act")
@@ -662,6 +664,7 @@ def _split(text: str, use_embed: bool) -> list[str] | None:
 
 
 def split(text: str) -> list[str] | None:
+    """Split the text into intents using rules vetted by embeddings."""
     return _split(text, True)
 
 

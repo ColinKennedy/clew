@@ -15,6 +15,7 @@ from .routes import FRAMES, NOTES
 
 
 def one(text: str) -> Goal:
+    """Interpret the text and return its only goal."""
     choices, stage = interpret(text, {})
     assert stage == "matched" and len(choices) == 1
 

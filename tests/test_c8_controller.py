@@ -10,24 +10,30 @@ class MinimalWidget:
     """A bring-your-own widget: no toolkit, only the controller's actions and view."""
 
     def __init__(self, controller: OverlayController) -> None:
+        """Subscribe to ``controller`` and record every view it renders."""
         self.controller = controller
         self.renders: list[OverlayView] = []
         controller.subscribe(self.render)
 
     def render(self) -> None:
+        """Record the controller's current view."""
         self.renders.append(self.controller.view())
 
     # What a button / field / row of a real widget would call:
     def click_primary(self) -> None:
+        """Press the primary button."""
         self.controller.primary()
 
     def click_previous(self) -> None:
+        """Press the previous button."""
         self.controller.previous()
 
     def type_search_and_enter(self, text: str) -> bool:
+        """Search for ``text`` and load the match, returning whether one was found."""
         return self.controller.load_match(text)
 
     def click_row(self, index: int) -> None:
+        """Click the step row at ``index``."""
         self.controller.jump_to_step(index)
 
 

@@ -31,16 +31,22 @@ CASES = {r["case"]: r for r in REQUESTS if r["suite"] == "replay"}
 
 
 class MeaningMatcher(Protocol):
+    """The parts of the benchmark's meaning matcher that these tests call."""
+
     def recognize(
         self, planner: Planner, text: str, state: ObservedState
-    ) -> tuple[PhraseMatch, ...]: ...
+    ) -> tuple[PhraseMatch, ...]:
+        """Match ``text`` to scenario phrases by meaning."""
+
     def recognize_structural(
         self, planner: Planner, text: str, state: ObservedState
-    ) -> tuple[PhraseMatch, ...]: ...
+    ) -> tuple[PhraseMatch, ...]:
+        """Match ``text`` to scenario phrases by sentence structure."""
 
 
 @pytest.fixture(scope="module")
 def matching() -> Iterator[MeaningMatcher]:
+    """Import the benchmark's meaning matcher with its folder on the path."""
     with pytest.MonkeyPatch.context() as patch:
         patch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "benchmarks"))
         # NOTE: benchmark code is loaded only by the tests that exercise it.
@@ -51,6 +57,7 @@ def matching() -> Iterator[MeaningMatcher]:
 
 @pytest.fixture(scope="module")
 def planner() -> Planner:
+    """Build a planner that fails the test on any AI call."""
     library = load_library(FIXTURES / "scenarios")
 
     return Planner(

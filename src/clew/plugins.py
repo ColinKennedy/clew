@@ -71,6 +71,7 @@ class NoRoom(DriverError):
     """
 
     def __init__(self, message: str, widgets: tuple[str, ...] = ()) -> None:
+        """Record the message and the panels that would have to move."""
         super().__init__(message)
         self.widgets = widgets
 
@@ -84,9 +85,11 @@ class Driver(Protocol):
     *results in* by calling ``observe`` afterwards.
     """
 
-    def execute(self, step: Step) -> None: ...
+    def execute(self, step: Step) -> None:
+        """Perform one step in the UI."""
 
-    def observe(self) -> ObservedState: ...
+    def observe(self) -> ObservedState:
+        """Return the UI's current state."""
 
 
 @dataclass(frozen=True)
@@ -223,7 +226,8 @@ class GuidedJudge(Protocol):
 
     def judge_guided(
         self, intent: str, candidates: Sequence[Sequence[Step]], feedback: Feedback
-    ) -> list[int]: ...
+    ) -> list[int]:
+        """Rank the candidates for ``intent``, taking the user's feedback into account."""
 
 
 @runtime_checkable
@@ -251,7 +255,8 @@ class GapFiller(Protocol):
 
     def fill(
         self, facts: Collection[Fact], intent: str, pins: Collection[Pin]
-    ) -> GapFillResult: ...
+    ) -> GapFillResult:
+        """Make ``facts`` true for ``intent`` without changing anything pinned."""
 
 
 @dataclass(frozen=True)
@@ -282,7 +287,8 @@ class SlotFillResult:
 class SlotGapFiller(Protocol):
     """Optional GapFiller capability. Query data here without changing the UI."""
 
-    def resolve_slots(self, request: SlotFillRequest) -> SlotFillResult: ...
+    def resolve_slots(self, request: SlotFillRequest) -> SlotFillResult:
+        """Supply values for the slots named in ``request``."""
 
 
 def _question_data(question: JudgeQuestion) -> dict[str, object]:

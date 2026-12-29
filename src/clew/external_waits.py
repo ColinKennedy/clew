@@ -29,6 +29,7 @@ class ExternalWaits:
     """
 
     def __init__(self) -> None:
+        """Start with no registered plans and no focused plan."""
         self._plans: dict[str, tuple[int, Session]] = {}
         self._automatic: set[str] = set()
         self._owner: str | None = None

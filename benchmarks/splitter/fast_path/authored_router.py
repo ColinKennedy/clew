@@ -34,26 +34,32 @@ ACTOR = "the user "
 
 
 class Capability(Protocol):
+    """An authored capability with its phrase and examples."""
     action: str
     phrase: str
     examples: tuple[tuple[str, str], ...]
 
-    def matches(self, text: str) -> bool: ...
+    def matches(self, text: str) -> bool:
+        """Tell whether the text belongs to this capability."""
+        ...
 
 
 class CapabilityStep(Protocol):
+    """A step that may carry an authored capability."""
     capability: Capability | None
     action: str | None
 
 
 @dataclass(frozen=True)
 class Template:
+    """A wording pattern that yields an intent, with ID slots filled from the request."""
     words: tuple[str, ...]
     intent: str
     ids: tuple[tuple[int, str], ...] = ()
     tail: bool = False
 
     def match(self, words: Sequence[str], original: str) -> str | None:
+        """Return the intent for matching words, or None."""
         if len(words) < len(self.words) or (not self.tail and len(words) != len(self.words)):
             return None
 
@@ -97,7 +103,9 @@ class Template:
 
 
 class AuthoredRouter:
+    """Route request spans to intents using authored wording only."""
     def __init__(self, scenarios: Path, *, actions: bool = True, payloads: bool = True) -> None:
+        """Collect templates from the scenarios' capabilities and, optionally, actions."""
         self.entries: defaultdict[str, set[Template]] = defaultdict(set)
 
         for scenario in load_library(scenarios).values():
@@ -118,6 +126,7 @@ class AuthoredRouter:
                             self.entries[entry.words[0]].add(entry)
 
     def intent(self, text: str) -> str | None:
+        """Return the single intent that the text matches, or None."""
         words = normalized(tokens(text))
 
         if not words:
@@ -137,6 +146,7 @@ class AuthoredRouter:
         return next(iter(matched.values())) if len(matched) == 1 else None
 
     def route(self, request: str, spans: Sequence[str]) -> list[str] | None:
+        """Return an intent for every span, or None if any is unmatched."""
         if not spans or not covers_request(request, spans):
             return None
 
@@ -149,18 +159,22 @@ class AuthoredRouter:
 
 
 def tokens(text: str) -> tuple[str, ...]:
+    """Split text into tokens, normalizing curly apostrophes."""
     return tuple(TOKEN.findall(text.replace("\N{RIGHT SINGLE QUOTATION MARK}", "'")))
 
 
 def normalized(parts: Iterable[str]) -> tuple[str, ...]:
+    """Casefold the words and drop determiners."""
     return tuple(word.casefold() for word in parts if word.casefold() not in DETERMINERS)
 
 
 def identifier_shape(word: str) -> str | None:
+    """Return the word with its digits masked if it is a reference, else None."""
     return NUMBER.sub("#", word.casefold()) if references(word) else None
 
 
 def templates(utterance: str, intent: str) -> Iterator[Template]:
+    """Yield the templates that one authored utterance supports for the intent."""
     words = normalized(tokens(utterance))
     expected = references(intent)
 
@@ -188,6 +202,7 @@ def templates(utterance: str, intent: str) -> Iterator[Template]:
 
 
 def action_commands(action: str | None, capability: Capability) -> Iterator[tuple[str, str]]:
+    """Yield command and canonical forms of an action written about the actor."""
     if not action or not action.casefold().startswith(ACTOR) or "<" in action:
         return
 

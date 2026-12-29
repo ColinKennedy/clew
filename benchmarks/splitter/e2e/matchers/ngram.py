@@ -19,6 +19,7 @@ from ._params import NGRAM
 
 
 class NGram(Matcher):
+    """Matcher that retrieves by character n-grams and gates on verb and object."""
     name = "ngram"
     DEFAULTS: ClassVar[dict[str, object]] = dict(NGRAM)
 
@@ -45,6 +46,7 @@ class NGram(Matcher):
         return [(core.steps[i], float(strength[i])) for i in order]
 
     def pick(self, intent: str) -> Pick:
+        """Return the gated choice for the intent."""
         out = run_gates(self.core, intent, self._cands(intent), self.p, verb=True, obj=True)
         out.ms = self.core.feat(intent).ms
 

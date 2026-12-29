@@ -1,3 +1,5 @@
+"""Tests for the CLI commands that inspect and clean up saved plans."""
+
 from __future__ import annotations
 
 from collections.abc import Callable

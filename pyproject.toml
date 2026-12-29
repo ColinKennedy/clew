@@ -1,6 +1,6 @@
 [project]
 name = "clewkit"
-version = "0.2.0"
+version = "0.2.1"
 description = "Stitch human-written UI scenarios into guided paths for AI-driven UIs."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -67,7 +67,9 @@ src = ["src", "tests"]
 
 [tool.ruff.lint]
 # Strict mypy still infers a return type for partially annotated constructors.
-select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "ANN204"]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "ANN204", "D"]
+
+pydocstyle = { convention = "google" }
 
 # Lapsed (`deadcode`) codes used in inline `# noqa: DC..` comments; ruff must not flag them.
 external = ["DC"]

@@ -43,12 +43,17 @@ METHODS = ["forward", "backward", "always", "fallback", "verify"]
 
 
 class RecordingDriver(Protocol):
+    """A driver whose `execute` can be replaced."""
+
     execute: Callable[[Step], None]
 
-    def observe(self) -> ObservedState: ...
+    def observe(self) -> ObservedState:
+        """Return what the screen shows now."""
 
 
 class StudyDecision(TypedDict, total=False):
+    """One method's plans, runs and timing for a case."""
+
     plans: list[RoutePlan]
     runs: list[accuracy.RunResult]
     stage: str
@@ -57,6 +62,8 @@ class StudyDecision(TypedDict, total=False):
 
 
 class StudyRow(TypedDict):
+    """One replayed case and every method's decision."""
+
     group: str
     instant_scroll: bool
     case: str
@@ -68,6 +75,7 @@ class StudyRow(TypedDict):
 
 
 def cases(*, phrases: bool = False) -> Iterator[tuple[str, Case]]:
+    """Yield the study cases with the set each belongs to."""
     root = HERE
 
     for name in [
@@ -117,6 +125,7 @@ def setup(
     float,
     dict[str, tuple[int, int, float]],
 ]:
+    """Start the app and build the library and phrase indexes."""
     start = perf_counter()
     app = _start_app()
     lib = study_library()
@@ -151,6 +160,7 @@ def replay(
     *,
     bindings: Mapping[str, str] = BINDINGS,
 ) -> tuple[list[str], list[str], bool]:
+    """Run one route plan and return the executed and skipped steps and success."""
     score, names, body, _ = plan
     keys = {k[1]: k for k in lib.steps}
     steps = []
@@ -187,6 +197,7 @@ def attempt(
     row: tuple[str, Case], *, phrases: bool = False, instant_scroll: bool = False,
     compare: bool = False
 ) -> StudyRow:
+    """Plan and run one case with every compared method."""
     group, case = row
     app, lib, indexes, _, _ = setup(phrases or compare)
     # NOTE: `latency` needs the optional host checkout, so it is imported only when this runs.
@@ -377,6 +388,7 @@ def attempt(
 
 
 def times(values: Sequence[float]) -> list[float]:
+    """Median and 90th percentile, or nothing for no values."""
     if not values:
         return []
 
@@ -386,6 +398,7 @@ def times(values: Sequence[float]) -> list[float]:
 def report(
     rows: Sequence[StudyRow], judge: Mapping[str, tuple[int, float]] | None = None
 ) -> None:
+    """Print grade counts and timings per case group."""
     for group in dict.fromkeys(r["group"] for r in rows):
         sample = [r for r in rows if r["group"] == group]
 
@@ -445,10 +458,12 @@ def report(
 
 
 def close_pair(plans: list[RoutePlan]) -> bool:
+    """Tell whether the two best plans score within 0.1 of each other."""
     return len(plans) > 1 and plans[0][0] - plans[1][0] <= 0.1
 
 
 def signature(request: str, plans: list[RoutePlan]) -> str:
+    """Key a close choice by its request and candidate steps."""
     return json.dumps([request, [p[1] for p in plans]])
 
 
@@ -477,6 +492,7 @@ def _run_cases(parser: argparse.ArgumentParser, args: argparse.Namespace) -> lis
 
 
 def main() -> None:
+    """Run the study and report it."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("groups", nargs="*")

@@ -44,6 +44,7 @@ from .runtime import Route
 
 
 class ProductionResult(TypedDict, total=False):
+    """The grade and record of one replayed fixture."""
     variant: str
     dataset: str
     result: str
@@ -92,6 +93,7 @@ def _start_app() -> QApplication:
 
 @cache
 def setup() -> tuple[QApplication, dict[str, Scenario], SearchIndex]:
+    """Start the app and build the scenario library and index."""
     app = _start_app()
     scenarios = load_library(SCENARIOS)
 
@@ -99,6 +101,7 @@ def setup() -> tuple[QApplication, dict[str, Scenario], SearchIndex]:
 
 
 def execute(plan: Plan, driver: Driver, library: Library) -> TrackerState:
+    """Start a plan and run it to completion."""
     tracker = PlanTracker(driver, library=library)
     state = tracker.start(plan)
     tracker.run(state)
@@ -125,6 +128,7 @@ def trial(
     planner_class: type[Planner] = Planner,
     with_session: bool = False,
 ) -> ProductionResult:
+    """Plan and run one fixture in the real app and grade it."""
     # NOTE: `latency` needs the optional host checkout, so it is imported only when this runs.
     import latency
     from PySide6.QtCore import QEvent
@@ -366,6 +370,7 @@ def _parse_args() -> argparse.Namespace:
 
 
 def main() -> None:
+    """Replay the fixtures and fail if a result is not acceptable."""
     args = _parse_args()
     jobs = [*reference_cases(), *archive_cases(), *paired_cases()]
     counts: Counter[tuple[str, str]] = Counter()

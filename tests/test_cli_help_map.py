@@ -1,3 +1,5 @@
+"""Tests for the ``--help-map`` output of the ``clew`` CLI."""
+
 import argparse
 
 import pytest

@@ -38,6 +38,7 @@ class Host:
     """Every plugin in one object. ``during`` runs inside the one called ``where``."""
 
     def __init__(self, where: str = "", during: Callable[[], object] | None = None) -> None:
+        """Run ``during`` while the plugin call named ``where`` is in progress."""
         self.where, self.during = where, during
         self.facts: set[Fact] = set()
         self.calls: list[str] = []
@@ -49,25 +50,30 @@ class Host:
             self.during()
 
     def observe(self) -> ObservedState:
+        """Report the facts produced so far."""
         self._hook("observe")
 
         return ObservedState(visible=frozenset({"shots"}), facts=frozenset(self.facts))
 
     def execute(self, step: Step) -> None:
+        """Add the step's results to the facts."""
         self._hook("execute")
         self.facts |= step.results_in
 
     def itemize(self, request: str) -> list[str]:
+        """Split every request into opening the shot."""
         self._hook("itemize")
 
         return ["open the shot"]
 
     def classify(self, message: str, plan: str) -> Turn:
+        """Label every message as a continuation."""
         self._hook("classify")
 
         return Turn.CONTINUE
 
     def fill(self, facts: object, intent: str, pins: object) -> GapFillResult:
+        """Report the gap as filled."""
         self._hook("fill")
 
         return GapFillResult(True)
@@ -75,10 +81,12 @@ class Host:
 
 @pytest.fixture(autouse=True)
 def short_grace(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Shorten the handoff grace period so tests do not wait."""
     monkeypatch.setattr(handoff, "_GRACE", 0.05)
 
 
 def make_session(host: Host) -> Session:
+    """Build a session that uses ``host`` for every plugin."""
     library = {"Open": SCENARIO}
     planner = Planner(
         library, SearchIndex.build(library), RankingConfig(use_meaning=False), itemizer=host
@@ -114,6 +122,7 @@ def _in_thread(call: Callable[[], object]) -> object:
 
 
 def drive(session: Session, where: str) -> None:
+    """Make the session call the plugin named ``where``."""
     if where == "classify":
         session.classify("next")
     elif where == "fill":

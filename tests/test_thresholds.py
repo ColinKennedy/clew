@@ -52,20 +52,29 @@ calls: list[tuple[str, str, str]] = []
 
 
 class ProjectWriter(Protocol):
-    def __call__(self, **changes: object) -> Path: ...
+    """Callable that writes a threshold project with some settings changed."""
+
+    def __call__(self, **changes: object) -> Path:
+        """Write the project and return its config path."""
 
 
 class PlanOptions(TypedDict, total=False):
+    """Planning options that a threshold host passes through."""
+
     trace: bool
     ui_preferences: Sequence[str] | None
     matching: Matching
 
 
 class Splitter:
+    """Itemizer that records calls and behaves according to its model name."""
+
     def __init__(self, model: str, prompt: str) -> None:
+        """Remember the model and system prompt."""
         self.who = model, prompt
 
     def itemize(self, request: str) -> list[str]:
+        """Record the call, then split as the model name dictates."""
         calls.append((*self.who, request))
 
         if self.who[0] == "broken":
@@ -78,7 +87,10 @@ class Splitter:
 
 
 class Reasoner(Splitter):
+    """A ``Splitter`` that can also judge candidates."""
+
     def judge(self, intent: str, candidates: Sequence[Sequence[Step]]) -> list[int]:
+        """Record the call and prefer the second candidate."""
         calls.append((*self.who, intent))
 
         return [1, 0]
@@ -104,6 +116,7 @@ def _judging_host() -> ThresholdHost:
 
 @pytest.fixture
 def project(tmp_path: Path) -> ProjectWriter:
+    """Write a threshold project and return a function that rewrites its config."""
     calls.clear()
     (tmp_path / "scenarios").mkdir()
     (tmp_path / "scenarios/notes.feature").write_text(FEATURE, encoding="utf-8")

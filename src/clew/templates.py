@@ -25,12 +25,14 @@ class RunTemplates:
     """
 
     def __init__(self) -> None:
+        """Start with no known templates."""
         self._buckets: dict[
             tuple[_Run, frozenset[tuple[_Run, int]]], list[tuple[_Run, _SlotGroups]]
         ] = defaultdict(list)
         self._templates: dict[_Run, _Run] = {}
 
     def template(self, run: _Run) -> _Run:
+        """Return the template for ``run``, computing it on first use."""
         with _TEMPLATE_LOCK:
             if run not in self._templates:
                 operation = tuple(self._without_tips(step) for step in run)

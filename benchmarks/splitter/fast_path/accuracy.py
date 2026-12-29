@@ -69,6 +69,7 @@ FRAME_KINDS = {
 
 
 class Observed(TypedDict, total=False):
+    """The end state observed after a run."""
     selection: dict[str, str]
     visible: list[str]
     initial: dict[str, str]
@@ -83,6 +84,7 @@ class Observed(TypedDict, total=False):
 
 
 class RunResult(TypedDict, total=False):
+    """The grade and record of one run."""
     grade: str
     observed: Observed
     added: list[tuple[str | None, str]] | list[list[str]]
@@ -100,17 +102,20 @@ class RunResult(TypedDict, total=False):
 
 
 class DecisionResult(TypedDict):
+    """The plans one method decided on and their runs."""
     plans: Sequence[tuple[float, Sequence[str], str | None, str | None]]
     runs: list[RunResult]
 
 
 class GradeRow(TypedDict):
+    """One replayed case with each method's decision."""
     supported: bool
     expected: Sequence[str]
     decisions: dict[str, DecisionResult]
 
 
 class Paired(TypedDict):
+    """Paired gains and losses with their sign test."""
     gained: int
     lost: int
     sign_test: float
@@ -124,6 +129,7 @@ def decide(
     entries: dict[str, dict[str, int]],
     method: str,
 ) -> tuple[list[RoutePlan], str, str]:
+    """Interpret the request with one method and return its plans, stage and answer."""
     clauses, stage = interpret(request, entries, METHODS[method])
 
     if not clauses:
@@ -136,6 +142,7 @@ def decide(
 
 
 def note_snapshot(ui: UI) -> dict[str, tuple[str, str]]:
+    """Map each note ID to its version and body."""
     return {
         note.id: (note.version_id, note.body)
         for version in ui.data.versions()
@@ -274,6 +281,7 @@ def checked_run(case: Case | SimpleNamespace, run: RunResult, answer: str) -> Ru
 
 
 def grade(row: GradeRow, method: str) -> str:
+    """Grade one method's first run of a case."""
     d = row["decisions"][method]
 
     if not d["plans"]:
@@ -320,6 +328,7 @@ def text_grade(steps: list[str], accepted: tuple[tuple[str, ...], ...]) -> str:
 
 
 def paired(old: list[bool], new: list[bool]) -> Paired:
+    """Count paired gains and losses and compute the two-sided sign test."""
     gains = sum(not a and b for a, b in zip(old, new, strict=True))
     losses = sum(a and not b for a, b in zip(old, new, strict=True))
     n = gains + losses

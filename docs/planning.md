@@ -30,6 +30,8 @@ publish a changed scenario library. Ship the index and matching scenarios
 together. Your running app can load them once and reuse the planner.
 
 ```python build_index.py
+"""Build the search index and save it to disk."""
+
 from clew import SearchIndex
 from files import library
 
@@ -63,6 +65,8 @@ Save **`route.py`**. An intent is one goal. A route can combine steps from
 several workflows. Here we use one goal and check the selected file.
 
 ```python route.py
+"""Plan a request and run it on the file list."""
+
 from clew import Planner, PlanStatus, PlanTracker, RankingConfig, TrackingConfig
 from files import FileList
 
@@ -90,6 +94,8 @@ request contains a second instruction it can't handle, it leaves the entire
 request for the host. Run it after building the index.
 
 ```python chat.py
+"""Answer chat requests with plans, a slot choice and help."""
+
 from collections.abc import Collection
 
 from clew import (
@@ -109,6 +115,7 @@ from files import FILE_IDS, FileList
 
 
 def resolve(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:
+    """Accept the phrase only for a known file."""
     file = match.values.get("file")
     if match.ref != "open_file/pick-file" or file not in FILE_IDS:
         return None
@@ -116,12 +123,16 @@ def resolve(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None
 
 
 class Help:
+    """Choose missing files and answer help requests."""
+
     def choose(self, slot: str, intent: str, state: ObservedState) -> dict[str, str] | None:
+        """Pick the last file for the ``file`` slot."""
         if slot == "file" and FILE_IDS:
             return {"file": FILE_IDS[-1]}
         return None
 
     def fill(self, facts: Collection[Fact], intent: str, pins: Collection[Pin]) -> GapFillResult:
+        """Show help, and refuse any other gap."""
         if facts or intent != "help":
             return GapFillResult(False, "I can only show help")
         print("Choose a file in the list to open it.")
@@ -135,6 +146,7 @@ session = Session(planner, PlanTracker(app, library=planner.lib), Help())
 
 
 def handle(request: str) -> bool:
+    """Handle one chat message and say whether it was handled."""
     plan = planner.plan_request(request, app.observe())
     if plan.cancelled:
         return True
@@ -193,6 +205,8 @@ at once, ask for a proposal, show its steps, and let the user mark the bad
 ones. Save **`review.py`**.
 
 ```python review.py
+"""Propose a plan, revise it and run it after review."""
+
 from collections.abc import Collection, Sequence
 
 from clew import Fact, GapFillResult, Pin, Planner, PlanStatus, PlanTracker, RankingConfig, Step
@@ -201,15 +215,22 @@ from files import FileList
 
 
 class Requests:
+    """Split and rank requests without a model."""
+
     def itemize(self, request: str) -> list[str]:
+        """Split the request on "then"."""
         return [part.strip() for part in request.split(" then ")]
 
     def judge(self, intent: str, candidates: Sequence[Sequence[Step]]) -> list[int]:
+        """Keep the candidates in the given order."""
         return list(range(len(candidates)))
 
 
 class Help:
+    """Gap filler that prints help."""
+
     def fill(self, facts: Collection[Fact], intent: str, pins: Collection[Pin]) -> GapFillResult:
+        """Print what to do and report the gap as filled."""
         print("Choose a file in the list to open it.")
         return GapFillResult(True)
 
@@ -489,6 +510,8 @@ missing or empty. If the user has a copy of a shipped step with a different
 layout, Clew uses the user's layout. Save **`my_layout.py`** to try it.
 
 ```python my_layout.py
+"""Override a shipped scenario with the user's own copy."""
+
 import shutil
 from pathlib import Path
 
@@ -502,6 +525,7 @@ with (mine / "open_file.layout.yaml").open("a", encoding="utf-8") as layout:
 
 
 def opened(planner: Planner) -> list[str]:
+    """List the widgets that the open-file step changes."""
     return [change.widget for change in planner.lib.steps["open_file", "pick-file"].changes]
 
 

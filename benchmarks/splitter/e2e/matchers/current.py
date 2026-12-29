@@ -11,10 +11,12 @@ from ._core import DEFAULT_RETRIEVAL, Matcher, Pick
 
 
 class Current(Matcher):
+    """Take the strongest candidate from retrieval, with no gates."""
     name = "current"
     DEFAULTS: ClassVar[dict[str, object]] = dict(DEFAULT_RETRIEVAL)
 
     def pick(self, intent: str) -> Pick:
+        """Return the strongest candidate, or refuse if there is none."""
         cands = self.core.candidates(intent, self.p)
         f = self.core.feat(intent)
 

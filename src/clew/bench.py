@@ -50,6 +50,7 @@ MakePlanner = Callable[[RankingConfig, Itemizer | None, Judge | None], Planner]
 
 
 class Stats(TypedDict, total=False):
+    """Summary statistics of a set of measurements."""
     n: int
     mean: float
     median: float
@@ -58,6 +59,7 @@ class Stats(TypedDict, total=False):
 
 
 class ItemizeRow(TypedDict):
+    """One case's itemizer result and timing."""
     intents: list[str]
     ms: float
     count_ok: bool  # noqa: DC06 - key of a JSON record, read by name from stored data
@@ -67,6 +69,7 @@ class ItemizeRow(TypedDict):
 
 
 class JudgeRow(TypedDict):
+    """One case's judge calls, timing and resulting plan."""
     calls: int  # noqa: DC06 - key of a JSON record, read by name from stored data
     ms: list[float]
     plan_ok: bool  # noqa: DC06 - key of a JSON record, read by name from stored data
@@ -75,6 +78,7 @@ class JudgeRow(TypedDict):
 
 
 class Row(TypedDict, total=False):
+    """The results of one repeat of one benchmark case."""
     case: str
     repeat: int
     itemize: ItemizeRow
@@ -82,6 +86,7 @@ class Row(TypedDict, total=False):
 
 
 class JobSummary(TypedDict, total=False):
+    """Latency and quality totals for the itemizer or the judge."""
     latency_ms: Stats
     calls_per_case: Stats  # noqa: DC06 - key of a JSON record, read by name from stored data
     plan_ok_rate: float | None  # noqa: DC06 - key of a JSON record, read by name from stored data
@@ -90,12 +95,14 @@ class JobSummary(TypedDict, total=False):
 
 
 class Reference(TypedDict, total=False):
+    """Plan success rates measured without AI, for comparison."""
     cases: int
     whole_request_plan_ok_rate: float | None  # noqa: DC06 - key of a JSON record, read by name from stored data
     gold_intents_plan_ok_rate: float | None  # noqa: DC06 - key of a JSON record, read by name from stored data
 
 
 class BenchReport(TypedDict):
+    """The full benchmark result: per-job summaries, references and rows."""
     itemizer: JobSummary
     judge: JobSummary
     reference: Reference
@@ -240,6 +247,8 @@ def bench(
 
 
 def markdown(report: BenchReport) -> str:
+    """Format a benchmark report as a Markdown table."""
+
     def pct(value: float | None) -> str:
         return "-" if value is None else f"{100 * value:.0f}%"
 

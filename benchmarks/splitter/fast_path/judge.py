@@ -40,6 +40,7 @@ def _codex_client(parts: list[str]) -> Any:  # type: ignore[explicit-any]
 
 
 async def main() -> None:
+    """Ask for votes on unanswered close choices, then report."""
     rows = [
         json.loads(line) for file in sys.argv[2:] for line in Path(file).read_text().splitlines()
     ]

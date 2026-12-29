@@ -1,5 +1,6 @@
-"""Generic spelling fixer: library vocabulary + a frequency dictionary + known names. No domain
-lists.
+"""Generic spelling fixer: library vocabulary + a frequency dictionary + known names.
+
+There are no domain lists.
 
 Word sources
   1. library vocabulary: every word of the scenario library (actions, looks, tips, ids, names,
@@ -42,9 +43,11 @@ _QUOTES = "\"'`\u201c\u201d\u2018\u2019"
 
 @dataclass(frozen=True)
 class Fixed:
-    """`text` is the corrected text; `changes` (start, end, original, replacement) and `flags`
-    (start, end, original, kind, candidates) use offsets into the input. Kinds: `suspect_id`,
-    `ambiguous`."""
+    """The corrected text with its changes and flags.
+
+    `changes` (start, end, original, replacement) and `flags` (start, end, original, kind,
+    candidates) use offsets into the input. Kinds: `suspect_id`, `ambiguous`.
+    """
 
     text: str
     changes: tuple[tuple[int, int, str, str], ...] = ()
@@ -74,6 +77,7 @@ class _Index:
 
 
 class Fixer:
+    """Correct typos using the library, a frequency dictionary and known names."""
     def __init__(
         self,
         lang: LanguagePack = ENGLISH,
@@ -82,6 +86,7 @@ class Fixer:
         extra_words: Iterable[str] = (),
         extra_ids: Iterable[str] = (),
     ) -> None:
+        """Load the known words and identifiers and build the lookup indexes."""
         # NOTE: `wordfreq` is not a project dependency; only this code path needs it.
         from wordfreq import top_n_list, zipf_frequency
 
@@ -111,6 +116,7 @@ class Fixer:
     # -- word classes
 
     def is_real(self, low: str) -> bool:
+        """Tell whether the word is already a real word."""
         return (
             low in self.known_words
             or self._zipf(low) >= self.lang.real_word_zipf
@@ -123,15 +129,19 @@ class Fixer:
         )
 
     def _is_verb(self, low: str) -> bool:
-        """A rare but valid English verb ("rename", "toggle") is not a typo (needs lemminflect;
-        else False)."""
+        """A rare but valid English verb ("rename", "toggle") is not a typo.
+
+        This needs lemminflect; without it the answer is False.
+        """
         return len(low) >= 5 and verb_gap(low, self._zipf, self.lang) is not None
 
     # -- costs
 
     def _extra(self, word: str, i: int) -> float:
-        """Cost of word[i] being an extra letter: cheap when it repeats or sits on a key next to
-        a neighbor letter."""
+        """Cost of word[i] being an extra letter.
+
+        It is cheap when it repeats or sits on a key next to a neighbor letter.
+        """
         ch = word[i]
         around = word[max(i - 1, 0) : i] + word[i + 1 : i + 2]
 
@@ -200,8 +210,10 @@ class Fixer:
         return sorted((score, raw, c) for c, (score, raw) in ranked.items())
 
     def _simple_slip(self, typed: str, word: str) -> bool:
-        """True when `typed` is `word` with two letters swapped or one letter replaced by a
-        neighboring key."""
+        """Tell whether `typed` is `word` with one small keyboard slip.
+
+        The slip is two letters swapped or one letter replaced by a neighboring key.
+        """
         if len(typed) != len(word) or typed == word:
             return False
 
@@ -283,8 +295,10 @@ class Fixer:
         return [self.id_forms[i] for i in close]
 
     def _strength(self, word: str) -> float:
-        """How likely a word is to be what the user meant: frequency, plus a boost for library
-        words."""
+        """How likely a word is to be what the user meant.
+
+        This is its frequency, plus a boost for library words.
+        """
         z = self._zipf(word)
 
         return z + self.lang.library_boost if word in self.library else z
@@ -334,8 +348,10 @@ class Fixer:
 
 
     def _split(self, low: str) -> tuple[float, str] | None:
-        """(strength, 'open shot') for 'openshot' when both halves are known words and one split
-        is clearly best."""
+        """Split "openshot" into (strength, "open shot").
+
+        This applies when both halves are known words and one split is clearly best.
+        """
         scored = self._two_word_splits(low)
 
         if not scored:
@@ -349,8 +365,10 @@ class Fixer:
         return scored[0]
 
     def _grammar_half(self, low: str) -> bool:
-        """True when `low` starts or ends with a grammar word ("ofthe"); a real compound
-        ("playback") never splits."""
+        """Tell whether `low` starts or ends with a grammar word ("ofthe").
+
+        A real compound ("playback") never splits.
+        """
         return any(
             len(g) >= 2 and (low.startswith(g) or low.endswith(g)) for g in self.lang.function_words
         )
@@ -455,6 +473,7 @@ class Fixer:
     # -- whole text
 
     def fix(self, text: str) -> Fixed:
+        """Correct the text and flag what is uncertain."""
         tokens = [(m.start(), m.end(), m.group()) for m in _TOKEN.finditer(text)]
         upper = [t for _, _, t in tokens if _ALPHA.fullmatch(t) and len(t) >= 2]
         shouting = len(upper) >= 2 and sum(t.isupper() for t in upper) / len(upper) >= 0.5
@@ -504,8 +523,10 @@ class Fixer:
     def _join_fragments(
         self, text: str, tokens: list[tuple[int, int, str]]
     ) -> list[tuple[int, int, str, str]]:
-        """'clo se' -> 'close': two neighbours, at least one not a word, whose join is a known
-        word."""
+        """Join "clo se" into "close".
+
+        This applies to two neighbours, at least one not a word, whose join is a known word.
+        """
         found = []
         k = 0
 
@@ -638,8 +659,10 @@ def library_vocabulary(
 def _split_tokens(
     texts: Iterable[str | None], words_only: Iterable[str | None] = ()
 ) -> tuple[set[str], dict[str, str]]:
-    """(words lowercased, {lowercase: as-typed} identifiers). `words_only` texts contribute
-    words only."""
+    """Return lowercased words and {lowercase: as-typed} identifiers.
+
+    `words_only` texts contribute words only.
+    """
     words: set[str] = set()
     ids: dict[str, str] = {}
 
@@ -737,6 +760,7 @@ def _match_case(src: str, new: str) -> str:
 
 @lru_cache(maxsize=1)
 def get_fixer() -> Fixer:
+    """Build a fixer with the default sources."""
     return Fixer()
 
 

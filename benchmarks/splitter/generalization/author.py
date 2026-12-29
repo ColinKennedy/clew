@@ -31,6 +31,7 @@ NOUNS = {
 
 
 def source() -> list[tuple[str, str]]:
+    """Return the hand-authored (step, phrase) examples without duplicates."""
     return list(
         dict.fromkeys(
             entry
@@ -65,12 +66,14 @@ def _proposals(authored: list[tuple[str, str]]) -> set[tuple[str, str]]:
 
 
 def suggestions(authored: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """Propose new unambiguous phrases by varying the authored ones."""
     proposed = _proposals(authored)
 
     return sorted((step, p) for p, step in unique(proposed).items())
 
 
 def approved(authored: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """Return the reviewed phrases, checking each came from a suggestion."""
     pairs = list(examples((DIR / "reviewed.feature").read_text(encoding="utf-8")))
 
     if not set(pairs).issubset(suggestions(authored)):

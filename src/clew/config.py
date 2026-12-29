@@ -91,6 +91,7 @@ class FactorWeights:
     """Weight of the request-level surface preference, active only when supplied."""
 
     def __post_init__(self) -> None:
+        """Reject negative weights."""
         for key, value in vars(self).items():
             _nonnegative(key, value)
 
@@ -140,6 +141,7 @@ class _RankingOptions(TypedDict, total=False):
 
 
 class FactorWeightsData(TypedDict):
+    """``FactorWeights`` in its JSON form."""
     ui_preference: NotRequired[float]  # noqa: DC06 - accessed by category name
     ui_disruption: NotRequired[float]  # noqa: DC06 - accessed by category name
     selection_continuity: NotRequired[float]  # noqa: DC06 - accessed by category name
@@ -153,6 +155,7 @@ class FactorWeightsData(TypedDict):
 
 
 class RankingConfigData(TypedDict):
+    """``RankingConfig`` in its JSON form."""
     categories: list[str]
     async_facts: list[str]
     ui_show_cost: float
@@ -300,6 +303,7 @@ class RankingConfig:
     ui_expand_cost: float = 0.5
 
     def __post_init__(self) -> None:
+        """Validate the categories and store them as a tuple."""
         names = self.categories
 
         if not isinstance(names, (list, tuple)) or not names or not all(
@@ -351,6 +355,7 @@ class RankingConfig:
 
     @property
     def ui_costs(self) -> dict[str, float]:
+        """The cost of each kind of widget change, keyed by its name."""
         return {
             "show": self.ui_show_cost,
             "hide": self.ui_hide_cost,
@@ -362,6 +367,7 @@ class RankingConfig:
 
     @classmethod
     def from_mapping(cls, data: Mapping[str, object]) -> RankingConfig:
+        """Build a config from a mapping, such as parsed JSON. Unknown keys are errors."""
         known = {f.name for f in fields(cls)}
 
         if unknown := set(data) - known:
@@ -468,6 +474,7 @@ class RankingConfig:
         return self.from_mapping({**data, "weights": weights})
 
     def with_weights(self, **weights: float) -> RankingConfig:  # noqa: DC04 - called by the host
+        """Return a copy with the given factor weights replaced."""
         return replace(self, weights=replace(self.weights, **weights))
 
 

@@ -162,6 +162,7 @@ PAIRS = (
 
 @dataclass(frozen=True)
 class Fixture:
+    """One case with its screen, accepted steps and expected effects."""
     group: str
     case: Case
     accepted: tuple[tuple[str, ...], ...]
@@ -188,6 +189,7 @@ def reference_cases() -> Iterator[Fixture]:
 
 
 def start(screen: str) -> ObservedState:
+    """Build the observed state of a named starting screen."""
     facts = []
     selected = {}
 
@@ -219,6 +221,7 @@ def start(screen: str) -> ObservedState:
 
 
 def archive_cases() -> Iterator[Fixture]:
+    """Yield fixtures built from the archived cases."""
     # Freeze the starts independently of any method. Projects and shots other
     # than the ones in the Examples table still have to exist in the real app.
     targets = {
@@ -303,6 +306,7 @@ def archive_cases() -> Iterator[Fixture]:
 
 
 def paired_cases() -> Iterator[Fixture]:
+    """Yield each paired request and its negative counterpart."""
     for i, (screen, text, step, target, field, negative) in enumerate(PAIRS, 1):
         job = screen if screen in ("pass", "fail") else ""
 

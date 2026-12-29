@@ -1,5 +1,6 @@
-"""text -> splitter -> (optional spelling fix per intent) -> matcher -> step id or REFUSE, and
-its scoring.
+"""text -> splitter -> (optional spelling fix per intent) -> matcher, and its scoring.
+
+The matcher gives a step id or REFUSE.
 
 Plug-ins are chosen by name:
   splitter  a module in benchmarks/splitter/splitters/ with split(text) -> list[str] | None
@@ -67,6 +68,7 @@ OUTCOMES = (
 
 @dataclass(frozen=True)
 class EvalCase:
+    """One request with its gold split and the accepted steps per intent."""
     id: str
     text: str
     intents: tuple[str, ...]  # gold split
@@ -78,6 +80,7 @@ class EvalCase:
 
 @dataclass
 class IntentOut:
+    """What the pipeline answered for one split intent."""
     text: str  # as the splitter gave it
     fixed: str  # after the spelling fixer (same as text when off)
     step: str | None
@@ -89,6 +92,7 @@ class IntentOut:
 
 @dataclass
 class Out:
+    """The pipeline's answers and timings for one request."""
     intents: list[IntentOut]
     split_failed: bool
     ms: float
@@ -103,7 +107,9 @@ class _Correction(Protocol):
 
 
 class Pipeline:
+    """A splitter, optional spelling fixer and matcher run in sequence."""
     def __init__(self, splitter: str, matcher: Matcher, spelling: str = "none") -> None:
+        """Load the named splitter and speller."""
         self.splitter_name, self.spelling_name, self.matcher = splitter, spelling, matcher
         self._split, self._fix = _splitter(splitter), _speller(spelling)
         self._recorded_ms: dict[str, float] = {}
@@ -117,9 +123,11 @@ class Pipeline:
 
     @property
     def label(self) -> tuple[str, str, str]:
+        """Return the splitter name, whether spelling is on, and the matcher name."""
         return self.splitter_name, "on" if self._fix else "off", self.matcher.name
 
     def run(self, text: str) -> Out:
+        """Split the text and match each intent, timing each stage."""
         t0 = time.perf_counter()
         parts = self._split(text)
         split_ms = (
@@ -144,6 +152,7 @@ class Pipeline:
 
 @dataclass
 class CaseScore:
+    """One case's output with an outcome per gold intent."""
     case: EvalCase
     out: Out
     outcomes: list[str]  # per gold intent
@@ -154,6 +163,7 @@ class CaseScore:
 
     @property
     def right(self) -> bool:
+        """Whether every gold intent was right and nothing extra ran."""
         return all(o in ("step_ok", "refuse_ok") for o in self.outcomes) and not self.extras
 
 
@@ -359,6 +369,7 @@ def _grade_intents(
 
 
 def score_case(case: EvalCase, out: Out) -> CaseScore:
+    """Align a case's intents with the output and grade each."""
     matched, unmatched = align(case.intents, out.intents)
     answers, outcomes = _grade_intents(case, matched, out)
 
@@ -387,6 +398,7 @@ def run_set(pipe: Pipeline, cases: list[EvalCase]) -> list[CaseScore] | None:
 
 
 def summarize(scores: list[CaseScore]) -> dict[str, int | float]:
+    """Count outcomes and latency over all scored cases."""
     n_step = sum(1 for s in scores for a in s.case.accept if a)
     n_refuse = sum(1 for s in scores for a in s.case.accept if not a)
     count = {k: sum(o == k for s in scores for o in s.outcomes) for k in OUTCOMES}

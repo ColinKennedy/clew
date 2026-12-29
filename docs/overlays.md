@@ -15,6 +15,8 @@ scenario and closes it. For interactive use, keep the window open and
 run your application’s normal event loop instead of the last two lines.
 
 ```python qt_review.py
+"""Show the Qt player overlay and load a scenario."""
+
 from clew.overlay.qt import PlayerOverlay
 from clew.playback import Player
 from PySide6.QtWidgets import QApplication
@@ -52,6 +54,8 @@ You can reject and revise a step after it ran, including from a completed plan.
 Save **`qml_plan_card.py`** to verify that Qt can load the card from your installation.
 
 ```python qml_plan_card.py
+"""Load the QML plan card."""
+
 from clew.qt import QML_IMPORT_DIR
 from PySide6.QtCore import QUrl
 from PySide6.QtQml import QQmlComponent, QQmlEngine
@@ -160,6 +164,8 @@ The Python bridge runs on localhost. Save **`browser_review.py`** and run it
 to check that a client can read the list of scenarios over HTTP.
 
 ```python browser_review.py
+"""Serve the player to a browser over the local bridge."""
+
 import json
 from urllib.request import urlopen
 

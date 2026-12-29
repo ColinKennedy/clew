@@ -9,6 +9,7 @@ from typing import NotRequired, TypedDict, cast
 
 
 class DeviceRow(TypedDict):
+    """One model's timings and scores on one device."""
     itemize_ms_median: float
     itemize_ms_p95: float
     judge_ms_median: float
@@ -19,6 +20,7 @@ class DeviceRow(TypedDict):
 
 
 class ModelRow(TypedDict):
+    """One model's size and its results per device."""
     size_mb: float | None
     cpu: NotRequired[DeviceRow]
     gpu: NotRequired[DeviceRow]
@@ -114,6 +116,7 @@ def _print_table(table: dict[str, ModelRow]) -> None:
 
 
 def main() -> int:
+    """Combine the matrix results into one JSON table and print it."""
     args = _parse_args()
 
     table = _collect_table(args)

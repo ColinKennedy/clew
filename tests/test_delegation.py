@@ -57,12 +57,16 @@ REQUEST = "pick a song, any song, and show the title"
 
 
 class Chooser(FakeGapFiller):
+    """Gap filler that can also choose a value for a missing slot."""
+
     def __init__(self, driver: FakeDriver, value: str | None = "B") -> None:
+        """Always choose ``value``; ``None`` declines."""
         super().__init__(driver)
         self.picks: list[tuple[str, str]] = []
         self.value = value
 
     def choose(self, slot: str, intent: str, state: ObservedState) -> dict[str, str] | None:
+        """Record the request and return the chosen value."""
         self.picks.append((slot, intent))
 
         return {slot: self.value} if self.value else None
@@ -137,6 +141,7 @@ def _resolve(match: PhraseMatch, state: ObservedState) -> PhraseResolution | Non
 
 
 def session_for(driver: FakeDriver, filler: FakeGapFiller, *, stepwise: bool = False) -> Session:
+    """Build a session over the two-step song scenario."""
     lib = {
         "library": Scenario(
             "Songs", (PICK, READ), start=SCREEN.visible, examples=({"song": "NEVER"},)
@@ -558,6 +563,7 @@ def _album_track_library() -> dict[str, Scenario]:
 
 
 def empty_session(driver: FakeDriver, filler: FakeGapFiller) -> Session:
+    """Build a session whose phrases accept only album A and song B."""
     lib = _album_track_library()
 
     def check(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:

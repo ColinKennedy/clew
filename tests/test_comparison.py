@@ -1,3 +1,5 @@
+"""Tests for comparing two versions of a scenario library with the CLI."""
+
 import json
 from pathlib import Path
 from shutil import copytree

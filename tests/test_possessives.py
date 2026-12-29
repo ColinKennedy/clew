@@ -49,6 +49,8 @@ PODCASTS = "open POD11, show the newest episode then open POD13's transcript and
 
 
 class ProposalOptions(TypedDict, total=False):
+    """Optional settings for proposing a plan."""
+
     matching: Literal["classic", "batched", "ai"]
     ui_preferences: list[str]
 

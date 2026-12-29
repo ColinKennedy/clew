@@ -1,5 +1,6 @@
-"""Hand-written simplification gold for the dev intents (see "Simplification contract" in
-README.md).
+"""Hand-written simplification gold for the dev intents.
+
+See "Simplification contract" in README.md.
 
 GOLD maps every distinct expected intent string in cases.py to a Simple record. Intents that
 occur only in the holdout are in simplify_gold_holdout.py (do not read that file while building).

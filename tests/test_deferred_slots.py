@@ -46,6 +46,7 @@ LATEST = Fact.of("latest_open", shot="<shot>")
 
 @pytest.fixture
 def workflow() -> tuple[PlanTools, FakeDriver, SimpleNamespace, FakeReasoner]:
+    """Build tools for a two-step plan whose song slot is chosen later."""
     project = Step(
         "project",
         action_target=Target.parse("projects/row[active]"),

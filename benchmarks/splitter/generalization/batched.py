@@ -31,6 +31,7 @@ SUCCESS = {"exact", "satisfied"}
 
 
 class Timing(TypedDict):
+    """Count and timing statistics of a set of runs."""
     count: int
     median_ms: float
     p90_ms: float
@@ -64,6 +65,7 @@ def delegated_cases() -> Iterator[Fixture]:
 
 
 def measure(fixture: Fixture, mode: Matching, judge: LocalLLM) -> ProductionResult:
+    """Run one fixture and count the model calls it made."""
     def calls() -> tuple[int, int]:
         return len(judge.latency_ms["itemize"]), len(judge.latency_ms["judge"])
 
@@ -83,6 +85,7 @@ def measure(fixture: Fixture, mode: Matching, judge: LocalLLM) -> ProductionResu
 
 
 def timing(rows: Iterable[Mapping[str, object]]) -> Timing | None:
+    """Summarize the rows' `ms`, or return None without rows."""
     ms = sorted(cast(float, row["ms"]) for row in rows)
 
     if not ms:
@@ -97,6 +100,7 @@ def timing(rows: Iterable[Mapping[str, object]]) -> Timing | None:
 
 
 def report(pairs: list[dict[str, ProductionResult]]) -> None:
+    """Print outcomes, model calls and timings for each matching mode."""
     shared = [p for p in pairs if all(r["outcome"] in SUCCESS for r in p.values())]
     ai = [p for p in pairs if any(r["splits"] + r["judgments"] for r in p.values())]
     both = [p for p in ai if all(r["splits"] + r["judgments"] for r in p.values())]
@@ -186,6 +190,7 @@ def _parse_args() -> argparse.Namespace:
 
 
 def main() -> None:
+    """Run every fixture in each mode and save the comparison."""
     args = _parse_args()
 
     judge = LocalLLM(OpenAICompatBackend(base_url=args.url, model=args.model))

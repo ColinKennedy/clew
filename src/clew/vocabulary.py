@@ -70,6 +70,7 @@ class Vocabulary:
     """An ordered set of phrase definitions. Later definitions are tried first."""
 
     def __init__(self, definitions: tuple[tuple[str, str], ...] = ()) -> None:
+        """Define the given (pattern, template) pairs."""
         self._definitions: list[_Definition] = []
 
         for pattern, template in definitions:
@@ -103,6 +104,7 @@ class Vocabulary:
         )
 
     def copy(self) -> Vocabulary:
+        """Return a vocabulary that can be extended without changing this one."""
         new = Vocabulary()
         new._definitions = list(self._definitions)
 

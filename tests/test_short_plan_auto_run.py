@@ -1,3 +1,5 @@
+"""Tests for running short plans without asking first."""
+
 from collections.abc import Sequence
 
 import pytest
@@ -31,6 +33,7 @@ CONFIRM = Step(
 
 
 def setup(steps: Sequence[Step], *, stepwise: bool = True) -> tuple[PlanTools, FakeDriver]:
+    """Build planning tools over one scenario made of ``steps``."""
     library = {"project": Scenario("Manage project", tuple(steps))}
     driver = FakeDriver()
 

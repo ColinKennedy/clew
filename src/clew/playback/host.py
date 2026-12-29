@@ -35,16 +35,22 @@ class AnimationHandle(Protocol):
     """A running animation. The host updates ``progress`` as it plays."""
 
     @property
-    def progress(self) -> float: ...
+    def progress(self) -> float:
+        """How much of the animation has played."""
 
 
 @runtime_checkable
 class ActionAnimator(Protocol):
-    def begin(self, step: Step) -> AnimationHandle | None: ...
+    """A host plugin that animates the user's action for a step."""
 
-    def complete(self, handle: AnimationHandle) -> None: ...
+    def begin(self, step: Step) -> AnimationHandle | None:
+        """Start animating ``step``. Returns None when there is nothing to animate."""
 
-    def cancel(self, handle: AnimationHandle) -> None: ...
+    def complete(self, handle: AnimationHandle) -> None:
+        """Finish a running animation."""
+
+    def cancel(self, handle: AnimationHandle) -> None:
+        """Abandon a running animation."""
 
 
 @runtime_checkable
@@ -56,7 +62,8 @@ class SettlingHost(Protocol):
     stop at the wait, as before.
     """
 
-    def settle(self) -> None: ...
+    def settle(self) -> None:
+        """Finish any pending UI changes."""
 
 
 @runtime_checkable
@@ -89,4 +96,5 @@ class HostPlugin(Protocol):
         """Snapshot the host so ``restore`` can return to this exact point."""
         ...
 
-    def restore(self, token: Checkpoint) -> None: ...
+    def restore(self, token: Checkpoint) -> None:
+        """Put the host back to the state saved in ``token``."""

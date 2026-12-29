@@ -34,10 +34,12 @@ class ScenarioTest:
 
     @property
     def id(self) -> str:
+        """The file stem, plus the example number for an outline row."""
         return self.stem if self.example is None else f"{self.stem}-example-{self.example}"
 
     @property
     def example_bindings(self) -> Mapping[str, str]:  # noqa: DC08 - used by tests
+        """The slot values of this example row, or none for a plain scenario."""
         return {} if self.example is None else self.scenario.examples[self.example]
 
     def replay(

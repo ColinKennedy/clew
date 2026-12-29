@@ -1,5 +1,7 @@
-"""Flex confidence for the hybrid router. Subclasses the worktree's FlexGateMatcher in this run
-dir only."""
+"""Flex confidence for the hybrid router.
+
+Subclasses the worktree's FlexGateMatcher in this run dir only.
+"""
 
 from __future__ import annotations
 
@@ -32,26 +34,36 @@ HERE = Path(__file__).resolve().parent
 
 
 class StudyConfigFactory(Protocol):
+    """Creates the ranking config the study uses."""
     def __call__(
         self, *, capability_checks: bool, max_judge_calls: int, matcher_flex: bool
-    ) -> object: ...
+    ) -> object:
+        """Build a config with the study's options."""
+        ...
 
 
 class StudyPlanner(Protocol):
+    """A planner that exposes its gate matcher."""
     gates: FlexGateMatcher
 
 
 class StudyPlannerFactory(Protocol):
+    """Creates study planners from paths."""
     def from_paths(
         self, scenarios: Path, index: Path, *, config: object, itemizer: None, intent_parser: object
-    ) -> StudyPlanner: ...
+    ) -> StudyPlanner:
+        """Load a planner from scenario and index folders."""
+        ...
 
 
 class ConfFlex(FlexGateMatcher):
-    """Same decisions as FlexGateMatcher. Also records, for a PASS, min(verb fit, object fit) of
-    the winning step."""
+    """Same decisions as FlexGateMatcher, also recording confidence.
+
+    For a PASS it records min(verb fit, object fit) of the winning step.
+    """
 
     def __post_init__(self) -> None:
+        """Start with no recorded confidences."""
         super().__post_init__()
         self.conf: dict[str, float] = {}
 
@@ -118,6 +130,7 @@ class ConfFlex(FlexGateMatcher):
 
 
 def make_router(scenarios: Path | None = None, index: Path | None = None) -> ConfFlex:
+    """Load a planner and turn its gates into a `ConfFlex`."""
     # wanna-split: ignore[WS201] # the helper would be the whole router setup
     planner = cast(StudyPlannerFactory, Planner).from_paths(
         scenarios or HERE / "scenarios",

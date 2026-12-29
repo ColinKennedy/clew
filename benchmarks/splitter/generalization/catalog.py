@@ -116,6 +116,7 @@ FAMILIES = (
 
 @dataclass(frozen=True)
 class Record:
+    """One project record that a request can name."""
     kind: str
     key: str
     identifier: str
@@ -126,6 +127,7 @@ class Record:
 # Pairs specific to one action. Never reinterpret an approval or a status
 # question as a request to change a status.
 def alternatives(text: str) -> Iterator[tuple[str, tuple[str, ...]]]:
+    """Yield rewrites of the text's opening words with the steps they target."""
     low = text.casefold()
 
     for prefixes, verb, steps in FAMILIES:
@@ -221,6 +223,7 @@ def reference(
     data: DataService | SimpleNamespace,
     selection: Mapping[str, str],
 ) -> tuple[str, Record] | None:
+    """Find the single record the text names through the templates."""
     found = set()
 
     for (before, after), (kind, step) in templates:

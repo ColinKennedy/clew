@@ -1,3 +1,5 @@
+"""Test that an authored wait for an outside result pauses and resumes a plan."""
+
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -36,6 +38,8 @@ THUMBNAIL = Fact.of("texture_thumbnail")
 
 
 class AuthoredWaitTest(TestCase):
+    """Check an authored wait step through parsing, tracking and resuming."""
+
     def _parse_wait_scenario(self) -> Scenario:
         """Parse the texture scenario and check that its wait survives rewriting."""
         vocabulary = Vocabulary(

@@ -32,6 +32,7 @@ _T = TypeVar("_T")
 
 
 def stats(samples: Iterable[float]) -> dict[str, int | float]:
+    """Count, median and 90th percentile, or nothing without samples."""
     ordered = sorted(samples)
 
     if not ordered:
@@ -53,6 +54,7 @@ def rotated(group: list[_T], i: int) -> list[_T]: ...
 
 
 def rotated(group: tuple[_T, ...] | list[_T], i: int) -> tuple[_T, ...] | list[_T]:
+    """Rotate the group left by `i` places."""
     i = i % len(group)
 
     if isinstance(group, tuple):
@@ -87,6 +89,7 @@ def _time_index_builds(lib: Library) -> tuple[dict[str, list[float]], dict[str, 
 
 
 def time_local() -> object:
+    """Time index builds and warm matching for each method."""
     # NOTE: `fast_path_fixtures` needs the optional host checkout, so it is imported only when this
     # runs.
     from fast_path_fixtures import study_library
@@ -184,12 +187,14 @@ def _summarize_groups(
 
 
 def paired_timing(rows: list[Record], baseline: str = "without_questions") -> Record:
+    """Compare each method's timings with the baseline's."""
     groups = _group_samples(baseline, rows)
 
     return _summarize_groups(baseline, groups)
 
 
 def slowdowns(matcher_ms: Record, common: Record, baseline: str = "without_questions") -> list[str]:
+    """List the metrics where `all` is clearly slower than the baseline."""
     flags = []
 
     for metric, source, old, new, tolerance in (

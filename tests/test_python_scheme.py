@@ -50,6 +50,7 @@ def _write(root: Path, files: dict[str, str]) -> None:
 
 @pytest.fixture
 def project(tmp_path: Path) -> Path:
+    """Write the sample widget project."""
     _write(tmp_path, WIDGETS)
 
     return tmp_path

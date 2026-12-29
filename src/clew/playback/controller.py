@@ -53,6 +53,7 @@ class Cue:
 
 @dataclass(frozen=True)
 class StepRow:
+    """One step as the overlay lists it."""
     index: int
     title: str
     status: str
@@ -64,6 +65,7 @@ class StepRow:
 
 @dataclass(frozen=True)
 class OverlayView:
+    """Everything a playback widget needs to draw itself."""
     title: str
     status: str
     scenarios: tuple[str, ...]
@@ -85,6 +87,7 @@ class OverlayController:
     """The controls of a playback widget, without any drawing. See the module docstring."""
 
     def __init__(self, player: Player) -> None:
+        """Watch ``player`` so that listeners hear about its changes."""
         self.player = player
         self._listeners: list[Callable[[], None]] = []
         player.subscribe(self._changed)
@@ -141,14 +144,18 @@ class OverlayController:
         self.player.command({"op": "start" if status in _PRE_START else "next"})
 
     def previous(self) -> None:
+        """Go back one step."""
         self.player.command({"op": "previous"})
 
     def jump_to_step(self, index: int) -> None:
-        """Make ``index`` (a 0-based step row) the step just completed; forward jumps run every
-        step in between."""
+        """Make ``index`` (a 0-based step row) the step just completed.
+
+        Forward jumps run every step in between.
+        """
         self.player.command({"op": "jump", "index": index + 1})
 
     def set_autoplay(self, on: bool, speed: float | None = None) -> None:
+        """Turn autoplay on or off, optionally changing its speed."""
         cmd: AutoplayCommand = {"op": "autoplay", "on": on}
 
         if speed is not None:  # colint: ignore[API-006] - zero differs from None
@@ -157,14 +164,18 @@ class OverlayController:
         self.player.command(cmd)
 
     def answer(self, yes: bool) -> None:
+        """Answer the player's open question."""
         self.player.command({"op": "answer", "yes": yes})
 
     def stop(self) -> None:
+        """Stop playback."""
         self.player.command({"op": "stop"})
 
     def search(self, query: str) -> list[str]:
-        """Scenario names containing every word of ``query`` (case-insensitive), best first:
-        an exact name, then names starting with the query, then the rest."""
+        """Find scenario names containing every word of ``query``, ignoring case.
+
+        Best first: an exact name, then names starting with the query, then the rest.
+        """
         words = query.casefold().split()
         names = [n for n in self.view().scenarios if all(w in n.casefold() for w in words)]
         needle = query.strip().casefold()
@@ -176,7 +187,8 @@ class OverlayController:
     def load_match(self, text: str) -> bool:
         """Load the scenario named ``text`` (exact, else the best ``search`` match).
 
-        Returns False, with the player's message set, when nothing matches."""
+        Returns False, with the player's message set, when nothing matches.
+        """
         matches = self.search(text) if text.strip() else []
 
         if not matches:

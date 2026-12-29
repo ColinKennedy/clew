@@ -45,6 +45,7 @@ _Setting: TypeAlias = tuple[str, float, bool, RankingConfig]
 
 @dataclass(frozen=True)
 class Case:
+    """One evaluation request and the route expected for it."""
     name: str
     request: str
     intents: tuple[str, ...]
@@ -101,6 +102,7 @@ GapJudge: TypeAlias = Callable[[Case, str], float]  # colint: ignore[STY-004]
 
 
 class Guidance(StrEnum):
+    """How much of the expected route an agent is given."""
     INTENT = "intent"
     OUTCOME = "intent-outcome"
     STEPS = "intent-steps-outcome"  # noqa: DC06 - Guidance choice, selected by value
@@ -128,6 +130,7 @@ class _ContextStep(TypedDict):
 
 @dataclass(frozen=True)
 class AgentRun:
+    """What an agent did on one case: its step path, gap outputs and run record."""
     path: tuple[str, ...]
     gap_outputs: tuple[str, ...] = ()
     record: RunRecord | None = None
@@ -140,6 +143,7 @@ Agent: TypeAlias = Callable[  # colint: ignore[STY-004]
 
 
 class RouteReference(TypedDict):
+    """The expected route of a case, as saved with a result."""
     request: str
     steps: list[ReferenceStep]
     outcome: list[str]
@@ -149,6 +153,7 @@ class RouteReference(TypedDict):
 
 
 class CandidateNorm(TypedDict, total=False):
+    """The factor scores of one ranked candidate."""
     ui_disruption: float  # noqa: DC06 - accessed by category name
     selection_continuity: float  # noqa: DC06 - accessed by category name
     prerequisite_readiness: float  # noqa: DC06 - accessed by category name
@@ -162,6 +167,7 @@ class CandidateNorm(TypedDict, total=False):
 
 
 class Candidate(TypedDict, total=False):
+    """One candidate saved for a later weight sweep."""
     unit: str
     template_group: int  # noqa: DC06 - read as a key in stored candidate JSON
     path: list[str]
@@ -172,11 +178,13 @@ class Candidate(TypedDict, total=False):
 
 
 class CachedStep(TypedDict):
+    """The candidates ranked for one expected step."""
     expected: str
     candidates: list[Candidate]
 
 
 class Result(TypedDict):
+    """The saved record of one evaluation run."""
     case: str
     holdout: bool
     repeat: int  # noqa: DC06 - key of a JSON schema, read by name from stored data
@@ -200,6 +208,7 @@ class Result(TypedDict):
 
 
 class SweepResult(TypedDict):
+    """The scores of one set of weights in a sweep."""
     weights: FactorWeightsData
     tune: float | None  # noqa: DC06 - key of a JSON record, read by name from stored data
     holdout: float | None
@@ -208,6 +217,7 @@ class SweepResult(TypedDict):
 
 
 class FactorPoint(TypedDict):
+    """The change in score at one weight of one ranking factor."""
     model: str
     factor: str
     weight: float  # noqa: DC06 - JSON field
@@ -218,6 +228,7 @@ class FactorPoint(TypedDict):
 
 
 class RankerCaseResult(TypedDict):
+    """How one set of ranker weights did on one case."""
     case: str
     expected: tuple[str, ...]
     actual: list[str]
@@ -230,6 +241,7 @@ class RankerCaseResult(TypedDict):
 
 
 class RankerWeightPoint(TypedDict):
+    """The results of all cases at one share of one ranking factor."""
     factor: str
     share: float
     baseline: bool
@@ -1083,6 +1095,7 @@ def ranker_weight_effects(
 
 
 def write_json(path: Path, value: object) -> None:
+    """Write ``value`` as indented JSON, creating parent folders."""
     with span("clew.write.json", clew_path=path.as_posix()):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")

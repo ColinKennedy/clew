@@ -29,6 +29,7 @@ class PlanBook:
         conversation: Conversation | None = None,
         authorize: Callable[[], bool] | None = None,
     ) -> None:
+        """Set up an empty book. A store and a conversation must be given together."""
         # Kept explicit: a host store may define __len__ and be empty
         if (store is None) != (conversation is None):  # colint: ignore[API-006]
             raise ValueError("Supply a store and conversation together.")
@@ -161,6 +162,7 @@ class PlanBook:
 
     @traced("clew.book.propose")
     def propose(self, request: str, operation_id: str | None = None) -> dict[str, object]:
+        """Propose a plan in its own session. Repeating an ``operation_id`` returns that plan."""
         self._check_access()
         plan_id = uuid5(NAMESPACE_URL, "clew:" + operation_id).hex if operation_id else uuid4().hex
 
@@ -205,6 +207,7 @@ class PlanBook:
         self, offset: int = 0, limit: int = 25, slots: tuple[str, ...] = (),
         positions: tuple[int | None, ...] | None = None,
     ) -> list[dict[str, object]]:
+        """Return one page of plan summaries."""
         self._check_access()
 
         if offset < 0 or not 1 <= limit <= 100:
@@ -609,6 +612,7 @@ class SessionHooks:
         references: Callable[[str, str], Iterable[tuple[str, str]]],
         publish: Callable[[str, Mapping[str, str]], None],
     ) -> None:
+        """Keep the host callbacks. The class docstring describes them."""
         self._resolve = resolve
         self._references = references
         self._publish = publish

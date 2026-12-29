@@ -36,14 +36,17 @@ def _read(path: Path) -> list[JsonRow]:
 
 
 def key(run: JsonRow) -> str:
+    """Join a run's group, suite and case into one key."""
     return "-".join(x for x in (run["group"], run["suite"], run["case"]) if x)
 
 
 def label(row: JsonRow, field: str) -> str:
+    """Return a row's field, marked if the run needs review."""
     return cast(str, row[field]) + ("-review" if row["review"] else "")
 
 
 def execution(old: JsonRow, new: JsonRow) -> dict[str, str | float | int]:
+    """Join two runs of one request, failing on a lost completion."""
     identity = ("case", "group", "suite", "request", "supported")
 
     if any(old[k] != new[k] for k in identity):
@@ -70,6 +73,7 @@ def execution(old: JsonRow, new: JsonRow) -> dict[str, str | float | int]:
 def rows(directory: Path, *, rewrites: bool) -> Iterator[dict[str, str | float | int | bool]]:
     # Rewrites use one shared observation to compare action names. Their
     # separately chosen QML screens can legitimately produce different plans.
+    """Join each plan with its two runs."""
     prefix = "all-" if rewrites else ""
     source = "rewrites" if rewrites else "screens"
     plans = _read(directory / f"{source}.jsonl")
@@ -130,6 +134,7 @@ def _parse_args() -> argparse.Namespace:
 
 
 def main() -> None:
+    """Write the joined rows as a TSV file."""
     args = _parse_args()
 
     report = [*rows(args.directory, rewrites=False), *rows(args.directory, rewrites=True)]

@@ -42,6 +42,7 @@ CASES = Path(__file__).with_name("requests.tsv")
 
 
 class Result(TypedDict, total=False):
+    """The grade, timings and end state of one request."""
     group: str
     grade: str
     plan_ms: float
@@ -51,11 +52,13 @@ class Result(TypedDict, total=False):
 
 
 def cases() -> Iterator[dict[str, str]]:
+    """Read the request rows from the TSV file."""
     with CASES.open(encoding="utf-8") as src:
         yield from csv.DictReader(src, delimiter="\t")
 
 
 def screen(name: str) -> ObservedState:
+    """Build the observed state of a starting screen, with its selection facts."""
     state = start(name)
     values = dict(state.selection)
 
@@ -72,6 +75,7 @@ def screen(name: str) -> ObservedState:
 
 
 def names(steps: Sequence[PlannedStep]) -> str:
+    """Join the step IDs of a plan, writing `GAP` for steps without one."""
     return " ".join(s.step_id or "GAP" for s in steps)
 
 
@@ -81,6 +85,7 @@ def proposed(
     row: dict[str, str],
     repeat: int,
 ) -> tuple[Plan, Result]:
+    """Plan a request `repeat` times, returning the last plan and its measurements."""
     times = []
     plan: Plan
 
@@ -110,6 +115,7 @@ def verified(
     state: TrackerState | None,
     actions: list[str],
 ) -> bool:
+    """Check that the end selection and submitted jobs match what the row expects."""
     selected = ui.selection
     target = row["target"]
     path = row["path"].split()
@@ -152,6 +158,7 @@ def verified(
 def real(
     row: dict[str, str], app: QApplication, library: Mapping[str, Scenario], index: SearchIndex
 ) -> Result:
+    """Run one request in a real app and report what happened."""
     # NOTE: `latency` needs the optional host checkout, so it is imported only when this runs.
     import latency
     from PySide6.QtCore import QEvent
@@ -219,6 +226,7 @@ def real(
 def make_planner(
     library: Mapping[str, Scenario], index: SearchIndex, data: HostDataService
 ) -> Planner:
+    """Build the planner used for delegation requests."""
     return Planner(
         library,
         index,
@@ -251,6 +259,7 @@ def _start_app() -> QApplication:
 
 
 def main() -> None:
+    """Plan every request, optionally run it, and fail on a bad grade."""
     args = _parse_args()
 
     if args.execute:

@@ -50,6 +50,7 @@ METHODS = {
 
 @dataclass(frozen=True)
 class Decision:
+    """The goals and records matched for a request, or a question to ask."""
     goals: tuple[Goal, ...] = ()
     records: tuple[Record, ...] = ()
     question: str = ""
@@ -65,6 +66,7 @@ class Matcher:
         features: frozenset[str] | set[str] | None,
         sources: tuple[list[tuple[str, str]], list[tuple[str, str]]] | None,
     ) -> None:
+        """Prepare the phrase tables for the enabled features."""
         self.entries = entries
         self.features = features
 
@@ -173,6 +175,7 @@ class Matcher:
     def match(
         self, request: str, data: DataService | SimpleNamespace, selection: Mapping[str, str]
     ) -> Decision:
+        """Match a request using the direct entries and the enabled features."""
         direct = _base(request, self.entries)
 
         if self.features is None:
@@ -241,6 +244,7 @@ class Matcher:
 
 
 def plain_goal(step: str, phrase: str) -> Goal:
+    """Build a goal for a step named by a plain phrase."""
     return Goal(
         step,
         3,
@@ -310,6 +314,7 @@ def _editable(text: str) -> bool:
 
 
 def sources() -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
+    """Return the authored and approved phrase sources."""
     authored = author.source()
 
     return authored, author.approved(authored)

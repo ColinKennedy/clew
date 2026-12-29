@@ -78,10 +78,12 @@ CASES: list[tuple[str, list[tuple[str, ...] | None]]] = [
 
 
 class RawInputToSteps(unittest.TestCase):
+    """The pipeline turns raw requests into the accepted steps."""
     pipe: ClassVar[Pipeline]
 
     @classmethod
     def setUpClass(cls) -> None:
+        """Build the pipeline once for the class."""
         cls.pipe = _pipe()
 
     def test_cases(self) -> None:
@@ -128,6 +130,7 @@ class RawInputToSteps(unittest.TestCase):
 
 
 class Matchers(unittest.TestCase):
+    """The matcher registry and what matchers answer."""
     def test_registry_has_every_matcher(self) -> None:
         """Expose every supported matcher to the benchmark."""
         self.assertEqual(set(ORDER), set(registry()))
@@ -175,6 +178,7 @@ class Matchers(unittest.TestCase):
 
 
 class Scoring(unittest.TestCase):
+    """How outcomes are scored."""
     def _out(self, *steps: str | None, texts: Sequence[str]) -> Out:
         return pipeline.Out(
             [pipeline.IntentOut(t, t, s) for t, s in zip(texts, steps, strict=False)], False, 1.0
@@ -223,6 +227,7 @@ class Scoring(unittest.TestCase):
 
 
 class Sets(unittest.TestCase):
+    """The case sets load and the command runs."""
     def test_dev_sets_load_and_have_gold_for_every_intent(self) -> None:
         """Require an expected outcome for each development intent."""
         for name, n in (("dev", 100), ("near-miss", 80)):
@@ -275,6 +280,7 @@ class Sets(unittest.TestCase):
 
 
 class Pluggable(unittest.TestCase):
+    """Splitters and spelling fixers can be swapped."""
     def test_spelling_names(self) -> None:
         """Allow spelling correction to be disabled and reject unknown correctors."""
         self.assertIn("none", pipeline.available_spellers())
@@ -300,16 +306,20 @@ class Pluggable(unittest.TestCase):
 
 
 class FlexGates(unittest.TestCase):
-    """The `flex` matcher: paraphrases pass or are asked about, different actions are refused
-    (dev data only)."""
+    """The `flex` matcher, on dev data only.
+
+    Paraphrases pass or are asked about, and different actions are refused.
+    """
 
     m: ClassVar[Matcher]
 
     @classmethod
     def setUpClass(cls) -> None:
+        """Create the matcher once for the class."""
         cls.m = registry()["flex"]()
 
     def step(self, text: str) -> Pick:
+        """Return the matcher's pick for `text`."""
         return self.m.pick(text)
 
     def test_parse_phrasal_verbs_questions_and_scope(self) -> None:
@@ -396,6 +406,7 @@ def _pipe(splitter: str = "rules", matcher: str = "tuned", spelling: str = "none
 
 
 def answers(text: str, pipe: Pipeline | None = None) -> list[str | None]:
+    """Return the step chosen for each intent of `text`."""
     return [i.step for i in (pipe or _pipe()).run(text).intents]
 
 

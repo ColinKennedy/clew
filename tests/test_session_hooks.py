@@ -18,6 +18,7 @@ class Chats:
     """Minimal host with an immutable copy of the source references for each new chat."""
 
     def __init__(self, path: Path) -> None:
+        """Set up hooks over a SQLite store, with fake access and card publishing."""
         self.store = SQLitePlanStore(path)
         self.driver = FakeDriver()
         self.allowed = True
@@ -27,6 +28,7 @@ class Chats:
         self.hooks = SessionHooks(self.book, self.references, self.publish)
 
     def book(self, chat: str) -> PlanBook:
+        """Open the plan book for ``chat``, counting the sessions it creates."""
         key = Conversation("artist", chat)
 
         def create(slot: str) -> PlanTools:
@@ -48,16 +50,19 @@ class Chats:
         return PlanBook(create, store=self.store, conversation=key, authorize=lambda: self.allowed)
 
     def references(self, source: str, child: str) -> Iterable[tuple[str, str]]:
+        """Return the cards copied into the child branch."""
         if (source, child) != ("parent", "child"):
             raise PermissionError("Unknown branch.")
 
         return self.copied
 
     def publish(self, child: str, mapping: Mapping[str, str]) -> None:
+        """Record the card mapping published to the child."""
         assert "child" == child
         self.cards = dict(mapping)
 
     def propose(self) -> str:
+        """Propose a plan in the parent chat and return its id."""
         plan = self.book("parent").propose("open project")["plan"]
         assert isinstance(plan, dict) and isinstance(plan["id"], str)
 

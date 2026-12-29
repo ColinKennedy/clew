@@ -19,6 +19,8 @@ Run `uv run python list_scenarios.py` in the file picker project to check
 the step IDs, targets and visible widgets.
 
 ```python list_scenarios.py
+"""Print each scenario's steps, targets and visible widgets."""
+
 from clew import load_library
 
 library = load_library("scenarios")

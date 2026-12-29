@@ -52,6 +52,7 @@ _CHANGES = {
 
 @dataclass(frozen=True)
 class StepLayout:
+    """The panel changes a user wants for one step."""
     changes: tuple[WidgetChange, ...]
     """At most one change per panel."""
     saved_for: str
@@ -61,15 +62,18 @@ class StepLayout:
 class StepLayoutStore(Protocol):
     """Where a host keeps step layouts, keyed by ``scenario/step``. It decides who owns them."""
 
-    def load(self) -> Mapping[str, StepLayout]: ...
+    def load(self) -> Mapping[str, StepLayout]:
+        """Return the saved layouts."""
 
-    def save(self, layouts: Mapping[str, StepLayout]) -> None: ...
+    def save(self, layouts: Mapping[str, StepLayout]) -> None:
+        """Replace the saved layouts."""
 
 
 class StepLayoutFile:
     """Keeps step layouts in one file inside ``folder`` (normally the user's scenario folder)."""
 
     def __init__(self, folder: Path | str) -> None:
+        """Use the layout file in ``folder``."""
         self.path = Path(folder) / _FILE_NAME
 
     def load(self) -> dict[str, StepLayout]:
@@ -90,6 +94,7 @@ class StepLayoutFile:
             return layouts
 
     def save(self, layouts: Mapping[str, StepLayout]) -> None:
+        """Write the layouts, replacing the file only once the new one is complete."""
         with span(
             "clew.write.step_layouts",
             clew_path=self.path.as_posix(), clew_layout_count=len(layouts),
@@ -108,6 +113,7 @@ class _PanelData(TypedDict):
 
 
 class LayoutNotesData(TypedDict):
+    """``LayoutNotes`` in its JSON form."""
     panels: dict[str, _PanelData]
     visible: list[str] | None
     collapsed: list[str]
@@ -171,6 +177,7 @@ class LayoutNotes:
                 self.panels[widget] = replace(note, moved=True)
 
     def by_user(self, widget: str) -> bool:
+        """Whether the user has changed ``widget`` by hand."""
         note = self.panels.get(widget)
 
         return note is not None and (note.planned is not None or note.moved)
@@ -200,6 +207,7 @@ class LayoutNotes:
         )
 
     def to_dict(self) -> LayoutNotesData:
+        """Return the notes as JSON-compatible data."""
         panels = self._panel_data()
 
         return {
@@ -228,6 +236,7 @@ class LayoutNotes:
 
     @classmethod
     def from_dict(cls, data: LayoutNotesData) -> LayoutNotes:
+        """Rebuild the notes from ``to_dict`` output."""
         visible = data["visible"]
 
         return cls(
@@ -337,6 +346,7 @@ def _parse_step(ref: str, body: object) -> StepLayout:
 
 
 def panel_state(widget: str, screen: Screen) -> str:
+    """Return ``hidden``, ``collapsed`` or ``open`` for ``widget``."""
     if widget not in screen.visible:
         return "hidden"
 

@@ -32,6 +32,7 @@ SUITES = {
 
 
 class Row(TypedDict, total=False):
+    """One result row from any suite; each suite fills its own subset of keys."""
     case: str | int
     group: str
     suite: str
@@ -67,18 +68,21 @@ class Row(TypedDict, total=False):
 
 
 class Comparison(TypedDict):
+    """Grade counts before and after, and the rows that changed."""
     before: Counter[str]
     after: Counter[str]
     changes: list[dict[str, str | int | None]]
 
 
 class Stats(TypedDict):
+    """Count, median and 90th percentile of a set of timings."""
     count: int
     median_ms: float
     p90_ms: float
 
 
 class TimingInfo(TypedDict, total=False):
+    """Timing statistics of one side of the comparison."""
     planning: dict[str, Stats]
     observe_and_plan: Stats
     through_ui: Stats
@@ -88,6 +92,7 @@ class TimingInfo(TypedDict, total=False):
 
 
 def read(directory: Path, file: str) -> list[Row]:
+    """Read a JSON Lines result file from `directory`."""
     lines = (directory / (file + ".jsonl")).read_text(encoding="utf-8").splitlines()
 
     return [cast(Row, json.loads(line)) for line in lines]
@@ -96,6 +101,7 @@ def read(directory: Path, file: str) -> list[Row]:
 def paired(
     before: Sequence[Row], after: Sequence[Row], keys: tuple[str, ...]
 ) -> Iterator[tuple[Row, Row]]:
+    """Pair before and after rows, failing if their inputs differ."""
     for i, (left, right) in enumerate(zip(before, after, strict=True), 1):
         # The suite declares which fields identify each input.
         left_fields = cast(dict[str, object], left)
@@ -108,6 +114,7 @@ def paired(
 
 
 def compare(before: Sequence[Row], after: Sequence[Row], keys: tuple[str, ...]) -> Comparison:
+    """Count grades before and after, failing on any bad grade or lost success."""
     changes: list[dict[str, str | int | None]] = []
 
     for old, new in paired(before, after, keys):
@@ -139,6 +146,7 @@ def compare(before: Sequence[Row], after: Sequence[Row], keys: tuple[str, ...]) 
 
 
 def stats(values: Sequence[float]) -> Stats:
+    """Summarize millisecond timings."""
     return {
         "count": len(values),
         "median_ms": round(median(values), 5),
@@ -161,6 +169,7 @@ def _flag_increases(groups: Iterable[str], reports: Mapping[str, TimingInfo]) ->
 
 
 def timings(directory: Path, before: list[Row], after: list[Row]) -> object:
+    """Compare the timing runs before and now, and flag the increases."""
     # Each row has the median of eleven warm calls. Give each request equal weight.
     groups = {
         "prior_success": [i for i, r in enumerate(before) if r["grade"] in SUCCESS],
@@ -197,6 +206,7 @@ def timings(directory: Path, before: list[Row], after: list[Row]) -> object:
 
 
 def chat_results(directory: Path) -> object:
+    """Check the chat trials and summarize their times per driver."""
     trials = read(directory, "chat")
     results = {}
 
@@ -256,6 +266,7 @@ def split_decisions(
 
 
 def run(directory: Path, display: bool, chat: bool, splitting: bool = False) -> dict[str, object]:
+    """Compare every suite and collect the report."""
     report: dict[str, object] = {}
     audit: list[Row] = []
 

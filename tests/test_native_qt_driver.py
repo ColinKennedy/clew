@@ -35,7 +35,10 @@ RECORDS = {
 
 
 class NativeQtDriver:
+    """Driver that runs steps on real Qt widgets inside ``window``."""
+
     def __init__(self, window: QMainWindow) -> None:
+        """Create the project, shot, version and status docks in ``window``."""
         self.projects = QComboBox()
         self.projects.setToolTip("Choose a project")
         self.shots = QListWidget()
@@ -73,6 +76,7 @@ class NativeQtDriver:
         self.status.setText(self._versions().get(version, ""))
 
     def execute(self, step: Step) -> None:
+        """Perform the step on the widgets and show its tip."""
         if step.action_target is not None:
             element, _, key = (step.action_target.element or "").rstrip("]").partition("[")
 
@@ -133,6 +137,7 @@ class NativeQtDriver:
         return facts
 
     def observe(self) -> ObservedState:
+        """Read the visible docks, collapsed docks and selections from Qt."""
         facts = self._selection_facts()
         visible = {name for name, dock in self.docks.items() if not dock.isHidden()}
         collapsed = {

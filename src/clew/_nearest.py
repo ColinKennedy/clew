@@ -461,7 +461,7 @@ def _capture(line: _Line, names: Sequence[str]) -> dict[str, str] | None:
 
 
 def _capture_owner(line: _Line, names: Sequence[str]) -> dict[str, str] | None:
-    """ "Mute channel C8" can use the example "mute the channel". The host selects C8 first."""
+    """Let "mute channel C8" use the example "mute the channel". The host selects C8 first."""
     if len(names) != 1 or line.names or line.slots or not line.owner:
         return None
 

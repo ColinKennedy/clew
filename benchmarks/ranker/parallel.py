@@ -22,6 +22,7 @@ from clew.testing import discover_scenario_tests
 
 
 def inputs(root: Path, artifact: Path) -> tuple[list[Case], dict[str, Scenario], SearchIndex]:
+    """Load the replay cases, scenarios and index, requiring a local embedding model."""
     replay_workflow = host_module("integration.scenario_replay").replay_workflow
 
     library = load_library(root)
@@ -75,6 +76,7 @@ def _time_reports(args: argparse.Namespace) -> tuple[object, dict[int, list[floa
 
 
 def main() -> None:
+    """Time the reports at each job count and save the speedup."""
     args = _parse_args()
 
     os.environ["HF_HUB_OFFLINE"] = "1"

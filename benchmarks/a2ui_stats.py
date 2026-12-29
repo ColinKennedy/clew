@@ -26,20 +26,28 @@ _LIST_TURN = 3  # the fourth message asks for a list of shots; the first three s
 
 
 class Usage(TypedDict):
+    """Token total of one prompt."""
+
     total_tokens: int
 
 
 class Prompt(TypedDict):
+    """One AI prompt's recorded usage."""
+
     usage: Usage
 
 
 class Turn(TypedDict):
+    """One turn: its time, time of the last UI update, and the usage of each prompt."""
+
     seconds: float
     last_ui_s: float
     ai_usage: list[Prompt]
 
 
 class TokensReported(TypedDict):
+    """Tokens the model reported producing."""
+
     output_tokens: int
 
 
@@ -57,6 +65,8 @@ class Run(TypedDict):
 
 
 class Report(TypedDict):
+    """The saved results file: every recorded run."""
+
     runs: list[Run]
 
 

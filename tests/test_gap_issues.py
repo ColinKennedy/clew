@@ -13,6 +13,7 @@ from fakes import FakeDriver
 
 
 def mixed_tools() -> tuple[PlanTools, FakeDriver]:
+    """Build tools for a plan that mixes a guided step and a gap."""
     driver = FakeDriver()
     guided = PlannedStep(
         StepKind.GUIDED,

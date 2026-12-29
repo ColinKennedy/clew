@@ -24,13 +24,17 @@ from test_durable_plans import CHAT, Backend, durable_book, fresh
 
 
 class HeldStore(Backend):
+    """Store that refuses to delete anything."""
+
     def cleanup(self, key: Conversation, expected: str, *, apply: bool = False) -> dict[str, int]:
+        """Report one held record, and refuse to apply the cleanup."""
         if apply:
             raise PermissionError("Retention hold")
 
         return {"held": 1}
 
     def delete(self, key: Conversation, expected: str) -> None:
+        """Refuse to delete."""
         raise PermissionError("Retention hold")
 
 

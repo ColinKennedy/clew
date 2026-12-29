@@ -53,13 +53,19 @@ RoutePlan = tuple[float, tuple[str, ...], str, str | None]
 
 
 class LatestSource(Protocol):
-    def latest_shot_version(self, shot_id: str) -> Version | None: ...
+    """The version lookups needed to resolve "latest"."""
 
-    def versions(self, *, shot_id: str | None = None) -> list[Version]: ...
+    def latest_shot_version(self, shot_id: str) -> Version | None:
+        """Return the latest version of a shot, or None."""
+
+    def versions(self, *, shot_id: str | None = None) -> list[Version]:
+        """List versions, optionally only those of one shot."""
 
 
 @dataclass(frozen=True)
 class Goal:
+    """A step that a clause asks for, with how strongly and what it needs."""
+
     name: str
     strength: int
     latest: bool
@@ -70,6 +76,7 @@ class Goal:
 
 
 def normalize(text: str) -> str:
+    """Lowercase the text, unify "latest" wordings and drop filler words."""
     text = re.sub(r"\b(?:most recent|newest)\b", "latest", text.lower())
     text = re.sub(r"\b(?:selected|current|this)\s+(?=version|shot)", "", text)
 
@@ -79,6 +86,7 @@ def normalize(text: str) -> str:
 def index(
     steps: Iterable[tuple[tuple[str, str], Step]], count: int, outcomes: int
 ) -> dict[str, dict[str, int]]:
+    """Map normalized phrases to the steps they name, with weights."""
     entries: dict[str, dict[str, int]] = {}
 
     def add(phrase: str, step: str, weight: int) -> None:
@@ -134,6 +142,7 @@ def index(
 
 
 def split(request: str) -> list[tuple[str, str]]:
+    """Split a request into (part, quoted body) clauses, or none if unclear."""
     quotes = re.findall(r'"([^"]*)"', request)
 
     if request.count('"') != 2 * len(quotes) or len(quotes) > 1 or "<" in request:
@@ -190,6 +199,7 @@ def _goals_for(body: str, entries: dict[str, dict[str, int]], part: str) -> list
 def match(
     part: str, quote: str, entries: dict[str, dict[str, int]], *, strict_notes: bool = False
 ) -> list[Goal]:
+    """Return the goals one clause could mean."""
     body = ""
 
     if re.search(r"\b(?:actually|instead|cancel|never mind|except|but|every|all)\b", part, re.I):
@@ -216,6 +226,7 @@ def match(
 
 
 def latest_id(data: LatestSource, shot: str | None) -> str | None:
+    """Return the ID of the shot's latest version if it is unambiguous."""
     if not shot:
         return None
 
@@ -230,6 +241,7 @@ def latest_id(data: LatestSource, shot: str | None) -> str | None:
 def clauses_for(
     request: str, entries: dict[str, dict[str, int]], *, strict_notes: bool = False
 ) -> tuple[list[list[Goal]], str]:
+    """Split a request and match every clause, returning the stage reached."""
     parts = split(request)
 
     if not parts:
@@ -254,6 +266,7 @@ def routes(
     *,
     strict_notes: bool = False,
 ) -> tuple[list[RoutePlan], str]:
+    """Plan a request from its wording alone."""
     clauses, stage = clauses_for(request, entries, strict_notes=strict_notes)
 
     if not clauses:

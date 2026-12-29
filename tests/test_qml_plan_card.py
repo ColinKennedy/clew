@@ -19,16 +19,27 @@ if TYPE_CHECKING:
     from clew.planning import Plan
 
     class QmlSignalItem(QQuickItem):
+        """The QML signals of the plan card that the tests connect to."""
+
         accepted: SignalInstance
         clicked: SignalInstance
         rejectionRequested: SignalInstance
         recoveryRequested: SignalInstance
 
     class TypedQtBot(Protocol):
-        def mouseMove(self, widget: QWidget, *, pos: QPoint) -> None: ...
-        def keyClick(self, widget: QWidget, key: Qt.Key) -> None: ...
-        def mousePress(self, widget: QWidget, button: Qt.MouseButton, *, pos: QPoint) -> None: ...
-        def mouseRelease(self, widget: QWidget, button: Qt.MouseButton, *, pos: QPoint) -> None: ...
+        """The ``QtBot`` input methods that have no usable type stubs."""
+
+        def mouseMove(self, widget: QWidget, *, pos: QPoint) -> None:
+            """Move the mouse to ``pos`` on ``widget``."""
+
+        def keyClick(self, widget: QWidget, key: Qt.Key) -> None:
+            """Press and release ``key`` on ``widget``."""
+
+        def mousePress(self, widget: QWidget, button: Qt.MouseButton, *, pos: QPoint) -> None:
+            """Press a mouse button at ``pos``."""
+
+        def mouseRelease(self, widget: QWidget, button: Qt.MouseButton, *, pos: QPoint) -> None:
+            """Release a mouse button at ``pos``."""
 
 
 import os
@@ -55,6 +66,7 @@ if TYPE_CHECKING:
 
 @pytest.fixture
 def card(qtbot: QtBot, tmp_path: Path, request: pytest.FixtureRequest) -> Card:
+    """Load a plan card, plain or inside a list, and record its signals."""
     source = tmp_path / "Plan.qml"
     scrolling = getattr(request, "param", False)
     body = "PlanCard { expanded: true }"
@@ -117,6 +129,7 @@ def _shown_plan(*outcomes: object, current: int | None = None) -> dict[str, obje
 
 
 def find(item: QQuickItem, name: str) -> QQuickItem | None:
+    """Find the visible item named ``name`` at or below ``item``."""
     if item.objectName() == name and item.isVisible():
         return item
 
@@ -135,6 +148,7 @@ def _required(item: QQuickItem, name: str) -> QQuickItem:
 
 
 def click(qtbot: QtBot, view: QQuickWidget, name: str) -> None:
+    """Left-click the enabled control named ``name``."""
     # Give Qt a frame to lay out controls after a plan or the selected step changes.
     qtbot.wait(35)
     target = _required(view.quickWindow().contentItem(), name)

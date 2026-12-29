@@ -43,6 +43,8 @@ EXPECTED: dict[str, Outcome] = {
 
 
 class MeasuredCase(TypedDict):
+    """One request from the local outcome study, with its expected result."""
+
     case: str
     screen: str
     request: str

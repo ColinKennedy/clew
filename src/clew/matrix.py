@@ -36,6 +36,7 @@ _THRESHOLDS = {name for name in _NUMERIC if not name.startswith("weights.")}
 
 @dataclass(frozen=True)
 class Condition:
+    """One labelled combination of prompt, ranking config and guidance."""
     label: dict[str, str]
     prompt: str
     config: RankingConfig
@@ -194,6 +195,7 @@ def run_matrix(
 def write_matrix_html(
     output: Path, rows: Sequence[Result], manifest: Mapping[str, object] | None = None
 ) -> None:
+    """Write an HTML report of the matrix results to ``output``."""
     tags = ordered_tags(row.get("label", {}).get("tag") for row in rows)
     payload = json.dumps({"plan": manifest or {"attempts": len(rows)}, "rows": rows, "tags": tags})
     payload = payload.replace("<", "\\u003c")

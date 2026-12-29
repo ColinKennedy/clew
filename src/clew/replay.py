@@ -35,6 +35,7 @@ facts true; the replay then observes again and re-checks. Seam for C5 gap fillin
 
 
 class StepStatus(enum.StrEnum):
+    """How replaying one step ended."""
     OK = "ok"
     REQUIREMENT_MISSING = "requirement_missing"
     RESULT_NOT_REACHED = "result_not_reached"
@@ -72,9 +73,11 @@ class StepOutcome:
 
     @property
     def ok(self) -> bool:
+        """Whether the step passed."""
         return self.status is StepStatus.OK
 
     def __str__(self) -> str:
+        """Format as one line with the status, step ID and any problem."""
         text = f"{self.status.value:<19} {self.step.id}"
 
         if self.missing:
@@ -104,9 +107,11 @@ class ReplayReport:
 
     @property
     def problems(self) -> tuple[StepOutcome, ...]:
+        """The outcomes that did not pass."""
         return tuple(outcome for outcome in self.outcomes if not outcome.ok)
 
     def outcome(self, step_id: str) -> StepOutcome:
+        """Return the outcome of ``step_id``. Raises ``KeyError`` if it did not run."""
         for outcome in self.outcomes:
             if outcome.step.id == step_id:
                 return outcome
@@ -114,6 +119,7 @@ class ReplayReport:
         raise KeyError(step_id)
 
     def __str__(self) -> str:
+        """Format a summary line followed by one line per step."""
         bound = ", ".join(f"{k}={v}" for k, v in sorted(self.bindings.items()))
         total = len(self.outcomes) + len(self.not_run)
         passed = sum(outcome.ok for outcome in self.outcomes)

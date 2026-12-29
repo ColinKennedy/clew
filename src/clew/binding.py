@@ -38,6 +38,7 @@ class UnboundSlots(ValueError):
     """Some data slots have no value. ``slots`` holds their names, sorted."""
 
     def __init__(self, slots: Iterable[str], where: str = "") -> None:
+        """Record the missing slot names and, optionally, where they were needed."""
         self.slots = tuple(sorted(set(slots)))
         listed = ", ".join(f"<{slot}>" for slot in self.slots)
         suffix = f" in {where}" if where else ""
@@ -52,7 +53,8 @@ class SlotResolver(Protocol):
     can resolve; leave the others out. Extra keys are ignored.
     """
 
-    def __call__(self, slots: frozenset[str], scenario: Scenario) -> Mapping[str, str]: ...
+    def __call__(self, slots: frozenset[str], scenario: Scenario) -> Mapping[str, str]:
+        """Return values for some or all of ``slots`` in ``scenario``."""
 
 
 def step_texts(step: Step) -> Iterable[str]:
@@ -123,8 +125,10 @@ def _fill_target(target: Target | None, values: Mapping[str, str]) -> Target | N
 
 
 def bind_step(step: Step, values: Mapping[str, str]) -> Step:
-    """A concrete copy of ``step`` with every slot replaced. Raises ``UnboundSlots`` if any
-    slot the step uses has no value."""
+    """Make a concrete copy of ``step`` with every slot replaced.
+
+    Raises ``UnboundSlots`` if any slot the step uses has no value.
+    """
     if missing := slots_of(step) - values.keys():
         raise UnboundSlots(missing, f"step {step.id!r}")
 
@@ -166,8 +170,11 @@ def resolve_bindings(
     resolver: SlotResolver | None = None,
     example: int | Mapping[str, str] | None = None,
 ) -> dict[str, str]:
-    """Work out a value for every slot the scenario uses (see the module docstring for the
-    precedence). Returns only the slots the scenario uses. Raises ``UnboundSlots``."""
+    """Work out a value for every slot the scenario uses.
+
+    See the module docstring for the precedence. Returns only the slots the scenario uses.
+    Raises ``UnboundSlots``.
+    """
     needed = slots_of(scenario.steps)
     bound = {k: str(v) for k, v in (values or {}).items() if k in needed}
 

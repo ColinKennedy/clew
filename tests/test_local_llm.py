@@ -19,12 +19,14 @@ class ScriptedBackend:
     """Replies with the given texts in order (an exception instance is raised instead)."""
 
     def __init__(self, *replies: str | Exception) -> None:
+        """Answer each completion with the next reply."""
         self.replies = list(replies)
         self.calls: list[tuple[str, str, Mapping[str, object]]] = []
 
     def complete(
         self, system: str, user: str, schema: Mapping[str, object], max_tokens: int
     ) -> str:
+        """Record the prompt, then return or raise the next reply."""
         self.calls.append((system, user, schema))
         # wanna-split: ignore[WS201,WS202]  # a helper would only wrap the fake reply
         reply = self.replies.pop(0)
@@ -120,6 +122,7 @@ def test_judge_fallback_keeps_local_order() -> None:
 
 @pytest.fixture
 def server() -> Iterator[str]:
+    """Serve the fake model endpoint on a local port."""
     _Handler.seen, _Handler.headers_seen = [], []
     httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)

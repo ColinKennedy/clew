@@ -37,11 +37,13 @@ REQUEST = "I want you to pick a shot, any shot, and open its latest version"
 
 
 class InstrumentedFiller(Protocol):
+    """A gap filler that both chooses values and fills facts."""
     choose: Callable[[str, str, ObservedState], dict[str, str] | None]
     fill: Callable[[Collection[Fact], str, Collection[Pin]], GapFillResult]
 
 
 class ChatRow(TypedDict):
+    """Timings and outcome of one chat trial."""
     driver: str
     selection: dict[str, str]
     choices: list[tuple[str, str]]
@@ -52,6 +54,7 @@ class ChatRow(TypedDict):
 
 
 def trial(app: QApplication, index: Path, kind: str) -> ChatRow:
+    """Run the delegation request once in a real app and time it."""
     case = Case("delegated shot", REQUEST, (), (), start("empty"))
     agent = [sys.executable, "-m", f"{package_name()}.acp.fake_agent"]
     shell, _, runtime = latency._make(app, case, agent, None)
@@ -179,6 +182,7 @@ def _parse_args() -> argparse.Namespace:
 
 
 def main() -> None:
+    """Run the trials and print their statistics."""
     args = _parse_args()
 
     os.environ.pop("CLEW_LLM_URL", None)

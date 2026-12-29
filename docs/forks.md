@@ -112,6 +112,8 @@ Clew forwards your options and returns the original reply. A fork reply
 must include the new chat’s `session_id`.
 
 ```python acp_chat.py
+"""Carry plan cards into a forked ACP chat."""
+
 import asyncio
 from dataclasses import dataclass
 from pathlib import Path
@@ -125,23 +127,29 @@ from clew.workflows import PlanBook, SessionHooks
 
 @dataclass
 class Reply:
+    """The reply that carries a new session id."""
+
     session_id: str
 
 
 async def fork_session(session_id: str, cwd: str) -> Reply:
+    """Stand in for the agent's session fork."""
     assert session_id == "parent"
     return Reply("child")
 
 
 async def resume_session(session_id: str, cwd: str) -> None:
+    """Stand in for the agent's session resume."""
     assert session_id == "child"
 
 
 def display(chat: str, cards: list[dict[str, object]]) -> None:
+    """Check what the forked chat would show."""
     assert chat == "child" and cards == []
 
 
 async def run(store: SQLitePlanStore) -> None:
+    """Fork a chat and reopen the new one."""
     # This chat has no plan cards. Reopening it never creates a workflow.
     def unused(slot: str) -> Never:
         raise AssertionError(slot)

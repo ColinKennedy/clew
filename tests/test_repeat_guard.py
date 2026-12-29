@@ -51,11 +51,13 @@ class Jobs(FakeDriver):
     """Only the driver knows which job belongs to the original click."""
 
     def __init__(self, fault: str | None = None) -> None:
+        """Fail once at ``fault``, if one is given."""
         super().__init__(PANEL)
         self.fault = fault
         self.receipt: StepReceipt | None = None
 
     def execute(self, step: Step) -> None:
+        """Record the step, failing once if an execute fault is set."""
         self.executed.append(step)
 
         if self.fault == "execute":
@@ -64,6 +66,7 @@ class Jobs(FakeDriver):
             raise DriverError("application error")
 
     def observe(self) -> ObservedState:
+        """Report the screen, failing once if a read fault is set."""
         if self.fault == "before" or (self.fault == "after" and self.executed):
             self.fault = None
 
@@ -74,10 +77,12 @@ class Jobs(FakeDriver):
     def lookup_result(
         self, attempt_id: str, step: Step, bindings: dict[str, str]
     ) -> StepReceipt | None:
+        """Return the preset receipt."""
         return self.receipt
 
 
 def plan(*steps: Step) -> Plan:
+    """Build a guided plan that runs ``steps`` in order."""
     return Plan(
         tuple(step.id for step in steps),
         tuple(

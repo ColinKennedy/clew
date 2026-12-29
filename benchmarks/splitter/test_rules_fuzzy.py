@@ -1,5 +1,7 @@
-"""rules_fuzzy (library vocabulary + wordfreq + verb lexicon + the grammar pack) against its
-hand-list ancestor."""
+"""Test rules_fuzzy against its hand-list ancestor.
+
+rules_fuzzy uses the library vocabulary, wordfreq, a verb lexicon and the grammar pack.
+"""
 
 from __future__ import annotations
 
@@ -40,8 +42,10 @@ class Grammar(unittest.TestCase):
 
 
 class Verbs(unittest.TestCase):
-    """A new action starts at a library verb, or at any common English verb; nouns of the
-    library do not."""
+    """A new action starts at a library verb or any common English verb.
+
+    Nouns of the library do not start one.
+    """
 
     def test_library_nouns_do_not_split(self) -> None:
         """Avoid treating a known noun as the start of another action."""
@@ -80,6 +84,7 @@ class Verbs(unittest.TestCase):
 
 
 class AgainstVersionOne(unittest.TestCase):
+    """`rules_fuzzy` against its hand-list ancestor."""
     TEXTS: ClassVar[list[str]] = [
         "open shot sh0040 and then play it, actually don't play it, read the notes instead",
         "could you please open the latest version for me and then read its notes",
@@ -113,8 +118,7 @@ if __name__ == "__main__":
 
 
 class RealWordSlips(unittest.TestCase):
-    """A typo that makes another real word is repaired only where the context shows it does not
-    fit."""
+    """Repair a typo that makes another real word only where context shows it."""
 
     def test_pronoun_slot(self) -> None:  # "I men" -> "I mean"; "Cold you" -> "Could you"
         """Recognize misspelled conversational corrections and polite requests."""

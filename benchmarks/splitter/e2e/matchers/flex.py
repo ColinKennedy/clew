@@ -1,5 +1,6 @@
-"""Gates that let paraphrases through and keep different actions out (no per-verb or per-step
-lists).
+"""Gates that let paraphrases through and keep different actions out.
+
+There are no per-verb or per-step lists.
 
 Retrieval is the char n-gram one of `ngram`, plus every step that holds an identifier the intent
 names. What
@@ -69,10 +70,12 @@ _is_modifier = lru_cache(maxsize=None)(_is_modifier_word)
 
 
 class Flex(NGram):
+    """Matcher that gates n-gram candidates on verb, object and identifiers."""
     name = "flex"
     DEFAULTS: ClassVar[dict[str, object]] = dict(FLEX)
 
     def pick(self, intent: str) -> Pick:
+        """Return the gated choice for the intent."""
         out = run_flex(self.core, intent, self._cands(intent), self.p)
         out.ms = self.core.feat(intent).ms
 
@@ -110,8 +113,10 @@ def _library_stems(core: Core) -> frozenset[str]:
 
 
 def shape(token: str) -> str:
-    """ "sh0040" -> "a0", "ORBIT" -> "A", "ORBIT_sh0040_anim" -> "A_a0_a": the form of an
-    identifier."""
+    """The form of an identifier.
+
+    For example "sh0040" -> "a0", "ORBIT" -> "A", "ORBIT_sh0040_anim" -> "A_a0_a".
+    """
     out: list[str] = []
 
     for ch in token:
@@ -147,8 +152,10 @@ def _collect_step_ids(core: Core, step: StepInfo) -> set[str]:
 
 
 def step_ids(core: Core, step: StepInfo) -> frozenset[str]:
-    """Identifiers the step takes: literals in its sentences and the example values of its slots
-    (lowercase)."""
+    """Identifiers the step takes, lowercased.
+
+    They are literals in its sentences and the example values of its slots.
+    """
     cache = core._ids_cache
     got = cache.get(step.ref)
 
@@ -161,12 +168,16 @@ def step_ids(core: Core, step: StepInfo) -> frozenset[str]:
 
 
 def intent_ids(intent: str) -> list[str]:
+    """Return the words of the intent that look like identifiers."""
     return [t for t in _TOKEN.findall(intent) if _ID_LIKE.fullmatch(t)]
 
 
 def id_relation(core: Core, ids: list[str], step: StepInfo) -> str:
-    """ "none" (no id or the step takes none), "hit" (the step holds this very id), "shape"
-    (same form), "clash"."""
+    """How the intent's ids fit the step.
+
+    "none" (no id or the step takes none), "hit" (the step holds this very id), "shape" (same form)
+    or "clash".
+    """
     have = step_ids(core, step)
 
     if not ids or not have:
@@ -186,8 +197,7 @@ def id_relation(core: Core, ids: list[str], step: StepInfo) -> str:
 def with_id_candidates(
     core: Core, intent: str, cands: list[tuple[StepInfo, float]]
 ) -> list[tuple[StepInfo, float]]:
-    """Steps that hold an id of the intent join the candidates; steps that take ids of another
-    form drop out."""
+    """Add steps that hold an id of the intent and drop steps taking another form."""
     ids = intent_ids(intent)
 
     if not ids:
@@ -236,8 +246,10 @@ def object_fit(
 
 
 def context_score(core: Core, verb: str, step: StepInfo) -> float:
-    """Cosine of "verb target" and "step verb target": the verb read in the context of the
-    step's own object."""
+    """Cosine of "verb target" and "step verb target".
+
+    The verb is read in the context of the step's own object.
+    """
     tgt = _target(core, step)
     a = f"{verb} {tgt}".strip()
 
@@ -276,8 +288,10 @@ def verb_level(core: Core, parsed: Parsed, step: StepInfo, p: Params) -> tuple[i
 
 
 def _cover(core: Core, parsed: Parsed, step: StepInfo) -> float:
-    """Share of the step's own object words that the intent names ("shot list" for "the list of
-    shots")."""
+    """Share of the step's own object words that the intent names.
+
+    For example "shot list" for "the list of shots".
+    """
     tgt = [stem(w) for w in _target(core, step).split()]
     mine = {stem(w) for w in parsed.object_words}
 
@@ -292,6 +306,7 @@ def _own_verb(step: StepInfo, verb: str) -> bool:
 
 
 def run_flex(core: Core, intent: str, cands: list[tuple[StepInfo, float]], p: Params) -> Pick:
+    """Gate the candidates on verb, object and ids and pick the best one."""
     parsed = parse_intent(intent)
     ids = intent_ids(intent)
     cands = with_id_candidates(core, intent, cands)

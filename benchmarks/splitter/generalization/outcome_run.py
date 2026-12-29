@@ -22,9 +22,12 @@ from clew.telemetry import span, state_change
 
 
 class Trial(Protocol):
+    """Runs one fixture and returns its result."""
+
     def __call__(
         self, f: Fixture, *, with_session: bool, include_start: bool
-    ) -> ProductionResult: ...
+    ) -> ProductionResult:
+        """Run the fixture."""
 
 
 def _parse_args() -> argparse.Namespace:
@@ -44,6 +47,7 @@ def _parse_args() -> argparse.Namespace:
 
 
 def main() -> None:
+    """Time the case sets, or compare two saved runs."""
     args = _parse_args()
 
     if args.compare:
@@ -157,6 +161,7 @@ def compare_runs(before: Path, after: Path, output: Path) -> None:
 
 
 def save_trials(output: Path, sets: Iterable[tuple[str, list[Fixture]]], trial: Trial) -> None:
+    """Run every case set and write one row per case."""
     with (
         span("clew.bench.outcomes", clew_path=str(output)),
         output.open("x", encoding="utf-8") as stream,

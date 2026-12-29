@@ -59,6 +59,7 @@ BAD = ("wrong", "acted on an unsupported request")
 
 
 class Matcher:
+    """Match requests to steps by embedding similarity, with refusal examples."""
     def __init__(
         self,
         library: Mapping[str, Scenario],
@@ -67,6 +68,7 @@ class Matcher:
         refused: list[str],
         lines: str = "en",
     ) -> None:
+        """Embed the phrases of every step and the refused requests."""
         rows = [
             (f"{name}/{step.id}", phrase)
             for name, scenario in library.items()
@@ -135,6 +137,7 @@ def record_ids(text: str) -> dict[str, str]:
 
 
 def topic(text: str) -> str | None:
+    """Return the topic the Korean helper finds in the text, if any."""
     found = _korean.topic(text)
 
     return found[0] if found else None
@@ -149,6 +152,7 @@ def _filled(phrase: str) -> str:
 def encoder(
     name: str, prompt: str | None
 ) -> Callable[[Sequence[str]], Iterable[NDArray[Numeric]]]:
+    """Load an embedding model with fastembed, or sentence-transformers if unsupported."""
     # NOTE: `fastembed` loads ONNX Runtime, which is slow; only embedding with a model needs it.
     from fastembed import TextEmbedding
 
@@ -204,6 +208,7 @@ def confidence(
 
 
 def summary(outcomes: Iterable[str]) -> str:
+    """Format how many requests were right and how many caused a wrong action."""
     count = Counter(outcomes)
     bad = sum(count[name] for name in BAD)
     supported = count["right"] + count["missed"] + count["wrong"]
@@ -242,6 +247,7 @@ def _parse_args() -> argparse.Namespace:
 
 
 def main() -> None:
+    """Compare the embedding matcher with the written rules on the request files."""
     args = _parse_args()
     same = dict(pair.split("=") for pair in args.same)
     host = _load_host(args.host)

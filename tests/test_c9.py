@@ -39,6 +39,7 @@ CASES = """Feature: Test ranking
 
 @pytest.fixture
 def planner() -> Planner:
+    """Build a planner over the test scenarios."""
     library = load_library(SCENARIOS)
 
     return Planner(library, SearchIndex.build(library))
@@ -46,6 +47,7 @@ def planner() -> Planner:
 
 @pytest.fixture
 def cases_file(tmp_path: Path) -> Path:
+    """Write the request cases to a feature file."""
     path = tmp_path / "requests.feature"
     path.write_text(CASES, encoding="utf-8")
 
@@ -307,6 +309,7 @@ def test_cli_evaluate_label_and_grid_sweep(
 
 @pytest.fixture
 def no_matplotlib(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make ``matplotlib`` unimportable, as if it were not installed."""
     for name in [m for m in sys.modules if m == "matplotlib" or m.startswith("matplotlib.")]:
         monkeypatch.setitem(sys.modules, name, None)
 

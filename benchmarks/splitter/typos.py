@@ -203,6 +203,8 @@ _SIMPLE_CACHE: dict[str, list[tuple[str, Simple]]] = {}
 
 @dataclass
 class Piece:
+    """A word or gap of a case's text, with what may be damaged."""
+
     text: str
     word: bool
     owner: int  # index of the expected intent that owns it, -1 outside every intent
@@ -213,6 +215,8 @@ class Piece:
 
 @dataclass
 class Doc:
+    """A case's text cut into pieces."""
+
     case: Case
     pieces: list[Piece]
     n_intents: int
@@ -288,6 +292,7 @@ def _match_case(src: str, new: str) -> str:
 
 
 def d_neighbor(word: str, rng: random.Random) -> str | None:
+    """Replace one letter with a neighboring key."""
     if len(word) < 3 or not _plain(word):
         return None
 
@@ -299,6 +304,7 @@ def d_neighbor(word: str, rng: random.Random) -> str | None:
 
 
 def d_swap(word: str, rng: random.Random) -> str | None:
+    """Swap two adjacent letters."""
     if len(word) < 3 or not _plain(word):
         return None
 
@@ -322,6 +328,7 @@ def _d_drop(word: str, rng: random.Random) -> str | None:
 
 
 def d_double(word: str, rng: random.Random) -> str | None:
+    """Double one letter."""
     if len(word) < 3 or not _plain(word):
         return None
 
@@ -341,6 +348,7 @@ def d_double(word: str, rng: random.Random) -> str | None:
 
 
 def d_extra_key(word: str, rng: random.Random) -> str | None:
+    """Insert a neighboring key after a letter."""
     if len(word) < 3 or not _plain(word):
         return None
 
@@ -370,6 +378,7 @@ def _case_options(word: str, rng: random.Random) -> list[str]:
 
 
 def d_case(word: str, rng: random.Random) -> str | None:
+    """Change the letter case of a word."""
     if len(word) < 2 or not _plain(word):
         return None
 
@@ -379,10 +388,12 @@ def d_case(word: str, rng: random.Random) -> str | None:
 
 
 def d_apostrophe(word: str, rng: random.Random) -> str | None:
+    """Drop an apostrophe."""
     return word.replace("'", "", 1) if "'" in word else None
 
 
 def d_misspell(word: str, rng: random.Random) -> str | None:
+    """Use a common misspelling of the word."""
     table = MISSPELLINGS.get(word.lower())
 
     if not table:
@@ -416,6 +427,7 @@ WORD_DAMAGES = {  # colint: ignore[STY-004]
 
 
 def p_repeat(gap: str, rng: random.Random) -> str | None:
+    """Repeat or stack a punctuation mark."""
     spots = [i for i, c in enumerate(gap) if c in PUNCT]
 
     if not spots:
@@ -428,6 +440,7 @@ def p_repeat(gap: str, rng: random.Random) -> str | None:
 
 
 def p_no_space(gap: str, rng: random.Random) -> str | None:
+    """Remove the space after a punctuation mark."""
     spots = [m for m in re.finditer(r"([,;.!?])[ \t]+", gap)]
 
     if not spots:
@@ -439,6 +452,7 @@ def p_no_space(gap: str, rng: random.Random) -> str | None:
 
 
 def p_space_before(gap: str, rng: random.Random) -> str | None:
+    """Put a space before a punctuation mark."""
     spots = [i for i, c in enumerate(gap) if c in PUNCT and (i == 0 or gap[i - 1] != " ")]
 
     if not spots:
@@ -450,6 +464,7 @@ def p_space_before(gap: str, rng: random.Random) -> str | None:
 
 
 def p_swap(gap: str, rng: random.Random) -> str | None:
+    """Replace a punctuation mark with a similar one."""
     spots = [i for i, c in enumerate(gap) if c in ",;."]
 
     if not spots:
@@ -493,6 +508,7 @@ def _digit_runs(word: str) -> list[tuple[int, int]]:
 
 
 def i_digit_drop(word: str, rng: random.Random) -> str | None:
+    """Drop a digit from an identifier."""
     runs = [(a, b) for a, b in _digit_runs(word) if b - a >= 2]
 
     if not runs:
@@ -505,6 +521,7 @@ def i_digit_drop(word: str, rng: random.Random) -> str | None:
 
 
 def i_digit_swap(word: str, rng: random.Random) -> str | None:
+    """Swap two adjacent digits."""
     spots = [i for a, b in _digit_runs(word) for i in range(a, b - 1) if word[i] != word[i + 1]]
 
     if not spots:
@@ -516,6 +533,7 @@ def i_digit_swap(word: str, rng: random.Random) -> str | None:
 
 
 def i_digit_double(word: str, rng: random.Random) -> str | None:
+    """Double a digit."""
     spots = [i for a, b in _digit_runs(word) for i in range(a, b)]
 
     if not spots:
@@ -527,6 +545,7 @@ def i_digit_double(word: str, rng: random.Random) -> str | None:
 
 
 def i_digit_sub(word: str, rng: random.Random) -> str | None:
+    """Change a digit by one."""
     spots = [i for a, b in _digit_runs(word) for i in range(a, b)]
 
     if not spots:
@@ -543,6 +562,7 @@ def _letter_segments(word: str) -> list[tuple[int, int]]:
 
 
 def i_letter_swap(word: str, rng: random.Random) -> str | None:
+    """Swap two adjacent letters of an identifier."""
     spots = [
         i for a, b in _letter_segments(word) for i in range(a, b - 1) if word[i] != word[i + 1]
     ]
@@ -556,6 +576,7 @@ def i_letter_swap(word: str, rng: random.Random) -> str | None:
 
 
 def i_letter_drop(word: str, rng: random.Random) -> str | None:
+    """Drop a letter from an identifier."""
     spots = [i for a, b in _letter_segments(word) if b - a >= 4 for i in range(a + 1, b)]
 
     if not spots:
@@ -581,7 +602,7 @@ ID_DAMAGES = {  # colint: ignore[STY-004]
 
 
 def pig_latin(word: str) -> str:
-    """play -> ayplay, open -> openway, don't -> on'tday. Case pattern is kept."""
+    """Turn play -> ayplay, open -> openway, don't -> on'tday. Case pattern is kept."""
     low = word.lower()
     match = re.match(r"[^aeiou]*", low)
 
@@ -675,6 +696,7 @@ def align(text: str, expected: list[str] | None) -> list[tuple[int, int]] | None
 
 
 def parse(case: Case) -> Doc | None:
+    """Cut a case's text into pieces owned by its intents, or return None."""
     text = case.text
 
     if not text.strip():
@@ -1170,8 +1192,10 @@ def make_scrambles(cases: list[Case], levels: tuple[str, ...] = SCRAMBLE_LEVELS)
 def _replay_damage(
     doc: Doc, level: str, rng: random.Random
 ) -> tuple[tuple[str, list[str] | None, str] | None, list[str] | None]:
-    """Run _damage again and also return the damaged piece list it assembled (None if it gave
-    up)."""
+    """Run _damage again and also return the damaged piece list.
+
+    The list is None if it gave up.
+    """
     global _assemble
     real = _assemble
     seen: list[list[str]] = []
@@ -1250,8 +1274,7 @@ def _carry_intent(doc: Doc, out: list[str], k: int, simple: Simple) -> Simple | 
 def carry_simple_gold(
     originals: list[Case], variants: list[Case], seed: int, gold: dict[str, Simple]
 ) -> list[tuple[str, Simple]]:
-    """(damaged intent text, Simple) for every intent of every variant whose gold can be carried
-    over.
+    """Pair damaged intent text with its Simple wherever gold can be carried over.
 
     `variants` must be make_variants(originals, seed). Each variant is replayed (same seeds) to
     recover which pieces were damaged and how. Duplicate pairs are dropped; order is stable.
@@ -1311,8 +1334,10 @@ def carry_simple_gold(
 
 
 def __getattr__(name: str) -> list[tuple[str, Simple]]:
-    """Lazy SIMPLE_TYPO_DEV / SIMPLE_TYPO_HOLDOUT (they need cases_typos, which imports this
-    module)."""
+    """Load SIMPLE_TYPO_DEV and SIMPLE_TYPO_HOLDOUT lazily.
+
+    They need cases_typos, which imports this module.
+    """
     if name in ("SIMPLE_TYPO_DEV", "SIMPLE_TYPO_HOLDOUT"):
         if name not in _SIMPLE_CACHE:
             # NOTE: `cases_typos` imports `typos` and the held-out cases, so it is loaded on demand.

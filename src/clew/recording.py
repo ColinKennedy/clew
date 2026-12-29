@@ -64,15 +64,18 @@ class Record:
     """Who reported it: ``host`` (the app forwards actions) or ``chatbot`` (the agent says so)."""
 
     def added_facts(self) -> frozenset[Fact]:
+        """The facts the action made true."""
         return self.after.facts - self.before.facts
 
     def widget_changes(self) -> tuple[WidgetChange, ...]:
+        """The widget changes between the states before and after."""
         return _screen_changes(
             Screen(self.before.visible, self.before.collapsed),
             Screen(self.after.visible, self.after.collapsed),
         )
 
     def to_json(self) -> dict[str, object]:
+        """Return the record as JSON-compatible data."""
         return {
             "id": self.id,
             "target": self.target,
@@ -185,6 +188,7 @@ class Recorder:
         return start
 
     def records(self) -> tuple[Record, ...]:
+        """The actions recorded so far."""
         return tuple(self._records)
 
     def describe(self, last: int | None = None) -> list[dict[str, object]]:
@@ -194,6 +198,7 @@ class Recorder:
         return rows if last is None else rows[-last:]
 
     def clear(self) -> None:
+        """Forget all recorded actions."""
         self._records.clear()
 
     def draft(self, ids: Iterable[int] | None = None, *, name: str = "Recorded scenario") -> Draft:
@@ -213,6 +218,7 @@ class Recorder:
 
 @dataclass(frozen=True)
 class DraftStep:
+    """One step of a draft, with the records it came from."""
     id: str
     records: tuple[int, ...]
     action_target: Target
@@ -229,6 +235,7 @@ class DraftStep:
     """Facts the step caused that no phrase can express (not written)."""
 
     def to_step(self) -> Step:
+        """Convert to a scenario step."""
         return Step(
             self.id,
             requires=self.requires,
@@ -256,9 +263,11 @@ class Preview:
 
     @property
     def ok(self) -> bool:
+        """Whether the draft made a scenario without problems."""
         return not self.problems and self.scenario is not None
 
     def to_json(self) -> dict[str, object]:
+        """Return the preview as JSON-compatible data."""
         return {
             "ok": self.ok,
             "feature": self.feature,
@@ -271,6 +280,7 @@ class Preview:
 
 @dataclass(frozen=True)
 class Draft:
+    """A scenario being authored from recorded actions."""
     name: str
     steps: tuple[DraftStep, ...]
     start: frozenset[str] = frozenset()
@@ -280,13 +290,16 @@ class Draft:
 
     # -- editing: every method returns a new draft ------------------------------------------------
     def rename(self, name: str) -> Draft:
+        """Return a copy with a new name."""
         return replace(self, name=name)
 
     def edit(self, step_id: str, **fields: object) -> Draft:
-        """Change wording or targets of one step: ``action``, ``look``, ``explanation_target``,
-        ``action_tip``,
-        ``explanation_tip``, ``requires``, ``results_in``, ``id``.
-        ``explanation_target`` takes an address string."""
+        """Change wording or targets of one step.
+
+        The fields are ``action``, ``look``, ``explanation_target``, ``action_tip``,
+        ``explanation_tip``, ``requires``, ``results_in`` and ``id``.
+        ``explanation_target`` takes an address string.
+        """
         allowed = {
             "action",
             "look",
@@ -312,6 +325,7 @@ class Draft:
         return replace(self, steps=tuple(steps))
 
     def drop(self, step_id: str, reason: str = "removed by the user") -> Draft:
+        """Return a copy without the step, noting why its records were dropped."""
         index = self._index(step_id)
         gone = self.steps[index]
         dropped = self.dropped + tuple((r, reason) for r in gone.records)
@@ -355,6 +369,7 @@ class Draft:
 
     # -- results ----------------------------------------------------------------------------------
     def scenario(self) -> Scenario:
+        """Convert to a scenario."""
         return Scenario(
             self.name,
             tuple(s.to_step() for s in self.steps),

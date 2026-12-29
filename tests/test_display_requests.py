@@ -58,20 +58,26 @@ REVIEWED = {
 
 
 class DisplayModule(Protocol):
+    """The parts of the benchmark's display module that these tests call."""
+
     def display(
         self, *, judge: Itemizer | Judge | BatchJudge | None = None
-    ) -> tuple[Planner, set[str]]: ...
+    ) -> tuple[Planner, set[str]]:
+        """Build the display planner and its set of names."""
+
     def rows(
         self,
         archive: Path,
         *,
         judge: Itemizer | Judge | BatchJudge | None = None,
         variant: Literal["guarded", "hybrid"] | None = None,
-    ) -> Iterator[DisplayRow]: ...
+    ) -> Iterator[DisplayRow]:
+        """Plan each archived request and yield one result row per case."""
 
 
 @pytest.fixture(scope="module")
 def display() -> Iterator[DisplayModule]:
+    """Import the benchmark's display module with its folder on the path."""
     with pytest.MonkeyPatch.context() as patch:
         patch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "benchmarks"))
         # NOTE: benchmark code is loaded only by the tests that exercise it.

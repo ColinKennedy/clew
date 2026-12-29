@@ -133,6 +133,8 @@ creates a new file list. It exercises the handlers behind MCP locally
 so the example also works without the optional MCP package.
 
 ```python views.py
+"""Let the user return to the view a plan step showed."""
+
 from uuid import uuid4
 
 from adopter import Help, planner
@@ -142,16 +144,21 @@ from files import FileList
 
 
 class FileViews:
+    """Saved selections of the file list."""
+
     def __init__(self, app: FileList) -> None:
+        """Save views of ``app``."""
         self.app = app
         self.saved: dict[str, str | None] = {}
 
     def capture_view(self) -> str:
+        """Save the selection and return a handle for it."""
         handle = uuid4().hex
         self.saved[handle] = self.app.selected
         return handle
 
     def restore_view(self, handle: str) -> None:
+        """Restore a saved selection, unless the list is pinned."""
         if self.app.pins:
             raise ValueError("The file list is pinned.")
         if handle not in self.saved:
@@ -159,6 +166,7 @@ class FileViews:
         self.app.selected = self.saved[handle]
 
     def release_view(self, handle: str) -> None:
+        """Forget a saved view."""
         self.saved.pop(handle, None)
 
 
@@ -199,6 +207,8 @@ later runs. Pass `layouts=` to `Session` to say where to store it. Save
 **`prefer_layout.py`** to try it with a small workspace. Run it alongside `adopter.py`.
 
 ```python prefer_layout.py
+"""Save and reuse the user's preferred step layout."""
+
 from dataclasses import replace
 
 from adopter import Help, planner
@@ -212,20 +222,24 @@ class Workspace(FileList):
     """The file list and a notes panel."""
 
     def __init__(self) -> None:
+        """Start with only the file list open."""
         super().__init__()
         self.panels = {"file_list"}
 
     def execute(self, step: Step) -> None:
+        """Show the step's panels, then run it on the file list."""
         for change in step.changes:
             if change.kind is WidgetChangeKind.SHOW:
                 self.panels.add(change.widget)
         super().execute(replace(step, changes=()))
 
     def observe(self) -> ObservedState:
+        """Report the open panels with the selection."""
         return replace(super().observe(), visible=frozenset(self.panels))
 
 
 def open_file() -> tuple[Workspace, PlanTools]:
+    """Open a stepwise plan that remembers step layouts."""
     app = Workspace()
     tracker = PlanTracker(app, library=planner.lib, stepwise=True)
     session = Session(planner, tracker, Help(), layouts=StepLayoutFile("my-layouts"))

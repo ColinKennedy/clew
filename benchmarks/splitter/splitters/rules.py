@@ -400,8 +400,10 @@ def _skip_edge(toks: list[_Tok], i: int, n: int) -> int:
 
 
 def _starts_clause(toks: list[_Tok], i: int, n: int) -> bool:
-    """True when a new clause (a verb phrase, "I ...", a negation) begins at toks[i] after
-    filler."""
+    """Tell whether a new clause begins at toks[i] after filler.
+
+    A clause is a verb phrase, "I ..." or a negation.
+    """
     i = _skip_edge(toks, i, n)
 
     if i >= n:
@@ -811,6 +813,7 @@ def _split(text: str) -> list[str] | None:
 
 
 def split(text: str) -> list[str] | None:
+    """Split the text into intents, or return None if splitting fails."""
     try:
         return _split(text)
     except Exception:

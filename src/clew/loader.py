@@ -81,6 +81,7 @@ class Diagnostic:
     message: str
 
     def __str__(self) -> str:
+        """Format as ``path:line: message``."""
         where = f"{self.path}:{self.line}" if self.line else f"{self.path}"
 
         return f"{where}: {self.message}"
@@ -90,6 +91,7 @@ class ScenarioError(Exception):
     """Raised when scenarios fail to load. ``diagnostics`` lists every problem found."""
 
     def __init__(self, diagnostics: list[Diagnostic]) -> None:
+        """Keep every diagnostic and join them into the message."""
         self.diagnostics = tuple(diagnostics)
         super().__init__("\n".join(str(d) for d in diagnostics))
 
@@ -1253,8 +1255,10 @@ def load_scenario(
 
 
 def find_scenarios(directory: Path | str) -> tuple[list[Path], list[Diagnostic]]:
-    """All ``*.feature`` files under ``directory`` (recursive, sorted), plus one diagnostic per
-    ``.layout.yaml`` that has no matching feature file."""
+    """Find all ``*.feature`` files under ``directory``, recursively and sorted.
+
+    Also returns one diagnostic per ``.layout.yaml`` that has no matching feature file.
+    """
     directory = Path(directory)
 
     with span("clew.load.find", clew_path=directory.as_posix()):

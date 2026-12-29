@@ -96,6 +96,7 @@ class Library:
     )
 
     def __post_init__(self) -> None:
+        """Build the step lookups used for ranking from the scenarios."""
         producers: dict[str, list[StepKey]] = defaultdict(list)
         content: dict[tuple[str, str], set[str]] = defaultdict(set)
 
@@ -172,8 +173,10 @@ class Library:
         return self._templates.template(run)
 
     def followed(self, previous: StepKey | None, step: StepKey) -> float:
-        """1.0 if ``step`` directly follows ``previous`` in a scenario, 0.5 if it comes later
-        in the same scenario, else 0."""
+        """Score how closely ``step`` follows ``previous``.
+
+        1.0 if it directly follows in a scenario, 0.5 if later in the same scenario, else 0.
+        """
         if not previous or previous[0] != step[0]:
             return 0.0
 
@@ -186,12 +189,16 @@ class Library:
 
 
 def is_slot(value: str) -> bool:
+    """Tell whether ``value`` is a slot placeholder such as ``<shot>``."""
     return len(value) > 2 and value.startswith("<") and value.endswith(">")
 
 
 def fact_satisfied(required: Fact, known: Fact) -> bool:
-    """Wildcard- and slot-aware match. Unbound slots (``<shot>``) match any value on either
-    side, because binding happens later (C2/C5); ``*`` in ``required`` matches anything."""
+    """Match two facts, allowing for wildcards and slots.
+
+    Unbound slots (``<shot>``) match any value on either side, because binding happens later
+    (C2/C5); ``*`` in ``required`` matches anything.
+    """
     if required.name != known.name or len(required.args) != len(known.args):
         return False
 
@@ -208,6 +215,7 @@ def fact_satisfied(required: Fact, known: Fact) -> bool:
 
 
 def missing_facts(required: Iterable[Fact], known: Iterable[Fact]) -> frozenset[Fact]:
+    """Return the required facts that no known fact satisfies."""
     known = tuple(known)
 
     return frozenset(r for r in required if not any(fact_satisfied(r, k) for k in known))

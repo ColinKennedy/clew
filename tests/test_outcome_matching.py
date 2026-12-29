@@ -44,6 +44,7 @@ SELECTED = ObservedState(selection={"pump": "P7"})
 
 @pytest.fixture(scope="module")
 def catalog() -> tuple[dict[str, Scenario], SearchIndex]:
+    """Load the fixture library and build its index once."""
     library = load_library(FIXTURES / "scenarios")
 
     return library, SearchIndex.build(library)

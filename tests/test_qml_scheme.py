@@ -87,6 +87,7 @@ def _errors(diagnostics: list[SchemeDiagnostic]) -> list[SchemeDiagnostic]:
 
 @pytest.fixture
 def app(tmp_path: Path) -> Path:
+    """Write the sample QML app."""
     _write(tmp_path, APP)
 
     return tmp_path

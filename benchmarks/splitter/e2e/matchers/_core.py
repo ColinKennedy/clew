@@ -218,7 +218,7 @@ class Core:
 
     @staticmethod
     def _shape(step: StepInfo) -> str:
-        """ "look" (observes), "assign" (sets a value: "... to in progress") or "other"."""
+        """Return `look` (observes), `assign` (sets a value, "... to in progress") or `other`."""
         if step.verb_kind == "look":
             return "look"
 
@@ -268,8 +268,10 @@ class Core:
         return got
 
     def ngram_scores(self, text: str) -> NDArray[np.float32]:
-        """Cosine of char 2+3-gram TF-IDF vectors between `text` and every step doc (typo
-        tolerant)."""
+        """Character 2+3-gram TF-IDF cosine of `text` with every step doc.
+
+        This tolerates typos.
+        """
         if self._grams is None:
             docs = [self.index.docs[s.doc].text for s in self.steps]
             counts = [_grams(d) for d in docs]
@@ -346,8 +348,10 @@ class Core:
 
 @dataclass
 class Pick:
-    """A matcher's answer: a step ref ("scenario/step") or None (refuse), plus why and what it
-    cost."""
+    """A matcher's answer: a step ref or a refusal, with its reason and cost.
+
+    The ref is "scenario/step"; None means refuse.
+    """
 
     step: str | None
     why: str = ""
@@ -456,8 +460,10 @@ def _dot(a: dict[str, float], b: dict[str, float]) -> float:
 
 @lru_cache(maxsize=1)
 def _real_word() -> Callable[[str], bool] | None:
-    """wordfreq-based "is this already a real English word?" (None when wordfreq is not
-    installed)."""
+    """Check with wordfreq whether a word is already real English.
+
+    It is None when wordfreq is not installed.
+    """
     try:
         return get_fixer().is_real
     except Exception:
@@ -517,8 +523,10 @@ def _frame(text: str) -> list[tuple[str, int]]:
 
 
 def _clean_tail(words: list[str], lang: LanguagePack) -> list[str]:
-    """Cut the object at "for me" / "please" and at a trailing scope phrase ("for this shot",
-    "in this project")."""
+    """Cut the object at "for me", "please" or a trailing scope phrase.
+
+    Scope phrases are like "for this shot" or "in this project".
+    """
     out = []
     low = [w.lower() for w in words]
 
@@ -688,9 +696,11 @@ def _verb_of(text: str) -> str:
 
 
 def _step_verbs(primary: str, step_id: str, text: str = "") -> tuple[str, ...]:
-    """The Gherkin verb and, when the step id starts with a verb ("start-task"), that one too.
-    For a look step the text may say what the screen does ("the badge shows ..."): that verb
-    counts as well."""
+    """The Gherkin verb, plus the step id's leading verb if it has one ("start-task").
+
+    For a look step the text may say what the screen does ("the badge shows ..."): that verb counts
+    as well.
+    """
     found = [primary]
     first = re.split(r"[-_ ]", step_id)[0].lower()
 
@@ -731,8 +741,10 @@ def get_core() -> Core:
 
 
 def _is_english(word: str) -> bool:
-    """An already-real English word is never treated as a typo of a library verb ("lock" is not
-    "look")."""
+    """Never treat a real English word as a typo of a library verb.
+
+    For example "lock" is not "look".
+    """
     real = _real_word()
 
     return bool(real and real(word.split()[0]))

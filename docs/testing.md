@@ -24,6 +24,8 @@ time and parametrize on those cases. For unittest, pass the cases and a
 replay callback to `clew.testing.unittest_suite`.
 
 ```python check_files.py
+"""Lint the scenarios and replay each test case."""
+
 from clew import Catalog, default_vocabulary
 from clew.lint import lint
 from clew.testing import discover_scenario_tests
@@ -66,6 +68,8 @@ Save **`test_replay.py`** beside `files.py`. Both runners below use the same
 cases. Choose one runner per invocation.
 
 ```python test_replay.py
+"""Run the scenario tests with unittest."""
+
 import unittest
 from pathlib import Path
 
@@ -78,6 +82,7 @@ cases = discover_scenario_tests(Path(__file__).parent / "scenarios", pattern="op
 def load_tests(
     loader: unittest.TestLoader, tests: unittest.TestSuite, pattern: str | None
 ) -> unittest.TestSuite:
+    """Add one test per scenario case."""
     tests.addTests(unittest_suite(cases, lambda case: case.replay(FileList())))
     return tests
 
@@ -89,6 +94,7 @@ except ImportError:
 else:
     @pytest.mark.parametrize("case", cases, ids=[case.id for case in cases])
     def test_replay(case: ScenarioTest) -> None:
+        """Replay one scenario case on the file list."""
         report = case.replay(FileList())
         assert report.ok, str(report)
 ```

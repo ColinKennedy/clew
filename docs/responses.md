@@ -9,6 +9,8 @@ Save **`read_plan.py`** beside [`adopter.py`](chat.md#add-chat) and run
 `uv run python read_plan.py`. Both reads leave the proposal untouched.
 
 ```python read_plan.py
+"""Propose a plan and read it back."""
+
 from adopter import connect
 from files import FileList
 

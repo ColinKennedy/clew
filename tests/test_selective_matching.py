@@ -31,7 +31,10 @@ START = [REVIEW[0], "update_task/pick-task", "update_task/start-task"]
 
 
 class PlannerFactory(Protocol):
-    def __call__(self, name: str, reasoner: UnexpectedAI | Recorded | SplitRecorder) -> Planner: ...
+    """Factory that builds a named benchmark planner around ``reasoner``."""
+
+    def __call__(self, name: str, reasoner: UnexpectedAI | Recorded | SplitRecorder) -> Planner:
+        """Build the planner called ``name``."""
 
 
 class Recorded(UnexpectedAI):
@@ -40,17 +43,20 @@ class Recorded(UnexpectedAI):
     def __init__(
         self, request: str, intents: list[str] | None = None, choice: int | None = None
     ) -> None:
+        """Expect one split and one judgement for ``request``."""
         self.request = request
         self.intents = intents
         self.choice = choice
 
     def itemize(self, request: str) -> list[str]:
+        """Return the scripted intents, only once."""
         assert request == self.request and self.intents is not None
         intents, self.intents = self.intents, None
 
         return intents
 
     def judge(self, intent: str, candidates: Sequence[Sequence[Step]]) -> list[int]:
+        """Return the scripted choice, only once."""
         assert self.choice is not None and self.choice < len(candidates)
         choice, self.choice = self.choice, None
 
@@ -58,19 +64,25 @@ class Recorded(UnexpectedAI):
 
 
 class SplitRecorder:
+    """Reasoner that records what it is asked to split and judge."""
+
     def __init__(self) -> None:
+        """Start with no recorded calls."""
         self.requests: list[str] = []
         self.batches: list[JudgeBatch] = []
 
     def itemize(self, request: str) -> list[str]:
+        """Record the request and keep it as one intent."""
         self.requests.append(request)
 
         return [request]
 
     def judge(self, intent: str, candidates: Sequence[Sequence[Step]]) -> list[int]:
+        """Express no preference."""
         return []
 
     def judge_batch(self, batch: JudgeBatch) -> list[int]:
+        """Record the batch and pick the first candidate for each question."""
         self.batches.append(batch)
 
         return [0] * len(batch.questions)
@@ -78,6 +90,7 @@ class SplitRecorder:
 
 @pytest.fixture(scope="module")
 def planners() -> Iterator[PlannerFactory]:
+    """Build a factory for the benchmark's selective planners."""
     with pytest.MonkeyPatch.context() as patch:
         patch.syspath_prepend(str(BENCHMARKS))
         selective = import_module("splitter.generalization.selective")

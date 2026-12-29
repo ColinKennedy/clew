@@ -71,6 +71,7 @@ class Catalog:
 
     @classmethod
     def from_data(cls, data: object) -> Catalog:
+        """Build a catalog from parsed data with a ``widgets`` mapping or list."""
         if not isinstance(data, Mapping) or "widgets" not in data:
             raise ValueError("catalog must be a mapping with a 'widgets' key")
 
@@ -107,6 +108,7 @@ class Catalog:
 
 @dataclass(frozen=True)
 class LintReport:
+    """The result of linting a set of scenarios."""
     scenario_count: int
     diagnostics: tuple[Diagnostic, ...]
     warnings: tuple[Diagnostic, ...] = ()
@@ -114,6 +116,7 @@ class LintReport:
 
     @property
     def ok(self) -> bool:
+        """Whether lint found no errors. Warnings do not count."""
         return not self.diagnostics
 
 

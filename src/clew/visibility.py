@@ -69,6 +69,7 @@ def _check_feature_name(name: str, tag: str, example: bool) -> None:
 
 
 def parse_visibility_tag(tag: str, *, example: bool = False) -> Visibility:
+    """Parse an ``@only:`` or ``@hide:`` tag into a ``Visibility``."""
     prefix, _, values = tag.partition(":")
     features = frozenset(values.split(","))
 

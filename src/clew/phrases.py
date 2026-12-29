@@ -915,6 +915,7 @@ class PhraseIndex:
 
 
 def phrase_components(match: PhraseMatch) -> tuple[PhraseMatch, ...]:
+    """List a match together with the record and child matches it is made of."""
     if isinstance(match, Inspection) and match.record:
         return (match.record, match.child, match) if match.child else (match.record, match)
 
@@ -1073,6 +1074,7 @@ def _fragments(
 
 
 def selection_kind(facts: frozenset[Fact]) -> str | None:
+    """Return the one kind of thing the selection facts name, or None if not exactly one."""
     kinds = {k for fact in facts if fact.name == "selected" for k, _ in fact.args}
 
     return next(iter(kinds)) if len(kinds) == 1 else None

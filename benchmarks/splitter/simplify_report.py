@@ -1,4 +1,6 @@
-"""python -m benchmarks.splitter.simplify_report [--simplifier NAME] [--failures N]
+"""Score the intent simplifiers.
+
+python -m benchmarks.splitter.simplify_report [--simplifier NAME] [--failures N]
 
 Scores simplifier modules (simplifiers/*.py exposing simplify(intent) -> dict) against the gold in
 simplify_gold*.py on four sets (clean-dev, clean-holdout, typo-dev, typo-holdout), then scores the
@@ -45,6 +47,7 @@ BASELINE = Path(__file__).resolve().parent / "baseline_cache" / "gemma4_e4b.json
 
 
 class SimplificationResult(TypedDict):
+    """A simplifier's scores on one set, with its failures."""
     exact: float
     verb: float
     object: float
@@ -58,6 +61,7 @@ class SimplificationResult(TypedDict):
 
 
 class GemmaResult(TypedDict):
+    """How often the recorded Gemma verbs matched the gold."""
     total: int
     hits: int
     skipped: int
@@ -65,6 +69,7 @@ class GemmaResult(TypedDict):
 
 
 def all_gold() -> dict[str, Simple]:
+    """Return the dev and holdout gold together."""
     return {**GOLD, **HOLDOUT_GOLD}
 
 
@@ -81,6 +86,7 @@ def _clean(cases: list[Case]) -> list[tuple[str, Simple]]:
 
 
 def load_sets() -> dict[str, list[tuple[str, Simple]]]:
+    """Load the four (text, gold) sets."""
     return {
         "clean-dev": _clean(CASES),
         "clean-holdout": _clean(HOLDOUT),
@@ -90,6 +96,7 @@ def load_sets() -> dict[str, list[tuple[str, Simple]]]:
 
 
 def discover() -> dict[str, Callable[[str], object]]:
+    """Import the simplifier modules, noting the skipped ones."""
     out: dict[str, Callable[[str], object]] = {}
 
     for info in pkgutil.iter_modules(_pkg.__path__):
@@ -107,6 +114,7 @@ def discover() -> dict[str, Callable[[str], object]]:
 
 
 def as_simple(got: object) -> Simple | None:
+    """Convert a simplifier's output to `Simple`, or None if malformed."""
     if isinstance(got, Simple):
         return got
 
@@ -142,6 +150,7 @@ def not_renamed(pred_verb: str, gold_verb: str, text: str) -> bool:
 
 
 def score_pair(text: str, gold: Simple, got: object) -> dict[str, bool]:
+    """Score each field of one output against the gold."""
     s = as_simple(got)
 
     if s is None:
@@ -162,6 +171,7 @@ def score_pair(text: str, gold: Simple, got: object) -> dict[str, bool]:
 def run_set(
     simplify: Callable[[str], object], pairs: list[tuple[str, Simple]]
 ) -> SimplificationResult:
+    """Run a simplifier on a set and score it."""
     rows: list[dict[str, bool]] = []
     ms: list[float] = []
     errors = 0
@@ -303,6 +313,7 @@ def _print_gemma_verbs() -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Print the simplifier scores and the recorded Gemma verb scores."""
     _print_scores(argv)
 
     # wanna-split: ignore[WS208] # a two-line print loop

@@ -57,14 +57,17 @@ class Splitter:
     """An itemizer that is also guided: it records what it was told."""
 
     def __init__(self) -> None:
+        """Start with no recorded feedback."""
         self.calls: list[tuple[str, tuple[str, ...], Feedback]] = []
 
     def itemize(self, request: str) -> list[str]:
+        """Always split into the sample intents."""
         return INTENTS
 
     def itemize_guided(
         self, request: str, previous: Sequence[str], feedback: Feedback
     ) -> list[str]:
+        """Record the feedback and drop all but the first two intents."""
         self.calls.append((request, tuple(previous), feedback))
 
         return list(previous[:2])
@@ -77,10 +80,12 @@ class Flaky(FakeDriver):
     """Fails on one step until told to stop, like a slow or broken control."""
 
     def __init__(self, state: ObservedState, bad: str) -> None:
+        """Fail whenever the step with id ``bad`` runs."""
         super().__init__(state)
         self.bad = bad
 
     def execute(self, step: Step) -> None:
+        """Run the step, or raise ``DriverError`` for the bad one."""
         if step.id == self.bad:
 
             raise DriverError("not ready")
@@ -90,11 +95,13 @@ class Flaky(FakeDriver):
 
 @pytest.fixture(scope="module")
 def library() -> dict[str, Scenario]:
+    """Load the test scenarios."""
     return load_library(SCENARIOS)
 
 
 @pytest.fixture(scope="module")
 def index(library: dict[str, Scenario]) -> SearchIndex:
+    """Build the search index once."""
     return SearchIndex.build(library)
 
 
@@ -106,6 +113,7 @@ def make_planner(
     judge: Judge | None = None,
     ui_surfaces: dict[str, str] | None = None,
 ) -> Planner:
+    """Build a planner with optional AI plugins and UI surfaces."""
     return Planner(
         library,
         index,
@@ -269,6 +277,7 @@ def make_session(
     *,
     defaults: bool = False,
 ) -> Session:
+    """Build a session on a fake driver and gap filler."""
     planner = make_planner(library, index, itemizer=SimpleNamespace(itemize=lambda r: INTENTS))
     driver = driver or FakeDriver(START)
     filler = SimpleNamespace(fill=lambda facts, intent, pins: GapFillResult(True))
@@ -329,6 +338,7 @@ def test_approve_or_revise_without_a_proposal_fails(
 
 
 def facts_driver(facts: set[Fact]) -> tuple[SimpleNamespace, list[str]]:
+    """Make a driver that adds each step's results to ``facts`` and logs ids."""
     ran: list[str] = []
 
     def execute(step: Step) -> None:
@@ -353,6 +363,7 @@ def _chained_steps(names: Sequence[str]) -> list[PlannedStep]:
 
 
 def chain_plan() -> Plan:
+    """Build a four-step plan where each step requires the one before."""
     names = ["a", "b", "c", "d"]
     steps = _chained_steps(names)
 

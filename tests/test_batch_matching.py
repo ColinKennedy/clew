@@ -59,11 +59,15 @@ EMPTY = ObservedState()
 
 
 class Recorder(UnexpectedAI):
+    """Batch judge that records each batch and answers with a set reply."""
+
     def __init__(self, reply: object = None) -> None:
+        """Answer with ``reply``; ``None`` picks the first candidate every time."""
         self.batches: list[JudgeBatch] = []
         self.reply = reply
 
     def judge_batch(self, batch: JudgeBatch) -> Sequence[int]:
+        """Record the batch, then return or raise the reply."""
         self.batches.append(batch)
 
         if isinstance(self.reply, Exception):
@@ -72,9 +76,11 @@ class Recorder(UnexpectedAI):
         return [0] * len(batch.questions) if self.reply is None else cast(Sequence[int], self.reply)
 
     def itemize_guided(self, *args: object) -> None:
+        """Fail the test, since a batch revision must not split again."""
         pytest.fail("A batch revision must not ask for another split")
 
     def judge_guided(self, *args: object) -> None:
+        """Fail the test, since a batch revision must not use the classic judge."""
         pytest.fail("A batch revision must not ask the classic judge")
 
 
@@ -83,6 +89,8 @@ class Reasoner(Itemizer, Judge, Protocol):
 
 
 class SampleOptions(TypedDict, total=False):
+    """Ranking settings that a test may override in ``sample``."""
+
     max_judge_calls: int
     weights: FactorWeights
 
@@ -115,6 +123,7 @@ def sample(
     ),
     **options: Unpack[SampleOptions],
 ) -> Planner:
+    """Build a planner over sample item scenarios that share ambiguous wording."""
     library = _item_scenarios(items, phrases)
 
     cfg = RankingConfig(use_meaning=False, min_keyword=0, judge_margin=0.2, **options)
@@ -123,6 +132,7 @@ def sample(
 
 
 def tools_for(planner: Planner) -> PlanTools:
+    """Wrap ``planner`` in planning tools that run on an empty fake screen."""
     return PlanTools(
         Session(planner, PlanTracker(FakeDriver(EMPTY), library=planner.lib), UnexpectedAI()),
         response_version=1,
@@ -389,6 +399,7 @@ def test_preferred_surface_can_resolve_ties_and_change_after_a_detour(phrases: b
 
 @pytest.fixture(scope="module")
 def frozen() -> tuple[dict[str, Scenario], SearchIndex]:
+    """Load the fixture library and build its index once."""
     lib = load_library(FIXTURES / "scenarios")
 
     return lib, SearchIndex.build(lib)

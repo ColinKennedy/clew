@@ -60,20 +60,25 @@ class Backend:
     """Example of the independent host contract used in the same tests as SQLite."""
 
     def __init__(self) -> None:
+        """Start with no saved conversations."""
         self.rows: dict[Conversation, SavedConversation] = {}
 
     def list_chats(self, owner: str) -> tuple[str, ...]:
+        """List the owner's chats in order."""
         return tuple(sorted(k.chat for k in self.rows if k.owner == owner))
 
     def list_slots(self, key: Conversation, offset: int, limit: int) -> tuple[str, ...]:
+        """List a page of the chat's named slots."""
         return tuple(
             k.slot for k in self.rows if k.owner == key.owner and k.chat == key.chat and k.slot
         )[offset : offset + limit]
 
     def load(self, key: Conversation) -> SavedConversation | None:
+        """Return the saved conversation, or ``None``."""
         return self.rows.get(key)
 
     def save(self, key: Conversation, document: str, expected: str | None) -> str:
+        """Save the document if ``expected`` still matches the stored token."""
         current = self.load(key)
 
         if (current.token if current else None) != expected:
@@ -85,6 +90,7 @@ class Backend:
         return row.token
 
     def delete(self, key: Conversation, expected: str) -> None:
+        """Delete the conversation if ``expected`` still matches the stored token."""
         current = self.load(key)
 
         if not current or current.token != expected:
@@ -95,6 +101,7 @@ class Backend:
 
 @pytest.fixture(params=["sqlite", "host"])
 def store(request: pytest.FixtureRequest, tmp_path: Path) -> SQLitePlanStore | Backend:
+    """Provide a host-supplied store and a SQLite store in turn."""
     if request.param == "host":
         return Backend()
 
@@ -111,6 +118,7 @@ def fresh(
     views: ViewProvider | None = None,
     preview: Callable[[Step], None] | None = None,
 ) -> PlanTools:
+    """Build planning tools as a new process would, over an existing store."""
     driver = driver or FakeDriver()
     planner = setup(steps)[0].session.planner
 
@@ -373,6 +381,7 @@ def test_shutdown_cannot_overwrite_interrupted_dispatch(store: SQLitePlanStore |
 
 
 def durable_book(store: SQLitePlanStore | Backend, driver: FakeDriver) -> PlanBook:
+    """Build a plan book that saves each slot's session in ``store``."""
     def create(slot: str) -> PlanTools:
         return fresh(store, driver, key=replace(CHAT, slot=slot))
 

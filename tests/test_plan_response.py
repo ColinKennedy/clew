@@ -30,6 +30,7 @@ REQUEST = "open a shot, show versions, then play"
 
 @pytest.fixture
 def tools() -> PlanTools:
+    """Build planning tools over the test scenarios."""
     library = load_library(SCENARIOS)
     session = make_session(library, SearchIndex.build(library))
 

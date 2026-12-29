@@ -46,6 +46,7 @@ class WordLabels(LocalLLM):
     """Show an explicit refusal next to the options. Only for this label comparison."""
 
     def judge_batch(self, batch: JudgeBatch) -> list[int]:
+        """Ask the model to label one choice for every question."""
         blocks = []
         count = len(batch.questions)
         largest = max(len(q.candidates) for q in batch.questions)
@@ -100,6 +101,7 @@ def _batch_for(subset: Sequence[tuple[str, Sequence[str], int]]) -> JudgeBatch:
 
 
 def check(judge: BatchJudge, size: int) -> Counter[str]:
+    """Grade the judge on the check questions in batches of `size`."""
     results: Counter[str] = Counter()
 
     for i in range(0, len(CHECKS), size):
@@ -160,6 +162,7 @@ def _run_massive(alternate: WordLabels, args: argparse.Namespace) -> None:
 
 
 def main() -> None:
+    """Run the judge checks and, if asked, the MASSIVE ones."""
     args = _parse_args()
 
     alternate = _run_checks(args)

@@ -46,20 +46,28 @@ from test_short_plan_auto_run import CONFIRM, OPEN, OPENED
 
 
 class Review(Protocol):
-    def __call__(self, *, defaults: bool = False) -> Session: ...
+    """Factory that opens a review session on the shared store."""
+
+    def __call__(self, *, defaults: bool = False) -> Session:
+        """Open a session, optionally using example values as defaults."""
 
 
 class SavedViews:
+    """Fake view provider whose state survives a restart."""
+
     def __init__(self) -> None:
+        """Start on the ``start`` view with nothing saved."""
         self.current: object = "start"
         self.saved: dict[str, object] = {}
         self.pinned = False
         self.count = 0
 
     def current_view(self) -> object:
+        """Return the view now showing."""
         return self.current
 
     def capture_view(self) -> str:
+        """Save the current view and return a private handle for it."""
         self.count += 1
         handle = f"private-{self.count}"
         self.saved[handle] = self.current
@@ -67,6 +75,7 @@ class SavedViews:
         return handle
 
     def restore_view(self, handle: str) -> None:
+        """Return to a saved view, failing if pinned or expired."""
         if self.pinned:
             raise ValueError("View is pinned")
 
@@ -76,12 +85,15 @@ class SavedViews:
         self.current = self.saved[handle]
 
     def release_view(self, handle: str) -> None:
+        """Forget a saved view."""
         del self.saved[handle]
 
     def capture(self) -> dict[str, object]:
+        """Export the saved views for persistence."""
         return {"views": dict(self.saved), "count": self.count}
 
     def reopen(self, data: dict[str, object]) -> None:
+        """Restore views exported by ``capture``."""
         if data:
             self.saved = record(data["views"])
             count = data["count"]
@@ -107,6 +119,7 @@ def _fake_filler(session: Session) -> FakeGapFiller:
 def review(
     store: SQLitePlanStore | Backend, library: dict[str, Scenario], index: SearchIndex
 ) -> Review:
+    """Build sessions that share one store, as separate process runs would."""
     def open_review(*, defaults: bool = False) -> Session:
         planner = make_planner(library, index, itemizer=SimpleNamespace(itemize=lambda _: INTENTS))
         driver = FakeDriver(START)

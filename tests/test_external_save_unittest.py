@@ -24,7 +24,10 @@ from clew.tracking import EventKind, PlanStatus, PlanTracker, QuestionKind, Trac
 
 
 class TextureHost:
+    """Fake asset app whose texture appears only after an outside save."""
+
     def __init__(self, directory: Path) -> None:
+        """Watch ``directory`` for saved texture files."""
         self.directory = directory
         self.edit: str | None = None
         self.versions: dict[str, str] = {}
@@ -34,6 +37,7 @@ class TextureHost:
         self.completed_independent_work = False
 
     def execute(self, step: Step) -> None:
+        """Open the editor or register the saved texture."""
         if step.id == "open-photoshop":
             self.edit = "chair-edit"
             self.launched.append(self.edit)
@@ -51,11 +55,13 @@ class TextureHost:
             raise AssertionError(step.id)
 
     def refresh(self) -> None:
+        """Read the saved texture versions from disk."""
         self.versions = {
             save.stem: save.read_text(encoding="utf-8") for save in self.directory.glob("*.saved")
         }
 
     def observe(self) -> ObservedState:
+        """Report a fact for each saved and each indexed edit."""
         return ObservedState(
             visible=frozenset({"asset"}),
             facts=(
@@ -66,6 +72,8 @@ class TextureHost:
 
 
 class ExternalSaveTest(TestCase):
+    """Test that a plan waits for a texture saved outside the app."""
+
     def test_authored_requirement_waits_for_photoshop_save(self) -> None:
         """Wait for the Photoshop save required by the scenario."""
         for source in ("poll", "sse", "button"):
@@ -77,6 +85,7 @@ class ExternalSaveTest(TestCase):
                     self.check_workflow(Path(temp), source, auto_continue)
 
     def check_workflow(self, directory: Path, source: str, auto_continue: bool) -> None:
+        """Run the texture plan, delivering the save through ``source``."""
         scenario = _load_texture_scenario(directory)
         host = TextureHost(directory)
         tracker = PlanTracker(host, config=TrackingConfig(async_facts=("texture_saved",)))
@@ -135,6 +144,7 @@ class ExternalSaveTest(TestCase):
                 self.check_skip(Path(temp), outcome)
 
     def check_skip(self, directory: Path, outcome: str) -> None:
+        """Skip the save wait and check the result for the given ``outcome``."""
         saved = Fact.of("texture_saved", edit="chair-edit")
         indexed = Fact.of("indexed", edit="chair-edit")
         host = TextureHost(directory)

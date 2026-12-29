@@ -66,6 +66,7 @@ RESULTS = {
 
 
 class MutableExecutor(Protocol):
+    """A driver whose `execute` can be replaced."""
     execute: Callable[[Step], None]
 
 
@@ -73,6 +74,7 @@ class RenderDriver:
     """Capture actual settings at dispatch, independent of what the scenario asserts."""
 
     def __init__(self, current: dict[str, str], pinned: bool = False) -> None:
+        """Start from the `current` selection, optionally with the preset pinned."""
         self.current = current
         self.evidence: set[Fact] = set()
         self.pinned = pinned
@@ -80,6 +82,7 @@ class RenderDriver:
         self.actions: list[str] = []
 
     def observe(self) -> ObservedState:
+        """Report the selection, collected evidence and any pin."""
         pins = frozenset({Pin(Target("render", "preset"))}) if self.pinned else frozenset()
         facts = {Fact.of("selected", **{k: v}) for k, v in self.current.items()}
 
@@ -90,6 +93,7 @@ class RenderDriver:
         )
 
     def execute(self, step: Step) -> None:
+        """Apply a `configure` step, or record the settings of a `submit`."""
         self.actions.append(step.id)
 
         if step.id == "configure":
@@ -103,6 +107,7 @@ class RepeatDecision:
     """Isolated policy model for a previously attempted action, independent of QML."""
 
     def __init__(self, known: bool, protected: bool, wording: bool, bound: bool) -> None:
+        """Start a paused run, choosing which question it asks from the four flags."""
         self.question: str | None = None
         self.writes = 0
         self.status = "paused"
@@ -147,6 +152,7 @@ def load(preset: str, result: str) -> LoadResult:
 
 
 def scenario_for(preset: str, result: str) -> Scenario:
+    """Load the render scenario for a preset and an expected result."""
     loaded = load(preset, RESULTS[result])
     assert loaded.scenario, loaded.diagnostics
 
@@ -156,6 +162,7 @@ def scenario_for(preset: str, result: str) -> Scenario:
 def start(
     scenario: Scenario, driver: RenderDriver, stepwise: bool = False
 ) -> tuple[PlanTracker, TrackerState]:
+    """Start a two-step render plan and return the tracker with its first state."""
     steps = tuple(
         PlannedStep(StepKind.GUIDED, StepRole.MATCH, step.id, (i,), "render", step)
         for i, step in enumerate(scenario.steps)

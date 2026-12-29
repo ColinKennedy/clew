@@ -1,4 +1,7 @@
-"""python -m benchmarks.splitter.report [--set NAME] [--holdout] [--splitter NAME] [--failures N]"""
+"""Score the intent splitters.
+
+python -m benchmarks.splitter.report [--set NAME] [--holdout] [--splitter NAME] [--failures N]
+"""
 
 from __future__ import annotations
 
@@ -13,6 +16,7 @@ def _p(v: float | None) -> str:
 
 
 def main(argv: list[str] | None=None) -> int:
+    """Score the splitters on a case set and print the results."""
     ap = argparse.ArgumentParser(prog="benchmarks.splitter.report")
     ap.add_argument(
         "--set",

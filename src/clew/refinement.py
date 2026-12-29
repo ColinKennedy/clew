@@ -40,6 +40,7 @@ class Refinement:
         vocabulary: Vocabulary | None = None,
         workdir: Path | None = None,
     ) -> None:
+        """Resolve the scenario folders and check the settings."""
         self.sources = (
             {"": source.resolve()} if isinstance(source, Path)
             else {f"root-{index}": path.resolve() for index, path in enumerate(source, 1)}
@@ -71,6 +72,7 @@ class Refinement:
     @classmethod
     @traced("clew.refinement.load_config")
     def from_config(cls, path: Path) -> Refinement:
+        """Build from a JSON settings file. Paths are relative to its folder."""
         path = path.resolve()
 
         return cls.from_settings(
@@ -100,6 +102,7 @@ class Refinement:
 
     @traced("clew.refinement.tutor")
     def tutor(self) -> dict[str, object]:
+        """Return the tutor instructions with this project's folders and targets."""
         with span("clew.refinement.read_tutor"):
             text = Path(__file__).with_name("refinement_tutor.md").read_text(encoding="utf-8")
 
@@ -440,6 +443,7 @@ class Refinement:
 
     @traced("clew.refinement.read_report")
     def report(self, run_id: str) -> dict[str, object]:
+        """Read the saved report of one run."""
         return _object(json.loads(
             (self._run_path(run_id) / "report.json").read_text(encoding="utf-8")
         ))
@@ -513,6 +517,7 @@ class Refinement:
         self, iterations: int, *, tag_prefix: str | None = None,
         progress: Callable[[int, str], None] | None = None,
     ) -> dict[str, object]:
+        """Evaluate a baseline, then refine it for up to ``iterations`` rounds."""
         if iterations < 1:
             raise ValueError("iterations must be positive")
 

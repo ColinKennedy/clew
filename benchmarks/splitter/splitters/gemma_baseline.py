@@ -29,6 +29,7 @@ else:
 
 
 def split(text: str) -> list[str] | None:
+    """Replay the recorded Gemma split of the text."""
     row = _ROWS[text]
 
     return None if row["failed"] else list(row["intents"])

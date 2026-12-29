@@ -64,6 +64,7 @@ class Conversation:
     slot: str = ""
 
     def __post_init__(self) -> None:
+        """Require a non-blank owner and conversation ID."""
         if not self.owner.strip() or not self.chat.strip():
             raise ValueError("An owner and conversation ID are required.")
 
@@ -89,6 +90,7 @@ class DamagedRecord(ValueError):
     """Show a scoped recovery message without putting the original contents into logs."""
 
     def __init__(self, table: str, name: str) -> None:
+        """Name the damaged record by table and, for revision steps, step number."""
         self.table = table
         _, _, tail = name.rpartition(":")
         self.step = int(tail) if table == "revision_steps" and tail.isdigit() else None
@@ -100,6 +102,7 @@ class Claimed(RuntimeError):
     """Another branch reserved this occurrence. Check the previous attempt before retry."""
 
     def __init__(self, attempt_id: str) -> None:
+        """Record which attempt already reserved the action."""
         super().__init__("Another branch already attempted this action.")
         self.attempt_id = attempt_id
 
@@ -111,21 +114,34 @@ class StaleConversation(RuntimeError):
 class HostState(Protocol):
     """Return a JSON-compatible snapshot or durable references owned by the host."""
 
-    def capture(self) -> dict[str, object]: ...
-    def reopen(self, data: dict[str, object]) -> None: ...  # noqa: DC04
+    def capture(self) -> dict[str, object]:
+        """Return a snapshot of the host's state."""
+
+    def reopen(self, data: dict[str, object]) -> None:
+        """Restore references from a captured snapshot."""
+        ...  # noqa: DC04
 
 
 class PlanStore(Protocol):
     """Implement compare-and-swap atomically at the backend, including for a new chat."""
 
-    def load(self, key: Conversation) -> SavedConversation | None: ...
+    def load(self, key: Conversation) -> SavedConversation | None:
+        """Return the saved conversation, or None."""
+
     def save(self, key: Conversation, document: str, expected: str | None) -> str:
         """Create only when expected is None. Return a new token or raise StaleConversation."""
         ...
 
-    def list_slots(self, key: Conversation, offset: int, limit: int) -> tuple[str, ...]: ...
-    def list_chats(self, owner: str) -> tuple[str, ...]: ...  # noqa: DC04
-    def delete(self, key: Conversation, expected: str) -> None: ...  # noqa: DC04
+    def list_slots(self, key: Conversation, offset: int, limit: int) -> tuple[str, ...]:
+        """Return a page of the chat's workflow slot names."""
+
+    def list_chats(self, owner: str) -> tuple[str, ...]:
+        """Return the IDs of the owner's chats."""
+        ...  # noqa: DC04
+
+    def delete(self, key: Conversation, expected: str) -> None:
+        """Delete a conversation if its token is still ``expected``."""
+        ...  # noqa: DC04
 
 
 class RetentionStore(PlanStore, Protocol):
@@ -137,16 +153,22 @@ class RetentionStore(PlanStore, Protocol):
 
     def cleanup(
         self, key: Conversation, expected: str, *, apply: bool = False
-    ) -> dict[str, int]: ...  # noqa: DC04
+    ) -> dict[str, int]:
+        """Count, and with ``apply`` remove, data that the provider's policy allows."""
+        ...  # noqa: DC04
 
 
 class RowStore(Protocol):
     """Read partitions of one plan and atomically publish changed rows under a new token."""
 
-    def read_rows(self, key: Conversation, table: str, prefix: str = "") -> dict[str, bytes]: ...  # noqa: DC04
+    def read_rows(self, key: Conversation, table: str, prefix: str = "") -> dict[str, bytes]:
+        """Return the rows of one table whose names start with ``prefix``."""
+        ...  # noqa: DC04
+
     def commit(
         self, key: Conversation, expected: str | None, changes: Iterable[tuple[Row, bytes | None]]
-    ) -> str: ...
+    ) -> str:
+        """Publish the changed rows and return the new token. A None value deletes the row."""
 
 
 class _DatabaseFormat(IntEnum):
@@ -166,6 +188,7 @@ class SQLitePlanStore:
 
     @traced("clew.store.open")
     def __init__(self, path: Path | str, *, readonly: bool = False) -> None:
+        """Open the database, creating its folder unless ``readonly``."""
         if not str(path) or str(path) == ":memory:":
             raise ValueError("Choose a database file or omit the store for in-memory use.")
 
@@ -225,6 +248,7 @@ class SQLitePlanStore:
 
     @traced("clew.store.list")
     def list_chats(self, owner: str) -> tuple[str, ...]:  # noqa: DC04
+        """Return the IDs of the owner's chats, sorted."""
         with self.connection() as db:
             return tuple(
                 row[0]
@@ -257,6 +281,7 @@ class SQLitePlanStore:
 
     @traced("clew.store.slots")
     def list_slots(self, key: Conversation, offset: int, limit: int) -> tuple[str, ...]:
+        """Return a page of the chat's workflow slot names, oldest first."""
         with self.connection() as db:
             return tuple(
                 row[0]
@@ -269,6 +294,7 @@ class SQLitePlanStore:
 
     @traced("clew.store.rows")
     def read_rows(self, key: Conversation, table: str, prefix: str = "") -> dict[str, bytes]:  # noqa: DC04
+        """Return the decompressed rows of one table whose names start with ``prefix``."""
         if table not in TABLES:
             raise ValueError("Unknown record type.")
 
@@ -326,6 +352,7 @@ class SQLitePlanStore:
     def commit(
         self, key: Conversation, expected: str | None, changes: Iterable[tuple[Row, bytes | None]]
     ) -> str:
+        """Write the changed rows in one transaction and return the new token."""
         token = uuid4().hex
         scope = (key.owner, key.chat, key.slot)
 
@@ -394,6 +421,7 @@ class SQLitePlanStore:
 
     @traced("clew.store.load")
     def load(self, key: Conversation) -> SavedConversation | None:
+        """Return the saved conversation, or None if there is none."""
         scope = (key.owner, key.chat, key.slot)
 
         with self.connection() as db:
@@ -432,6 +460,7 @@ class SQLitePlanStore:
 
     @traced("clew.store.save")
     def save(self, key: Conversation, document: str, expected: str | None) -> str:
+        """Save the document as rows and return the new token."""
         return self._save_rows(key, _records.split(document), expected)
 
     @traced("clew.store.save")
@@ -481,6 +510,7 @@ class SQLitePlanStore:
     def summaries(
         self, key: Conversation, offset: int, limit: int, slots: tuple[str, ...] = ()
     ) -> list[dict[str, object]]:
+        """Return one page of plan summaries, optionally only for ``slots``."""
         if len(slots) > 100 or not 1 <= limit <= 100 or offset < 0:
             raise ValueError("Choose up to 100 plans.")
 
@@ -547,6 +577,7 @@ class SQLitePlanStore:
     def page(
         self, key: Conversation, table: str, prefix: str, offset: int, limit: int
     ) -> list[object]:
+        """Return one page of decoded records whose names start with ``prefix``."""
         if table not in TABLES or offset < 0 or not 1 <= limit <= 100:
             raise ValueError("Invalid page.")
 
@@ -756,6 +787,7 @@ class SQLitePlanStore:
 
     @traced("clew.store.delete")
     def delete(self, key: Conversation, expected: str) -> None:  # noqa: DC04
+        """Delete a conversation if its token is still ``expected``."""
         with self.connection() as db:
             result = db.execute(
                 "DELETE FROM conversations WHERE owner=? AND chat=? AND slot=? AND token=?",

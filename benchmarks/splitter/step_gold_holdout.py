@@ -1,6 +1,5 @@
 # Do not read this file while building a matcher.
-"""Step gold for the intents that occur only in the holdout cases, plus the holdout near-miss
-cases."""
+"""Step gold for holdout-only intents and the holdout near-miss cases."""
 
 from __future__ import annotations
 

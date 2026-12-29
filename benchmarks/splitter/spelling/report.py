@@ -43,6 +43,7 @@ Region = tuple[int, int, str, str, bool]
 
 
 class Tally:
+    """Counts and failure examples for one difficulty level."""
     FIELDS = (
         "damaged",
         "fixed",
@@ -58,6 +59,7 @@ class Tally:
     )
 
     def __init__(self) -> None:
+        """Start with empty counts."""
         self.n: defaultdict[str, int] = defaultdict(int)
         self.wrong: list[str] = []
         self.missed: list[str] = []
@@ -96,8 +98,10 @@ def _score_text(
     regions: Sequence[Region],
     fixed: Fixed,
 ) -> None:
-    """regions: (start, end, original, kind) with kind 'word' | 'gap'; every region of the
-    damaged text."""
+    """Return every region of the damaged text.
+
+    Regions are (start, end, original, kind) with kind 'word' or 'gap'.
+    """
     tally.n["texts"] += 1
 
     for s, e, original, kind, was_damaged in regions:
@@ -241,6 +245,7 @@ def _id_regions(clean: str, damaged: str) -> list[Region] | None:
 def run(
     fixer: Fixer, originals: Sequence[Case], variants: Sequence[Case], seed: int, ids: bool = False
 ) -> tuple[dict[str, Tally], float, int, int]:
+    """Run the fixer on the variants and tally results per level."""
     tallies: dict[str, Tally] = defaultdict(Tally)
     elapsed, calls, skipped = 0.0, 0, 0
 
@@ -317,6 +322,7 @@ def _print_words(tallies: Mapping[str, Tally], *, verbose: bool) -> None:
 def show(
     name: str, tallies: dict[str, Tally], elapsed: float, calls: int, skipped: int, verbose: bool
 ) -> None:
+    """Print the tallies of one variant set."""
     print(
         f"\n== {name}: {calls} texts ({skipped} not replayable),"
         f" {1000 * elapsed / max(calls, 1):.2f} ms/text"
@@ -343,6 +349,7 @@ def _parse_args() -> argparse.Namespace:
 
 
 def main() -> None:
+    """Build the fixer and score it on the typo sets."""
     args = _parse_args()
 
     t0 = time.perf_counter()

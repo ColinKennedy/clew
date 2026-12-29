@@ -458,7 +458,7 @@ def scope(command: str) -> frozenset[str]:
 
 
 def only_looks(command: str) -> bool:
-    """ "Show me ..." or a question about the current state. "Could you ...?" is neither."""
+    """Tell whether it is "Show me ..." or a current-state question, not "Could you ...?"."""
     text = command.rstrip(" .!~")
 
     if _LOOKS.search(_stem(command)):
@@ -473,7 +473,7 @@ def only_looks(command: str) -> bool:
 
 
 def changes(command: str) -> bool:
-    """ "Set ...", "move ..." and similar. A step that only shows something cannot do it."""
+    """Tell whether it is "Set ...", "move ..." or similar, which a show-only step cannot do."""
     return _CHANGES.search(_stem(command)) is not None
 
 

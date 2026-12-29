@@ -22,6 +22,7 @@ class RenderHost(FakeDriver):
     """Keep the live job queue outside the host's saved UI state."""
 
     def __init__(self, collapsed: frozenset[str]) -> None:
+        """Start with render panels, with ``collapsed`` ones closed."""
         super().__init__(
             ObservedState(
                 visible=frozenset({"shots", "versions", "render", "notes"}),
@@ -33,6 +34,7 @@ class RenderHost(FakeDriver):
         self.jobs: list[str] = []
 
     def execute(self, step: Step) -> None:
+        """Run the step and set the selection that it leads to."""
         super().execute(step)
         selection = dict(self.state.selection)
 
@@ -50,15 +52,18 @@ class RenderHost(FakeDriver):
         self.state = replace(self.state, selection=selection)
 
     def capture_view(self) -> str:
+        """Save the current screen and return its handle."""
         handle = str(len(self.executed))
         self.views[handle] = self.state
 
         return handle
 
     def restore_view(self, handle: str) -> None:
+        """Return to a saved screen."""
         self.state = self.views[handle]
 
     def release_view(self, handle: str) -> None:
+        """Forget a saved screen."""
         del self.views[handle]
 
 

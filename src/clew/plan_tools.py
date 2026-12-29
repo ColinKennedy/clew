@@ -213,8 +213,11 @@ def planning_guide(planner: Planner) -> str:
 def _step_json(
     number: int, planned: PlannedStep, values: Mapping[str, object] | None = None
 ) -> dict[str, object]:
-    """One step for a person. ``values`` fills the data slots, so a step reads "open sh0040" and
-    not "open <shot>" (slots with no value yet keep their placeholder)."""
+    """Describe one step for a person.
+
+    ``values`` fills the data slots, so a step reads "open sh0040" and not "open <shot>"
+    (slots with no value yet keep their placeholder).
+    """
     step = planned.step
     values = values or {}
 
@@ -645,6 +648,7 @@ class PlanTools:  # colint: ignore[STY-004]
         self, session: Session, *, response_version: int = 2,
         on_status: Callable[[dict[str, object]], None] | None = None,
     ) -> None:
+        """Wrap ``session``. ``on_status`` receives status dicts and needs response version 2."""
         if type(response_version) is not int or response_version not in (1, 2):
             raise ValueError("response_version must be 1 or 2")
 
@@ -875,8 +879,10 @@ class PlanTools:  # colint: ignore[STY-004]
         weights: Mapping[str, float] | None = None,
         ui_costs: Mapping[str, float] | None = None,
     ) -> dict[str, object]:
-        """Set ranking categories and weights before planning. The ui_preference weight applies
-        when a request lists preferred surfaces."""
+        """Set ranking categories and weights before planning.
+
+        The ui_preference weight applies when a request lists preferred surfaces.
+        """
         with self.session.lock:
             if not self.session.idle or self.session.proposal is not None:
                 raise ToolFailure("Configure ranking before proposing or starting a plan")
@@ -997,8 +1003,11 @@ class PlanTools:  # colint: ignore[STY-004]
         matching: Matching | None = None,
         denied_plan: int | None = None,
     ) -> dict[str, object]:
-        """Re-plan using rejected steps, a correction or a UI preference. For a route-only
-        correction, send rejected_steps=[] and replacement ui_preferences. Send [] to clear them."""
+        """Re-plan using rejected steps, a correction or a UI preference.
+
+        For a route-only correction, send rejected_steps=[] and replacement ui_preferences. Send []
+        to clear them.
+        """
         with self.session.lock:
             indexes = self._rejected_indexes(rejected_steps, denied_plan)
 
@@ -1082,7 +1091,9 @@ class PlanTools:  # colint: ignore[STY-004]
     @_plan_call
     def continue_at_step(self, step: int) -> dict[str, object]:
         """Continue the plan at step N (1-based) from wherever the user is now.
-        Earlier pending steps are skipped; only what step N needs is fixed."""
+
+        Earlier pending steps are skipped; only what step N needs is fixed.
+        """
         try:
             with self.session.lock:
                 state = self.session.state
@@ -1310,8 +1321,10 @@ class PlanTools:  # colint: ignore[STY-004]
 
     @_plan_call
     def show_plan(self) -> dict[str, object]:
-        """The plan as the user sees it now: a proposal under review, or the running plan with
-        each step's progress. Changes nothing."""
+        """Return the plan as the user sees it now. Changes nothing.
+
+        That is a proposal under review, or the running plan with each step's progress.
+        """
         return self._read_snapshot()
 
     def _read_snapshot(self) -> dict[str, object]:

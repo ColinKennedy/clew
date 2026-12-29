@@ -16,6 +16,7 @@ from ._params import PHRASE
 
 
 class Phrase(Matcher):
+    """Matcher that retrieves steps by phrase embedding similarity."""
     name = "phrase"
     DEFAULTS: ClassVar[dict[str, object]] = dict(PHRASE)
 
@@ -27,6 +28,7 @@ class Phrase(Matcher):
         return [(core.steps[i], float(sims[i])) for i in order]
 
     def pick(self, intent: str) -> Pick:
+        """Return the gated choice, with the cost of embedding the phrase."""
         out = run_gates(self.core, intent, self._cands(intent), self.p, verb=True, obj=True)
         out.ms = core_ms(self.core, intent)
 
@@ -47,6 +49,7 @@ def _phrase_similarities(core: Core, intent: str) -> NDArray[np.float32]:
 
 
 def core_ms(core: Core, intent: str) -> float:
+    """Return the cost of embedding the intent's parsed phrase."""
     phrase = parse_intent(intent).phrase or intent
 
     return core.embed_cost([phrase])

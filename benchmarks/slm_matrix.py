@@ -26,6 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]  # the clewkit checkout
 
 
 def free_port() -> int:
+    """Return a local TCP port that is free right now."""
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
 
@@ -50,6 +51,7 @@ def _parse_args() -> argparse.Namespace:
 
 
 def main() -> int:
+    """Benchmark every model file on each device and save the results."""
     args = _parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     models = sorted(args.models_dir.glob("*.gguf"))

@@ -33,10 +33,12 @@ RESULTS = (SHOT, NOTES, READY)
 
 
 def action(name: str, *results: Fact, requires: Iterable[Fact] = ()) -> Step:
+    """Build a step with the given required and resulting facts."""
     return Step(name, action=name, requires=frozenset(requires), results_in=frozenset(results))
 
 
 def plan_for(*steps: Step) -> Plan:
+    """Build a guided plan that runs ``steps`` in order."""
     return Plan(
         tuple(step.id for step in steps),
         tuple(
@@ -49,6 +51,7 @@ def plan_for(*steps: Step) -> Plan:
 
 @pytest.fixture
 def host() -> tuple[PlanTools, FakeDriver]:
+    """Build stepwise planning tools over a one-step review scenario."""
     library = {"review": Scenario("Review", (action("select", SHOT),))}
     planner = Planner(library, SearchIndex.build(library), itemizer=FakeReasoner())
     driver = FakeDriver()

@@ -30,6 +30,8 @@ CORRECT = {"exact", "satisfied"}
 
 
 class AuditRow(TypedDict, total=False):
+    """One audited case with its grade under each method."""
+
     case: str
     group: str
     request: str
@@ -55,6 +57,8 @@ class AuditRow(TypedDict, total=False):
 
 
 class Summary(TypedDict):
+    """Totals per method and the paired change."""
+
     total: int
     supported: int
     methods: dict[str, Counter[str]]
@@ -64,6 +68,7 @@ class Summary(TypedDict):
 
 
 def summary(rows: Sequence[AuditRow]) -> Summary:
+    """Count grades per method and compare `complete` with the control."""
     counts = {
         method: Counter(cast(str, cast("Mapping[str, object]", row)[method]) for row in rows)
         for method in METHODS
@@ -78,10 +83,12 @@ def summary(rows: Sequence[AuditRow]) -> Summary:
 
 
 def done(methods: Mapping[str, Counter[str]], method: str = "complete") -> int:
+    """Count the correct outcomes of a method."""
     return sum(methods[method][k] for k in CORRECT)
 
 
 def errors(methods: Mapping[str, Counter[str]], method: str = "complete") -> int:
+    """Count the unsafe and wrong outcomes of a method."""
     return sum(methods[method][k] for k in ("unsafe", "wrong"))
 
 
@@ -110,6 +117,7 @@ def _graded_result(row: StudyRow) -> AuditRow:
 
 
 def audit(row: StudyRow) -> AuditRow:
+    """Turn a replayed study row into an audit row."""
     result = _graded_result(row)
 
     d = row["decisions"]["complete"]
@@ -154,6 +162,7 @@ def predict(
 
 
 def text_cases(jobs: Sequence[tuple[str, Case]], name: str) -> Iterator[AuditRow]:
+    """Yield audit rows for generated wordings of the known cases."""
     lib = study_library()
     refs = {k[1]: "/".join(k) for k in lib.steps}
 
@@ -194,6 +203,7 @@ def _save(path: Path, rows: Sequence[AuditRow]) -> None:
 
 
 def replay(output: Path, jobs: list[tuple[str, Case]], workers: int) -> Iterator[AuditRow]:
+    """Replay the jobs in parallel, saving raw rows and yielding audit rows."""
     with (
         ProcessPoolExecutor(workers) as pool,
         (output / "accuracy-raw.jsonl").open("w", encoding="utf-8") as stream,
@@ -218,6 +228,7 @@ def _parse_args() -> argparse.Namespace:
 
 
 def main() -> None:
+    """Replay all cases, write the audit and fail if an accuracy check fails."""
     args = _parse_args()
 
     output = args.output

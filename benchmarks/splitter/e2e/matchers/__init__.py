@@ -13,7 +13,7 @@ ORDER = ["current", "verb_gate", "object_gate", "tuned", "ngram", "phrase", "fle
 
 
 def registry() -> dict[str, type[Matcher]]:
-    """name -> matcher class, for every public module in this package that defines `Matcher_`."""
+    """Name -> matcher class, for every public module in this package that defines `Matcher_`."""
     out: dict[str, type[Matcher]] = {}
 
     for info in pkgutil.iter_modules(__path__):

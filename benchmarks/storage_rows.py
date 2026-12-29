@@ -10,6 +10,7 @@ from clew.persistence import Conversation, SQLitePlanStore
 
 
 def measure(size: int) -> None:
+    """Time committing `size` revision step rows."""
     with TemporaryDirectory() as folder:
         store = SQLitePlanStore(Path(folder) / "benchmark.db")
         key = Conversation("artist", "chat", "workflow")

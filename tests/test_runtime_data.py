@@ -34,9 +34,12 @@ FIXTURES = Path(__file__).parent / "fixtures" / "runtime_data"
 
 
 class AssetStore:
+    """Fake app whose assets and their approval state live in SQLite."""
+
     def __init__(
         self, db: sqlite3.Connection, parent: str, future_version: str, fault: bool
     ) -> None:
+        """Create the asset table in ``db``."""
         self.db = db
         self.parent = parent
         self.future_version = future_version
@@ -55,6 +58,7 @@ class AssetStore:
         db.execute("PRAGMA foreign_keys = ON")
 
     def insert(self, ref: str, parent_id: int | None = None) -> int:
+        """Add an asset and return its row id."""
         rowid = self.db.execute(
             "INSERT INTO assets (ref, parent) VALUES (?, ?)", (ref, parent_id)
         ).lastrowid
@@ -63,6 +67,7 @@ class AssetStore:
         return rowid
 
     def row(self, ref: str) -> tuple[int, int | None, int, int] | None:
+        """Return an asset's id, parent, inspected and approved values, or ``None``."""
         row = self.db.execute(
             "SELECT id, parent, inspected, approved FROM assets WHERE ref = ?", (ref,)
         ).fetchone()
@@ -98,9 +103,11 @@ class AssetStore:
         return frozenset(facts)
 
     def observe(self) -> ObservedState:
+        """Report the asset facts read from the database."""
         return ObservedState(visible=self.visible, facts=self._asset_facts())
 
     def resolve(self, match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:
+        """Accept a phrase match only if the database allows that change."""
         values = dict(match.values)
         step = match.ref.rsplit("/", 1)[-1]
 
@@ -137,6 +144,7 @@ class AssetStore:
         return row
 
     def execute(self, step: Step) -> None:
+        """Create, inspect or approve the targeted asset."""
         assert step.action_target is not None
         operation, ref = step.action_target.element_address
         assert ref is not None and "<" not in ref
@@ -158,6 +166,7 @@ class AssetStore:
         self.actions.append((operation, row_id))
 
     def add_newer_version(self) -> None:
+        """Add another version under the parent, as a change made during a pause."""
         parent = self.row(self.parent)
         assert parent is not None
         self.insert("version-added-during-pause", parent[0])

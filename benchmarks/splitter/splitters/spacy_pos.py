@@ -270,6 +270,7 @@ else:
         return m.group(0) if m else " "
 
     def split(text: str) -> list[str] | None:
+        """Split the text where spaCy finds a new command."""
         if not text or not text.strip():
             return None
 

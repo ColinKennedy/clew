@@ -29,17 +29,21 @@ CASES = {r["case"]: r for r in REQUESTS if r["suite"] == "replay"}
 
 
 class Matcher(Protocol):
+    """Signature of the helper that plans a multi-request sentence."""
+
     def __call__(
         self,
         text: str,
         state: ObservedState,
         *,
         callback: Callable[[Planner, str, ObservedState], tuple[PhraseMatch, ...]] | None = ...,
-    ) -> Plan | None: ...
+    ) -> Plan | None:
+        """Plan ``text``, or return ``None`` if it cannot be matched."""
 
 
 @pytest.fixture(scope="module")
 def planner() -> Planner:
+    """Build a planner that fails the test on any AI call."""
     library = load_library(FIXTURES / "scenarios")
 
     return Planner(
@@ -54,6 +58,7 @@ def planner() -> Planner:
 
 @pytest.fixture(scope="module")
 def match(planner: Planner) -> Iterator[Matcher]:
+    """Wrap the benchmark's sequence matcher around ``planner``."""
     with pytest.MonkeyPatch.context() as patch:
         patch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "benchmarks"))
         # NOTE: benchmark code is loaded only by the tests that exercise it.
