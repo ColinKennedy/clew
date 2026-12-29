@@ -1,7 +1,8 @@
 [project]
 name = "clewkit"
-version = "0.1.2"
+version = "0.1.3"
 description = "Stitch human-written UI scenarios into guided paths for AI-driven UIs."
+readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
     "bm25s>=0.3.17",
@@ -11,6 +12,10 @@ dependencies = [
     "py-rust-stemmers>=0.1.8",
     "pyyaml>=6.0.5",
 ]
+
+[project.urls]
+Repository = "https://github.com/ColinKennedy/clew"
+Issues = "https://github.com/ColinKennedy/clew/issues"
 
 [project.scripts]
 clew = "clew.cli:main"
