@@ -89,14 +89,14 @@ class SavedViews:
             self.count = count
 
 
-def fake_driver(session: Session) -> FakeDriver:
+def _fake_driver(session: Session) -> FakeDriver:
     driver = session.tracker.driver
     assert isinstance(driver, FakeDriver)
 
     return driver
 
 
-def fake_filler(session: Session) -> FakeGapFiller:
+def _fake_filler(session: Session) -> FakeGapFiller:
     filler = session.filler
     assert isinstance(filler, FakeGapFiller)
 
@@ -134,9 +134,9 @@ def test_missing_values_can_be_bound_after_restart(review: Review) -> None:
     # wanna-split: ignore[WS204]  # these assertions are the test
     assert "sh0099" == present(restored.proposal).bindings["shot"]
     assert "shot" not in present(restored.proposal).unbound
-    assert not fake_driver(restored).executed
+    assert not _fake_driver(restored).executed
     restored.approve()
-    assert fake_driver(restored).executed
+    assert _fake_driver(restored).executed
 
 
 def test_example_and_explicit_values_stay_distinct_after_revision(review: Review) -> None:
@@ -166,7 +166,7 @@ def test_pending_correction_blocks_approval_until_repaired(review: Review) -> No
     with pytest.raises(ValueError, match="pending correction"):
         worker.approve()
 
-    assert not fake_driver(worker).executed
+    assert not _fake_driver(worker).executed
     PlanTools(worker).revise_plan(rejected, note, [*INTENTS[:2], "open the task list"])
     assert present(review().proposal).revision == first.revision + 1
 
@@ -213,11 +213,11 @@ def test_auto_run_limit_survives_until_next_request(
     worker = fresh(store, steps=steps)
     result = record(worker.propose_plan(request)["plan"])
     assert len(result["steps"]) == count
-    assert len(fake_driver(worker.session).executed) == expected
+    assert len(_fake_driver(worker.session).executed) == expected
     assert result["phase"] == ("running" if expected else "proposal")
     restored = fresh(store, steps=steps)
     assert restored.show_plan()["plan"] == result
-    assert not fake_driver(restored.session).executed
+    assert not _fake_driver(restored.session).executed
 
 
 def test_repair_keeps_original_occurrences(store: SQLitePlanStore | Backend) -> None:
@@ -244,12 +244,12 @@ def test_repair_keeps_original_occurrences(store: SQLitePlanStore | Backend) -> 
     worker = reopen()
     worker.turn(Turn.RESUME)
     assert ["chain/sa", "chain/sa"] == present(worker.state).path[:2]
-    assert not fake_driver(worker).executed
+    assert not _fake_driver(worker).executed
     restored = reopen()
     assert present(restored.state).steps[2].planned.occurrence_id == next_id
     restored.advance()
     restored.advance()
-    assert ["sa", "sb"] == [s.id for s in fake_driver(restored).executed]
+    assert ["sa", "sb"] == [s.id for s in _fake_driver(restored).executed]
 
 
 def test_jump_after_pause_fills_only_missing_prerequisite(
@@ -262,8 +262,8 @@ def test_jump_after_pause_fills_only_missing_prerequisite(
     worker = fresh(store).session
     worker.jump_to(3)
     # wanna-split: ignore[WS204]  # these assertions are the test
-    assert [frozenset({Fact.of("c")})] == [call[0] for call in fake_filler(worker).calls]
-    assert ["sd"] == [s.id for s in fake_driver(worker).executed]
+    assert [frozenset({Fact.of("c")})] == [call[0] for call in _fake_filler(worker).calls]
+    assert ["sd"] == [s.id for s in _fake_driver(worker).executed]
     assert "done" == present(fresh(store).session.state).status
 
 
@@ -284,7 +284,7 @@ def test_previous_view_respects_current_pin(store: SQLitePlanStore | Backend) ->
     restored.pinned = False
     worker.restore_plan_view(0)
     assert restored.current_view() == original.current
-    assert not fake_driver(worker.session).executed
+    assert not _fake_driver(worker.session).executed
 
 
 def test_preview_survives_reopen_without_running_step(store: SQLitePlanStore | Backend) -> None:
@@ -313,10 +313,10 @@ def test_preview_survives_reopen_without_running_step(store: SQLitePlanStore | B
     worker = reopen(views)
     worker.restore_step_view(1)
     assert views.current == original.current
-    assert not fake_driver(worker.session).executed
+    assert not _fake_driver(worker.session).executed
 
 
-def repeat_decision(store: SQLitePlanStore | Backend) -> tuple[str, str]:
+def _repeat_decision(store: SQLitePlanStore | Backend) -> tuple[str, str]:
     driver = Jobs()
     session = fresh(store, driver).session
     session.start_plan(plan(SUBMIT), {"shot": "sh10"})
@@ -328,7 +328,7 @@ def repeat_decision(store: SQLitePlanStore | Backend) -> tuple[str, str]:
 
 def test_reopened_consent_cannot_submit_changed_input(store: SQLitePlanStore | Backend) -> None:
     """Reject saved permission to repeat when inputs have changed."""
-    question, _ = repeat_decision(store)
+    question, _ = _repeat_decision(store)
     session = fresh(store, Jobs()).session
     session.bind({"shot": "sh20"})
     worker = fresh(store, Jobs()).session
@@ -336,12 +336,12 @@ def test_reopened_consent_cannot_submit_changed_input(store: SQLitePlanStore | B
     with pytest.raises(ValueError, match="changed"):
         worker.answer(True, question_id=question)
 
-    assert not fake_driver(worker).executed
+    assert not _fake_driver(worker).executed
 
 
 def test_receipt_arriving_while_closed_prevents_repeat(store: SQLitePlanStore | Backend) -> None:
     """Use receipts received while closed to avoid duplicate submissions."""
-    question, attempt = repeat_decision(store)
+    question, attempt = _repeat_decision(store)
     service = Jobs()
     service.receipt = StepReceipt(attempt, {"shot": "sh10"}, frozenset())
     worker = fresh(store, service).session
@@ -367,7 +367,7 @@ def test_wrong_job_or_failure_never_releases_wait(
     assert "waiting" == present(fresh(store).session.state).status
     worker.reconcile(ObservedState(facts=frozenset({SAVED})))
     assert "resume_offer" == present(present(fresh(store).session.state).question).kind
-    assert not fake_driver(worker).executed
+    assert not _fake_driver(worker).executed
 
 
 def test_rejected_revision_keeps_its_diagnostic(review: Review) -> None:
@@ -383,7 +383,7 @@ def test_rejected_revision_keeps_its_diagnostic(review: Review) -> None:
     worker = PlanTools(review())
     assert worker.show_plan()["issues"] == expected
     assert worker.plan_status()["issues"] == expected
-    assert not fake_driver(worker.session).executed
+    assert not _fake_driver(worker.session).executed
 
 
 def test_mcp_reconnect_reads_current_progress_without_replaying_events(

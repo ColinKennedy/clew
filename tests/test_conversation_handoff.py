@@ -69,7 +69,7 @@ def test_inventory() -> None:
     assert len(POSITIONS) == len({BY_ID[r["case"]].project.name for r in POSITIONS}) == 4
 
 
-def assert_handoff(
+def _assert_handoff(
     tools: PlanTools,
     driver: Driver,
     text: str,
@@ -110,7 +110,7 @@ def test_no_prefix_runs_before_host_interpretation(
 ) -> None:
     """Wait for host interpretation before executing any recognized prefix."""
     tools, driver = host_for(BY_ID[key])
-    packet = assert_handoff(tools, driver, text, mode)
+    packet = _assert_handoff(tools, driver, text, mode)
     assert "unverified_request" == packet["reason"]
 
 
@@ -137,7 +137,7 @@ def test_a_courtesy_can_surround_two_actions_but_a_condition_still_matters(
     """Ignore surrounding courtesy while preserving conditions on both actions."""
     case = BY_ID[row["case"]]
     tools, driver = host_for(case)
-    assert_handoff(tools, driver, row["uncertain"], mode)
+    _assert_handoff(tools, driver, row["uncertain"], mode)
     tools.discard_plan()
     result = tools.propose_plan(row["clear"], matching=mode)
     assert result["auto_started"] and not result["handoff"] and not result["batch_called"]
@@ -159,7 +159,7 @@ def test_keep_a_restriction_even_when_every_sentence_fits(
     parts.insert(position, row["condition"])
     text = " ".join(parts)
     assert len(text.split()) >= 75 and len(split_clauses(text)) == 4
-    assert_handoff(tools, driver, text, mode)
+    _assert_handoff(tools, driver, text, mode)
     tools.discard_plan()
     # A positive control catches a matcher that declines every paragraph.
     result = tools.propose_plan(" ".join(actions))
@@ -181,7 +181,7 @@ def test_never_clip_a_long_request_to_a_recognized_first_sentence(key: str, text
         "everything as it is until you can tell which one is current."
     )
     assert len(request) > 1024
-    assert_handoff(tools, driver, request)
+    _assert_handoff(tools, driver, request)
 
 
 @pytest.mark.parametrize("row", PAIRS, ids=lambda r: r["case"])

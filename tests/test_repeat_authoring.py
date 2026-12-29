@@ -134,7 +134,7 @@ def test_roundtrip_keeps_policy_out_of_action_and_request_phrases() -> None:
     assert parse_scenario(render_feature(scenario), layout) == scenario
 
 
-def job_vocabulary() -> Vocabulary:
+def _job_vocabulary() -> Vocabulary:
     vocabulary = default_vocabulary()
     vocabulary.define('render job "{id}" is created', "created(job={id})", outputs=("job",))
 
@@ -143,7 +143,7 @@ def job_vocabulary() -> Vocabulary:
 
 def test_generated_output_roundtrip() -> None:
     """Preserve generated output declarations through a load and save cycle."""
-    vocab = job_vocabulary()
+    vocab = _job_vocabulary()
     scenario = parse_scenario(OUTPUT, JOB_LAYOUT, vocabulary=vocab)
     # wanna-split: ignore[WS204]  # the assertions are the test
     assert {"job"} == scenario.steps[0].output_slots
@@ -171,7 +171,7 @@ def test_generated_output_roundtrip() -> None:
 )
 def test_invalid_generated_slots(feature: str, layout: str, problem: str) -> None:
     """Reject invalid slots before a generated result can be bound."""
-    result = check_scenario_text(feature, layout, vocabulary=job_vocabulary())
+    result = check_scenario_text(feature, layout, vocabulary=_job_vocabulary())
     assert result.scenario is None
     assert any(problem in d.message for d in result.diagnostics), result.diagnostics
 

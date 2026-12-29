@@ -53,14 +53,14 @@ NEGATIVE = (
 )
 
 
-def resolve(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:
+def _resolve(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:
     if match.ref == "open/pick" and match.values.get("asset") in ASSETS:
         return PhraseResolution(match.values)
 
     return None
 
 
-def make_session(phrases: bool, defaults: bool = True, verify: bool = True) -> Session:
+def _make_session(phrases: bool, defaults: bool = True, verify: bool = True) -> Session:
     pick = Step(
         "pick",
         action='open asset "<asset>"',
@@ -80,7 +80,7 @@ def make_session(phrases: bool, defaults: bool = True, verify: bool = True) -> S
         SearchIndex.build(library),
         RankingConfig(use_meaning=False),
         itemizer=SimpleNamespace(itemize=lambda text: [text]),
-        resolve_phrase=resolve if verify else None,
+        resolve_phrase=_resolve if verify else None,
     )
     driver = FakeDriver(ObservedState(visible=frozenset({"assets"})))
 
@@ -97,7 +97,7 @@ def make_session(phrases: bool, defaults: bool = True, verify: bool = True) -> S
 @pytest.mark.parametrize(("text", "value"), [*NAMES.items(), *ORDINARY.items()])
 def test_selected_asset(phrases: bool, text: str, value: str) -> None:
     """Bind the named asset as an explicit choice on the selection step."""
-    proposal = make_session(phrases).propose(text)
+    proposal = _make_session(phrases).propose(text)
     assert ["open/pick"] == proposal.plan.path
     assert proposal.bindings.get("asset") == value
     assert "asset" not in proposal.defaults
@@ -107,7 +107,7 @@ def test_selected_asset(phrases: bool, text: str, value: str) -> None:
 @pytest.mark.parametrize("text", NEGATIVE)
 def test_no_automatic_asset(phrases: bool, text: str) -> None:
     """Leave an ambiguous asset unbound rather than silently choosing an example."""
-    proposal = make_session(phrases).propose(text)
+    proposal = _make_session(phrases).propose(text)
     assert "asset" not in proposal.bindings
     assert proposal.plan.gaps or "asset" in proposal.unbound
 
@@ -124,7 +124,7 @@ def test_no_automatic_asset(phrases: bool, text: str) -> None:
 )
 def test_ranked_target_reaches_driver(text: str, name: str) -> None:
     """Deliver the ranked asset target to the driver."""
-    session = make_session(False, defaults=False)
+    session = _make_session(False, defaults=False)
     session.propose(text)
     session.approve()
     driver = session.tracker.driver
@@ -146,7 +146,7 @@ def test_ranked_target_reaches_driver(text: str, name: str) -> None:
 )
 def test_unresolved_tail_cannot_start_with_example(text: str) -> None:
     """Block execution when the remaining name cannot be resolved."""
-    session = make_session(False)
+    session = _make_session(False)
     plan = session.propose(text).plan
     assert [] == session.start_plan(plan, auto_run=True)
     assert session.state is None
@@ -155,14 +155,14 @@ def test_unresolved_tail_cannot_start_with_example(text: str) -> None:
 
 def test_no_resolver_asks_only_when_a_name_is_present() -> None:
     """Ask for a missing resolver only when the user supplied a name."""
-    session = make_session(False, verify=False)
+    session = _make_session(False, verify=False)
     assert "asset" in session.propose("open asset please").unbound
     assert "asset" in session.propose("open asset").defaults
 
 
 def test_recover_original_name_even_when_itemizer_dropped_it() -> None:
     """Recover an explicit asset name omitted during request splitting."""
-    session = make_session(False)
+    session = _make_session(False)
     session.planner.itemizer = SimpleNamespace(itemize=lambda text: ["open asset"])
     assert {"asset": "please"} == session.propose("open asset please").bindings
 
@@ -172,7 +172,7 @@ def test_recover_original_name_even_when_itemizer_dropped_it() -> None:
 @pytest.mark.parametrize("name", ["please", "and", "for me"])
 def test_backtick_names(phrases: bool, delimiter: str, name: str) -> None:
     """Preserve asset names delimited by backticks."""
-    session = make_session(phrases)
+    session = _make_session(phrases)
     proposal = session.propose(f"open asset {delimiter}{name}{delimiter} please")
     assert ["open/pick"] == proposal.plan.path
     assert {"asset": name} == proposal.bindings
@@ -184,7 +184,7 @@ def test_backtick_names(phrases: bool, delimiter: str, name: str) -> None:
 @pytest.mark.parametrize("tail", ["`please", "please`", "``please`", "`please``"])
 def test_mismatched_backticks_never_supply_an_asset(phrases: bool, tail: str) -> None:
     """Ignore unmatched backticks when extracting asset identifiers."""
-    assert "asset" not in make_session(phrases).propose(f"open asset {tail}").bindings
+    assert "asset" not in _make_session(phrases).propose(f"open asset {tail}").bindings
 
 
 @pytest.mark.parametrize("phrases", [False, True])
@@ -192,4 +192,4 @@ def test_backtick_name_before_polite_suffix(phrases: bool) -> None:
     """Exclude trailing politeness from a quoted asset name."""
     assert {
         "asset": "please"
-    } == make_session(phrases).propose("open asset `please`, thanks").bindings
+    } == _make_session(phrases).propose("open asset `please`, thanks").bindings

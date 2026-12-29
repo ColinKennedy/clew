@@ -66,18 +66,18 @@ def planner(library: dict[str, Scenario]) -> Planner:
     return Planner(library, SearchIndex.build(library), RankingConfig(use_meaning=False))
 
 
-def kinds(events: list[TrackerEvent]) -> list[EventKind]:
+def _kinds(events: list[TrackerEvent]) -> list[EventKind]:
     return [e.kind for e in events]
 
 
-def round_trip(state: TrackerState) -> TrackerState:
+def _round_trip(state: TrackerState) -> TrackerState:
     restored = TrackerState.from_dict(json.loads(json.dumps(state.to_dict())))
     assert restored == state
 
     return restored
 
 
-def open_shot_plan(planner: Planner) -> Plan:
+def _open_shot_plan(planner: Planner) -> Plan:
     result = planner.plan(["pick the project", "open shot sh0040"], START)
     assert [
         "open_shot/pick-project",
@@ -88,7 +88,7 @@ def open_shot_plan(planner: Planner) -> Plan:
     return result
 
 
-def review_plan(planner: Planner) -> Plan:
+def _review_plan(planner: Planner) -> Plan:
     result = planner.plan(["pick version v003", "check its status", "play it"], SHOT_OPEN)
     assert [
         "review_version/pick-version",
@@ -109,14 +109,14 @@ def test_following_the_plan_runs_steps_as_written(
     """Execute an uninterrupted plan in its authored order."""
     driver = FakeDriver(START)
     tracker = PlanTracker(driver, library=library)
-    state = tracker.start(open_shot_plan(planner), BINDINGS)
+    state = tracker.start(_open_shot_plan(planner), BINDINGS)
 
     first = tracker.tick(state)
-    assert [EventKind.RAN] == kinds(first)  # one action per tick
+    assert [EventKind.RAN] == _kinds(first)  # one action per tick
     assert "ran: step 1 (open_shot/pick-project)" == str(first[0])
 
     events = tracker.run(state)
-    assert [EventKind.RAN, EventKind.RAN, EventKind.DONE] == kinds(events)
+    assert [EventKind.RAN, EventKind.RAN, EventKind.DONE] == _kinds(events)
     assert state.status is PlanStatus.DONE
     assert ["pick-project", "filter-shots", "open-shot"] == [s.id for s in driver.executed]
     # No detour: the authored collapse runs as written. Slots were bound.
@@ -138,7 +138,7 @@ def test_detour_mid_plan_adapts_and_keeps_the_users_layout(
     """Adapt after a detour without resetting the user's layout."""
     driver = FakeDriver(START)
     tracker = PlanTracker(driver, library=library)
-    state = tracker.start(open_shot_plan(planner), BINDINGS)
+    state = tracker.start(_open_shot_plan(planner), BINDINGS)
     tracker.tick(state)
     tracker.tick(state)
 
@@ -159,7 +159,7 @@ def test_detour_mid_plan_adapts_and_keeps_the_users_layout(
     assert "project_picker" not in driver.state.collapsed
     assert "adapted to your screen" in str(event) and "left out collapse" in str(event)
     assert state.steps[2].progress is StepProgress.ADAPTED
-    assert [EventKind.DONE] == kinds(tracker.tick(state))
+    assert [EventKind.DONE] == _kinds(tracker.tick(state))
 
 
 # wanna-split: ignore[WS204]  # these assertions are what the test checks.
@@ -169,7 +169,7 @@ def test_restore_the_view_without_repeating_an_already_done_action(
     """Restore the visible workspace without repeating completed work."""
     driver = FakeDriver(SHOT_OPEN)
     tracker = PlanTracker(driver, library=library)
-    state = tracker.start(review_plan(planner), BINDINGS)
+    state = tracker.start(_review_plan(planner), BINDINGS)
 
     # Before the first turn the user picked v003 themselves (the preview isn't open).
     driver.user(show=["version_list"], add=[VERSION])
@@ -182,7 +182,7 @@ def test_restore_the_view_without_repeating_an_already_done_action(
     assert restored.executed.explanation_target == Target("version_preview")
     assert VERSION in driver.state.facts
 
-    assert [EventKind.RAN, EventKind.RAN, EventKind.DONE] == kinds(tracker.run(state))
+    assert [EventKind.RAN, EventKind.RAN, EventKind.DONE] == _kinds(tracker.run(state))
     assert ["pick-version", "read-status", "play-version"] == [s.id for s in driver.executed]
     assert [
         StepProgress.RAN,
@@ -209,14 +209,14 @@ def test_retry_restores_the_missing_view_after_a_partial_step(
     driver = LimitedRoom(SHOT_OPEN)
     driver.user(show=["version_list"])
     tracker = PlanTracker(driver, library=library, stepwise=True)
-    review = review_plan(planner)
+    review = _review_plan(planner)
     state = tracker.start(replace(review, steps=review.steps[:1]), BINDINGS)
 
-    assert [EventKind.ASKED] == kinds(tracker.tick(state))
+    assert [EventKind.ASKED] == _kinds(tracker.tick(state))
     assert state.question is not None and state.question.kind is QuestionKind.NO_ROOM
     assert VERSION in driver.state.facts and "version_preview" not in driver.state.visible
 
-    assert [EventKind.RAN, EventKind.DONE] == kinds(tracker.answer(state, True))
+    assert [EventKind.RAN, EventKind.DONE] == _kinds(tracker.answer(state, True))
     (executed,) = driver.executed
     assert executed.allow_moves and executed.action_target is None
     assert (WidgetChange(SHOW, "version_preview"),) == executed.changes
@@ -244,7 +244,7 @@ def test_navigation_step_skipped_when_a_later_result_already_holds(
         EventKind.SKIPPED,
         EventKind.SKIPPED,
         EventKind.RAN,
-    ] == kinds(events)
+    ] == _kinds(events)
     assert "update_task/set-status" == events[-1].ref
     assert Fact.of("status", status="WIP", task="lighting") in driver.state.facts
 
@@ -252,7 +252,7 @@ def test_navigation_step_skipped_when_a_later_result_already_holds(
 # --------------------------------------------------------------------------- async waits
 
 
-def render_and_review_plan(planner: Planner) -> Plan:
+def _render_and_review_plan(planner: Planner) -> Plan:
     render = planner.plan(["render the shot", "wait for the render"], SHOT_OPEN)
     review = Step(
         "review-render",
@@ -275,10 +275,10 @@ def test_async_wait_with_a_detour_then_resume_offer(
     """Offer to resume when external work finishes during a detour."""
     driver = FakeDriver(SHOT_OPEN, deferred={"finished"})
     tracker = PlanTracker(driver, library=library)
-    state = tracker.start(render_and_review_plan(planner))
+    state = tracker.start(_render_and_review_plan(planner))
 
     events = tracker.run(state)
-    assert kinds(events) == [EventKind.RAN] * 4 + [EventKind.WAITING]
+    assert _kinds(events) == [EventKind.RAN] * 4 + [EventKind.WAITING]
     assert "waiting for finished(job=render)" in str(events[3])
     assert (
         "waiting: step 5 (custom/review-render) waits for finished(job=render)"
@@ -301,7 +301,7 @@ def test_async_wait_with_a_detour_then_resume_offer(
     assert (
         "resume_offered: finished(job=render) is true now. Resume at step 5 (custom/review-render)?"
     ) == str(offer)
-    state = round_trip(state)
+    state = _round_trip(state)
 
     # Accepting adapts the step into the current view: the hint's anchor is closed now.
     (resumed,) = tracker.answer(state, True)
@@ -309,7 +309,7 @@ def test_async_wait_with_a_detour_then_resume_offer(
     assert (WidgetChange(SHOW, "player"),) == resumed.changes
     assert {"notes_panel", "player"} <= driver.state.visible
     assert "job_monitor" not in driver.state.visible  # never snapped back
-    assert [EventKind.DONE] == kinds(tracker.tick(state))
+    assert [EventKind.DONE] == _kinds(tracker.tick(state))
 
 
 # wanna-split: ignore[WS204]  # these assertions are what the test checks.
@@ -321,11 +321,11 @@ def test_plan_ending_on_an_async_result_waits_then_finishes(
     tracker = PlanTracker(driver, library=library)
     state = tracker.start(planner.plan(["render the shot", "wait for the render"], SHOT_OPEN))
     events = tracker.run(state)
-    assert kinds(events)[-1] is EventKind.WAITING
+    assert _kinds(events)[-1] is EventKind.WAITING
     assert "waiting: all steps done; waiting for finished(job=render)" == str(events[-1])
     assert [] == tracker.tick(state)
     driver.finish()
-    assert [EventKind.DONE] == kinds(tracker.tick(state))
+    assert [EventKind.DONE] == _kinds(tracker.tick(state))
 
 
 # --------------------------------------------------------------------------- re-satisfy
@@ -338,8 +338,8 @@ def test_detour_breaking_a_requirement_is_resatisfied_with_a_curated_step(
     """Repair a lost prerequisite with a curated step after a detour."""
     driver = FakeDriver(SHOT_OPEN)
     tracker = PlanTracker(driver, library=library)
-    state = tracker.start(review_plan(planner), BINDINGS)
-    assert [EventKind.ADAPTED] == kinds(tracker.tick(state))  # opens the list it needs
+    state = tracker.start(_review_plan(planner), BINDINGS)
+    assert [EventKind.ADAPTED] == _kinds(tracker.tick(state))  # opens the list it needs
     assert VERSION in driver.state.facts
 
     driver.user(remove=[ANY_VERSION])  # the detour deselected the version
@@ -356,9 +356,9 @@ def test_detour_breaking_a_requirement_is_resatisfied_with_a_curated_step(
     assert inserted.planned.step.action_target == Target("version_list", "row[v003]")
     assert ran.kind is EventKind.RAN and ran.step == 1
     assert VERSION in driver.state.facts
-    state = round_trip(state)
+    state = _round_trip(state)
 
-    assert [EventKind.RAN, EventKind.RAN, EventKind.DONE] == kinds(tracker.run(state))
+    assert [EventKind.RAN, EventKind.RAN, EventKind.DONE] == _kinds(tracker.run(state))
     assert [
         "review_version/pick-version",
         "review_version/pick-version",
@@ -374,7 +374,7 @@ def test_broken_requirement_without_curated_step_needs_gap_fill(
     """Request a gap fill when no curated step can repair the requirement."""
     driver = FakeDriver(SHOT_OPEN)
     tracker = PlanTracker(driver, library=library)
-    state = tracker.start(review_plan(planner), BINDINGS)
+    state = tracker.start(_review_plan(planner), BINDINGS)
     tracker.tick(state)
 
     # The detour deselects the version and pins the version list: picking it there is out.
@@ -399,7 +399,7 @@ def test_broken_requirement_without_curated_step_needs_gap_fill(
 
     # The host's gap filler (C5) selects a version some other way; the tracker verifies.
     driver.user(add=[Fact.of("selected", version="v002")])
-    assert [EventKind.RAN] == kinds(tracker.gap_done(state))
+    assert [EventKind.RAN] == _kinds(tracker.gap_done(state))
     assert state.to_dict()["status"] == PlanStatus.ACTIVE.value
 
 
@@ -421,7 +421,7 @@ def test_gap_hook_fills_and_verifies(planner: Planner) -> None:
     """Verify the observed state after the host fills a gap."""
     driver = FakeDriver(SHOT_OPEN)
     tracker, requests = _recording_hook_tracker(driver)
-    state = tracker.start(review_plan(planner), BINDINGS)
+    state = tracker.start(_review_plan(planner), BINDINGS)
     tracker.tick(state)
     driver.user(remove=[ANY_VERSION])
     filled, ran = tracker.tick(state)
@@ -430,11 +430,11 @@ def test_gap_hook_fills_and_verifies(planner: Planner) -> None:
     assert {ANY_VERSION} == requests[0].broken
 
     failing = PlanTracker(FakeDriver(SHOT_OPEN), gap_hook=lambda request: False)
-    other = failing.start(review_plan(planner), BINDINGS)
+    other = failing.start(_review_plan(planner), BINDINGS)
     failing.tick(other)
     assert isinstance(failing.driver, FakeDriver)
     failing.driver.user(remove=[ANY_VERSION])
-    assert [EventKind.NEEDS_GAP_FILL] == kinds(failing.tick(other))
+    assert [EventKind.NEEDS_GAP_FILL] == _kinds(failing.tick(other))
 
 
 # wanna-split: ignore[WS204]  # these assertions are what the test checks.
@@ -446,19 +446,19 @@ def test_plan_gap_steps(library: dict[str, Scenario], planner: Planner) -> None:
     tracker = PlanTracker(driver, library=library)
     state = tracker.start(result, BINDINGS)
     events = tracker.run(state)
-    assert [EventKind.ADAPTED, EventKind.NEEDS_GAP_FILL] == kinds(events)
+    assert [EventKind.ADAPTED, EventKind.NEEDS_GAP_FILL] == _kinds(events)
     assert events[-1].gap is not None and events[-1].gap.facts == frozenset()
     assert "order a pizza" == events[-1].gap.intent
     # Intent-only gaps can't be verified by facts: the host says when it's done.
     events = tracker.gap_done(state)
-    assert [EventKind.GAP_FILLED, EventKind.ADAPTED] == kinds(events)
+    assert [EventKind.GAP_FILLED, EventKind.ADAPTED] == _kinds(events)
     assert "gap_filled: step 2 (GAP) filled by the host" == str(events[0])
     # The plan has no open-notes step: write-note shows the notes panel itself, placed with
     # the library's hint for it.
     assert (WidgetChange(SHOW, "notes_panel"),) == events[1].changes
     assert (Placement("notes_panel", "version_preview"),) == driver.executed[-1].placements
     assert state.steps[1].progress is StepProgress.FILLED
-    assert [EventKind.RAN, EventKind.DONE] == kinds(tracker.run(state))
+    assert [EventKind.RAN, EventKind.DONE] == _kinds(tracker.run(state))
 
 
 # --------------------------------------------------------------------------- pins
@@ -474,7 +474,7 @@ def test_pinned_widget_blocking_a_step_asks_and_never_forces(
         replace(SHOT_OPEN, visible=SHOT_OPEN.visible | {"version_list"}, pins=frozenset({pin}))
     )
     tracker = PlanTracker(driver, library=library)
-    state = tracker.start(review_plan(planner), BINDINGS)
+    state = tracker.start(_review_plan(planner), BINDINGS)
 
     (asked,) = tracker.tick(state)
     assert asked.kind is EventKind.ASKED and state.status is PlanStatus.ASKING
@@ -486,15 +486,15 @@ def test_pinned_widget_blocking_a_step_asks_and_never_forces(
         "(acts on version_list/row[v003] (pinned version_list); changes selected(version) "
         "shown in version_list (pinned)). Unpin it, or do this step yourself?"
     ) == str(asked)
-    round_trip(state)
+    _round_trip(state)
     # "Yes" while the pin is still there just asks again: a pin is never overridden.
-    assert [EventKind.ASKED] == kinds(tracker.answer(state, True))
-    assert [EventKind.PAUSED] == kinds(tracker.answer(state, False))
+    assert [EventKind.ASKED] == _kinds(tracker.answer(state, True))
+    assert [EventKind.PAUSED] == _kinds(tracker.answer(state, False))
     assert [] == tracker.tick(state)
     assert [] == driver.executed
 
     driver.user(pins=[])  # the user unpins
-    assert [EventKind.RAN] == kinds(tracker.resume(state))
+    assert [EventKind.RAN] == _kinds(tracker.resume(state))
 
 
 def test_layout_pin_is_adapted_around(library: dict[str, Scenario], planner: Planner) -> None:
@@ -528,7 +528,7 @@ def test_collapsed_pinned_target_asks(library: dict[str, Scenario], planner: Pla
     pin = Pin(Target("shot_list"), PinScope.LAYOUT)
     driver = FakeDriver(replace(START, collapsed=frozenset({"shot_list"}), pins=frozenset({pin})))
     tracker = PlanTracker(driver, library=library)
-    state = tracker.start(open_shot_plan(planner), BINDINGS)
+    state = tracker.start(_open_shot_plan(planner), BINDINGS)
     tracker.tick(state)  # pick-project
     (asked,) = tracker.tick(state)  # filter-shots acts in the collapsed, pinned shot list
     assert state.question is not None and state.question.kind is QuestionKind.UNPIN
@@ -556,7 +556,7 @@ def _run_detour(
 ) -> tuple[FakeDriver, TrackerState, list[TrackerEvent]]:
     driver = FakeDriver(replace(START, pins=frozenset(pins)))
     tracker = PlanTracker(driver, library=library)
-    state = tracker.start(open_shot_plan(planner), BINDINGS)
+    state = tracker.start(_open_shot_plan(planner), BINDINGS)
     tracker.tick(state)
     tracker.tick(state)
     driver.user(hide=["shot_list"])
@@ -591,7 +591,7 @@ def test_hint_reaches_the_host_even_when_the_widget_is_already_open(
     """Pass placement information even for a widget already on screen."""
     driver = FakeDriver(replace(START, visible=START.visible | {"shot_detail"}))
     tracker = PlanTracker(driver, library=library)
-    state = tracker.start(open_shot_plan(planner), BINDINGS)
+    state = tracker.start(_open_shot_plan(planner), BINDINGS)
     tracker.run(state)
     open_shot = next(s for s in driver.executed if s.id == "open-shot")
     assert (Placement("shot_detail", "shot_list"),) == open_shot.placements
@@ -610,7 +610,7 @@ def test_a_hint_next_to_a_pinned_widget_never_blocks(
     assert "next to" not in str(events[-1])
     driver2 = FakeDriver(replace(START, pins=frozenset({pin})))
     tracker = PlanTracker(driver2, library=library)
-    state2 = tracker.start(open_shot_plan(planner), BINDINGS)
+    state2 = tracker.start(_open_shot_plan(planner), BINDINGS)
     tracker.run(state2)
     assert state2.question is None or "next to" not in state2.question.text
 
@@ -635,13 +635,13 @@ def test_no_room_asks_then_a_yes_retries_with_moves_allowed(
 
     driver.execute = execute  # type: ignore[method-assign]
     tracker = PlanTracker(driver, library=library)
-    state = tracker.start(open_shot_plan(planner), BINDINGS)
+    state = tracker.start(_open_shot_plan(planner), BINDINGS)
     events = tracker.run(state)
     assert events[-1].kind is EventKind.ASKED
     assert state.question is not None and state.question.kind is QuestionKind.NO_ROOM
     assert "notes_panel" in str(events[-1])
-    state = round_trip(state)
-    assert kinds(tracker.answer(state, True))[0] in (EventKind.RAN, EventKind.ADAPTED)
+    state = _round_trip(state)
+    assert _kinds(tracker.answer(state, True))[0] in (EventKind.RAN, EventKind.ADAPTED)
     assert driver.executed[-1].allow_moves is True
     assert state.approved is None  # the approval covers that one step only
 
@@ -660,9 +660,9 @@ def test_no_room_declined_pauses_without_moving(
 
     driver.execute = execute  # type: ignore[method-assign]
     tracker = PlanTracker(driver, library=library)
-    state = tracker.start(open_shot_plan(planner), BINDINGS)
+    state = tracker.start(_open_shot_plan(planner), BINDINGS)
     tracker.run(state)
-    assert [EventKind.PAUSED] == kinds(tracker.answer(state, False))
+    assert [EventKind.PAUSED] == _kinds(tracker.answer(state, False))
     assert "shot_detail" not in driver.state.visible
 
 
@@ -675,7 +675,7 @@ def _run_open_shot(
     """Run the open-shot plan from the start screen."""
     driver = FakeDriver(START)
     tracker = PlanTracker(driver, library=library)
-    tracker.run(state := tracker.start(open_shot_plan(planner), BINDINGS))
+    tracker.run(state := tracker.start(_open_shot_plan(planner), BINDINGS))
 
     return driver, state
 
@@ -727,7 +727,7 @@ def _before_open_shot(
 ) -> tuple[FakeDriver, PlanTracker, TrackerState]:
     driver = FakeDriver(START)
     tracker = PlanTracker(driver, library=library)
-    state = tracker.start(open_shot_plan(planner), BINDINGS)
+    state = tracker.start(_open_shot_plan(planner), BINDINGS)
     tracker.tick(state)
     tracker.tick(state)
     driver.state = replace(driver.state, kept_open=frozenset(kept))
@@ -759,13 +759,13 @@ def test_declined_collapse_is_not_counted_or_asked_about(
     """Avoid counting or prompting again for a declined collapse."""
     driver = FakeDriver(START)
     tracker = PlanTracker(driver, TrackingConfig(ask_threshold=1), library)
-    state = tracker.start(open_shot_plan(planner), BINDINGS)
+    state = tracker.start(_open_shot_plan(planner), BINDINGS)
     tracker.tick(state)
     tracker.tick(state)
     driver.user(hide=["shot_detail"])
     driver.state = replace(driver.state, kept_open=frozenset({"project_picker"}))
     # 1 counted change (the declined collapse is not counted): within the threshold
-    assert kinds(tracker.tick(state)) in ([EventKind.RAN], [EventKind.ADAPTED])
+    assert _kinds(tracker.tick(state)) in ([EventKind.RAN], [EventKind.ADAPTED])
     assert state.question is None
 
 
@@ -793,7 +793,7 @@ def test_adapt_versus_ask_threshold(library: dict[str, Scenario], planner: Plann
     def detoured(threshold: int) -> tuple[FakeDriver, PlanTracker, TrackerState]:
         driver = FakeDriver(START)
         tracker = PlanTracker(driver, TrackingConfig(ask_threshold=threshold), library)
-        state = tracker.start(open_shot_plan(planner), BINDINGS)
+        state = tracker.start(_open_shot_plan(planner), BINDINGS)
         tracker.tick(state)
         tracker.tick(state)
         driver.user(hide=["shot_list"])
@@ -801,7 +801,7 @@ def test_adapt_versus_ask_threshold(library: dict[str, Scenario], planner: Plann
         return driver, tracker, state
 
     _, tracker, state = detoured(2)
-    assert [EventKind.ADAPTED] == kinds(tracker.tick(state))  # 2 changes: within threshold
+    assert [EventKind.ADAPTED] == _kinds(tracker.tick(state))  # 2 changes: within threshold
 
     driver, tracker, state = detoured(1)
     (asked,) = tracker.tick(state)
@@ -813,12 +813,12 @@ def test_adapt_versus_ask_threshold(library: dict[str, Scenario], planner: Plann
     ) == str(asked)
     assert 2 == len(driver.executed)
     # Still asking on the next turn; "no" pauses; resuming asks again.
-    assert [EventKind.ASKED] == kinds(tracker.tick(state))
-    assert [EventKind.PAUSED] == kinds(tracker.answer(state, False))
-    assert [EventKind.ASKED] == kinds(tracker.resume(state))
-    state = round_trip(state)
+    assert [EventKind.ASKED] == _kinds(tracker.tick(state))
+    assert [EventKind.PAUSED] == _kinds(tracker.answer(state, False))
+    assert [EventKind.ASKED] == _kinds(tracker.resume(state))
+    state = _round_trip(state)
     # "Yes" approves the change for that step.
-    assert [EventKind.ADAPTED] == kinds(tracker.answer(state, True))
+    assert [EventKind.ADAPTED] == _kinds(tracker.answer(state, True))
     assert state.approved is None
     assert 3 == len(driver.executed)
 
@@ -832,8 +832,8 @@ def test_state_round_trip_mid_plan_continues_in_a_new_tracker(
 ) -> None:
     """Resume from serialized progress in a fresh tracker."""
     driver = FakeDriver(SHOT_OPEN, deferred={"finished"})
-    state = PlanTracker(driver, library=library).start(render_and_review_plan(planner))
-    assert round_trip(state).steps == state.steps
+    state = PlanTracker(driver, library=library).start(_render_and_review_plan(planner))
+    assert _round_trip(state).steps == state.steps
     PlanTracker(driver, library=library).run(state)
     assert state.status is PlanStatus.WAITING
 
@@ -844,9 +844,9 @@ def test_state_round_trip_mid_plan_continues_in_a_new_tracker(
 
     driver.finish()
     fresh = PlanTracker(driver, library=library)  # e.g. the next chat turn
-    assert [EventKind.RESUME_OFFERED] == kinds(fresh.tick(restored))
-    assert [EventKind.RAN] == kinds(fresh.answer(restored, True))
-    assert [EventKind.DONE] == kinds(fresh.tick(restored))
+    assert [EventKind.RESUME_OFFERED] == _kinds(fresh.tick(restored))
+    assert [EventKind.RAN] == _kinds(fresh.answer(restored, True))
+    assert [EventKind.DONE] == _kinds(fresh.tick(restored))
 
     with pytest.raises(ValueError, match="version"):
         TrackerState.from_dict({**state.to_dict(), "version": 99})
@@ -856,7 +856,7 @@ def test_state_str_shows_progress(library: dict[str, Scenario], planner: Planner
     """Include current progress in the readable tracker state."""
     driver = FakeDriver(START)
     tracker = PlanTracker(driver, library=library)
-    state = tracker.start(open_shot_plan(planner), BINDINGS)
+    state = tracker.start(_open_shot_plan(planner), BINDINGS)
     tracker.tick(state)
     assert [
         "Plan: 1/3 steps done, active",
@@ -887,7 +887,7 @@ def test_answer_without_question_and_driver_errors(planner: Planner) -> None:
             raise DriverError("app crashed")
 
     tracker = PlanTracker(Broken(START))
-    state = tracker.start(open_shot_plan(planner), BINDINGS)
+    state = tracker.start(_open_shot_plan(planner), BINDINGS)
 
     with pytest.raises(ValueError, match="no open question"):
         tracker.answer(state, True)

@@ -84,7 +84,7 @@ class Driver(FakeDriver):
         self.state = replace(self.state, facts=frozenset(), selection=selected)
 
 
-def planner(
+def _planner(
     records: tuple[str, str, str, str]
     | tuple[str, str, str, str, str]
     | tuple[str, str, str] = SHOTS,
@@ -136,7 +136,7 @@ def planner(
 
 def test_numbered_shots_have_distinct_targets_and_execute_in_order() -> None:
     """Preserve distinct shot targets and their requested order."""
-    p = planner()
+    p = _planner()
     driver = Driver(EMPTY)
     session = Session(p, PlanTracker(driver, library=p.lib), UnexpectedAI())
     proposal = session.propose(REQUEST)
@@ -161,7 +161,7 @@ def test_numbered_shots_have_distinct_targets_and_execute_in_order() -> None:
 # wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_mcp_plan_preserves_raw_request_and_displays_the_full_ids() -> None:
     """Keep the user's original wording alongside resolved IDs in MCP output."""
-    p = planner()
+    p = _planner()
     driver = Driver(EMPTY)
     tools = PlanTools(Session(p, PlanTracker(driver, library=p.lib), UnexpectedAI()))
     reply = record(tools.propose_plan(REQUEST)["plan"])
@@ -179,7 +179,7 @@ def test_mcp_plan_preserves_raw_request_and_displays_the_full_ids() -> None:
 @pytest.mark.parametrize("apostrophe", ["'", "\u2019"])
 def test_numbered_inspection_keeps_the_property_and_resolves_each_version(apostrophe: str) -> None:
     """Carry the property through a numbered list and resolve each version."""
-    p = planner()
+    p = _planner()
     driver = Driver(EMPTY)
     session = Session(p, PlanTracker(driver, library=p.lib), UnexpectedAI())
     text = NOTES_REQUEST.replace("'", apostrophe)
@@ -218,7 +218,7 @@ def test_numbered_inspection_keeps_the_property_and_resolves_each_version(apostr
 def test_explicit_step_after_possessive_ends_the_list_of_inspections() -> None:
     """End a possessive inspection list at the next explicit command."""
     text = NOTES_REQUEST.replace("and then 0130", "and then open sh0130")
-    result = planner().plan_request(text, EMPTY)
+    result = _planner().plan_request(text, EMPTY)
     assert [
         "film/project",
         "film/shot",
@@ -250,7 +250,7 @@ def test_explicit_step_after_possessive_ends_the_list_of_inspections() -> None:
 )
 def test_invalid_inspections_never_run_the_prefix(old: str, new: str) -> None:
     """Block the entire sequence when any numbered inspection is invalid."""
-    result = planner().plan_request(NOTES_REQUEST.replace(old, new), EMPTY)
+    result = _planner().plan_request(NOTES_REQUEST.replace(old, new), EMPTY)
     assert result.path == ["GAP"] and not result.bindings
 
 
@@ -262,7 +262,7 @@ def test_another_authored_property_and_id_family_work_without_new_examples() -> 
         explanation_target=Target("credits"),
         phrases=("open the credits for this version",),
     )
-    p = planner(records=("AB11", "AB13", "AB15", "AB18"), notes=credits)
+    p = _planner(records=("AB11", "AB13", "AB15", "AB18"), notes=credits)
     text = "open AB11 from ORBIT, show the latest version then open AB13's credits, 15 and 18"
     result = p.plan_request(text, EMPTY)
     assert [
@@ -284,22 +284,22 @@ def test_another_authored_property_and_id_family_work_without_new_examples() -> 
 )
 def test_conflicting_owner_or_write_cannot_be_repeated_as_a_read(notes: Step) -> None:
     """Reject conflicting owners and prevent writes from becoming repeated reads."""
-    assert ["GAP"] == planner(notes=notes).plan_request(NOTES_REQUEST, EMPTY).path
+    assert ["GAP"] == _planner(notes=notes).plan_request(NOTES_REQUEST, EMPTY).path
 
 
 def test_a_child_without_explicit_latest_context_is_not_invented() -> None:
     """Require explicit latest-version context before inferring a child."""
     text = NOTES_REQUEST.replace(", show the latest version", "")
-    assert ["GAP"] == planner().plan_request(text, EMPTY).path
+    assert ["GAP"] == _planner().plan_request(text, EMPTY).path
     older = replace(LATEST, phrases=("show the previous version",))
     request = NOTES_REQUEST.replace("latest", "previous")
-    assert ["GAP"] == planner(latest=older).plan_request(request, EMPTY).path
+    assert ["GAP"] == _planner(latest=older).plan_request(request, EMPTY).path
 
 
 def test_nested_inspections_reject_ambiguous_numbers_and_stale_versions() -> None:
     """Reject ambiguous numbers and stale versions in nested inspections."""
-    assert ["GAP"] == planner((*SHOTS, "0130")).plan_request(NOTES_REQUEST, EMPTY).path
-    p = planner()
+    assert ["GAP"] == _planner((*SHOTS, "0130")).plan_request(NOTES_REQUEST, EMPTY).path
+    p = _planner()
     resolve = present(p.resolve_phrase)
 
     def stale(
@@ -318,7 +318,7 @@ def test_nested_inspections_reject_ambiguous_numbers_and_stale_versions() -> Non
 
 def test_detour_cannot_show_notes_from_the_wrong_version() -> None:
     """Recheck version identity before showing notes after a detour."""
-    p = planner()
+    p = _planner()
     driver = Driver(EMPTY)
     tracker = PlanTracker(driver, library=p.lib)
     run = tracker.start(p.plan_request(NOTES_REQUEST, EMPTY))
@@ -344,7 +344,7 @@ def test_numbered_inspections_share_one_decision_per_clause(
 
             return [0] * len(batch.questions)
 
-    p = planner(batch_judge=Judge())
+    p = _planner(batch_judge=Judge())
     invalid = NOTES_REQUEST.replace("0010", "9999")
     assert ["GAP"] == p.plan_request(invalid, EMPTY, matching=mode).path
     assert not batches
@@ -379,16 +379,16 @@ def test_numbered_inspections_share_one_decision_per_clause(
 def test_never_run_a_prefix_or_guess_digits(tail: str) -> None:
     """Reject ambiguous digits before executing any part of the list."""
     request = REQUEST.partition("0130")[0] + tail
-    result = planner().plan_request(request, EMPTY)
+    result = _planner().plan_request(request, EMPTY)
     assert result.path == ["GAP"] and not result.bindings
 
 
 def test_ambiguous_number_pin_or_changed_parent_stops_the_list() -> None:
     """Stop the list on ambiguity, a pin or a changed parent record."""
-    assert ["GAP"] == planner((*SHOTS, "0130")).plan_request(REQUEST, EMPTY).path
+    assert ["GAP"] == _planner((*SHOTS, "0130")).plan_request(REQUEST, EMPTY).path
     pinned = replace(EMPTY, pins=frozenset({Pin(Target("shots", "sh0130"))}))
-    assert ["GAP"] == planner().plan_request(REQUEST, pinned).path
-    p = planner()
+    assert ["GAP"] == _planner().plan_request(REQUEST, pinned).path
+    p = _planner()
     driver = Driver(EMPTY)
     tracker = PlanTracker(driver, library=p.lib)
     run = tracker.start(p.plan_request(REQUEST, EMPTY))
@@ -400,10 +400,10 @@ def test_ambiguous_number_pin_or_changed_parent_stops_the_list() -> None:
 
 def test_no_shorthand_after_a_different_step_or_for_actions_with_extra_effects() -> None:
     """Limit shorthand to compatible actions without extra effects."""
-    assert ["GAP"] == planner().plan_request(REQUEST.split(" then ")[0] + " and 0130", EMPTY).path
+    assert ["GAP"] == _planner().plan_request(REQUEST.split(" then ")[0] + " and 0130", EMPTY).path
     change = replace(SHOT, results_in=SHOT.results_in | {Fact.of("edited")})
-    assert ["GAP"] == planner(shot=change).plan_request(REQUEST, EMPTY).path
-    other = planner(("AB11", "AB13", "AB15"))
+    assert ["GAP"] == _planner(shot=change).plan_request(REQUEST, EMPTY).path
+    other = _planner(("AB11", "AB13", "AB15"))
     plan = other.plan_request("open AB11 from ORBIT then 13 and 15", EMPTY)
     assert [
         "projects/ORBIT",
@@ -451,7 +451,7 @@ def test_literal_selection_keeps_priority_unless_one_template_can_handle_the_lis
 def test_backtick_numbered_selections_preserve_leading_zeros() -> None:
     """Retain leading zeros in quoted numeric identifiers."""
     request = "Open `sh0060` from `ORBIT`, then open `sh0150` and `0130` and `0010`"
-    plan = planner().plan_request(request, EMPTY)
+    plan = _planner().plan_request(request, EMPTY)
     assert [
         "projects/ORBIT",
         "shots/sh0060",
@@ -459,4 +459,4 @@ def test_backtick_numbered_selections_preserve_leading_zeros() -> None:
         "shots/sh0130",
         "shots/sh0010",
     ] == [str(present(s.step).action_target) for s in plan.steps]
-    assert planner(records=(*SHOTS, "0130")).plan_request(request, EMPTY).gaps
+    assert _planner(records=(*SHOTS, "0130")).plan_request(request, EMPTY).gaps

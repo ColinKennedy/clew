@@ -27,7 +27,7 @@ class Recorder:
         return cast(Turn, self.answer)
 
 
-def make(classifier: Recorder | None = None) -> Session:
+def _make(classifier: Recorder | None = None) -> Session:
     # wanna-split: ignore[WS201]  # this is already the factory
     library = {"example": Scenario("example", (Step("open", action="Open it"),))}
     driver = SimpleNamespace(observe=ObservedState)
@@ -49,18 +49,18 @@ def test_protocol_is_runtime_checkable() -> None:
 
 def test_no_classifier_means_pause() -> None:
     """Treat an unclassified turn as a pause so progress is preserved."""
-    assert make().classify("what's the weather?") is Turn.PAUSE
+    assert _make().classify("what's the weather?") is Turn.PAUSE
 
 
 def test_classifier_answer_is_used_with_the_active_plan() -> None:
     """Use the active plan when applying the classifier's decision."""
     classifier = Recorder(Turn.RESUME)
-    session = make(classifier)
+    session = _make(classifier)
     assert session.classify("back to it") is Turn.RESUME
     assert [("back to it", "open it → read it")] == classifier.calls
 
 
 def test_failing_or_invalid_classifier_falls_back_to_pause() -> None:
     """Pause safely when classification fails or returns an unknown label."""
-    assert make(Recorder(RuntimeError("model down"))).classify("x") is Turn.PAUSE
-    assert make(Recorder("resume")).classify("x") is Turn.PAUSE  # a plain string is not a Turn
+    assert _make(Recorder(RuntimeError("model down"))).classify("x") is Turn.PAUSE
+    assert _make(Recorder("resume")).classify("x") is Turn.PAUSE  # a plain string is not a Turn

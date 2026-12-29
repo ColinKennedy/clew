@@ -57,7 +57,7 @@ def host() -> tuple[PlanTools, FakeDriver]:
     return PlanTools(session, response_version=1), driver
 
 
-def filler(tools: PlanTools) -> FakeGapFiller:
+def _filler(tools: PlanTools) -> FakeGapFiller:
     """Inspect the fake gap filler installed by the fixture."""
     result = tools.session.filler
     assert isinstance(result, FakeGapFiller)
@@ -100,7 +100,7 @@ def test_manual_progress_in_every_order(
                 "pending" if i in remaining else "verified" for i in range(3)
             ]
 
-        assert not driver.executed and not filler(tools).calls
+        assert not driver.executed and not _filler(tools).calls
 
 
 def test_one_snapshot_requires_all_results_and_live_prerequisites(
@@ -126,7 +126,7 @@ def test_one_snapshot_requires_all_results_and_live_prerequisites(
     assert not driver.executed
 
 
-def arrival_batches() -> Iterator[tuple[tuple[int, ...], ...]]:
+def _arrival_batches() -> Iterator[tuple[tuple[int, ...], ...]]:
     """All ordered partitions of four results, including simultaneous arrivals."""
     for times in product(range(4), repeat=4):
         if set(times) == set(range(max(times) + 1)):
@@ -140,7 +140,7 @@ def arrival_batches() -> Iterator[tuple[tuple[int, ...], ...]]:
     "batches",
     [
         pytest.param(b, id="-".join("".join(map(str, group)) for group in b))
-        for b in arrival_batches()
+        for b in _arrival_batches()
     ],
 )
 @pytest.mark.parametrize("shape", ["independent", "chain", "diamond", "protected"])
@@ -201,7 +201,7 @@ def test_every_batch_order_and_dependency_shape(
             "verified" if i in verified else "pending" for i in range(4)
         ]
         assert [] == tools.external_update()
-        assert not driver.executed and not filler(tools).calls
+        assert not driver.executed and not _filler(tools).calls
 
 
 @pytest.mark.parametrize("order", list(permutations(range(3))))
@@ -410,7 +410,7 @@ def test_unbound_slot_guard_answer_and_gap_cannot_be_bypassed(
     assert [4] == [e.step for e in tools.external_update()]
     driver.state = replace(driver.state, selection={"shot": "sh01"})
     assert [1] == [e.step for e in tools.external_update()]
-    assert not filler(tools).calls and not driver.executed
+    assert not _filler(tools).calls and not driver.executed
 
 
 def test_wait_offers_resume_and_does_not_answer_itself(host: tuple[PlanTools, FakeDriver]) -> None:

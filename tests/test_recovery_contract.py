@@ -143,7 +143,7 @@ def test_failures_survive_refresh_and_are_safe_to_read(fault: str) -> None:
     assert len(driver.calls) == int(fault != "before")
 
 
-def generated_steps() -> tuple[Step, ...]:
+def _generated_steps() -> tuple[Step, ...]:
     vocabulary = default_vocabulary()
     vocabulary.define('job "{job}" is created', "created(job={job})", outputs=("job",))
 
@@ -175,7 +175,7 @@ steps:
 
 def _approve_until_unverified(driver: Host) -> PlanTools:
     """Propose and approve a generated-ID plan, stopping at its unverified result."""
-    tools = tools_for(driver, generated_steps())
+    tools = tools_for(driver, _generated_steps())
     proposal = tools.propose_plan("send", {"shot": "sh0030"})
     assert proposal["unbound"] == {} and proposal["gaps"] == []
 
@@ -261,7 +261,7 @@ def test_mcp_repeat_roundtrip() -> None:
 def test_manual_submission_waits_for_the_right_receipt_without_a_second_click() -> None:
     """Wait for the matching manual submission receipt without clicking again."""
     driver = Host()
-    submit, inspect = generated_steps()
+    submit, inspect = _generated_steps()
     tools = tools_for(driver, (replace(submit, user_input=True), inspect))
     tools.propose_plan("send", {"shot": "sh0030"})
     result = tools.approve_plan(run_through=True)

@@ -87,7 +87,7 @@ def make_session(host: Host) -> Session:
     return Session(planner, PlanTracker(host, library=planner.lib), host, classifier=host)
 
 
-def gap_plan() -> Plan:
+def _gap_plan() -> Plan:
     return Plan(
         ("do a thing",),
         (PlannedStep(StepKind.GAP, StepRole.INTENT, "do a thing", (0,)),),
@@ -95,7 +95,7 @@ def gap_plan() -> Plan:
     )
 
 
-def in_thread(call: Callable[[], object]) -> object:
+def _in_thread(call: Callable[[], object]) -> object:
     """Call from another thread, as an MCP server does. Return the result or the exception."""
     out: list[object] = []
 
@@ -117,7 +117,7 @@ def drive(session: Session, where: str) -> None:
     if where == "classify":
         session.classify("next")
     elif where == "fill":
-        session.start_plan(gap_plan())
+        session.start_plan(_gap_plan())
     elif where == "execute":
         step = PlannedStep(
             StepKind.GUIDED, StepRole.INTENT, "open the shot", (0,), "Open", SCENARIO.steps[0]
@@ -140,7 +140,7 @@ def test_a_plugin_cannot_start_planning_again(where: str, threaded: bool) -> Non
             return session.propose("open the shot")
 
         if threaded:
-            caught.append(in_thread(call))
+            caught.append(_in_thread(call))
         else:
             with pytest.raises(PlanningBusy) as error:
                 call()
@@ -160,7 +160,7 @@ def test_pause_preserves_the_plan_without_calling_plugins() -> None:
     host = Host()
     session = make_session(host)
     assert [] == session.turn(Turn.PAUSE, "something else")
-    state = session.tracker.start(gap_plan())
+    state = session.tracker.start(_gap_plan())
     session.state = state
     session.turn(Turn.PAUSE, "something else")
     assert session.state is state and state.status is PlanStatus.PAUSED
@@ -175,7 +175,7 @@ def test_the_guard_clears_after_a_plugin_fails() -> None:
 
     host = Host("fill", fail)
     session = make_session(host)
-    session.start_plan(gap_plan())
+    session.start_plan(_gap_plan())
     assert session.propose("open the shot").plan.steps
 
 
@@ -194,10 +194,10 @@ def test_mcp_refuses_a_nested_call_quickly_as_a_tool_error() -> None:
         return asyncio.run(server.call_tool(name, args))
 
     host.during = lambda: seen.extend(
-        in_thread(partial(call, name, args))
+        _in_thread(partial(call, name, args))
         for name, args in (("propose_plan", {"request": "open the shot"}), ("show_plan", {}))
     )
-    session.start_plan(gap_plan())
+    session.start_plan(_gap_plan())
     assert 2 == len(seen)
     assert all("Do not call a planning tool again" in str(result) for result in seen)
 
@@ -215,7 +215,7 @@ def test_an_unrelated_call_waits_for_a_quick_plugin(monkeypatch: pytest.MonkeyPa
         time.sleep(0.05)
 
     host.during = lookup
-    session.start_plan(gap_plan())
+    session.start_plan(_gap_plan())
     click.join(5)
     assert out and out[0].plan.steps  # type: ignore[attr-defined]
 
@@ -231,7 +231,7 @@ def test_a_plugin_may_read_the_plan_and_use_another_session() -> None:
         seen.append(other.propose("open the shot").plan.steps)
 
     host.during = look
-    session.start_plan(gap_plan())
+    session.start_plan(_gap_plan())
     assert seen[0] == "running" and seen[1]
 
 

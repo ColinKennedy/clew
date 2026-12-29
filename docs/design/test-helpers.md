@@ -1,0 +1,23 @@
+# Private helpers in tests
+
+A test can exercise a public API without making its own helpers public.
+For example, only [the repeat guard tests](../../tests/test_repeat_guard.py)
+use `_restore` to round-trip tracker state. A privacy check should catch that
+helper and leave pytest discovery and shared helpers intact.
+
+On ClewKit a41fbde, `privata` 0.11.1 reports no issues with both `src` and
+`tests` in `tach.toml`. It skips files named `test_*.py` when looking for
+private names. With the same configuration,
+`privatable` 0.16.1 reports 88 functions across 50 test files, including
+the original `restore`.
+
+ClewKit installs `privatable` as a development dependency. The CI command
+stays `uv run --locked privata`. It checks local helpers in test files
+while preserving test entry points, fixtures and hooks. Prefixing the
+88 names with underscores clears the findings. Three factories in
+[the threshold tests](../../tests/test_thresholds.py) are loaded by name,
+so their module references in the test data use the new names too.
+
+On Windows with Python 3.12, `pytest --collect-only -q` with the MCP and
+pytest extras collected the same 4,552 IDs before and after the renames.
+The sibling host was unavailable in both runs.

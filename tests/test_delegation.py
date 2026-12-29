@@ -68,7 +68,7 @@ class Chooser(FakeGapFiller):
         return {slot: self.value} if self.value else None
 
 
-def index(*steps: Step, text_slots: tuple[str, ...] = ()) -> PhraseIndex:
+def _index(*steps: Step, text_slots: tuple[str, ...] = ()) -> PhraseIndex:
     return PhraseIndex({("library", s.id): s for s in steps}, frozenset(text_slots))
 
 
@@ -85,7 +85,7 @@ def index(*steps: Step, text_slots: tuple[str, ...] = ()) -> PhraseIndex:
 )
 def test_one_choice_from_existing_examples(text: str) -> None:
     """Derive a single delegated choice from existing scenario examples."""
-    phrases = index(PICK, READ)
+    phrases = _index(PICK, READ)
     found = phrases.match(text + ", and show the title")
     # wanna-split: ignore[WS204]  # these assertions are the test
     assert found and [m.ref for m in found] == ["library/pick", "library/title"]
@@ -112,21 +112,21 @@ def test_one_choice_from_existing_examples(text: str) -> None:
 )
 def test_qualifiers_are_not_dropped(text: str) -> None:
     """Preserve qualifiers that restrict the eligible records."""
-    assert not index(PICK).match(text, state=ObservedState())
+    assert not _index(PICK).match(text, state=ObservedState())
 
 
 def test_only_a_unique_selection_may_offer_a_choice() -> None:
     """Offer delegation only for an unambiguous selection."""
     # wanna-split: ignore[WS204]  # these assertions are the test
-    assert not index(PICK, replace(PICK, id="other")).match("pick a song")
-    assert not index(PICK, text_slots=("song",)).match("pick a song")
-    assert not index(replace(PICK, user_input=True)).match("pick a song")
+    assert not _index(PICK, replace(PICK, id="other")).match("pick a song")
+    assert not _index(PICK, text_slots=("song",)).match("pick a song")
+    assert not _index(replace(PICK, user_input=True)).match("pick a song")
     modified = replace(PICK, results_in=PICK.results_in | {Fact.of("bought", song="<song>")})
-    assert not index(modified).match("pick a song")
-    assert not index(replace(PICK, phrases=("delete song <song>",))).match("pick a song")
+    assert not _index(modified).match("pick a song")
+    assert not _index(replace(PICK, phrases=("delete song <song>",))).match("pick a song")
 
 
-def resolve(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:
+def _resolve(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:
     if match.ref == "library/pick":
         if state.selection.get("album") != "A" or match.values.get("song") not in {"B", "C"}:
             return None
@@ -148,7 +148,7 @@ def session_for(driver: FakeDriver, filler: FakeGapFiller, *, stepwise: bool = F
         RankingConfig(use_meaning=False),
         itemizer=FakeReasoner(),
         judge=FakeReasoner(),
-        resolve_phrase=resolve,
+        resolve_phrase=_resolve,
     )
 
     return Session(
@@ -326,7 +326,7 @@ def test_references_do_not_cross_record_types_or_enable_a_write() -> None:
         action_target=Target("songs", "edit"),
         phrases=("change the title",),
     )
-    phrases = index(PICK, READ, cover, edit)
+    phrases = _index(PICK, READ, cover, edit)
 
     for request in (
         "show its title",
@@ -338,7 +338,7 @@ def test_references_do_not_cross_record_types_or_enable_a_write() -> None:
         assert not phrases.match(request)
 
     ambiguous = replace(PICK, requires=PICK.requires, results_in=PICK.results_in | PICK.requires)
-    assert not index(ambiguous, READ).match("open song B and show its title")
+    assert not _index(ambiguous, READ).match("open song B and show its title")
 
 
 def test_reference_preserves_a_body_and_requires_the_same_selected_id_after_a_detour() -> None:
@@ -346,7 +346,7 @@ def test_reference_preserves_a_body_and_requires_the_same_selected_id_after_a_de
     note = Step(
         "note", action="note", action_target=Target("songs", "note"), phrases=("write <body>",)
     )
-    matches = index(PICK, note, text_slots=("body",)).match(
+    matches = _index(PICK, note, text_slots=("body",)).match(
         'open song B then write "it and its title"'
     )
     assert matches and matches[1].values == {"body": "it and its title"}
@@ -370,14 +370,14 @@ def test_examples_can_teach_a_selection_verb_across_scoped_record_types() -> Non
         results_in=frozenset({Fact.of("selected", album="<album>")}),
         phrases=("pick album <album>", "select album <album>"),
     )
-    assert not index(PICK).match("pick song R1")
-    phrases = index(PICK, album)
+    assert not _index(PICK).match("pick song R1")
+    phrases = _index(PICK, album)
     inferred = phrases.match("pick song R1")
     # wanna-split: ignore[WS204]  # these assertions are the test
     assert inferred and inferred[0].values == {"song": "R1"}
     assert not phrases.match("pick R1")
     assert not phrases.match("pick song R1 later")
-    assert not index(album, replace(PICK, user_input=True)).match("pick song R1")
+    assert not _index(album, replace(PICK, user_input=True)).match("pick song R1")
 
 
 def test_exchange_of_a_subject_requires_same_context_and_never_changes_which_record() -> None:
@@ -391,13 +391,13 @@ def test_exchange_of_a_subject_requires_same_context_and_never_changes_which_rec
             "show the artwork for the latest song",
         ),
     )
-    phrases = index(base)
+    phrases = _index(base)
     inferred = phrases.match("show the title for this song")
     # wanna-split: ignore[WS204]  # these assertions are the test
     assert inferred and inferred[0].phrase == "show the title for the current song"
     assert not phrases.match("show the title for the latest song")
     assert not phrases.match("show the artwork for this song")
-    assert not index(replace(base, phrases=base.phrases[1:])).match("show the title for this song")
+    assert not _index(replace(base, phrases=base.phrases[1:])).match("show the title for this song")
     assert not phrases.match("show the title for this song tomorrow")
 
 
@@ -415,7 +415,7 @@ def test_second_search_needs_both_evidence_and_rank_and_exact_lookup(
         RankingConfig(use_meaning=False),
         itemizer=reasoner,
         judge=reasoner,
-        resolve_phrase=resolve,
+        resolve_phrase=_resolve,
     )
     queries = []
     score = real_index.keyword_scores
@@ -460,7 +460,7 @@ def test_ranker_cannot_override_conflicting_owners_or_use_unreviewed_actions() -
 
     for steps in ((song, other), (replace(song, phrases=()), READ)):
         lib = {"library": Scenario("Songs", steps, start=SCREEN.visible)}
-        p = Planner(lib, SearchIndex.build(lib), resolve_phrase=resolve)
+        p = Planner(lib, SearchIndex.build(lib), resolve_phrase=_resolve)
         assert ["GAP"] == p.plan_request("Click song B in the song list", SCREEN).path
 
 
@@ -474,16 +474,16 @@ def test_two_pairs_may_reuse_a_name_for_the_same_operation() -> None:
         "check the title of the latest song",
     )
     words = "check the title of the latest track"
-    assert not index(replace(READ, phrases=examples[1:])).match(words)
-    phrases = index(replace(READ, phrases=examples))
+    assert not _index(replace(READ, phrases=examples[1:])).match(words)
+    phrases = _index(replace(READ, phrases=examples))
     inferred = phrases.match(words)
     # wanna-split: ignore[WS204]  # these assertions are the test
     assert inferred and inferred[0].phrase == examples[-1]
     assert not phrases.match("check the title of the selected track")
     assert not phrases.match("check the title of the latest track by Jan")
-    assert not index(replace(READ, action="edit the title", phrases=examples)).match(words)
+    assert not _index(replace(READ, action="edit the title", phrases=examples)).match(words)
     # An explicit owner always wins over an inference.
-    direct = index(replace(READ, phrases=examples), replace(READ, id="other", phrases=(words,)))
+    direct = _index(replace(READ, phrases=examples), replace(READ, id="other", phrases=(words,)))
     owned = direct.match(words)
     assert owned and owned[0].ref == "library/other"
 
@@ -503,7 +503,7 @@ def test_shortened_commands_still_honor_the_selected_record_and_qualifiers() -> 
     selected = replace(SCREEN, selection={"album": "A", "song": "B"})
     assert ["music/play"] == p.plan_request("Play song", selected).path
     assert p.plan_request("Play song", SCREEN).gaps
-    phrases = index(read)
+    phrases = _index(read)
 
     for text in ("read song lyrics", "check this song's lyrics"):
         found = phrases.match(text, rank=lambda _: ["library/title"])
@@ -521,7 +521,7 @@ def test_shorter_message_form_never_edits_a_suffix_inside_free_text() -> None:
         action_target=Target("songs", "notes"),
         phrases=("write a short note about <body>",),
     )
-    phrases = index(step, text_slots=("body",))
+    phrases = _index(step, text_slots=("body",))
 
     def ranked(query: str) -> list[str]:
         assert "Ruby" not in query
@@ -710,7 +710,7 @@ def test_review_can_name_a_child_before_a_parent_but_never_substitute_either() -
 def test_second_search_only_adds_complete_requests() -> None:
     """Include only complete requests in the second search."""
     song = replace(PICK, action='the user clicks song "<song>" in the song list')
-    phrases = index(song, READ)
+    phrases = _index(song, READ)
     text = "click song B then wait for playback"
     assert phrases.match(text) is None
     assert phrases.match(text, rank=lambda _: ["library/pick"]) is None
@@ -795,7 +795,7 @@ def test_choice_waits_for_data_after_a_detour_then_rechecks_the_selected_parent(
 def test_short_reads_preserve_the_qualified_record() -> None:
     """Keep the qualified record when interpreting a short read request."""
     read = replace(READ, phrases=("read its title", "read the lyrics of the newest song"))
-    phrases = index(read)
+    phrases = _index(read)
 
     def ranked(text: str) -> list[str]:
         return ["library/title"]
@@ -825,12 +825,12 @@ def test_navigation_to_a_named_option_needs_the_complete_label_and_current_owner
         return ["library/pick"]
 
     request = "Go to the opening song for this album"
-    assert index(step).match(request, rank=ranked)
-    assert not index(replace(step, phrases=step.phrases[:1])).match(request, rank=ranked)
-    assert not index(replace(step, user_input=True)).match(request, rank=ranked)
+    assert _index(step).match(request, rank=ranked)
+    assert not _index(replace(step, phrases=step.phrases[:1])).match(request, rank=ranked)
+    assert not _index(replace(step, user_input=True)).match(request, rank=ranked)
 
     for text in ("Go to the song", "Go to the opening song for another album"):
-        assert not index(step).match(text, rank=ranked)
+        assert not _index(step).match(text, rank=ranked)
 
 
 @pytest.mark.parametrize(
@@ -879,7 +879,7 @@ def test_revision_can_reference_the_original_selection_in_a_new_clause() -> None
 def _artist_session(artist: Step, driver: FakeDriver, filler: FakeGapFiller) -> Session:
     """Plan over the pick, title and artist steps with verified phrase matching."""
     library = {"library": Scenario("Songs", (PICK, READ, artist), start=SCREEN.visible)}
-    planner = Planner(library, SearchIndex.build(library), resolve_phrase=resolve)
+    planner = Planner(library, SearchIndex.build(library), resolve_phrase=_resolve)
     session = Session(planner, PlanTracker(driver, library=planner.lib), filler)
 
     return session

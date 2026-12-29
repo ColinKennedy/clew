@@ -52,7 +52,7 @@ def cases_file(tmp_path: Path) -> Path:
     return path
 
 
-def labelled_results(planner: Planner, cases_file: Path) -> list[Result]:
+def _labelled_results(planner: Planner, cases_file: Path) -> list[Result]:
     cases = load_cases(cases_file)
 
     return [
@@ -234,7 +234,7 @@ def test_cli_grades_a_saved_record(planner: Planner, cases_file: Path, tmp_path:
 
 def test_sweep_groups_by_model(planner: Planner, cases_file: Path) -> None:
     """Separate model results when sweeping ranking weights."""
-    results = labelled_results(planner, cases_file)
+    results = _labelled_results(planner, cases_file)
     configs = weight_grid(RankingConfig(), ["keyword", "ui"], step=0.5)
     rows = sweep(results, configs)
     assert len(rows) == 2 * len(configs)
@@ -357,7 +357,7 @@ def test_model_by_weights_chart_and_per_model_lines(
     tmp_path: Path, planner: Planner, cases_file: Path
 ) -> None:
     """Plot the model comparison and each model's weight response."""
-    results = labelled_results(planner, cases_file)
+    results = _labelled_results(planner, cases_file)
     report = tmp_path / "sweep.json"
     report.write_text(json.dumps(sweep(results, weight_grid(RankingConfig(), step=0.5))))
     assert try_plot(report, tmp_path / "model-weights.png")

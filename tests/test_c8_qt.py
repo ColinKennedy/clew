@@ -41,7 +41,7 @@ def setup(qtbot: QtBot) -> tuple[FakeHost, Player, PlayerOverlay]:
     return host, player, overlay
 
 
-def pick(overlay: PlayerOverlay, name: str) -> None:
+def _pick(overlay: PlayerOverlay, name: str) -> None:
     index = overlay.combo.findText(name)
     assert index >= 0
     overlay.combo.setCurrentIndex(index)
@@ -55,7 +55,7 @@ def test_picker_is_searchable_and_loads(setup: tuple[FakeHost, Player, PlayerOve
     assert 2 == overlay.combo.count()
     completer = overlay.combo.completer()
     assert present(completer).filterMode() == Qt.MatchFlag.MatchContains
-    pick(overlay, "review version")
+    _pick(overlay, "review version")
     assert "review version" == player.state()["scenario"]
     assert "Start" == overlay.start_button.text()
 
@@ -117,7 +117,7 @@ def test_start_becomes_next_and_controls_drive_player(
 ) -> None:
     """Switch from Start to Next and route playback buttons to the player."""
     host, _player, overlay = setup
-    pick(overlay, "open shot")
+    _pick(overlay, "open shot")
     assert 4 == overlay.steps.topLevelItemCount()
     QTest.mouseClick(overlay.start_button, Qt.MouseButton.LeftButton)
     assert ["pick"] == host.executed
@@ -141,7 +141,7 @@ def test_start_becomes_next_and_controls_drive_player(
 def test_autoplay_and_speed_controls(setup: tuple[FakeHost, Player, PlayerOverlay]) -> None:
     """Apply autoplay and playback speed changes from the overlay."""
     host, player, overlay = setup
-    pick(overlay, "open shot")
+    _pick(overlay, "open shot")
     overlay.speed.setValue(2.0)
     overlay.autoplay_box.setChecked(True)
     state = player.state()
@@ -157,7 +157,7 @@ def test_question_prompt_yes_no(
 ) -> None:
     """Route both answers from the displayed question to the player."""
     host, _player, overlay = setup
-    pick(overlay, "open shot")
+    _pick(overlay, "open shot")
     overlay.start_button.click()
     overlay.start_button.click()
     assert overlay.question.isHidden()
@@ -224,7 +224,7 @@ def test_restart_after_done_plays_again(
 ) -> None:
     """Let the user replay a finished scenario from the overlay."""
     _host, _player, overlay = setup
-    pick(overlay, "open shot")
+    _pick(overlay, "open shot")
     overlay.steps.itemClicked.emit(
         overlay.steps.topLevelItem(overlay.steps.topLevelItemCount() - 1), 0
     )
@@ -303,7 +303,7 @@ def test_current_step_expands_with_action_and_explanation_cues(
     from clew.overlay.qt.overlay import CUE_COLORS
 
     _host, player, overlay = setup
-    pick(overlay, "open shot")
+    _pick(overlay, "open shot")
     overlay.player.command({"op": "start"})
     state = player.state()
     current = state["index"] - 1
@@ -379,7 +379,7 @@ def test_picking_the_loaded_scenario_again_keeps_the_place(
 ) -> None:
     """Preserve progress when the same scenario is selected again."""
     _host, player, overlay = setup
-    pick(overlay, "open shot")
+    _pick(overlay, "open shot")
     overlay.player.command({"op": "start"})
     overlay.player.command({"op": "next"})
     before = player.state()
@@ -482,7 +482,7 @@ def test_show_explanations_hides_cues_and_preserves_playback(
 ) -> None:
     """Toggle explanatory cues without interrupting playback."""
     host, player, overlay = setup
-    pick(overlay, "open shot")
+    _pick(overlay, "open shot")
     overlay.controller.primary()
     checkbox = overlay.explanations_box
     body = overlay.body.layout()

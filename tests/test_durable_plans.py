@@ -128,7 +128,7 @@ def fresh(
     )
 
 
-def driver_of(tools: PlanTools) -> FakeDriver:
+def _driver_of(tools: PlanTools) -> FakeDriver:
     """Inspect the fake driver installed by fresh."""
     result = tools.session.tracker.driver
     assert isinstance(result, FakeDriver)
@@ -194,7 +194,7 @@ def test_manual_progress_reopens_after_every_change(
         assert compact["current_step"] == (min(remaining) + 1 if remaining else None)
         assert compact["status"] == ("active" if remaining else "done")
         assert present(store.load(CHAT)).token == saved
-        assert not driver.executed and not driver_of(reopened).executed
+        assert not driver.executed and not _driver_of(reopened).executed
 
 
 def test_stale_manual_progress_cannot_replace_a_newer_step(
@@ -205,8 +205,8 @@ def test_stale_manual_progress_cannot_replace_a_newer_step(
     first.session.tracker.stepwise = True
     first.session.start_plan(plan_for(action("select", SHOT), action("save", NOTES)))
     stale = fresh(store)
-    driver_of(first).user(add=[NOTES])
-    driver_of(stale).user(add=[SHOT])
+    _driver_of(first).user(add=[NOTES])
+    _driver_of(stale).user(add=[SHOT])
     first.external_update()
 
     with pytest.raises(StaleConversation):
@@ -214,7 +214,7 @@ def test_stale_manual_progress_cannot_replace_a_newer_step(
 
     reopened = fresh(store)
     assert reopened.show_plan() == first.show_plan()
-    driver_of(reopened).user(add=[SHOT])
+    _driver_of(reopened).user(add=[SHOT])
     reopened.external_update()
     assert "done" == record(fresh(store).plan_status()["plan"])["status"]
 
@@ -328,7 +328,7 @@ def test_bad_schema_and_cannot_write_before_dispatch(store: SQLitePlanStore | Ba
     with pytest.raises(StaleConversation):
         tools.approve_plan()
 
-    assert not driver_of(tools).executed
+    assert not _driver_of(tools).executed
 
 
 def test_without_storage_is_ephemeral(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -472,7 +472,7 @@ fresh(SQLitePlanStore(sys.argv[1]), Crash()).propose_plan("open project")
 
     question = record(tools.recheck_plan()["plan"])["question"]
     assert "confirm_retry" == question["kind"]
-    assert not driver_of(tools).executed
+    assert not _driver_of(tools).executed
 
 
 def test_wait_while_away(store: SQLitePlanStore | Backend) -> None:
@@ -486,7 +486,7 @@ def test_wait_while_away(store: SQLitePlanStore | Backend) -> None:
     reopened.session.reconcile(ObservedState(facts=frozenset({SAVED})))
     question = record(fresh(store).show_plan()["plan"])["question"]
     assert "resume_offer" == question["kind"]
-    assert not driver_of(reopened).executed
+    assert not _driver_of(reopened).executed
 
 
 def test_exit_after_receipt(tmp_path: Path) -> None:
@@ -514,7 +514,7 @@ fresh(ExitAfterCommit(sys.argv[1])).propose_plan("open project")
     reopened = fresh(SQLitePlanStore(path))
     assert present(reopened.session.state).steps[0].done
     reopened.session.advance()
-    assert not driver_of(reopened).executed
+    assert not _driver_of(reopened).executed
 
 
 def test_read_cards_without_hydrating_a_plan(

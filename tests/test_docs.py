@@ -30,7 +30,7 @@ class Example:
         return self.location(int(match[1]))
 
 
-def examples() -> dict[str, Example]:
+def _examples() -> dict[str, Example]:
     files: dict[str, Example] = {}
 
     for page in sorted(DOCS.rglob("*.md")):
@@ -72,7 +72,7 @@ def examples() -> dict[str, Example]:
 
 
 # Stays here because it needs Example and examples at import.
-FILES = examples()  # colint: ignore[STY-004]
+FILES = _examples()  # colint: ignore[STY-004]
 
 
 @pytest.mark.parametrize("name", [name for name in FILES if not name.endswith(".py")])
@@ -113,7 +113,7 @@ def project(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def markdown_locations(output: str, project: Path) -> str:
+def _markdown_locations(output: str, project: Path) -> str:
     """Map Python traceback frames and file:line[:column] diagnostics to the fences."""
     for name, example in FILES.items():
         paths = {name, str(Path(name)), str(project / name), (project / name).as_posix()}
@@ -138,17 +138,17 @@ def test_failure_locations(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
         "docs/guide.md:44:8: F821 Undefined name\n"
         "docs/guide.md:46: error: Invalid type\n"
         "other/sample.py:9: unrelated"
-    ) == markdown_locations(output, tmp_path)
+    ) == _markdown_locations(output, tmp_path)
 
 
-def run(project: Path, *args: str) -> None:
+def _run(project: Path, *args: str) -> None:
     env = dict(os.environ, QT_QPA_PLATFORM="offscreen", MPLBACKEND="Agg")
     result = subprocess.run(
         [sys.executable, *args], cwd=project, env=env, capture_output=True, text=True, timeout=90
     )
 
     if result.returncode:
-        output = markdown_locations(result.stdout + "\n" + result.stderr, project)
+        output = _markdown_locations(result.stdout + "\n" + result.stderr, project)
         pytest.fail(f"{args}\n{output}", pytrace=False)
 
 
@@ -158,10 +158,10 @@ def test_tutorial_quality(project: Path, tool: str) -> None:
     config = str(ROOT / "pyproject.toml")
 
     if tool == "ruff":
-        run(project, "-m", tool, "check", "--output-format=concise", "--config", config, ".")
+        _run(project, "-m", tool, "check", "--output-format=concise", "--config", config, ".")
     else:
         cache = ROOT / ".mypy_cache" / "tutorial"
-        run(project, "-m", tool, "--config-file", config, "--cache-dir", str(cache), ".")
+        _run(project, "-m", tool, "--config-file", config, "--cache-dir", str(cache), ".")
 
 
 @pytest.mark.parametrize("script", [name for name in FILES if name.endswith(".py")])
@@ -172,12 +172,12 @@ def test_tutorial_script(project: Path, script: str) -> None:
         "prefer_layout.py", "evaluate_files.py",
         "test_agents.py",
     }:
-        run(project, "build_index.py")
+        _run(project, "build_index.py")
 
     if script.startswith("test_"):
-        run(project, "-m", "pytest", "-q", script)
+        _run(project, "-m", "pytest", "-q", script)
 
         if script == "test_replay.py":
-            run(project, "-m", "unittest", "test_replay")
+            _run(project, "-m", "unittest", "test_replay")
     else:
-        run(project, script)
+        _run(project, script)

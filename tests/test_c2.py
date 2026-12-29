@@ -45,7 +45,7 @@ def open_shot() -> Scenario:
     return load_scenario(HOST_SCENARIOS / "open_shot.feature")
 
 
-def start_driver(scenario: Scenario, *facts: Fact) -> FakeDriver:
+def _start_driver(scenario: Scenario, *facts: Fact) -> FakeDriver:
     return FakeDriver(ObservedState(visible=scenario.start, facts=frozenset(facts)))
 
 
@@ -108,7 +108,7 @@ def test_unbound_slots_error_lists_them(open_shot: Scenario) -> None:
     with pytest.raises(UnboundSlots):
         bind_step(open_shot.step("pick-shot"), {"project": "ORBIT"})
 
-    driver = start_driver(open_shot, LOGGED_IN)
+    driver = _start_driver(open_shot, LOGGED_IN)
 
     with pytest.raises(UnboundSlots):
         replay(open_shot, driver, {"shot": "sh0040"})
@@ -122,7 +122,7 @@ def test_unbound_slots_error_lists_them(open_shot: Scenario) -> None:
 # wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_replay_open_shot_end_to_end(open_shot: Scenario) -> None:
     """Replay the entire shot-opening scenario against the simulated UI."""
-    driver = start_driver(open_shot, LOGGED_IN)
+    driver = _start_driver(open_shot, LOGGED_IN)
     report = replay(open_shot, driver, REAL)
 
     assert report.ok, str(report)
@@ -143,7 +143,7 @@ def test_replay_open_shot_end_to_end(open_shot: Scenario) -> None:
 # wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_requirement_missing_stops_by_default(open_shot: Scenario) -> None:
     """Stop at an unmet requirement before dispatching the action."""
-    driver = start_driver(open_shot)  # not logged in
+    driver = _start_driver(open_shot)  # not logged in
     report = replay(open_shot, driver, example=0)
 
     assert not report.ok
@@ -214,7 +214,7 @@ def test_driver_error(open_shot: Scenario) -> None:
 
 def test_missing_requirement_hook_seam(open_shot: Scenario) -> None:
     """Let the host resolve a missing prerequisite during replay."""
-    driver = start_driver(open_shot)  # not logged in
+    driver = _start_driver(open_shot)  # not logged in
     filler = FakeGapFiller(driver)
     calls: list[tuple[str, frozenset[Fact]]] = []
 

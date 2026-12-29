@@ -69,7 +69,7 @@ def planner(model: Embedder | None, **settings: object) -> Planner:
     )
 
 
-def outcome(request: str, model: Embedder | None, **settings: object) -> tuple[list[str], bool]:
+def _outcome(request: str, model: Embedder | None, **settings: object) -> tuple[list[str], bool]:
     plan = planner(model, **settings).plan_request(request, STATE)
 
     return [ref.removeprefix("shots/") for ref in plan.path], plan.requires_review
@@ -78,45 +78,45 @@ def outcome(request: str, model: Embedder | None, **settings: object) -> tuple[l
 # wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_a_model_suggests_a_step_that_letters_miss() -> None:
     """Let semantic matching suggest an action missed by character similarity."""
-    assert ["GAP"] == outcome("통과시켜줘", None)[0]
-    assert (["approve"], True) == outcome("통과시켜줘", StandIn())
-    assert ["GAP"] == outcome("통과시켜줘", StandIn(), example_model_ask=0.95)[0]
-    assert ["GAP"] == outcome("통과시켜줘", StandIn(), example_model_ask_lead=0.95)[0]
+    assert ["GAP"] == _outcome("통과시켜줘", None)[0]
+    assert (["approve"], True) == _outcome("통과시켜줘", StandIn())
+    assert ["GAP"] == _outcome("통과시켜줘", StandIn(), example_model_ask=0.95)[0]
+    assert ["GAP"] == _outcome("통과시켜줘", StandIn(), example_model_ask_lead=0.95)[0]
 
 
 # wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_a_request_runs_when_both_agree_and_one_is_sure() -> None:
     """Run a shared candidate when at least one matcher is confident."""
     request = "이 샷 바로 승인해줘"
-    assert (["approve"], True) == outcome(request, None, near_run=0.99)
-    assert (["approve"], False) == outcome(request, StandIn(), near_run=0.99)
-    assert (["approve"], False) == outcome(request, StandIn(), example_model_run=0.99)
+    assert (["approve"], True) == _outcome(request, None, near_run=0.99)
+    assert (["approve"], False) == _outcome(request, StandIn(), near_run=0.99)
+    assert (["approve"], False) == _outcome(request, StandIn(), example_model_run=0.99)
     unsure = {"near_run": 0.99, "example_model_run": 0.99}
-    assert (["approve"], True) == outcome(request, StandIn(), **unsure)
+    assert (["approve"], True) == _outcome(request, StandIn(), **unsure)
     unsure = {"near_run": 0.99, "example_model_run_lead": 0.99}
-    assert (["approve"], True) == outcome(request, StandIn(), **unsure)
+    assert (["approve"], True) == _outcome(request, StandIn(), **unsure)
 
 
 def test_a_disagreement_asks() -> None:
     """Ask for confirmation when the matchers disagree."""
     sure = {"near_run": 0.4, "near_run_lead": 0.2}
     other = "이 샷 얼른 바로 승인해줘"
-    assert (["approve"], False) == outcome(other, None, **sure)
-    assert outcome(other, StandIn(), **sure)[1]  # The model reads it as "show the status".
+    assert (["approve"], False) == _outcome(other, None, **sure)
+    assert _outcome(other, StandIn(), **sure)[1]  # The model reads it as "show the status".
 
 
 def test_only_letters_being_sure_asks() -> None:
     """Require review when character similarity alone supports an action."""
     request = "이 샷 당장 승인해줘"  # The model finds nothing.
     sure = {"near_run": 0.4, "near_run_lead": 0.2}
-    assert (["approve"], False) == outcome(request, None, **sure)
-    assert (["approve"], True) == outcome(request, StandIn(), **sure)
+    assert (["approve"], False) == _outcome(request, None, **sure)
+    assert (["approve"], True) == _outcome(request, StandIn(), **sure)
 
 
 def test_the_fixed_rules_come_before_the_model() -> None:
     """Give deterministic matching rules priority over model suggestions."""
     model = StandIn()
-    assert ["GAP"] == outcome("이 샷 통과시키지 마", model)[0]
+    assert ["GAP"] == _outcome("이 샷 통과시키지 마", model)[0]
     assert "이 샷 통과시키지 마" not in model.asked
 
 
@@ -134,8 +134,8 @@ def test_exact_and_english_requests_never_use_the_model() -> None:
 def test_without_its_files_letters_decide_alone(request_text: str) -> None:
     """Fall back to character matching when the model files are absent."""
     for settings in ({}, {"near_run": 0.99}):
-        expected = outcome(request_text, None, **settings)
-        assert outcome(request_text, Missing(), **settings) == expected
+        expected = _outcome(request_text, None, **settings)
+        assert _outcome(request_text, Missing(), **settings) == expected
 
 
 def test_saved_vectors_need_no_model_for_the_lines(tmp_path: Path) -> None:

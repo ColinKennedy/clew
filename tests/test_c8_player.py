@@ -14,7 +14,7 @@ SHOT = Fact.of("selected", shot="sh0040")
 PROJECT = Fact.of("selected", project="ORBIT")
 
 
-def statuses(player: Player) -> list[str]:
+def _statuses(player: Player) -> list[str]:
     return [step["status"] for step in player.state()["steps"]]
 
 
@@ -45,7 +45,7 @@ def test_play_forward_to_done() -> None:
     # wanna-split: ignore[WS204]  # the assertions are the test
     assert state["status"] == "done" and state["index"] == 4
     assert ["pick", "filter", "open", "review"] == host.executed
-    assert statuses(player) == ["done"] * 4
+    assert _statuses(player) == ["done"] * 4
 
 
 def test_previous_restores_checkpoint_and_plays_forward_again() -> None:
@@ -93,7 +93,7 @@ def test_detour_skips_what_user_did_and_repairs_what_they_broke() -> None:
     player.next()  # filter
     player.next()  # open is already done: skipped, review runs
     # wanna-split: ignore[WS204]  # the assertions are the test
-    assert ["done", "done", "skipped", "done"] == statuses(player)
+    assert ["done", "done", "skipped", "done"] == _statuses(player)
     assert ["pick", "filter", "review"] == host.executed
     assert "done" == player.state()["status"]
 
@@ -155,7 +155,7 @@ def test_next_mid_animation_completes_once_then_advances() -> None:
     state = player.state()
     # wanna-split: ignore[WS204]  # the assertions are the test
     assert state["status"] == "animating" and state["index"] == 0
-    assert "animating" == statuses(player)[0]
+    assert "animating" == _statuses(player)[0]
     assert [] == host.executed  # effect not applied during animation
     player.next()
     # wanna-split: ignore[WS204]  # the assertions are the test

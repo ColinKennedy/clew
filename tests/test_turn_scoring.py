@@ -13,23 +13,23 @@ from clew.turn_scoring import assess, reference_steps
 ROUTE = ("shots/pick",)
 
 
-def shot(value: str) -> Fact:
+def _shot(value: str) -> Fact:
     return Fact.of("selected", shot=value)
 
 
 # Stays here because it needs shot at import.
 STEP = Step(  # colint: ignore[STY-004]
-    "pick", action_target=Target.parse("shots/row[sh0010]"), results_in=frozenset({shot("sh0010")})
+    "pick", action_target=Target.parse("shots/row[sh0010]"), results_in=frozenset({_shot("sh0010")})
 )
 
 # Stays here because it needs STEP at import.
 END = ExpectedEnd(facts=STEP.results_in)  # colint: ignore[STY-004]
 
 
-def recorded(selected: Sequence[str]) -> RunRecord:
+def _recorded(selected: Sequence[str]) -> RunRecord:
     def state(value: str) -> RunState:
         return record_state(
-            ObservedState(visible=frozenset({"shots"}), facts=frozenset({shot(value)}))
+            ObservedState(visible=frozenset({"shots"}), facts=frozenset({_shot(value)}))
         )
 
     events = [
@@ -61,7 +61,7 @@ def test_duplicate_and_undo_cannot_earn_credit(spams: int) -> None:
     """Prevent duplicate and reversed actions from inflating scores."""
 
     def score(*selected: str) -> dict[str, object]:
-        return assess(recorded(selected), reference_steps([STEP]), ROUTE, ROUTE, END, ["shots"])
+        return assess(_recorded(selected), reference_steps([STEP]), ROUTE, ROUTE, END, ["shots"])
 
     clean = score("sh0010")
     spam = score("sh0010", *["sh0010"] * spams)
@@ -77,7 +77,7 @@ def test_duplicate_and_undo_cannot_earn_credit(spams: int) -> None:
 
 def _assess_retried_failure() -> dict[str, object]:
     """Score a run whose failed action was delivered twice and also failed its tool call."""
-    record = recorded(["sh0010"])
+    record = _recorded(["sh0010"])
     failed = RunEvent(
         id="failed",
         action="select",
@@ -136,7 +136,7 @@ def test_review_after_attempts_and_only_receives_frozen_evidence() -> None:
         assert [] == hints
         calls.append("agent")
 
-        return AgentRun(ROUTE, record=recorded(["sh0010"]))
+        return AgentRun(ROUTE, record=_recorded(["sh0010"]))
 
     def judge(evidence: dict[str, object]) -> dict[str, object]:
         assert ["agent", "agent"] == calls[:2]
@@ -161,7 +161,7 @@ def test_structured_route_review_keeps_summary_and_explanation() -> None:
     case = Case("pick", "Pick a shot", ("Pick a shot",), ROUTE, steps=(STEP,), end=END)
 
     def agent(_case: Case, _hints: object) -> AgentRun:
-        return AgentRun(ROUTE, record=recorded(["sh0010"]))
+        return AgentRun(ROUTE, record=_recorded(["sh0010"]))
 
     summary = "The agent selected the requested shot."
     explanation = "The selection is visible in the final state.\n\nOnly one action was needed."

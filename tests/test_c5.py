@@ -14,7 +14,7 @@ from clew.tracking import EventKind, PlanStatus, PlanTracker, QuestionKind, Trac
 from fakes import FakeDriver
 
 
-def unused_planner() -> Planner:
+def _unused_planner() -> Planner:
     """Provide a planner for sessions started from an existing plan."""
     library = {"example": Scenario("example", (Step("open", action="Open it"),))}
 
@@ -49,7 +49,7 @@ def test_hybrid_session_observes_gap_facts_and_resumes() -> None:
         ),
         0,
     )
-    session = Session(unused_planner(), PlanTracker(driver), SimpleNamespace(fill=fill))
+    session = Session(_unused_planner(), PlanTracker(driver), SimpleNamespace(fill=fill))
     events = session.start_plan(plan)
     assert present(session.state).status is PlanStatus.DONE
     assert ["first", "fill", "last"] == calls
@@ -73,7 +73,7 @@ def test_unverified_gap_requires_answer() -> None:
         0,
     )
     filler = SimpleNamespace(fill=lambda *args: GapFillResult(True))
-    session = Session(unused_planner(), PlanTracker(driver), filler)
+    session = Session(_unused_planner(), PlanTracker(driver), filler)
     session.start_plan(plan)
     assert present(present(session.state).question).kind is QuestionKind.GAP_UNVERIFIED
     assert not session.advance()
@@ -109,7 +109,7 @@ def test_gap_verifies_the_bound_fact_even_when_the_agent_reports_failure() -> No
         0,
     )
     driver = SimpleNamespace(observe=lambda: ObservedState(facts=frozenset(facts)))
-    session = Session(unused_planner(), PlanTracker(driver), SimpleNamespace(fill=fill))
+    session = Session(_unused_planner(), PlanTracker(driver), SimpleNamespace(fill=fill))
     events = session.start_plan(plan, {"shot": "sh0040"})
     assert present(session.state).status is PlanStatus.DONE
     assert any(event.kind is EventKind.GAP_FILLED and event.facts == {wanted} for event in events)
@@ -228,7 +228,7 @@ def test_deferred_gap_runs_its_producer_before_retry(explicit_gap: bool, stepwis
     plan = Plan((), steps, 0, bindings={"item": "live-item"})
     driver = SimpleNamespace(execute=execute, observe=lambda: ObservedState(facts=frozenset(facts)))
     session = Session(
-        unused_planner(), PlanTracker(driver, stepwise=stepwise), SimpleNamespace(fill=fill)
+        _unused_planner(), PlanTracker(driver, stepwise=stepwise), SimpleNamespace(fill=fill)
     )
     events = session.start_plan(plan)
 
@@ -298,7 +298,7 @@ def test_deferred_gap_waits_for_exact_external_data_across_pause(
         observe=lambda: ObservedState(facts=frozenset(facts), pins=pins),
         execute=lambda step: executed.append(step.id),
     )
-    session = Session(unused_planner(), PlanTracker(driver), SimpleNamespace(fill=fill))
+    session = Session(_unused_planner(), PlanTracker(driver), SimpleNamespace(fill=fill))
     session.start_plan(plan)
     assert present(session.state).status is PlanStatus.WAITING
     assert present(session.state).question is None
@@ -367,7 +367,7 @@ def test_external_save_refresh_and_continuation(refresh_source: str, auto_contin
         observe=lambda: ObservedState(facts=frozenset(facts)),
         execute=lambda step: executed.append(step.id),
     )
-    session = Session(unused_planner(), PlanTracker(driver), SimpleNamespace(fill=fill))
+    session = Session(_unused_planner(), PlanTracker(driver), SimpleNamespace(fill=fill))
 
     def refresh(changed_asset: str | None) -> None:
         if refresh_source == "sse" and changed_asset != asset:
@@ -420,7 +420,7 @@ def test_deferred_gap_retries_if_data_arrives_during_the_first_attempt() -> None
 
     gap = PlannedStep(StepKind.GAP, StepRole.REQUIREMENT, "index", (), facts=frozenset({wanted}))
     driver = SimpleNamespace(observe=lambda: ObservedState(facts=frozenset(facts)))
-    session = Session(unused_planner(), PlanTracker(driver), SimpleNamespace(fill=fill))
+    session = Session(_unused_planner(), PlanTracker(driver), SimpleNamespace(fill=fill))
     events = session.start_plan(Plan((), (gap,), 0))
     assert present(session.state).status is PlanStatus.DONE
     assert [

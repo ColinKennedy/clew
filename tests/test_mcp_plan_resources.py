@@ -97,7 +97,7 @@ def test_manual_progress_publishes_the_committed_card_before_the_cursor_moves(
     asyncio.run(exercise())
 
 
-async def disconnected(tools: PlanTools) -> None:
+async def _disconnected(tools: PlanTools) -> None:
     async with asyncio.timeout(5):
         while tools._listeners:
             await asyncio.sleep(0.01)
@@ -145,7 +145,7 @@ def test_clients_subscribe_to_different_reads_and_disconnect() -> None:
                 assert "done" == record((await read(first, STATUS))["plan"])["status"]
                 assert 1 == len(host.calls)
 
-            await disconnected(tools)
+            await _disconnected(tools)
             await second.call_tool("continue_at_step", {"step": 1})
             assert "confirm_repeat" == record(record(updates[-1]["plan"])["question"])["kind"]
             assert 1 == len(host.calls)
@@ -174,7 +174,7 @@ def test_external_update_from_another_thread_and_resubscribe() -> None:
                 question = record((await read(client, STATUS))["plan"])["question"]
                 assert "resume_offer" == record(question)["kind"]
 
-            await disconnected(tools)
+            await _disconnected(tools)
 
             async with client.listen(resource_subscriptions=[STATUS, CURRENT]) as both:
                 assert await read(client, STATUS) == tools.plan_status()
@@ -186,7 +186,7 @@ def test_external_update_from_another_thread_and_resubscribe() -> None:
                         ResourceUpdated(uri=CURRENT),
                     }
 
-            await disconnected(tools)
+            await _disconnected(tools)
             assert "execute" not in host.calls
 
     asyncio.run(exercise())

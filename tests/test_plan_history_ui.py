@@ -57,7 +57,7 @@ def history(tmp_path: Path, qtbot: QtBot) -> tuple[QQuickWidget, HistoryRoot]:
     return widget, cast("HistoryRoot", widget.rootObject())
 
 
-def summaries(start: int, count: int) -> list[dict[str, str | int]]:
+def _summaries(start: int, count: int) -> list[dict[str, str | int]]:
     return [
         dict(
             id=str(i),
@@ -82,7 +82,7 @@ def test_scroll_and_expand_without_loading_every_plan(
 
     def page(ticket: int, start: int, count: int) -> None:
         pages.append((start, count))
-        root.receive(ticket, summaries(start, count))
+        root.receive(ticket, _summaries(start, count))
 
     def steps(ticket: int, pid: str, position: int, offset: int, limit: int) -> None:
         details.append((pid, position, offset, limit))
@@ -138,13 +138,13 @@ def test_ignore_old_chat_response_and_retry(
     qtbot.waitUntil(lambda: len(pending) == 1)
     root.setProperty("scopeKey", "other")
     qtbot.waitUntil(lambda: len(pending) == 2)
-    root.receive(pending[0][0], summaries(0, 5))
+    root.receive(pending[0][0], _summaries(0, 5))
     assert root.property("loading")
     root.receive(pending[1][0], None)
     assert root.property("failed")
     click(qtbot, widget, "retryHistory")
     qtbot.waitUntil(lambda: len(pending) == 3)
-    root.receive(pending[2][0], summaries(100, 5))
+    root.receive(pending[2][0], _summaries(100, 5))
     assert not root.property("failed")
     assert "100" == present(find(root, "historyRow0")).property("card")["id"]
 

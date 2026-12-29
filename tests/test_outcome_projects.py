@@ -217,7 +217,7 @@ class Echo:
         return [0]
 
 
-def load_cases() -> Iterator[Case]:
+def _load_cases() -> Iterator[Case]:
     for project in PROJECTS:
         with (ROOT / project.name / "requests.tsv").open(encoding="utf-8", newline="") as f:
             for row in csv.DictReader(f, delimiter="\t"):
@@ -225,7 +225,7 @@ def load_cases() -> Iterator[Case]:
 
 
 # Stays here because it needs Case and Driver at import.
-CASES = tuple(load_cases())  # colint: ignore[STY-004]
+CASES = tuple(_load_cases())  # colint: ignore[STY-004]
 
 
 def test_case_inventory() -> None:

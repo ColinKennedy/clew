@@ -36,7 +36,7 @@ from clew.testing import ScenarioTest
 from clew.tracking import TrackingConfig
 
 
-def replayed() -> tuple[ScenarioTest, ReplayReport]:
+def _replayed() -> tuple[ScenarioTest, ReplayReport]:
     before = ObservedState()
     selected = Fact.of("selected", item="A")
     after = ObservedState(facts=frozenset({selected}))
@@ -59,7 +59,7 @@ def replayed() -> tuple[ScenarioTest, ReplayReport]:
 # wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_bound_replay_keeps_observations_and_hides_cues() -> None:
     """Retain observations while hiding guidance in a bound replay."""
-    test, report = replayed()
+    test, report = _replayed()
     scenario = report.scenario
     before, after = report.outcomes[0].before, report.outcomes[0].after
     case = Case.from_replay(test, report, holdout=True)
@@ -81,7 +81,7 @@ def test_bound_replay_keeps_observations_and_hides_cues() -> None:
 @pytest.mark.parametrize("mode", list(Guidance), ids=str)
 def test_replay_guidance_contains_only_what_its_mode_allows(mode: Guidance) -> None:
     """Limit each replay to the hints allowed by its guidance level."""
-    test, report = replayed()
+    test, report = _replayed()
     case = Case.from_replay(test, report)
     assert case.end is not None
     hints = case.guidance(mode)
