@@ -18,7 +18,7 @@ from clew.typed import contradicts, typed_names
 STATE = ObservedState(visible=frozenset({"albums", "songs"}))
 
 
-def selected(**names: str) -> frozenset[Fact]:
+def _selected(**names: str) -> frozenset[Fact]:
     return frozenset({Fact.of("selected", **names)})
 
 
@@ -27,28 +27,28 @@ LIBRARY = {  # colint: ignore[STY-004]
     # Written for one album and one song. Listed first, so ties favor it.
     "fixed": Scenario("fixed", (
         Step("album", action='choose the album "ROCK"', action_target=Target("albums"),
-             results_in=selected(album="ROCK")),
+             results_in=_selected(album="ROCK")),
         Step("song", action='open song "tr0040"', action_target=Target("songs"),
-             results_in=selected(song="tr0040")),
+             results_in=_selected(song="tr0040")),
     )),
     "open": Scenario("open", (
         Step("album", action='pick album "<album>"', action_target=Target("albums"),
-             results_in=selected(album="<album>"), slots=frozenset({"album"})),
+             results_in=_selected(album="<album>"), slots=frozenset({"album"})),
         Step("song", action='open song "<song>"', action_target=Target("songs"),
-             results_in=selected(song="<song>"), slots=frozenset({"song"})),
+             results_in=_selected(song="<song>"), slots=frozenset({"song"})),
     ), examples=({"album": "ROCK", "song": "tr0040"},)),
     "lyrics": Scenario("lyrics", (
         Step("read", look="the lyrics of the song", explanation_target=Target("lyrics"),
-             requires=selected(song="*")),
+             requires=_selected(song="*")),
     )),
     "comment": Scenario("comment", (
         Step("write", action='write the comment "<body>"', action_target=Target("comments"),
-             requires=selected(song="*"), slots=frozenset({"body"})),
+             requires=_selected(song="*"), slots=frozenset({"body"})),
     ), examples=({"body": "Sample words"},)),
 }
 
 
-def make_session(*, defaults: bool = True) -> Session:
+def _make_session(*, defaults: bool = True) -> Session:
     planner = Planner(
         LIBRARY, SearchIndex.build(LIBRARY), RankingConfig(use_meaning=False),
         itemizer=SimpleNamespace(itemize=lambda request: request.split(" then ")),
@@ -75,7 +75,7 @@ def _proposed_songs(proposal: Proposal) -> list[str]:
     return found
 
 
-def songs(session: Session, request: str) -> list[str]:
+def _songs(session: Session, request: str) -> list[str]:
     """The song each step of the proposal would open."""
     return _proposed_songs(session.propose(request))
 
@@ -86,26 +86,26 @@ def songs(session: Session, request: str) -> list[str]:
 ])
 def test_the_named_record_is_used_not_the_sample(request_text: str) -> None:
     """Use the requested record in place of the example."""
-    session = make_session()
-    assert ["tr0060"] == songs(session, request_text)
+    session = _make_session()
+    assert ["tr0060"] == _songs(session, request_text)
     assert session.proposal is not None and "song" not in session.proposal.defaults
 
 
 def test_each_step_keeps_its_own_record() -> None:
     """Keep record selections separate across steps."""
-    session = make_session()
-    assert ["tr0060", "tr0150"] == songs(session, "open song tr0060 then open song tr0150")
+    session = _make_session()
+    assert ["tr0060", "tr0150"] == _songs(session, "open song tr0060 then open song tr0150")
 
 
 def test_a_record_named_later_is_not_replaced_by_a_sample_earlier() -> None:
     """Preserve later explicit names when earlier steps have examples."""
     request = "pick album ROCK then open song tr0060 then read the lyrics of the song"
-    assert {"tr0060"} == set(songs(make_session(), request))
+    assert {"tr0060"} == set(_songs(_make_session(), request))
 
 
 def test_a_code_is_matched_by_its_kind() -> None:
     """Match record identifiers only to the intended kind."""
-    session = make_session()
+    session = _make_session()
     proposal = session.propose("choose the album JAZZ")
     text = " ".join(str(s.step) for s in proposal.plan.steps)
     assert "ROCK" not in text and proposal.bindings.get("album", "JAZZ") == "JAZZ"
@@ -113,7 +113,7 @@ def test_a_code_is_matched_by_its_kind() -> None:
 
 def test_the_person_can_still_change_a_value_read_from_the_request() -> None:
     """Allow edits to values extracted from the request."""
-    session = make_session()
+    session = _make_session()
     session.propose("open song tr0060")
     changed = session.bind({"song": "tr0070"})
     assert changed is not None and changed.bindings["song"] == "tr0070"
@@ -121,7 +121,7 @@ def test_the_person_can_still_change_a_value_read_from_the_request() -> None:
 
 def test_a_revision_uses_the_newly_named_record() -> None:
     """Replace the original record with the one named in a revision."""
-    session = make_session()
+    session = _make_session()
     session.propose("open song tr0060", {"song": "tr0060"})
     revised = session.revise([], "the other one", revised_intents=["open song tr0070"])
     assert "tr0070" == revised.bindings["song"]
@@ -130,14 +130,14 @@ def test_a_revision_uses_the_newly_named_record() -> None:
 @pytest.mark.parametrize("defaults", [False, True])
 def test_running_without_review_uses_the_named_record(defaults: bool) -> None:
     """Use explicit record names even when skipping review."""
-    session = make_session(defaults=defaults)
+    session = _make_session(defaults=defaults)
     session.start_plan(session.planner.plan(["open song tr0060"], STATE))
     assert session.state is not None and session.state.bindings["song"] == "tr0060"
 
 
 def test_automatic_start_asks_before_choosing_between_records() -> None:
     """Ask about ambiguous records before starting automatically."""
-    session = make_session()
+    session = _make_session()
     plan = session.planner.plan(["open song tr0040 or tr0070"], STATE)
     # wanna-split: ignore[WS204]  # the assertions are the test
     assert [] == session.start_plan(plan, auto_run=True)
@@ -147,7 +147,7 @@ def test_automatic_start_asks_before_choosing_between_records() -> None:
 
 def test_sample_text_is_never_written_for_the_user() -> None:
     """Prevent example text from being entered on the user's behalf."""
-    session = make_session()
+    session = _make_session()
     proposal = session.propose("open song tr0060 then write the comment")
     assert "comment/write" in proposal.plan.path
     assert "body" in proposal.unbound and "body" not in proposal.bindings
@@ -156,7 +156,7 @@ def test_sample_text_is_never_written_for_the_user() -> None:
 @pytest.mark.parametrize("name", ["tr0040", "tr0060"])
 def test_two_names_at_once_are_a_question(name: str) -> None:
     """Request clarification when two names compete."""
-    proposal = make_session().propose(f"open song {name} or tr0070")
+    proposal = _make_session().propose(f"open song {name} or tr0070")
     assert "song" not in proposal.bindings
     assert "song" in proposal.unbound
 
@@ -164,12 +164,12 @@ def test_two_names_at_once_are_a_question(name: str) -> None:
 @pytest.mark.parametrize("name", ['"tr0060"', "tr060"])
 def test_quoted_or_short_id_keeps_its_spelling(name: str) -> None:
     """Preserve spelling for short or quoted identifiers."""
-    assert [name.strip('"')] == songs(make_session(), f"open song {name}")
+    assert [name.strip('"')] == _songs(_make_session(), f"open song {name}")
 
 
 def test_no_named_record_still_offers_a_marked_sample() -> None:
     """Label the fallback example when no record is named."""
-    proposal = make_session().propose("open song")
+    proposal = _make_session().propose("open song")
 
     if "open/song" in proposal.plan.path:
         assert proposal.defaults >= {"song"}
@@ -206,7 +206,7 @@ def test_backticks_distinguish_identifiers_from_messages(delimiter: str) -> None
 
 def test_backtick_alternatives_and_code() -> None:
     """Recognize backtick choices without interpreting code as a record."""
-    proposal = make_session().propose("open song `tr0040` or `tr0060`")
+    proposal = _make_session().propose("open song `tr0040` or `tr0060`")
     assert "song" in proposal.unbound
     # wanna-split: ignore[WS204]  # the assertions are the test
     assert ("ROCK", "JAZZ") == typed_names(["album `ROCK` or `JAZZ`"], "ROCK", "album")
@@ -221,5 +221,5 @@ def test_backtick_alternatives_and_code() -> None:
 @pytest.mark.parametrize("choices", ["tr0040 or `tr0060`", '`tr0040` or "tr0060"'])
 def test_mixed_backtick_choices_need_review(choices: str) -> None:
     """Request review for ambiguous backtick alternatives."""
-    proposal = make_session().propose(f"open song {choices}")
+    proposal = _make_session().propose(f"open song {choices}")
     assert "song" in proposal.unbound

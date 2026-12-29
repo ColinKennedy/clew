@@ -137,7 +137,7 @@ def check_effects(
     assert [(job.target_id, job.will_pass) for job in ui.jobs.jobs()] == wanted_jobs
 
 
-def check_screen(ui: UI, observed: ObservedState, state: ObservedState, *, replay: bool) -> None:
+def _check_screen(ui: UI, observed: ObservedState, state: ObservedState, *, replay: bool) -> None:
     # wanna-split: ignore[WS204]  # this is the assertion helper
     assert observed.selection == state.selection
     assert observed.visible == state.visible
@@ -181,7 +181,7 @@ def test_request_executes(app: tuple[object, Planners], case: dict[str, str]) ->
             return self.delegate.observe()
 
     driver = Driver()
-    check_screen(ui, driver.observe(), state, replay=case["suite"] == "replay")
+    _check_screen(ui, driver.observe(), state, replay=case["suite"] == "replay")
     before, jobs = ui.data.snapshot(), ui.jobs.jobs()
     choice = Choice()
     session = Session(planner, PlanTracker(driver, library=planner.lib), choice)
@@ -308,7 +308,7 @@ def test_first_request_for_a_named_shots_latest_version_uses_the_right_record(
             assert "version_preview" in driver.observe().visible
 
 
-def run_numbered_shots(
+def _run_numbered_shots(
     dataset: object, planner: Planner, project: str, codes: Sequence[str], with_notes: bool
 ) -> None:
     UiDriver = host_module("integration.drivers").UiDriver
@@ -381,7 +381,7 @@ def test_raw_numbered_shots_reach_the_app_without_chat_rewriting(
     dataset, _ = app
     data = DataService(dataset)
     planner = planners(HOST_ROOT / "scenarios", ResolvePhrase(data)).success
-    run_numbered_shots(
+    _run_numbered_shots(
         dataset,
         planner,
         "ORBIT",
@@ -396,4 +396,4 @@ def test_raw_numbered_shots_reach_the_app_without_chat_rewriting(
 
         for start in range(len(shots)):
             codes = [shots[(start + i) % len(shots)].code for i in (0, 3, 6, 9)]
-            run_numbered_shots(dataset, planner, project.id, codes, with_notes)
+            _run_numbered_shots(dataset, planner, project.id, codes, with_notes)

@@ -49,7 +49,7 @@ REQUEST = "select the latest signed draft"
 EXACT = Target("drafts", "row[D2]")
 
 
-def resolve(match: PhraseMatch | Inspection, state: ObservedState) -> PhraseResolution | None:
+def _resolve(match: PhraseMatch | Inspection, state: ObservedState) -> PhraseResolution | None:
     if match.qualifier and match.qualifier.casefold() == "signed":
         return PhraseResolution(selections={"draft": "D2"}, qualifier=match.qualifier)
 
@@ -59,8 +59,8 @@ def resolve(match: PhraseMatch | Inspection, state: ObservedState) -> PhraseReso
     return None
 
 
-def planner(
-    resolver: PhraseResolver | None = resolve, *, step: Step = DRAFT, judge: Recorder | None = None
+def _planner(
+    resolver: PhraseResolver | None = _resolve, *, step: Step = DRAFT, judge: Recorder | None = None
 ) -> Planner:
     library = {"files": Scenario("read", (step,))}
 
@@ -75,7 +75,7 @@ def planner(
 
 
 # wanna-split: ignore[WS204]  # these assertions are the contract every caller tests.
-def check(plan: Plan, wording: str = REQUEST) -> None:
+def _check(plan: Plan, wording: str = REQUEST) -> None:
     assert ["files/open"] == plan.path
     assert not plan.requires_review
     assert plan.steps[0].intent == wording
@@ -108,14 +108,14 @@ def test_verified_row_precedes_generic_relative_target(
 ) -> None:
     """Prefer a verified row over a generic relative selection."""
     judge = Recorder()
-    p = planner(judge=judge)
+    p = _planner(judge=judge)
 
     if split:
         result = p.plan([wording], FOLDER, matching=mode)
     else:
         result = p.plan_request(wording, FOLDER, matching=mode, ui_preferences=("sidebar",))
 
-    check(result, wording)
+    _check(result, wording)
     assert len(judge.batches) == int(mode == "ai")
 
     if mode == "ai":
@@ -143,7 +143,7 @@ def test_no_row_or_missing_confirmation_is_not_permission_to_drop_a_word(
 ) -> None:
     """Keep selection qualifiers when a row or its confirmation is missing."""
     judge = Recorder()
-    p = planner(lambda match, state: reply, judge=judge)
+    p = _planner(lambda match, state: reply, judge=judge)
 
     for plan in (
         p.plan_request(REQUEST, FOLDER, matching=mode),
@@ -157,34 +157,34 @@ def test_no_row_or_missing_confirmation_is_not_permission_to_drop_a_word(
 
 def test_old_host_and_missing_context_do_not_get_an_unrestricted_selection() -> None:
     """Block unrestricted selection when the host cannot verify the context."""
-    assert ["GAP"] == planner(None).plan_request(REQUEST, FOLDER).path
-    assert ["GAP"] == planner().plan_request(REQUEST, ObservedState()).path
+    assert ["GAP"] == _planner(None).plan_request(REQUEST, FOLDER).path
+    assert ["GAP"] == _planner().plan_request(REQUEST, ObservedState()).path
 
     for text in ("open the newest unsigned draft", "open the newest signed draft and delete it"):
-        assert ["GAP"] == planner().plan_request(text, FOLDER).path
+        assert ["GAP"] == _planner().plan_request(text, FOLDER).path
 
 
 @pytest.mark.parametrize("element", [None, "row", "row[D2]"])
 def test_exact_target_honors_pins(element: str | None) -> None:
     """Protect pinned targets even when the requested row is exact."""
     state = replace(FOLDER, pins=frozenset({Pin(Target("drafts", element))}))
-    assert ["GAP"] == planner().plan_request(REQUEST, state).path
+    assert ["GAP"] == _planner().plan_request(REQUEST, state).path
 
 
 def test_revision_keeps_owner_and_row_and_rejection_cannot_revert_to_first_row() -> None:
     """Preserve owner and row through revision without reverting to the first item."""
-    p = planner()
+    p = _planner()
     session = Session(p, PlanTracker(FakeDriver(FOLDER), library=p.lib), UnexpectedAI())
     proposal = session.propose(REQUEST, bindings=FOLDER.selection)
     assert "D2" == proposal.bindings["draft"]
     revised = session.revise([], ui_preferences=("sidebar",))
-    check(revised.plan)
+    _check(revised.plan)
     assert ["GAP"] == session.revise([0]).plan.path
 
 
 def test_detour_does_not_apply_the_row_to_another_folder() -> None:
     """Prevent a detour from applying a row selection to another folder."""
-    p = planner()
+    p = _planner()
     driver = FakeDriver(FOLDER)
     session = Session(p, PlanTracker(driver, library=p.lib), UnexpectedAI())
     session.propose(REQUEST, bindings=FOLDER.selection)
@@ -196,8 +196,8 @@ def test_detour_does_not_apply_the_row_to_another_folder() -> None:
 # wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_matching_keeps_live_rows_and_authored_template_separate() -> None:
     """Keep live row identities separate from the reusable authored template."""
-    p = planner()
-    check(p.plan_request(REQUEST, FOLDER))
+    p = _planner()
+    _check(p.plan_request(REQUEST, FOLDER))
     generic = p.plan_request("open the latest draft", FOLDER)
     assert present(generic.steps[0].step).action_target == DRAFT.action_target
     assert present(generic.steps[0].step).action_tip == DRAFT.action_tip
@@ -207,14 +207,14 @@ def test_matching_keeps_live_rows_and_authored_template_separate() -> None:
 def test_preserve_original_wording_when_a_host_has_already_dropped_the_restriction() -> None:
     """Recover the user's qualifier when a host rewrite omitted it."""
     shortened = ["Open the latest draft"]
-    check(planner().plan(shortened, FOLDER, request=REQUEST))
-    assert ["GAP"] == planner(None).plan(shortened, FOLDER, request=REQUEST).path
+    _check(_planner().plan(shortened, FOLDER, request=REQUEST))
+    assert ["GAP"] == _planner(None).plan(shortened, FOLDER, request=REQUEST).path
 
 
 @pytest.mark.parametrize("target", ["row[D9]", "row", "other/row[latest]"])
 def test_never_rewrite_a_fixed_or_nested_authored_control(target: str) -> None:
     """Protect fixed and nested authored controls from rewriting."""
-    p = planner(step=replace(DRAFT, action_target=Target("drafts", target)))
+    p = _planner(step=replace(DRAFT, action_target=Target("drafts", target)))
     assert ["GAP"] == p.plan_request(REQUEST, FOLDER).path
 
 
@@ -241,7 +241,7 @@ def test_named_parent_cannot_drop_the_restriction(wording: str) -> None:
         if match.values == {"folder": "F1"}:
             return PhraseResolution(bindings=match.values, selections=match.values)
 
-        return resolve(match, state) if state.selection.get("folder") == "F1" else None
+        return _resolve(match, state) if state.selection.get("folder") == "F1" else None
 
     library = {"files": Scenario("read", (folder, DRAFT))}
     p = Planner(

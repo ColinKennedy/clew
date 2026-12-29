@@ -90,7 +90,7 @@ def card(qtbot: QtBot, tmp_path: Path, request: pytest.FixtureRequest) -> Card:
 
     if scrolling:
         qtbot.waitUntil(lambda: find(root, "planReview") is not None)
-        review = required(root, "planReview")
+        review = _required(root, "planReview")
         assert review is not None
         root = review
 
@@ -99,7 +99,7 @@ def card(qtbot: QtBot, tmp_path: Path, request: pytest.FixtureRequest) -> Card:
     return view, root, calls
 
 
-def shown_plan(*outcomes: object, current: int | None = None) -> dict[str, object]:
+def _shown_plan(*outcomes: object, current: int | None = None) -> dict[str, object]:
     return {
         "phase": "running",
         "status": "active" if current else "done",
@@ -127,7 +127,7 @@ def find(item: QQuickItem, name: str) -> QQuickItem | None:
     return None
 
 
-def required(item: QQuickItem, name: str) -> QQuickItem:
+def _required(item: QQuickItem, name: str) -> QQuickItem:
     control = find(item, name)
     assert control is not None, name
 
@@ -137,7 +137,7 @@ def required(item: QQuickItem, name: str) -> QQuickItem:
 def click(qtbot: QtBot, view: QQuickWidget, name: str) -> None:
     # Give Qt a frame to lay out controls after a plan or the selected step changes.
     qtbot.wait(35)
-    target = required(view.quickWindow().contentItem(), name)
+    target = _required(view.quickWindow().contentItem(), name)
     assert target is not None and target.isEnabled(), name
     centre = target.mapToScene(QPointF(target.width() / 2, target.height() / 2)).toPoint()
     QTest.mouseClick(view, Qt.MouseButton.LeftButton, pos=centre)
@@ -148,10 +148,10 @@ def test_navigation_stays_visible_when_scrolling_expanded_plan(qtbot: QtBot, car
     """Keep navigation reachable while scrolling a long expanded card."""
     view, root, calls = card
     viewport = view.rootObject()
-    root.setProperty("plan", shown_plan(*(["ran"] * 24), current=3))
+    root.setProperty("plan", _shown_plan(*(["ran"] * 24), current=3))
     qtbot.waitUntil(lambda: viewport.property("contentHeight") > viewport.height() + 300)
 
-    position = required(root, "stepPosition")
+    position = _required(root, "stepPosition")
     assert "Open panel 2" == position.property("helpText")
     root.setProperty("expanded", False)
     assert "Open panel 2" == position.property("helpText")
@@ -174,7 +174,7 @@ def test_auto_continue_tracks_session_preference_and_card_clicks(qtbot: QtBot, c
     tools, _, _, _ = setup_plan(None)
     tools.propose_plan("walk")
     root.setProperty("plan", tools.show_plan())
-    toggle = required(root, "autoContinueAfterWait")
+    toggle = _required(root, "autoContinueAfterWait")
     assert "Auto-Continue" == toggle.property("text")
     assert not toggle.property("checked")
     tools.call("configure_auto_continue", {"auto_continue_after_wait": True})
@@ -197,15 +197,16 @@ def test_navigation_executes_each_step_and_completes_on_the_last(qtbot: QtBot, c
     root.setProperty("plan", tools.show_plan())
 
     def assert_position(number: int) -> None:
-        assert f"Step {number} of 4" == required(root, "stepPosition").property("text")
-        assert required(root, "previousStep").isEnabled() == (number > 1)
+        assert f"Step {number} of 4" == _required(root, "stepPosition").property("text")
+        assert _required(root, "previousStep").isEnabled() == (number > 1)
 
         for i in range(1, 5):
-            assert required(root, f"stepTitle_{i}").property("font").bold() == (i == max(1, number))
+            title = _required(root, f"stepTitle_{i}")
+            assert title.property("font").bold() == (i == max(1, number))
 
     assert_position(0)
-    qtbot.waitUntil(lambda: required(root, "advanceButton").property("text") == "Start")
-    assert "Current" == required(root, "progress_1").property("statusText")
+    qtbot.waitUntil(lambda: _required(root, "advanceButton").property("text") == "Start")
+    assert "Current" == _required(root, "progress_1").property("statusText")
 
     for i, step_id in enumerate(("sa", "sb", "sc", "sd"), 1):
         click(qtbot, view, "advanceButton")
@@ -216,16 +217,16 @@ def test_navigation_executes_each_step_and_completes_on_the_last(qtbot: QtBot, c
         root.setProperty("plan", tools.show_plan())
         assert_position(i)
         assert ran[-1] == step_id and len(ran) == i
-        assert "Ran" == required(root, f"progress_{i}").property("statusText")
+        assert "Ran" == _required(root, f"progress_{i}").property("statusText")
 
         if i < 4:
-            assert "Next" == required(root, "advanceButton").property("text")
-            badge = required(root, f"progress_{i + 1}")
+            assert "Next" == _required(root, "advanceButton").property("text")
+            badge = _required(root, f"progress_{i + 1}")
             assert "Next" == badge.property("statusText")
             assert "Press Next to run this step." == badge.property("helpText")
 
-    assert "Complete" == required(root, "planStage").property("text")
-    assert not required(root, "advanceButton").isEnabled()
+    assert "Complete" == _required(root, "planStage").property("text")
+    assert not _required(root, "advanceButton").isEnabled()
 
 
 @pytest.mark.parametrize("complete", [False, True])
@@ -263,7 +264,7 @@ def test_navigation_restores_backwards_and_views_forwards(
     earlier, back, latest = ran[-3:]
     navigate("previousStep", "restore_plan_view", count - 1, back)
     navigate("previousStep", "restore_plan_view", count - 2, earlier)
-    assert "Next" == required(root, "advanceButton").property("text")
+    assert "Next" == _required(root, "advanceButton").property("text")
     navigate("advanceButton", "view_plan_step", count - 1, f"{earlier}/{back}")
     navigate("advanceButton", "view_plan_step", count, f"{earlier}/{back}/{latest}")
 
@@ -278,7 +279,7 @@ def test_previous_uses_a_preview_when_the_step_has_no_run_snapshot(
 ) -> None:
     """Fall back to a preview when the previous step has no execution snapshot."""
     view, root, calls = card
-    root.setProperty("plan", shown_plan("ran", "ran", "ran", "ran"))
+    root.setProperty("plan", _shown_plan("ran", "ran", "ran", "ran"))
     click(qtbot, view, "previousStep")
     click(qtbot, view, "previousStep")
     assert [("view_plan_step", {"step": 3}), ("restore_step_view", {"step": 2})] == calls
@@ -291,10 +292,10 @@ def test_proposal_navigation_is_disabled_and_below_approve(qtbot: QtBot, card: C
     tools.propose_plan("walk")
     root.setProperty("plan", tools.show_plan())
 
-    previous = required(root, "previousStep")
-    advance = required(root, "advanceButton")
-    approve = required(root, "approveButton")
-    explanation = required(root, "explanationMode")
+    previous = _required(root, "previousStep")
+    advance = _required(root, "advanceButton")
+    approve = _required(root, "approveButton")
+    explanation = _required(root, "explanationMode")
 
     for button in (previous, advance):
         assert not button.isEnabled()
@@ -342,7 +343,7 @@ def test_retry_reopens_a_skipped_step_for_inline_input(
     assert ("answer_plan", {"yes": True}) == calls[-1]
     tools.answer_plan(yes=True)
     root.setProperty("plan", tools.show_plan())
-    assert "Skipped" == required(root, "progress_1").property("statusText")
+    assert "Skipped" == _required(root, "progress_1").property("statusText")
     assert find(root, "slot_shot") is None
 
     if retry == "previousStep":
@@ -351,19 +352,19 @@ def test_retry_reopens_a_skipped_step_for_inline_input(
         tools.advance_plan()
         root.setProperty("plan", tools.show_plan())
         click(qtbot, view, "expandPlan")
-        assert "Step 2 of 2" == required(root, "stepPosition").property("text")
+        assert "Step 2 of 2" == _required(root, "stepPosition").property("text")
     else:
         click(qtbot, view, "stepMenu_1")
         window = view.quickWindow().contentItem()
         qtbot.waitUntil(lambda: find(window, retry) is not None)
-        assert "Retry" == required(window, retry).property("text")
+        assert "Retry" == _required(window, retry).property("text")
 
     click(qtbot, view, retry)
     assert ("continue_at_step", {"step": 1}) == calls[-1]
     tools.continue_at_step(step=1)
     root.setProperty("plan", tools.show_plan())
-    assert "Step 1 of 2" == required(root, "stepPosition").property("text")
-    field = required(root, "slot_shot")
+    assert "Step 1 of 2" == _required(root, "stepPosition").property("text")
+    field = _required(root, "slot_shot")
     assert field is not None and field.isEnabled()
     field.setProperty("text", "sh0060")
     cast("QmlSignalItem", field).accepted.emit()
@@ -399,8 +400,8 @@ def test_manual_progress_updates_a_later_badge_without_advancing_the_card(card: 
     shown = tools.show_plan()
     assert [0, 2] == shown["saved_views"]
     root.setProperty("plan", shown)
-    assert "Current" == required(root, "progress_1").property("statusText")
-    assert "Verified" == required(root, "progress_2").property("statusText")
+    assert "Current" == _required(root, "progress_1").property("statusText")
+    assert "Verified" == _required(root, "progress_2").property("statusText")
     assert not calls and not ran
 
 
@@ -420,7 +421,7 @@ def test_an_already_satisfied_step_shows_as_verified(qtbot: QtBot, card: Card) -
     assert [0, 1] == shown["saved_views"]
     root.setProperty("plan", shown)
 
-    badge = required(root, "progress_1")
+    badge = _required(root, "progress_1")
     assert "Verified" == badge.property("statusText")
     view.resize(650, 640)
     qtbot.waitUntil(lambda: badge.property("text") == "✓  Verified")
@@ -433,7 +434,7 @@ def test_an_already_satisfied_step_shows_as_verified(qtbot: QtBot, card: Card) -
 def test_step_menu_dismisses_on_first_open(qtbot: QtBot, card: Card, dismiss_with: str) -> None:
     """Allow the step menu to be dismissed the first time it opens."""
     view, root, calls = card
-    root.setProperty("plan", shown_plan("pending", current=1))
+    root.setProperty("plan", _shown_plan("pending", current=1))
     window = view.quickWindow().contentItem()
 
     click(qtbot, view, "stepMenu_1")
@@ -457,16 +458,16 @@ def test_step_menu_dismisses_on_first_open(qtbot: QtBot, card: Card, dismiss_wit
 def test_collapsed_plan_hides_explanation_controls_and_step_text(qtbot: QtBot, card: Card) -> None:
     """Hide explanatory details when the user collapses the plan."""
     view, root, calls = card
-    plan = shown_plan("ran", "ran", "pending", current=3)
+    plan = _shown_plan("ran", "ran", "pending", current=3)
     records(plan["steps"])[0]["text"] = 'the user picks "ORBIT"'
     root.setProperty("plan", plan)
     click(qtbot, view, "stepMenu_1")
     click(qtbot, view, "view_1")
     assert find(root, "explanationMode") is not None
-    assert 'the user picks "ORBIT"' == required(root, "stepInView").property("text")
-    assert 'the user picks "ORBIT"' == required(root, "stepPosition").property("helpText")
+    assert 'the user picks "ORBIT"' == _required(root, "stepInView").property("text")
+    assert 'the user picks "ORBIT"' == _required(root, "stepPosition").property("helpText")
     click(qtbot, view, "expandPlan")
-    position = required(root, "stepPosition")
+    position = _required(root, "stepPosition")
     assert "Viewing step 1 of 3" == position.property("text")
     assert 'the user picks "ORBIT"' == position.property("helpText")
 
@@ -483,7 +484,7 @@ def test_view_and_restore_select_the_step_in_the_bar(
 ) -> None:
     """Update the navigation selection after viewing or restoring a step."""
     view, root, calls = card
-    plan = shown_plan("ran", "ran", "ran", "pending", current=4)
+    plan = _shown_plan("ran", "ran", "ran", "pending", current=4)
     plan["saved_views"] = [0, 1, 2, 3] if run_view else [0, 1]
     root.setProperty("plan", plan)
     click(qtbot, view, "stepMenu_1")
@@ -493,7 +494,7 @@ def test_view_and_restore_select_the_step_in_the_bar(
     click(qtbot, view, "restore_2")
     assert 2 == root.property("selectedStep")
     assert 4 == root.property("current")
-    assert "Viewing step 2 of 4" == required(root, "stepPosition").property("text")
+    assert "Viewing step 2 of 4" == _required(root, "stepPosition").property("text")
     restore = "restore_plan_view" if run_view else "restore_step_view"
     assert [("view_plan_step", {"step": 1}), (restore, {"step": 2})] == calls
 
@@ -519,20 +520,20 @@ def test_restore_uses_the_saved_run_view_when_step_was_never_previewed(
     click(qtbot, view, "stepMenu_2")
     window = view.quickWindow().contentItem()
     qtbot.waitUntil(lambda: find(window, "restore_2") is not None)
-    assert "after this step completed" in required(window, "restore_2").property("helpText")
+    assert "after this step completed" in _required(window, "restore_2").property("helpText")
     click(qtbot, view, "restore_2")
     assert [("restore_plan_view", {"step": 2})] == calls
     restored = tools.call(*calls[0])
     assert "sb" == views.current
     assert restored["steps"] == shown["steps"]
-    assert "Step 2 of 4" == required(root, "stepPosition").property("text")
+    assert "Step 2 of 4" == _required(root, "stepPosition").property("text")
     assert ["sa", "sb", "sc", "sd"] == ran
 
 
 def test_completed_step_can_be_marked_for_revision(qtbot: QtBot, card: Card) -> None:
     """Let the user request a correction to a completed step."""
     view, root, calls = card
-    root.setProperty("plan", shown_plan("ran", "ran"))
+    root.setProperty("plan", _shown_plan("ran", "ran"))
     rejected: list[int] = []
 
     def toggle_rejection(step: int) -> None:
@@ -544,16 +545,16 @@ def test_completed_step_can_be_marked_for_revision(qtbot: QtBot, card: Card) -> 
         root.setProperty("rejected", rejected)
 
     cast("QmlSignalItem", root).rejectionRequested.connect(toggle_rejection)
-    assert required(root, "reject_1").property("checked")
-    assert required(root, "reject_2").property("checked")
+    assert _required(root, "reject_1").property("checked")
+    assert _required(root, "reject_2").property("checked")
     click(qtbot, view, "reject_1")
     click(qtbot, view, "reject_2")
-    assert not required(root, "reject_1").property("checked")
-    assert not required(root, "reject_2").property("checked")
-    assert "Rejected" == required(root, "rejectionBadge_2").property("statusText")
-    assert "Ran" == required(root, "progress_2").property("statusText")
+    assert not _required(root, "reject_1").property("checked")
+    assert not _required(root, "reject_2").property("checked")
+    assert "Rejected" == _required(root, "rejectionBadge_2").property("statusText")
+    assert "Ran" == _required(root, "progress_2").property("statusText")
     click(qtbot, view, "reject_2")
-    assert required(root, "reject_2").property("checked")
+    assert _required(root, "reject_2").property("checked")
     assert find(root, "rejectionBadge_2") is None
     click(qtbot, view, "reject_2")
     click(qtbot, view, "reviseButton")
@@ -563,17 +564,17 @@ def test_completed_step_can_be_marked_for_revision(qtbot: QtBot, card: Card) -> 
 def test_step_titles_and_badges_share_a_line_when_resized(qtbot: QtBot, card: Card) -> None:
     """Keep step titles and progress badges aligned as the card resizes."""
     view, root, _ = card
-    plan = shown_plan("ran", "ran")
+    plan = _shown_plan("ran", "ran")
 
     for step in records(plan["steps"]):
         step["text"] = 'The user opens shot "sh0060" in the selected project'
 
     root.setProperty("plan", plan)
     root.setProperty("rejected", [2])
-    title = required(root, "stepTitle_1")
-    ran = required(root, "progress_1")
-    rejected = required(root, "rejectionBadge_2")
-    rejected_ran = required(root, "progress_2")
+    title = _required(root, "stepTitle_1")
+    ran = _required(root, "progress_1")
+    rejected = _required(root, "rejectionBadge_2")
+    rejected_ran = _required(root, "progress_2")
     # The system font can be wider on a scaled Windows desktop.
     wide_view = max(
         550,
@@ -604,9 +605,9 @@ def test_step_titles_and_badges_share_a_line_when_resized(qtbot: QtBot, card: Ca
     assert 1 == title.property("lineCount")
     assert 0 < title.width() < wide_width
     assert '1. The user opens shot "sh0060" in the selected project' == title.property("text")
-    previous = required(root, "previousStep")
-    position = required(root, "stepPosition")
-    next_step = required(root, "advanceButton")
+    previous = _required(root, "previousStep")
+    position = _required(root, "stepPosition")
+    next_step = _required(root, "advanceButton")
     assert previous.x() + previous.width() <= position.x()
     assert position.width() > 0 and position.x() + position.width() <= next_step.x()
 
@@ -624,7 +625,7 @@ def test_collapsed_proposal_shows_the_request_until_expanded(qtbot: QtBot, card:
     tools.propose_plan("walk to the shot")
     root.setProperty("expanded", False)
     root.setProperty("plan", {**tools.show_plan(), "request": "walk to the shot"})
-    assert "walk to the shot" == required(root, "planTitle").property("text")
+    assert "walk to the shot" == _required(root, "planTitle").property("text")
     assert find(root, "approveButton") is not None
     assert find(root, "step_1") is None and find(root, "reject_1") is None
     click(qtbot, view, "expandPlan")
@@ -639,8 +640,8 @@ def test_plan_button_help_requires_hover_even_when_focused(
     """Avoid showing button tooltips merely because keyboard focus moved."""
     view, root, _ = card
     root.setProperty("controlClickRunsPlan", True)
-    root.setProperty("plan", {**shown_plan("pending"), "phase": "proposal"})
-    button = required(root, button_name)
+    root.setProperty("plan", {**_shown_plan("pending"), "phase": "proposal"})
+    button = _required(root, button_name)
     away = QPoint(5, view.height() - 5)
     cast("TypedQtBot", qtbot).mouseMove(view, pos=away)
     view.setFocus()
@@ -660,11 +661,11 @@ def test_restore_without_a_saved_view_is_disabled_and_explains_why_on_hover(
 ) -> None:
     """Explain why restoration is disabled when no view exists."""
     view, root, calls = card
-    root.setProperty("plan", {**shown_plan("pending", current=1), "viewed_steps": []})
+    root.setProperty("plan", {**_shown_plan("pending", current=1), "viewed_steps": []})
     click(qtbot, view, "stepMenu_1")
     window = view.quickWindow().contentItem()
     qtbot.waitUntil(lambda: find(window, "restore_1") is not None)
-    restore = required(window, "restore_1")
+    restore = _required(window, "restore_1")
     assert not restore.isEnabled()
     assert "No saved view" in restore.property("helpText")
     centre = restore.mapToScene(QPointF(restore.width() / 2, restore.height() / 2)).toPoint()
@@ -676,27 +677,27 @@ def test_restore_without_a_saved_view_is_disabled_and_explains_why_on_hover(
 def test_step_tips_show_only_in_explanation_mode(qtbot: QtBot, card: Card) -> None:
     """Keep step tips hidden unless explanations are enabled."""
     view, root, calls = card
-    plan = shown_plan("pending", current=1)
+    plan = _shown_plan("pending", current=1)
     records(plan["steps"])[0].update(action_tip="Click the row.", look_tip="Read the badge.")
     root.setProperty("plan", plan)
     assert find(root, "actionTip_1") is None and find(root, "lookTip_1") is None
     click(qtbot, view, "explanationMode")
     assert [("set_explanation_mode", {"enabled": True})] == calls
     root.setProperty("plan", {**plan, "explanation_mode": True})
-    assert "Click the row." == required(root, "actionTip_1").property("text")
-    assert "Read the badge." == required(root, "lookTip_1").property("text")
+    assert "Click the row." == _required(root, "actionTip_1").property("text")
+    assert "Read the badge." == _required(root, "lookTip_1").property("text")
 
 
 def test_correction_is_kept_until_a_revision_is_applied(qtbot: QtBot, card: Card) -> None:
     """Retain the user's correction until the replacement revision succeeds."""
     _, root, calls = card
-    plan = {**shown_plan("pending", "pending"), "phase": "proposal", "revision": 0}
+    plan = {**_shown_plan("pending", "pending"), "phase": "proposal", "revision": 0}
     root.setProperty("plan", plan)
     root.setProperty("rejected", [2])
-    note = required(root, "planNote")
+    note = _required(root, "planNote")
     note.setProperty("text", " Try another way. ")
-    assert not required(root, "approveButton").isEnabled()
-    cast("QmlSignalItem", required(root, "reviseButton")).clicked.emit()
+    assert not _required(root, "approveButton").isEnabled()
+    cast("QmlSignalItem", _required(root, "reviseButton")).clicked.emit()
     assert [("revise_plan", {"rejected_steps": [2], "note": "Try another way."})] == calls
     # The host may answer with the same revision when it needs more detail.
     root.setProperty("plan", {**plan, "guidance": "Add more detail."})
@@ -704,7 +705,7 @@ def test_correction_is_kept_until_a_revision_is_applied(qtbot: QtBot, card: Card
     root.setProperty("rejected", [])
     root.setProperty("plan", {**plan, "revision": 1})
     assert "" == note.property("text")
-    assert required(root, "approveButton").isEnabled()
+    assert _required(root, "approveButton").isEnabled()
 
 
 # wanna-split: ignore[WS204]  # these assertions are what the test checks.
@@ -713,74 +714,74 @@ def test_version_arrows_switch_the_whole_card(qtbot: QtBot, card: Card) -> None:
     view, root, calls = card
     gaps = [{"step": 1, "slots": ["panel"]}]
     first = {
-        **shown_plan("pending"),
+        **_shown_plan("pending"),
         "phase": "proposal",
         "guidance": "Choose a panel.",
         "gaps": gaps,
         "bindings": {"panel": "First panel"},
     }
-    second = {**shown_plan("ran", "pending", current=2), "question": "Is the panel open?"}
+    second = {**_shown_plan("ran", "pending", current=2), "question": "Is the panel open?"}
     third = {
-        **shown_plan("ran", "ran", "pending", current=3),
+        **_shown_plan("ran", "ran", "pending", current=3),
         "auto_continue_after_wait": False,
         "gaps": gaps,
         "bindings": {"panel": "Third panel"},
     }
 
     root.setProperty("plan", first)
-    assert "Plan v1" == required(root, "planVersion").property("text")
+    assert "Plan v1" == _required(root, "planVersion").property("text")
     assert find(root, "previousPlanVersion") is None
     assert find(root, "nextPlanVersion") is None
 
     root.setProperty("plan", second)
     root.setProperty("earlierVersions", [first])
-    assert "Plan v2" == required(root, "planVersion").property("text")
+    assert "Plan v2" == _required(root, "planVersion").property("text")
     click(qtbot, view, "previousPlanVersion")
-    assert "Plan v1" == required(root, "planVersion").property("text")
+    assert "Plan v1" == _required(root, "planVersion").property("text")
 
     root.setProperty("plan", third)
     root.setProperty("earlierVersions", [first, second])
-    assert "Plan v3" == required(root, "planVersion").property("text")
+    assert "Plan v3" == _required(root, "planVersion").property("text")
     assert find(root, "stepTitle_3") is not None
     assert find(root, "autoContinueAfterWait") is not None
-    assert not required(root, "nextPlanVersion").isEnabled()
-    required(root, "planNote").setProperty("text", "Keep this correction")
-    required(root, "slot_panel").setProperty("text", "Unsubmitted panel")
+    assert not _required(root, "nextPlanVersion").isEnabled()
+    _required(root, "planNote").setProperty("text", "Keep this correction")
+    _required(root, "slot_panel").setProperty("text", "Unsubmitted panel")
 
     click(qtbot, view, "previousPlanVersion")
-    assert "Plan v2" == required(root, "planVersion").property("text")
+    assert "Plan v2" == _required(root, "planVersion").property("text")
     assert find(root, "stepTitle_3") is None
-    assert "Ran" == required(root, "progress_1").property("statusText")
-    assert "Is the panel open?" == required(root, "planQuestion").property("text")
+    assert "Ran" == _required(root, "progress_1").property("statusText")
+    assert "Is the panel open?" == _required(root, "planQuestion").property("text")
     assert find(root, "answerPlanYes") is None
     assert find(root, "autoContinueAfterWait") is None
 
     click(qtbot, view, "previousPlanVersion")
-    assert "Plan v1" == required(root, "planVersion").property("text")
-    assert not required(root, "previousPlanVersion").isEnabled()
+    assert "Plan v1" == _required(root, "planVersion").property("text")
+    assert not _required(root, "previousPlanVersion").isEnabled()
     assert find(root, "stepTitle_2") is None
-    assert "Choose a panel." == required(root, "planGuidance").property("text")
+    assert "Choose a panel." == _required(root, "planGuidance").property("text")
     assert find(root, "approveButton") is None
-    assert not required(root, "reject_1").isEnabled()
+    assert not _required(root, "reject_1").isEnabled()
     assert find(root, "planNote") is None
-    assert "First panel" == required(root, "slot_panel").property("text")
-    assert not required(root, "slot_panel").isEnabled()
+    assert "First panel" == _required(root, "slot_panel").property("text")
+    assert not _required(root, "slot_panel").isEnabled()
 
     click(qtbot, view, "nextPlanVersion")
     click(qtbot, view, "nextPlanVersion")
-    assert "Plan v3" == required(root, "planVersion").property("text")
+    assert "Plan v3" == _required(root, "planVersion").property("text")
     assert find(root, "stepTitle_3") is not None
-    assert "Keep this correction" == required(root, "planNote").property("text")
-    assert "Unsubmitted panel" == required(root, "slot_panel").property("text")
-    assert required(root, "advanceButton").isEnabled()
+    assert "Keep this correction" == _required(root, "planNote").property("text")
+    assert "Unsubmitted panel" == _required(root, "slot_panel").property("text")
+    assert _required(root, "advanceButton").isEnabled()
 
     click(qtbot, view, "previousPlanVersion")
     root.setProperty("plan", {**third, "current_step": 2})
-    assert "Plan v2" == required(root, "planVersion").property("text")
+    assert "Plan v2" == _required(root, "planVersion").property("text")
     assert not calls
 
 
-def chosen_plan(deferred: frozenset[str] = frozenset()) -> Plan:
+def _chosen_plan(deferred: frozenset[str] = frozenset()) -> Plan:
     """Two steps that both use ``shot``, after a first step that does not."""
     original = chain_plan()
     first, second, third, _ = original.steps
@@ -799,12 +800,12 @@ def chosen_plan(deferred: frozenset[str] = frozenset()) -> Plan:
 def test_only_the_first_step_that_needs_a_value_has_a_field(qtbot: QtBot, card: Card) -> None:
     """Ask for a missing value only at its first use."""
     _, root, calls = card
-    tools, *_ = setup_plan(None, plan=chosen_plan())
+    tools, *_ = setup_plan(None, plan=_chosen_plan())
     tools.propose_plan("walk")
     root.setProperty("plan", tools.show_plan())
-    assert required(root, "planGapStatus").property("text").endswith("Needs input")
+    assert _required(root, "planGapStatus").property("text").endswith("Needs input")
     assert find(root, "gap_1") is None and find(root, "gap_3") is None
-    field = required(required(root, "gap_2"), "slot_shot")
+    field = _required(_required(root, "gap_2"), "slot_shot")
     field.setProperty("text", "sh0050")
     cast("QmlSignalItem", field).accepted.emit()
     assert [("set_slots", {"values": {"shot": "sh0050"}})] == calls
@@ -812,7 +813,7 @@ def test_only_the_first_step_that_needs_a_value_has_a_field(qtbot: QtBot, card: 
 
 def _propose_deferred_shot(root: QQuickItem) -> None:
     """Show `root` a proposal whose shot value is chosen later."""
-    tools, *_ = setup_plan(None, plan=chosen_plan(frozenset({"shot"})))
+    tools, *_ = setup_plan(None, plan=_chosen_plan(frozenset({"shot"})))
     tools.propose_plan("walk")
     root.setProperty("plan", tools.show_plan())
 
@@ -822,8 +823,8 @@ def test_a_deferred_value_is_announced_without_asking_for_it(qtbot: QtBot, card:
     """Explain a deferred choice without requesting premature input."""
     _, root, _ = card
     _propose_deferred_shot(root)
-    assert "later" in required(root, "planGapStatus").property("text")
-    assert "shot" in required(root, "deferredGap_2").property("text")
+    assert "later" in _required(root, "planGapStatus").property("text")
+    assert "shot" in _required(root, "deferredGap_2").property("text")
     assert find(root, "gap_3") is None and find(root, "slot_shot") is None
 
 
@@ -837,7 +838,7 @@ def test_an_open_choice_moves_to_the_next_value_with_an_empty_field(
         gap = {"step": 1, "slots": [slot], "awaiting_reply": True}
 
         return {
-            **shown_plan("pending", "pending", current=1),
+            **_shown_plan("pending", "pending", current=1),
             "question": f"Which {slot}?",
             "pending_choice": slot,
             "bindings": bindings,
@@ -846,14 +847,14 @@ def test_an_open_choice_moves_to_the_next_value_with_an_empty_field(
 
     root.setProperty("plan", asking("project", {}))
     assert find(root, "gap_2") is None and find(root, "answerPlanYes") is None
-    field = required(root, "slot_project")
+    field = _required(root, "slot_project")
     field.setProperty("text", "EMBER")
     cast("QmlSignalItem", field).accepted.emit()
     assert [("set_slots", {"values": {"project": "EMBER"}})] == calls
     root.setProperty("plan", asking("shot", {"project": "EMBER"}))
     qtbot.waitUntil(lambda: find(root, "slot_shot") is not None)
     assert find(root, "slot_project") is None and find(root, "gap_2") is None
-    assert "" == required(root, "slot_shot").property("text")
+    assert "" == _required(root, "slot_shot").property("text")
 
 
 @pytest.mark.parametrize("card", [True], indirect=True)
@@ -861,11 +862,11 @@ def test_deny_and_reapprove_fit_in_collapsed_cards(qtbot: QtBot, card: Card) -> 
     """Keep denial and reapproval accessible on collapsed cards."""
     view, root, calls = card
     root.setProperty("expanded", False)
-    approved = shown_plan("ran", "pending", current=2)
+    approved = _shown_plan("ran", "pending", current=2)
     root.setProperty("plan", approved)
 
     def check_bottom(name: str) -> None:
-        button = required(root, name)
+        button = _required(root, name)
         assert button is not None
         bottom = button.mapToItem(root, QPointF(0, button.height())).y()
         assert bottom <= root.height()
@@ -885,10 +886,10 @@ def test_revise_sits_beside_its_field_without_starting_view_button(
 ) -> None:
     """Keep revision controls beside their input without an unrelated view action."""
     view, root, calls = card
-    root.setProperty("plan", {**shown_plan("ran", "pending", current=2), "saved_views": [0, 1]})
+    root.setProperty("plan", {**_shown_plan("ran", "pending", current=2), "saved_views": [0, 1]})
     qtbot.wait(35)
-    field = required(root, "planNote")
-    button = required(root, "reviseButton")
+    field = _required(root, "planNote")
+    button = _required(root, "reviseButton")
     assert field is not None and button is not None
     assert find(root, "restoreStart") is None
     left = field.mapToItem(root, QPointF())
@@ -900,8 +901,8 @@ def test_revise_sits_beside_its_field_without_starting_view_button(
     assert [("revise_plan", {"rejected_steps": [], "note": "Choose a different version"})] == calls
 
 
-def layout_plan(review: dict[str, object] | None = None) -> dict[str, object]:
-    plan = shown_plan("ran", "ran", "ran", "pending", current=4)
+def _layout_plan(review: dict[str, object] | None = None) -> dict[str, object]:
+    plan = _shown_plan("ran", "ran", "ran", "pending", current=4)
     plan |= {"supports_layouts": True, "layout_review": review}
 
     return plan
@@ -911,7 +912,7 @@ def test_layout_changes_are_reviewed_before_saving(qtbot: QtBot, card: Card) -> 
     """Require review before persisting a changed layout."""
     view, root, calls = card
     root.setProperty("expanded", False)
-    root.setProperty("plan", layout_plan())
+    root.setProperty("plan", _layout_plan())
     click(qtbot, view, "preferLayoutButton")
     assert ("review_layout", {}) == calls.pop()
 
@@ -923,28 +924,27 @@ def test_layout_changes_are_reviewed_before_saving(qtbot: QtBot, card: Card) -> 
         "steps": [1, 2, 3],
         "notes": ["The pin on notes_panel is not saved."],
     }
-    root.setProperty("plan", layout_plan(review))
+    root.setProperty("plan", _layout_plan(review))
     qtbot.wait(35)
     assert find(root, "preferLayoutButton") is None
-    assert (
-        "Show notes panel next to chat" == required(root, "keepLayout_notes_panel").property("text")
-    )
-    start = required(root, "layoutStart_notes_panel")
+    keep_layout = _required(root, "keepLayout_notes_panel")
+    assert "Show notes panel next to chat" == keep_layout.property("text")
+    start = _required(root, "layoutStart_notes_panel")
     assert "From step 3: Open panel 3" == start.property("currentText")
     start.setProperty("currentIndex", 1)
     click(qtbot, view, "keepLayout_shot_list")
     # The host may publish the same plan again while the user is choosing.
-    root.setProperty("plan", layout_plan(review))
+    root.setProperty("plan", _layout_plan(review))
     click(qtbot, view, "saveLayout")
     assert ("prefer_layout", {"changes": [{"widget": "notes_panel", "step": 2}]}) == calls.pop()
 
     click(qtbot, view, "keepLayout_notes_panel")
     qtbot.wait(35)
-    assert not required(root, "saveLayout").isEnabled()
+    assert not _required(root, "saveLayout").isEnabled()
     click(qtbot, view, "cancelLayout")
     assert ("prefer_layout", {"changes": []}) == calls.pop()
 
-    root.setProperty("plan", layout_plan({"changes": [], "steps": [1, 2, 3], "notes": []}))
+    root.setProperty("plan", _layout_plan({"changes": [], "steps": [1, 2, 3], "notes": []}))
     qtbot.wait(35)
     assert find(root, "saveLayout") is None
     root.setProperty("live", False)
@@ -957,15 +957,15 @@ def test_steps_show_which_ones_use_a_saved_layout(qtbot: QtBot, card: Card) -> N
     """Identify steps that use saved layout preferences."""
     view, root, calls = card
     view.resize(520, 640)
-    plan = layout_plan()
+    plan = _layout_plan()
     records(plan["steps"])[1]["preferred_panels"] = ["notes_panel"]
     records(plan["steps"])[2]["layout_outdated"] = True
     root.setProperty("plan", plan)
     qtbot.wait(35)
     assert find(root, "layoutBadge_1") is None
-    assert "Preferred" == required(root, "layoutBadge_2").property("statusText")
-    assert "notes panel" in required(root, "layoutBadge_2").property("helpText")
-    assert "Layout outdated" == required(root, "layoutBadge_3").property("statusText")
+    assert "Preferred" == _required(root, "layoutBadge_2").property("statusText")
+    assert "notes panel" in _required(root, "layoutBadge_2").property("helpText")
+    assert "Layout outdated" == _required(root, "layoutBadge_3").property("statusText")
     click(qtbot, view, "stepMenu_2")
     click(qtbot, view, "originalLayout_2")
     assert [("use_original_layout", {"step": 2})] == calls
@@ -974,16 +974,16 @@ def test_steps_show_which_ones_use_a_saved_layout(qtbot: QtBot, card: Card) -> N
 def test_a_host_without_saved_layouts_shows_no_button(qtbot: QtBot, card: Card) -> None:
     """Hide layout controls when the host lacks layout storage."""
     root = card[1]
-    root.setProperty("plan", shown_plan("ran", "pending", current=2))
+    root.setProperty("plan", _shown_plan("ran", "pending", current=2))
     qtbot.wait(35)
     assert find(root, "denyApprovedButton") is not None
     assert find(root, "preferLayoutButton") is None
 
 
-def repeat_question(number: int = 2) -> dict[str, object]:
+def _repeat_question(number: int = 2) -> dict[str, object]:
     """Keep the action title separate from the question, as show_plan does."""
     return {
-        **shown_plan(*(["ran"] * (number - 1)), "pending", current=number),
+        **_shown_plan(*(["ran"] * (number - 1)), "pending", current=number),
         "status": "asking",
         "question_kind": "confirm_repeat",
         "question_step": number,
@@ -1022,17 +1022,17 @@ def test_collapsed_repeat_blocks_next_and_sends_one_answer(
     view, root, calls = card
     view.resize(250, 620)
     root.setProperty("expanded", False)
-    plan = repeat_question()
+    plan = _repeat_question()
     root.setProperty("plan", _repeat_payload(plan, version))
     qtbot.wait(35)
     assert 2 == root.property("pendingDecisionStep")
-    heading = required(root, "repeatHeading").property("text")
+    heading = _required(root, "repeatHeading").property("text")
     assert "Step 2" in heading and "already completed" in heading and "Open panel 2" in heading
-    assert required(root, "repeatMessage").property("text") == plan["question"]
-    assert not required(root, "advanceButton").isEnabled()
+    assert _required(root, "repeatMessage").property("text") == plan["question"]
+    assert not _required(root, "advanceButton").isEnabled()
     assert find(root, "answerPlanYes") is None
     assert find(root, "checkRepeat") is None
-    confirm = required(root, "confirmRepeat")
+    confirm = _required(root, "confirmRepeat")
     assert confirm.mapToScene(QPointF(confirm.width(), 0)).x() <= view.width()
     assert (
         "Submit another job"
@@ -1059,14 +1059,14 @@ def test_collapsed_repeat_blocks_next_and_sends_one_answer(
 def test_repeat_tooltips(qtbot: QtBot, card: Card, name: str, expected: str) -> None:
     """Explain each repeat decision through its button tooltip."""
     view, root, calls = card
-    plan = repeat_question()
+    plan = _repeat_question()
 
     if name == "checkRepeat":
         plan["question_kind"] = "confirm_retry"
 
     root.setProperty("plan", plan)
     qtbot.wait(50)
-    button = required(root, name)
+    button = _required(root, name)
     assert expected in button.property("help")
     cast("TypedQtBot", qtbot).mouseMove(view, pos=button.mapToScene(QPointF(5, 5)).toPoint())
     qtbot.waitUntil(lambda: button.property("helpVisible"), timeout=2500)
@@ -1081,20 +1081,20 @@ def test_uncertain_result_rechecks_without_answer_and_late_success_clears_it(
     view, root, calls = card
     root.setProperty("expanded", False)
     plan = {
-        **repeat_question(),
+        **_repeat_question(),
         "question_kind": "confirm_retry",
         "confirm_label": None,
         "question": "The job could not be verified.",
     }
     root.setProperty("plan", plan)
-    assert "result unknown" in required(root, "repeatHeading").property("text")
-    assert "Try step 2 again" == required(root, "confirmRepeat").property("text")
-    assert "first attempt" in required(root, "confirmRepeat").property("help")
+    assert "result unknown" in _required(root, "repeatHeading").property("text")
+    assert "Try step 2 again" == _required(root, "confirmRepeat").property("text")
+    assert "first attempt" in _required(root, "confirmRepeat").property("help")
     click(qtbot, view, "checkRepeat")
     assert [("recheck_plan", {})] == calls
     root.setProperty("busy", True)
-    assert not required(root, "confirmRepeat").isEnabled()
-    root.setProperty("plan", shown_plan("ran", "verified", "pending", current=3))
+    assert not _required(root, "confirmRepeat").isEnabled()
+    root.setProperty("plan", _shown_plan("ran", "verified", "pending", current=3))
     root.setProperty("busy", False)
     assert find(root, "repeatDecision") is None
     click(qtbot, view, "advanceButton")
@@ -1106,12 +1106,12 @@ def test_review_repeat_reveals_distant_step_without_a_driver_call(qtbot: QtBot, 
     """Reveal a distant repeat step for review without dispatching its action."""
     view, root, calls = card
     root.setProperty("expanded", False)
-    root.setProperty("plan", repeat_question(25))
+    root.setProperty("plan", _repeat_question(25))
     click(qtbot, view, "reviewRepeat")
     assert root.property("expanded")
-    row = required(root, "step_25")
+    row = _required(root, "step_25")
     qtbot.waitUntil(lambda: 20 < row.mapToScene(QPointF()).y() < view.height() - 10)
-    assert "Needs a response" == required(root, "progress_25").property("statusText")
+    assert "Needs a response" == _required(root, "progress_25").property("statusText")
     assert not calls
 
 
@@ -1119,14 +1119,14 @@ def test_repeat_version_link_and_keyboard_pause(qtbot: QtBot, card: Card) -> Non
     """Support revision navigation and keyboard pause during repeat review."""
     view, root, calls = card
     root.setProperty("expanded", False)
-    root.setProperty("plan", repeat_question())
-    root.setProperty("earlierVersions", [shown_plan("ran")])
+    root.setProperty("plan", _repeat_question())
+    root.setProperty("earlierVersions", [_shown_plan("ran")])
     click(qtbot, view, "previousPlanVersion")
     assert find(root, "repeatDecision") is None
     click(qtbot, view, "reviewLatestDecision")
-    assert "Plan v2" == required(root, "planVersion").property("text")
+    assert "Plan v2" == _required(root, "planVersion").property("text")
     assert find(root, "planQuestion") is None and find(root, "answerPlanYes") is None
-    button = required(root, "pauseRepeat")
+    button = _required(root, "pauseRepeat")
     button.forceActiveFocus()
     cast("TypedQtBot", qtbot).keyClick(view, Qt.Key.Key_Space)
     assert [("answer_plan", {"yes": False, "question_id": "submission-1"})] == calls
@@ -1138,13 +1138,13 @@ def test_repeat_question_replaced_while_button_pressed(qtbot: QtBot, card: Card)
     """Prevent a held button from answering a replacement question."""
     view, root, calls = card
     root.setProperty("expanded", False)
-    root.setProperty("plan", repeat_question())
+    root.setProperty("plan", _repeat_question())
     qtbot.wait(35)
-    button = required(root, "confirmRepeat")
+    button = _required(root, "confirmRepeat")
     position = button.mapToScene(QPointF(5, 5)).toPoint()
     cast("TypedQtBot", qtbot).mousePress(view, Qt.MouseButton.LeftButton, pos=position)
     assert button.property("pressed")
-    root.setProperty("plan", {**repeat_question(), "question_id": "submission-2"})
+    root.setProperty("plan", {**_repeat_question(), "question_id": "submission-2"})
     cast("TypedQtBot", qtbot).mouseRelease(view, Qt.MouseButton.LeftButton, pos=position)
     assert not calls
     button.forceActiveFocus()
@@ -1176,7 +1176,7 @@ def test_unrecoverable_data(card: Card, qtbot: QtBot, subject: str) -> None:
         },
     )
     qtbot.waitUntil(lambda: find(root, "recoveryMessage") is not None)
-    assert required(root, "recoveryMessage").property("text") == message
+    assert _required(root, "recoveryMessage").property("text") == message
     assert not root.property("canAct")
     click(qtbot, view, "retryRead")
     assert [("p", 3)] == retries

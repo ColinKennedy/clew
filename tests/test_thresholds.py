@@ -85,21 +85,21 @@ class Reasoner(Splitter):
 
 
 @contextmanager
-def connect(model: str, prompt: str) -> Iterator[Splitter]:
+def _connect(model: str, prompt: str) -> Iterator[Splitter]:
     yield Splitter(model, prompt)
 
 
-def host() -> ThresholdHost:
-    return ThresholdHost(connect=connect, judges=False)
+def _host() -> ThresholdHost:
+    return ThresholdHost(connect=_connect, judges=False)
 
 
 @contextmanager
-def connect_reasoner(model: str, prompt: str) -> Iterator[Reasoner]:
+def _connect_reasoner(model: str, prompt: str) -> Iterator[Reasoner]:
     yield Reasoner(model, prompt)
 
 
-def judging_host() -> ThresholdHost:
-    return ThresholdHost(connect=connect_reasoner)
+def _judging_host() -> ThresholdHost:
+    return ThresholdHost(connect=_connect_reasoner)
 
 
 @pytest.fixture
@@ -166,7 +166,7 @@ def test_replies_are_asked_once_then_replayed(
     project: ProjectWriter, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Collect each answer once and reuse it on replay."""
-    fields = dict(host="test_thresholds:host", replies="replies.jsonl", models=["plain", "eager"])
+    fields = dict(host="test_thresholds:_host", replies="replies.jsonl", models=["plain", "eager"])
     path = project(**fields)
     out = tmp_path / "out"
     assert 2 == main(["thresholds", str(path), "--output", str(out)])
@@ -192,7 +192,7 @@ def test_replies_are_asked_once_then_replayed(
         run_thresholds(ThresholdTest.load(changed), out)
 
 
-def observing_host() -> ThresholdHost:
+def _observing_host() -> ThresholdHost:
     return ThresholdHost(observe=lambda case: replace(case.state, visible=frozenset({case.name})))
 
 
@@ -211,7 +211,7 @@ def test_host_supplies_the_state_its_app_reports(
         return plan_request(self, request, state, **options)
 
     monkeypatch.setattr(Planner, "plan_request", record)
-    path = project(host="test_thresholds:observing_host")
+    path = project(host="test_thresholds:_observing_host")
     run_thresholds(ThresholdTest.load(path), tmp_path / "out", jobs=1)
     assert {frozenset({"cases: Open"}), frozenset({"cases: Weather"})} == set(seen)
 
@@ -219,7 +219,7 @@ def test_host_supplies_the_state_its_app_reports(
 def test_judge_replies_are_replayed_too(project: ProjectWriter, tmp_path: Path) -> None:
     """Replay recorded judge responses without another model call."""
     path = project(
-        host="test_thresholds:judging_host",
+        host="test_thresholds:_judging_host",
         replies="replies.jsonl",
         settings={"min_keyword": 0, "judge_margin": 1},
     )
@@ -233,7 +233,7 @@ def test_judge_replies_are_replayed_too(project: ProjectWriter, tmp_path: Path) 
 
 def test_bad_answers_are_saved_but_outages_are_not(project: ProjectWriter, tmp_path: Path) -> None:
     """Save incorrect replies for review while excluding service outages."""
-    fields = dict(host="test_thresholds:host", replies="replies.jsonl")
+    fields = dict(host="test_thresholds:_host", replies="replies.jsonl")
     broken = ThresholdTest.load(project(**fields, models=["broken"]))
     report = run_thresholds(broken, tmp_path / "out", live=True)
     assert report.rows[0]["tuning"]["error"] == 1 and report.problems

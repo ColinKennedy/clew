@@ -129,7 +129,7 @@ def tools_for(planner: Planner) -> PlanTools:
     )
 
 
-def driver(tools: PlanTools) -> FakeDriver:
+def _driver(tools: PlanTools) -> FakeDriver:
     """Inspect the fake driver installed by tools_for."""
     result = tools.session.tracker.driver
     assert isinstance(result, FakeDriver)
@@ -238,7 +238,7 @@ def test_batch_never_approves_a_prefix_or_retries(phrases: bool, reply: object) 
     with pytest.raises(ToolFailure):
         tools.approve_plan()
 
-    assert not driver(tools).executed and len(judge.batches) == 1
+    assert not _driver(tools).executed and len(judge.batches) == 1
 
 
 def test_default_is_local_to_one_session_and_overrides_last_one_call() -> None:
@@ -267,7 +267,7 @@ def test_default_is_local_to_one_session_and_overrides_last_one_call() -> None:
     # wanna-split: ignore[WS204]  # these assertions are the test
     assert 3 == len(judge.batches)
     assert "classic" == other.session.default_matching
-    assert not driver(first).executed
+    assert not _driver(first).executed
 
 
 @pytest.mark.parametrize("bad", ["", "AI", "sometimes", 2, False, []])
@@ -320,7 +320,7 @@ def test_revision_keeps_accepted_steps_and_cannot_restore_rejected_steps_after_a
     judge = Recorder()
     tools = tools_for(sample(judge))
     tools.propose_plan(REQUEST, matching="batched")
-    driver(tools).state = ObservedState(visible=frozenset({"elsewhere"}))
+    _driver(tools).state = ObservedState(visible=frozenset({"elsewhere"}))
     result = tools.revise_plan([2], "Use the other folder", matching="ai")
     # wanna-split: ignore[WS204]  # these assertions are the test
     assert result["revision_applied"] and result["batch_called"]
@@ -332,7 +332,7 @@ def test_revision_keeps_accepted_steps_and_cannot_restore_rejected_steps_after_a
     # wanna-split: ignore[WS204]  # these assertions are the test
     assert "Use the other folder" == present(judge.batches[1].feedback).note
     assert "classic" == tools.session.default_matching
-    assert not driver(tools).executed
+    assert not _driver(tools).executed
     before = tools.session.proposal
     judge.reply = [-1, -1]
     failed = tools.revise_plan(
@@ -374,7 +374,7 @@ def test_preferred_surface_can_resolve_ties_and_change_after_a_detour(phrases: b
     first = tools.propose_plan("open the album", ui_preferences=["remote"])
     assert "remote-album/remote-album" == records(first["steps"])[0]["ref"]
     assert ["remote"] == first["ui_preferences"]
-    driver(tools).state = ObservedState(visible=frozenset({"elsewhere"}))
+    _driver(tools).state = ObservedState(visible=frozenset({"elsewhere"}))
     revised = tools.revise_plan([], ui_preferences=["local"])
     # wanna-split: ignore[WS204]  # these assertions are the test
     assert revised["revision_applied"] and revised["ui_preferences"] == ["local"]
@@ -384,7 +384,7 @@ def test_preferred_surface_can_resolve_ties_and_change_after_a_detour(phrases: b
     if phrases:
         assert not judge.batches
 
-    assert not driver(tools).executed
+    assert not _driver(tools).executed
 
 
 @pytest.fixture(scope="module")
@@ -394,7 +394,7 @@ def frozen() -> tuple[dict[str, Scenario], SearchIndex]:
     return lib, SearchIndex.build(lib)
 
 
-def frozen_planner(frozen: tuple[dict[str, Scenario], SearchIndex], judge: Recorder) -> Planner:
+def _frozen_planner(frozen: tuple[dict[str, Scenario], SearchIndex], judge: Recorder) -> Planner:
     return Planner(
         *frozen, itemizer=judge, judge=judge, resolve_phrase=resolve, text_slots=("body",)
     )
@@ -406,8 +406,8 @@ def test_surface_preferences_do_not_bypass_record_checks_or_review(
 ) -> None:
     """Keep record validation and review mandatory across surface preferences."""
     judge = Recorder()
-    tools = tools_for(frozen_planner(frozen, judge))
-    driver(tools).state = initial({"screen": "screen-31"})
+    tools = tools_for(_frozen_planner(frozen, judge))
+    _driver(tools).state = initial({"screen": "screen-31"})
     bad = tools.propose_plan("open shot sh9999", matching=matching, ui_preferences=["standalone"])
     assert not bad["covered"] and not bad["batch_called"]
     revision = tools.revise_plan([1], matching=matching, ui_preferences=["chat"])
@@ -418,7 +418,7 @@ def test_surface_preferences_do_not_bypass_record_checks_or_review(
     assert good["requires_review"] and good["ui_preferences"] == ["standalone"]
     assert "review_version/open-latest" == records(good["steps"])[-1]["ref"]
     assert "shot" not in record(good["bindings"]) and len(judge.batches) == 1
-    assert not driver(tools).executed
+    assert not _driver(tools).executed
 
 
 def test_all_known_successes_keep_their_existing_results_without_judging(
@@ -426,7 +426,7 @@ def test_all_known_successes_keep_their_existing_results_without_judging(
 ) -> None:
     """Preserve known successful routes without extra judge calls."""
     judge = Recorder()
-    planner = frozen_planner(frozen, judge)
+    planner = _frozen_planner(frozen, judge)
     plan_request = planner.plan_request
 
     def batched(
@@ -482,7 +482,7 @@ def test_successes_from_the_qml_replay(
     # Check what the first choice would do, independently of any model or Qt installation.
     case = next(r for r in REQUESTS if r["case"] == f"archive-ph0_{case_id}")
     judge = Recorder([0])
-    planner = frozen_planner(frozen, judge)
+    planner = _frozen_planner(frozen, judge)
     plan = planner.plan_request(case["request"], initial(case), matching="batched")
     assert plan.path == expected and not plan.gaps
     assert plan.steps[-1].answer == field
@@ -498,7 +498,7 @@ def test_delegated_reference_uses_original_record_rules(
 ) -> None:
     """Apply the original record constraints to delegated references."""
     judge = Recorder()
-    planner = frozen_planner(frozen, judge)
+    planner = _frozen_planner(frozen, judge)
     state = initial({"screen": screen})
     driver = FakeDriver(state)
     chooser = Choice()
@@ -523,7 +523,7 @@ def test_weak_similarity_blocks_the_entire_request_before_calling_ai(
 ) -> None:
     """Block weak requests before spending a model call."""
     judge = Recorder()
-    planner = frozen_planner(frozen, judge)
+    planner = _frozen_planner(frozen, judge)
     state = initial({"screen": "screen-31"})
     result = planner.plan_request(GET.replace("get", wording), state, matching="batched")
     assert result.path == ["GAP"] and not result.bindings
@@ -539,7 +539,7 @@ def test_selected_child_cannot_switch_to_a_literal_parent(
 ) -> None:
     """Prevent a selected child record from silently changing its parent."""
     # wanna-split: ignore[WS201]  # the act of the test, read beside its assert
-    planner = frozen_planner(frozen, Recorder())
+    planner = _frozen_planner(frozen, Recorder())
     state = initial({"screen": "screen-30"})
     text = f"Open any shot and {verb} its latest version of sh0040"
     plan = planner.plan_request(text, state, matching=matching)
@@ -560,7 +560,7 @@ def test_whole_commands_with_extra_or_missing_words_are_not_substitutions(
 ) -> None:
     """Reject whole-command substitutions with extra or missing words."""
     judge = Recorder()
-    planner = frozen_planner(frozen, judge)
+    planner = _frozen_planner(frozen, judge)
     result = planner.plan_request(text, initial({"screen": "screen-21"}), matching="ai")
     assert result.path == ["GAP"] and not judge.batches
 
@@ -570,7 +570,7 @@ def test_unsupported_requests_cannot_run_even_if_judge_always_accepts(
 ) -> None:
     """Keep unsupported commands blocked even when the judge accepts everything."""
     judge = Recorder()
-    planner = frozen_planner(frozen, judge)
+    planner = _frozen_planner(frozen, judge)
     cases = [(case, case["request"]) for case in REFUSALS]
     cases.extend((case, text) for case in SUPPORTED for text in modifiers(case["request"]))
 
@@ -596,7 +596,7 @@ def test_an_overconfident_judge_cannot_auto_run_approximate_matches(
 ) -> None:
     """Require review for approximate matches despite high judge confidence."""
     judge = Recorder()
-    planner = frozen_planner(frozen, judge)
+    planner = _frozen_planner(frozen, judge)
     state = initial({"screen": screen})
     driver = FakeDriver(state)
     chooser = Choice()
@@ -630,8 +630,8 @@ def test_reviewing_a_gap_can_ask_once_without_changing_default(
 ) -> None:
     """Allow a one-time gap review without changing the session default."""
     judge = Recorder()
-    tools = tools_for(frozen_planner(frozen, judge))
-    driver(tools).state = initial({"screen": "screen-31"})
+    tools = tools_for(_frozen_planner(frozen, judge))
+    _driver(tools).state = initial({"screen": "screen-31"})
     assert not tools.propose_plan(GET)["covered"]
     revised = tools.revise_plan([1], matching="ai")
     # wanna-split: ignore[WS204]  # these assertions are the test
@@ -645,7 +645,7 @@ def test_forced_review_preserves_quoted_text_and_refuses_a_bad_id(
 ) -> None:
     """Preserve quoted text and reject invalid IDs during forced review."""
     judge = Recorder()
-    p = frozen_planner(frozen, judge)
+    p = _frozen_planner(frozen, judge)
     state = initial({"screen": "screen-21"})
     text = 'write a review note about "Light and shade, then framing"'
     plan = p.plan_request(text, state, matching="ai")

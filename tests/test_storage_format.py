@@ -22,7 +22,7 @@ from test_repeat_guard import plan
 from test_short_plan_auto_run import OPEN
 
 
-def legacy_store(path: Path) -> SQLitePlanStore:
+def _legacy_store(path: Path) -> SQLitePlanStore:
     store = SQLitePlanStore(path)
 
     with store.connection() as db:
@@ -31,7 +31,7 @@ def legacy_store(path: Path) -> SQLitePlanStore:
     return SQLitePlanStore(path)
 
 
-def payload_size(store: SQLitePlanStore) -> int:
+def _payload_size(store: SQLitePlanStore) -> int:
     with store.connection() as db:
         return sum(
             db.execute(f"SELECT coalesce(sum(length(payload)),0) FROM {table}").fetchone()[0]
@@ -42,7 +42,7 @@ def payload_size(store: SQLitePlanStore) -> int:
 # wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_migration_preserves_old_source_and_reduces_identical_payload(tmp_path: Path) -> None:
     """Keep the old database intact and shrink repeated payloads during migration."""
-    old = legacy_store(tmp_path / "old.db")
+    old = _legacy_store(tmp_path / "old.db")
     fresh(old).session.start_plan(plan(*([OPEN] * 20)), auto_run=True)
     saved = old.load(CHAT)
     before = old.path.read_bytes()
@@ -51,7 +51,7 @@ def test_migration_preserves_old_source_and_reduces_identical_payload(tmp_path: 
     assert old.path.read_bytes() == before
     current = SQLitePlanStore(target)
     assert current.load(CHAT) == saved
-    assert payload_size(current) < payload_size(old)
+    assert _payload_size(current) < _payload_size(old)
     assert fresh(current).show_plan() == fresh(old).show_plan()
 
     with old.connection() as db:

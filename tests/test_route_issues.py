@@ -31,7 +31,7 @@ from test_plan_review import INTENTS, SCENARIOS, START, make_planner
 OPEN = INTENTS[0]
 
 
-def ranked(library: dict[str, Scenario]) -> Planner:
+def _ranked(library: dict[str, Scenario]) -> Planner:
     return make_planner(
         library,
         SearchIndex.build(library),
@@ -42,7 +42,7 @@ def ranked(library: dict[str, Scenario]) -> Planner:
 @pytest.mark.parametrize("trace", [True, False])
 def test_pins_do_not_turn_an_open_request_into_a_render(trace: bool) -> None:
     """Prevent locks from redirecting an open request to a render."""
-    search = ranked(load_library(SCENARIOS))
+    search = _ranked(load_library(SCENARIOS))
     assert "open_shot/open-shot" == search.plan_request(OPEN, START).path[-1]
 
     for widgets, blocked in [
@@ -94,7 +94,7 @@ def test_a_different_surface_can_still_provide_the_same_result() -> None:
             }
         ),
     )
-    plan = ranked(library).plan_request(OPEN, state)
+    plan = _ranked(library).plan_request(OPEN, state)
     assert ["alt/open-shot"] == plan.path
     assert not route_issues(plan)
 
@@ -154,7 +154,7 @@ def test_phrase_handoff_identifies_only_the_conflicting_control(source: str) -> 
 def test_unrelated_pin_is_not_the_reason_for_a_miss_or_unverified_route() -> None:
     """Exclude unrelated locks from explanations of failed searches."""
     state = replace(START, pins=frozenset({Pin(Target("unrelated"))}))
-    search = ranked(load_library(SCENARIOS))
+    search = _ranked(load_library(SCENARIOS))
     assert "open_shot/open-shot" == search.plan_request(OPEN, state).path[-1]
     miss = search.plan_request("reticulate the splines", state)
     uncertain = planner(replace(PLAY, requires=frozenset({Fact.of("signed_in")}))).plan_request(
@@ -173,7 +173,7 @@ def test_unrelated_pin_is_not_the_reason_for_a_miss_or_unverified_route() -> Non
 def test_host_sees_why_the_route_stopped_without_parsing_a_trace() -> None:
     """Expose the reason for stopping directly in the host response."""
     driver = FakeDriver(replace(START, pins=frozenset({Pin(Target("shot_list"))})))
-    search = ranked(load_library(SCENARIOS))
+    search = _ranked(load_library(SCENARIOS))
     tools = PlanTools(Session(search, PlanTracker(driver), SimpleNamespace()))
     result = tools.propose_plan(OPEN)
     assert result["issues"] == tools.show_plan()["issues"] == tools.plan_status()["issues"]

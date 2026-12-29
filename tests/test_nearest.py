@@ -106,7 +106,7 @@ def planner(**settings: Unpack[Settings]) -> Planner:
     )
 
 
-def outcome(request: str, **settings: Unpack[Settings]) -> tuple[list[str], bool]:
+def _outcome(request: str, **settings: Unpack[Settings]) -> tuple[list[str], bool]:
     plan = planner(**settings).plan_request(request, STATE)
 
     return [ref.removeprefix("shots/") for ref in plan.path], plan.requires_review
@@ -115,29 +115,29 @@ def outcome(request: str, **settings: Unpack[Settings]) -> tuple[list[str], bool
 def test_a_close_request_runs_and_a_less_certain_one_asks() -> None:
     """Distinguish confident execution from a match requiring confirmation."""
     # wanna-split: ignore[WS204]  # the assertions are the test
-    assert (["approve"], False) == outcome("이 샷 바로 승인해줘")
-    assert (["approve"], True) == outcome("이 샷 바로 승인해줘", near_run=0.99)
-    assert (["approve"], True) == outcome("이 샷 바로 승인해줘", near_run_lead=0.99)
-    assert ["GAP"] == outcome("이 샷 바로 승인해줘", near_ask=0.99)[0]
-    assert ["GAP"] == outcome("이 샷 바로 승인해줘", near_ask_lead=0.99)[0]
+    assert (["approve"], False) == _outcome("이 샷 바로 승인해줘")
+    assert (["approve"], True) == _outcome("이 샷 바로 승인해줘", near_run=0.99)
+    assert (["approve"], True) == _outcome("이 샷 바로 승인해줘", near_run_lead=0.99)
+    assert ["GAP"] == _outcome("이 샷 바로 승인해줘", near_ask=0.99)[0]
+    assert ["GAP"] == _outcome("이 샷 바로 승인해줘", near_ask_lead=0.99)[0]
 
 
 def test_refused_requests_and_similar_ones_are_refused() -> None:
     """Keep near variants of refused requests blocked."""
     for request in (*REFUSED, "이 샷 삭제해줘", "이 샷 바로 삭제해 주세요"):
-        assert ["GAP"] == outcome(request)[0], request
+        assert ["GAP"] == _outcome(request)[0], request
 
 
 def test_without_refused_requests_every_word_needs_an_example() -> None:
     """Require example coverage for every word when no refusals are available."""
-    assert ["GAP"] == outcome("이 샷 바로 승인해줘", refused_requests=())[0]
-    assert (["approve"], False) == outcome("이 샷 승인해 주세요", refused_requests=())
+    assert ["GAP"] == _outcome("이 샷 바로 승인해줘", refused_requests=())[0]
+    assert (["approve"], False) == _outcome("이 샷 승인해 주세요", refused_requests=())
 
 
 def test_free_text_without_quotes_asks() -> None:
     """Ask before interpreting unquoted free text."""
-    assert (["write-note"], False) == outcome('"승인됨"이라고 새 노트 남겨줘', near_run=0.5)
-    assert (["write-note"], True) == outcome("승인됨이라고 새 노트 남겨줘", near_run=0.5)
+    assert (["write-note"], False) == _outcome('"승인됨"이라고 새 노트 남겨줘', near_run=0.5)
+    assert (["write-note"], True) == _outcome("승인됨이라고 새 노트 남겨줘", near_run=0.5)
 
 
 @pytest.mark.parametrize(
@@ -155,13 +155,13 @@ def test_free_text_without_quotes_asks() -> None:
 )
 def test_words_that_letters_cannot_judge_stop_the_request(request_text: str) -> None:
     """Stop when character similarity cannot distinguish the intended words."""
-    assert ["GAP"] == outcome(request_text, **ANYTHING)[0]
+    assert ["GAP"] == _outcome(request_text, **ANYTHING)[0]
 
 
 def test_showing_and_changing_are_never_exchanged() -> None:
     """Keep inspection requests distinct from commands that modify data."""
-    assert ["read-status"] == outcome("지금 이 샷 승인됐어?", **ANYTHING)[0]
-    assert outcome("지금 이 샷 상태 바꿔줘", **ANYTHING)[0] != ["read-status"]
+    assert ["read-status"] == _outcome("지금 이 샷 승인됐어?", **ANYTHING)[0]
+    assert _outcome("지금 이 샷 상태 바꿔줘", **ANYTHING)[0] != ["read-status"]
 
 
 def test_a_named_record_reaches_the_host() -> None:
@@ -182,8 +182,8 @@ def test_a_named_record_reaches_the_host() -> None:
 
 def test_joined_commands_each_need_an_example() -> None:
     """Require an example for each action in a compound request."""
-    assert ["approve", "read-status"] == outcome("이 샷 바로 승인하고 이 샷 상태 바로 보여줘")[0]
-    assert ["GAP"] == outcome("이 샷 바로 승인하고 이 샷 삭제해줘")[0]
+    assert ["approve", "read-status"] == _outcome("이 샷 바로 승인하고 이 샷 상태 바로 보여줘")[0]
+    assert ["GAP"] == _outcome("이 샷 바로 승인하고 이 샷 삭제해줘")[0]
 
 
 def test_an_unsure_match_waits_for_approval_and_can_be_rejected() -> None:

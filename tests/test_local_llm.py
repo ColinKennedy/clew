@@ -58,7 +58,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         pass
 
 
-def step(step_id: str, action: str | None = None) -> Step:
+def _step(step_id: str, action: str | None = None) -> Step:
     return Step(id=step_id, action=action)
 
 
@@ -99,7 +99,7 @@ def test_oserror_falls_back_instead_of_raising() -> None:
     assert ["hello world"] == llm.itemize("hello world")
     assert 1 == llm.stats["itemize_failed"]
     judge = LocalLLM(ScriptedBackend(OSError("down"), OSError("down")))
-    assert [] == judge.judge("x", [[step("a")], [step("b")]])
+    assert [] == judge.judge("x", [[_step("a")], [_step("b")]])
     assert 1 == judge.stats["judge_failed"]
 
 
@@ -107,7 +107,7 @@ def test_judge_filters_and_dedupes_indexes() -> None:
     """Discard invalid and duplicate candidate indexes from judge replies."""
     backend = ScriptedBackend("[2, 7, 2, -1, 0]")
     llm = LocalLLM(backend)
-    assert [2, 0] == llm.judge("play it", [[step("a")], [step("b", "click b")], [step("c")]])
+    assert [2, 0] == llm.judge("play it", [[_step("a")], [_step("b", "click b")], [_step("c")]])
     user = backend.calls[0][1]
     assert '"1": ["click b"]' in user and '"0": ["a"]' in user  # the action text, else the step id
 
@@ -115,7 +115,7 @@ def test_judge_filters_and_dedupes_indexes() -> None:
 def test_judge_fallback_keeps_local_order() -> None:
     """Preserve local ranking when model judgment is unavailable."""
     llm = LocalLLM(ScriptedBackend("nope", "nope"))
-    assert [] == llm.judge("x", [[step("a")], [step("b")]])
+    assert [] == llm.judge("x", [[_step("a")], [_step("b")]])
 
 
 @pytest.fixture

@@ -53,7 +53,7 @@ class ProposalOptions(TypedDict, total=False):
     ui_preferences: list[str]
 
 
-def make_planner(
+def _make_planner(
     *steps: Step,
     resolve: PhraseResolver | None = None,
     itemizer: SimpleNamespace | None = None,
@@ -72,7 +72,7 @@ def make_planner(
     )
 
 
-def verify(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:
+def _verify(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:
     assert not state.selection
     versions = {"Bob": "item-74", "Jo": "item-18", "O'Neil": "item-15"}
     artist = match.values.get("artist")
@@ -83,7 +83,7 @@ def verify(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:
     return PhraseResolution(match.values, selections={"version": versions[artist]})
 
 
-def proposal_for(
+def _proposal_for(
     p: Planner, request: str, start: ObservedState = EMPTY, **kwargs: Unpack[ProposalOptions]
 ) -> tuple[PlanTools, FakeDriver, dict[str, object]]:
     driver = FakeDriver(start)
@@ -99,10 +99,10 @@ def proposal_for(
 
 
 # wanna-split: ignore[WS204]  # these assertions are the handoff contract.
-def assert_handoff(
+def _assert_handoff(
     p: Planner, request: str = BOB, start: ObservedState = EMPTY, **kwargs: Unpack[ProposalOptions]
 ) -> None:
-    tools, driver, result = proposal_for(p, request, start, **kwargs)
+    tools, driver, result = _proposal_for(p, request, start, **kwargs)
     assert not result["covered"]
     assert [request] == result["uncovered_intents"]
     assert ["GAP"] == [s["ref"] for s in records(result["steps"])]
@@ -137,9 +137,9 @@ def test_first_and_only_step_captures_the_exact_owner(
     phrase: str, apostrophe: str, name: str, version: str
 ) -> None:
     """Bind a possessive owner exactly even on a single-step route."""
-    p = make_planner(replace(VERSION, phrases=(phrase,)), resolve=verify)
+    p = _make_planner(replace(VERSION, phrases=(phrase,)), resolve=_verify)
     text = f"Open {name}{apostrophe}s latest shot version"
-    tools, driver, result = proposal_for(p, text)
+    tools, driver, result = _proposal_for(p, text)
     assert result["covered"] and not result["gaps"]
     assert {"artist": name} == result["bindings"]
     (step,) = present(tools.session.proposal).plan.steps
@@ -157,7 +157,7 @@ def test_different_kind_of_owner_and_a_read_only_step() -> None:
         explanation_target=Target("directory", "<branch>"),
         phrases=("show the opening hours of <branch>",),
     )
-    p = make_planner(report, resolve=lambda match, state: PhraseResolution(match.values))
+    p = _make_planner(report, resolve=lambda match, state: PhraseResolution(match.values))
     plan = p.plan_request("Show Dover's opening hours", EMPTY)
     assert {"branch": "Dover"} == plan.bindings
     assert ["directory/Dover"] == [str(present(s.step).explanation_target) for s in plan.steps]
@@ -176,7 +176,7 @@ def test_verified_owners_preserve_the_full_request_in_each_matching_mode(
 
         return [0]
 
-    p = make_planner(VERSION, resolve=verify, batch=SimpleNamespace(judge_batch=judge))
+    p = _make_planner(VERSION, resolve=_verify, batch=SimpleNamespace(judge_batch=judge))
     text = "Could you open Bob's latest shot version please?"
     plan = p.plan_request(text, EMPTY, matching=mode, ui_preferences=["work"])
     assert plan.path == ["app/latest"] and plan.bindings == {"artist": "Bob"}
@@ -219,12 +219,14 @@ def _latest_work_library(comment: str) -> dict[str, Scenario]:
 def test_gherkin_one_step_never_substitutes_the_example_owner(comment: str) -> None:
     """Prevent an example owner from replacing the requested Gherkin value."""
     library = _latest_work_library(comment)
-    p = Planner(library, SearchIndex.build(library), resolve_phrase=verify, itemizer=UnexpectedAI())
-    tools, driver, result = proposal_for(p, BOB)
+    p = Planner(
+        library, SearchIndex.build(library), resolve_phrase=_verify, itemizer=UnexpectedAI()
+    )
+    tools, driver, result = _proposal_for(p, BOB)
     assert result["bindings"] == {"artist": "Bob"} and not result["example_defaults"]
     tools.approve_plan()
     assert ["work/Bob"] == [str(s.action_target) for s in driver.executed]
-    assert_handoff(p, BOB.replace("Bob", "Unverified"))
+    _assert_handoff(p, BOB.replace("Bob", "Unverified"))
 
 
 @pytest.mark.parametrize("matching", ["classic", "batched", "ai"])
@@ -240,14 +242,14 @@ def test_unverified_owner_never_falls_back_to_the_current_record(
         phrases=("open the latest shot version",),
     )
     # Both plugins would happily discard the owner. Neither can authorize that.
-    p = make_planner(
+    p = _make_planner(
         current,
         resolve=lambda m, s: PhraseResolution(selections={"version": "wrong"}),
         itemizer=SimpleNamespace(itemize=lambda text: ["open the latest shot version"]),
         batch=SimpleNamespace(judge_batch=lambda batch: [0] * len(batch.questions)),
     )
     state = ObservedState(selection={"artist": "Jo", "version": "item-18"})
-    assert_handoff(p, start=state, matching=matching, ui_preferences=preferences)
+    _assert_handoff(p, start=state, matching=matching, ui_preferences=preferences)
 
 
 @pytest.mark.parametrize(
@@ -265,7 +267,7 @@ def test_unverified_owner_never_falls_back_to_the_current_record(
 )
 def test_unmatched_words_or_unknown_records_return_the_whole_request(text: str) -> None:
     """Hand off the entire request when words or owners remain unresolved."""
-    assert_handoff(make_planner(VERSION, resolve=verify), text)
+    _assert_handoff(_make_planner(VERSION, resolve=_verify), text)
 
 
 def test_multiple_distinct_relationships_require_the_host_to_decide() -> None:
@@ -277,14 +279,14 @@ def test_multiple_distinct_relationships_require_the_host_to_decide() -> None:
         action="Find work assigned to <assignee>",
         action_target=Target("assigned", "<assignee>"),
     )
-    assert_handoff(make_planner(VERSION, assigned, resolve=verify))
+    _assert_handoff(_make_planner(VERSION, assigned, resolve=_verify))
 
 
 def test_no_automatic_owner_without_a_resolver_or_with_extra_side_effects() -> None:
     """Block implicit owner selection without verification or with extra effects."""
-    assert_handoff(make_planner(VERSION))
+    _assert_handoff(_make_planner(VERSION))
     write = replace(VERSION, results_in=frozenset({Fact.of("published")}))
-    assert_handoff(make_planner(write, resolve=verify))
+    _assert_handoff(_make_planner(write, resolve=_verify))
 
 
 @pytest.mark.parametrize("phrases", [VERSION.phrases, ()])
@@ -292,9 +294,9 @@ def test_changing_surfaces_cannot_lose_an_owner_and_the_host_can_correct_it(
     phrases: tuple[str],
 ) -> None:
     """Retain ownership across UI changes and allow a host correction."""
-    p = make_planner(replace(VERSION, phrases=phrases), resolve=verify)
+    p = _make_planner(replace(VERSION, phrases=phrases), resolve=_verify)
     text = BOB.replace("Bob", "Unverified")
-    tools, driver, result = proposal_for(p, text)
+    tools, driver, result = _proposal_for(p, text)
     assert not result["covered"]
     changed = tools.revise_plan([], ui_preferences=["work"])
     assert not changed["covered"] and changed["uncovered_intents"] == [text]
@@ -307,8 +309,8 @@ def test_changing_surfaces_cannot_lose_an_owner_and_the_host_can_correct_it(
 
 def test_switching_surfaces_keeps_the_verified_record() -> None:
     """Keep the verified record selected after switching UI surfaces."""
-    p = make_planner(VERSION, resolve=verify)
-    tools, driver, _ = proposal_for(p, BOB)
+    p = _make_planner(VERSION, resolve=_verify)
+    tools, driver, _ = _proposal_for(p, BOB)
     updated = tools.revise_plan([], ui_preferences=["work"])
     assert updated["covered"] and updated["bindings"] == {"artist": "Bob"}
     assert not updated["gaps"] and not driver.executed
@@ -316,7 +318,7 @@ def test_switching_surfaces_keeps_the_verified_record() -> None:
     assert ["work/Bob"] == [str(step.action_target) for step in driver.executed]
 
 
-def podcast(phrase: str, *others: Step) -> Planner:
+def _podcast(phrase: str, *others: Step) -> Planner:
     station = Step(
         "station",
         action="Choose <station>",
@@ -355,7 +357,7 @@ def podcast(phrase: str, *others: Step) -> Planner:
 
         return PhraseResolution()
 
-    return make_planner(station, episode, view, *others, resolve=verify_audio)
+    return _make_planner(station, episode, view, *others, resolve=verify_audio)
 
 
 @pytest.mark.parametrize(
@@ -371,7 +373,7 @@ def podcast(phrase: str, *others: Step) -> Planner:
 )
 def test_repeating_a_read_in_an_unrelated_app(phrase: str) -> None:
     """Apply repeated possessive reads outside the original application."""
-    plan = podcast(phrase).plan_request(PODCASTS, EMPTY)
+    plan = _podcast(phrase).plan_request(PODCASTS, EMPTY)
     assert 11 == len(plan.steps)
     assert [
         "uk-793",
@@ -382,20 +384,20 @@ def test_repeating_a_read_in_an_unrelated_app(phrase: str) -> None:
 
 def test_one_possessive_can_also_select_a_record_and_then_its_child() -> None:
     """Resolve a parent and its child from a single possessive expression."""
-    p = podcast("open the transcript")
+    p = _podcast("open the transcript")
     plan = p.plan_request("Open POD11's newest episode", EMPTY)
     assert ["app/station", "app/episode"] == plan.path
     assert {Fact.of("selected", episode="eu-657")} == plan.steps[-1].facts
     # No earlier selection authorizes silently adding "newest" here.
-    assert_handoff(p, "Open POD11's transcript")
+    _assert_handoff(p, "Open POD11's transcript")
 
 
 # wanna-split: ignore[WS204]  # these assertions are what the test checks.
 def test_correction_uses_the_marked_record_and_preserves_the_other_record() -> None:
     """Correct only the marked record and preserve its neighbor."""
-    planner = podcast("open the transcript")
+    planner = _podcast("open the transcript")
     request = "Show POD11's newest episode, then show POD13's newest episode"
-    tools, driver, original = proposal_for(planner, request)
+    tools, driver, original = _proposal_for(planner, request)
     assert original["covered"] and len(records(original["steps"])) == 4
 
     ambiguous = tools.revise_plan([], "Actually I wanted POD15")
@@ -419,8 +421,8 @@ def test_distinct_read_targets_cannot_be_resolved_by_word_order() -> None:
         requires=frozenset({Fact.of("selected", episode="*")}),
         phrases=("open its transcript",),
     )
-    p = podcast("open the transcript for this episode", alt)
-    assert_handoff(p, PODCASTS)
+    p = _podcast("open the transcript for this episode", alt)
+    _assert_handoff(p, PODCASTS)
 
 
 def test_compact_latest_version_keeps_the_record_and_rejects_an_unknown_id() -> None:
@@ -434,19 +436,19 @@ def test_compact_latest_version_keeps_the_record_and_rejects_an_unknown_id() -> 
             else None
         )
 
-    p = make_planner(version, resolve=resolve)
-    tools, driver, result = proposal_for(p, "show artist42 latest version")
+    p = _make_planner(version, resolve=resolve)
+    tools, driver, result = _proposal_for(p, "show artist42 latest version")
     assert {"artist": "artist42"} == result["bindings"]
     tools.approve_plan()
     assert ["work/artist42"] == [str(s.action_target) for s in driver.executed]
     selected = ObservedState(selection={"artist": "artist42"})
-    assert_handoff(p, "show artist43 latest version", start=selected)
+    _assert_handoff(p, "show artist43 latest version", start=selected)
 
 
 @pytest.mark.parametrize("apostrophe", ["'", "\u2019"])
 def test_backtick_owner(apostrophe: str) -> None:
     """Preserve a backtick-delimited owner during possessive resolution."""
-    p = make_planner(VERSION, resolve=verify)
-    _, _, result = proposal_for(p, f"Open `O'Neil`{apostrophe}s latest shot version")
+    p = _make_planner(VERSION, resolve=_verify)
+    _, _, result = _proposal_for(p, f"Open `O'Neil`{apostrophe}s latest shot version")
     assert {"artist": "O'Neil"} == result["bindings"]
-    assert_handoff(p, f"Open `unknown`{apostrophe}s latest shot version")
+    _assert_handoff(p, f"Open `unknown`{apostrophe}s latest shot version")

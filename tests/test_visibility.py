@@ -59,7 +59,7 @@ OUTLINE = """Feature: Items
 """
 
 
-def feature(name: str, tag: str = "") -> str:
+def _feature(name: str, tag: str = "") -> str:
     return f"""{tag}
 Feature: {name}
   Scenario: {name}
@@ -69,7 +69,7 @@ Feature: {name}
 """
 
 
-def write_fixture(folder: Path, key: str, text: str) -> None:
+def _write_fixture(folder: Path, key: str, text: str) -> None:
     (folder / f"{key}.feature").write_text(text, encoding="utf-8")
     (folder / f"{key}.layout.yaml").write_text(LAYOUT, encoding="utf-8")
 
@@ -77,11 +77,11 @@ def write_fixture(folder: Path, key: str, text: str) -> None:
 @pytest.fixture
 def visibility_fixtures(tmp_path: Path) -> Path:
     for consumer in (*Feature, "x-docs"):
-        write_fixture(tmp_path, consumer, feature(consumer, f"@only:{consumer}"))
+        _write_fixture(tmp_path, consumer, _feature(consumer, f"@only:{consumer}"))
 
-    write_fixture(tmp_path, "shared", feature("shared", "@ordinary-tag"))
-    write_fixture(tmp_path, "draft", feature("draft", "@hide:all"))
-    write_fixture(tmp_path, "outline", OUTLINE)
+    _write_fixture(tmp_path, "shared", _feature("shared", "@ordinary-tag"))
+    _write_fixture(tmp_path, "draft", _feature("draft", "@hide:all"))
+    _write_fixture(tmp_path, "outline", OUTLINE)
 
     return tmp_path
 
@@ -112,7 +112,7 @@ def test_filter_projects_each_feature_and_keeps_explicit_lookup(visibility_fixtu
 )
 def test_visibility_lists_can_name_multiple_features(tag: str, visible: set[str]) -> None:
     """Allow visibility declarations to cover several features."""
-    scenario = parse_scenario(feature("tour", tag), LAYOUT)
+    scenario = parse_scenario(_feature("tour", tag), LAYOUT)
     consumers = {"picker", "test", "search", "agent", "x-docs"}
     assert {name for name in consumers if scenario.visibility.allows(name)} == visible
 
@@ -197,11 +197,11 @@ def test_stale_artifact_cannot_reintroduce_hidden_scenario(tmp_path: Path) -> No
     folder.mkdir()
 
     for name in ("picker", "shared"):
-        write_fixture(folder, name, feature(name))
+        _write_fixture(folder, name, _feature(name))
 
     old = SearchIndex.build(load_library(folder))
     artifact = old.save(tmp_path / "old-index")
-    write_fixture(folder, "picker", feature("picker", "@only:picker"))
+    _write_fixture(folder, "picker", _feature("picker", "@only:picker"))
 
     with pytest.warns(RuntimeWarning, match="out of sync"):
         planner = Planner(load_library(folder), old)
@@ -223,7 +223,7 @@ def test_stale_artifact_cannot_reintroduce_hidden_scenario(tmp_path: Path) -> No
 
 def test_picker_only_folder_needs_no_search_artifact(tmp_path: Path) -> None:
     """Allow picker-only libraries without a search index."""
-    write_fixture(tmp_path, "picker", feature("Picker", "@only:picker"))
+    _write_fixture(tmp_path, "picker", _feature("Picker", "@only:picker"))
     libraries = load_libraries(tmp_path)
     assert libraries.index is None
     assert ["picker"] == list(libraries.scenarios)
@@ -235,11 +235,11 @@ def test_picker_only_folder_needs_no_search_artifact(tmp_path: Path) -> None:
 
 def _repair_library(ready: Fact, *, repair_visible: bool) -> dict[str, Scenario]:
     """Pair work needing a fact with its repair, hidden from filling on request."""
-    work = parse_scenario(feature("work"), LAYOUT)
+    work = parse_scenario(_feature("work"), LAYOUT)
     # wanna-split: ignore[WS201]  # already one named step
     work = replace(work, steps=(replace(work.steps[0], requires=frozenset({ready})),))
     tag = "@only:fill" if repair_visible else "@only:picker"
-    repair = parse_scenario(feature("repair", tag), LAYOUT)
+    repair = parse_scenario(_feature("repair", tag), LAYOUT)
     repair = replace(repair, steps=(replace(repair.steps[0], results_in=frozenset({ready})),))
     library = {"work": work, "repair": repair}
 
@@ -283,11 +283,11 @@ def test_repair_visibility_during_planning_and_after_a_detour(repair_visible: bo
 @pytest.mark.parametrize(
     ("text", "line", "message"),
     [
-        (feature("sample", "@only:typo"), 1, "unknown visibility feature"),
-        (feature("sample", "@only:"), 1, "non-empty list"),
-        (feature("sample", "@only:picker @hide:test"), 1, "one visibility tag"),
+        (_feature("sample", "@only:typo"), 1, "unknown visibility feature"),
+        (_feature("sample", "@only:"), 1, "non-empty list"),
+        (_feature("sample", "@only:picker @hide:test"), 1, "one visibility tag"),
         (
-            feature("sample", "@only:picker").replace("  Scenario:", "  @hide:test\n  Scenario:"),
+            _feature("sample", "@only:picker").replace("  Scenario:", "  @hide:test\n  Scenario:"),
             3,
             "one visibility tag",
         ),

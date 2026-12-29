@@ -183,7 +183,7 @@ def _asset_planner(store: AssetStore) -> Planner:
     )
 
 
-def make_session(store: AssetStore) -> Session:
+def _make_session(store: AssetStore) -> Session:
     planner = _asset_planner(store)
 
     return Session(
@@ -230,7 +230,7 @@ def test_plan_binds_runtime_data(
         db.execute("UPDATE assets SET approved = 1 WHERE id = ?", (sibling_id,))
         before = store.row(ref)
         assert (before is not None) == (mode == "existing")
-        session = make_session(store)
+        session = _make_session(store)
 
         proposal = session.propose(request)
         assert proposal.plan.path == expected_path
@@ -321,7 +321,7 @@ def test_gap_waits_for_a_generated_version_id() -> None:
 
             return GapFillResult(True)
 
-        planner = make_session(store).planner
+        planner = _make_session(store).planner
         driver = SimpleNamespace(execute=store.execute, observe=observe)
         session = Session(planner, PlanTracker(driver), SimpleNamespace(fill=fill))
         proposed = session.propose(

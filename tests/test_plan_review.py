@@ -116,7 +116,7 @@ def make_planner(
     )
 
 
-def refs_for(plan: Plan, scenario: str) -> list[int]:
+def _refs_for(plan: Plan, scenario: str) -> list[int]:
     return [i for i, s in enumerate(plan.steps) if s.scenario == scenario]
 
 
@@ -129,8 +129,8 @@ def test_rejected_step_is_banned_and_accepted_parts_stay(
     """Replace only rejected work while retaining accepted steps."""
     planner = make_planner(library, index)
     first = planner.plan(INTENTS, START)
-    versions = refs_for(first, "review_version")
-    assert versions and refs_for(first, "open_shot")
+    versions = _refs_for(first, "review_version")
+    assert versions and _refs_for(first, "open_shot")
 
     second = planner.replan(first, versions, START, note="not that workflow")
 
@@ -147,8 +147,8 @@ def test_rejections_add_up_over_retries_and_are_scoped_to_one_request(
     """Accumulate bans within one request and clear them for the next."""
     planner = make_planner(library, index)
     first = planner.plan(INTENTS, START)
-    second = planner.replan(first, refs_for(first, "review_version"), START)
-    third = planner.replan(second, refs_for(second, "compare_versions"), START)
+    second = planner.replan(first, _refs_for(first, "review_version"), START)
+    third = planner.replan(second, _refs_for(second, "compare_versions"), START)
 
     assert len(third.rejections) > len(second.rejections) > 0
     assert not any(s.scenario in ("review_version", "compare_versions") for s in third.steps)
@@ -162,7 +162,7 @@ def test_rejecting_a_step_only_bans_it_for_the_intents_it_served(
     """Limit a rejected step's ban to the intents it originally served."""
     planner = make_planner(library, index)
     first = planner.plan(INTENTS, START)
-    bad = first.steps[refs_for(first, "review_version")[0]]
+    bad = first.steps[_refs_for(first, "review_version")[0]]
     second = planner.replan(first, [first.steps.index(bad)], START)
     ban = next(r for r in second.rejections if r.ref == bad.ref)
     assert ban.intents == tuple(dict.fromkeys(first.intents[k] for k in bad.intent_indices))
@@ -744,7 +744,7 @@ def test_mcp_ui_preference_changes_route_without_rejecting_steps() -> None:
     asyncio.run(run())
 
 
-def running_session(library: dict[str, Scenario], index: SearchIndex) -> tuple[Session, Flaky]:
+def _running_session(library: dict[str, Scenario], index: SearchIndex) -> tuple[Session, Flaky]:
     planner = make_planner(
         library,
         index,
@@ -767,7 +767,7 @@ def test_a_running_plan_can_be_revised_and_continues_from_where_it_is(
     library: dict[str, Scenario], index: SearchIndex
 ) -> None:
     """Continue a revised running plan from its retained progress."""
-    session, driver = running_session(library, index)
+    session, driver = _running_session(library, index)
     first = session.propose("x")
     assert "review_version/play-version" == first.plan.path[-1]
     session.approve()
@@ -794,7 +794,7 @@ def test_discarding_a_revision_leaves_the_plan_paused_and_resumable(
     library: dict[str, Scenario], index: SearchIndex
 ) -> None:
     """Restore a resumable paused plan when a revision is discarded."""
-    session, driver = running_session(library, index)
+    session, driver = _running_session(library, index)
     session.propose("x")
     session.approve()
     session.revise([2])
@@ -810,7 +810,7 @@ def test_rejecting_a_finished_step_can_run_a_correction_from_another_screen(
     library: dict[str, Scenario], index: SearchIndex
 ) -> None:
     """Allow a correction to completed work after the user wanders away."""
-    session, driver = running_session(library, index)
+    session, driver = _running_session(library, index)
     driver.bad = ""
     session.propose("x")
     session.approve()
@@ -846,7 +846,7 @@ def test_revising_a_running_plan_works_after_a_pause(
     library: dict[str, Scenario], index: SearchIndex
 ) -> None:
     """Revise a running plan against the post-pause UI."""
-    session, driver = running_session(library, index)
+    session, driver = _running_session(library, index)
     session.propose("x")
     session.approve()
     session.turn(Turn.PAUSE)  # the user wanders off
@@ -864,7 +864,7 @@ def test_revising_ui_preference_after_pause_keeps_completed_work(
     library: dict[str, Scenario], index: SearchIndex
 ) -> None:
     """Preserve completed work when changing UI preferences after a pause."""
-    session, driver = running_session(library, index)
+    session, driver = _running_session(library, index)
     first = session.propose("x")
     session.approve()
     session.turn(Turn.PAUSE)
@@ -1006,7 +1006,7 @@ def test_show_plan_reads_the_proposal_and_then_the_running_plan(
     library: dict[str, Scenario], index: SearchIndex
 ) -> None:
     """Show the pending proposal before approval and live progress afterward."""
-    session, _ = running_session(library, index)
+    session, _ = _running_session(library, index)
     tools = PlanTools(session, response_version=1)
     assert "none" == tools.show_plan()["phase"]
     tools.propose_plan("x")

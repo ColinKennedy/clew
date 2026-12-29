@@ -56,7 +56,7 @@ def _assert_summary_matches(summary: dict[str, object], plan: dict[str, object])
     assert summary["step"] == (steps[number - 1] if number else None)
 
 
-def check_reads(tools: PlanTools, result: dict[str, object]) -> None:
+def _check_reads(tools: PlanTools, result: dict[str, object]) -> None:
     assert set(result) == KEYS
     assert json.loads(json.dumps(result)) == result
 
@@ -190,7 +190,7 @@ def _refuse_vague_revision(tools: PlanTools, original: dict[str, object]) -> lis
     assert "rejected" == refused["outcome"]
     assert refused["plan"] == original["plan"]
     assert records(refused["issues"])[0]["details"]["rejected_steps"] == numbers
-    check_reads(tools, refused)
+    _check_reads(tools, refused)
 
     return numbers
 
@@ -198,7 +198,7 @@ def _refuse_vague_revision(tools: PlanTools, original: dict[str, object]) -> lis
 def test_revision_numbers_and_mixed_coverage(tools: PlanTools) -> None:
     """Report revision identity and partial coverage consistently."""
     original = tools.propose_plan(REQUEST)
-    check_reads(tools, original)
+    _check_reads(tools, original)
     # wanna-split: ignore[WS201]  # the revision under test
     numbers = _refuse_vague_revision(tools, original)
     replacement = "synchronize the quantum toaster"
@@ -208,11 +208,11 @@ def test_revision_numbers_and_mixed_coverage(tools: PlanTools) -> None:
     assert "partial" == record(changed["plan"])["coverage"]
     assert 1 == record(changed["plan"])["revision"]
     assert ["partial_coverage"] == [item["code"] for item in records(changed["issues"])]
-    check_reads(tools, changed)
+    _check_reads(tools, changed)
     running = tools.approve_plan()
     assert 1 == record(running["plan"])["revision"]
     assert record(running["plan"])["steps"][0]["text"]
-    check_reads(tools, running)
+    _check_reads(tools, running)
 
 
 def test_cancellation_is_a_decision_and_auto_start_is_an_event() -> None:
@@ -230,11 +230,11 @@ def test_cancellation_is_a_decision_and_auto_start_is_an_event() -> None:
         "result": {},
     } == cancelled
     assert not driver.actions
-    check_reads(tools, cancelled)
+    _check_reads(tools, cancelled)
     tools.configure_auto_run(5)
     started = tools.propose_plan("Mute the channel")
     assert "auto_started" == records(started["events"])[0]["kind"]
-    check_reads(tools, started)
+    _check_reads(tools, started)
 
 
 def test_denied_revision_is_isolated(tools: PlanTools) -> None:
@@ -245,7 +245,7 @@ def test_denied_revision_is_isolated(tools: PlanTools) -> None:
     number = record(denied["result"])["denied_plan"]
     assert "denied" == record(denied["plan"])["phase"]
     assert denied["outcome"] == "denied" and not denied["issues"]
-    check_reads(tools, denied)
+    _check_reads(tools, denied)
     tools.propose_plan("another request")
     current = tools.show_plan()
     tools.session.planner.itemizer = SimpleNamespace(itemize=lambda text: [text])
@@ -261,7 +261,7 @@ def test_same_snapshot_keys_across_lifecycle_and_archive_restore(tools: PlanTool
     expected = set(record(proposal["plan"]))
     assert not {"cancelled", "auto_started", "revision_status", "covered"} & expected
     bound = tools.set_slots({"shot": "sh1"})
-    check_reads(tools, bound)
+    _check_reads(tools, bound)
     approved = tools.approve_plan()
     denied = tools.deny_plan()
     number = record(denied["result"])["denied_plan"]
@@ -271,7 +271,7 @@ def test_same_snapshot_keys_across_lifecycle_and_archive_restore(tools: PlanTool
     for reply in (bound, approved, denied, restored):
         assert set(record(reply["plan"])) == expected
 
-    check_reads(tools, restored)
+    _check_reads(tools, restored)
 
 
 def test_restore_view_has_a_result_without_dispatch() -> None:
@@ -284,7 +284,7 @@ def test_restore_view_has_a_result_without_dispatch() -> None:
     result = tools.call("restore_plan_view", {"step": 2})
     assert {"restored": 2} == result["result"]
     assert ran == actions
-    check_reads(tools, result)
+    _check_reads(tools, result)
 
 
 def test_no_match_is_distinct_from_cancellation(tools: PlanTools) -> None:
@@ -331,9 +331,9 @@ def test_repeat_question_and_rechecks_never_replay() -> None:
     updates: list[dict[str, object]] = []
     tools = PlanTools(tools_for(host).session, on_status=updates.append)
     tools.propose_plan("send")
-    check_reads(tools, tools.approve_plan())
+    _check_reads(tools, tools.approve_plan())
     repeat = tools.continue_at_step(1)
-    check_reads(tools, repeat)
+    _check_reads(tools, repeat)
     question = record(repeat["plan"])["question"]
     assert "confirm_repeat" == question["kind"]
     assert record(updates[-1]["plan"])["question"] == question
@@ -357,7 +357,7 @@ def test_unknown_write_survives_reads() -> None:
     assert "failed" == failed["outcome"]
     assert "outcome_unknown" == records(failed["issues"])[0]["code"]
     assert updates[-1]["issues"] == failed["issues"]
-    check_reads(tools, failed)
+    _check_reads(tools, failed)
     assert 1 == len(host.calls)
 
 

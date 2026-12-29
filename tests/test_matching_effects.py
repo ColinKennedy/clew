@@ -81,7 +81,7 @@ def test_outcome_coverage() -> None:
     )
 
 
-def replay(
+def _replay(
     experiment: tuple[object, Callable[[MeasuredCase], Planner]],
     case: MeasuredCase,
     start: ObservedState,
@@ -141,14 +141,14 @@ def test_measured_workflow(
     experiment: tuple[object, Callable[[MeasuredCase], Planner]], case: MeasuredCase
 ) -> None:
     """Replay measured requests against the experimental matching strategy."""
-    replay(experiment, case, initial(case))
+    _replay(experiment, case, initial(case))
 
 
 @pytest.mark.parametrize("case", MEASURED, ids=itemgetter("case"))
 def test_installed_planner_workflow(app: tuple[object, Planners], case: MeasuredCase) -> None:
     """Verify the installed planner reproduces measured workflow outcomes."""
     dataset, planners = app
-    replay((dataset, lambda _: planners.success), case, initial(case))
+    _replay((dataset, lambda _: planners.success), case, initial(case))
 
 
 def test_send_for_review_also_works_when_the_task_is_still_in_progress(
@@ -167,4 +167,4 @@ def test_send_for_review_also_works_when_the_task_is_still_in_progress(
     )
     assert changed != state.facts
     updated: MeasuredCase = {**case, "executed": ["pick-task", "send-task-for-review"]}
-    replay(experiment, updated, replace(state, facts=changed))
+    _replay(experiment, updated, replace(state, facts=changed))

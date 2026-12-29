@@ -80,7 +80,7 @@ NOTE_STOP = {
 }
 
 
-def answer_field(step: str, phrase: str) -> str | None:
+def _answer_field(step: str, phrase: str) -> str | None:
     """Map an authored question to the field our in-memory host can read."""
     if step == "read-shot-frames":
         for word, field in (
@@ -112,7 +112,7 @@ def answer_field(step: str, phrase: str) -> str | None:
     return None
 
 
-def valid_note(match: PhraseMatch) -> bool:
+def _valid_note(match: PhraseMatch) -> bool:
     """Quoted text is literal. A bare topic must not contain another instruction."""
     body = match.values.get("body", "")
 
@@ -200,7 +200,7 @@ def resolve(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None
         if step == "read-shot-frames" and shot != "ORBIT_sh0040":
             return None
 
-        if step == "write-note" and not valid_note(match):
+        if step == "write-note" and not _valid_note(match):
             return None
 
         if any(word in phrase for word in ("latest", "newest", "most recent")):
@@ -219,7 +219,7 @@ def resolve(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None
                     else "review_version/open-latest"
                 )
 
-    return PhraseResolution(values, tuple(before), answer_field(step, phrase), targets, guard)
+    return PhraseResolution(values, tuple(before), _answer_field(step, phrase), targets, guard)
 
 
 @pytest.fixture(scope="module")

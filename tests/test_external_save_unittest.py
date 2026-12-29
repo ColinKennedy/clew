@@ -80,7 +80,7 @@ class ExternalSaveTest(TestCase):
         scenario = _load_texture_scenario(directory)
         host = TextureHost(directory)
         tracker = PlanTracker(host, config=TrackingConfig(async_facts=("texture_saved",)))
-        state = tracker.start(texture_plan(*scenario.steps))
+        state = tracker.start(_texture_plan(*scenario.steps))
         tracker.run(state)
         self.assertEqual(state.status, PlanStatus.WAITING)
         self.assertEqual(state.waiting_for, {Fact.of("texture_saved", edit="chair-edit")})
@@ -183,7 +183,7 @@ class ExternalSaveTest(TestCase):
             downstream = Step("register-texture", requires=frozenset({indexed}))
 
         session.start_plan(
-            texture_plan(
+            _texture_plan(
                 Step("open-photoshop"),
                 Step(
                     "wait-for-save",
@@ -253,7 +253,7 @@ class ExternalSaveTest(TestCase):
         self.assertEqual(state.status, PlanStatus.DONE)
 
 
-def texture_plan(*steps: Step) -> Plan:
+def _texture_plan(*steps: Step) -> Plan:
     return Plan(
         (),
         tuple(

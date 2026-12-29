@@ -88,7 +88,7 @@ def plan(*steps: Step) -> Plan:
     )
 
 
-def restore(state: TrackerState) -> TrackerState:
+def _restore(state: TrackerState) -> TrackerState:
     return TrackerState.from_dict(json.loads(json.dumps(state.to_dict())))
 
 
@@ -101,7 +101,7 @@ def test_repeat_after_detour_restoration_and_rejection(stepwise: bool) -> None:
     tracker.run(state)
     assert 1 == len(driver.executed)
     tracker.pause(state)
-    state = restore(state)
+    state = _restore(state)
     assert present(present(state.steps[0].planned.step).action_target).source == TARGET.source
     tracker.jump(state, 0)
     # wanna-split: ignore[WS204]  # the assertions are the test
@@ -109,7 +109,7 @@ def test_repeat_after_detour_restoration_and_rejection(stepwise: bool) -> None:
     assert "Already submitted sh10." == present(state.question).text
     assert "Submit another" == state.confirm_label
     token = state.question_id
-    state = restore(state)
+    state = _restore(state)
     tracker.tick(state)
     assert state.question and state.question.confirm_tip == "Run again for sh10."
     assert state.question_id == token
@@ -171,7 +171,7 @@ def test_failed_attempt_survives_status_rechecks_without_redispatch(fault: str) 
     step = replace(SUBMIT, results_in=frozenset({JOB}), repeatable=True)
     state = tracker.start(plan(step), {"shot": "sh20"})
     tracker.tick(state)
-    state = restore(state)
+    state = _restore(state)
     assert state.status == PlanStatus.ERROR
     assert "application error" not in str(state.issue)
 
@@ -240,7 +240,7 @@ def test_protected_write_requires_attempt_proof_even_with_open_panel_and_old_job
     assert state.question is None and state.current == 1 and len(driver.executed) == 1
     tracker.run(state)
     assert "render/row[42]" == str(driver.executed[-1].explanation_target)
-    state = restore(state)
+    state = _restore(state)
     tracker.jump(state, 0)
     assert 1 == sum(s.id == "submit" for s in driver.executed)
 

@@ -38,7 +38,7 @@ from test_delegation import SCREEN, Chooser, session_for
 from test_recovery_contract import Host, tools_for
 
 
-def proposal_forms() -> PlanForms:
+def _proposal_forms() -> PlanForms:
     tools = file_tools()
     tools.propose_plan(REQUEST)
 
@@ -47,7 +47,7 @@ def proposal_forms() -> PlanForms:
 
 def test_discovery_and_form_round_trip(tmp_path: Path) -> None:
     """Check negotiated forms, actual replies and durable command discovery."""
-    forms = proposal_forms()
+    forms = _proposal_forms()
     server: MCPServer[None] = MCPServer("plans")
     register_planning(server, forms.tools, forms=forms)
     register_book(server, Chats(tmp_path / "plans.db").book("parent"))
@@ -94,7 +94,7 @@ def test_discovery_and_form_round_trip(tmp_path: Path) -> None:
 
 def test_forms_consume_once_and_check_choices() -> None:
     """A concurrent presenter or stale answer cannot replace the selected file."""
-    forms = proposal_forms()
+    forms = _proposal_forms()
     pending = forms.begin("file", "acp")
 
     with pytest.raises(ToolFailure):
@@ -151,7 +151,7 @@ def test_discovery_preserves_default_inventory() -> None:
 
 def test_form_rejects_old_proposal_and_expired_handle(monkeypatch: pytest.MonkeyPatch) -> None:
     """Replacing a card or exceeding the timeout invalidates the outstanding input."""
-    forms = proposal_forms()
+    forms = _proposal_forms()
     first = forms.begin("file", "mcp")
     forms.tools.propose_plan(REQUEST)
 
@@ -196,7 +196,7 @@ def test_form_uses_book_version_and_operation() -> None:
 @pytest.mark.parametrize("version", [1, 2])
 def test_reply_lifecycle_and_request_progress(version: int) -> None:
     """Keep flat and nested replies valid while isolating each progress stream."""
-    forms = proposal_forms()
+    forms = _proposal_forms()
     tools = PlanTools(forms.tools.session, response_version=version)
     tools.configure_auto_run(0)
     server = build_server(AuthoringTools(), plan=tools)
@@ -254,7 +254,7 @@ def test_form_choice_keeps_host_verification() -> None:
 
 def test_declined_form_and_concurrent_answers() -> None:
     """Cancellation leaves the slot open and competing replies bind it once."""
-    forms = proposal_forms()
+    forms = _proposal_forms()
     first = forms.begin("file", "acp")
     assert {"outcome": "cancelled"} == forms.finish("file", "acp", first.token, None)
     pending = forms.begin("file", "mcp")

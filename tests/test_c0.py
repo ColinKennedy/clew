@@ -29,7 +29,7 @@ SHOW, HIDE = WidgetChangeKind.SHOW, WidgetChangeKind.HIDE
 COLLAPSE, EXPAND = WidgetChangeKind.COLLAPSE, WidgetChangeKind.EXPAND
 
 
-def open_shot() -> Scenario:
+def _open_shot() -> Scenario:
     """Hand-built copy of host's scenarios/open_shot (bound to its Examples row)."""
     return Scenario(
         name="Open a shot and review its latest version",
@@ -119,7 +119,7 @@ def test_fact_and_target_basics() -> None:
 
 def test_scenario_lookup_and_look_target() -> None:
     """Resolve scenario steps and their intended explanation targets."""
-    scenario = open_shot()
+    scenario = _open_shot()
     assert scenario.step("pick-shot").action_target == Target("shot_list", "row[sh0040]")
     check = scenario.step("check-status")
     assert check.action_target is None and check.look_target == check.explanation_target
@@ -130,7 +130,7 @@ def test_scenario_lookup_and_look_target() -> None:
 
 def test_fake_driver_smoke() -> None:
     """Apply a simulated UI action and expose the resulting state."""
-    scenario = open_shot()
+    scenario = _open_shot()
     driver = FakeDriver(
         ObservedState(visible=scenario.start, facts=frozenset({Fact.of("logged_in")}))
     )

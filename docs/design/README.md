@@ -1,5 +1,7 @@
 # Clew design
 
+[Private helpers in tests](test-helpers.md) explains which names pytest needs to discover.
+
 [Python spacing](python-spacing.md) explains the CI check and how to fix missing blank lines.
 
 [Generated records](runtime-data.md) covers SQLite identity checks across creation, pauses and approval.
