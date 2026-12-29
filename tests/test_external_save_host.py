@@ -36,9 +36,11 @@ class ExternalSaveHostTest(TestCase):
             self.assertEqual(table.status()["phase"], "offered")
             self.assertFalse(chair.status()["can_continue"])
             self.assertTrue(table.status()["can_continue"])
-            chair.continue_plan()
+            self.assertIsNotNone(chair.readiness)
+            chair.continue_plan(chair.readiness)
             self.assertEqual(chair.actions, ["navigate", "blender"])
-            table.continue_plan()
+            self.assertIsNotNone(table.readiness)
+            table.continue_plan(table.readiness)
             self.assertEqual(table.actions, ["navigate", "blender", "photoshop"])
             chair.waits.focus("chair")
             chair.refresh(auto=True, peers=(table,))
@@ -82,6 +84,8 @@ class ExternalSaveHostTest(TestCase):
 
                 return record(json.loads(body))
 
+            self.assertEqual(post("/refresh")["phase"], "idle")
+            self.assertEqual(post("/continue")["phase"], "idle")
             started = post("/start?asset=chair")
             self.assertEqual(started["actions"], ["navigate", "blender"])
             self.assertEqual(started["phase"], "waiting")

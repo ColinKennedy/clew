@@ -1577,19 +1577,19 @@ def _register_refinement(
         loop = asyncio.get_running_loop()
         active = True
 
-        async def publish(count: int, message: str) -> None:
+        async def _publish(count: int, message: str) -> None:
             if active and ctx.protocol_version:
                 await ctx.report_progress(count, message=message)
 
-        def report(count: int, message: str) -> None:
+        def _report(count: int, message: str) -> None:
             if active:
-                asyncio.run_coroutine_threadsafe(publish(count, message), loop).result()
+                asyncio.run_coroutine_threadsafe(_publish(count, message), loop).result()
 
         try:
             return await run(
                 "run_refinement", ctx,
                 lambda: study(refinement_id).run_loop(
-                    iterations, tag_prefix=tag_prefix, progress=report,
+                    iterations, tag_prefix=tag_prefix, progress=_report,
                 ),
             )
         finally:

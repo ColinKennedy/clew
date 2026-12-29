@@ -131,10 +131,10 @@ class Target:
     @property
     def reference(self) -> str | None:
         """The scheme-qualified text ``clew lint`` checks, or ``None`` for a catalog id."""
-        if self.source is None:
-            return None
+        if self.source is None or self.element is None:
+            return self.source
 
-        return self.source if self.element is None else f"{self.source}/{self.element}"
+        return f"{self.source}/{self.element}"
 
     @classmethod
     def parse_address(cls, text: str) -> Target:  # noqa: DC04 - called by the host

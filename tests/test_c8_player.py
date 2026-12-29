@@ -28,6 +28,13 @@ def _started_demo() -> tuple[FakeHost, Player]:
     return host, player
 
 
+def test_stop_before_loading_keeps_the_player_idle() -> None:
+    """A stop command can arrive before the host loads a scenario."""
+    player = Player(FakeHost())
+    before = player.state()
+    assert before == player.command({"op": "stop"})
+
+
 def test_play_forward_to_done() -> None:
     """Advance through all steps and stop at completion."""
     host = FakeHost()

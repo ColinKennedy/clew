@@ -792,7 +792,7 @@ def evaluate(
                         "request": case.request, "steps": reference_steps(steps),
                         "outcome": case.end.descriptions() if case.end else [],
                         "guidance": list(context),
-                        "end": freeze_end(case.end), "reject": case.reject,
+                        "end": freeze_end(case.end) if case.end else None, "reject": case.reject,
                     }
                     row["assessment"] = assess(
                         response.record, row["reference"]["steps"], case.expected,

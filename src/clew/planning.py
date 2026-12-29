@@ -399,7 +399,8 @@ class Plan:
     @property
     def handoff(self) -> dict[str, object] | None:
         """Return the whole request for the host only when no guided intent matched."""
-        if self.cancelled or any(s.step is not None for s in self.steps):
+        # The plan owns the decision to hand off the whole request.
+        if self.cancelled or any(s.step is not None for s in self.steps):  # colint: ignore[API-001]
             return None
 
         reason = self.handoff_reason or "no_match"
@@ -791,13 +792,11 @@ class Planner:
 
     def check_matching(self, matching: Matching) -> None:
         """Check a session default or a one-call override before changing any state."""
-        if matching == "classic":
-            return
-
         if matching not in get_args(Matching):
             raise ValueError("matching must be classic, batched or ai")
 
-        self._require_batch_judging()
+        if matching != "classic":
+            self._require_batch_judging()
 
     def _require_batch_judging(self) -> None:
         """Refuse batched or ai matching when there is no batch judge or judging is off."""
@@ -1945,7 +1944,8 @@ class Planner:
         allow_partial: bool = False,
     ) -> Plan | None:
         """Check the reviewed selections. During review a user can fill either field first."""
-        if not plan.steps or not all(s.pending for s in plan.steps):
+        # A refusal is a result of verifying the selection against the plan.
+        if not plan.steps or not all(s.pending for s in plan.steps):  # colint: ignore[API-001]
             return None
 
         if any(

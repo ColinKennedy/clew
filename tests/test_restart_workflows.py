@@ -82,7 +82,8 @@ class SavedViews:
         return {"views": dict(self.saved), "count": self.count}
 
     def reopen(self, data: dict[str, object]) -> None:
-        if data:
+        # The journal also calls HostState.reopen for an empty snapshot.
+        if data:  # colint: ignore[API-001]
             self.saved = record(data["views"])
             count = data["count"]
             assert isinstance(count, int)
