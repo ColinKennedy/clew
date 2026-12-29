@@ -6,7 +6,7 @@ TYPO_HOLDOUT   from HOLDOUT, seed 2, same mix.
 ID_TYPOS       from CASES, seed 3: one identifier typo per case (sh040, ORBTI); scored separately.
 SCRAMBLE_DEV, SCRAMBLE_HOLDOUT   pig-latin and flat whole-sentence stress; scored separately.
 
-Ids are `<orig id>~<level>~<n>`; use `level_of(case)` to get the level.
+Ids are `<orig id>~<level>~<n>`; use `level_of(case.id)` to get the level.
 """
 
 from __future__ import annotations

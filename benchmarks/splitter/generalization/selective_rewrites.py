@@ -111,7 +111,7 @@ def main() -> None:
 
             for name, planner in planners.items():
                 start = sum(map(len, model.latency_ms.values()))
-                plan = planner.plan_request(text, initial(screen))
+                plan = planner.plan_request(text, initial(screen["screen"]))
                 calls = sum(map(len, model.latency_ms.values())) - start
                 actions = [s.ref for s in plan.steps if s.step and s.role.value == "match"]
 

@@ -135,7 +135,7 @@ def main() -> None:
     if levels:
         print(
             "\nkept by level (n: "
-            + ", ".join(f"{lv}={sum(1 for c in cases if level_of(c) == lv)}" for lv in levels)
+            + ", ".join(f"{lv}={sum(1 for c in cases if level_of(c.id) == lv)}" for lv in levels)
             + ")"
         )
         print(f"{'splitter':16} " + " ".join(f"{lv[:14]:>14}" for lv in levels))

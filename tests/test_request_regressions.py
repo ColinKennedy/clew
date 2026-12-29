@@ -255,7 +255,7 @@ def test_frozen_coverage() -> None:
 
 def check_answer(planner: Planner, case: dict[str, str]) -> None:
     expected = OUTCOMES[case["outcome"]]
-    state = initial(case)
+    state = initial(case["screen"])
 
     if "choice" in expected:
         # A future engine must ask for a real record. It cannot guess an Examples value.
@@ -283,7 +283,7 @@ def check_answer(planner: Planner, case: dict[str, str]) -> None:
 
     assert not plan.gaps, case["request"]
     assert plan.bindings == expected.get("bindings", {})
-    check_steps(plan.steps, expected)
+    check_steps(plan.steps, expected["steps"])
 
 
 @pytest.mark.parametrize("case", SUCCESSES, ids=itemgetter("case"))
@@ -309,10 +309,10 @@ def test_automatic_results_without_a_sibling_or_model(local: Planners, case: Mea
     expected = EXPECTED[case["outcome"]]
 
     for planner in (local.success, local.refusal):
-        plan = planner.plan_request(case["request"], initial(case))
+        plan = planner.plan_request(case["request"], initial(case["screen"]))
         assert plan.requires_review is case["review"]
         assert plan.bindings == expected.get("bindings", {})
-        check_steps(plan.steps, expected)
+        check_steps(plan.steps, expected["steps"])
 
 
 @pytest.mark.parametrize("case", REWRITES, ids=itemgetter("case"))
@@ -331,7 +331,7 @@ def test_preserve_changed_instructions_in_short_requests(
         f"{text} only if I say yes",
         f"{text} but wait until Friday",
     ):
-        check_refusal(local.refusal, changed, initial(case))
+        check_refusal(local.refusal, changed, initial(case["screen"]))
 
 
 @pytest.mark.parametrize("case", CHOICES, ids=itemgetter("case"))
@@ -340,7 +340,7 @@ def test_gap_filler_only_chooses_the_record_on_approval(
 ) -> None:
     """Defer record selection by the gap filler until approval."""
     expected = OUTCOMES[case["outcome"]]
-    driver = FakeDriver(initial(case))
+    driver = FakeDriver(initial(case["screen"]))
     tracker = PlanTracker(driver, library=local.success.lib, stepwise=True)
     choice = Choice()
     session = Session(local.success, tracker, choice, use_example_defaults=True)
@@ -350,21 +350,21 @@ def test_gap_filler_only_chooses_the_record_on_approval(
     session.advance()
     assert [expected["choice"]] == choice.calls
     assert session.state and session.state.bindings == expected["bindings"]
-    check_steps([s.planned for s in session.state.steps], expected)
+    check_steps([s.planned for s in session.state.steps], expected["steps"])
     assert [expected["steps"][0]["ref"].split("/")[-1]] == [s.id for s in driver.executed]
 
 
 @pytest.mark.parametrize("case", REFUSALS, ids=itemgetter("case"))
 def test_known_refusal(local: Planners, case: dict[str, str]) -> None:
     """Keep unsupported examples from silently acquiring a route."""
-    check_refusal(local.refusal, case["request"], initial(case))
+    check_refusal(local.refusal, case["request"], initial(case["screen"]))
 
 
 @pytest.mark.parametrize("case", SUPPORTED, ids=itemgetter("case"))
 def test_modifiers_block_the_whole_request(local: Planners, case: dict[str, str]) -> None:
     """Reject the whole instruction when modifiers invalidate part of it."""
     for unsafe in modifiers(case["request"]):
-        check_refusal(local.refusal, unsafe, initial(case))
+        check_refusal(local.refusal, unsafe, initial(case["screen"]))
 
 
 @pytest.mark.parametrize("case", EXAMPLES, ids=itemgetter("case"))

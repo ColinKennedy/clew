@@ -92,7 +92,7 @@ def test_alternate_english_forms(
 ) -> None:
     """Recognize alternate English wording for the same action."""
     case = CASES[key]
-    state = initial(case)
+    state = initial(case["screen"])
     text = case["request"]
     assert not matching.recognize_structural(planner, text, state)
     plan = _proposal(matching.recognize, planner, state, text)
@@ -122,7 +122,7 @@ def test_owner_and_result_are_enough_without_extra_vocabulary(
     matching: MeaningMatcher, planner: Planner, text: str, expected: str, review: bool
 ) -> None:
     """Match an owner and intended result without application-specific synonyms."""
-    state = initial({"screen": "screen-35"})
+    state = initial("screen-35")
     plan = _proposal(matching.recognize_structural, planner, state, text)
     assert plan.path == [expected] and plan.requires_review is review
 
@@ -149,7 +149,7 @@ def test_do_not_change_target_scope_or_intent(
     matching: MeaningMatcher, planner: Planner, text: str
 ) -> None:
     """Preserve target identity, scope and action when rephrasing."""
-    state = initial({"screen": "screen-35"})
+    state = initial("screen-35")
     assert ["GAP"] == _proposal(matching.recognize, planner, state, text).path
 
 
@@ -159,12 +159,13 @@ def test_all_refusals_and_modified_commands_still_stop(
     """Keep unsupported and modified requests blocked after semantic matching."""
     for recognize in (matching.recognize_structural, matching.recognize):
         for case in REFUSALS:
-            plan = _proposal(recognize, planner, initial(case), case["request"])
+            plan = _proposal(recognize, planner, initial(case["screen"]), case["request"])
             assert ["GAP"] == plan.path, case["request"]
 
         for case in SUPPORTED:
             for text in modifiers(case["request"]):
-                assert ["GAP"] == _proposal(recognize, planner, initial(case), text).path, text
+                plan = _proposal(recognize, planner, initial(case["screen"]), text)
+                assert ["GAP"] == plan.path, text
 
 
 def _card_steps(selected: Fact) -> tuple[Step, Step, Step]:
@@ -261,7 +262,7 @@ def test_review_required_for_ambiguous_writing_with_a_literal_topic(
 ) -> None:
     """Require review when literal subject text makes a write ambiguous."""
     # wanna-split: ignore[WS201]  # the call under test belongs here
-    state = initial(CASES["archive-ph0_040"])
+    state = initial(CASES["archive-ph0_040"]["screen"])
     text = 'Drop a review note about "Light IT, then turn it OFF"'
     plan = _proposal(matching.recognize, planner, state, text)
     assert plan.requires_review and plan.path == ["add_review_note/write-note"]

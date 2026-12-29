@@ -78,7 +78,7 @@ def checked(
             text_slots=("body",),
         )
 
-        return planner.plan_request(case["request"], initial(case))
+        return planner.plan_request(case["request"], initial(case["screen"]))
 
     return run
 
@@ -207,7 +207,7 @@ def test_even_a_good_proposal_must_respect_the_original_wording(
 ) -> None:
     """Reject plausible actions that conflict with the original request."""
     case = REPLAY[f"archive-ph0_{number:03}"]
-    state = initial(case)
+    state = initial(case["screen"])
     plan = original.plan_request(case["request"], state)
     assert not plan.gaps
     assert ["GAP"] == check(original, changed, state, plan).path

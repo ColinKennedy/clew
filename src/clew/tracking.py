@@ -1550,7 +1550,7 @@ class PlanTracker:
         if not _same_inputs(template, state, attempt):
             return False
 
-        receipt = _receipts.lookup(self.driver, attempt["id"], template, state.bindings)
+        receipt = _receipts.lookup(self.driver, attempt["id"], template, state.bindings.items())
 
         if receipt is not None:
             facts, outputs = receipt
@@ -2136,7 +2136,7 @@ class PlanTracker:
             return
 
         after_facts = observed_facts(after)
-        receipt = _receipts.lookup(self.driver, attempt_id, template, inputs)
+        receipt = _receipts.lookup(self.driver, attempt_id, template, inputs.items())
         outputs: dict[str, str] = {}
 
         if receipt is not None:

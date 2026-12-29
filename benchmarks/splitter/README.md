@@ -81,7 +81,7 @@ Select a set with `--set` on `report` and `compare` (`--holdout` is an alias for
 `dev`, `holdout`, `typo-dev` (from dev, seed 1), `typo-holdout` (from holdout, seed 2), `id-typos`,
 `scramble-dev`, `scramble-holdout`. The e2e report also has `paraphrase` (see `e2e/notes.md`). Typo sets print a per-level breakdown. A recorded splitter with
 no answer for a set's texts (`gemma_baseline`) is skipped for that set and the tools say so.
-Case ids are `<orig id>~<level>~<n>`; `level_of(case)` returns the level.
+Case ids are `<orig id>~<level>~<n>`; `level_of(case.id)` returns the level.
 
 Word damage: QWERTY neighbor substitution, adjacent swap (play -> paly), dropped letter, doubled
 letter, extra neighbor key, missing space between two words inside one intent (open shot ->

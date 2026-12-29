@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Sequence
 from typing import TYPE_CHECKING, TypedDict
 
 if TYPE_CHECKING:
@@ -155,11 +155,8 @@ def modifiers(request: str) -> tuple[str, str, str, str]:
     )
 
 
-# API-002: the helper hides this lookup from callers.
-def initial(case: Mapping[str, object]) -> ObservedState:  # colint: ignore[API-002]
+def initial(screen: str) -> ObservedState:
     """Return a fresh observation. Never let one test change the next one's selection."""
-    screen = case["screen"]
-    assert isinstance(screen, str)
     row = SCREENS[screen]
 
     return ObservedState(
@@ -199,14 +196,13 @@ def planners(directory: Path, resolve: PhraseResolver) -> Planners:
     )
 
 
-# API-002: the helper hides this lookup from callers.
-def check_steps(steps: Sequence[PlannedStep], expected: Outcome) -> None:  # colint: ignore[API-002]
+def check_steps(steps: Sequence[PlannedStep], expected: Sequence[ExpectedStep]) -> None:
     """Avoid depending on scores, search order or which example justified a step."""
     refs = [item.ref for item in steps]
-    wanted = [s["ref"] for s in expected["steps"]]
+    wanted = [s["ref"] for s in expected]
     assert refs == wanted, f"Planned {refs}, expected {wanted}"
 
-    for item, want in zip(steps, expected["steps"], strict=True):
+    for item, want in zip(steps, expected, strict=True):
         assert item.step is not None, item.ref
         look = item.step.look_target
         fields = {

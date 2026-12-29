@@ -777,10 +777,10 @@ def _mark_protected(pieces: list[Piece]) -> None:
         p.alpha = not p.protected and bool(_ALPHA.fullmatch(p.text))
 
 
-# API-002: only this function knows the id format.
-def level_of(case: Case) -> str:  # colint: ignore[API-002]
+# API-002: parse the identifier format in one place for every caller.
+def level_of(case_id: str) -> str:  # colint: ignore[API-002]
     """Level of a generated variant ('' for a clean case). Ids look like '<orig>~<level>~<n>'."""
-    parts = case.id.split("~")
+    parts = case_id.split("~")
 
     return parts[1] if len(parts) >= 3 else ""
 
@@ -1289,7 +1289,7 @@ def carry_simple_gold(  # colint: ignore[API-002] - each case is looked up separ
         if doc is None or orig.expected is None:
             continue
 
-        level, out = level_of(v), None
+        level, out = level_of(v.id), None
 
         for attempt in range(200):
             got, pieces = _replay_damage(

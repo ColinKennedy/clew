@@ -278,7 +278,7 @@ def test_known_requests_are_unaffected_by_a_full_copy(tmp_path: Path, raised: bo
         check_answer(planner, case)
 
     for case in REFUSALS:
-        check_refusal(planner, case["request"], initial(case))
+        check_refusal(planner, case["request"], initial(case["screen"]))
 
 
 @pytest.mark.parametrize("name", ["aaa", "zzz"])

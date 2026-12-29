@@ -206,7 +206,7 @@ def _replay(
         if doc is None:
             raise RuntimeError("No document for the case.")
 
-        level = level_of(v)
+        level = level_of(v.id)
         out = None
 
         for attempt in range(200):
@@ -267,7 +267,7 @@ def run(
         elapsed += time.perf_counter() - t0
         calls += 1
 
-        for key in (level_of(v), "all"):
+        for key in (level_of(v.id), "all"):
             _score_text(tallies[key], v.id, None, v.text, regions, fixed)
 
     return tallies, elapsed, calls, skipped
