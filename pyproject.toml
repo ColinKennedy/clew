@@ -99,7 +99,7 @@ disallow_any_unimported = true
 test = ["pytest>=9.2.0"]
 dev = [
     { include-group = "test" },
-    "colint~=0.21.0",
+    "colint~=0.22.0",
     "lapsed>=3.4.0",
     "make-space>=0.1.0",
     "matplotlib>=3.11.2",

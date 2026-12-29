@@ -27,18 +27,19 @@ The sibling host was unavailable in both runs.
 CI runs `privata` before `colint .`. A helper used only in one test
 module, such as `_restore`, can take a tracker state without exposing
 that choice to callers outside the module. Colint skips private functions
-and pytest test functions. Shared fixtures and callbacks can still need
-a local API-002 exception when the caller determines their parameters.
+and pytest test functions. Colint 0.22.0 also recognizes pytest fixture
+decorators because pytest supplies fixture arguments by name. Callbacks
+can still need an exception when the caller determines their parameters.
 
 To check the exceptions, remove just the API-002 comments in a temporary
 checkout and run `uv run --locked colint .`. On the rebased branch before
 the Colint upgrade (da09a94), the same source produces 125 warnings with
 0.13.0 and 42 with 0.21.0. Making local helpers private and narrowing
 other inputs leaves 17 warnings at 9d007db. With the signature changes
-below, the same check finds 10 warnings. Each exception matches one
-warning by file and line. Running the same unsuppressed files through
-[Colint PR 28](https://github.com/ColinKennedy/colint/pull/28) at ff248e5
-finds seven. Only the two `index` fixtures and `artifact` drop out.
+below, the same check finds 10 warnings with 0.21.0 and seven with
+[0.22.0](https://github.com/ColinKennedy/colint/pull/28). Only the two
+`index` fixtures and `artifact` drop out. Each remaining exception matches
+one warning by file and line.
 
 ## Python inputs in 0.2.0
 

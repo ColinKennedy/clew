@@ -41,11 +41,8 @@ def library() -> dict[str, Scenario]:
     return load_library(SCENARIOS)
 
 
-# API-002: pytest passes the fixture.
 @pytest.fixture(scope="module")
-def index(  # colint: ignore[API-002]
-    library: dict[str, Scenario], tmp_path_factory: pytest.TempPathFactory
-) -> SearchIndex:
+def index(library: dict[str, Scenario], tmp_path_factory: pytest.TempPathFactory) -> SearchIndex:
     path = tmp_path_factory.mktemp("bench-index") / "idx"
     SearchIndex.build(library).save(path)
 

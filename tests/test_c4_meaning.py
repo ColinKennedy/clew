@@ -35,9 +35,8 @@ SHOT_OPEN = ObservedState(
 )
 
 
-# API-002: pytest passes the fixture.
 @pytest.fixture(scope="module")
-def artifact(tmp_path_factory: pytest.TempPathFactory) -> Path:  # colint: ignore[API-002]
+def artifact(tmp_path_factory: pytest.TempPathFactory) -> Path:
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         embedder = Embedder(DEFAULT_MODEL, cache_dir=CACHE, download="CI" in os.environ)
