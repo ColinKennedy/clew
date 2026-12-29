@@ -38,11 +38,13 @@ REASONER = FakeReasoner(itemized={"go": ["open the versions tab"]})
 
 @pytest.fixture(scope="module")
 def library() -> dict[str, Scenario]:
+    """Load the benchmark scenarios."""
     return load_library(SCENARIOS)
 
 
 @pytest.fixture(scope="module")
 def index(library: dict[str, Scenario], tmp_path_factory: pytest.TempPathFactory) -> SearchIndex:
+    """Save the search index to disk and load it back."""
     path = tmp_path_factory.mktemp("bench-index") / "idx"
     SearchIndex.build(library).save(path)
 
@@ -51,6 +53,7 @@ def index(library: dict[str, Scenario], tmp_path_factory: pytest.TempPathFactory
 
 @pytest.fixture
 def cases_file(tmp_path: Path) -> Path:
+    """Write the benchmark cases to a feature file."""
     path = tmp_path / "bench.feature"
     path.write_text(CASES, encoding="utf-8")
 

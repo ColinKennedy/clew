@@ -59,6 +59,7 @@ class SchemeDiagnostic:
     message: str
 
     def __str__(self) -> str:
+        """Format as ``path:line:column: severity: message``."""
         where = self.path
 
         if self.line is not None:

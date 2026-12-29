@@ -36,11 +36,15 @@ SETS = ("paraphrase-holdout", "holdout", "near-miss-holdout", "typo-holdout")
 
 
 class MeasurementRow(TypedDict):
+    """Whether a case is supported and its grade per method."""
+
     supported: bool
     grades: dict[str, str]
 
 
 class TextRow(MeasurementRow):
+    """A measurement row with the request and the planned paths."""
+
     case: str
     request: str
     accepted: tuple[tuple[str, ...], ...]
@@ -48,16 +52,20 @@ class TextRow(MeasurementRow):
 
 
 class Measurement(TypedDict):
+    """Counts of supported cases and each method's results."""
+
     supported: int
     unsupported: int
     methods: dict[str, dict[str, int | float]]
 
 
 def make_entries(steps: Iterable[tuple[tuple[str, str], Step]]) -> dict[str, dict[str, int]]:
+    """Build the expanded phrase entries of the library."""
     return expand(index(steps, *MODES["both"]), edits=True)
 
 
 def measure(rows: Sequence[MeasurementRow], reference: str = "previous") -> Measurement:
+    """Count grades and paired changes for each method against `reference`."""
     result: dict[str, dict[str, int | float]] = {}
     supported = [r for r in rows if r["supported"]]
 
@@ -81,6 +89,7 @@ def measure(rows: Sequence[MeasurementRow], reference: str = "previous") -> Meas
 def score(
     cases: Iterable[EvalCase], lib: Library, models: Collection[tuple[str, Matcher]]
 ) -> Iterator[TextRow]:
+    """Grade each model's path for every case."""
     DataService = host_module("data.service").DataService
 
     data = DataService()
@@ -110,12 +119,14 @@ def score(
 
 # API-002: writing the file is this function's job.
 def save(path: Path, rows: Iterable[object]) -> None:  # colint: ignore[API-002]
+    """Write the rows as JSON Lines."""
     with path.open("w", encoding="utf-8") as out:
         for row in rows:
             print(json.dumps(row, ensure_ascii=False), file=out)
 
 
 def run(output: Path, include_reserved: bool) -> None:
+    """Score the text-only cases and write the results to `output`."""
     # NOTE: `fast_path_fixtures` needs the optional host checkout, so it is imported only when this
     # runs.
     from fast_path_fixtures import study_library

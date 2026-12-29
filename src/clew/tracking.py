@@ -143,6 +143,7 @@ class _TrackingOptions(TypedDict, total=False):
 
 
 class TrackingConfigData(TypedDict):
+    """``TrackingConfig`` in its JSON form."""
     ask_threshold: int
     async_facts: list[str]
     max_fill_depth: int
@@ -151,8 +152,11 @@ class TrackingConfigData(TypedDict):
 
 @dataclass(frozen=True)
 class TrackingConfig:
-    """Knobs of plan tracking. Separate from ``RankingConfig``: these act at runtime on the
-    user's live screen, not on candidate ranking. Unknown keys in ``from_mapping`` are errors."""
+    """Knobs of plan tracking.
+
+    Separate from ``RankingConfig``: these act at runtime on the user's live screen, not on
+    candidate ranking. Unknown keys in ``from_mapping`` are errors.
+    """
 
     ask_threshold: int = 3
     """Most widget changes the tracker makes on its own for one step. More: ask first."""
@@ -164,6 +168,7 @@ class TrackingConfig:
     """As ``RankingConfig.pin_content_facts``: results that change a scope-``all`` pin's content."""
 
     def __post_init__(self) -> None:
+        """Store the fact lists as tuples and check the limits."""
         object.__setattr__(self, "async_facts", tuple(self.async_facts))
         object.__setattr__(self, "pin_content_facts", tuple(self.pin_content_facts))
 
@@ -172,12 +177,14 @@ class TrackingConfig:
 
     @classmethod
     def from_mapping(cls, data: Mapping[str, object]) -> TrackingConfig:
+        """Build a config from a mapping. Unknown keys are errors."""
         if unknown := set(data) - {f.name for f in fields(cls)}:
             raise ValueError(f"unknown tracking config key(s): {sorted(unknown)}")
 
         return cls(**cast(_TrackingOptions, dict(data)))
 
     def to_dict(self) -> TrackingConfigData:
+        """Return the config as JSON-compatible data."""
         data = asdict(self)
         data["async_facts"] = list(self.async_facts)
         data["pin_content_facts"] = list(self.pin_content_facts)
@@ -189,6 +196,7 @@ class TrackingConfig:
 
 
 class StepProgress(enum.StrEnum):
+    """How far one step of a tracked plan has got."""
     PENDING = "pending"
     RAN = "ran"
     ADAPTED = "adapted"
@@ -200,6 +208,7 @@ class StepProgress(enum.StrEnum):
 
 
 class PlanStatus(enum.StrEnum):
+    """The state of a tracked plan."""
     ACTIVE = "active"
     """Ready: the next ``tick`` acts."""
     WAITING = "waiting"
@@ -218,6 +227,7 @@ class PlanStatus(enum.StrEnum):
 
 
 class EventKind(enum.StrEnum):
+    """What a ``TrackerEvent`` reports."""
     RAN = "ran"
     SKIPPED = "skipped"
     ADAPTED = "adapted"
@@ -235,6 +245,7 @@ class EventKind(enum.StrEnum):
 
 
 class QuestionKind(enum.StrEnum):
+    """What an open question asks the user."""
     RESUME = "resume"
     """The next step needs more widget changes than ``ask_threshold``. Yes approves them."""
     UNPIN = "unpin"
@@ -269,6 +280,7 @@ class Question:
     confirm_tip: str | None = None
 
     def __str__(self) -> str:
+        """Return the question text."""
         return self.text
 
 
@@ -291,6 +303,7 @@ class GapRequest:
     """A concrete record is required before these reviewed templates are runnable."""
 
     def __str__(self) -> str:
+        """Describe what the gap filler or the user must do."""
         what = ", ".join(sorted(map(str, self.facts))) or f"intent {self.intent!r}"
 
         if self.slots:
@@ -325,6 +338,7 @@ class TrackerEvent:
     outputs: Mapping[str, str] = field(default_factory=dict, hash=False)
 
     def __str__(self) -> str:
+        """Format as ``kind: message``."""
         return f"{self.kind.value}: {self.message}"
 
 
@@ -343,6 +357,7 @@ class TrackedStep:
 
     @property
     def done(self) -> bool:
+        """Whether the step is no longer pending."""
         return self.progress is not StepProgress.PENDING
 
 
@@ -394,6 +409,7 @@ class TrackerState:
 
     @property
     def confirm_label(self) -> str | None:
+        """The open question's confirm label, or None."""
         return self.question.confirm_label if self.question else None
 
     def carry_attempts(self, previous: TrackerState, kept: Mapping[int, int]) -> None:
@@ -423,6 +439,7 @@ class TrackerState:
                 state_change(f"plan.attempt.{key}", None, "retained")
 
     def __setattr__(self, name: str, value: object) -> None:
+        """Set an attribute and record changes of status, question or issue."""
         if name == "issue":
             old_issue = self.__dict__.get("issue")
             state_change(
@@ -447,6 +464,7 @@ class TrackerState:
 
     @classmethod
     def from_plan(cls, plan: Plan, bindings: Mapping[str, object] | None = None) -> TrackerState:
+        """Start tracking a new plan with the given slot values."""
         steps = [TrackedStep(p, key=i) for i, p in enumerate(plan.steps)]
         bound = dict(plan.typed_values)
         bound.update({k: str(v) for k, v in (bindings or {}).items()})
@@ -468,6 +486,7 @@ class TrackerState:
 
     @property
     def path(self) -> list[str]:
+        """The reference of each step, in order."""
         return [s.planned.ref for s in self.steps]
 
     @property
@@ -482,6 +501,7 @@ class TrackerState:
         )
 
     def __str__(self) -> str:
+        """Format the plan's status and steps for reading."""
         done = sum(s.done for s in self.steps)
         head = f"Plan: {done}/{len(self.steps)} steps done, {self.status.value}"
 
@@ -528,6 +548,7 @@ class TrackerState:
 
     @classmethod
     def from_dict(cls, data: _TrackerData) -> TrackerState:  # noqa: DC04 - host restore path (see module docstring)
+        """Restore state from its saved dict. Raises ``ValueError`` for another version."""
         if data.get("version") != _STATE_VERSION:
             raise ValueError(f"unsupported tracker state version {data.get('version')!r}")
 
@@ -668,6 +689,7 @@ class PlanTracker:
         stepwise: bool = False,
         resolve_slots: Callable[[SlotFillRequest], SlotFillResult] | None = None,
     ) -> None:
+        """Keep the driver and settings. The class docstring explains the arguments."""
         self.driver = driver
         self.config = config if config is not None else TrackingConfig()
 
@@ -899,8 +921,11 @@ class PlanTracker:
     def answer(
         self, state: TrackerState, yes: bool, *, question_id: str | None = None
     ) -> list[TrackerEvent]:
-        """Answer the open question or resume offer. No pauses the plan; yes continues
-        (a resume question's yes approves that step's changes; pins are never overridden)."""
+        """Answer the open question or resume offer.
+
+        No pauses the plan; yes continues (a resume question's yes approves that step's changes;
+        pins are never overridden).
+        """
         question = _open_question(state)
 
         if question.question_id != question_id:
@@ -964,8 +989,7 @@ class PlanTracker:
 
     @traced("clew.tracker.pause")
     def pause(self, state: TrackerState, reason: str = "") -> list[TrackerEvent]:
-        """Pause the plan. Awaited results still produce a
-        resume offer when they arrive."""
+        """Pause the plan. Awaited results still produce a resume offer when they arrive."""
         if state.status is PlanStatus.DONE:
             return []
 
@@ -987,8 +1011,11 @@ class PlanTracker:
 
     @traced("clew.tracker.gap_done")
     def gap_done(self, state: TrackerState) -> list[TrackerEvent]:
-        """The host's gap filler finished. Fact gaps are verified by observing; an intent-only
-        gap step (no facts to check) is marked filled."""
+        """Record that the host's gap filler finished.
+
+        Fact gaps are verified by observing; an intent-only gap step (no facts to check) is marked
+        filled.
+        """
         if state.status is not PlanStatus.NEEDS_GAP:
             raise ValueError("no gap is open")
 

@@ -51,12 +51,14 @@ class Driver(FakeDriver):
     """Also moves panels, and can run out of room."""
 
     def __init__(self, state: ObservedState = START) -> None:
+        """Start from ``state`` with room for every panel and no fault."""
         super().__init__(state)
         self.full_for: set[str] = set()
         self.user_panels: tuple[str, ...] = ()
         self.broken = False
 
     def execute(self, step: Step) -> None:
+        """Apply the step's layout changes, placing panels as the user's screen allows."""
         if self.broken:
             raise DriverError("the app did not respond")
 
@@ -68,20 +70,27 @@ class Driver(FakeDriver):
         super().execute(step)
 
     def move(self, widget: str, beside: str) -> None:
+        """Move ``widget`` next to ``beside``, as a user would."""
         self.state = replace(self.state, placed={**self.state.placed, widget: beside})
 
 
 class Filler:
+    """Gap filler that runs a test's action while filling."""
+
     def __init__(self) -> None:
+        """Do nothing while filling until ``act`` is replaced."""
         self.act: Callable[[], None] = lambda: None
 
     def fill(self, *_: object) -> GapFillResult:
+        """Run ``act`` and report success."""
         self.act()
 
         return GapFillResult(True)
 
 
 class Run:
+    """A review plan running step by step with a saved layout file."""
+
     def __init__(
         self,
         folder: Path,
@@ -92,6 +101,7 @@ class Run:
         priorities: Mapping[str, int] | None = None,
         **options: object,
     ) -> None:
+        """Start a plan over the ``only`` steps, saving layouts in ``folder``."""
         library = library or _library()
         config = RankingConfig(use_meaning=False, min_keyword=0.0)
         self.planner = Planner(library, SearchIndex.build(library), config, priorities=priorities)
@@ -121,6 +131,7 @@ class Run:
         )
 
     def advance(self, times: int = 1) -> Run:
+        """Advance the session ``times`` steps."""
         for _ in range(times):
             self.session.advance()
 
@@ -128,18 +139,22 @@ class Run:
 
     @property
     def state(self) -> TrackerState:
+        """Return the tracker state of the running plan."""
         assert self.session.state is not None
 
         return self.session.state
 
     @property
     def open(self) -> frozenset[str]:
+        """List the widgets that are visible and expanded."""
         return self.driver.state.visible - self.driver.state.collapsed
 
     def review(self) -> dict[int, tuple[WidgetChange, ...]]:
+        """Return the layout changes offered for review, by step."""
         return dict(self.session.layouts.open_review().changes)
 
     def save(self) -> Run:
+        """Prefer every reviewed layout change."""
         found = self.review()
         self.session.layouts.prefer({c.widget: i for i, group in found.items() for c in group})
 

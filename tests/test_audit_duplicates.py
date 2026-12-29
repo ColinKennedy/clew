@@ -1,3 +1,5 @@
+"""Tests for the duplicate-audit prompt of the ``clew`` CLI."""
+
 from __future__ import annotations
 
 import json

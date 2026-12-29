@@ -10,6 +10,8 @@ Save **`walkthrough.py`**. Run `uv run python walkthrough.py`. Start should
 select the first example file. Previous should clear that selection.
 
 ```python walkthrough.py
+"""Player host for the open-file walkthrough."""
+
 from collections.abc import Mapping
 
 from clew import Scenario
@@ -18,24 +20,32 @@ from files import FileList, library
 
 
 class Walkthrough:
+    """Supply the player with the scenarios and the app."""
+
     animator = None
 
     def __init__(self) -> None:
+        """Create the file list to drive."""
         self.driver = FileList()
 
     def scenarios(self) -> Mapping[str, Scenario]:
+        """Return the scenario library."""
         return library
 
     def bindings(self, scenario: Scenario) -> Mapping[str, object]:
+        """Fill slots from the first example row."""
         return scenario.examples[0]
 
     def setup(self, scenario: Scenario) -> None:
+        """Clear the selection before playback."""
         self.driver.selected = None
 
     def capture(self) -> object:
+        """Save the current selection."""
         return self.driver.selected
 
     def restore(self, token: object) -> None:
+        """Restore a saved selection."""
         assert token is None or isinstance(token, str)
         self.driver.selected = token
 

@@ -41,10 +41,12 @@ PLUS = {
 
 
 class FlexPlus(Flex):
+    """`Flex` that also uses WordNet and remembered phrasings to judge the verb."""
     name = "flex_plus"
     DEFAULTS: ClassVar[dict[str, object]] = dict(PLUS)
 
     def __init__(self, core: Core | None = None, **params: object) -> None:
+        """Start with an empty memory of confirmed phrasings."""
         super().__init__(core, **params)
         self.memory: list[tuple[str, str, str]] = []  # (masked phrasing, verb, step ref)
 
@@ -119,8 +121,10 @@ class FlexPlus(Flex):
         return lvl, fit
 
     def _same_kind(self, step: StepInfo) -> set[str]:
-        """Steps whose verb class equals this step's (look steps share one, value-setting steps
-        another)."""
+        """Steps whose verb class equals this step's.
+
+        Look steps share one class, value-setting steps another.
+        """
         core = self.core
         cache = core._kind_cache
         got = cache.get(step.ref)
@@ -138,6 +142,7 @@ class FlexPlus(Flex):
 
     # -------------------------------------------------------------- pick
     def pick(self, intent: str) -> Pick:
+        """Return the gated choice, using this matcher's own verb level."""
         core, p = self.core, self.p
         parsed = parse_intent(intent)
         ids = intent_ids(intent)

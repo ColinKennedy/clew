@@ -28,12 +28,14 @@ class SharedReplies:
     """Give each planner the same model answer for identical prompts within a request."""
 
     def __init__(self, backend: ChatBackend) -> None:
+        """Wrap the backend with an empty reply cache."""
         self.backend = backend
         self.replies: dict[tuple[str, str, str, int], str] = {}
 
     def complete(
         self, system: str, user: str, schema: Mapping[str, object], max_tokens: int
     ) -> str:
+        """Return the cached reply for identical prompts, asking the backend once."""
         key = system, user, json.dumps(schema, sort_keys=True), max_tokens
 
         if key not in self.replies:
@@ -85,6 +87,7 @@ def _build_planners(args: argparse.Namespace, model: LocalLLM) -> dict[str, Plan
 
 
 def main() -> None:
+    """Compare the planners' action names on the rewrites or screens."""
     args = _parse_args()
 
     cache = SharedReplies(OpenAICompatBackend(base_url=args.url, model=args.model))

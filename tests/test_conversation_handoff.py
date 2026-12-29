@@ -40,11 +40,15 @@ UNCERTAIN = [
 
 
 class NoModel(UnexpectedAI):
+    """Judge that fails the test if asked about an incomplete request."""
+
     def judge_batch(self, batch: object) -> list[int]:
+        """Fail the test."""
         pytest.fail("An incomplete request is not a choice between verified alternatives")
 
 
 def host_for(case: Case) -> tuple[PlanTools, Driver]:
+    """Build planning tools and a driver for one project case, with auto-run on."""
     driver = Driver(case.project, case.start)
     p = copy(case.project.planner)
     p.itemizer = p.judge = p.batch_judge = NoModel()

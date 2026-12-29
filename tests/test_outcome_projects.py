@@ -44,6 +44,8 @@ AUTOMATIC = frozenset((ROOT / "automatic.txt").read_text(encoding="utf-8").split
 
 @dataclass(frozen=True)
 class Project:
+    """One fake app domain used to repeat the same outcome cases."""
+
     name: str
     kind: str
     field: str
@@ -52,6 +54,7 @@ class Project:
 
     @cached_property
     def planner(self) -> Planner:
+        """Build a planner whose scenarios select and read this project's records."""
         vocabulary = default_vocabulary()
         vocabulary.define(
             'the {field} of {kind} "{ref}" is "{value}"',
@@ -96,12 +99,14 @@ class Driver:
     """Operate the targets in the layouts, independently of the planner's predicted facts."""
 
     def __init__(self, project: Project, start: str) -> None:
+        """Start with record ``start`` selected and all records untouched."""
         self.project = project
         self.selected = start
         self.data = dict.fromkeys(project.records, "initial")
         self.actions: list[tuple[str, str]] = []
 
     def observe(self) -> ObservedState:
+        """Report the selected record and every record's value."""
         kind, field = self.project.kind, self.project.field
 
         return ObservedState(
@@ -114,6 +119,7 @@ class Driver:
         )
 
     def execute(self, step: Step) -> None:
+        """Select, edit or read the record that the step targets."""
         if step.action_target:
             target, value = step.action_target.element_address
             assert value is not None
@@ -141,6 +147,8 @@ class Reasoner(Itemizer, Judge, Protocol):
 
 @dataclass(frozen=True)
 class Case:
+    """One outcome request against one project, with its expected result."""
+
     project: Project
     case: str
     start: str
@@ -186,6 +194,7 @@ class Case:
         return True
 
     def check_result(self, driver: Driver) -> None:
+        """Assert that the driver selected and changed only the target record."""
         expected = dict.fromkeys(self.project.records, "initial")
         actions = []
 
@@ -202,6 +211,7 @@ class Case:
         assert driver.selected == self.target and driver.data == expected
 
     def check_refusal(self, plan: Plan) -> None:
+        """Assert that the request was withdrawn or left as a gap."""
         withdrawn = self.case == "mixer-46"
         # wanna-split: ignore[WS204]  # this is the assertion helper
         assert plan.cancelled == withdrawn, self.request
@@ -213,9 +223,11 @@ class Echo:
     """Reproduce the accidental authorization that a literal split used to allow."""
 
     def itemize(self, text: str) -> list[str]:
+        """Keep the request as a single intent."""
         return [text]
 
     def judge(self, text: str, candidates: Sequence[Sequence[Step]]) -> list[int]:
+        """Prefer the first candidate."""
         return [0]
 
 

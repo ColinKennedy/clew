@@ -23,6 +23,7 @@ from .engine import IDS, Decision
 
 @dataclass(frozen=True)
 class Route:
+    """A chosen plan, its slot bindings and the question or reply field."""
     plan: tuple[float, tuple[str, ...], str | None, str | None]
     bindings: tuple[tuple[str, str], ...]
     field: str
@@ -36,6 +37,7 @@ def route(
     data: DataService,
     banned: tuple[str, ...] = (),
 ) -> Route | None:
+    """Match a request, bind the records it names and plan it, or return None."""
     d = model.match(text, data, state.selection)
 
     if not d.goals:

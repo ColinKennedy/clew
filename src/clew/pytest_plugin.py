@@ -32,6 +32,7 @@ class AgentTest:
 
     @property
     def id(self) -> str:
+        """The pytest ID built from the scenario, guidance, condition and repeat."""
         parts = [self.scenario.id, self.guidance.value]
 
         if self.condition:
@@ -116,12 +117,14 @@ def discover_agent_tests(
 
 
 def pytest_configure(config: pytest.Config) -> None:
+    """Register the ``clew_agentic`` marker."""
     config.addinivalue_line(
         "markers", "clew_agentic(directory, **options): discover ClewKit agent attempts"
     )
 
 
 def pytest_generate_tests(metafunc: pytest.Metafunc) -> None:
+    """Parametrize ``clew_attempt`` for tests marked ``clew_agentic``."""
     marker = metafunc.definition.get_closest_marker("clew_agentic")
 
     if marker is None:

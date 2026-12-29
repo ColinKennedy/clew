@@ -28,6 +28,7 @@ from clew.phrases import PhraseIndex, _only_added_words, _trigrams, split_clause
 
 
 class PlanningOptions(TypedDict, total=False):
+    """The keyword options of `plan_request`."""
     trace: bool
     ui_preferences: Sequence[str] | None
     matching: Matching
@@ -39,6 +40,7 @@ class SplitCheck:
     called = False
 
     def itemize(self, request: str) -> list[str]:
+        """Record that a split was asked for and return no intents."""
         self.called = True
 
         return []
@@ -58,12 +60,14 @@ class SelectivePlanner(Planner):
 
     @cached_property
     def vocabulary(self) -> dict[str, set[str]]:
+        """Search terms of each step's phrases, action and look text."""
         return {
             "/".join(key): terms(" ".join((*s.phrases, s.action or "", s.look or "")).split())
             for key, s in self.lib.steps.items()
         }
 
     def evidence(self, request: str, state: ObservedState) -> bool:
+        """Tell whether the request shares enough words with a step to justify a split."""
         ranked = self._rank_steps(request, state)
 
         if not ranked:
@@ -112,16 +116,19 @@ class SelectivePlanner(Planner):
         return similar
 
     def allows(self, request: str, plan: Plan) -> bool:
+        """Allow every plan."""
         return True
 
     def fallback(
         self, request: str, state: ObservedState, **kwargs: Unpack[PlanningOptions]
     ) -> Plan | None:
+        """Plan the request with the normal planner."""
         return super().plan_request(request, state, **kwargs)
 
     def plan_request(
         self, request: str, state: ObservedState, **kwargs: Unpack[PlanningOptions]
     ) -> Plan:
+        """Plan a classic request locally before allowing an AI split."""
         if (
             self.itemizer is None
             or self._phrases is None
@@ -154,6 +161,7 @@ class ReorderedPlanner(SelectivePlanner):
 
     @cached_property
     def signatures(self) -> dict[str, set[tuple[str, tuple[str, ...]]]]:
+        """Leading word and search terms of each step's phrases."""
         return {
             "/".join(key): {
                 (phrase.split()[0].casefold(), tuple(sorted(tokenize(phrase))))
@@ -164,6 +172,7 @@ class ReorderedPlanner(SelectivePlanner):
         }
 
     def evidence(self, request: str, state: ObservedState) -> bool:
+        """Also accept a request matching a phrase's leading word and terms."""
         if super().evidence(request, state):
             return True
 
@@ -184,6 +193,7 @@ class CautiousPlanner(ReorderedPlanner):
     """Veto an AI action when the nearby authored phrases only describe looking."""
 
     def allows(self, request: str, plan: Plan) -> bool:
+        """Veto an action plan when the nearby phrases only describe looking."""
         if not any(s.step and s.step.action for s in plan.steps):
             return True
 
@@ -204,11 +214,13 @@ class LocalSplitPlanner(CautiousPlanner):
     """Use classic ranking and tie-breaking on locally split text."""
 
     def allows(self, request: str, plan: Plan) -> bool:
+        """Also require a plan without gaps."""
         return not plan.gaps and super().allows(request, plan)
 
     def fallback(
         self, request: str, state: ObservedState, **kwargs: Unpack[PlanningOptions]
     ) -> Plan | None:
+        """Plan the locally split clauses, or return None if it cannot be split."""
         tokens = _tokens(request.strip().rstrip(".?!"))
         clauses = split_clauses(" ".join(trim(tokens)))
 
@@ -226,6 +238,7 @@ class TieDetector:
     tied = False
 
     def judge(self, intent: str, candidates: Sequence[Sequence[Step]]) -> list[int]:
+        """Record the tie and choose nothing."""
         self.tied = True
 
         return []
@@ -237,6 +250,7 @@ class HybridPlanner(LocalSplitPlanner):
     def fallback(
         self, request: str, state: ObservedState, **kwargs: Unpack[PlanningOptions]
     ) -> Plan | None:
+        """Use the local result unless it met a tie."""
         probe = copy(self)
         detector = TieDetector()
         probe.judge = detector
@@ -254,6 +268,7 @@ class DelegatedPlanner(HybridPlanner):
     def plan_request(
         self, request: str, state: ObservedState, **kwargs: Unpack[PlanningOptions]
     ) -> Plan:
+        """Offer a reviewed delegated plan when the local result has gaps."""
         result = super().plan_request(request, state, **kwargs)
 
         if (
@@ -282,8 +297,10 @@ class DelegatedPlanner(HybridPlanner):
 
 
 def terms(words: list[str]) -> set[str]:
+    """Tokenize the words that are not protected."""
     return set(tokenize(" ".join(w for w in words if w.casefold() not in _PROTECTED)))
 
 
 def trim(tokens: list[str]) -> list[str]:
+    """Trim the leading prefixes and trailing endings from the tokens."""
     return _trim(_trim(tokens, _PREFIXES, start=True), _ENDINGS, start=False)

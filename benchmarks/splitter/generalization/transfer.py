@@ -31,6 +31,7 @@ LOOK = "Then the user looks at "
 
 
 class MassiveCase(TypedDict):
+    """One record of the MASSIVE dataset."""
     id: str
     utt: str
     intent: str
@@ -39,6 +40,7 @@ class MassiveCase(TypedDict):
 
 
 class TransferRow(TypedDict):
+    """One test case's expectation and each variant's grade."""
     id: str
     supported: bool
     expected: str
@@ -48,12 +50,14 @@ class TransferRow(TypedDict):
 
 
 class TransferResults(TypedDict):
+    """Counts and per-variant results of a set of rows."""
     supported: int
     unsupported: int
     methods: dict[str, dict[str, int | float]]
 
 
 class TransferReport(TypedDict):
+    """The full transfer evaluation."""
     total: TransferResults
     without_slots: TransferResults
     distinct: TransferResults
@@ -62,7 +66,9 @@ class TransferReport(TypedDict):
 
 
 class Display:
+    """A matcher for the display vocabulary with optional features."""
     def __init__(self, feature: str, flags: set[str]) -> None:
+        """Build the phrase tables for the enabled flags."""
         self.flags = flags
         self.reads = dict(read_only(feature))
         authored = list(examples(feature))
@@ -93,6 +99,7 @@ class Display:
         return found
 
     def match(self, request: str) -> str | None:
+        """Return the step the request names, or None."""
         key = words(request)
 
         if key in self.entries:
@@ -114,6 +121,7 @@ class Display:
 
 
 def read_only(feature: str) -> Iterator[tuple[str, str]]:
+    """Yield each step's id with its look-only phrase."""
     step = ""
 
     for line in feature.splitlines():
@@ -204,6 +212,7 @@ def test_partition(path: Path) -> list[MassiveCase]:
 
 
 def results(rows: Sequence[TransferRow]) -> TransferResults:
+    """Count correct rows and paired changes per variant."""
     report: dict[str, dict[str, int | float]] = {}
 
     for name in VARIANTS:
@@ -244,6 +253,7 @@ def _checked_partition(archive: Path) -> list[MassiveCase]:
 
 
 def run(archive: Path, output: Path) -> None:
+    """Evaluate every variant on the MASSIVE test partition."""
     feature = Path(__file__).with_name("transfer.feature").read_text(encoding="utf8")
     models = {k: Display(feature, opts) for k, opts in VARIANTS.items()}
     steps = _checked_steps(models)

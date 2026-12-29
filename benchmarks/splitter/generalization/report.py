@@ -30,14 +30,17 @@ def _read_rows(path: Path) -> list[Record]:
 
 
 def key(row: Record) -> tuple[str, str, str]:
+    """Identify a row by group, suite and case."""
     return row["group"], row["suite"], row["case"]
 
 
 def outcome(items: Iterable[tuple[str, object]]) -> Record:
+    """Drop the timings from a result."""
     return {k: v for k, v in items if k not in ("ms", "match_ms")}
 
 
 def check_prior(rows: list[Record]) -> int:
+    """Check the previous method's rows against the audit and count rows that changed."""
     old = _read_rows(HERE.parent / "fast_path" / "accuracy-audit.jsonl")
     audit = {(r["group"], r["case"]): r for r in old}
 
@@ -73,6 +76,7 @@ def check_prior(rows: list[Record]) -> int:
 
 def compare_replay(rows: list[Record], second: list[Record]) -> None:
     # Compare every recorded observation, including replies and note contents.
+    """Fail if a second run gives different results, ignoring timings."""
     def results(data: list[Record]) -> dict[tuple[str, str, str], dict[str, Record]]:
         return {key(r): {k: outcome(v.items()) for k, v in r["methods"].items()} for r in data}
 
@@ -137,6 +141,7 @@ def _checked_timings(
 
 
 def check_wall(rows: list[Record], wall: list[Record], baseline: str) -> None:
+    """Check that the timing run covers the expected cases."""
     expected = _timed_cases(rows)
 
     seen = _checked_timings(baseline, expected, wall)
@@ -146,6 +151,7 @@ def check_wall(rows: list[Record], wall: list[Record], baseline: str) -> None:
 
 
 def ui_measure(rows: list[Record], reference: str = "previous") -> Measurement:
+    """Measure gains and losses from the rows' grades."""
     return measure(
         [
             dict(supported=r["supported"], grades={k: v["grade"] for k, v in r["methods"].items()})
@@ -156,14 +162,17 @@ def ui_measure(rows: list[Record], reference: str = "previous") -> Measurement:
 
 
 def compact(table: Measurement) -> Measurement:
+    """Keep only the `previous` and `all` methods."""
     return {**table, "methods": {m: table["methods"][m] for m in ("previous", "all")}}
 
 
 def no_errors(result: dict[str, int | float]) -> bool:
+    """Tell whether nothing was unsafe, wrong or lost."""
     return not any(result.get(k) for k in ("unsafe", "wrong", "lost"))
 
 
 def ten_points(table: Measurement) -> bool:
+    """Tell whether `all` gained at least ten points without errors."""
     row = table["methods"]["all"]
 
     return no_errors(row) and 10 * (row["gained"] - row["lost"]) >= table["supported"] > 0
@@ -172,6 +181,7 @@ def ten_points(table: Measurement) -> bool:
 def rewrite_evidence(rows: list[Record]) -> Record:
     # Count "open shot sh0050" and "open shot sh0100" as one wording.
     # Only group an exact shNNNN token. Never merge cases with different grades.
+    """Count gains with rewrites that differ only in shot number collapsed."""
     def form(request: str) -> tuple[object, ...]:
         parts = request.casefold().split()
 
@@ -227,6 +237,7 @@ def _matching_source(row: Record, text: dict[str, Record]) -> Record:
 
 
 def audit(row: Record, text: dict[str, Record]) -> Record:
+    """Flatten one row into an audit record."""
     # wanna-split: ignore[WS201]  # one audit record, assembled in output order
     result = {k: v for k, v in row.items() if k != "methods"}
     by_grade = _methods_by_grade(row)
@@ -281,6 +292,7 @@ def _write_times(path: Path, wall: list[Record], baseline: str) -> None:
 
 
 def run(directory: Path, transfer: bool, repeat: Path | None) -> None:
+    """Check the saved runs and publish the report."""
     def load(file: str) -> Record:
         return cast("Record", json.loads((directory / file).read_text(encoding="utf-8")))
 

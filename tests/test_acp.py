@@ -18,6 +18,8 @@ from test_session_hooks import Chats
 
 @dataclass
 class Response:
+    """ACP session reply that carries the new session id."""
+
     session_id: str
 
 
@@ -179,7 +181,6 @@ def test_load_with_optional_python_sdk(tmp_path: Path) -> None:
 
 def test_acp_forms_require_explicit_support_and_keep_review_open() -> None:
     """An empty ACP capability cannot ask a question or approve a proposal."""
-
     tools = file_tools()
     tools.propose_plan(REQUEST)
     forms = PlanForms(tools, lambda _: ["doc040"])

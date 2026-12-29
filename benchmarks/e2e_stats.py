@@ -15,10 +15,14 @@ from typing import NotRequired, TypedDict, cast
 
 
 class Phases(TypedDict, total=False):
+    """Planning time recorded for one run."""
+
     plan_total_ms: float
 
 
 class Run(TypedDict):
+    """One live run: wall time, outcome, mode and repeat number."""
+
     wall_s: float
     phases_ms: NotRequired[Phases]
     ok: bool
@@ -27,10 +31,14 @@ class Run(TypedDict):
 
 
 class Input(TypedDict):
+    """A results file holding recorded runs."""
+
     runs: list[Run]
 
 
 class StatsRow(TypedDict):
+    """Summary statistics of one setup's runs."""
+
     label: str
     n: int
     median: float
@@ -72,6 +80,7 @@ def _load(path: Path) -> Input:
 
 
 def rows(folder: Path) -> list[StatsRow]:
+    """Summarize the live result files in `folder`, one row per setup."""
     out = []
     live = _load(folder / "live.json")["runs"]
     out.append(_row("Agent with A2UI tools", [r for r in live if r["mode"] == "a2ui"]))
@@ -87,6 +96,7 @@ def rows(folder: Path) -> list[StatsRow]:
 
 
 def markdown(table: list[StatsRow]) -> str:
+    """Format the summary rows as a Markdown table."""
     head = (
         "| Setup | n | median s | mean s | sd | min | p95 | max | plan median "
         "s | end state |\n|---|---|---|---|---|---|---|---|---|---|\n"

@@ -42,6 +42,7 @@ class SessionLayouts:
     """Step layouts of one session, as ``session.layouts``. Step indexes start at 0."""
 
     def __init__(self, session: Session, store: StepLayoutStore | None) -> None:
+        """Use ``store`` to keep layouts, if there is one."""
         self._session = session
         self._store = store
         self._review: tuple[object, LayoutReview] | None = None

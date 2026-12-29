@@ -22,6 +22,8 @@ Workflow, make_server = HOST.Workflow, HOST.make_server
 
 
 class ExternalSaveHostTest(TestCase):
+    """Test the external save example's workflow and web server."""
+
     def test_two_workflows_share_readiness_and_execution_ownership(self) -> None:
         """Share external readiness while reserving execution for the focused workflow."""
         with TemporaryDirectory() as temporary:
@@ -69,6 +71,7 @@ class ExternalSaveHostTest(TestCase):
                 self.assertEqual(rows, [expected])
 
     def check_workflow(self, port: int, mode: str) -> None:
+        """Drive the example's HTTP API through one workflow in ``mode``."""
         with closing(http.client.HTTPConnection("127.0.0.1", port, timeout=5)) as client:
             client.request("GET", "/")
             page = client.getresponse().read().decode()

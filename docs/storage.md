@@ -14,6 +14,8 @@ Use a persistent location in production. The temporary folder
 only exists for the duration of this example.
 
 ```python reopen.py
+"""Save plans so that they survive a restart and follow a fork."""
+
 from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -27,6 +29,7 @@ from files import FileList
 
 
 def worker(store: SQLitePlanStore, chat_id: str) -> PlanBook:
+    """Open the plan book for one chat over ``store``."""
     chat = Conversation("artist", chat_id)
 
     def open_workflow(slot: str) -> PlanTools:
@@ -75,6 +78,7 @@ with TemporaryDirectory() as folder:
     cards: dict[str, dict[str, str]] = {}
 
     def references(parent: str, branch: str) -> list[tuple[str, str]]:
+        """List the plan cards that the fork copied."""
         if (parent, branch) != ("daily-review", "budget-review"):
             raise PermissionError("Unknown fork")
         return [(source_id, "message-6")]

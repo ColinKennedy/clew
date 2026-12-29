@@ -35,6 +35,7 @@ from test_selective_matching import BENCHMARKS, Recorded
 def experiment(
     app: tuple[object, Planners],
 ) -> Iterator[tuple[object, Callable[[MeasuredCase], Planner]]]:
+    """Build a factory for the planner used by each measured case."""
     DataService = host_module("data").DataService
     ResolvePhrase = host_module("integration.phrases").ResolvePhrase
 

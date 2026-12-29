@@ -25,6 +25,8 @@ COUNTS = (1, 2, 3, 6)
 
 
 class TrialResult(TypedDict):
+    """The result of planning some tied requests in one mode."""
+
     n: int
     mode: Matching
     correct: bool
@@ -34,6 +36,8 @@ class TrialResult(TypedDict):
 
 
 class Row(TrialResult):
+    """A trial result with its repeat number."""
+
     repeat: int
 
 
@@ -51,6 +55,7 @@ def _tied_library() -> dict[str, Scenario]:
 
 
 def build(judge: LocalLLM) -> Planner:
+    """Build a planner over the library of tied steps."""
     library = _tied_library()
 
     return Planner(
@@ -64,6 +69,7 @@ def trial(
     count: int,
     mode: Matching,
 ) -> TrialResult:
+    """Time one plan of `count` tied intents and count judge calls."""
     intents = [f"open the {item}" for item in ITEMS[:count]]
     state = ObservedState()
     before = len(latencies)
@@ -116,6 +122,7 @@ def _parse_args() -> argparse.Namespace:
 
 
 def main() -> None:
+    """Run the tie trials against a live model."""
     args = _parse_args()
     judge = LocalLLM(OpenAICompatBackend(base_url=args.url, model=args.model))
     planner = build(judge)

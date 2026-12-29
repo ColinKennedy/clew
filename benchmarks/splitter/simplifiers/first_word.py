@@ -1,5 +1,7 @@
-"""Trivial simplifier: verb is the first word lowercased, object is the rest. Proves the scorer
-works."""
+"""Trivial simplifier that proves the scorer works.
+
+The verb is the first word lowercased and the object is the rest.
+"""
 
 from __future__ import annotations
 
@@ -9,6 +11,7 @@ from ..simplify_gold_builders import (
 
 
 def simplify(intent: str) -> Simplified:
+    """Split the intent into its first word and the rest."""
     parts = intent.split()
 
     return {

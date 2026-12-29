@@ -24,6 +24,7 @@ CURRENT = "clew://plan/current"
 async def read(
     read_resource: Callable[[str], Awaitable[ReadResourceResult]], uri: str
 ) -> dict[str, object]:
+    """Read a JSON resource and return its contents."""
     (item,) = (await read_resource(uri)).contents
     assert item.uri == uri and item.mime_type == "application/json"
     assert isinstance(item, TextResourceContents)
@@ -32,4 +33,5 @@ async def read(
 
 
 async def next_change(stream: Subscription, uri: str) -> None:
+    """Wait for the next event and check that it reports this resource."""
     assert await asyncio.wait_for(anext(stream), 5) == ResourceUpdated(uri=uri)

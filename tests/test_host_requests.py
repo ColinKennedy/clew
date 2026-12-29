@@ -50,6 +50,7 @@ REWRITES = [r for r in SUCCESSES if r["suite"] == "rewrites"]
 
 @pytest.fixture(scope="module")
 def app() -> Iterator[tuple[object, Planners]]:
+    """Load the host app's data and build planners that use its phrases."""
     with pytest.MonkeyPatch.context() as patch:
         patch.syspath_prepend(str(HOST_ROOT / "src"))
         DataService = host_module("data").DataService
@@ -67,6 +68,7 @@ def app() -> Iterator[tuple[object, Planners]]:
 
 # wanna-split: ignore[WS201]  # one linear setup of the app; a helper would need untyped app objects
 def prepare(dataset: object, state: ObservedState) -> UI:
+    """Build the host's workflow controller in the given starting state."""
     DataService = host_module("data").DataService
     FakeClock = host_module("data").FakeClock
     TaskStatus = host_module("data").TaskStatus
@@ -106,6 +108,7 @@ def check_effects(
     expected: Mapping[str, object],
     actions: Collection[str],
 ) -> None:
+    """Assert that the host data changed only as ``expected`` and ``actions`` say."""
     TaskStatus = host_module("data").TaskStatus
 
     # Compare the entire mutable tables so that a second edit cannot pass unnoticed.

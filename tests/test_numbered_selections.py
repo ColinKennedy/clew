@@ -71,7 +71,10 @@ NOTES = Step(
 
 
 class Driver(FakeDriver):
+    """Driver whose steps change the selected shot and version."""
+
     def execute(self, step: Step) -> None:
+        """Run the step and update the selection to match it."""
         super().execute(step)
         selected = dict(self.state.selection)
 

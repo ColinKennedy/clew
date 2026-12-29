@@ -1,3 +1,5 @@
+"""Tests for sessions, plan tracking and detours."""
+
 from __future__ import annotations
 
 from types import SimpleNamespace

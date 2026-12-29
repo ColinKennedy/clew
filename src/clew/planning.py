@@ -151,6 +151,7 @@ _Template = tuple[int, tuple[Step, ...]]
 
 
 class StepKind(enum.StrEnum):
+    """Whether clewkit drives a step or the host's AI fills it."""
     GUIDED = "guided"
     """A concrete curated scenario step: clewkit drives it."""
     GAP = "gap"
@@ -158,6 +159,7 @@ class StepKind(enum.StrEnum):
 
 
 class StepRole(enum.StrEnum):
+    """Why a step is in a plan."""
     MATCH = "match"
     """Guided: the step matched an intent step."""
     CONTEXT = "context"
@@ -198,6 +200,7 @@ class PlannedStep:
 
     @property
     def step_id(self) -> str | None:
+        """The scenario step's ID, or None for a gap."""
         return self.step.id if self.step is not None else None
 
     @property
@@ -210,6 +213,7 @@ class PlannedStep:
 
 
 class TraceRaw(TypedDict):
+    """Unnormalized factor values of a traced candidate."""
     keyword: list[float]
     coverage: list[float]
     meaning: list[float] | None
@@ -219,6 +223,7 @@ class TraceRaw(TypedDict):
 
 
 class TraceNorm(TypedDict, total=False):
+    """Normalized factor values of a traced candidate."""
     ui_preference: float  # noqa: DC06 - accessed by category name
     ui_disruption: float  # noqa: DC06 - accessed by category name
     selection_continuity: float  # noqa: DC06 - accessed by category name
@@ -233,6 +238,7 @@ class TraceNorm(TypedDict, total=False):
 
 
 class TraceCandidate(TypedDict, total=False):
+    """One candidate in a ranking trace."""
     unit: str
     level: str
     scenario: str
@@ -256,6 +262,7 @@ class TraceCandidate(TypedDict, total=False):
 
 
 class TraceExpansion(TypedDict):
+    """The candidates tried when extending one partial plan."""
     position: int
     parent: list[str]
     parent_score: float  # noqa: DC06 - key of a JSON record, read by name from stored data
@@ -263,6 +270,7 @@ class TraceExpansion(TypedDict):
 
 
 class TraceRetrievalHit(TypedDict):
+    """One retrieved document and its scores."""
     doc: str
     keyword: float
     coverage: float
@@ -271,6 +279,7 @@ class TraceRetrievalHit(TypedDict):
 
 
 class TraceRetrieval(TypedDict):
+    """What retrieval found for one intent step."""
     intent: str
     best_keyword: float  # noqa: DC06 - key of a JSON record, read by name from stored data
     accepted: int
@@ -278,11 +287,13 @@ class TraceRetrieval(TypedDict):
 
 
 class TracePin(TypedDict):
+    """A pin as written in a trace."""
     target: str
     scope: str
 
 
 class TraceState(TypedDict):
+    """The observed UI state as written in a trace."""
     visible: list[str]
     collapsed: list[str]
     facts: list[str]
@@ -290,16 +301,19 @@ class TraceState(TypedDict):
 
 
 class TraceIndex(TypedDict):
+    """Which search index a trace was made with."""
     format_version: int | None  # noqa: DC06 - key of a JSON record, read by name from stored data
     model: str | None
 
 
 class TraceMeaning(TypedDict):
+    """Whether meaning matching was on, with a note about it."""
     enabled: bool  # noqa: DC06 - key of a JSON record, read by name from stored data
     note: str | None
 
 
 class TraceSegment(TypedDict):
+    """One unit of the chosen path."""
     unit: str
     start: int
     span: int
@@ -307,6 +321,7 @@ class TraceSegment(TypedDict):
 
 
 class TraceChosen(TypedDict):
+    """The path the planner chose and its score."""
     path: list[str]
     score: float
     segments: list[TraceSegment]
@@ -320,6 +335,7 @@ class _TraceRequired(TypedDict):
 
 
 class RankingTrace(_TraceRequired, total=False):
+    """A JSON-serializable record of how a plan was ranked."""
     ui_preferences: list[str]
     config: RankingConfigData
     index: TraceIndex
@@ -356,11 +372,13 @@ class PinBlock:
     ref: str
 
     def evidence(self) -> dict[str, object]:
+        """Describe the block as JSON-compatible data."""
         return {"pin": self.pin.to_json(), "target": target_details(self.target), "ref": self.ref}
 
 
 @dataclass(frozen=True)
 class Plan:
+    """The planned steps for one request, with what is needed to review or retry them."""
     plan_id: str = field(default='', kw_only=True, compare=False)
     intents: tuple[str, ...]
     steps: tuple[PlannedStep, ...]
@@ -424,6 +442,7 @@ class Plan:
 
     @property
     def gaps(self) -> list[PlannedStep]:
+        """The steps the host's gap filler must do."""
         return [step for step in self.steps if step.kind is StepKind.GAP]
 
     @property
@@ -432,6 +451,7 @@ class Plan:
         return {k: v for s in self.steps if s.pending for k, v in s.pending.values.items()}
 
     def trace_json(self, indent: int | None = None) -> str:  # noqa: DC04 - trace output for planned C7 cache
+        """Return the ranking trace as JSON. Raises ``ValueError`` if there is none."""
         if self.trace is None:
             raise ValueError("plan was made without trace=True")
 
@@ -607,6 +627,7 @@ class Planner:
         user_scenarios: Iterable[str] = (),
         priorities: Mapping[str, int] | None = None,
     ) -> None:
+        """Keep the library, index and plugins to plan with. The class docstring explains them."""
         self.config = config if config is not None else RankingConfig()
         self.index = index
         self.itemizer = itemizer
@@ -3494,8 +3515,11 @@ class _Run:
         return result
 
     def _use_typed_names(self, plan: Plan) -> Plan:
-        """Fill slots from the user's words. The plan holds one shared value per slot, so a slot
-        that changes along the route is filled inside each step."""
+        """Fill slots from the user's words.
+
+        The plan holds one shared value per slot, so a slot that changes along the route is filled
+        inside each step.
+        """
         found: list[dict[str, tuple[str, ...]]] = []
         unsafe: set[str] = set()
 

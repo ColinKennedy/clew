@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 
 @dataclass(frozen=True)
 class LanguagePack:
+    """The word lists and edit limits of one language."""
     code: str  # wordfreq language code
     joiners: frozenset[str]
     filler: frozenset[str]
@@ -104,6 +105,7 @@ class LanguagePack:
     grammar: frozenset[str] = field(init=False)
 
     def __post_init__(self) -> None:
+        """Derive `grammar` from the other word sets."""
         object.__setattr__(
             self,
             "grammar",
@@ -111,6 +113,7 @@ class LanguagePack:
         )
 
     def max_edits(self, length: int) -> int:
+        """Allowed edit distance for a word of this length."""
         return 1 if length <= self.short_word_max else 2
 
 

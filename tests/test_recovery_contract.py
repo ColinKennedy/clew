@@ -39,12 +39,16 @@ from fakes import FakeDriver
 
 
 class Host:
+    """Driver that can fail at chosen points and report a step receipt."""
+
     def __init__(self) -> None:
+        """Start with no calls, receipt or fault."""
         self.calls: list[Step] = []
         self.receipt: StepReceipt | None = None
         self.fault: str | None = None
 
     def observe(self) -> ObservedState:
+        """Report the screen, failing once if a read fault is set."""
         if self.fault == "before" or (self.fault == "after" and self.calls):
             self.fault = None
 
@@ -53,6 +57,7 @@ class Host:
         return ObservedState(visible=frozenset({"render", "monitor"}))
 
     def execute(self, step: Step) -> None:
+        """Record the step, failing once if an execute fault is set."""
         self.calls.append(step)
 
         if self.fault == "during":
@@ -61,6 +66,7 @@ class Host:
             raise DriverError("private diagnostic")
 
     def lookup_result(self, attempt_id: str, step: Step, bindings: object) -> StepReceipt | None:
+        """Return the preset receipt."""
         return self.receipt
 
 
@@ -68,6 +74,7 @@ def tools_for(
     driver: Host | FakeDriver,
     steps: tuple[Step, ...] | tuple[Step] | tuple[Step, Step] | None = None,
 ) -> PlanTools:
+    """Build tools with a plan over ``steps`` (default one submit step)."""
     steps = steps or (
         Step(
             "submit",

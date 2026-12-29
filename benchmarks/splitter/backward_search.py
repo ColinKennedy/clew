@@ -51,6 +51,7 @@ def scaling() -> None:
 
 
 def main() -> None:
+    """Run the backward search examples, then the scaling measurement."""
     config = RankingConfig()
     shot = Fact.of("selected", shot="sh0040")
     latest = Fact.of("selected", shot="sh0040", version="v003")

@@ -148,6 +148,7 @@ def test_production_comparison_does_not_trade_a_lost_case_for_a_gain() -> None:
 
 
 def trial(case: str | int, old: str, new: str, before: int = 10, after: int = 15) -> Record:
+    """Build one archive row with the old and new grade and time."""
     methods = {
         "without_questions": dict(grade=old, ms=before, match_ms=0.5),
         "all": dict(grade=new, ms=after, match_ms=1),

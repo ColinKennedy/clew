@@ -1,5 +1,6 @@
-"""Rerun the whole small-model benchmark: download -> serve each model -> `clew bench` -> Claude
-grading -> table.
+"""Rerun the whole small-model benchmark.
+
+The stages are: download -> serve each model -> `clew bench` -> Claude grading -> table.
 
     uv run python benchmarks/run_slm_benchmark.py --work-dir D:/slm-bench -o benchmarks/results/slm
 
@@ -44,11 +45,13 @@ MODELS = [  # (Hugging Face repo, file, license)
 
 
 def run(cmd: list[str]) -> None:
+    """Print a command, run it and fail if it fails."""
     print("+", " ".join(map(str, cmd)), flush=True)
     subprocess.run(cmd, check=True)
 
 
 def fetch_server(work: Path, flavor: str) -> Path:
+    """Return `llama-server.exe` for the CPU or CUDA build, downloading it if missing."""
     target = work / f"llama-{flavor}"
     exe = next(target.rglob("llama-server.exe"), None) if target.exists() else None
 
@@ -122,6 +125,7 @@ def _download_models(models: Path) -> None:
 
 
 def main() -> int:
+    """Download models and servers, run the matrix, grade it and build the table."""
     args = _parse_args()
 
     work = args.work_dir

@@ -35,12 +35,16 @@ from .runtime import Route, reply, route
 
 
 class RecordingDriver(Protocol):
+    """A driver whose `execute` can be replaced."""
     execute: Callable[[Step], None]
 
-    def observe(self) -> ObservedState: ...
+    def observe(self) -> ObservedState:
+        """Return what the screen shows now."""
+        ...
 
 
 class TrialResult(TypedDict):
+    """One fixture's result under each method."""
     group: str
     suite: str
     case: str
@@ -51,6 +55,7 @@ class TrialResult(TypedDict):
 
 @cache
 def setup() -> tuple[QApplication, Library, dict[str, Matcher]]:
+    """Start the app and build a matcher per method."""
     app, lib, indexes, _, _ = study.setup(True)
     materials = sources()
     models = {k: Matcher(lib, indexes["edits"], flags, materials) for k, flags in METHODS.items()}
@@ -59,6 +64,7 @@ def setup() -> tuple[QApplication, Library, dict[str, Matcher]]:
 
 
 def trial(f: Fixture, methods: Sequence[str], *, timed: bool = False) -> TrialResult:
+    """Run one fixture with each method in the real app."""
     # NOTE: `latency` needs the optional host checkout, so it is imported only when this runs.
     import latency
     from PySide6.QtCore import QEvent
@@ -220,10 +226,12 @@ def trial(f: Fixture, methods: Sequence[str], *, timed: bool = False) -> TrialRe
 
 
 def cases() -> Iterable[Fixture]:
+    """Return the reference, archived and paired fixtures."""
     return [*reference_cases(), *archive_cases(), *paired_cases()]
 
 
 def main() -> None:
+    """Run the UI trials and report errors."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--workers", type=int, default=3)

@@ -26,9 +26,12 @@ HERE = Path(__file__).resolve().parent
 
 
 class Workflow:
+    """Run the asset save workflow as its own driver and gap filler."""
+
     def __init__(
         self, root: Path, commands: dict[str, Path], waits: ExternalWaits | None = None
     ) -> None:
+        """Load the workflow scenario from ``root``'s sibling files and build its session."""
         self.root = root
         self.commands = commands
         self.asset = ""
@@ -56,6 +59,7 @@ class Workflow:
         )
 
     def start(self, asset: str) -> None:
+        """Begin a new edit of the chair or table asset."""
         if self.session.state and self.session.state.status is not PlanStatus.DONE:
             raise ValueError("Finish the current edit before starting another.")
 
@@ -77,12 +81,15 @@ class Workflow:
 
     @property
     def directory(self) -> Path:
+        """Get the folder that holds the current edit's saves."""
         return self.root / self.asset / self.edit
 
     def path(self, kind: str) -> Path:
+        """Get the save file path for the ``model`` or ``texture`` kind."""
         return self.directory / {"model": "model.blend", "texture": "texture.psd"}[kind]
 
     def execute(self, step: Step) -> None:
+        """Run one step, launching its editor command if one is configured."""
         with span("clew.example.execute", clew_step=step.id):
             if command := self.commands.get(step.id):
                 subprocess.Popen([str(command)], cwd=self.directory)
@@ -101,18 +108,22 @@ class Workflow:
             self.actions.append(step.id)
 
     def observe(self) -> ObservedState:
+        """Report the asset panel and the saved facts found by the last scan."""
         return ObservedState(visible=frozenset({"assets"}), facts=self.facts)
 
     def fill(
         self, required: Collection[Fact], intent: str, pins: Collection[Pin]
     ) -> GapFillResult:
+        """Refuse the gap, because only saving in an editor can supply the data."""
         return GapFillResult(False, detail="Supply the missing asset data and try again.")
 
     def signature(self) -> tuple[bool, bool]:
+        """Check which of the model and texture save files exist."""
         with span("clew.example.scan_saves", clew_asset=self.asset, clew_edit=self.edit):
             return self.path("model").is_file(), self.path("texture").is_file()
 
     def scan_facts(self) -> None:
+        """Update the saved facts from the files on disk."""
         self.facts = frozenset(
             Fact.of("saved", kind=kind, asset=self.asset, edit=self.edit)
             for kind, ready in zip(("model", "texture"), self.signature(), strict=True)
@@ -120,6 +131,7 @@ class Workflow:
         )
 
     def refresh(self, auto: bool = False, peers: tuple[Workflow, ...] = ()) -> None:
+        """Rescan this plan and its peers and publish which waits are ready."""
         self.waits.set_auto_continue(self.asset, auto)
         ticket = self.waits.refresh_ticket()
         active = (self, *peers)
@@ -134,6 +146,7 @@ class Workflow:
             workflow.publish_readiness(readiness)
 
     def publish_readiness(self, readiness: tuple[WaitReadiness, ...]) -> None:
+        """Keep the ready wait that belongs to this plan, if any."""
         state = self.session.state
         self.readiness = next(
             (
@@ -145,10 +158,12 @@ class Workflow:
         )
 
     def continue_plan(self, readiness: WaitReadiness) -> None:
+        """Resume the plan whose wait became ready."""
         self.waits.continue_plan(readiness)
         self.readiness = None
 
     def skip_wait(self) -> None:
+        """Move past the current wait, when skipping is allowed."""
         state = self.session.state
 
         if state and self.can_skip_wait():
@@ -159,6 +174,7 @@ class Workflow:
             self.readiness = None
 
     def can_skip_wait(self) -> bool:
+        """Check whether the current step is a wait with a step after it."""
         state = self.session.state
 
         if state is None or state.current is None:
@@ -172,6 +188,7 @@ class Workflow:
         )
 
     def save_fake(self, kind: str) -> None:
+        """Write a placeholder save, standing in for an editor that was not configured."""
         launch = {"model": "blender", "texture": "photoshop"}[kind]
 
         if launch not in self.actions or launch in self.commands:
@@ -183,6 +200,7 @@ class Workflow:
             temporary.replace(self.path(kind))
 
     def status(self) -> dict[str, object]:
+        """Summarize the plan and its saves for the web page."""
         state = self.session.state
         phase = state.status.value if state else "idle"
         message = state.question.text if state and state.question else ""
@@ -206,6 +224,7 @@ class Workflow:
 
 
 def make_server(workflow: Workflow, port: int = 0) -> ThreadingHTTPServer:
+    """Build a local HTTP server that serves the workflow page and its actions."""
     lock = threading.Lock()
     token = secrets.token_urlsafe()
     plans: dict[str, Workflow] = {}

@@ -1,3 +1,5 @@
+"""Sanity checks for the case files, typo generators, splitters and scorers."""
+
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -28,6 +30,7 @@ ORIGINALS = {c.id: c for c in ALL}
 
 
 class CaseFileSanity(unittest.TestCase):
+    """The case files are well formed."""
     def test_unique_ids(self) -> None:
         """Ensure each benchmark case can be addressed independently."""
         ids = [c.id for c in EVERYTHING]
@@ -69,6 +72,7 @@ class CaseFileSanity(unittest.TestCase):
 
 
 class TypoSets(unittest.TestCase):
+    """The generated typo sets are well formed."""
     def test_level_in_id(self) -> None:
         """Keep the case identifier consistent with its difficulty level."""
         for cases, levels in (
@@ -202,6 +206,7 @@ class TypoSets(unittest.TestCase):
 
 
 class SplitterInvariants(unittest.TestCase):
+    """Every splitter returns answers of the right shape."""
     def test_every_splitter(self) -> None:
         """Run every eligible splitter and validate the shape of its answers."""
         splitters = harness.discover()
@@ -234,6 +239,7 @@ class SimplificationGold(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
+        """Load the dev and holdout gold."""
         # NOTE: held-out data is loaded only on request, so development runs never see it.
         from .simplify_gold_holdout import HOLDOUT_GOLD
 
@@ -322,6 +328,7 @@ class SimplificationGold(unittest.TestCase):
 
 
 class SimplifierScorer(unittest.TestCase):
+    """The simplifier scorer works and scores fairly."""
     def test_first_word_runs_and_scores(self) -> None:
         """Exercise the first-word baseline through the scoring pipeline."""
         fns = sr.discover()

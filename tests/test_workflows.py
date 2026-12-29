@@ -1,3 +1,5 @@
+"""Tests for running several plans side by side in a plan book."""
+
 from __future__ import annotations
 
 import asyncio
@@ -11,6 +13,7 @@ from test_recovery_contract import Host, tools_for
 
 
 def make_book(host: Host) -> PlanBook:
+    """Build a plan book whose tools never auto-run."""
     def factory(_: str) -> PlanTools:
         tools = PlanTools(tools_for(host).session)
         tools.configure_auto_run(0)

@@ -69,6 +69,8 @@ STATE = ObservedState(visible=frozenset({"shots"}), selection={"shot": "sh0010"}
 
 
 class Settings(TypedDict, total=False):
+    """Nearest-match settings that a test may override."""
+
     near_run: float
     near_run_lead: float
     near_ask: float
@@ -98,6 +100,7 @@ def resolve(  # colint: ignore[API-002]
 
 
 def planner(**settings: Unpack[Settings]) -> Planner:
+    """Build a phrase-matching planner with the given ranking settings."""
     config = RankingConfig(use_meaning=False, refused_requests=REFUSED)
 
     return Planner(

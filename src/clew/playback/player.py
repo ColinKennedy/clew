@@ -85,6 +85,7 @@ StepStatus = Literal["pending", "animating", "done", "skipped", "adapted", "erro
 
 
 class Status(enum.StrEnum):
+    """What the player is doing."""
     IDLE = "idle"
     READY = "ready"
     PLAYING = "playing"
@@ -96,17 +97,20 @@ class Status(enum.StrEnum):
 
 
 class AutoplayCommand(TypedDict):
+    """The command that turns autoplay on or off."""
     op: Literal["autoplay"]
     on: bool
     speed: NotRequired[float]
 
 
 class CueData(TypedDict):
+    """A target and its tip, for a blue or orange box."""
     target: str
     tip: str
 
 
 class StepData(TypedDict):
+    """One step in the player's state."""
     id: str
     title: str
     status: StepStatus
@@ -115,6 +119,7 @@ class StepData(TypedDict):
 
 
 class PlayerState(TypedDict):
+    """The player's state as sent to a UI."""
     scenarios: list[str]
     scenario: str | None
     steps: list[StepData]
@@ -183,7 +188,10 @@ class _Animation:
 
 
 class Player:
+    """Play scenarios step by step through a host plugin."""
+
     def __init__(self, host: HostPlugin, config: TrackingConfig | None = None) -> None:
+        """Read the host's scenarios. ``config`` tunes plan tracking."""
         self.host = host
         self._config = config
         self._proxy = _Dry(host)
@@ -225,6 +233,7 @@ class Player:
     # ------------------------------------------------------------------ commands
 
     def refresh(self) -> None:
+        """Reload the scenarios from the host."""
         self._scenarios = dict(self.host.scenarios())
         self._picker_names = sorted(visible_to(self._scenarios, Feature.PICKER))
 
@@ -264,6 +273,7 @@ class Player:
         return self.state()
 
     def load(self, name: str) -> None:
+        """Load the scenario ``name`` as the current plan. Raises ``ValueError`` if unknown."""
         if name not in self._scenarios:
             self.refresh()
 
@@ -297,6 +307,7 @@ class Player:
         self._status = Status.READY
 
     def start(self) -> None:
+        """Set up the host if needed and run the next step. A finished scenario restarts."""
         scenario = self._require_scenario()
 
         if self._status is Status.DONE and self._name is not None:
@@ -344,6 +355,7 @@ class Player:
             self._step(lambda tracker, s: tracker.tick(s))
 
     def previous(self) -> None:
+        """Jump back one step."""
         self.jump(max(self._position() - 1, 0))
 
     def jump(self, index: int) -> None:
@@ -407,6 +419,7 @@ class Player:
                     break
 
     def autoplay(self, on: bool, speed: float | None = None) -> None:
+        """Turn autoplay on or off, optionally changing its speed, which must be positive."""
         if speed is not None:  # colint: ignore[API-006] - zero differs from None
             if speed <= 0:
                 raise ValueError("speed must be positive")
@@ -417,12 +430,14 @@ class Player:
         self._clock = 0.0
 
     def answer(self, yes: bool) -> None:
+        """Answer the open question. Raises ``ValueError`` if there is none."""
         if self._status is not Status.ASKING:
             raise ValueError("no open question")
 
         self._step(lambda t, s: t.answer(s, yes))
 
     def stop(self) -> None:
+        """Discard the animation and reload the current scenario if one is selected."""
         self._discard_animation()
 
         if self._name is not None:
@@ -465,6 +480,7 @@ class Player:
     # ------------------------------------------------------------------ state
 
     def state(self) -> PlayerState:
+        """Return the current state for a UI."""
         ts = self._tstate
         steps: list[StepData] = []
         index = 0

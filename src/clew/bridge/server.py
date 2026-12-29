@@ -46,15 +46,18 @@ class PlayerLike(Protocol):
     ``tick(dt)`` (required only when ``tick_interval`` is set; see ``TickablePlayer``).
     """
 
-    def command(self, cmd: dict[str, object]) -> Mapping[str, object]: ...
+    def command(self, cmd: dict[str, object]) -> Mapping[str, object]:
+        """Run one playback command and return the reply."""
 
-    def state(self) -> Mapping[str, object]: ...
+    def state(self) -> Mapping[str, object]:
+        """Return the player's current state."""
 
 
 class TickablePlayer(PlayerLike, Protocol):
     """A ``PlayerLike`` with a host-driven clock, like ``Player.tick(dt)``."""
 
-    def tick(self, dt: float) -> None: ...
+    def tick(self, dt: float) -> None:
+        """Advance the player's clock by ``dt`` seconds."""
 
 
 class _Hub:
@@ -111,6 +114,7 @@ class BridgeServer:
         allowed_origins: tuple[str, ...] = (),
         tick_interval: float | None = None,
     ) -> None:
+        """Set up the server without serving. The class docstring covers arguments."""
         if tick_interval is not None:  # colint: ignore[API-006] - zero differs from None
             if tick_interval <= 0:
                 raise ValueError("tick_interval must be > 0")
@@ -134,13 +138,16 @@ class BridgeServer:
 
     @property
     def port(self) -> int:
+        """The port the server is bound to."""
         return int(self._httpd.server_address[1])
 
     @property
     def url(self) -> str:  # noqa: DC08 - used by web/demo/serve.py
+        """The local address of the server."""
         return f"http://127.0.0.1:{self.port}"
 
     def start(self) -> None:
+        """Publish the current state and start the background threads."""
         self.publish()
 
         if not self._subscribe():
@@ -155,6 +162,7 @@ class BridgeServer:
         self._thread.start()
 
     def stop(self) -> None:
+        """Shut the server down and wait for its threads."""
         self._stop.set()
         self._httpd.shutdown()
         self._httpd.server_close()
@@ -169,11 +177,13 @@ class BridgeServer:
             self._ticker.join(timeout=5)
 
     def __enter__(self) -> BridgeServer:
+        """Start the server and return it."""
         self.start()
 
         return self
 
     def __exit__(self, *exc: object) -> None:
+        """Stop the server."""
         self.stop()
 
     def publish(self) -> None:

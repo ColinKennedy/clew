@@ -105,6 +105,7 @@ def test_tutorial_data(name: str) -> None:
 
 @pytest.fixture
 def project(tmp_path: Path) -> Path:
+    """Write every extracted docs file into an empty project folder."""
     for name, example in FILES.items():
         path = tmp_path / name
         path.parent.mkdir(parents=True, exist_ok=True)

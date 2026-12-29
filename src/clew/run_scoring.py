@@ -10,11 +10,13 @@ from clew.model import Fact, ObservedState, Step
 
 
 class RecordedFact(TypedDict):
+    """A fact as saved in a run record."""
     name: str
     args: dict[str, str]
 
 
 class RunState(TypedDict):
+    """An observed UI state as saved in a run record."""
     rows: NotRequired[dict[str, list[str]]]
     row_counts: NotRequired[dict[str, int]]  # noqa: DC06 - serialized observation
     generated_ui: NotRequired[list[dict[str, str | None]]]  # noqa: DC06 - serialized observation
@@ -27,6 +29,7 @@ class RunState(TypedDict):
 
 
 class RunEvent(TypedDict):
+    """One UI action in a run, with the state after it."""
     id: NotRequired[str]
     turn: NotRequired[str]
     tool: NotRequired[str]
@@ -39,6 +42,7 @@ class RunEvent(TypedDict):
 
 
 class RunTurn(TypedDict):
+    """One conversation turn of a run."""
     id: str
     role: str
     stop: str
@@ -50,6 +54,7 @@ class RunTurn(TypedDict):
 
 
 class RunRecord(TypedDict):
+    """The saved record of an agent run."""
     version: NotRequired[int]
     turns: NotRequired[list[RunTurn]]
     choices: NotRequired[dict[str, list[str]]]
@@ -71,6 +76,7 @@ class ExpectedEnd:
     facts: frozenset[Fact] = frozenset()
 
     def descriptions(self) -> list[str]:
+        """List each requirement in words."""
         return [
             *(f"{widget} is open" for widget in sorted(self.open)),
             *(f"{widget} is collapsed" for widget in sorted(self.collapsed)),
@@ -79,6 +85,7 @@ class ExpectedEnd:
         ]
 
     def missing(self, state: RunState) -> list[str]:
+        """List the requirements that ``state`` does not meet."""
         visible, collapsed = set(state["visible"]), set(state["collapsed"])
         facts = {Fact.of(fact["name"], **fact["args"]) for fact in state["facts"]}
         facts.update(Fact.of("selected", **{key: val}) for key, val in state["selection"].items())
@@ -95,6 +102,7 @@ class ExpectedEnd:
 
 
 class RunGrade(TypedDict):
+    """The grade given to a run."""
     route_score: float  # noqa: DC06 - key of a JSON record, read by name from stored data
     threshold: float
     end_state_ok: bool | None  # noqa: DC06 - key of a JSON record, read by name from stored data
@@ -104,6 +112,7 @@ class RunGrade(TypedDict):
 
 
 def record_state(state: ObservedState, *, surfaces: Collection[str] = ()) -> RunState:
+    """Convert an observed state to its run record form."""
     pins = sorted(state.pins, key=lambda pin: (str(pin.target), pin.scope.value))
 
     return {

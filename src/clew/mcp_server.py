@@ -262,7 +262,6 @@ def _run(name: str, ctx: Context | None, call: Callable[[], _Result]) -> _Result
 
 def register(mcp: MCPServer[None], tools: AuthoringTools) -> None:
     """Add the authoring tools to ``mcp`` (yours or ClewKit's)."""
-
     descriptions = {tool.name: tool.description for tool in tools.definitions()}
 
     @mcp.tool(annotations=_WRITE,
@@ -277,8 +276,9 @@ def register(mcp: MCPServer[None], tools: AuthoringTools) -> None:
         *,
         ctx: Context,
     ) -> _Result:
-        """Say what the UI looks like now (visible, collapsed, selection, facts), so the next
-        action has a starting point.
+        """Say what the UI looks like now, so the next action has a starting point.
+
+        Describe what is visible and collapsed, the selection and the facts.
 
         Args:
             state: Starting UI state with visible and collapsed widget IDs, selection and facts.
@@ -302,8 +302,9 @@ def register(mcp: MCPServer[None], tools: AuthoringTools) -> None:
         *,
         ctx: Context,
     ) -> _Result:
-        """Report one user action on `target` (widget/element[key], e.g. shot_list/row[sh0040])
-        and, if you can, the state after it.
+        """Report one user action on `target` and, if you can, the state after it.
+
+        The target is widget/element[key], e.g. shot_list/row[sh0040].
 
         Args:
             target: Widget or element the user acted on, such as shot_list/row[sh0040].
@@ -377,8 +378,9 @@ def register(mcp: MCPServer[None], tools: AuthoringTools) -> None:
         *,
         ctx: Context,
     ) -> _Result:
-        """Change a step's wording or targets: action, look, explanation_target, action_tip,
-        explanation_tip, id.
+        """Change a step's wording or targets.
+
+        The fields are action, look, explanation_target, action_tip, explanation_tip and id.
 
         Args:
             draft_id: Draft ID returned by draft_scenario.
@@ -497,7 +499,6 @@ def register_book(
     mcp: MCPServer[None], book: PlanBook, *, session_hooks: SessionHooks | None = None
 ) -> None:
     """Register only on a server scoped to the host's authorized conversation."""
-
     mcp.middleware.append(Discovery())
     mcp.middleware.append(_BookSubscriptions(book))
 
@@ -720,8 +721,9 @@ def _register_layout_tools(mcp: MCPServer[None], run: _Runner, tools: PlanTools)
             )
         )
         async def review_layout(*, ctx: Context) -> _Result:
-            """List the panels the user opened, closed or moved during this plan, and the step
-            where each change starts.
+            """List the panels the user opened, closed or moved during this plan.
+
+            The list includes the step where each change starts.
 
             Args:
                 ctx: Request context supplied by the MCP server.
@@ -782,8 +784,8 @@ def register_planning(
     Each tool runs in a worker thread, so a plugin that calls back into the server's own event
     loop (an AI itemizer, say) cannot deadlock it. A tool called while the session waits for a
     plugin or driver is refused (see ``clew.handoff``). ``on_change`` is called, in that thread,
-    after each tool finishes, except when a revision was declined and left the plan unchanged."""
-
+    after each tool finishes, except when a revision was declined and left the plan unchanged.
+    """
     if forms:
         if forms.tools is not tools:
             raise ValueError("Forms must belong to this planning session.")
@@ -839,8 +841,9 @@ def register_planning(
         *,
         ctx: Context,
     ) -> _Result:
-        """On user request, set this session's inclusive auto-run step limit (default 1, 0
-        disables).
+        """On user request, set this session's inclusive auto-run step limit.
+
+        The default is 1 and 0 disables it.
 
         Args:
             auto_run_max_steps: Maximum number of steps a plan can have to start automatically.
@@ -909,8 +912,9 @@ def register_planning(
         *,
         ctx: Context,
     ) -> _Result:
-        """Set the session default for future proposals and revisions on user request. classic
-        keeps the original planner. batched keeps confident matches local and checks
+        """Set the session default for future proposals and revisions on user request.
+
+        classic keeps the original planner. batched keeps confident matches local and checks
         unresolved choices together. ai asks once even for a confident match.
 
         Args:
@@ -932,8 +936,9 @@ def register_planning(
         *,
         ctx: Context,
     ) -> _Result:
-        """Set Previous in this session to restore a saved view (default) or view the step
-        adaptively.
+        """Set what Previous does in this session.
+
+        It can restore a saved view (default) or view the step adaptively.
 
         Args:
             previous_step_action: Use restore for the saved view or view to adapt the step to the
@@ -1004,8 +1009,9 @@ def register_planning(
         matching: Annotated[Matching | None, Field(description="Matching mode for this call only. Omit to use the session default.")] = None,
         ctx: Context,
     ) -> _Result:
-        """Call this first when the user asks to open, find, review or change something in the
-        app, before using other tools or building your own UI.
+        """Call this first when the user asks to open, find, review or change something in the app.
+
+        Call it before using other tools or building your own UI.
 
         Args:
             request: The user's entire request, including targets and restrictions.
@@ -1154,8 +1160,7 @@ def register_planning(
         *,
         ctx: Context,
     ) -> _Result:
-        """On explicit user approval, restore the denied plan without repeating completed
-        actions.
+        """On explicit user approval, restore the denied plan without repeating completed actions.
 
         Args:
             denied_plan: ID returned by deny_plan for the plan the user approved again.
@@ -1600,8 +1605,11 @@ def build_server(
     tools: AuthoringTools, *, name: str = "clewkit", plan: PlanTools | None = None,
     refinement: Refinement | None = None, allow_inline_refinement: bool = False,
 ) -> MCPServer[None]:
-    """ClewKit's own server with the authoring tools registered, plus the plan-review tools
-    when the host passes ``plan`` (they need a live ``Session``)."""
+    """Build ClewKit's own server with the authoring tools registered.
+
+    The plan-review tools are added when the host passes ``plan`` (they need a live
+    ``Session``).
+    """
     mcp: MCPServer[None] = _ClewServer(
         name=name,
         title="ClewKit scenario authoring",
@@ -1661,6 +1669,7 @@ def _parse_arguments(argv: list[str] | None) -> argparse.Namespace:
 
 
 def main(argv: list[str] | None = None) -> None:
+    """Run the MCP server over stdio."""
     args = _parse_arguments(argv)
     configure_from_env("clewkit-mcp")
     sink = folder_sink(args.save_to) if args.save_to else None

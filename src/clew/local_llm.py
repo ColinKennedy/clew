@@ -101,7 +101,8 @@ class ChatBackend(Protocol):
 
     def complete(
         self, system: str, user: str, schema: Mapping[str, object], max_tokens: int
-    ) -> str: ...
+    ) -> str:
+        """Return the model's reply to the prompts, as JSON text that follows ``schema``."""
 
 
 @dataclass
@@ -121,6 +122,7 @@ class OpenAICompatBackend:
     def complete(
         self, system: str, user: str, schema: Mapping[str, object], max_tokens: int
     ) -> str:
+        """Request a JSON reply from the server's chat completions API."""
         body: dict[str, object] = {
             "model": self.model,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
@@ -159,6 +161,7 @@ class LlamaCppBackend:
     """In-process ``llama-cpp-python``. ``n_gpu_layers=-1`` uses the GPU if the build has one."""
 
     def __init__(self, model_path: str | Path, *, n_gpu_layers: int = 0, n_ctx: int = 4096) -> None:
+        """Load the model file in this process."""
         try:
             # NOTE: needs the optional `local-llm` extra, so only the code that uses it imports it.
             from llama_cpp import Llama  # type: ignore[import-not-found,unused-ignore]
@@ -179,6 +182,7 @@ class LlamaCppBackend:
     def complete(
         self, system: str, user: str, schema: Mapping[str, object], max_tokens: int
     ) -> str:
+        """Run one chat completion and return the reply text."""
         reply = cast(
             dict[str, object],
             self._llm.create_chat_completion(
@@ -198,6 +202,7 @@ class LocalLLM:
     """An ``Itemizer`` and a ``Judge`` backed by a small model. Either role can be used alone."""
 
     def __init__(self, backend: ChatBackend, *, retries: int = 1) -> None:
+        """Wrap ``backend`` and start empty latency and failure counts."""
         self.backend = backend
         self.retries = retries
         self.latency_ms: dict[str, list[float]] = {"itemize": [], "judge": []}
@@ -228,6 +233,7 @@ class LocalLLM:
         return None
 
     def itemize(self, request: str) -> list[str]:
+        """Split a request into intents. Returns the whole request if the model fails."""
         value = self._ask(
             "itemize", ITEMIZE_PROMPT, f"Request: {json.dumps(request)}", ITEMIZE_SCHEMA, str
         )
@@ -247,6 +253,7 @@ class LocalLLM:
         return [str(v).strip() for v in value if str(v).strip()] if value else list(previous)
 
     def judge(self, intent: str, candidates: Sequence[Sequence[Step]]) -> list[int]:
+        """Rank the candidates for ``intent``."""
         return self._judge(intent, candidates, JUDGE_PROMPT, "")
 
     def judge_batch(self, batch: JudgeBatch) -> list[int]:
@@ -268,6 +275,7 @@ class LocalLLM:
     def judge_guided(
         self, intent: str, candidates: Sequence[Sequence[Step]], feedback: Feedback
     ) -> list[int]:
+        """Rank the candidates for ``intent``, taking the user's feedback into account."""
         return self._judge(intent, candidates, GUIDED_JUDGE_PROMPT, _feedback_text(feedback))
 
     def _judge(

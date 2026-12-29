@@ -25,6 +25,7 @@ LAYOUT = '__version__: "1.0.0"\nsteps:\n  open:\n    action: shot_list\n'
 
 
 def make_study(tmp_path: Path) -> tuple[Path, Path, Path]:
+    """Write a scenario, a fake evaluator and a run config for refinement."""
     source = tmp_path / "scenarios"
     source.mkdir()
     (source / "shot.feature").write_bytes(FEATURE.replace("\n", "\r\n").encode())

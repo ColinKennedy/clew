@@ -15,6 +15,7 @@ from .lang_en import ENGLISH
 
 
 class Corrections(unittest.TestCase):
+    """Common typos are corrected."""
     CASES: ClassVar[list[tuple[str, str]]] = [
         ("paly the selected version", "play the selected version"),
         ("opne shot sh0040", "open shot sh0040"),
@@ -61,6 +62,7 @@ class Corrections(unittest.TestCase):
 
 
 class LeftAlone(unittest.TestCase):
+    """Correct or unknown text stays as it is."""
     CASES: ClassVar[list[str]] = [
         "delete the shot list",
         "archive project ORBIT",
@@ -100,6 +102,7 @@ class LeftAlone(unittest.TestCase):
 
 
 class Identifiers(unittest.TestCase):
+    """Identifiers are flagged, not rewritten."""
     def test_suspect_id_is_flagged_not_changed(self) -> None:
         """Flag suspicious identifiers without silently editing them."""
         self.assertEqual(fixed("sh040"), "sh040")
@@ -139,6 +142,7 @@ class Identifiers(unittest.TestCase):
 
 
 class Ambiguous(unittest.TestCase):
+    """Ambiguous typos are flagged."""
     def test_coose_is_flagged(self) -> None:
         """Ask whether an ambiguous typo means choose or close."""
         self.assertEqual(fixed("coose project ORBIT"), "coose project ORBIT")
@@ -172,6 +176,7 @@ class Ambiguous(unittest.TestCase):
 
 
 class Merged(unittest.TestCase):
+    """Run-together and split words are repaired."""
     CASES: ClassVar[list[tuple[str, str]]] = [
         ("openshot sh0040", "open shot sh0040"),
         ("play it inthe preview", "play it in the preview"),
@@ -196,6 +201,7 @@ class Merged(unittest.TestCase):
 
 
 class RealWordsAndTies(unittest.TestCase):
+    """Real words and equal-cost candidates are not guessed."""
     def test_a_real_compound_is_never_split(self) -> None:
         """Protect valid compound words from speculative splitting."""
         for raw in ("play the playback", "open playback", "slow down the playback"):
@@ -220,6 +226,7 @@ class RealWordsAndTies(unittest.TestCase):
 
 
 class Punctuation(unittest.TestCase):
+    """Doubled punctuation is cleaned up."""
     CASES: ClassVar[list[tuple[str, str]]] = [
         ("open shot sh0040,, play it", "open shot sh0040, play it"),
         ("open shot sh0040.. then play it", "open shot sh0040. then play it"),
@@ -247,6 +254,7 @@ class Punctuation(unittest.TestCase):
 
 
 class Behaviour(unittest.TestCase):
+    """Results are deterministic and consistent with the reported changes."""
     def test_deterministic(self) -> None:
         """Produce identical spelling decisions for identical input."""
         text = "opne shot sh040 adn paly it,, coose it"
@@ -280,10 +288,12 @@ class Behaviour(unittest.TestCase):
 
 
 def fixed(text: str) -> str:
+    """Return the fixer's corrected text."""
     return get_fixer().fix(text).text
 
 
 def flags(text: str) -> list[tuple[str, str, tuple[str, ...]]]:
+    """Return the flags the fixer raised."""
     return [(orig, kind, cands) for _, _, orig, kind, cands in get_fixer().fix(text).flags]
 
 

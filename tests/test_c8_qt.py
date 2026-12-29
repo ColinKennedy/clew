@@ -32,6 +32,7 @@ from fakes_playback import FakeHost, demo_scenario
 
 @pytest.fixture
 def setup(qtbot: QtBot) -> tuple[FakeHost, Player, PlayerOverlay]:
+    """Show a player overlay over a fake host with two scenarios."""
     host = FakeHost(scenarios=[demo_scenario("open shot"), demo_scenario("review version")])
     player = Player(host)
     overlay = PlayerOverlay(player, collapse_delay_ms=50, animation_ms=0, tick_ms=0)

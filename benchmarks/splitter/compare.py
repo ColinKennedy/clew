@@ -19,6 +19,7 @@ BASELINE = "gemma_baseline"
 
 
 def intent_kept(r: harness.Result) -> bool:
+    """Tell whether a result has the expected intents and kept their IDs."""
     if r.error or not harness.valid_shape(r.got):
         return False
 
@@ -87,6 +88,7 @@ def _print_summary(results: dict[str, list[harness.Result]]) -> None:
 
 
 def main() -> None:
+    """Run every splitter on a case set and compare each with the baseline."""
     args = _parse_args()
 
     set_name = args.set_name or ("holdout" if args.holdout else "dev")

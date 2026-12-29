@@ -23,6 +23,7 @@ from .parallel import inputs
 
 
 class Result(TypedDict):
+    """One case's expected and actual steps and its score."""
     group: str
     name: str
     expected: tuple[str, ...]
@@ -45,6 +46,7 @@ def _parse_args() -> argparse.Namespace:
 
 
 def main() -> None:
+    """Score the ranker on the replay cases and check requests, and save the rows."""
     args = _parse_args()
     os.environ["HF_HUB_OFFLINE"] = "1"
     cases, library, index = inputs(args.host / "scenarios", args.artifact)

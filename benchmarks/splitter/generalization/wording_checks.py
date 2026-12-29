@@ -54,6 +54,7 @@ NOTES = {
 
 
 def wording_checks() -> Iterator[Fixture]:
+    """Yield fixtures that check reserved rewrites on assigned screens."""
     screens = {i: name for name, numbers in SCREENS.items() for i in numbers}
     fields = {i: name for name, numbers in FIELDS.items() for i in numbers}
 

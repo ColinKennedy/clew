@@ -10,6 +10,7 @@ from .study import DIR
 
 
 def main() -> None:
+    """Join new results to the saved control results by case and write them."""
     # Only the archived control column is used to compare against the older system.
     controls = {
         row["case"]: row

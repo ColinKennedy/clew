@@ -49,6 +49,8 @@ area and an optional panel to tab with. A layout file's `next_to` hint wins
 when it is present, and these defaults cover everything else.
 
 ```python ui_registry.py
+"""Register the app's panels from the widget catalog."""
+
 from dataclasses import dataclass
 
 from clew import Catalog
@@ -58,6 +60,8 @@ CATALOG = Catalog.load("ui_catalog.yaml").widgets  # id -> element names
 
 @dataclass(frozen=True)
 class PanelSpec:
+    """Where one panel opens by default."""
+
     id: str
     default_area: str             # "left" | "right" | "top" | "bottom"
     tab_with: str | None = None   # tab beside this panel when it is open
@@ -83,6 +87,8 @@ equal to its id, and name the inner controls after the catalog's elements.
 Your driver can then find any target by id and report what is really shown.
 
 ```python qt_shell.py
+"""Show and observe catalog panels as Qt docks."""
+
 from clew import ObservedState
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QDockWidget, QLabel, QMainWindow
@@ -97,7 +103,10 @@ AREAS = {
 
 
 class Shell(QMainWindow):
+    """Main window that holds one dock per panel."""
+
     def __init__(self) -> None:
+        """Create a hidden dock for each registered panel."""
         super().__init__()
         self.specs = {spec.id: spec for spec in SPECS}
         self.panels: dict[str, QDockWidget] = {}
@@ -110,6 +119,7 @@ class Shell(QMainWindow):
             self.panels[spec.id] = dock
 
     def show_panel(self, widget_id: str, next_to: str | None = None) -> None:
+        """Show a panel, tabbed beside another one when possible."""
         dock = self.panels[widget_id]
         anchor = self.panels.get(next_to or self.specs[widget_id].tab_with or "")
         if anchor is not None and not anchor.isHidden():
@@ -117,6 +127,7 @@ class Shell(QMainWindow):
         dock.show()
 
     def observe(self) -> ObservedState:
+        """Report which docks are showing."""
         # Read the live widgets each time. Never report what you last asked for.
         shown = frozenset(name for name, dock in self.panels.items() if not dock.isHidden())
         return ObservedState(visible=shown)

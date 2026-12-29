@@ -61,6 +61,7 @@ class PlanForms:
         allow_running: bool = False,
         book: PlanBook | None = None,
     ) -> None:
+        """Set up with no form pending. The class docstring describes the arguments."""
         self.book = book
         self.tools = tools
         self.choices = choices

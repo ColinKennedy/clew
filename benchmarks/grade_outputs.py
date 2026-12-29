@@ -82,6 +82,7 @@ def _parse_args() -> argparse.Namespace:
 
 
 def main() -> int:
+    """Grade the saved model outputs of a matrix run and write the scores."""
     args = _parse_args()
     outputs = _read_outputs(args.matrix_dir)
 

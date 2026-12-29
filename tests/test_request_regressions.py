@@ -224,6 +224,7 @@ def resolve(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None
 
 @pytest.fixture(scope="module")
 def local() -> Planners:
+    """Build the planners over the fixture scenarios."""
     return planners(FIXTURES / "scenarios", resolve)
 
 
@@ -254,6 +255,7 @@ def test_frozen_coverage() -> None:
 
 
 def check_answer(planner: Planner, case: dict[str, str]) -> None:
+    """Plan one case and assert its steps and bindings, asking for a choice first."""
     expected = OUTCOMES[case["outcome"]]
     state = initial(case["screen"])
 
@@ -375,6 +377,7 @@ def test_literal_example(local: Planners, case: dict[str, str]) -> None:
 
 @pytest.fixture(scope="module")
 def catalog() -> dict[str, Scenario]:
+    """Load the fixture scenarios."""
     return load_library(FIXTURES / "scenarios")
 
 

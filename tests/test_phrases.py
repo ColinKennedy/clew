@@ -62,6 +62,7 @@ READ = Step(
 def resolve(  # colint: ignore[API-002]
     match: PhraseMatch, state: ObservedState
 ) -> PhraseResolution | None:
+    """Answer title requests and validate song choices against the selected album."""
     if match.ref == "music/read":
         return PhraseResolution(answer="title")
 
@@ -76,6 +77,7 @@ def resolve(  # colint: ignore[API-002]
 def planner(
     *steps: Step, check: PhraseResolver | None = None, text: tuple[str, ...] = ()
 ) -> Planner:
+    """Build a planner over one song scenario made of ``steps``."""
     lib = {"music": Scenario("Songs", steps, start=SCREEN.visible)}
 
     return Planner(lib, SearchIndex.build(lib), CONFIG, resolve_phrase=check, text_slots=text)

@@ -29,6 +29,7 @@ from ..generalization.selective import CautiousPlanner, HybridPlanner
 
 
 class DisplayRow(TypedDict):
+    """The expected and found steps of one display case and its grade."""
     case: str
     expected: str
     found: list[str | None]
@@ -84,6 +85,7 @@ def _checked_steps(library: Mapping[str, Scenario]) -> list[Step]:
 def display(
     *, judge: Itemizer | Judge | BatchJudge | None=None
 ) -> tuple[Planner, set[str]]:
+    """Build the display planner and return it with the IDs of its steps."""
     library = _load_display_library()
 
     steps = _checked_steps(library)
@@ -183,6 +185,7 @@ def _parse_args() -> argparse.Namespace:
 
 
 def main() -> None:
+    """Grade the display cases, write them and report the model calls."""
     args = _parse_args()
 
     judge = (

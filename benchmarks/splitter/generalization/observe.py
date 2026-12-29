@@ -32,6 +32,7 @@ def prior_verdict(
     notes_before: dict[str, tuple[str, str]],
     run: RunResult,
 ) -> str:
+    """Grade a run with the earlier study's rules."""
     plan = route.plan
     names = plan[1]
 
@@ -68,6 +69,7 @@ def verify(
     run: RunResult,
     task_before: Mapping[str, str],
 ) -> str:
+    """Check the end screen, notes and jobs against the fixture."""
     initial = before["state"]["selection"]
     selected = after["state"]["selection"]
     panels = set(after["state"]["visible"]) - set(after["state"]["collapsed"])
@@ -235,6 +237,7 @@ def verified_skip(
 
 
 def expected_answer(ui: UI, selected: dict[str, str], kind: str) -> object:
+    """Return the answer the screen supports for this kind of question."""
     if kind in ("approved", "status", "review") and selected.get("version"):
         status = str(ui.data.version(selected["version"]).status)
 

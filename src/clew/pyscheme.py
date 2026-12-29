@@ -32,11 +32,13 @@ class PythonScheme:
     """Checks ``python:`` (or scheme-less dotted) targets against source under a project root."""
 
     def __init__(self, root: Path | str, import_paths: Sequence[str] = ()) -> None:
+        """Search ``root``, its ``src`` folder and ``import_paths`` for modules."""
         self.root = Path(root).resolve()
         self.search = [self.root, self.root / "src", *(self.root / p for p in import_paths)]
         self._modules: dict[Path, _Module] = {}
 
     def check(self, target: str) -> list[SchemeDiagnostic]:
+        """Return the problems found with ``target``."""
         ref = parse_reference(target)
         _, rest = split_scheme(target)
         dotted = (ref.source or rest).removeprefix("python:").partition("/")[0]

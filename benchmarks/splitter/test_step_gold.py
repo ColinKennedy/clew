@@ -1,3 +1,5 @@
+"""Check the step gold labels and near-miss cases."""
+
 from __future__ import annotations
 
 import os
@@ -20,6 +22,7 @@ NEAR = NEAR_MISS + NEAR_MISS_HOLDOUT
 
 
 class StepGoldLabels(unittest.TestCase):
+    """Every intent has a valid label."""
     def test_every_expected_intent_is_labelled(self) -> None:
         """Require a step or refusal label for every expected intent."""
         for c in CASES + NEAR_MISS:
@@ -68,6 +71,7 @@ class StepGoldLabels(unittest.TestCase):
 
 
 class NearMissCases(unittest.TestCase):
+    """The near-miss case sets are well formed."""
     def test_sizes(self) -> None:
         """Preserve the intended development and holdout sample sizes."""
         self.assertEqual(len(NEAR_MISS), 80)

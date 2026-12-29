@@ -55,6 +55,7 @@ class Fact:
     args: tuple[tuple[str, str], ...] = ()
 
     def __post_init__(self) -> None:
+        """Sort the arguments so that equal facts compare equal."""
         object.__setattr__(self, "args", tuple(sorted(self.args)))
 
     @classmethod
@@ -81,6 +82,7 @@ class Fact:
 
     @property
     def kwargs(self) -> dict[str, str]:
+        """The arguments as a new dict."""
         return dict(self.args)
 
     def matches(self, other: Fact) -> bool:
@@ -97,6 +99,7 @@ class Fact:
         )
 
     def __str__(self) -> str:
+        """Format as ``name(key=value, ...)``."""
         inner = ", ".join(f"{key}={value}" for key, value in self.args)
 
         return f"{self.name}({inner})"
@@ -117,6 +120,7 @@ class Target:
 
     @classmethod
     def parse(cls, text: str) -> Target:
+        """Parse a target address. Raises ``ValueError`` if it names no widget."""
         if not text or text.startswith(("/", "#")):
             raise ValueError(f"Target has no widget id: {text!r}")
 
@@ -158,10 +162,12 @@ class Target:
         return top_level, key[:-1] if name == top_level and bracket and key.endswith("]") else None
 
     def __str__(self) -> str:
+        """Format as ``widget`` or ``widget/element``."""
         return self.widget if self.element is None else f"{self.widget}/{self.element}"
 
 
 class WidgetChangeKind(enum.StrEnum):
+    """What a step does to a widget."""
     SHOW = "show"
     HIDE = "hide"
     COLLAPSE = "collapse"
@@ -315,6 +321,7 @@ class Scenario:
     """Visibility in original row order, or empty when every row uses the default."""
 
     def step(self, step_id: str) -> Step:
+        """Return the step with ``step_id``. Raises ``KeyError`` if there is none."""
         for step in self.steps:
             if step.id == step_id:
                 return step
@@ -338,8 +345,11 @@ class Scenario:
 
 
 class PinScope(enum.StrEnum):
-    """``layout``: can't be moved, resized, closed, collapsed, tabbed into or split from.
-    ``all``: also no content changes (selection, filters, scrolling)."""
+    """How much of a widget a pin protects.
+
+    ``layout``: can't be moved, resized, closed, collapsed, tabbed into or split from.
+    ``all``: also no content changes (selection, filters, scrolling).
+    """
 
     LAYOUT = "layout"  # noqa: DC06 - enum value, looked up by value (PinScope("layout"))
     ALL = "all"
@@ -370,6 +380,7 @@ class Pin:
         return pinned_key is None or key is None or key == pinned_key or ("<" in key and ">" in key)
 
     def to_json(self) -> dict[str, str]:
+        """Return the pin as JSON-compatible data."""
         return {"target": str(self.target), "scope": self.scope.value}
 
 
@@ -403,6 +414,7 @@ class ObservedState:
         return frozenset(fact for fact in facts if not self.has(fact))
 
     def is_pinned(self, widget: str) -> bool:  # noqa: DC04 - used by the host tests
+        """Whether any pin is on ``widget`` or a part of it."""
         return any(pin.target.widget == widget for pin in self.pins)
 
 

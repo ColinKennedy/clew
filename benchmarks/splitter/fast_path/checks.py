@@ -20,6 +20,7 @@ from .routes import MODES, SHOT, index, plan_clauses, routes
 
 
 def main() -> None:
+    """Run the planner safety and detour checks."""
     lib = study_library()
     entries = index(lib.steps.items(), *MODES["both"])
     latest = SimpleNamespace(id=SHOT + "_anim_v003")

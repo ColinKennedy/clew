@@ -81,6 +81,7 @@ class _Whole:
 
 @pytest.fixture(scope="module")
 def index() -> PhraseIndex:
+    """Build a phrase index over the Korean shot scenario."""
     scenario = parse_library({"shots": (FEATURE, LAYOUT)})["shots"]
 
     return PhraseIndex({("shots", s.id): s for s in scenario.steps}, frozenset({"body"}))

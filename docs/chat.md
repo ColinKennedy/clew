@@ -11,6 +11,8 @@ exists before offering a route. The fallback refuses unsupported work.
 In a real app, restrict the lookup to records this user can access.
 
 ```python adopter.py
+"""Connect the file list to planning tools for a chat host."""
+
 from collections.abc import Collection
 
 from clew import (
@@ -31,13 +33,17 @@ from files import FILE_IDS, FileList, library
 
 
 def resolve(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:
+    """Accept the phrase only for a known file."""
     if match.ref == "open_file/pick-file" and match.values.get("file") in FILE_IDS:
         return PhraseResolution(bindings=match.values)
     return None
 
 
 class Help:
+    """Gap filler that only explains what to do."""
+
     def fill(self, facts: Collection[Fact], intent: str, pins: Collection[Pin]) -> GapFillResult:
+        """Refuse the gap with a hint for the user."""
         return GapFillResult(False, "Choose an available file.")
 
 
@@ -48,6 +54,7 @@ planner = Planner(
 
 
 def connect(app: FileList) -> PlanTools:
+    """Build stepwise planning tools for ``app``."""
     tracker = PlanTracker(app, library=planner.lib, stepwise=True)
     tools = PlanTools(Session(planner, tracker, Help()))
     tools.configure_auto_run(0)

@@ -1379,9 +1379,11 @@ def _closest_guard(key: str, lim: int) -> tuple[tuple[float, int], str] | None:
 
 @cache
 def _fuzzy(w: str) -> tuple[str, str, float] | None:
-    """Map an unknown word onto a meaningful word (kind 'T', canonical) or recognise it as a
-    typo of an
-    ordinary word (kind 'G', None). Returns None when the word is simply unknown."""
+    """Map an unknown word onto a meaningful word or an ordinary-word typo.
+
+    A meaningful word gives kind 'T' with the canonical form; a typo of an ordinary word gives kind
+    'G' and None. Returns None when the word is simply unknown.
+    """
     key = w.replace("'", "")
     n = len(key)
 
@@ -1420,8 +1422,10 @@ def _fuzzy_short(w: str, targets: tuple[str, ...]) -> str | None:
 
 
 def _split_word(low: str) -> tuple[tuple[bool, bool, int], int] | None:
-    """Split an unknown run-together token ('openshot') into two known words, one a verb or
-    joiner."""
+    """Split an unknown run-together token ('openshot') into two known words.
+
+    One of them is a verb or joiner.
+    """
     best = None
 
     for k in range(1, len(low)):
@@ -1545,8 +1549,10 @@ def _word_class(low: str) -> tuple[str, int] | None:
 
 
 def _merge_spaced(toks: list[_Tok], text: str) -> list[_Tok]:
-    """'Wou ld' / 'proj ect': two unknown fragments that together make a known word become one
-    token."""
+    """Join two unknown fragments that together make a known word.
+
+    For example 'Wou ld' or 'proj ect' become one token.
+    """
     out = []
     i = 0
 
@@ -1579,8 +1585,10 @@ def _merge_spaced(toks: list[_Tok], text: str) -> list[_Tok]:
 
 
 def _context(toks: list[_Tok]) -> None:
-    """Repairs that need a neighbouring word: 'snd open', 'the play', 'once thats dne', 'can
-    yuo'."""
+    """Apply repairs that need a neighbouring word.
+
+    For example 'snd open', 'the play', 'once thats dne', 'can yuo'.
+    """
     n = len(toks)
 
     for i, t in enumerate(toks):
@@ -1738,8 +1746,10 @@ def _verb3(t: _Tok) -> None:
 
 
 def _check_then(toks: list[_Tok]) -> None:
-    """A joiner "then" that came from a damaged word must be followed by a new clause; else it
-    was "the"."""
+    """Check a "then" that came from a damaged word.
+
+    A new clause must follow it, or else the word was "the".
+    """
     n = len(toks)
 
     for i, t in enumerate(toks):
@@ -1815,8 +1825,10 @@ def _skip_edge(toks: list[_Tok], i: int, n: int) -> int:
 
 
 def _starts_clause(toks: list[_Tok], i: int, n: int) -> bool:
-    """True when a new clause (a verb phrase, "I ...", a negation) begins at toks[i] after
-    filler."""
+    """Tell whether a new clause begins at toks[i] after filler.
+
+    A clause is a verb phrase, "I ..." or a negation.
+    """
     i = _skip_edge(toks, i, n)
 
     if i >= n:
@@ -2293,6 +2305,7 @@ def _split(text: str) -> list[str] | None:
 
 
 def split(text: str) -> list[str] | None:
+    """Split the text into intents, or return None if splitting fails."""
     try:
         return _split(text)
     except Exception:

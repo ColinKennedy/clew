@@ -26,6 +26,7 @@ class PlanningBusy(ValueError):
     """A planning call arrived while the session waits for a plugin or driver to finish."""
 
     def __init__(self, message: str, *, operation: str = "plugin") -> None:
+        """Record the message and the issue that tells the caller to finish the plugin first."""
         super().__init__(message)
         self.response: dict[str, object] | None = None
         self.issues: list[dict[str, object]] = [{
@@ -49,10 +50,12 @@ class SessionLock:
     """A reentrant lock that knows when its holder is waiting on host code."""
 
     def __init__(self) -> None:
+        """Start unlocked, with the holder not waiting on host code."""
         self._lock = threading.RLock()
         self._outside: str | None = None
 
     def __enter__(self) -> None:
+        """Acquire the lock, refusing if the holder is waiting on host code."""
         if self in _held.locks:
             self._refuse_if_outside()
 
@@ -65,13 +68,17 @@ class SessionLock:
         self, kind: type[BaseException] | None, error: BaseException | None,
         trace: TracebackType | None,
     ) -> None:
+        """Release the lock."""
         _held.locks.pop()
         self._lock.release()
 
     @contextmanager
     def reading(self) -> Iterator[None]:
-        """Hold the lock to look without changing anything. The holder's own thread may always
-        look, even from inside a plugin, since the session is standing still there."""
+        """Hold the lock to look without changing anything.
+
+        The holder's own thread may always look, even from inside a plugin, since the session is
+        standing still there.
+        """
         if self in _held.locks:
             yield
         else:

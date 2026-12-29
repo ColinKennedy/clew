@@ -52,8 +52,10 @@ _INF = 99.0
 
 
 class _Env:
-    """Everything the splitter looks up: the language pack, the spelling fixer and the verb
-    lexicon."""
+    """Everything the splitter looks up.
+
+    That is the language pack, the spelling fixer and the verb lexicon.
+    """
 
     def __init__(self) -> None:
         self.lang = lang = ENGLISH
@@ -198,8 +200,10 @@ def _near_grammar_words(low: str) -> list[tuple[float, str]]:
 
 
 def _grammar_fix(low: str) -> tuple[float, str] | None:
-    """Nearest grammar word (joiner, filler, take-back, negation) for a word that is not real
-    English."""
+    """Nearest grammar word for a word that is not real English.
+
+    Grammar words are joiners, filler, take-backs and negations.
+    """
     best = _near_grammar_words(low)
 
     if not best:
@@ -214,8 +218,10 @@ def _grammar_fix(low: str) -> tuple[float, str] | None:
 
 
 def _verb_split(low: str) -> tuple[str, str] | None:
-    """A verb run together with its object word: "chooseproject", "adda", "pickthe" (verb, then
-    a determiner or real word)."""
+    """A verb run together with its object word.
+
+    For example "chooseproject", "adda" or "pickthe" (verb, then a determiner or real word).
+    """
     env = _env()
     fx, lex = env.fixer, env.lex
     best = None
@@ -357,8 +363,10 @@ def _near(a: str, b: str) -> bool:
 
 
 def _has_verb_reading(word: str) -> bool:
-    """Can English use this word as a verb? (lemminflect; True when it is not installed, so
-    nothing is repaired.)"""
+    """Tell whether English can use this word as a verb.
+
+    This uses lemminflect; without it the answer is True, so nothing is repaired.
+    """
     try:
         # NOTE: `lemminflect` is not a project dependency; only this code path needs it.
         from lemminflect import getAllLemmas
@@ -369,10 +377,11 @@ def _has_verb_reading(word: str) -> bool:
 
 
 def _pronoun_slot_slip(win: list[_Tok], ph: tuple[str, ...], k: int) -> bool:
-    """A real word that cannot fill its slot next to a pronoun, and is a slip of the phrase's
-    word ("I men" -> "I mean",
-    "cold you" -> "could you"): the neighbour in the phrase is a pronoun that needs a verb, and
-    the typed word has no verb reading."""
+    """A real word that cannot fill its slot next to a pronoun.
+
+    It is a slip of the phrase's word ("I men" -> "I mean", "cold you" -> "could you"): the
+    neighbour in the phrase is a pronoun that needs a verb, and the typed word has no verb reading.
+    """
     lang = _env().lang
     t, w = win[k], ph[k]
     nb = k - 1 if k else k + 1
@@ -389,8 +398,10 @@ def _pronoun_slot_slip(win: list[_Tok], ph: tuple[str, ...], k: int) -> bool:
 
 
 def _slip_of_preposition(low: str) -> str | None:
-    """The preposition a real word is a swap or neighbour-key slip of ("form" -> "from"), when
-    the slip is the rarer word."""
+    """The preposition a real word is a slip of ("form" -> "from").
+
+    The slip is a swap or neighbour key, and must be the rarer word.
+    """
     env = _env()
     fx = env.fixer
 
@@ -410,8 +421,10 @@ def _slip_of_preposition(low: str) -> str | None:
 
 
 def _noun_slip(low: str) -> str | None:
-    """The library noun a bare real word is a cheap slip of ("shoot" -> "shot"): such a word is
-    the noun, not a command."""
+    """The library noun a bare real word is a cheap slip of ("shoot" -> "shot").
+
+    Such a word is the noun, not a command.
+    """
     env = _env()
     fx, lex = env.fixer, env.lex
 
@@ -431,8 +444,10 @@ def _noun_slip(low: str) -> str | None:
 
 
 def _phrases(toks: list[_Tok]) -> None:
-    """Whole grammar phrases with a slip in one word: "no wat", "fro me", "real qick", "once
-    thats dne", "id like"."""
+    """Fix whole grammar phrases with a slip in one word.
+
+    For example "no wat", "fro me", "real qick", "once thats dne", "id like".
+    """
     env = _env()
     n = len(toks)
 
@@ -518,8 +533,10 @@ def _is_alpha_tok(t: _Tok) -> bool:
 
 
 def _verb_at(toks: list[_Tok], i: int, n: int | None = None) -> bool:
-    """Does a new action start at toks[i]? (a verb, followed by a determiner/pronoun/identifier
-    if it is noun-leaning)"""
+    """Tell whether a new action starts at toks[i].
+
+    That is a verb, followed by a determiner, pronoun or identifier if it is noun-leaning.
+    """
     n = len(toks) if n is None else n
 
     if i >= n:
@@ -545,8 +562,10 @@ def _verb_at(toks: list[_Tok], i: int, n: int | None = None) -> bool:
 
 
 def _pick_verb(t: _Tok, cands: Sequence[str]) -> bool:
-    """Set `t` to the one verb among `cands` that is clearly the nearest (cost, then frequency);
-    True if done."""
+    """Set `t` to the one verb among `cands` that is clearly the nearest.
+
+    Nearness is cost, then frequency. Returns True if done.
+    """
     env = _env()
     fx = env.fixer
     scored = sorted(
@@ -603,8 +622,10 @@ def _is_suspect_verb(env: _Env, toks: list[_Tok], i: int) -> bool:
 
 
 def _expect_verb(toks: list[_Tok]) -> None:
-    """A clause must start with a verb: a rare real word there ("rad the notes") is a slip of
-    the nearest verb."""
+    """A clause must start with a verb.
+
+    A rare real word there ("rad the notes") is a slip of the nearest verb.
+    """
     env = _env()
     fx = env.fixer
     len(toks)
@@ -623,8 +644,10 @@ def _expect_verb(toks: list[_Tok]) -> None:
 
 
 def _joiner_slips(toks: list[_Tok]) -> None:
-    """An object followed directly by a new verb with a damaged joiner between ("sh0040 ten
-    read", "list snd open")."""
+    """Repair a damaged joiner between an object and a new verb.
+
+    For example "sh0040 ten read" or "list snd open".
+    """
     env = _env()
     n = len(toks)
 
@@ -671,8 +694,10 @@ def _joiner_slips(toks: list[_Tok]) -> None:
 
 
 def _edge_before(toks: list[_Tok], i: int) -> bool:
-    """Does a whole filler or joiner phrase ("and then", "after that", "please") end right
-    before toks[i]?"""
+    """Tell whether a filler or joiner phrase ends right before toks[i].
+
+    The phrase is whole, such as "and then", "after that" or "please".
+    """
     env = _env()
 
     for p in env.edge:
@@ -699,8 +724,10 @@ def _at_clause_start(toks: list[_Tok], i: int) -> bool:
 
 
 def _verb_like(toks: list[_Tok], i: int, n: int | None = None) -> bool:
-    """A verb starts here, or the word is an unresolved slip with a verb among its spellings
-    ("chek" -> check)."""
+    """Tell whether a verb starts here.
+
+    An unresolved slip with a verb among its spellings also counts ("chek" -> check).
+    """
     n = len(toks) if n is None else n
 
     if i >= n:
@@ -712,8 +739,10 @@ def _verb_like(toks: list[_Tok], i: int, n: int | None = None) -> bool:
 
 
 def _resolve_ambiguous(toks: list[_Tok]) -> None:
-    """A word with several equally good spellings: the role it must play decides ("tehn open" ->
-    joiner, "opne it" -> verb)."""
+    """Decide a word with several equally good spellings by the role it must play.
+
+    For example "tehn open" -> joiner, "opne it" -> verb.
+    """
     env = _env()
     n = len(toks)
 
@@ -749,8 +778,10 @@ def _resolve_ambiguous(toks: list[_Tok]) -> None:
 
 
 def _check_then(toks: list[_Tok]) -> None:
-    """A joiner "then" that came from a damaged word must be followed by a new clause; else it
-    was "the"."""
+    """Check a "then" that came from a damaged word.
+
+    A new clause must follow it, or else the word was "the".
+    """
     n = len(toks)
 
     for i, t in enumerate(toks):
@@ -828,8 +859,10 @@ def _skip_edge(toks: list[_Tok], i: int, n: int) -> int:
 
 
 def _starts_clause(toks: list[_Tok], i: int, n: int) -> bool:
-    """True when a new clause (a verb phrase, "I ...", a negation) begins at toks[i] after
-    filler."""
+    """Tell whether a new clause begins at toks[i] after filler.
+
+    A clause is a verb phrase, "I ..." or a negation.
+    """
     i = _skip_edge(toks, i, n)
 
     if i >= n:
@@ -1317,6 +1350,7 @@ def _split(text: str) -> list[str] | None:
 
 
 def split(text: str) -> list[str] | None:
+    """Split the text into intents, or return None if splitting fails."""
     try:
         return _split(text)
     except Exception:

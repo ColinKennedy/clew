@@ -207,6 +207,7 @@ _original = clew.index.tokenize
 
 
 def bigrams(text: str) -> list[str]:
+    """Tokenize as usual, plus the character pairs of each Hangul word."""
     text = unicodedata.normalize("NFC", text)
     pairs = [w[i : i + 2] for w in HANGUL.findall(text) for i in range(max(len(w) - 1, 1))]
 
@@ -214,6 +215,7 @@ def bigrams(text: str) -> list[str]:
 
 
 def translated(scenarios: Iterable[tuple[str, Scenario]]) -> dict[str, Scenario]:
+    """Return the library with its names and step texts replaced by the Korean ones."""
     def step(key: str, old: Step) -> Step:
         action, look, action_tip, explanation_tip = STEPS[f"{key}/{old.id}"]
 
@@ -228,6 +230,7 @@ def translated(scenarios: Iterable[tuple[str, Scenario]]) -> dict[str, Scenario]
 
 
 def measure(planner: Planner, column: int) -> tuple[dict[str, int], dict[str, list[str]]]:
+    """Plan each supported request in one column and count how the answers came out."""
     counts = {"right": 0, "no_match": 0, "wrong": 0, "unsupported_matched": 0}
     paths: dict[str, list[str]] = {}
 
@@ -336,6 +339,7 @@ def _measure_models(args: argparse.Namespace) -> list[dict[str, object]]:
 
 
 def main() -> None:
+    """Measure Korean request matching and optionally save the rows."""
     args = _parse_args()
 
     if args.bigrams:

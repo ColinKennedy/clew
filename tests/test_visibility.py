@@ -1,3 +1,5 @@
+"""Tests for limiting which consumers can discover a scenario."""
+
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -76,6 +78,7 @@ def _write_fixture(folder: Path, key: str, text: str) -> None:
 
 @pytest.fixture
 def visibility_fixtures(tmp_path: Path) -> Path:
+    """Write one scenario for each visibility tag."""
     for consumer in (*Feature, "x-docs"):
         _write_fixture(tmp_path, consumer, _feature(consumer, f"@only:{consumer}"))
 

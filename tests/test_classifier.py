@@ -14,11 +14,15 @@ from clew.tracking import PlanTracker
 
 
 class Recorder:
+    """Turn classifier that records calls and gives a set answer."""
+
     def __init__(self, answer: Turn | RuntimeError | str) -> None:
+        """Answer every message with ``answer``."""
         self.answer = answer
         self.calls: list[tuple[str, str]] = []
 
     def classify(self, message: str, plan: str) -> Turn:
+        """Record the call, then return or raise the answer."""
         self.calls.append((message, plan))
 
         if isinstance(self.answer, Exception):

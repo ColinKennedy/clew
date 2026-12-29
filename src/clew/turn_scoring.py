@@ -19,6 +19,7 @@ from clew.telemetry import traced
 
 
 class ReferenceStep(TypedDict):
+    """One expected step as saved with a result."""
     action: str | None
     look: str | None
     action_target: str | None
@@ -29,6 +30,7 @@ class ReferenceStep(TypedDict):
 
 
 class ReferenceEnd(TypedDict):
+    """An expected end state as saved with a result."""
     open: list[str]
     collapsed: list[str]
     hidden: list[str]
@@ -36,6 +38,7 @@ class ReferenceEnd(TypedDict):
 
 
 def freeze_end(end: ExpectedEnd) -> ReferenceEnd:
+    """Convert an expected end to its saved form."""
     return {
         "open": sorted(end.open), "collapsed": sorted(end.collapsed), "hidden": sorted(end.hidden),
         "facts": [{"name": f.name, "args": f.kwargs} for f in sorted(end.facts)],
@@ -43,6 +46,7 @@ def freeze_end(end: ExpectedEnd) -> ReferenceEnd:
 
 
 def thaw_end(end: ReferenceEnd) -> ExpectedEnd:
+    """Convert a saved end back to an ExpectedEnd."""
     return ExpectedEnd(
         open=frozenset(end["open"]), collapsed=frozenset(end["collapsed"]),
         hidden=frozenset(end["hidden"]),
@@ -51,6 +55,7 @@ def thaw_end(end: ReferenceEnd) -> ExpectedEnd:
 
 
 def reference_steps(steps: Sequence[Step]) -> list[ReferenceStep]:
+    """Convert steps to their saved reference form."""
     return [
         {
             "action": step.action,

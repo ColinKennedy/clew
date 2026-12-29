@@ -870,6 +870,7 @@ _ROWS: list[CaseRow] = [
 
 @dataclass(frozen=True)
 class Case:
+    """One splitter request and the intents expected from it."""
     id: str
     tier: int
     text: str

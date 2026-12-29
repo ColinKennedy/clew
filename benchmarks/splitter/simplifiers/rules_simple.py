@@ -537,8 +537,10 @@ def _sub_cost(a: str, b: str) -> float:
 
 @lru_cache(maxsize=65536)
 def distance(a: str, b: str) -> float:
-    """Damerau-Levenshtein (adjacent transposition = 1) with cheaper QWERTY-neighbor
-    substitutions."""
+    """Damerau-Levenshtein with cheaper QWERTY-neighbor substitutions.
+
+    An adjacent transposition costs 1.
+    """
     la, lb = len(a), len(b)
     d = [[0.0] * (lb + 1) for _ in range(la + 1)]
 
@@ -563,8 +565,10 @@ def distance(a: str, b: str) -> float:
 
 
 def _limit(n: int) -> float:
-    """Allowed distance by word length: tiny words 0 (explicit tables), 3 letters 1, 4-5 letters
-    1, 6+ 2."""
+    """Allowed edit distance by word length.
+
+    Tiny words get 0 (explicit tables), 3 letters 1, 4-5 letters 1, 6+ letters 2.
+    """
     if n <= 2:
         return 0.0
 
@@ -962,6 +966,7 @@ def _object_tokens(idflag: list[bool], low: list[str], start: int) -> list[int]:
 
 
 def simplify(intent: str) -> Simplified:
+    """Reduce an intent to its verb, object, value and IDs."""
     toks = _TOKEN.findall(intent)
 
     if not toks:

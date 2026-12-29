@@ -63,6 +63,8 @@ class _Chooser(Protocol):
 
 
 class Turn(StrEnum):
+    """What a chat message sent during a plan means for the plan."""
+
     CONTINUE = "continue"
     PAUSE = "pause"  # noqa: DC06 - used by the host
     RESUME = "resume"
@@ -158,6 +160,7 @@ class SessionViews:
         self, session: Session, provider: ViewProvider | None,
         preview: Callable[[Step], None] | None,
     ) -> None:
+        """Keep view snapshots only when the host supplies a ``provider``."""
         self._session = session
         self._runs = _Views[int](provider) if provider is not None else None
         self._previews = (
@@ -408,6 +411,7 @@ class Session:  # colint: ignore[STY-004]
         conversation: Conversation | None = None,
         host_state: HostState | None = None,
     ) -> None:
+        """Set up a session with no plan. The class docstring describes the options."""
         # NOTE: `clew._archive` imports this module, so a top-level import would be circular.
         from clew._archive import Journal
 
@@ -539,6 +543,7 @@ class Session:  # colint: ignore[STY-004]
 
     @property
     def default_matching(self) -> Matching:
+        """The matching mode used when a call does not name one."""
         return self._default_matching
 
     @traced("clew.session.configure_matching")
@@ -551,6 +556,7 @@ class Session:  # colint: ignore[STY-004]
 
     @property
     def previous_step_action(self) -> PreviousStepAction:
+        """What Previous does: restore a saved view or adapt the step to the screen."""
         return self._previous_step_action
 
     @traced("clew.session.configure_navigation")
@@ -567,6 +573,7 @@ class Session:  # colint: ignore[STY-004]
 
     @property
     def explanation_mode(self) -> bool | None:
+        """The explanation mode, or None if the host has no ``explain`` hook."""
         return self._explanation_mode if self._explain is not None else None
 
     @traced("clew.session.set_explanation_mode")
@@ -589,6 +596,7 @@ class Session:  # colint: ignore[STY-004]
 
     @property
     def request(self) -> str:
+        """The user's request behind the proposal or running plan, or an empty string."""
         if self.proposal:
             return self.proposal.plan.request
 
@@ -813,10 +821,12 @@ class Session:  # colint: ignore[STY-004]
 
     @property
     def latest_denied_plan(self) -> int | None:
+        """The ID of the most recently denied plan still held, or None."""
         return next(reversed(self._denied), None)
 
     @property
     def reapproved_plan(self) -> int | None:
+        """The ID of the denied plan that was re-approved as the current one, or None."""
         approval = self._reapproved
 
         return approval[0] if approval and approval[1] is self.state else None
@@ -958,9 +968,15 @@ class Session:  # colint: ignore[STY-004]
     @traced("clew.session.bind")
     @_serialized
     def bind(self, values: Iterable[tuple[str, object]]) -> Proposal | None:
-        """Bind slot and value pairs, e.g. ``[("shot", "sh0040")]``, typed by the user or
-        filled in by the host's AI. Updates the proposal under review, or the running plan
-        (steps that already ran are not redone). Returns the updated proposal, if any."""
+        """Bind slot and value pairs typed by the user or filled in by the host's AI.
+
+        For example ``[("shot", "sh0040")]``. Updates the proposal under review, or the
+        running plan (steps that already ran are not redone).
+
+        Returns:
+            The updated proposal, if any.
+
+        """
         typed = {k: str(v) for k, v in values}
         annotate(clew_slots=",".join(sorted(typed)))
         plan = self.proposal.plan if self.proposal else self._plan
@@ -1449,6 +1465,7 @@ class Session:  # colint: ignore[STY-004]
     @traced("clew.session.answer")
     @_serialized
     def answer(self, yes: bool, *, question_id: str | None = None) -> list[TrackerEvent]:
+        """Answer the open question and continue the plan accordingly."""
         state = self.state
         annotate(clew_answer_yes=yes)
 

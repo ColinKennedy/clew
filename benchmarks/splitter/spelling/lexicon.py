@@ -1,5 +1,6 @@
-"""Does a word start an action? Library action verbs + a generic English verb lexicon. No word
-lists.
+"""Does a word start an action? Library action verbs + a generic English verb lexicon.
+
+There are no word lists.
 
 Sources
   1. library verbs: the first verb of every scenario step ("the user opens shot ..." -> open,
@@ -45,12 +46,14 @@ _WORD = re.compile(r"[A-Za-z]+")
 
 
 class VerbLexicon:
+    """Decide whether a word starts an action."""
     def __init__(
         self,
         directory: Path | str | None,
         zipf: Callable[[str], float],
         lang: LanguagePack = ENGLISH,
     ) -> None:
+        """Load the library's verbs and nouns."""
         self.lang = lang
         self._zipf = zipf
         self.verbs, self.nouns = library_roles(directory) if directory else (set(), set())
@@ -90,8 +93,10 @@ class VerbLexicon:
         return gap is not None and gap <= self.lang.verb_gap_weak
 
     def is_verb(self, word: str, next_word: str = "", next_is_id: bool = False) -> bool:
-        """Does `word` (lowercase, base form) begin an action here? `next_word` is the word
-        after it."""
+        """Tell whether `word` begins an action here.
+
+        `word` is a lowercase base form and `next_word` is the word after it.
+        """
         if self.strong(word):
             return True
 

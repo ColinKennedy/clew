@@ -191,6 +191,7 @@ class Doc:
     chunk: str | None = None
 
     def to_json(self) -> _DocData:
+        """Return the document as JSON-compatible data."""
         return {
             "id": self.id,
             "level": self.level,
@@ -202,6 +203,7 @@ class Doc:
 
     @classmethod
     def from_json(cls, data: _DocData) -> Doc:
+        """Rebuild a document from ``to_json`` output."""
         return cls(
             id=data["id"],
             level=data["level"],
@@ -231,6 +233,7 @@ class Embedder:
         model_path: str | Path | None = None,
         download: bool = False,
     ) -> None:
+        """Store the model settings. The model loads on first use."""
         self.model_name = model_name
         self.download = download
         self.cache_dir = str(cache_dir) if cache_dir else None
@@ -240,10 +243,12 @@ class Embedder:
 
     @property
     def available(self) -> bool:
+        """Whether the model can be used. This tries to load it."""
         return self._ensure() is not None
 
     @property
     def failure(self) -> str | None:
+        """Why the model failed to load, or None."""
         return self._failed
 
     def _ensure(self) -> TextEmbedding | None:
@@ -278,6 +283,7 @@ class Embedder:
         return self._model
 
     def embed_documents(self, texts: Sequence[str]) -> NDArray[np.float32]:
+        """Embed document texts, one vector per text."""
         with span("clew.index.embed_documents", clew_text_count=len(texts)):
             return self._embed_documents(texts)
 
@@ -326,6 +332,7 @@ class ExampleVectors:
     def __init__(
         self, embedder: Embedder, saved: Mapping[str, NDArray[np.float32]] | None = None
     ) -> None:
+        """Start from previously ``saved`` vectors, if any."""
         self.embedder = embedder
         self.saved = dict(saved or {})
         self._requests: dict[str, NDArray[np.float32]] = {}
@@ -378,6 +385,7 @@ class SearchIndex:
         manifest: _Manifest,
         embedder: Embedder | None = None,
     ) -> None:
+        """Wrap already built index data."""
         self.docs = tuple(docs)
         self.bm25 = bm25
         self.embeddings = embeddings
@@ -388,6 +396,7 @@ class SearchIndex:
 
     @property
     def model_name(self) -> str | None:
+        """The embedding model recorded in the manifest, or None."""
         model = self.manifest.get("model")
 
         return model["name"] if model else None

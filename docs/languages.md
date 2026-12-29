@@ -86,11 +86,14 @@ in 581 requests. A list of 20 let 6 run.
 Save **`korean_requests.py`**.
 
 ```python korean_requests.py
+"""Plan a file request written in Korean."""
+
 from clew import ObservedState, PhraseMatch, PhraseResolution, Planner, RankingConfig
 from files import FILE_IDS
 
 
 def resolve(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:
+    """Accept the phrase only for a known file."""
     file = match.values.get("file", state.selection.get("file"))
     return PhraseResolution({"file": file}) if file in FILE_IDS else None
 

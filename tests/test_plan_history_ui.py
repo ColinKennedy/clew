@@ -14,11 +14,16 @@ if TYPE_CHECKING:
     from pytestqt.qtbot import QtBot
 
     class HistoryRoot(QQuickItem):
+        """The QML signals and methods of ``PlanHistory`` that the tests use."""
+
         summariesRequested: SignalInstance
         stepsRequested: SignalInstance
 
-        def receive(self, ticket: int, value: object) -> None: ...
-        def showRow(self, index: int) -> None: ...
+        def receive(self, ticket: int, value: object) -> None:
+            """Answer the request identified by ``ticket`` with ``value``."""
+
+        def showRow(self, index: int) -> None:
+            """Expand the history row at ``index``."""
 
 
 import os
@@ -41,6 +46,7 @@ from test_qml_plan_card import click, find
 
 @pytest.fixture
 def history(tmp_path: Path, qtbot: QtBot) -> tuple[QQuickWidget, HistoryRoot]:
+    """Load the ``PlanHistory`` QML component in a widget."""
     path = tmp_path / "History.qml"
     path.write_text("import QtQuick\nimport ClewKit 1.0\nPlanHistory {}\n", encoding="utf8")
     # NOTE: This only hosts QML. The controls inside it have their own tooltips.

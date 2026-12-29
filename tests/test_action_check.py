@@ -39,6 +39,7 @@ BENCHMARKS = Path(__file__).resolve().parents[1] / "benchmarks"
 
 @pytest.fixture(scope="module")
 def check() -> Iterator[Callable[[Planner, str, ObservedState, Plan], Plan]]:
+    """Import the benchmark's ``check_actions`` with its folder on the path."""
     with pytest.MonkeyPatch.context() as patch:
         patch.syspath_prepend(str(BENCHMARKS))
         # NOTE: benchmark code is loaded only by the tests that exercise it.
@@ -51,6 +52,7 @@ def check() -> Iterator[Callable[[Planner, str, ObservedState, Plan], Plan]]:
 def checked(
     check: Callable[[Planner, str, ObservedState, Plan], Plan],
 ) -> Callable[[dict[str, str], Recorded | SplitRecorder], Plan]:
+    """Build a runner that applies the action check to fallback plans."""
     # NOTE: benchmark code is loaded only by the tests that exercise it.
     from benchmarks.splitter.generalization.selective import HybridPlanner
 
@@ -169,6 +171,7 @@ def test_shortened_text_request_still_requires_a_validated_body(
 
 @pytest.fixture(scope="module")
 def original(check: Callable[[Planner, str, ObservedState, Plan], Plan]) -> HybridPlanner:
+    """Build the hybrid planner without the action check, for comparison."""
     # NOTE: benchmark code is loaded only by the tests that exercise it.
     from benchmarks.splitter.generalization.selective import HybridPlanner
 

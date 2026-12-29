@@ -141,6 +141,7 @@ def _make_parser() -> argparse.ArgumentParser:
 
 
 def main() -> None:
+    """Run the trials live, or compare two saved runs."""
     parser = _make_parser()
     args = parser.parse_args()
 

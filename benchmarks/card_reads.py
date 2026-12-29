@@ -19,6 +19,7 @@ from test_durable_plans import CHAT, durable_book
 
 
 def run(folder: Path, count: int) -> None:
+    """Time and size the plan card listing for `count` proposals stored in `folder`."""
     store = SQLitePlanStore(folder / "cards.db")
     inflate = getattr(persistence, "_inflate", zlib.decompress)
     compress = getattr(store, "_compress", zlib.compress)

@@ -15,13 +15,17 @@ from clew.plan_tools import PlanTools
 
 
 class CountingStore(SQLitePlanStore):
+    """A SQLite plan store that counts the rows and bytes of each commit."""
+
     def __init__(self, path: Path) -> None:
+        """Open the store with no counts."""
         self.counts: list[tuple[int, int]] = []
         super().__init__(path)
 
     def commit(
         self, key: Conversation, expected: str | None, changes: Iterable[tuple[Row, bytes | None]]
     ) -> str:
+        """Record the size of the changes, then commit them."""
         rows = list(changes)
         self.counts.append((len(rows), sum(len(b or b"") for _, b in rows)))
 
@@ -29,6 +33,7 @@ class CountingStore(SQLitePlanStore):
 
 
 def measure(folder: Path, index: int) -> None:
+    """Measure the commits one workflow makes."""
     # NOTE: `tests/` helpers are importable only once `tests/` is on the import path.
     from fakes import FakeDriver
     from test_durable_plans import CHAT, fresh

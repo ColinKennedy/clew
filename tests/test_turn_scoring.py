@@ -1,3 +1,5 @@
+"""Tests for scoring an agent run turn by turn."""
+
 from __future__ import annotations
 
 from collections.abc import Sequence

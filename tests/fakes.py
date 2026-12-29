@@ -22,12 +22,14 @@ class FakeDriver:
     """
 
     def __init__(self, state: ObservedState | None = None, deferred: Collection[str] = ()) -> None:
+        """Start from ``state``; facts named in ``deferred`` arrive later."""
         self.state = state if state is not None else ObservedState()
         self.executed: list[Step] = []
         self.deferred = frozenset(deferred)
         self.pending: set[Fact] = set()
 
     def execute(self, step: Step) -> None:
+        """Apply the step's layout changes and results, holding back deferred facts."""
         screen = Screen(self.state.visible, self.state.collapsed).apply(step.changes)
         later = {fact for fact in step.results_in if fact.name in self.deferred}
         self.pending |= later
@@ -40,6 +42,7 @@ class FakeDriver:
         self.executed.append(step)
 
     def observe(self) -> ObservedState:
+        """Return the current fake screen."""
         return self.state
 
     def finish(self, *names: str) -> None:
@@ -108,11 +111,13 @@ class FakeReasoner:
         itemized: Mapping[str, list[str]] | None = None,
         ranker: Callable[[str, Sequence[Sequence[Step]]], list[int]] | None = None,
     ) -> None:
+        """Script the split of each request and, optionally, the candidate ranking."""
         self.itemized = dict(itemized or {})
         self.ranker = ranker
         self.calls: list[tuple[str, object]] = []
 
     def itemize(self, request: str) -> list[str]:
+        """Return the scripted intents, or split the request on "then"."""
         self.calls.append(("itemize", request))
 
         if request in self.itemized:
@@ -121,6 +126,7 @@ class FakeReasoner:
         return [part.strip() for part in request.split(" then ") if part.strip()]
 
     def judge(self, intent: str, candidates: Sequence[Sequence[Step]]) -> list[int]:
+        """Rank with ``ranker``, or keep the candidates in the given order."""
         self.calls.append(("judge", intent))
 
         if self.ranker is not None:
@@ -136,11 +142,13 @@ class FakeGapFiller:
     """
 
     def __init__(self, driver: FakeDriver, succeed: bool = True) -> None:
+        """Fill gaps on ``driver``, or always fail when ``succeed`` is false."""
         self.driver = driver
         self.succeed = succeed
         self.calls: list[tuple[frozenset[Fact], str, frozenset[Pin]]] = []
 
     def fill(self, facts: Collection[Fact], intent: str, pins: Collection[Pin]) -> GapFillResult:
+        """Record the call and add the requested facts to the driver's screen."""
         self.calls.append((frozenset(facts), intent, frozenset(pins)))
 
         if not self.succeed:

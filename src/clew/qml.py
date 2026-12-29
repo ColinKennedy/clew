@@ -188,6 +188,7 @@ class QmlScheme:
     """
 
     def __init__(self, root: Path | str, import_paths: Sequence[str] = ()) -> None:
+        """Store the project root and import paths, with an empty file cache."""
         self.root = Path(root).resolve()
         self.import_paths = tuple(import_paths)
         self._files: dict[tuple[Path, int], _File] = {}

@@ -32,16 +32,19 @@ class LazyDriver(FakeDriver):
     """Applies widget changes but never makes the listed facts true."""
 
     def __init__(self, state: ObservedState, withheld: set[str]) -> None:
+        """Drop facts whose names are in ``withheld`` from every step's results."""
         super().__init__(state)
         self.withheld = withheld
 
     def execute(self, step: Step) -> None:
+        """Run the step without producing its withheld facts."""
         kept = frozenset(f for f in step.results_in if f.name not in self.withheld)
         super().execute(Step(step.id, results_in=kept, changes=step.changes))
 
 
 @pytest.fixture
 def open_shot() -> Scenario:
+    """Load the host's ``open_shot`` scenario."""
     return load_scenario(HOST_SCENARIOS / "open_shot.feature")
 
 

@@ -13,10 +13,12 @@ from ._params import OBJECT_GATE
 
 
 class ObjectGate(Matcher):
+    """Gate the default candidates on both verb and object."""
     name = "object_gate"
     DEFAULTS: ClassVar[dict[str, object]] = dict(OBJECT_GATE)
 
     def pick(self, intent: str) -> Pick:
+        """Return the gated choice for the intent."""
         cands = self.core.candidates(intent, self.p)
         out = run_gates(self.core, intent, cands, self.p, verb=True, obj=True)
         out.ms = self.core.feat(intent).ms

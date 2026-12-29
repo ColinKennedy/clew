@@ -14,6 +14,8 @@ save **`approval.py`** beside [`adopter.py`](chat.md#add-chat) and run
 `uv run python approval.py`.
 
 ```python approval.py
+"""Run a plan as soon as the user approves it."""
+
 from adopter import connect
 from files import FileList
 

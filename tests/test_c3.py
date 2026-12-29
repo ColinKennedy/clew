@@ -58,11 +58,13 @@ SHOW, HIDE, COLLAPSE = WidgetChangeKind.SHOW, WidgetChangeKind.HIDE, WidgetChang
 
 @pytest.fixture(scope="module")
 def library() -> dict[str, Scenario]:
+    """Load the test scenarios."""
     return load_library(SCENARIOS)
 
 
 @pytest.fixture(scope="module")
 def planner(library: dict[str, Scenario]) -> Planner:
+    """Build a planner without meaning matching."""
     return Planner(library, SearchIndex.build(library), RankingConfig(use_meaning=False))
 
 

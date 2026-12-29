@@ -96,6 +96,7 @@ class MissingReplies(ValueError):
 
 
 class ThresholdCounts(TypedDict):
+    """How many requests had each outcome."""
     requests: int  # noqa: DC06 - key of a JSON report
     right: int
     missed: int  # noqa: DC06 - key of a JSON report
@@ -105,6 +106,7 @@ class ThresholdCounts(TypedDict):
 
 
 class ThresholdCase(TypedDict):
+    """One request's expected and actual route."""
     case: str
     request: str
     holdout: bool
@@ -132,6 +134,7 @@ class ThresholdRow(TypedDict):
 
 @dataclass(frozen=True)
 class ThresholdReport:
+    """The results of a threshold test."""
     rows: list[ThresholdRow]
     problems: list[str]
     """Limits the starting setup did not meet. Empty means the test passed."""
@@ -190,6 +193,7 @@ class ThresholdTest:
 
     @classmethod
     def load(cls, path: Path) -> ThresholdTest:
+        """Read a threshold test from its YAML file."""
         data = cls._read_keys(path)
 
         root = path.resolve().parent
@@ -261,6 +265,7 @@ class ThresholdTest:
         return data
 
     def config(self, changes: Iterable[tuple[str, object]] = ()) -> RankingConfig:
+        """Build the ranking config from the test's settings plus ``changes``."""
         return RankingConfig().with_settings({**self.settings, **dict(changes)})
 
     def setups(self, only: Iterable[str] = ()) -> list[_Setup]:

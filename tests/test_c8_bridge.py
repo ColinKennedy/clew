@@ -45,6 +45,7 @@ class _FakePlayer:
 
 @pytest.fixture
 def bridge(tmp_path: Path) -> Iterator[BridgeServer]:
+    """Serve a ``FakePlayer`` and a one-page static folder over the bridge."""
     (tmp_path / "index.html").write_text("<p>hi</p>")
 
     with BridgeServer(_FakePlayer(), token="t0k", static_dir=tmp_path) as server:

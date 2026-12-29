@@ -115,8 +115,11 @@ class _Handle(QLabel):
 
 
 class _Grip(QLabel):
-    """Lower-right resize corner. Resizes by mouse deltas instead of a native system resize,
-    which a frameless tool window doesn't reliably support (QSizeGrip did nothing on Windows)."""
+    """The lower-right resize corner.
+
+    Resizes by mouse deltas instead of a native system resize, which a frameless tool window
+    doesn't reliably support (QSizeGrip did nothing on Windows).
+    """
 
     resized = Signal(QPoint)
 
@@ -445,11 +448,13 @@ class PlayerOverlay(QWidget):
     # ------------------------------------------------------------------ collapse / expand
 
     def enterEvent(self, event: QEnterEvent) -> None:  # noqa: DC04 - Qt override
+        """Note that the pointer is inside and cancel a pending collapse."""
         self._inside = True
         self._collapse_timer.stop()
         super().enterEvent(event)
 
     def leaveEvent(self, event: QEvent) -> None:  # noqa: DC04 - Qt override
+        """Start the collapse timer when the pointer leaves an expanded overlay."""
         self._inside = False
 
         if not self.collapsed:
@@ -595,6 +600,7 @@ class PlayerOverlay(QWidget):
         return type(widget) in (PlayerOverlay, QWidget, QLabel) or isinstance(widget, PlayerOverlay)
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: DC04 - Qt override
+        """Handle mouse events on the overlay's widgets to drag and resize it."""
         kind = event.type()
 
         if self.collapsed or not isinstance(event, QMouseEvent) or not isinstance(watched, QWidget):
@@ -682,6 +688,7 @@ class PlayerOverlay(QWidget):
         )
 
     def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: DC04 - Qt override
+        """Keep the resize grip in the lower-right corner."""
         super().resizeEvent(event)
         self.grip.move(self.width() - self.grip.width(), self.height() - self.grip.height())
         self.grip.raise_()

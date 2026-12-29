@@ -1,3 +1,5 @@
+"""Tests for agent evaluation runs and ranking weight sweeps."""
+
 from collections.abc import Sequence
 from pathlib import Path
 

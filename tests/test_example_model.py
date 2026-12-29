@@ -29,11 +29,13 @@ class StandIn(Embedder):
     """Every text has a meaning of its own, except the requests in ``MEANS``."""
 
     def __init__(self, name: str = "stand-in", **_options: object) -> None:
+        """Count embedding requests without loading a real model."""
         super().__init__(name)
         self.asked: list[str] = []
         self.axes: dict[str, int] = {}
 
     def embed_similar(self, texts: Sequence[str]) -> NDArray[np.float32]:
+        """Return made-up vectors that give each known sentence its scripted score."""
         self.asked += texts
         rows = np.zeros((len(texts), 256), dtype=np.float32)
 
@@ -46,13 +48,17 @@ class StandIn(Embedder):
 
 
 class Missing(StandIn):
+    """Stand-in for an embedding model whose file cannot be loaded."""
+
     failure = "no such file"
 
     def embed_similar(self, texts: Sequence[str]) -> None:  # type: ignore[override]
+        """Return nothing, as an unavailable model does."""
         return None
 
 
 def planner(model: Embedder | None, **settings: object) -> Planner:
+    """Build a planner that matches examples with ``model``, if one is given."""
     config = RankingConfig(
         use_meaning=False,
         refused_requests=REFUSED,
@@ -155,6 +161,7 @@ def test_saved_vectors_need_no_model_for_the_lines(tmp_path: Path) -> None:
 
 @pytest.fixture
 def scenarios(tmp_path: Path) -> Path:
+    """Write the shot scenario files to a folder."""
     folder = tmp_path / "scenarios"
     folder.mkdir()
     (folder / "shots.feature").write_text(FEATURE, encoding="utf-8")

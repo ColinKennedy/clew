@@ -1,5 +1,6 @@
-"""Dev set of paraphrased requests, written by hand for the gate redesign (never seen by a tuner
-before).
+"""Dev set of paraphrased requests, written by hand for the gate redesign.
+
+No tuner has seen them before.
 
 Supported requests use verbs the library does not say: phrasal verbs ("bring up", "kick off"),
 questions

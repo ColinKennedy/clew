@@ -99,6 +99,8 @@ read back the actual selection from the UI. Keeping those two operations
 independent lets Clew catch a click that had no effect.
 
 ```python files.py
+"""A minimal app with a file list, driven by ClewKit."""
+
 from clew import DriverError, Fact, ObservedState, Pin, Step, load_library
 
 library = load_library("scenarios")
@@ -106,11 +108,15 @@ FILE_IDS = ("doc040", "doc050")
 
 
 class FileList:
+    """A file list that selects rows and reports the selection."""
+
     def __init__(self) -> None:
+        """Start with nothing selected or pinned."""
         self.selected: str | None = None
         self.pins: set[Pin] = set()
 
     def execute(self, step: Step) -> None:
+        """Select the targeted row, unless the list is pinned."""
         target = step.action_target
         if target is None or target.widget != "file_list" or step.changes:
             raise DriverError("This example only selects rows in the open file list")
@@ -122,6 +128,7 @@ class FileList:
         self.selected = key
 
     def observe(self) -> ObservedState:
+        """Report the visible list, the selection and the pins."""
         selection = {"file": self.selected} if self.selected else {}
         return ObservedState(
             visible=frozenset({"file_list"}),
@@ -150,6 +157,8 @@ key comes from the feature filename. The value for `file` fills the slot
 in both the control address and the fact that Clew checks.
 
 ```python open_file.py
+"""Replay the scenario, then check that a pin blocks it."""
+
 from clew import Pin, Target, replay
 from files import FileList, library
 

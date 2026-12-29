@@ -38,6 +38,8 @@ ResolvePhrase = host_module("integration.phrases").ResolvePhrase
 
 
 class ScreenRow(TypedDict):
+    """One request to measure, with its starting screen."""
+
     case: str
     group: str
     suite: str
@@ -47,6 +49,8 @@ class ScreenRow(TypedDict):
 
 
 class Measurement(TypedDict, total=False):
+    """The planned path, grade and timing of one request."""
+
     case: str
     group: str
     suite: str
@@ -61,6 +65,8 @@ class Measurement(TypedDict, total=False):
 
 
 class RewriteRow(TypedDict):
+    """One rewritten request and the steps it matched."""
+
     case: str
     request: str
     expected: tuple[tuple[str, ...], ...]
@@ -69,6 +75,8 @@ class RewriteRow(TypedDict):
 
 
 class SplitRow(TypedDict):
+    """Whether one request was split, and if it is supported."""
+
     test: str
     request: str
     supported: bool
@@ -76,6 +84,8 @@ class SplitRow(TypedDict):
 
 
 class ModifiedRow(TypedDict):
+    """One modified request with its path and grade."""
+
     case: int
     group: str
     request: str
@@ -88,7 +98,10 @@ class SplitRequested(Exception):
 
 
 class SplitProbe:
+    """An itemizer that stops planning as soon as a split is asked for."""
+
     def itemize(self, request: str) -> Never:
+        """Raise `SplitRequested` with the request."""
         raise SplitRequested(request)
 
 
@@ -115,6 +128,7 @@ def grade_rewrites(planner: Planner) -> Iterator[RewriteRow]:
 
 
 def measure(planner: Planner, row: ScreenRow, repeats: int) -> Measurement:
+    """Plan a request, then time `repeats` more plans of it."""
     state = observed_state(row["initial"])
     query = row["request"]
     planned = planner.plan_request(query, state)
@@ -238,6 +252,7 @@ def modified_requests(planner: Planner, screens: Sequence[ScreenRow]) -> Iterato
 
 
 def summary(rows: Sequence[Measurement]) -> None:
+    """Print counts and timings for supported and unsupported requests."""
     print("count", len(rows))
 
     for supported in (True, False):
@@ -312,6 +327,7 @@ def _parse_args() -> argparse.Namespace:
 
 
 def main() -> None:
+    """Measure the rows, save them and fail if any grade is wrong or unsafe."""
     args = _parse_args()
 
     output_rows = _measure_rows(args)

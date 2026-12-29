@@ -58,6 +58,7 @@ TEMPLATES = ["{}", "to {}", "the user {}s the item"]
 def default_rows(
     spellers: list[str], splitters: list[str], matchers: list[str]
 ) -> list[tuple[str, str, str]]:
+    """Build the (splitter, spelling, matcher) combinations to report by default."""
     rows = [BEFORE]
 
     for s in splitters:
@@ -82,6 +83,7 @@ def _pct(n: int | float, d: int | float) -> str:
 
 
 def cells(sm: Summary | None) -> list[str]:
+    """Format one row of the summary table, or `n/a` cells without a summary."""
     if sm is None:  # colint: ignore[API-006] - empty is not None
         return ["n/a"] * 8
 
@@ -99,6 +101,7 @@ def cells(sm: Summary | None) -> list[str]:
 
 
 def print_table(title: str, rows: list[tuple[Label, Summary | None]], note: str = "") -> None:
+    """Print the summary rows as an aligned table."""
     print(f"\n{title}{('  ' + note) if note else ''}")
     labels = [f"{s} | spell {'on' if sp != 'none' else 'off'} | {m}" for (s, sp, m), _ in rows]
     width = max(len(x) for x in [*labels, "splitter | spell | matcher"])
@@ -115,6 +118,7 @@ def print_table(title: str, rows: list[tuple[Label, Summary | None]], note: str 
 
 
 def build_matchers(names: list[str]) -> dict[str, Matcher]:
+    """Create the named matchers, exiting on an unknown name."""
     reg = registry()
     missing = [n for n in names if n not in reg]
 
@@ -127,6 +131,7 @@ def build_matchers(names: list[str]) -> dict[str, Matcher]:
 def run_rows(
     rows: list[Label], sets: list[str], *, failures: str | None = None, show: int = 40
 ) -> None:
+    """Run each combination on each case set and print tables and failures."""
     case_sets = {s: pipeline.load_set(s) for s in sets}
     matchers = build_matchers(sorted({m for _, _, m in rows}))
     results: dict[str, list[tuple[Label, Summary | None]]] = {s: [] for s in sets}
@@ -164,6 +169,7 @@ def print_failures(
     kind: str,
     limit: int,
 ) -> None:
+    """Print the distinct intents that ended with the `kind` outcome."""
     for (splitter, spelling, mname, s), scores in shown:
         seen, lines = set(), []
 
@@ -222,6 +228,7 @@ def tuning_pool() -> list[tuple[str, tuple[str, ...], float]]:
 
 
 def evaluate(matcher: Matcher, pool: Pool) -> tuple[float, float, float, float]:
+    """Weighted totals of wrongly ran, step ok, wrongly refused and wrong step."""
     ran = ok = refused = wrong = 0.0
 
     for text, accept, w in pool:
@@ -283,12 +290,14 @@ def coordinate_descent(
 
 
 def frange(a: float, b: float, step: float) -> list[float]:
+    """Numbers from `a` to `b` inclusive in steps of `step`."""
     n = round((b - a) / step)
 
     return [round(a + i * step, 4) for i in range(n + 1)]
 
 
 def tune(write: bool, floor_share: float = 0.85) -> None:
+    """Search matcher parameters on the dev intents, optionally writing them."""
     reg = registry()
     pool = tuning_pool()
     print(
@@ -503,6 +512,7 @@ def _selected_rows(args: argparse.Namespace) -> list[tuple[str, str, str]]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """Run the report, tuning or verb study from the command line."""
     ap = argparse.ArgumentParser(
         prog="benchmarks.splitter.e2e.report",
         description=__doc__,

@@ -129,6 +129,7 @@ def _parse_args() -> argparse.Namespace:
 
 
 def main() -> None:
+    """Run the host's Korean request files and print the reports."""
     args = _parse_args()
     same = dict(pair.split("=") for pair in args.same)
     files = sorted(f for f in args.requests.resolve().glob("*.feature") if f.stem != WRITTEN)

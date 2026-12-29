@@ -29,7 +29,10 @@ from test_plan_review import chain_plan, facts_driver
 
 
 class Views:
+    """Fake view provider that saves and restores named views."""
+
     def __init__(self) -> None:
+        """Start on the ``start`` view with nothing saved."""
         self.current = "start"
         self.saved: dict[str, str] = {}
         self.pinned = False
@@ -37,6 +40,7 @@ class Views:
         self.count = 0
 
     def capture_view(self) -> str:
+        """Save the current view and return a private handle for it."""
         if self.offline:
             raise ConnectionError
 
@@ -47,6 +51,7 @@ class Views:
         return handle
 
     def restore_view(self, handle: str) -> None:
+        """Return to a saved view, failing if pinned, offline or expired."""
         # wanna-split: ignore[WS204]  # these failure modes are the fake
         if self.pinned:
             raise ValueError("View is pinned")
@@ -60,6 +65,7 @@ class Views:
         self.current = self.saved[handle]
 
     def release_view(self, handle: str) -> None:
+        """Forget a saved view."""
         del self.saved[handle]
 
 
@@ -71,6 +77,7 @@ def setup_plan(
     preview: Callable[[Step], None] | None = None,
     explain: Callable[[bool], None] | None = None,
 ) -> tuple[PlanTools, set[Fact], list[str], list[set[Fact]]]:
+    """Build stepwise tools over a chain plan, logging runs and gap fills."""
     plan = plan or chain_plan()
     scenario = Scenario("chain", tuple(s.step for s in plan.steps if s.step))
     planner = SimpleNamespace(

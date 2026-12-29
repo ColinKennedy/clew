@@ -50,6 +50,8 @@ Save **`offline_check.py`**. It refuses every network connection, then plans
 a request.
 
 ```python offline_check.py
+"""Plan a request with the network blocked."""
+
 from unittest.mock import patch
 
 from clew import ObservedState, PhraseMatch, PhraseResolution, Planner
@@ -57,6 +59,7 @@ from files import FILE_IDS
 
 
 def resolve(match: PhraseMatch, state: ObservedState) -> PhraseResolution | None:
+    """Accept the phrase only for a known file."""
     return PhraseResolution(match.values) if match.values.get("file") in FILE_IDS else None
 
 

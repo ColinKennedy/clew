@@ -37,6 +37,7 @@ SHOT_OPEN = ObservedState(
 
 @pytest.fixture(scope="module")
 def artifact(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Build an index with embeddings, or skip if the model is unavailable."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         embedder = Embedder(DEFAULT_MODEL, cache_dir=CACHE, download="CI" in os.environ)
@@ -52,6 +53,7 @@ def artifact(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 @pytest.fixture(scope="module")
 def planner(artifact: Path) -> Planner:
+    """Build a planner that uses the embedding index."""
     return Planner.from_paths(SCENARIOS, artifact, config=RankingConfig(model_cache_dir=CACHE))
 
 

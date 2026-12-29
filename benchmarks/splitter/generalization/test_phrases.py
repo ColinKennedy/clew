@@ -70,6 +70,7 @@ def test_never_learn_a_change_of_scope(a: str, b: str) -> None:
 
 
 def catalog() -> SimpleNamespace:
+    """A fake data catalog with two projects."""
     return NS(
         projects=lambda: [NS(id="A"), NS(id="B")],
         shots=lambda project_id: [
@@ -80,6 +81,7 @@ def catalog() -> SimpleNamespace:
 
 
 def fake_library() -> SimpleNamespace:
+    """A library with one look-only step."""
     reads = NS(
         id="read-status",
         look="status badge",
@@ -93,6 +95,7 @@ def fake_library() -> SimpleNamespace:
 def match(
     text: str, flags: frozenset[str] | set[str] = ALL, selected: dict[str, str] | None = None
 ) -> Decision:
+    """Match the text against the fake library and catalog."""
     engine = Matcher(fake_library(), {}, flags, sources())
 
     return engine.match(text, catalog(), selected or {"project": "A"})

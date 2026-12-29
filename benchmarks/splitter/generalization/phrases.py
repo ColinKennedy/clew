@@ -75,6 +75,7 @@ PROTECTED = set(
 
 @dataclass(frozen=True)
 class Evidence:
+    """A step inferred from two authored phrases."""
     step: str
     first: str
     second: str
@@ -83,6 +84,7 @@ class Evidence:
 
 
 def words(text: str) -> str:
+    """Casefold, collapse spaces and drop closing punctuation."""
     return " ".join(text.casefold().split()).rstrip(".?!")
 
 
@@ -142,6 +144,7 @@ def _steps_by_phrase(
 
 
 def unique(entries: list[tuple[str, str]] | set[tuple[str, str]]) -> dict[str, str]:
+    """Keep only the phrases that name exactly one step."""
     buckets = _steps_by_phrase(entries)
 
     return {p: next(iter(steps)) for p, steps in buckets.items() if len(steps) == 1}
@@ -191,6 +194,7 @@ def infer(entries: list[tuple[str, str]], permitted: set[str] | frozenset[str]) 
 
 
 def replace_beginning(phrase: str, replacement: str, beginnings: tuple[str, ...]) -> str | None:
+    """Swap a matching opening for `replacement`, or return None."""
     for old in beginnings:
         if phrase.startswith(old + " "):
             return replacement + phrase[len(old) :]

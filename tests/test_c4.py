@@ -60,6 +60,7 @@ SHOT_OPEN = ObservedState(
 
 @pytest.fixture(scope="module")
 def library() -> dict[str, Scenario]:
+    """Load the test scenarios."""
     return load_library(SCENARIOS)
 
 
@@ -74,6 +75,7 @@ def index(library: dict[str, Scenario], tmp_path_factory: pytest.TempPathFactory
 
 @pytest.fixture(scope="module")
 def planner(library: dict[str, Scenario], index: SearchIndex) -> Planner:
+    """Build a keyword-only planner."""
     return Planner(library, index, KEYWORD_ONLY)
 
 
@@ -329,8 +331,11 @@ def test_longest_match_wins(planner: Planner) -> None:
 
 
 def test_beam_search_beats_greedy(library: dict[str, Scenario], index: SearchIndex) -> None:
-    """'select the latest version' matches quick play best, but only picking the version in
-    the list sets up the note run after it; greedy needs an extra curated step instead."""
+    """Beam search finds the run that greedy choice misses.
+
+    'select the latest version' matches quick play best, but only picking the version in
+    the list sets up the note run after it; greedy needs an extra curated step instead.
+    """
     intents = ["select the latest version", "add a note"]
     greedy = Planner(library, index, replace(KEYWORD_ONLY, beam_width=1)).plan(intents, SHOT_OPEN)
     beam = Planner(library, index, KEYWORD_ONLY).plan(intents, SHOT_OPEN, trace=True)

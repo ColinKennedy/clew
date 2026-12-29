@@ -21,6 +21,7 @@ from .selective import HybridPlanner, PlanningOptions
 
 
 class MatchingTrial(HybridPlanner):
+    """A hybrid planner with switchable experimental matching."""
     check_steps = False
     sequences = False
     wording: Callable[[Planner, str, ObservedState], tuple[PhraseMatch, ...]] | None = None
@@ -28,6 +29,7 @@ class MatchingTrial(HybridPlanner):
     def plan_request(
         self, request: str, state: ObservedState, **kwargs: Unpack[PlanningOptions]
     ) -> Plan:
+        """Plan classically, then try the trial's matching if the plan is weak."""
         plan = super().plan_request(request, state, **kwargs)
 
         if (
@@ -66,35 +68,43 @@ class MatchingTrial(HybridPlanner):
 
 
 class Actions(MatchingTrial):
+    """Trial that checks steps."""
     check_steps = True
 
 
 class Sequences(MatchingTrial):
+    """Trial that matches sequences."""
     sequences = True
 
 
 class Wording(MatchingTrial):
+    """Trial with wording recognition."""
     wording = staticmethod(recognize)
 
 
 class WordingSequences(Wording):
+    """Wording recognition with sequences."""
     sequences = True
 
 
 class WordingActions(Wording):
+    """Wording recognition with step checks."""
     check_steps = True
 
 
 class ActionSequences(Actions):
+    """Step checks with sequences."""
     sequences = True
 
 
 class Structural(Actions):
+    """Structural wording with step checks and sequences."""
     sequences = True
     wording = staticmethod(recognize_structural)
 
 
 class Combined(Structural):
+    """`Structural` with the full wording recognizer."""
     wording = staticmethod(recognize)
 
 

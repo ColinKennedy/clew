@@ -1,3 +1,5 @@
+"""Compare the local fast-path routers on a saved snapshot."""
+
 from __future__ import annotations
 
 import argparse
@@ -17,6 +19,7 @@ SCOPE = {"all", "each", "every", "both", "only", "except", "not", "never", "with
 
 
 def main() -> None:
+    """Route the feature cases locally and write one row per case."""
     parser = argparse.ArgumentParser()
     parser.add_argument("snapshot", type=Path)
     parser.add_argument("features", type=Path, nargs="+")

@@ -25,6 +25,8 @@ FIXTURES = Path(__file__).parent / "fixtures" / "text_requests"
 
 
 class ExpectedStep(TypedDict, total=False):
+    """Fields that a request case expects of one planned step."""
+
     ref: str
     target: str
     look: str
@@ -34,6 +36,8 @@ class ExpectedStep(TypedDict, total=False):
 
 
 class Outcome(TypedDict, total=False):
+    """Fields that a request case expects of the whole plan."""
+
     name: str
     steps: list[ExpectedStep]
     selection: dict[str, str]
@@ -55,12 +59,15 @@ class UnexpectedAI:
     """A success must still take the local route when a host has installed AI plugins."""
 
     def itemize(self, request: str) -> list[str]:
+        """Fail the test, since no model should split this request."""
         pytest.fail(f"Asked a model to split {request!r}")
 
     def judge(self, intent: str, candidates: Sequence[Sequence[Step]]) -> list[int]:
+        """Fail the test, since no model should judge these candidates."""
         pytest.fail(f"Asked a model to judge {intent!r}")
 
     def fill(self, facts: Collection[Fact], intent: str, pins: Collection[Pin]) -> GapFillResult:
+        """Fail the test, since no general gap fill is expected."""
         pytest.fail(f"Unexpected general gap fill for {intent!r}")
 
 
@@ -68,12 +75,14 @@ class Choice(UnexpectedAI):
     """The host can choose an ID. The planner must verify it before acting."""
 
     def __init__(self) -> None:
+        """Start with no recorded slot requests."""
         self.calls: list[str] = []
 
     # API-002: the planner sets this signature.
     def choose(  # colint: ignore[API-002]
         self, slot: str, intent: str, state: ObservedState
     ) -> dict[str, str]:
+        """Record the slot and pick shot ``sh0010`` in the selected project."""
         self.calls.append(slot)
 
         return {"project": state.selection.get("project", "ORBIT"), "shot": "sh0010"}
@@ -81,11 +90,14 @@ class Choice(UnexpectedAI):
 
 @dataclass(frozen=True)
 class Planners:
+    """Planners with a splitter (``success``) and without one (``refusal``)."""
+
     success: Planner
     refusal: Planner
 
 
 def read_cases(name: str) -> list[dict[str, str]]:
+    """Read a tab-separated fixture file as one dictionary per row."""
     with (FIXTURES / name).open(encoding="utf-8", newline="") as src:
         return list(csv.DictReader(src, delimiter="\t", quoting=csv.QUOTE_NONE))
 
@@ -175,6 +187,7 @@ def make_planner(
 ) -> Planner:
     # The refusal study measures local plans only. With a splitter, an unrelated
     # request can legitimately be handed to the host for separate handling.
+    """Build a keyword-only planner that fails the test if it judges with AI."""
     return Planner(
         library,
         index,
@@ -187,6 +200,7 @@ def make_planner(
 
 
 def planners(directory: Path, resolve: PhraseResolver) -> Planners:
+    """Load ``directory`` and build planners with and without a splitter."""
     library = load_library(directory)
     index = SearchIndex.build(library)
 
@@ -222,10 +236,12 @@ def check_steps(steps: Sequence[PlannedStep], expected: Sequence[ExpectedStep]) 
 def check_refusal(
     plan_request: Callable[[str, ObservedState], Plan], text: str, state: ObservedState
 ) -> None:
+    """Plan ``text`` and assert that the planner refused it."""
     assert_refusal(plan_request(text, state), text)
 
 
 def assert_refusal(plan: Plan, text: str) -> None:
+    """Assert that the plan only withdraws or hands off, with no bound values."""
     withdrawn = text in WITHDRAWALS
     # wanna-split: ignore[WS204]  # this is the assertion helper
     assert plan.cancelled == withdrawn, text

@@ -26,7 +26,10 @@ SAVED = Fact.of("finished", job="texture")
 
 
 class ExternalWaitRoutingTest(TestCase):
+    """Test routing of one external result among several waiting plans."""
+
     def setUp(self) -> None:
+        """Register two sessions waiting on the same save, focused on the first."""
         self.executed: list[str] = []
         self.observed = ObservedState()
         self.driver = SimpleNamespace(
@@ -41,6 +44,7 @@ class ExternalWaitRoutingTest(TestCase):
         self.routing.focus("first")
 
     def publish_save(self) -> tuple[WaitReadiness, ...]:
+        """Make the save visible and refresh the waiting plans."""
         self.observed = ObservedState(facts=frozenset({SAVED}))
 
         return self.routing.refresh(self.routing.refresh_ticket(), self.observed)
@@ -203,6 +207,7 @@ class ExternalWaitRoutingTest(TestCase):
 
 
 def waiting_session(driver: Driver, action: str, *other_facts: Fact) -> Session:
+    """Start a one-step plan that requires the save and ``other_facts``."""
     step = Step(action, requires=frozenset({SAVED, *other_facts}))
     plan = Plan((), (PlannedStep(StepKind.GUIDED, StepRole.MATCH, action, (), "asset", step),), 0)
     session = Session(Mock(spec=Planner), PlanTracker(driver), SimpleNamespace())

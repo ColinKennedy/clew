@@ -40,6 +40,7 @@ STEPS = {
 
 
 def cases() -> Iterator[Fixture]:
+    """Yield fixtures for combined and reviewed phrase suggestions."""
     authored, approved = sources()
     combined = [(e.step, e.result) for e in infer(authored, INFERABLE)]
 

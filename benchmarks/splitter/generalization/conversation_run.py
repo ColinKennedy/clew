@@ -28,6 +28,7 @@ from clew.telemetry import annotate, span, traced
 
 
 def samples() -> Iterator[tuple[str, Case, str, bool]]:
+    """Yield (group, case, request, expected flag) samples from the tests."""
     tests = Path(__file__).resolve().parents[3] / "tests"
 
     with span("clew.bench.conversation_samples", clew_path=str(tests)):
@@ -128,6 +129,7 @@ def trial(
 
 @traced("clew.bench.conversation")
 def measure(repeat: int) -> None:
+    """Time each sample `repeat` times and print the results per group."""
     annotate(clew_repeat=repeat)
     rows = list(samples())
     previous: dict[int, tuple[str, bool]] = {}

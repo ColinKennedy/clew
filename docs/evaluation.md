@@ -44,6 +44,8 @@ request and operates the file list. The adapter maps the observed action to
 a route ID. It never reads the expected path to produce the answer.
 
 ```python evaluate_files.py
+"""Measure planning and agent runs against the request cases."""
+
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -61,6 +63,7 @@ assert baseline[0]["distance"] == 0
 
 
 def run_agent(case: Case, context: Sequence[object]) -> AgentRun:
+    """Act as an agent that opens the requested file."""
     app = FileList()
     before = record_state(app.observe())
     key = next(word for word in case.request.split() if word.startswith("doc0"))
@@ -150,6 +153,8 @@ limits: {max_wrong: 0}
 Run `uv run clew thresholds thresholds.yaml --output report`, or call it from Python.
 
 ```python check_thresholds.py
+"""Run the threshold tests and write their report."""
+
 from pathlib import Path
 
 from clew.thresholds import ThresholdTest, run_thresholds
@@ -518,6 +523,8 @@ agent session in its place for a real comparison. Pass the request and hints
 to the agent and keep the expected steps and reference observations private.
 
 ```python test_agents.py
+"""Run the agent cases as pytest tests."""
+
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -534,6 +541,7 @@ root = Path(__file__).parent
 
 @pytest.mark.clew_agentic(root / "scenarios", pattern="open_file")
 def test_agent(clew_attempt: AgentTest) -> None:
+    """Grade one agent attempt against the scenario."""
     scenario = clew_attempt.scenario
     reference = scenario.replay(FileList())
     planner = Planner.from_paths(root / "scenarios", root / "file-index")

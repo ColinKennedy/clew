@@ -12,10 +12,12 @@ from ._params import TUNED
 
 
 class Tuned(Matcher):
+    """`ObjectGate` logic with the tuned parameters."""
     name = "tuned"
     DEFAULTS: ClassVar[dict[str, object]] = dict(TUNED)
 
     def pick(self, intent: str) -> Pick:
+        """Return the gated choice for the intent."""
         cands = self.core.candidates(intent, self.p)
         out = run_gates(self.core, intent, cands, self.p, verb=True, obj=True)
         out.ms = self.core.feat(intent).ms

@@ -35,10 +35,12 @@ class First:
     """Always choose index zero, without consulting a model or any expected answer."""
 
     def __init__(self) -> None:
+        """Start with no recorded batches."""
         self.sizes: list[tuple[int, ...]] = []
         self.offered: set[str] = set()
 
     def judge_batch(self, batch: JudgeBatch) -> list[int]:
+        """Record the batch's size and candidates and take each first choice."""
         self.sizes.append(tuple(len(q.candidates) for q in batch.questions))
         self.offered = {
             s.id
@@ -51,6 +53,8 @@ class First:
 
 
 class Comparison(TypedDict):
+    """One case compared with and without the judge."""
+
     case: str
     supported: bool
     choices: tuple[int, ...]
@@ -189,6 +193,7 @@ def _parse_args() -> argparse.Namespace:
 
 
 def main() -> None:
+    """Compare first choice with the judge and report coverage."""
     args = _parse_args()
 
     rows = _write_comparisons(args)

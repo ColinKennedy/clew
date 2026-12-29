@@ -56,6 +56,7 @@ SETS = {
 
 
 class StudyModel(Protocol):
+    """The local model interface the study uses."""
     itemize_prompt: str
     stats: dict[str, int]
 
@@ -66,18 +67,24 @@ class StudyModel(Protocol):
         include_examples: bool = True,
         unsupported: Sequence[tuple[str, str]] = (),
         grounded: bool = False,
-    ) -> None: ...
+    ) -> None:
+        """Give the model the scenario library to ground its splits."""
+        ...
 
-    def itemize(self, request: str) -> list[str]: ...
+    def itemize(self, request: str) -> list[str]:
+        """Split a request into intents."""
+        ...
 
 
 class CacheRow(TypedDict):
+    """One recorded split and its latency."""
     intents: list[str]
     failed: bool
     ms: float
 
 
 class Cache(TypedDict):
+    """The cache file of recorded splits and how they were made."""
     model: str
     options: dict[str, bool | str | float | int]
     prompt_sha256: str
@@ -98,8 +105,10 @@ def _case_spec(name: str) -> tuple[ModuleSpec, Loader]:
 
 
 def load_cases(extra: tuple[str, ...] = ()) -> list[str]:
-    """Import the stdlib-only case files by path, as a private package (they use a relative
-    import)."""
+    """Import the stdlib-only case files by path.
+
+    They load as a private package because they use a relative import.
+    """
     pkg = types.ModuleType("_splitcases")
     pkg.__path__ = [str(HERE)]
     sys.modules["_splitcases"] = pkg
@@ -128,8 +137,10 @@ def near_miss_texts() -> list[str]:
 
 
 def sample_texts(set_name: str, n: int, seed: int) -> list[str]:
-    """Fixed stratified sample: equal counts per level, random.Random(seed) over the sorted case
-    ids."""
+    """Take a fixed stratified sample of cases.
+
+    It takes equal counts per level, using random.Random(seed) over the sorted case ids.
+    """
     load_cases()
     cases = getattr(sys.modules["_splitcases.cases_typos"], SETS[set_name])
     level_of = sys.modules["_splitcases.typos"].level_of
@@ -186,6 +197,7 @@ def _report_prompt_match(prompt: str) -> None:
 
 
 def main() -> None:
+    """Record the model's split of every case into the cache file."""
     args = _parse_args()
 
     library = load_library(SCENARIOS)

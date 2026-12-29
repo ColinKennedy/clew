@@ -37,6 +37,7 @@ SET_NAMES = (
 
 @dataclass
 class Result:
+    """What a splitter returned for one case."""
     case: Case
     got: object
     error: str | None
@@ -45,6 +46,7 @@ class Result:
 
 
 def words(text: str) -> list[str]:
+    """Return the lowercased words of the text."""
     return [w.lower() for w in _WORD.findall(text)]
 
 
@@ -98,6 +100,7 @@ def level_order(cases: list[Case]) -> list[str]:
 
 
 def by_level(results: list[Result]) -> dict[str, list[Result]]:
+    """Group results by difficulty level."""
     out: dict[str, list[Result]] = {}
 
     for r in results:
@@ -135,10 +138,12 @@ def discover() -> dict[str, Callable[[str], object]]:
 
 
 def measured_only(name: str) -> bool:
+    """Tell whether a splitter module is marked `MEASURED_ONLY`."""
     return bool(getattr(importlib.import_module(f"{_pkg.__name__}.{name}"), "MEASURED_ONLY", False))
 
 
 def run(split: Callable[[str], object], cases: list[Case]) -> list[Result]:
+    """Run a splitter on every case, timing it and recording errors."""
     results = []
 
     for case in cases:
@@ -164,14 +169,17 @@ def run(split: Callable[[str], object], cases: list[Case]) -> list[Result]:
 
 
 def valid_shape(got: object) -> TypeGuard[list[str] | None]:
+    """Tell whether the value is a list of strings or None."""
     return got is None or (isinstance(got, list) and all(isinstance(s, str) for s in got))
 
 
 def is_exact(r: Result) -> bool:
+    """Tell whether the result matches the expected intents exactly."""
     return r.error is None and valid_shape(r.got) and r.got == r.case.expected
 
 
 def count_match(r: Result) -> bool:
+    """Tell whether the result has the expected number of intents."""
     if r.error or not valid_shape(r.got):
         return False
 
@@ -182,6 +190,7 @@ def count_match(r: Result) -> bool:
 
 
 def words_from_input(r: Result) -> bool:
+    """Tell whether every returned word appears in the input."""
     if r.error or not valid_shape(r.got):
         return False
 
@@ -241,7 +250,7 @@ def _summ(rs: list[Result]) -> dict[str, int | float | None]:
 
 
 def score(results: list[Result]) -> dict[str | int, dict[str, int | float | None]]:
-    """{'total': {...}, 0: {...}, ..., 4: {...}}"""
+    """Summarize the results overall and per difficulty level, keyed by `total` and level."""
     out: dict[str | int, dict[str, int | float | None]] = {"total": _summ(results)}
 
     for tier in sorted({r.case.tier for r in results}):
@@ -251,6 +260,7 @@ def score(results: list[Result]) -> dict[str | int, dict[str, int | float | None
 
 
 def failures(results: list[Result], limit: int | None = None) -> list[dict[str, object]]:
+    """Describe the results that are not exact."""
     bad = [r for r in results if not is_exact(r)]
 
     if limit is not None:  # colint: ignore[API-006] - zero differs from None

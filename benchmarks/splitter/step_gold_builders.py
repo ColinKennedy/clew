@@ -19,15 +19,18 @@ NearRow = (
 
 @dataclass(frozen=True)
 class StepGold:
+    """The steps an intent may match; none means refuse."""
     accept: tuple[str, ...]
     note: str = ""
 
     @property
     def refuse(self) -> bool:
+        """Whether the intent should match no step."""
         return not self.accept
 
 
 def label(table: dict[str, StepGold], key: str, accept: tuple[str, ...], note: str = "") -> None:
+    """Register one label, refusing a conflicting one."""
     new = StepGold(tuple(accept), note)
 
     if key in table:
@@ -73,8 +76,11 @@ def _joined_rows(
 
 
 def build_near(prefix: str, table: dict[str, StepGold], rows: Sequence[NearRow]) -> list[Case]:
-    """rows: (tier, parts[, sep[, pre[, post]]]). Text = pre + intents joined by sep + post;
-    the expected split is the intents as typed. Labels are registered in `table`."""
+    """Join rows into labelled cases.
+
+    Rows are (tier, parts[, sep[, pre[, post]]]). Text = pre + intents joined by sep + post; the
+    expected split is the intents as typed. Labels are registered in `table`.
+    """
     built = _joined_rows(rows, table)
 
     return build(prefix, built)

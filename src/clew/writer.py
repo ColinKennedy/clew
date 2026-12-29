@@ -29,6 +29,7 @@ class WriteError(ValueError):
     """The scenario can't be written as loadable files. ``problems`` lists every reason."""
 
     def __init__(self, problems: Iterable[str]) -> None:
+        """Keep every problem and join them into the message."""
         self.problems = list(problems)
         super().__init__("; ".join(self.problems))
 

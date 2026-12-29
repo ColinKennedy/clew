@@ -1,3 +1,5 @@
+"""Tests for the agent tests that the pytest plugin discovers."""
+
 from __future__ import annotations
 
 from pathlib import Path

@@ -16,6 +16,7 @@ HOST_ROOT = Path(
 
 
 def package_name() -> str:
+    """Return the host app's package name, preferring `CLEW_HOST_PACKAGE`."""
     if name := os.getenv("CLEW_HOST_PACKAGE"):
         return name
 
@@ -24,4 +25,5 @@ def package_name() -> str:
 
 
 def host_module(name: str) -> ModuleType:
+    """Import a submodule of the host app's package."""
     return import_module(f"{package_name()}.{name}")

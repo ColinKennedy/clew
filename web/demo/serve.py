@@ -30,10 +30,12 @@ class DemoDriver:
     """In-memory driver: applies each step's results to an ``ObservedState``."""
 
     def __init__(self) -> None:
+        """Start with the three demo panels and nothing run."""
         self.state = ObservedState(visible=frozenset({"file_list", "file_detail", "notes"}))
         self.executed: list[Step] = []
 
     def execute(self, step: Step) -> None:
+        """Add the step's results to the facts and record it."""
         self.state = ObservedState(
             visible=self.state.visible,
             collapsed=self.state.collapsed,
@@ -42,6 +44,7 @@ class DemoDriver:
         self.executed.append(step)
 
     def observe(self) -> ObservedState:
+        """Return the current demo screen."""
         return self.state
 
 
@@ -51,27 +54,34 @@ class DemoHost:
     animator: ActionAnimator | None = None
 
     def __init__(self) -> None:
+        """Load the demo scenarios and create their driver."""
         self.library = {s.name: s for s in demo_scenarios()}
         self._driver = DemoDriver()
 
     @property
     def driver(self) -> Driver:
+        """Return the demo driver."""
         return self._driver
 
     def scenarios(self) -> Mapping[str, Scenario]:
+        """Return the demo scenarios."""
         return self.library
 
     def bindings(self, scenario: Scenario) -> Mapping[str, object]:
+        """Supply no slot values."""
         return {}
 
     def setup(self, scenario: Scenario) -> None:
+        """Reset the screen to the scenario's starting widgets."""
         self._driver.state = ObservedState(visible=scenario.start)
         self._driver.executed.clear()
 
     def capture(self) -> Checkpoint:
+        """Save the screen and how many steps have run."""
         return (self._driver.state, len(self._driver.executed))
 
     def restore(self, token: Checkpoint) -> None:
+        """Return to a captured screen and forget the later steps."""
         if not isinstance(token, tuple):
             raise TypeError(f"The checkpoint must be a tuple, not {type(token).__name__}.")
 
@@ -80,6 +90,7 @@ class DemoHost:
 
 
 def demo_scenarios() -> list[Scenario]:
+    """Build the demo scenarios that pick, open and approve a file."""
     pick = Step(
         "pick",
         results_in=frozenset({FILE_SELECTED}),
@@ -126,6 +137,7 @@ def _make_bridge() -> BridgeServer:
 
 
 def main() -> None:
+    """Serve the demo player until interrupted."""
     bridge = _make_bridge()
     bridge.start()
     print(f"Open {bridge.url}/demo/index.html?token={bridge.token}", flush=True)

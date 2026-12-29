@@ -25,6 +25,7 @@ DEVELOPMENT_SETS = ("dev", "near-miss", "paraphrase")
 
 
 class Router:
+    """Classify text into a capability or a refusal by similarity to labelled examples."""
     def _development_labels(self) -> defaultdict[str, set[str]]:
         """Map each masked development intent to the capabilities it accepts."""
         labels: defaultdict[str, set[str]] = defaultdict(set)
@@ -37,6 +38,7 @@ class Router:
         return labels
 
     def __init__(self, scenarios: Path | str) -> None:
+        """Build the labelled examples from the scenarios and embed them."""
         library = load_library(scenarios)
         self.ref = {
             f"{scenario}/{step.id}": cap.phrase
@@ -63,6 +65,7 @@ class Router:
         self.vectors = self.model.embed_documents(self.texts)
 
     def labels(self, refs: Sequence[str]) -> set[str]:
+        """Return the capability phrases of the refs, or the refusal label for none."""
         return {self.ref[ref] for ref in refs if ref in self.ref} if refs else {REFUSE}
 
     def ranks(
@@ -92,26 +95,31 @@ class Router:
 
 
 def mask(text: str) -> str:
+    """Casefold the text and mask the digits of references."""
     return " ".join(identifier_shape(w) or w.casefold() for w in normalized(tokens(text)))
 
 
 def grams(text: str) -> set[str]:
+    """Return the character trigrams of the text."""
     s = f" {text} "
 
     return {s[i : i + 3] for i in range(max(1, len(s) - 2))}
 
 
 def lexical(a: set[str], b: set[str]) -> float:
+    """Cosine similarity of two trigram sets."""
     return len(a & b) / (len(a) * len(b)) ** 0.5 if a and b else 0.0
 
 
 def approved(rank: tuple[str, float, float], minimum: float, margin: float) -> str | None:
+    """Return the label if it is confident enough to act on, else None."""
     label, score, spread = rank
 
     return label if label != REFUSE and score >= minimum and spread >= margin else None
 
 
 def calibrate(router: Router) -> tuple[float, float, float]:
+    """Choose the lexical weight, minimum score and margin on the development intents."""
     data = list(router.dev)
     ranked = list(router.ranks(data, leave_normalized_out=True))
     results = []

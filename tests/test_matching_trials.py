@@ -56,6 +56,7 @@ REPLIES = {
 
 @pytest.fixture(scope="module")
 def planners() -> Iterator[Callable[[UnexpectedAI | SplitRecorder | Recorded], Combined]]:
+    """Build a factory for the benchmark's combined matching planner."""
     with pytest.MonkeyPatch.context() as patch:
         patch.syspath_prepend(str(BENCHMARKS))
         # NOTE: benchmark code is loaded only by the tests that exercise it.
@@ -79,6 +80,7 @@ def planners() -> Iterator[Callable[[UnexpectedAI | SplitRecorder | Recorded], C
 
 @pytest.fixture(scope="module")
 def local(planners: Callable[[UnexpectedAI | SplitRecorder | Recorded], Combined]) -> Combined:
+    """Build the combined planner with AI calls forbidden."""
     return planners(UnexpectedAI())
 
 

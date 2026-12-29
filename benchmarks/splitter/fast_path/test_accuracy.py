@@ -36,6 +36,7 @@ def test_exact_order_and_count_on_the_text_set() -> None:
 def outcome(
     expected: list[str], *, name: str = "", **overrides: object
 ) -> tuple[SimpleNamespace, RunResult]:
+    """Build a fake case and run result, applying the observed overrides."""
     case = SimpleNamespace(name=name, expected=expected)
     selected = {"shot": SHOT, "version": "v2"}
     obs: Observed = dict(
@@ -67,6 +68,7 @@ def _grade_row(case: SimpleNamespace, checked: RunResult) -> GradeRow:
 
 
 def verdict(case: SimpleNamespace, run: RunResult, answer: str = "") -> str:
+    """Check and grade one fake run."""
     checked = checked_run(case, respond(run, answer), answer)
     row = _grade_row(case, checked)
 

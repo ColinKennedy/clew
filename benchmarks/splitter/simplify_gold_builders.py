@@ -7,6 +7,7 @@ from typing import TypedDict
 
 
 class Simplified(TypedDict):
+    """The dict form of a simplified intent."""
     verb: str
     object: str
     value: str
@@ -15,12 +16,14 @@ class Simplified(TypedDict):
 
 @dataclass(frozen=True)
 class Simple:
+    """The expected simplification of an intent."""
     verb: str
     object: str = ""
     value: str = ""
     ids: tuple[str, ...] = ()
 
     def as_dict(self) -> Simplified:
+        """Return it in the dict form simplifiers use."""
         return {
             "verb": self.verb,
             "object": self.object,
@@ -37,6 +40,7 @@ def add_simple(
     value: str = "",
     ids: tuple[str, ...] | list[str] = (),
 ) -> None:
+    """Add one gold label, refusing duplicate keys."""
     if key in table:
         raise ValueError(f"Duplicate gold label for {key!r}.")
 

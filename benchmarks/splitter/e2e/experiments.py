@@ -72,6 +72,7 @@ def fixed_intents(sets: Sequence[str] = pipeline.SET_NAMES) -> list[Intent]:
 
 
 def auc(pos: Sequence[float], neg: Sequence[float]) -> float:
+    """Probability that a positive score beats a negative one, counting ties as half."""
     positives, negatives = np.asarray(pos, float), np.asarray(neg, float)
 
     if not len(positives) or not len(negatives):
@@ -102,9 +103,11 @@ def _choose_pairs(intents: Sequence[Intent]) -> list[tuple[str, list[str], str]]
 
 
 def fixed_pairs(path: str, intents: Sequence[Intent]) -> list[tuple[str, tuple[str, ...], str]]:
-    """(intent, accept, step ref) pairs chosen once with the default model, so every model
-    scores the same pairs:
-    the object and ids fit the step and the verb is not the step's own word."""
+    """(intent, accept, step ref) pairs, chosen once with the default model.
+
+    Every model scores the same pairs: the object and ids fit the step and the verb is not the
+    step's own word.
+    """
     if os.path.exists(path):
         return [(t, tuple(a), r) for t, a, r in json.load(open(path))]
 
@@ -117,8 +120,10 @@ def fixed_pairs(path: str, intents: Sequence[Intent]) -> list[tuple[str, tuple[s
 
 
 def open_pairs(matcher: Flex, intents: Sequence[Intent], any_verb: bool = False) -> list[OpenPair]:
-    """(intent, accept, set, step, parsed, base level) for pairs still open after the object and
-    id checks."""
+    """Pairs still open after the object and id checks.
+
+    Each is (intent, accept, set, step, parsed, base level).
+    """
     core, p = matcher.core, matcher.p
     out = []
 
@@ -146,8 +151,10 @@ def open_pairs(matcher: Flex, intents: Sequence[Intent], any_verb: bool = False)
 
 
 def masked(text: str) -> str:
-    """The user's words with the polite frame and the identifiers taken out ("pull up the shot
-    list")."""
+    """The user's words without the polite frame and the identifiers.
+
+    For example "pull up the shot list".
+    """
     toks = _frame(text)
 
     return " ".join(w for w, _ in toks if not _ID_LIKE.fullmatch(w)).strip()
@@ -169,8 +176,10 @@ def _step_sentences(step: StepInfo) -> list[str]:
 
 
 def phrasings(core: Core, step: StepInfo) -> list[str]:
-    """What the step says about itself: its sentences, its id, its scenario, "verb + own object"
-    per verb."""
+    """What the step says about itself.
+
+    Its sentences, its id, its scenario, and "verb + own object" per verb.
+    """
     cache = core._phr_cache
     got = cache.get(step.ref)
 
@@ -182,6 +191,7 @@ def phrasings(core: Core, step: StepInfo) -> list[str]:
 
 
 def sim_max(core: Core, text: str, extra: list[str], step: StepInfo) -> float:
+    """Highest similarity of the masked text to any phrasing of the step."""
     a = masked(text)
 
     return max(core.cos(a, ph) for ph in [*phrasings(core, step), *extra])
@@ -200,6 +210,7 @@ def _wn() -> _WordNet:
 
 
 def wn_synsets(verb: str, top: int | None = None) -> list[Synset]:
+    """WordNet verb synsets, falling back to the first word of a phrasal verb."""
     wn = _wn()
     got = wn.synsets(verb.replace(" ", "_"), pos="v")
 
@@ -253,6 +264,7 @@ def wn_scores(verb: str, step_verbs: Sequence[str]) -> dict[str, float]:
 def auc_report(
     core: Core, verb_template: str, pairs_in: Sequence[Intent], label: str
 ) -> dict[str, float]:
+    """Score each similarity feature by how well it separates right from wrong pairs."""
     by_ref = {s.ref: s for s in core.steps}
     pairs = [(t, a, "", by_ref[r], parse_intent(t)) for t, a, r in pairs_in]
     feats: dict[str, tuple[list[float], list[float]]] = {
@@ -371,13 +383,11 @@ def _confirmed_phrasings(core: Core, mode: str) -> list[Memory]:
 
 
 def memory_pool(core: Core, matcher: Flex, mode: str) -> list[Memory]:
-    """(group, masked phrasing, verb, step) from the gold of the dev cases: what users would
-    have confirmed.
+    """Phrasings users would have confirmed, taken from the gold of the dev cases.
 
-    mode "all": every supported gold intent (an upper bound); "ask": only those the plain
-    matcher asks about and
-    asks right (what a confirmation actually yields). The group is the original case id (typo
-    variants share it).
+    Each is (group, masked phrasing, verb, step). Mode "all": every supported gold intent (an upper
+    bound). Mode "ask": only those the plain matcher asks about and asks right (what a confirmation
+    actually yields). The group is the original case id (typo variants share it).
     """
     out = _confirmed_phrasings(core, mode)
 
@@ -414,6 +424,7 @@ def run_config(
     sets: Sequence[str] = pipeline.SET_NAMES,
     quiet: bool = False,
 ) -> dict[str, Summary]:
+    """Score one matcher configuration on each case set, optionally with a memory pool."""
     m = FlexPlus(core, **cfg)
     pipe = pipeline.Pipeline("rules_fuzzy", m, "fixer")
     mem = None
@@ -462,6 +473,7 @@ def _summary_cells(res: dict[str, Summary]) -> list[str]:
 
 
 def print_row(label: str, res: dict[str, Summary]) -> None:
+    """Print one table row of a configuration's results."""
     cells = _summary_cells(res)
 
     print(f"{label:28s} | " + " | ".join(cells), flush=True)
@@ -515,6 +527,7 @@ def _run_configs(args: argparse.Namespace, core: Core) -> None:
 
 
 def main() -> None:
+    """Run the chosen experiment command."""
     args = _parse_args()
 
     FAIL.update(args.fail)
