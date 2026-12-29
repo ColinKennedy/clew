@@ -464,7 +464,7 @@ dev = [
     { name = "matplotlib", specifier = ">=3.11.2" },
     { name = "mypy", specifier = ">=2.5.0" },
     { name = "opentelemetry-sdk", specifier = ">=1.30" },
-    { name = "privatable", specifier = ">=0.16.1" },
+    { name = "privatable", specifier = "~=0.16.1" },
     { name = "pyside6", specifier = ">=6.12.1" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "pytest-qt", specifier = ">=4.5.0" },
